@@ -443,7 +443,7 @@ workbench:
     reading: "Leyendo…"
     retained: "Borrador histórico de solo lectura"
     paused: "Borrador de solo lectura en pausa para revisión"
-    boundary: "Esta vista es solo para leer y revisar; todavía no se ha guardado como capítulo. Vuelve a la vista anterior para guardar o editar."
+    boundary: "Esta vista es solo para leer y revisar; todavía no se ha guardado como capítulo. Pulsa «Volver a la conversación» para guardar o editar."
     provenance: "Procedencia del manuscrito"
     session: "Conversación"
     run: "ID de ejecución"

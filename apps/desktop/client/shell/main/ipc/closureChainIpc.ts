@@ -5,6 +5,10 @@ import {
   isVerifiedFinalReviewPauseSnapshot,
   resolveResumeChapterAutoCreatePlan,
 } from './chapterResumeFinalAcceptHelper';
+import {
+  resolvePausedStageForNodeId,
+  resolveResumeEffectivePermissionMode,
+} from './chapterResumeAuthorityHelper';
 import { dispatchRevisionOptimizerForIpc } from '../runtime/closureChain/revisionOptimizerDispatch';
 import { emitChapterChainFailureIncident as emitChainFail } from '@closure/shell-core/observability/incidentSink';
 import {
@@ -66,6 +70,7 @@ import {
   type CompileRevisionIntentResult,
   type EffectiveRatingTrack,
   type NovelStorySyncPayload,
+  type PiNativeChapterSourceBasis,
   type PostWriteDepthAxis,
   type PreWriteCheckResult,
   type PreWriteFailedCheck,
@@ -81,6 +86,7 @@ import {
   type RunChapterChainInput,
   type RunChapterChainSummary,
   type StaleChapterNoticeItem,
+  type WorkbenchDraftRef,
 } from '@closure/shared-contracts';
 import {
   hasRestrictedFrontmatterFileSync,
@@ -161,6 +167,7 @@ import {
   type CheckpointPolicy,
   type PrepareChapterChainSessionInput,
   type PrepareChapterChainSessionResult,
+  type ToolResult,
 } from '@closure/desktop-agent';
 import {
   getAgentRuntime,
@@ -332,15 +339,6 @@ export const isAuditLoopCapErrorIpc = (error: string): boolean =>
   (error.includes('"route-agent"') || error.includes('"route-decide"'));
 export const isDraftPauseNodeId = (nodeId: string | null | undefined): boolean =>
   nodeId === 'draft-writer-agent' || nodeId === 'draft-write';
-const resolvePausedStageForNodeId = (
-  nodeId: string | null | undefined,
-): 'brief' | 'draft' | 'final' | 'revision-guard' | undefined => {
-  if (isDraftPauseNodeId(nodeId)) return 'draft';
-  if (nodeId === 'brief-reviewer-node') return 'brief';
-  if (nodeId === 'route-agent' || nodeId === 'route-decide') return 'final';
-  if (nodeId === 'revision-guard-agent' || nodeId === 'revision-guard') return 'revision-guard';
-  return undefined;
-};
 export function resolveEscalateReviseDraftNodeId(snapshot?: {
   currentNodeId?: string | null;
   completedNodes?: readonly string[];
@@ -512,7 +510,7 @@ async function stageStorySyncFeedback(args: {
   projectPath: string;
   sessionId: string;
   permissionMode: SessionPermissionMode;
-}): Promise<{ kind: 'draft'; draft: import('@closure/shared-contracts').WorkbenchDraftRef }> {
+}): Promise<{ kind: 'draft'; draft: WorkbenchDraftRef }> {
   // Legacy output becomes immutable native history, with no projection/application.
   // This main-only ingress establishes a real archive conversation before stub cleanup.
   if (!nativeDialoguePorts.archiveNativeWorkbenchLegacyReview)
@@ -590,7 +588,7 @@ async function acceptNativeChapterCandidate(
   candidate: ChapterAcceptArtifact,
   createPlan?: NonNullable<ReturnType<typeof planAutoCreateChapter>>,
   episodeId?: string,
-): Promise<import('@closure/desktop-agent').ToolResult> {
+): Promise<ToolResult> {
   // Historical IPC/checkpoint data is not an ordinary live author occurrence.
   // Verified claimed final-review pauses use the native author action sink with exact createPlan/episodeId.
   const params = {
@@ -2159,12 +2157,13 @@ export function registerClosureChainIpc(
             return result;
           };
 
-          const session = runtime.getSession(sessionId, projectPath);
+          const { session, permissionMode: effectivePermissionMode } =
+            resolveResumeEffectivePermissionMode(projectPath, sessionId, runtime);
           const savedProfile = chapterCheckpointProfileSchema.safeParse(
             snap.artifacts['checkpoint_profile'],
           );
           const mode = deriveCheckpointPolicy(
-            session?.permissionMode ?? 'suggest',
+            effectivePermissionMode,
             savedProfile.success ? savedProfile.data : undefined,
           );
           const isFinalStagePause = isVerifiedFinalReviewPauseSnapshot(snap);
@@ -2178,6 +2177,7 @@ export function registerClosureChainIpc(
           }
           // Consume the exact native pause before either F1a effects or model continuation.
           await runtime.claimChapterSnapshotForResume(sessionId, projectPath, expectedRunId);
+          snap.artifacts['session_permission_mode'] = effectivePermissionMode;
 
           const isFinalAccept = action === 'accept' || (action === 'continue' && isFinalStagePause);
           const retryDerived =
@@ -2198,9 +2198,7 @@ export function registerClosureChainIpc(
             )
               throw new Error('native-chapter-derived-candidate-mismatch');
             const createPlan = snap.artifacts.chapter_creation_plan;
-            const landed = await runtime.runChapterAuthorAction<
-              import('@closure/desktop-agent').ToolResult
-            >(
+            const landed = await runtime.runChapterAuthorAction<ToolResult>(
               sessionId,
               {
                 chapterId: candidate.chapterId,
@@ -2339,7 +2337,7 @@ export function registerClosureChainIpc(
                         nativeOperation: {
                           basis: snap.artifacts[
                             'native_chapter_source_basis'
-                          ] as import('@closure/shared-contracts').PiNativeChapterSourceBasis,
+                          ] as PiNativeChapterSourceBasis,
                         },
                         ...(retryDerived ? { retryDerived: true as const } : {}),
                         requirement: episodeId,
@@ -2380,8 +2378,7 @@ export function registerClosureChainIpc(
             // Resume 终态落盘语义：execution/auto 对等直落（WS-2 五态权限契约），suggest/readonly 进审核面。
             const isStubChainSession = session?.agentName === 'chapter-chain-dogfood';
             const persistMode: 'direct' | 'review' =
-              (session?.permissionMode !== undefined &&
-                isAuthorizedDirectWriteMode(session.permissionMode)) ||
+              isAuthorizedDirectWriteMode(effectivePermissionMode) ||
               autoTrustAccept ||
               isStubChainSession ||
               isFinalAccept
@@ -2419,7 +2416,7 @@ export function registerClosureChainIpc(
               summary,
               projectPath,
               sessionId,
-              permissionMode: session?.permissionMode ?? 'suggest',
+              permissionMode: effectivePermissionMode,
               chapterId,
               autoTrustAccepted: autoTrustAccept,
             });
@@ -2434,7 +2431,7 @@ export function registerClosureChainIpc(
                 envelope: !!summary.chapter_accept,
                 persisted: summary.chapterPersisted === true,
                 acceptSkipReason: acceptSkipReason ?? null,
-                sessionMode: session?.permissionMode ?? 'suggest(fallback)',
+                sessionMode: effectivePermissionMode,
                 autoTrustAccept,
               },
               'closure:resume-chapter-chain: action completed',

@@ -1,5 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import Database from 'better-sqlite3';
 import type { WorkflowRuntime } from '@closure/desktop-agent';
 import type { PiNativeOperationRoleConfig } from '@closure/shared-contracts';
 import { ensureProject } from '@closure/storage-engine/db/projectRepository';
@@ -170,6 +171,20 @@ export function makeLeaderAndChainResponder(
       return jsonStop({ verdict: 'pass', summary: '规划卡可写', findings: [] });
     if (system.includes('路由判决'))
       return jsonStop({ decision: routeDecision, reason: isAccept ? '终稿通过' : '需人工裁决' });
+    if (system.includes('压缩提取器'))
+      return jsonStop({
+        storyTime: 1,
+        title: '寒鸦落云',
+        synopsis: '夜袭渡口与一号机停机',
+        worldPatches: [],
+        foreshadowDeltas: [],
+        arcDeltas: [],
+        timelineEvents: [],
+        emotionDelta: null,
+        end: true,
+      });
+    if (system.includes('新实体与角色关系候选提取器'))
+      return jsonStop({ entityCandidates: [], relationshipChanges: [], end: true });
     if (system.includes('Reader-Audit') || system.includes('审核')) {
       const warnDim = [
         {
@@ -198,4 +213,38 @@ export function makeLeaderAndChainResponder(
       chapterId: 'ep-2',
     });
   };
+}
+
+export function withReadonlyDurableDb<T>(dir: string, fn: (db: Database.Database) => T): T {
+  const db = new Database(join(dir, '.closure', 'runtime', 'pi-durable.sqlite'), {
+    readonly: true,
+  });
+  try {
+    return fn(db);
+  } finally {
+    db.close();
+  }
+}
+
+export function readWorkbenchCheckpointRow(dir: string, requestId: string) {
+  return withReadonlyDurableDb(dir, (db) => {
+    const row = db
+      .prepare('SELECT record_json FROM closure_pi_workbench_checkpoints WHERE request_id=?')
+      .get(requestId) as { record_json: string } | undefined;
+    return row
+      ? (JSON.parse(row.record_json) as { status: string; preOid?: string; postOid?: string })
+      : undefined;
+  });
+}
+
+export function readCurrentRow(dir: string, parentId: string) {
+  return withReadonlyDurableDb(
+    dir,
+    (db) =>
+      db
+        .prepare(
+          'SELECT status, claim_id FROM closure_pi_chapter_current WHERE parent_session_id=?',
+        )
+        .get(parentId) as { status: string; claim_id: string | null },
+  );
 }

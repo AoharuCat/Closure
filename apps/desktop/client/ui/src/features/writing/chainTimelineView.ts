@@ -12,6 +12,7 @@ import type { PendingPatchEntry } from '../../shared/store/creativeFieldsSlice';
 import { modelDisplayName } from '../../shared/model/modelDisplay';
 import { normalizeProjectPathForCompare, sameProjectPath } from '../../shared/store/projectRunBusy';
 import { CHAIN_NODE_SEGMENTS, nodeCatalogEntry, type ChainNodeSegment } from './nodeCatalog';
+import { resolveChainChapterInfo } from './writingDirectorTypes';
 
 /** 译者形态（useI18n 的 t / 测试 identity mock 同构）。 */
 export type Translator = (key: string, vars?: Record<string, string | number>) => string;
@@ -328,57 +329,62 @@ export function entryDurationMs(
 // ── 多会话条 chip 投影（W6，design §6.1） ──
 
 export type ChainChipStatus = 'running' | 'paused' | 'completed' | 'error' | 'aborted';
+const CHAIN_CHIP_STATUSES = new Set<ChainChipStatus>([
+  'running',
+  'paused',
+  'completed',
+  'error',
+  'aborted',
+]);
+type ChipChapterInput = Parameters<typeof resolveChainChapterInfo>[0];
 
-/** 单链 chip 视图（label 由组件层 i18n 格式化——投影只出机械数据）。 */
+/** 单链 chip 视图（label 由组件层 i18n 格式化）。 */
 export type ChainChipView = {
   sessionId: string;
   status: ChainChipStatus;
-  /** 待审 badge 判据 = `status==='paused'`（非 pausedReviewBySession 存在——escalate/stub 链无 pausedReview，F5 连带修正）。 */
   awaitingReview: boolean;
-  /** pause 后章号（pausedReview.chapterId → novelChapters 命中 → sortOrder+1，mirror 章行 ordinal 口径）；null = fallback「写章链」。 */
   chapterNumber: number | null;
+  chapterTitle?: string | null;
   startedAt?: number;
   updatedAt: number;
 };
 
-/**
- * `chainRunBySession` 全键 × 项目归属过滤 → chip 列表（updatedAt 降序——最近链靠前）。
- *
- * 项目归属 = 模块级 `sessionProjectPaths`（getSessionProduct/getSessionProject 映射——每链事件
- * 恒带 projectPath，handleAgentStreamEvent 逐条登记）；**chainRunAnchorByProject 每项目只存最新
- * sid 不能当全集**（design §1.2）。映射缺席（无事件面会话）保守排除——归属未知不猜。
- */
+/** `chainRunBySession` 全键 × 项目归属过滤 → chip 列表（updatedAt 降序）。 */
 export function projectChainChips(input: {
-  chainRunBySession: Record<string, { status: string; startedAt?: number; updatedAt: number }>;
-  /** 项目归属查询（agentEvents.getSessionProject 直传）。 */
+  chainRunBySession: Record<
+    string,
+    NonNullable<ChipChapterInput['run']> & { status: string; startedAt?: number; updatedAt: number }
+  >;
   sessionProjects: (sessionId: string) => string | undefined;
   projectPath: string | undefined;
   pausedReviewBySession: Record<string, { chapterId?: string } | undefined>;
-  novelChapters: Array<{ id: string; sortOrder: number }>;
+  escalateFindingsBySession?: Record<string, { chapterId?: string } | undefined>;
+  chainTimelineBySession?: Record<string, ChipChapterInput['timeline']>;
+  episodeOutlines?: ChipChapterInput['episodeOutlines'];
+  novelChapters: Array<ChipChapterInput['novelChapters'][number]>;
 }): ChainChipView[] {
   const { projectPath, sessionProjects } = input;
   if (projectPath === undefined) return [];
   const chips: ChainChipView[] = [];
   for (const [sessionId, run] of Object.entries(input.chainRunBySession)) {
     if (!run || !sameProjectPath(sessionProjects(sessionId), projectPath)) continue;
-    const pausedChapterId = input.pausedReviewBySession[sessionId]?.chapterId;
-    const chapter =
-      pausedChapterId !== undefined
-        ? input.novelChapters.find((ch) => ch.id === pausedChapterId)
-        : undefined;
-    const status: ChainChipStatus =
-      run.status === 'running' ||
-      run.status === 'paused' ||
-      run.status === 'completed' ||
-      run.status === 'error' ||
-      run.status === 'aborted'
-        ? run.status
-        : 'running'; // 未知态保守归 running（哨兵映射已收敛五值，此为防御）
+    const chInfo = resolveChainChapterInfo({
+      run,
+      timeline: input.chainTimelineBySession?.[sessionId],
+      pausedChapterId: input.pausedReviewBySession[sessionId]?.chapterId,
+      escalateChapterId: input.escalateFindingsBySession?.[sessionId]?.chapterId,
+      novelChapters: input.novelChapters,
+      episodeOutlines: input.episodeOutlines,
+    });
+    const status: ChainChipStatus = CHAIN_CHIP_STATUSES.has(run.status as ChainChipStatus)
+      ? (run.status as ChainChipStatus)
+      : 'running';
     chips.push({
       sessionId,
       status,
       awaitingReview: status === 'paused',
-      chapterNumber: chapter && Number.isFinite(chapter.sortOrder) ? chapter.sortOrder + 1 : null,
+      chapterNumber: chInfo.chapterNumber,
+      ...(chInfo.chapterTitle ? { chapterTitle: chInfo.chapterTitle } : {}),
       ...(typeof run.startedAt === 'number' && Number.isFinite(run.startedAt)
         ? { startedAt: run.startedAt }
         : {}),
@@ -389,28 +395,15 @@ export function projectChainChips(input: {
   return chips;
 }
 
-// ── chapter_candidate 待落盘审阅 envelope 扫描（CR-2，09-18 CR 批 B） ──
-
-/** 项目内一条 chapter_candidate 待落盘审阅 envelope 的视图。 */
 export type ChapterCandidateEnvelope = {
-  /** 挂载键（setPendingPatch 的会话 id——PatchReviewPanel props sessionId 同源）。 */
   sessionId: string;
-  /** envelope data.chapterId（缺席/形态坏 → null——不造数）。 */
   chapterId: string | null;
-  /** envelope 与观察链关联（挂载键 = 观察链 sid，或 patch.runId = 观察链 sid——leader 路径单源）。 */
   chainMatched: boolean;
 };
 
-/**
- * `pendingPatchBySession` 全键扫描 chapter_candidate（链产物终稿 envelope——D-g 切分判据），
- * **项目归属过滤**（mirror projectChainChips 先例：模块级 sessionProjectPaths 归属映射注入，
- * 归属未知保守排除）+ **观察链关联优先**（CR-2：他链/他项目 envelope 不得串进本链产物区）。
- *
- * 排序：chainMatched 在前（同组保持插入序）——消费方取首个即「本链关联，否则项目内唯一」。
- */
+/** 扫描当前项目的 `chapter_candidate` 待审 envelope，观察链关联优先。 */
 export function projectChapterCandidateEnvelopes(input: {
   pendingPatchBySession: Record<string, PendingPatchEntry | undefined>;
-  /** 项目归属查询（agentEvents.getSessionProject 直传——chainSessionBar 同款注入）。 */
   sessionProjects: (sessionId: string) => string | undefined;
   projectPath: string | undefined;
   observedSessionId: string | null;
@@ -418,9 +411,7 @@ export function projectChapterCandidateEnvelopes(input: {
   const { projectPath, sessionProjects, observedSessionId } = input;
   const out: ChapterCandidateEnvelope[] = [];
   for (const [sessionId, entry] of Object.entries(input.pendingPatchBySession)) {
-    if (!entry) continue;
-    // CR-2：他项目 / 归属未知 envelope 排除——跨项目扫描会让别章 chapterId 串进本链产物区。
-    if (!sameProjectPath(sessionProjects(sessionId), projectPath)) continue;
+    if (!entry || !sameProjectPath(sessionProjects(sessionId), projectPath)) continue;
     const patch = entry.patch?.patches.find((p) => (p.field as string) === 'chapter_candidate');
     if (!patch) continue;
     const dataChapterId = (patch.data as { chapterId?: unknown } | undefined)?.chapterId;

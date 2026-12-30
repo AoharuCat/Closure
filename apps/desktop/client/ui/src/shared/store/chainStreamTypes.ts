@@ -103,6 +103,11 @@ export type ChainRunState = {
   partialDraftSaved?: boolean;
   /** 快照或摘要中的草稿正文（可选）。 */
   draftText?: string;
+  /** 可选章/集元数据（流元数据或恢复摘要携带时透传，用于全状态展示章号与章名）。 */
+  chapterId?: string;
+  episodeId?: string;
+  chapterNumber?: number;
+  chapterTitle?: string;
   /** 流式正文元数据（当前 (nodeId, seq) 流）。 */
   streamNodeId: string | null;
   streamRole: string | null;
@@ -200,23 +205,54 @@ export function extractChainProgressMeta(
   summary?: Record<string, unknown>,
 ) {
   const pick = (k: string) => (meta?.[k] !== undefined ? meta[k] : summary?.[k]);
+  const readStr = (k: string) => {
+    const v = pick(k);
+    return typeof v === 'string' && v.trim() ? v.trim() : undefined;
+  };
   const rawNodes = pick('completedNodes');
   const completedNodes = Array.isArray(rawNodes)
     ? rawNodes.filter((id): id is string => typeof id === 'string')
     : undefined;
-  const rawFailed = pick('failedNodeId');
   const rawCount = pick('completedNodeCount');
   const rawTotal = pick('totalNodeCount');
   const rawResumable = pick('resumable');
   const rawPartial = pick('partialDraftSaved');
+  const rawChapterNum = pick('chapterNumber');
   return {
     resumable: typeof rawResumable === 'boolean' ? rawResumable : undefined,
-    failedNodeId: typeof rawFailed === 'string' && rawFailed.trim() ? rawFailed.trim() : undefined,
+    failedNodeId: readStr('failedNodeId'),
     completedNodes,
     completedNodeCount:
       typeof rawCount === 'number' && Number.isFinite(rawCount) ? rawCount : completedNodes?.length,
     totalNodeCount: typeof rawTotal === 'number' && rawTotal > 0 ? rawTotal : undefined,
     partialDraftSaved: typeof rawPartial === 'boolean' ? rawPartial : undefined,
+    chapterId: readStr('chapterId'),
+    episodeId: readStr('episodeId'),
+    chapterNumber:
+      typeof rawChapterNum === 'number' && Number.isFinite(rawChapterNum) && rawChapterNum > 0
+        ? rawChapterNum
+        : undefined,
+    chapterTitle: readStr('chapterTitle'),
+  };
+}
+
+export function applyChainProgressMeta(
+  cur: ChainRunState,
+  p: ReturnType<typeof extractChainProgressMeta>,
+) {
+  return {
+    ...(p.resumable !== undefined ? { resumable: p.resumable } : {}),
+    ...(p.failedNodeId !== undefined
+      ? { failedNodeId: p.failedNodeId, errorNodeId: cur.errorNodeId ?? p.failedNodeId }
+      : {}),
+    ...(p.completedNodes !== undefined ? { completedNodes: p.completedNodes } : {}),
+    ...(p.completedNodeCount !== undefined ? { completedNodeCount: p.completedNodeCount } : {}),
+    ...(p.totalNodeCount !== undefined ? { totalNodeCount: p.totalNodeCount } : {}),
+    ...(p.partialDraftSaved !== undefined ? { partialDraftSaved: p.partialDraftSaved } : {}),
+    ...(p.chapterId !== undefined ? { chapterId: p.chapterId } : {}),
+    ...(p.episodeId !== undefined ? { episodeId: p.episodeId } : {}),
+    ...(p.chapterNumber !== undefined ? { chapterNumber: p.chapterNumber } : {}),
+    ...(p.chapterTitle !== undefined ? { chapterTitle: p.chapterTitle } : {}),
   };
 }
 

@@ -30,6 +30,7 @@ export interface EscalateBeltOptions {
   readonly acknowledgedIssues?: readonly string[];
   readonly acknowledgedTargets?: readonly string[];
   readonly approvedDeviations?: readonly ResearchBriefDeviation[];
+  readonly checkpointProfile?: string;
 }
 
 const STRUCTURAL_DEVIATION_CONFLICT_RE =
@@ -39,7 +40,12 @@ const BENIGN_COUNCIL_OR_ELEVATION_RE =
   /(?:议会|会诊|导演决议|战前决议|directorPrewriteResolution|任务卡细化|任务卡要求|任务卡补充|有机升格|organic_elevation|不破硬契约)/i;
 
 const BENIGN_DETAIL_ELABORATION_RE =
-  /(?:局部(?:细节|描写|扩写|细化|微调|补充)|细节(?:扩写|细化|补充|增补|丰富|打磨)|描写(?:扩写|细化|补充|增补|丰富)|感官(?:细节|描写)|氛围(?:铺垫|描写|烘托)|微距|过渡(?:细化|衔接|润滑)|动作(?:细节|微调)|对话(?:细化|丰满)|心理(?:细节|潜台词|微调)|不改(?:变)?(?:主线|核心|走向|结局)|保留原(?:走向|结局|大纲)|遵循原大纲)/i;
+  /(?:局部(?:细节|描写|扩写|细化|微调|补充)|细节(?:扩写|细化|补充|增补|丰富|打磨)|描写(?:扩写|细化|补充|增补|丰富)|感官(?:细节|描写)|氛围(?:铺垫|描写|烘托)|微距|过渡(?:细化|衔接|润滑)|动作(?:细节|微调)|对话(?:细化|丰满)|心理(?:细节|潜台词|微调)|不改(?:变)?(?:主线|核心|走向|结局)|保留原(?:走向|结局|大纲)|遵循原大纲|chapterBrief|mustHide|recompileHints|信息差隔离|不提前泄底|暂不(?:揭露|点破|揭示)|合规调整|守住信息差|留待后续|避免(?:提前)?(?:泄底|揭露|泄露))/i;
+
+const NEGATED_INFO_HIDE_PHRASE_RE =
+  /(?:不|未|勿|暂不|避免|禁止|严禁|防止)(?:提前)?(?:揭露|泄底|暴露|泄露|泄密)/g;
+const hasStructuralDeviationConflict = (text: string): boolean =>
+  STRUCTURAL_DEVIATION_CONFLICT_RE.test(text.replace(NEGATED_INFO_HIDE_PHRASE_RE, ''));
 
 export function isNonBlockingContradictionCategory(
   category: ContradictionCategory | undefined,
@@ -51,18 +57,41 @@ export function isNonBlockingContradictionCategory(
   );
 }
 
-export function isBlockingContradictionIssue(issue: ResearchBrief['issues'][number]): boolean {
-  if (issue.severity !== 'contradiction') return false;
-  return issue.contradictionCategory === undefined || issue.contradictionCategory === 'fact_error';
-}
+export const isBlockingContradictionIssue = (issue: ResearchBrief['issues'][number]): boolean =>
+  issue.severity === 'contradiction' &&
+  (issue.contradictionCategory === undefined || issue.contradictionCategory === 'fact_error');
 
-/** True when deviation is strictly benign local detail elaboration with zero structural override signals. */
+/** True when deviation is benign detail elaboration or compliance adjustment with zero structural conflict. */
 export function isBenignDetailElaborationDeviation(deviation: ResearchBriefDeviation): boolean {
   const combined = `${deviation.plan_says} ${deviation.brief_says} ${deviation.reason}`;
-  if (STRUCTURAL_DEVIATION_CONFLICT_RE.test(combined)) return false;
   return (
-    BENIGN_COUNCIL_OR_ELEVATION_RE.test(combined) ||
-    BENIGN_DETAIL_ELABORATION_RE.test(`${deviation.brief_says} ${deviation.reason}`)
+    !hasStructuralDeviationConflict(combined) &&
+    (BENIGN_COUNCIL_OR_ELEVATION_RE.test(combined) ||
+      BENIGN_DETAIL_ELABORATION_RE.test(`${deviation.brief_says} ${deviation.reason}`))
+  );
+}
+
+/** True when autonomous mode may auto-adopt conflict-free soft deviations with explicit workaround/reason. */
+export function canAutoAdoptAutonomousSoftDeviations(
+  brief: ResearchBrief,
+  verdict: VerificationVerdict | undefined,
+  checkpointProfile?: string,
+): boolean {
+  if (
+    checkpointProfile !== 'autonomous' ||
+    verdict?.pass !== true ||
+    verdict.checklist.contradictions_zero !== true ||
+    (verdict.archive_issues?.length ?? 0) > 0 ||
+    verdict.contradictionCategory === 'fact_error' ||
+    brief.issues.some(isBlockingContradictionIssue) ||
+    brief.deviations.length === 0
+  )
+    return false;
+  return brief.deviations.every(
+    (d) =>
+      !hasStructuralDeviationConflict(`${d.plan_says} ${d.brief_says} ${d.reason}`) &&
+      d.brief_says.trim().length > 0 &&
+      d.reason.trim().length > 0,
   );
 }
 
@@ -127,36 +156,27 @@ export function formatContradictionGuardrails(
     activeCategories.add(verdict.contradictionCategory);
   }
   if (activeCategories.size === 0) return '';
-
-  const lines: string[] = [
+  const lines = [
     '【矛盾四分法·创作护栏指令】以下冲突经核实并非事实吃书，写作时必须严格执行对应护栏：',
   ];
-  if (activeCategories.has('dramatic_tension')) {
-    const detail =
-      byCategory.dramatic_tension.length > 0
-        ? `（涉及：${byCategory.dramatic_tension.join('；')}）`
-        : '';
-    lines.push(
-      `- [🔥戏剧张力源·保护并放大]${detail}：此冲突是本章结构性戏剧张力源，严禁抹平冲突或强行打圆场，必须在人物行动、交锋与抉择中保护并放大这一张力！`,
-    );
-  }
-  if (activeCategories.has('subjective_cognition')) {
-    const detail =
-      byCategory.subjective_cognition.length > 0
-        ? `（涉及：${byCategory.subjective_cognition.join('；')}）`
-        : '';
-    lines.push(
-      `- [🎭主观认知差·保持视点隔离]${detail}：此差异源于角色主观认知受限、偏见或言不由衷，严格保持当前视点人物的信息隔离，严禁全知串戏或当作吃书修平。`,
-    );
-  }
-  if (activeCategories.has('poetic_ambiguity')) {
-    const detail =
-      byCategory.poetic_ambiguity.length > 0
-        ? `（涉及：${byCategory.poetic_ambiguity.join('；')}）`
-        : '';
-    lines.push(
-      `- [🌙诗意留白·勿强行填死]${detail}：此处属于刻意保留的叙事悬念与诗意留白，保持多义与克制，勿强行编造设定填死留白。`,
-    );
+  const entries: ReadonlyArray<readonly [Exclude<ContradictionCategory, 'fact_error'>, string]> = [
+    [
+      'dramatic_tension',
+      '🔥戏剧张力源·保护并放大]${d}：此冲突是本章结构性戏剧张力源，严禁抹平冲突或强行打圆场，必须在人物行动、交锋与抉择中保护并放大这一张力！',
+    ],
+    [
+      'subjective_cognition',
+      '🎭主观认知差·保持视点隔离]${d}：此差异源于角色主观认知受限、偏见或言不由衷，严格保持当前视点人物的信息隔离，严禁全知串戏或当作吃书修平。',
+    ],
+    [
+      'poetic_ambiguity',
+      '🌙诗意留白·勿强行填死]${d}：此处属于刻意保留的叙事悬念与诗意留白，保持多义与克制，勿强行编造设定填死留白。',
+    ],
+  ];
+  for (const [key, tpl] of entries) {
+    if (!activeCategories.has(key)) continue;
+    const d = byCategory[key].length > 0 ? `（涉及：${byCategory[key].join('；')}）` : '';
+    lines.push(`- [${tpl.replace('${d}', d)}`);
   }
   return lines.join('\n');
 }
@@ -194,16 +214,10 @@ function extractOverlapTokens(text: string): string[] {
   for (const part of cleaned.split(/\s+/)) {
     if (part.length < 2) continue;
     if (/^[\u4e00-\u9fff]+$/.test(part)) {
-      if (part.length <= 3) {
-        tokens.add(part);
-      } else {
-        for (let i = 0; i <= part.length - 3; i += 1) {
-          tokens.add(part.slice(i, i + 3));
-        }
-      }
-    } else if (part.length >= 3) {
-      const lower = part.toLowerCase();
-      if (!GENERIC_ID_PREFIX_SET.has(lower)) tokens.add(lower);
+      if (part.length <= 3) tokens.add(part);
+      else for (let i = 0; i <= part.length - 3; i += 1) tokens.add(part.slice(i, i + 3));
+    } else if (part.length >= 3 && !GENERIC_ID_PREFIX_SET.has(part.toLowerCase())) {
+      tokens.add(part.toLowerCase());
     }
   }
   return Array.from(tokens);
@@ -269,12 +283,11 @@ function collectOverrideContext(options: EscalateBeltOptions): {
     ...(options.acknowledgedConflictSummary ?? []),
     ...(options.acknowledgedIssues ?? []),
   ].filter((s) => typeof s === 'string' && s.trim().length > 0);
-  const acknowledgedTargetSet = new Set<string>();
-  for (const t of options.acknowledgedTargets ?? []) {
-    if (typeof t === 'string' && t.trim().length > 0) {
-      acknowledgedTargetSet.add(t.trim().toLowerCase());
-    }
-  }
+  const acknowledgedTargetSet = new Set(
+    (options.acknowledgedTargets ?? [])
+      .filter((t): t is string => typeof t === 'string' && t.trim().length > 0)
+      .map((t) => t.trim().toLowerCase()),
+  );
   for (const text of acknowledgedTexts) {
     for (const key of extractOverrideTargetKeys(text)) acknowledgedTargetSet.add(key);
   }
@@ -431,15 +444,17 @@ export function readAuthorPlanOverrideAck(
   const acknowledgedIssues = readNonEmptyStrings(obj.acknowledgedIssues);
   const acknowledgedTargets = readNonEmptyStrings(obj.acknowledgedTargets);
   const approvedDeviations = Array.isArray(obj.approvedDeviations)
-    ? obj.approvedDeviations.filter(
-        (item): item is ResearchBriefDeviation =>
-          Boolean(item) &&
-          typeof item === 'object' &&
-          typeof (item as Record<string, unknown>).scene_ref === 'string' &&
-          typeof (item as Record<string, unknown>).plan_says === 'string' &&
-          typeof (item as Record<string, unknown>).brief_says === 'string' &&
-          typeof (item as Record<string, unknown>).reason === 'string',
-      )
+    ? obj.approvedDeviations.filter((item): item is ResearchBriefDeviation => {
+        const d = item as Partial<ResearchBriefDeviation> | null;
+        return Boolean(
+          d &&
+            typeof d === 'object' &&
+            typeof d.scene_ref === 'string' &&
+            typeof d.plan_says === 'string' &&
+            typeof d.brief_says === 'string' &&
+            typeof d.reason === 'string',
+        );
+      })
     : [];
   return {
     planOverrideAcknowledged: true,
@@ -457,33 +472,24 @@ export function readAuthorPlanOverrideAck(
 /** Formats a clear Chinese notice for Phase 1 self-check when the author explicitly overrode a plan conflict. */
 export function formatAuthorPlanOverridePhase1Notice(ack: AuthorPlanOverrideAck): string {
   const isResearchOverride = ack.source === 'research-suspension';
-  const lines = [
-    isResearchOverride
-      ? '【作者已明确放行本次写前核查冲突 · 禁止重复挂起】作者已审阅上轮写前核查报告并选择「认可规避方案，直接按当前规划开写」：'
-      : '【作者已明确放行当前规划冲突】作者已知晓写前冲突并决定直接按当前规划开写：',
-  ];
   const displayItems =
     ack.acknowledgedConflictSummary.length > 0
       ? ack.acknowledgedConflictSummary
       : (ack.acknowledgedIssues ?? []);
-  for (const item of displayItems.slice(0, 6)) {
-    lines.push(`- 已放行项：${item}`);
-  }
-  if (ack.approvedDeviations && ack.approvedDeviations.length > 0) {
-    for (const d of ack.approvedDeviations.slice(0, 4)) {
-      lines.push(
-        `- 已认可规避方案（${d.scene_ref}）：原规划「${d.plan_says}」→ 按「${d.brief_says}」处理（${d.reason}）`,
-      );
-    }
-  }
-  if (isResearchOverride) {
-    lines.push(
-      '执行铁律：① 请直接将上述已放行的规避/处理方案落实到 execution_plan 中并推进至第二步正文起草；严禁将上述已放行的规划卡旧表述或措辞冲突再次写入 issues(severity="contradiction")，也严禁以「与作者放行决议冲突」为由再次触发中止！② 与本章硬主线无关的历史设定卡维护备注不阻断开写。③ 仅当核查出放行范围之外的全新硬事实错误（如已死角色复活、物理时间线硬悖论）时，才如实标出。',
-    );
-  } else {
-    lines.push(
-      '执行铁律：① 请将上述已放行规划冲突的规避与落笔方案直接写入 execution_plan（如需记录备忘，仅可用 issues(severity="info")）；严禁将上述已放行冲突再次写入 issues(severity="contradiction")，也严禁把规避方案塞进未批准 deviations 导致再次挂起中止！② 仅当核查出放行范围之外的真实档案硬事实错误（fact_error）时，才如实标出。',
-    );
-  }
+  const lines = [
+    isResearchOverride
+      ? '【作者已明确放行本次写前核查冲突 · 禁止重复挂起】作者已审阅上轮写前核查报告并选择「认可规避方案，直接按当前规划开写」：'
+      : '【作者已明确放行当前规划冲突】作者已知晓写前冲突并决定直接按当前规划开写：',
+    ...displayItems.slice(0, 6).map((item) => `- 已放行项：${item}`),
+    ...(ack.approvedDeviations ?? [])
+      .slice(0, 4)
+      .map(
+        (d) =>
+          `- 已认可规避方案（${d.scene_ref}）：原规划「${d.plan_says}」→ 按「${d.brief_says}」处理（${d.reason}）`,
+      ),
+    isResearchOverride
+      ? '执行铁律：① 请直接将上述已放行的规避/处理方案落实到 execution_plan 中并推进至第二步正文起草；严禁将上述已放行的规划卡旧表述或措辞冲突再次写入 issues(severity="contradiction")，也严禁以「与作者放行决议冲突」为由再次触发中止！② 与本章硬主线无关的历史设定卡维护备注不阻断开写。③ 仅当核查出放行范围之外的全新硬事实错误（如已死角色复活、物理时间线硬悖论）时，才如实标出。'
+      : '执行铁律：① 请将上述已放行规划冲突的规避与落笔方案直接写入 execution_plan（如需记录备忘，仅可用 issues(severity="info")）；严禁将上述已放行冲突再次写入 issues(severity="contradiction")，也严禁把规避方案塞进未批准 deviations 导致再次挂起中止！② 仅当核查出放行范围之外的真实档案硬事实错误（fact_error）时，才如实标出。',
+  ];
   return lines.join('\n');
 }

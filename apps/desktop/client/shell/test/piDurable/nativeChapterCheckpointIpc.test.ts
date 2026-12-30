@@ -53,6 +53,10 @@ vi.mock('../../main/sync', async (original) => ({
   loadProject: (path: string) => JSON.parse(readFileSync(join(path, 'project.yaml'), 'utf8')),
 }));
 import { registerClosureChainIpc } from '../../main/ipc/closureChainIpc';
+import {
+  createChapterSummaryQualifier,
+  resolveResumeEffectivePermissionMode,
+} from '../../main/ipc/chapterResumeAuthorityHelper';
 import { allowPath } from '@closure/shell-core/core/pathGuard';
 import { closeDb as closeShellDb } from '@closure/storage-engine/db';
 import { ensureProject } from '@closure/storage-engine/db/projectRepository';
@@ -448,5 +452,51 @@ describe('actual resume IPC to cold native workflow', () => {
     } finally {
       fixture.db.close();
     }
+  });
+
+  it('restores resume effective permissionMode Fail-Closed and rejects unqualified summary calls', async () => {
+    const restoredCalls: Array<{ id: string; mode: string }> = [];
+    const discussionRes = resolveResumeEffectivePermissionMode('/work/novel', 'sess-1', {
+      getSession: () => ({ permissionMode: 'discussion', capabilityMode: 'standard' }),
+      setSessionPermissionMode: (id, mode) => restoredCalls.push({ id, mode }),
+    });
+    expect(discussionRes.permissionMode).toBe('execution');
+    expect(restoredCalls).toEqual([{ id: 'sess-1', mode: 'execution' }]);
+
+    const missingRes = resolveResumeEffectivePermissionMode('/work/novel', 'sess-2', {
+      getSession: () => undefined,
+    });
+    expect(missingRes.permissionMode).toBe('execution');
+
+    const readonlyCalls: string[] = [];
+    const readonlyRes = resolveResumeEffectivePermissionMode('/work/novel', 'sess-ro', {
+      getSession: () => ({ permissionMode: 'readonly', capabilityMode: 'readonly' }),
+      setSessionPermissionMode: (id) => readonlyCalls.push(id),
+    });
+    expect(readonlyRes.permissionMode).toBe('readonly');
+    expect(readonlyCalls).toEqual([]);
+
+    const sandboxRes = resolveResumeEffectivePermissionMode(
+      join('/work', 'showcase-sandbox', 'magical-girl-rice-shower'),
+      'sess-sb',
+      {
+        getSession: () => ({ permissionMode: 'discussion', capabilityMode: 'standard' }),
+        setSessionPermissionMode: (id) => readonlyCalls.push(id),
+      },
+    );
+    expect(sandboxRes.permissionMode).toBe('discussion');
+    expect(readonlyCalls).toEqual([]);
+
+    // Outside an active chapter-summary-node scope, materialize_chapter_summary MUST fail closed.
+    await expect(
+      createChapterSummaryQualifier({
+        projectDir: '/work/novel',
+        sessionId: 'sess-1',
+        params: { episodeId: 'ep-1' },
+        abort: new AbortController().signal,
+        nativeTurnReference: { sessionId: 'child-1', originalRequestId: 'child-req-1' },
+        nativeDialoguePorts,
+      }),
+    ).rejects.toThrow('workbench-summary-current-chain-required');
   });
 });

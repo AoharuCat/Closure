@@ -419,7 +419,7 @@ describe('五 kind 载荷断言', () => {
     if (summary.kind !== 'items') return;
     expect(summary.total).toBe(60);
     expect(summary.items.length).toBe(50);
-    expect(summary.label).toBe('physical 轴提取：60 条状态变化 · 1 主体');
+    expect(summary.label).toBe('物理轴提取：60 条状态变化 · 1 主体');
     expect(summary.items[0]).toBe('char:lin-0 /位置 replace——状态变化 0');
   });
 
@@ -440,8 +440,8 @@ describe('五 kind 载荷断言', () => {
     );
     expect(summary).toEqual({
       kind: 'items',
-      label: 'Promise 涌现登记：2 项（已落盘）',
-      items: ['add_promise · 密信的下落', 'add_beat · b9'],
+      label: '伏笔涌现登记：2 项（已落盘）',
+      items: ['新增伏笔 · 密信的下落', '登记推进 · b9'],
       total: 2,
     });
     const { summary: skipped } = await projectFixture(
@@ -455,7 +455,7 @@ describe('五 kind 载荷断言', () => {
     );
     expect(skipped).toEqual({
       kind: 'line',
-      line: 'Promise 涌现：gap 3 · 无登记动作（LLM produced no valid Promise actions）',
+      line: '伏笔涌现：缺口 3 · 无登记动作（LLM produced no valid Promise actions）',
     });
   });
 
@@ -470,10 +470,10 @@ describe('五 kind 载荷断言', () => {
     expect(summary.kind).toBe('items');
     if (summary.kind !== 'items') return;
     expect(summary.items.length).toBe(50);
-    expect(summary.items[0]).toBe('add_beat · b0');
-    expect(summary.items[49]).toBe('add_beat · b49');
+    expect(summary.items[0]).toBe('登记推进 · b0');
+    expect(summary.items[49]).toBe('登记推进 · b49');
     expect(summary.total).toBe(60);
-    expect(summary.label).toBe('Promise 涌现登记：60 项');
+    expect(summary.label).toBe('伏笔涌现登记：60 项');
   });
 
   it('draft-writer → line：整章交付 / 段落级 / 挂起三形态', async () => {
@@ -648,7 +648,7 @@ describe('五 kind 载荷断言', () => {
       totalSubjects: 2,
       writeErrors: [],
     });
-    expect(merge).toEqual({ kind: 'line', line: '世界状态落表：1 片 · 4 条 patch · 2 主体' });
+    expect(merge).toEqual({ kind: 'line', line: '世界状态落表：1 片 · 4 条变更 · 2 主体' });
 
     const { summary: mergeErr } = await projectFixture('world-merge-node', 'world_state.events', {
       writes: [],
@@ -658,7 +658,7 @@ describe('五 kind 载荷断言', () => {
     });
     expect(mergeErr).toEqual({
       kind: 'line',
-      line: '世界状态落表：0 片 · 0 条 patch · 0 主体 · 1 片写失败',
+      line: '世界状态落表：0 片 · 0 条变更 · 0 主体 · 1 片写失败',
     });
 
     const { summary: emotion } = await projectFixture(
@@ -815,7 +815,7 @@ describe('五 kind 载荷断言', () => {
       warnings: [{ sliceId: 'ep1:9' }],
       summary: 'drift: 1',
     });
-    expect(driftWarn).toEqual({ kind: 'line', line: 'storyTime 漂移：1 条 slice 落在本章场窗外' });
+    expect(driftWarn).toEqual({ kind: 'line', line: '故事时间漂移：1 条片段落在本章场窗外' });
     const { summary: driftSkip } = await projectFixture('storytime-drift-node', 'storytime_drift', {
       runId: 'r',
       episodeId: null,
@@ -824,7 +824,7 @@ describe('五 kind 载荷断言', () => {
       warnings: [],
       summary: 'skip',
     });
-    expect(driftSkip).toEqual({ kind: 'line', line: 'storyTime 漂移守卫：跳过（no_episodeId）' });
+    expect(driftSkip).toEqual({ kind: 'line', line: '故事时间漂移守卫：跳过（no_episodeId）' });
 
     const { summary: mention } = await projectFixture('mention-ledger-node', 'mention_signals', {
       runId: 'r',
@@ -834,7 +834,7 @@ describe('五 kind 载荷断言', () => {
       signals: [{ name: '林昭' }],
       summary: 'ok',
     });
-    expect(mention).toEqual({ kind: 'line', line: 'mention 台账：7 行 · 1 条共现信号' });
+    expect(mention).toEqual({ kind: 'line', line: '出场台账：7 行 · 1 条共现信号' });
     const { summary: mentionSkip } = await projectFixture(
       'mention-ledger-node',
       'mention_signals',
@@ -849,7 +849,7 @@ describe('五 kind 载荷断言', () => {
     );
     expect(mentionSkip).toEqual({
       kind: 'line',
-      line: 'mention 台账：跳过（tool_not_registered）',
+      line: '出场台账：跳过（tool_not_registered）',
     });
 
     const { summary: sync } = await projectFixture('story-sync-agent', 'story.sync', {
@@ -858,7 +858,7 @@ describe('五 kind 载荷断言', () => {
       summary: '主角状态更新',
       patches: [{ field: 'asset_cards' }, { field: 'scene_graph' }],
     });
-    expect(sync).toEqual({ kind: 'line', line: 'story-sync：2 条设定补丁——主角状态更新' });
+    expect(sync).toEqual({ kind: 'line', line: '正文反哺：2 条设定补丁——主角状态更新' });
 
     const { summary: feedback } = await projectFixture('feedback-ledger-node', 'feedback_ledger', {
       runId: 'r',
@@ -868,7 +868,7 @@ describe('五 kind 载荷断言', () => {
     });
     expect(feedback).toEqual({
       kind: 'line',
-      line: '反馈台账：2/3 项已写（review.latest、emotion_verify_result）',
+      line: '反馈台账：2/3 项已写（审读结论、情绪轨迹校验）',
     });
     const { summary: feedbackEmpty } = await projectFixture(
       'feedback-ledger-node',
@@ -1476,13 +1476,13 @@ describe('WorkflowRuntime.runChapterChain — chain-node-artifact e2e', () => {
     });
     expect(byNode('world-extractor-physical').summary).toEqual({
       kind: 'items',
-      label: 'physical 轴提取：1 条状态变化 · 1 主体',
+      label: '物理轴提取：1 条状态变化 · 1 主体',
       items: ['char:lin /位置 replace——林昭抵达 B 城'],
       total: 1,
     });
     expect(byNode('story-sync-agent').summary).toEqual({
       kind: 'line',
-      line: 'story-sync：0 条设定补丁——无可提取',
+      line: '正文反哺：0 条设定补丁——无可提取',
     });
     expect(byNode('draft-writer-agent').seq).toBe(0);
     expect(byNode('brief-compiler-node').seq).toBe(-1);

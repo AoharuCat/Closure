@@ -2,8 +2,14 @@ import type { PiNativeOperationRef, PiRunBudgetBindingBlock } from '@closure/sha
 import type { Conversation, ConversationId } from '@earendil-works/pi-durable';
 import { resolveModel } from '@closure/pi-runtime-host/runtime/modelGateway/modelResolution';
 import { isClosurePiRuntimeAdapterClosed } from '@closure/pi-runtime-host/runtime/piDurable/factory';
-import { readNativeBranchOrigin, readNativeForkPoint } from '@closure/pi-runtime-host/runtime/piDurable/nativeBranchOrigin';
-import { nativeEnhancedGoalId, readNativeEnhancedGoalState } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedGoalStore';
+import {
+  readNativeBranchOrigin,
+  readNativeForkPoint,
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeBranchOrigin';
+import {
+  nativeEnhancedGoalId,
+  readNativeEnhancedGoalState,
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedGoalStore';
 import {
   type NativeEnhancedSummaryIntake,
   readNativeEnhancedSummaryIntake,
@@ -11,7 +17,10 @@ import {
 import { nativeSourceHash } from '../../nativeOperationTool';
 import { assertNativeSourceUpdateCurrentInTx } from '../../sourceUpdateActions';
 import { readSourceUpdateActionHistoryInTx } from '@closure/pi-runtime-host/runtime/piDurable/sourceUpdateResumeFacts';
-import { type BetterSqliteTransactionContext, SqliteQueueBusyError } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
+import {
+  type BetterSqliteTransactionContext,
+  SqliteQueueBusyError,
+} from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import { WorkbenchCheckpoints } from '@closure/pi-runtime-host/runtime/piDurable/workbenchCheckpoints';
 import { createNativeOwnerReadSelectors } from '../readSelectors/createOwnerReadSelectors';
 import type { ProjectHostState } from '../types/internalHostState';
@@ -35,8 +44,6 @@ export function createHostKernel(options: ClosureDialogueHostOptions) {
     now,
     mapKey,
     externalTurns,
-    chapterParentSourceGuards,
-    toolOriginalRequests,
     sourceUpdateExecutions,
     enhancedSourceUpdateOwners,
   } = core;
@@ -254,12 +261,10 @@ export function createHostKernel(options: ClosureDialogueHostOptions) {
     },
     withChapterScope: (ref, run) =>
       late.inChapterAuthorScope(late.chapterAuthorActive.get(late.chapterOperationKey(ref)), run),
-    receiptScope: (operation) =>
-      [...chapterParentSourceGuards.entries()].find(
-        ([id, value]) =>
-          nativeSourceHash(value.anchor) === nativeSourceHash(operation) &&
-          toolOriginalRequests.get(id) === value.requestId,
-      )?.[1].family ?? operation,
+    // Child chapter operations freeze their own basis at start and must only replay
+    // receipts within their own lineage; parent queries still see child receipts via
+    // child lineageRefHashes containing the parent operation.
+    receiptScope: (operation) => operation,
     discussionHistory: (tx, origin) => late.discussionPlans.history(tx, origin),
   });
 

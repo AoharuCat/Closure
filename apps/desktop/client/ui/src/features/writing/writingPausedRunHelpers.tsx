@@ -6,6 +6,7 @@ import {
 import type { ChainRunState } from '../../shared/store/chainStreamBuffer';
 import { resolveChainPreparingLabelKey } from '../../shared/store/chainStreamBuffer';
 import { resolveObservedChainSession } from './chainTimelineView';
+import { formatObservedChainChapterTitle, resolveChainChapterInfo } from './writingDirectorTypes';
 import { Button } from '../../shared/components/fluent';
 import { Collapsible } from '../../shared/components/Collapsible';
 import { InlineNotice } from '../../shared/components/feedback';
@@ -107,13 +108,58 @@ export function resolveWritingObservedChainSession(
     return resolved;
   }
   const status = state.chainRunBySession[resolved]?.status;
-  const isTerminalFailure = status === 'aborted' || status === 'error' || status === 'interrupted';
+  const isTerminal =
+    status === 'completed' ||
+    status === 'aborted' ||
+    status === 'error' ||
+    status === 'interrupted';
   const isFreshSession =
     (state.agentSessionId === null &&
       Boolean(state.draftSession || state.agentChainFallbackHidden)) ||
     (state.agentSessionId !== null && !(state.agentSessionId in state.chainRunBySession));
-  if (isFreshSession && resolved !== state.agentSessionId && isTerminalFailure) return null;
+  if (isFreshSession && resolved !== state.agentSessionId && isTerminal) return null;
   return resolved;
+}
+
+/** Resolves outline count, active chain chapter id, and formatted chapter title for WritingPage. */
+export function readChainHeader(
+  chain: {
+    id: string | null;
+    run: ChainRunState | undefined;
+    timeline: Parameters<typeof resolveChainChapterInfo>[0]['timeline'];
+    pausedChapterId?: string;
+    escalateChapterId?: string;
+  },
+  doc: {
+    novelChapters: Parameters<typeof resolveChainChapterInfo>[0]['novelChapters'];
+    creativeFields: unknown;
+    resolvedTitlesById: Readonly<Record<string, string>>;
+  },
+  t: (key: string, vars?: Record<string, string | number>) => string,
+) {
+  const cf = doc.creativeFields as {
+    outline?: { phases?: unknown };
+    episode_outlines?: Parameters<typeof resolveChainChapterInfo>[0]['episodeOutlines'];
+  };
+  const info = resolveChainChapterInfo({
+    run: chain.run,
+    timeline: chain.timeline,
+    pausedChapterId: chain.pausedChapterId,
+    escalateChapterId: chain.escalateChapterId,
+    novelChapters: doc.novelChapters,
+    episodeOutlines: cf?.episode_outlines,
+    resolvedTitlesById: doc.resolvedTitlesById,
+  });
+  return {
+    outlineVolumeCount: Array.isArray(cf?.outline?.phases) ? cf.outline.phases.length : 0,
+    chapterId: info.chapterId,
+    chapterTitle: formatObservedChainChapterTitle({
+      observedChainId: chain.id,
+      chapterNumber: info.chapterNumber,
+      chapterTitle: info.chapterTitle,
+      t,
+    }),
+  };
 }
 
 export function resolvePausedHeaderTitleKey(flags: {

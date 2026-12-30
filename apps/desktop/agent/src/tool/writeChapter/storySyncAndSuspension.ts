@@ -5,6 +5,7 @@ import type { SessionPermissionMode } from '../../runtime/toolPolicy';
 import type { ToolContext, ToolResult } from '../../types';
 import { findActiveBatchRun, upsertBatchRun } from '../batch-state';
 import { isAuthorizedDirectWriteMode } from './paramsAndProjectInput';
+import { sanitizeAuthorFacingPauseText } from './workflowAuthorTextSanitizer';
 
 export const STORY_SYNC_REVIEW_CAP = 8;
 
@@ -115,27 +116,28 @@ export function truncateQuoteForDisplay(quote: string): string {
 }
 
 export function formatResearchSuspensionDetail(suspension: ResearchSuspension): string[] {
+  const clean = (value: string): string => sanitizeAuthorFacingPauseText(value);
   const lines: string[] = [];
   if (suspension.kind === 'verify_exhausted') {
     lines.push(
-      `本章出发核查 ${suspension.rounds} 轮仍未通过（verify_exhausted）——写手在动笔前的调查简报始终有缺漏未清空，本章挂起：`,
+      `本章出发核查 ${suspension.rounds} 轮仍未通过（核查缺漏未清）——写手在动笔前的调查简报始终有缺漏未清空，本章挂起：`,
     );
     for (const g of suspension.gaps ?? []) {
-      lines.push(`  · 缺漏：${g.desc}（补查线索：${g.source_hint}）`);
+      lines.push(`  · 缺漏：${clean(g.desc)}（补查线索：${clean(g.source_hint)}）`);
     }
     if ((suspension.gaps ?? []).length === 0) {
       lines.push('  ·（挂起载荷未附缺漏清单——防御性兜底形态，正常路径不应出现）');
     }
   } else {
     lines.push(
-      '本章动笔前自查发现任务卡与资料矛盾 / 写前偏离（research_contradiction）——结构性问题不带病开写，本章挂起，须作者决断：',
+      '本章动笔前自查发现任务卡与资料矛盾 / 写前偏离（写前核查冲突）——结构性问题不带病开写，本章挂起，须作者决断：',
     );
     for (const i of suspension.evidence?.contradictions ?? []) {
-      lines.push(`  · 矛盾：${i.desc}`);
+      lines.push(`  · 矛盾：${clean(i.desc)}`);
     }
     for (const d of suspension.evidence?.deviations ?? []) {
       lines.push(
-        `  · 偏离：${d.scene_ref}——计划 ${d.plan_says} / 写手拟 ${d.brief_says}（${d.reason}）`,
+        `  · 偏离：${clean(d.scene_ref)}——计划 ${clean(d.plan_says)} / 写手拟 ${clean(d.brief_says)}（${clean(d.reason)}）`,
       );
     }
     if (

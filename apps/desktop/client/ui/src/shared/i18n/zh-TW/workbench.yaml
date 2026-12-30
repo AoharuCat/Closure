@@ -443,7 +443,7 @@ workbench:
     reading: "正在讀取…"
     retained: "歷史唯讀稿件"
     paused: "暫停審核中的唯讀草稿"
-    boundary: "此檢視僅供核對閱讀，尚未儲存為正式章節；如需儲存或修改，請返回原檢視操作。"
+    boundary: "此檢視僅供核對閱讀，尚未儲存為正式章節；如需儲存或修改，請返回原對話操作。"
     provenance: "稿件來源"
     session: "對話"
     run: "執行記錄"

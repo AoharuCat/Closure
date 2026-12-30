@@ -33,6 +33,7 @@ import {
 } from './compactChapterChain';
 import { applyEpistemicAdmissionGateToWrites } from './epistemicAdmissionBridge';
 import { isAbortError } from './llm-node';
+import { currentNativeChapterOperation } from './native-chapter-operation';
 import { sanitizeRevealLayer } from './characterSchoolAuditHelpers';
 import type {
   CompactKnownPromiseHint,
@@ -322,12 +323,17 @@ export async function settleCompactPromises(params: {
         }
       }
       if (actions.length > 0) {
+        const operation = currentNativeChapterOperation();
+        const writeToolCtx =
+          operation && operation.projectPath === settleToolCtx.projectPath
+            ? operation.derivativeToolContext()
+            : settleToolCtx;
         try {
           const res = await executeChainToolCall({
             tool: promiseTool,
             toolId: 'promise_ledger_update',
             params: { actions, autoApply: true },
-            ctx: settleToolCtx,
+            ctx: writeToolCtx,
             grant: { workflowId: 'chapter-chain', stage: 'promise-emergence' },
           });
           const meta = res.metadata as { applied?: boolean; ok?: boolean } | undefined;
@@ -335,7 +341,7 @@ export async function settleCompactPromises(params: {
           settlementSummary.promiseLedger = { applied, actionCount: actions.length };
           run.artifacts['promise_emergence'] = { actions, applied, fieldPatch: res.metadata };
         } catch (err) {
-          if (isAbortError(err) || settleToolCtx.abort?.aborted) throw err;
+          if (isAbortError(err) || writeToolCtx.abort?.aborted) throw err;
           const msg = err instanceof Error ? err.message : String(err);
           logger.warn({ episodeId, err: msg }, 'post-write-settle: promise_ledger_update failed');
           settlementSummary.promiseLedger = {

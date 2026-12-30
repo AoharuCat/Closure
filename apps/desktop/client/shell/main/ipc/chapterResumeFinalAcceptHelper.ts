@@ -77,7 +77,10 @@ function parseAutoCreatePlan(value: unknown): AutoCreateChapterPlan | undefined 
 }
 
 const sameAutoCreatePlan = (a: AutoCreateChapterPlan, b: AutoCreateChapterPlan | undefined) =>
-  b !== undefined && a.stem === b.stem && a.episodeIndex === b.episodeIndex && a.title === b.title;
+  b !== undefined &&
+  a.stem === b.stem &&
+  a.episodeIndex === b.episodeIndex &&
+  (a.title === b.title || a.title === a.stem);
 
 /** Strips pre-existing YAML frontmatter and duplicate leading `# <title|stem>` before wrapping once. */
 export function normalizeAutoCreatedChapterContent(

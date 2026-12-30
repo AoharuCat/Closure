@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RuntimeIncidentCardPayload } from '@closure/shared-contracts';
 import { AgentAttentionRail } from '../src/features/agent-panel/AgentAttentionRail';
+import { isDuplicateChainTailError } from '../src/features/agent-panel/agentAttentionChainDedup';
 import { RuntimeIncidentCard } from '../src/features/agent-panel/RuntimeIncidentCard';
 import { useAppStore } from '../src/shared/store/appStore';
 import { __clearAgentEventTracks, handleAgentStreamEvent } from '../src/shared/store/agentEvents';
@@ -409,5 +410,70 @@ describe('session chat incident single-source lifecycle', () => {
     expect(btnDisabled).toBeDisabled();
     fireEvent.click(btnDisabled);
     expect(onRetryManual).not.toHaveBeenCalled();
+  });
+
+  it('Run 30: hides continueFromCheckpoint on non-resumable chain error and dedups wrapped admission-denied tail errors', () => {
+    expect(
+      isDuplicateChainTailError({
+        error: 'model request admission denied: native-chapter-author-revoked',
+        isBrokenCheckpointError: false,
+        chainRun: {
+          sessionId: SESSION_ID,
+          runId: 'run-1',
+          status: 'error',
+          errorMessage: 'Chapter chain failed: native-chapter-author-revoked',
+        },
+      }),
+    ).toBe(true);
+    expect(
+      isDuplicateChainTailError({
+        error: 'model request admission denied: reason-a',
+        isBrokenCheckpointError: false,
+        chainRun: {
+          sessionId: SESSION_ID,
+          runId: 'run-1',
+          status: 'error',
+          errorMessage: 'model request admission denied: reason-b',
+        },
+      }),
+    ).toBe(false);
+
+    render(
+      <AgentAttentionRail
+        resolvedLocale="zh-CN"
+        projectPath={PROJECT_PATH}
+        sessionId={SESSION_ID}
+        inlineChainRun={{
+          sessionId: SESSION_ID,
+          runId: 'run-u',
+          status: 'error',
+          resumable: false,
+          errorMessage: 'transient-upstream-error',
+        }}
+        enhancedStatus="idle"
+        enhancedGoals={[]}
+        onRetryEnhanced={vi.fn()}
+        hasLiveChatEnhancedGoal={false}
+        isDialoguePendingError={false}
+        showNativeResponseUnavailable={false}
+        showTurnStoppedLine={false}
+        hasSessionTailError
+        error="different-tail-error"
+        generating={false}
+        retryScope={{ sessionId: SESSION_ID, projectPath: PROJECT_PATH, disabled: false }}
+        retryMessage={{ id: 'u-1', content: '再试一次' }}
+        hasTurnCheckpoint
+        onRetryMessage={vi.fn()}
+        onResumeContinue={vi.fn()}
+        onResumeRerun={vi.fn()}
+        onClearAgentError={vi.fn()}
+        t={zhT}
+      />,
+      { wrapper },
+    );
+    expect(
+      screen.queryByRole('button', { name: zhT('agent.turnResume.continueFromCheckpoint') }),
+    ).toBeNull();
+    expect(screen.getByRole('button', { name: zhT('agent.retry') })).toBeVisible();
   });
 });

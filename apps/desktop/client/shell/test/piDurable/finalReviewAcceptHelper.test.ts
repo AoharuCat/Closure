@@ -37,6 +37,44 @@ describe('chapterResumeFinalAcceptHelper Fail-Closed invariants', () => {
     });
     expect(planRes.createPlan).toBeUndefined();
 
+    // Dual compatibility: legacy checkpoint (title === stem) and new checkpoint (title === outline title)
+    // both pass when stem and episodeIndex match; forged arbitrary title still fails closed.
+    const outlinedEpisodes = [
+      { id: 'ep-1', index: 0, title: '开篇' },
+      { id: 'ep-2', index: 1, title: '不疼的手指' },
+    ];
+    const novelCh1 = [{ id: '第01章', sort_order: 0, episodeRefs: ['ep-1'] }];
+    expect(
+      resolveResumeChapterAutoCreatePlan({
+        episodeId: 'ep-2',
+        episodeOutlines: outlinedEpisodes,
+        novelChapters: novelCh1,
+        snapshotArtifacts: {
+          chapter_creation_plan: { stem: '第02章', episodeIndex: 1, title: '第02章' },
+        },
+      }).createPlan,
+    ).toEqual({ stem: '第02章', episodeIndex: 1, title: '第02章' });
+    expect(
+      resolveResumeChapterAutoCreatePlan({
+        episodeId: 'ep-2',
+        episodeOutlines: outlinedEpisodes,
+        novelChapters: novelCh1,
+        snapshotArtifacts: {
+          chapter_creation_plan: { stem: '第02章', episodeIndex: 1, title: '不疼的手指' },
+        },
+      }).createPlan,
+    ).toEqual({ stem: '第02章', episodeIndex: 1, title: '不疼的手指' });
+    expect(
+      resolveResumeChapterAutoCreatePlan({
+        episodeId: 'ep-2',
+        episodeOutlines: outlinedEpisodes,
+        novelChapters: novelCh1,
+        snapshotArtifacts: {
+          chapter_creation_plan: { stem: '第02章', episodeIndex: 1, title: '篡改标题' },
+        },
+      }).createPlan,
+    ).toEqual({ stem: '第02章', episodeIndex: 1, title: '不疼的手指' });
+
     const baseSnap = {
       runId: 'run-1',
       status: 'paused',

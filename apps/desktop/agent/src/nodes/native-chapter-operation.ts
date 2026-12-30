@@ -12,9 +12,11 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { toolInputJsonSchema } from '../tool/jsonSchema';
 import type {
   NativeDialoguePorts,
+  NativeReadContext,
   PiNativeChildInput,
   PiNativeEnhancedAttempt,
   PiNativeHistoryMessage,
+  PiNativeManualChapterAuthorRef,
   PiNativeOperationCapture,
   PiNativeOperationRef,
   PiNativeChapterSourceBasis,
@@ -25,9 +27,10 @@ import type {
   PiNativeResearchPreparedOperands,
   PiNativeToolExecute,
   PiNativeTurnInput,
+  ResearchBrief,
 } from '@closure/shared-contracts';
 import type { GenerateFn } from './llm-node';
-import type { NativeTurnReference } from '../types';
+import type { NativeTurnReference, SessionMessage, ToolContext, ToolResult } from '../types';
 import {
   narrowReadContext,
   chainModelSelectedSchema,
@@ -38,6 +41,7 @@ import {
   type ModelFallbackSwitchEvent,
 } from '@closure/shared-contracts';
 import { currentChainNodeScope } from '../runtime/chainNodeScope';
+import { logger } from '../logger';
 import { createReadContextReport } from './read-context-report';
 import { researchBriefSchema, verificationVerdictSchema } from '@closure/shared-contracts';
 import { extractJson } from './extract-json';
@@ -99,9 +103,9 @@ export interface NativeChapterWriterToolBridge {
 }
 
 export interface NativeChapterOperationInput {
-  readContext?: import('@closure/shared-contracts').NativeReadContext;
+  readContext?: NativeReadContext;
   abort?: AbortSignal;
-  manual?: import('@closure/shared-contracts').PiNativeManualChapterAuthorRef;
+  manual?: PiNativeManualChapterAuthorRef;
   capture?: PiNativeOperationCapture;
   original?: NativeTurnReference;
   validateSource?: () => void | Promise<void>;
@@ -120,11 +124,8 @@ export function createNativeChapterOperation(input: {
 }) {
   const { ports, projectPath, parentSessionId, artifacts, control } = input;
   if (input.resuming) {
-    const previous = (
-      artifacts.read_context as
-        | { context?: import('@closure/shared-contracts').NativeReadContext }
-        | undefined
-    )?.context;
+    const previous = (artifacts.read_context as { context?: NativeReadContext } | undefined)
+      ?.context;
     const current = control?.readContext;
     // Saved artifacts were prepared under this exact scope. Narrower scopes must
     // prepare fresh artifacts rather than reuse a broader model input on resume.
@@ -189,11 +190,7 @@ export function createNativeChapterOperation(input: {
   if (basis) artifacts[NATIVE_CHAPTER_SOURCE_BASIS] = basis;
   const frozenReadContext =
     control?.readContext ??
-    (
-      artifacts.read_context as
-        | { context?: import('@closure/shared-contracts').NativeReadContext }
-        | undefined
-    )?.context;
+    (artifacts.read_context as { context?: NativeReadContext } | undefined)?.context;
   const readContextReport = createReadContextReport(artifacts, frozenReadContext, basis);
   const qualifyReadContext = async (): Promise<void> => {
     if (!frozenReadContext) {
@@ -215,8 +212,24 @@ export function createNativeChapterOperation(input: {
       !narrowReadContext(frozenReadContext, actual.context).ok ||
       !narrowReadContext(actual.context, frozenReadContext).ok ||
       actual.context.binding?.sourceWitnessSha256 !== frozenReadContext.binding?.sourceWitnessSha256
-    )
-      throw new Error('read-context-checkpoint-scope-changed', { cause: actual });
+    ) {
+      const causeDetail =
+        actual.status !== 'qualified' ? (actual as { detail?: unknown }).detail : undefined;
+      const detail =
+        actual.status !== 'qualified'
+          ? typeof causeDetail === 'string' && causeDetail.length > 0
+            ? `reason=${actual.reason}, detail=${causeDetail}`
+            : `reason=${actual.reason}`
+          : actual.context.binding?.sourceWitnessSha256 !==
+              frozenReadContext.binding?.sourceWitnessSha256
+            ? 'reason=source-witness-mismatch'
+            : 'reason=scope-narrowing-mismatch';
+      logger.warn(
+        { projectPath, parentSessionId, sessionId: frozenReadContext.sessionId, detail },
+        'native-chapter-operation: read-context-checkpoint-scope-changed',
+      );
+      throw new Error(`read-context-checkpoint-scope-changed (${detail})`, { cause: actual });
+    }
   };
   let sourceValidator: PiNativeChapterSourceValidator | undefined;
   let preparing: Promise<void> | undefined;
@@ -661,7 +674,7 @@ export function createNativeChapterOperation(input: {
     recordResearchArchiveRead(
       read: ResearchArchiveDependency,
       assertCurrent: () => void,
-      response: import('../types').ToolResult,
+      response: ToolResult,
     ) {
       assertArchiveActive();
       archiveDependencies.produce(read, assertCurrent, response);
@@ -670,9 +683,7 @@ export function createNativeChapterOperation(input: {
       assertArchiveActive();
       archiveDependencies.beginPhase('research', input);
     },
-    async completeResearchArchiveResearch(
-      brief: import('@closure/shared-contracts').ResearchBrief,
-    ) {
+    async completeResearchArchiveResearch(brief: ResearchBrief) {
       assertArchiveActive();
       archiveDependencies.completePhase(brief);
       if (!researchManifest) return;
@@ -738,7 +749,7 @@ export function createNativeChapterOperation(input: {
       assertArchiveActive();
       researchManifest?.bindPreparedPrefix(ammo, prefix);
     },
-    async runResearchArchivePreparedRead<T extends import('../types').ToolResult>(
+    async runResearchArchivePreparedRead<T extends ToolResult>(
       toolId: string,
       params: Record<string, unknown>,
       execute: () => Promise<T>,
@@ -783,7 +794,7 @@ export function createNativeChapterOperation(input: {
     observeResearchArchiveTool(toolId: string, params?: unknown) {
       archiveDependencies.observe(toolId, params);
     },
-    recordResearchArchiveMessages(messages: readonly import('../types').SessionMessage[]) {
+    recordResearchArchiveMessages(messages: readonly SessionMessage[]) {
       archiveDependencies.record(messages);
     },
     async captureResearchArchiveSource(preparedInput: unknown) {
@@ -876,20 +887,22 @@ export function createNativeChapterOperation(input: {
           throw new Error('research-archive-model-operands-unavailable');
         return records;
       };
+      const readInstructions = (record: { systems: readonly unknown[] }) => {
+        const system = record.systems.length === 1 ? record.systems[0] : undefined;
+        const sections =
+          system && typeof system === 'object' && !Array.isArray(system)
+            ? (system as { sections?: unknown }).sections
+            : undefined;
+        return sections && typeof sections === 'object' && !Array.isArray(sections)
+          ? (sections as { instructions?: unknown }).instructions
+          : undefined;
+      };
       const assertSemanticInput = (
         purpose: 'research' | 'verification',
         expected: import('./writer-node').WriterArchivePhaseInput,
       ) => {
         for (const record of phaseRecords(purpose)) {
-          const system = record.systems.length === 1 ? record.systems[0] : undefined;
-          const sections =
-            system && typeof system === 'object' && !Array.isArray(system)
-              ? system.sections
-              : undefined;
-          const instructions =
-            sections && typeof sections === 'object' && !Array.isArray(sections)
-              ? sections.instructions
-              : undefined;
+          const instructions = readInstructions(record);
           const index = retainedManifest.modelInputs.indexOf(record);
           const expectedUser = record.attempt
             ? expected.reconstructPrompt?.(record, retainedManifest.modelInputs[index - 1])
@@ -993,16 +1006,8 @@ export function createNativeChapterOperation(input: {
             )
               records.push(group[index]);
             for (const record of records) {
-              const index = retainedManifest.modelInputs.indexOf(record),
-                system = record.systems.length === 1 ? record.systems[0] : undefined;
-              const sections =
-                system && typeof system === 'object' && !Array.isArray(system)
-                  ? system.sections
-                  : undefined;
-              const instructions =
-                sections && typeof sections === 'object' && !Array.isArray(sections)
-                  ? sections.instructions
-                  : undefined;
+              const index = retainedManifest.modelInputs.indexOf(record);
+              const instructions = readInstructions(record);
               const user = record.attempt
                 ? prepared.reconstructPrompt?.(record, retainedManifest.modelInputs[index - 1])
                 : records.length === 1
@@ -1081,14 +1086,12 @@ export function createNativeChapterOperation(input: {
       return readContextReport?.beginChild(input);
     },
     readToolContext(): Pick<
-      import('../types').ToolContext,
+      ToolContext,
       'sessionId' | 'projectPath' | 'abort' | 'readContext' | 'nativeTurnReference'
     > {
       if (!continuationAbort) throw new Error('read-context-chain-cancellation-unavailable');
       continuationAbort.throwIfAborted();
-      const saved = artifacts['read_context'] as
-        | { context?: import('@closure/shared-contracts').NativeReadContext }
-        | undefined;
+      const saved = artifacts['read_context'] as { context?: NativeReadContext } | undefined;
       const readContext = control?.readContext ?? saved?.context;
       if (!readContext) throw new Error('read-context-chain-unavailable');
       const original =
@@ -1102,10 +1105,7 @@ export function createNativeChapterOperation(input: {
         nativeTurnReference: original,
       };
     },
-    derivativeToolContext(): Pick<
-      import('../types').ToolContext,
-      'sessionId' | 'projectPath' | 'abort'
-    > {
+    derivativeToolContext(): Pick<ToolContext, 'sessionId' | 'projectPath' | 'abort'> {
       if (!operation || !continuationAbort)
         throw new Error('native-ledger-operation-context-required');
       continuationAbort.throwIfAborted();
@@ -1338,7 +1338,7 @@ export function currentNativeChapterOperation(): NativeChapterOperation | null {
   return chapterOperationScope.getStore() ?? null;
 }
 /** Default prepared-ammo readers preserve the actual dispatch/result boundary. */
-export async function runResearchArchivePreparedRead<T extends import('../types').ToolResult>(
+export async function runResearchArchivePreparedRead<T extends ToolResult>(
   toolId: string,
   params: Record<string, unknown>,
   execute: () => Promise<T>,

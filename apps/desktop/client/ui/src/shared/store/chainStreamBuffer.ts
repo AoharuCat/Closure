@@ -18,6 +18,7 @@ import {
   resolveMonotonicCompletedCount,
 } from './chainNodeOrder';
 import {
+  applyChainProgressMeta as applyProgressMeta,
   CHAIN_RUN_SENTINEL_NODE_ID,
   extractChainProgressMeta,
   freshChainRun as freshRun,
@@ -307,19 +308,6 @@ export function hydrateChainModelSummary<S extends ChainBufferState>(
     modelConfig,
     true,
   );
-}
-
-function applyProgressMeta(cur: ChainRunState, p: ReturnType<typeof extractChainProgressMeta>) {
-  return {
-    ...(p.resumable !== undefined ? { resumable: p.resumable } : {}),
-    ...(p.failedNodeId !== undefined
-      ? { failedNodeId: p.failedNodeId, errorNodeId: cur.errorNodeId ?? p.failedNodeId }
-      : {}),
-    ...(p.completedNodes !== undefined ? { completedNodes: p.completedNodes } : {}),
-    ...(p.completedNodeCount !== undefined ? { completedNodeCount: p.completedNodeCount } : {}),
-    ...(p.totalNodeCount !== undefined ? { totalNodeCount: p.totalNodeCount } : {}),
-    ...(p.partialDraftSaved !== undefined ? { partialDraftSaved: p.partialDraftSaved } : {}),
-  };
 }
 
 function hydrateChainModelRecord<S extends ChainBufferState>(

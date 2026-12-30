@@ -1,0 +1,285 @@
+{
+  "schema": "closure.lock-guards-baseline.v1",
+  "entries": [
+    {
+      "fingerprint": "no-new-parallel-lock-mechanism::apps/desktop/agent/src/tool/writeChapter/dualTrackAndProjectLock.ts::<file>",
+      "rule": "no-new-parallel-lock-mechanism",
+      "file": "apps/desktop/agent/src/tool/writeChapter/dualTrackAndProjectLock.ts",
+      "symbol": "<file>",
+      "kind": "file"
+    },
+    {
+      "fingerprint": "no-new-parallel-lock-mechanism::apps/desktop/agent/src/tool/writeChapter/dualTrackAndProjectLock.ts::projectLockChains",
+      "rule": "no-new-parallel-lock-mechanism",
+      "file": "apps/desktop/agent/src/tool/writeChapter/dualTrackAndProjectLock.ts",
+      "symbol": "projectLockChains",
+      "kind": "map"
+    },
+    {
+      "fingerprint": "no-new-parallel-lock-mechanism::apps/desktop/agent/src/tool/writeChapter/dualTrackAndProjectLock.ts::withProjectLock",
+      "rule": "no-new-parallel-lock-mechanism",
+      "file": "apps/desktop/agent/src/tool/writeChapter/dualTrackAndProjectLock.ts",
+      "symbol": "withProjectLock",
+      "kind": "function"
+    },
+    {
+      "fingerprint": "no-new-parallel-lock-mechanism::apps/desktop/client/shell/main/characterGraph/lockCommands.ts::<file>",
+      "rule": "no-new-parallel-lock-mechanism",
+      "file": "apps/desktop/client/shell/main/characterGraph/lockCommands.ts",
+      "symbol": "<file>",
+      "kind": "file"
+    },
+    {
+      "fingerprint": "no-new-parallel-lock-mechanism::apps/desktop/client/shell/main/graphRag/generation.ts::SdkNwmGenerations.createLease",
+      "rule": "no-new-parallel-lock-mechanism",
+      "file": "apps/desktop/client/shell/main/graphRag/generation.ts",
+      "symbol": "SdkNwmGenerations.createLease",
+      "kind": "method"
+    },
+    {
+      "fingerprint": "no-new-parallel-lock-mechanism::apps/desktop/client/shell/main/graphRag/generation.ts::SdkNwmGenerations.leases",
+      "rule": "no-new-parallel-lock-mechanism",
+      "file": "apps/desktop/client/shell/main/graphRag/generation.ts",
+      "symbol": "SdkNwmGenerations.leases",
+      "kind": "map"
+    },
+    {
+      "fingerprint": "no-new-parallel-lock-mechanism::apps/desktop/client/shell/main/research/mineruLeaseProvider.ts::<file>",
+      "rule": "no-new-parallel-lock-mechanism",
+      "file": "apps/desktop/client/shell/main/research/mineruLeaseProvider.ts",
+      "symbol": "<file>",
+      "kind": "file"
+    },
+    {
+      "fingerprint": "no-new-parallel-lock-mechanism::apps/desktop/client/ui/src/features/editor/file-editor/mdSectionLock.ts::<file>",
+      "rule": "no-new-parallel-lock-mechanism",
+      "file": "apps/desktop/client/ui/src/features/editor/file-editor/mdSectionLock.ts",
+      "symbol": "<file>",
+      "kind": "file"
+    },
+    {
+      "fingerprint": "no-new-parallel-lock-mechanism::apps/diagnostics-worker/src/attachments.ts::Attachments.withLease",
+      "rule": "no-new-parallel-lock-mechanism",
+      "file": "apps/diagnostics-worker/src/attachments.ts",
+      "symbol": "Attachments.withLease",
+      "kind": "method"
+    },
+    {
+      "fingerprint": "no-new-parallel-lock-mechanism::apps/diagnostics-worker/src/store.ts::Store.lease",
+      "rule": "no-new-parallel-lock-mechanism",
+      "file": "apps/diagnostics-worker/src/store.ts",
+      "symbol": "Store.lease",
+      "kind": "method"
+    },
+    {
+      "fingerprint": "no-new-parallel-lock-mechanism::packages/creative-domains/src/atlas/projectStorage.ts::AtlasProjectStorage.withProjectLock",
+      "rule": "no-new-parallel-lock-mechanism",
+      "file": "packages/creative-domains/src/atlas/projectStorage.ts",
+      "symbol": "AtlasProjectStorage.withProjectLock",
+      "kind": "method"
+    },
+    {
+      "fingerprint": "no-new-parallel-lock-mechanism::packages/creative-domains/src/cloudSync/gitMirrorManager.ts::mirrorLocks",
+      "rule": "no-new-parallel-lock-mechanism",
+      "file": "packages/creative-domains/src/cloudSync/gitMirrorManager.ts",
+      "symbol": "mirrorLocks",
+      "kind": "map"
+    },
+    {
+      "fingerprint": "no-new-parallel-lock-mechanism::packages/creative-domains/src/cloudSync/gitMirrorManager.ts::withMirrorLock",
+      "rule": "no-new-parallel-lock-mechanism",
+      "file": "packages/creative-domains/src/cloudSync/gitMirrorManager.ts",
+      "symbol": "withMirrorLock",
+      "kind": "function"
+    },
+    {
+      "fingerprint": "no-new-parallel-lock-mechanism::packages/creative-domains/src/runtime/deepInquiry/modelDriver.ts::DynamicRequestLeaseTracker.withLease",
+      "rule": "no-new-parallel-lock-mechanism",
+      "file": "packages/creative-domains/src/runtime/deepInquiry/modelDriver.ts",
+      "symbol": "DynamicRequestLeaseTracker.withLease",
+      "kind": "method"
+    },
+    {
+      "fingerprint": "no-new-parallel-lock-mechanism::packages/creative-domains/src/runtime/deepInquiry/multiOpenConcurrency.ts::withDeepReadingSessionLock",
+      "rule": "no-new-parallel-lock-mechanism",
+      "file": "packages/creative-domains/src/runtime/deepInquiry/multiOpenConcurrency.ts",
+      "symbol": "withDeepReadingSessionLock",
+      "kind": "function"
+    },
+    {
+      "fingerprint": "no-new-parallel-lock-mechanism::packages/media-research/src/imageStudio/visualDirectOpRunner.ts::runUnderImageConnectionLock",
+      "rule": "no-new-parallel-lock-mechanism",
+      "file": "packages/media-research/src/imageStudio/visualDirectOpRunner.ts",
+      "symbol": "runUnderImageConnectionLock",
+      "kind": "function"
+    },
+    {
+      "fingerprint": "no-new-parallel-lock-mechanism::packages/media-research/src/research/attachmentMeta.ts::withAttachmentMetaLock",
+      "rule": "no-new-parallel-lock-mechanism",
+      "file": "packages/media-research/src/research/attachmentMeta.ts",
+      "symbol": "withAttachmentMetaLock",
+      "kind": "function"
+    },
+    {
+      "fingerprint": "no-new-parallel-lock-mechanism::packages/media-research/src/research/searchBoostTransport.ts::Semaphore",
+      "rule": "no-new-parallel-lock-mechanism",
+      "file": "packages/media-research/src/research/searchBoostTransport.ts",
+      "symbol": "Semaphore",
+      "kind": "class"
+    },
+    {
+      "fingerprint": "no-new-parallel-lock-mechanism::packages/model-protocols/src/antigravityCli/inputMedia.ts::createAgyInputImageLease",
+      "rule": "no-new-parallel-lock-mechanism",
+      "file": "packages/model-protocols/src/antigravityCli/inputMedia.ts",
+      "symbol": "createAgyInputImageLease",
+      "kind": "function"
+    },
+    {
+      "fingerprint": "no-new-parallel-lock-mechanism::packages/pi-runtime-host/src/auth/chatgpt/service.ts::ChatGPTService.runRequestLease",
+      "rule": "no-new-parallel-lock-mechanism",
+      "file": "packages/pi-runtime-host/src/auth/chatgpt/service.ts",
+      "symbol": "ChatGPTService.runRequestLease",
+      "kind": "method"
+    },
+    {
+      "fingerprint": "no-new-parallel-lock-mechanism::packages/pi-runtime-host/src/auth/chatgpt/service.ts::ChatGPTService.withRequestLease",
+      "rule": "no-new-parallel-lock-mechanism",
+      "file": "packages/pi-runtime-host/src/auth/chatgpt/service.ts",
+      "symbol": "ChatGPTService.withRequestLease",
+      "kind": "method"
+    },
+    {
+      "fingerprint": "no-new-parallel-lock-mechanism::packages/pi-runtime-host/src/model/localLlama/runtimeLease.ts::<file>",
+      "rule": "no-new-parallel-lock-mechanism",
+      "file": "packages/pi-runtime-host/src/model/localLlama/runtimeLease.ts",
+      "symbol": "<file>",
+      "kind": "file"
+    },
+    {
+      "fingerprint": "no-new-parallel-lock-mechanism::packages/pi-runtime-host/src/model/localLlama/runtimeLease.ts::reclaimStaleLocalLlamaLease",
+      "rule": "no-new-parallel-lock-mechanism",
+      "file": "packages/pi-runtime-host/src/model/localLlama/runtimeLease.ts",
+      "symbol": "reclaimStaleLocalLlamaLease",
+      "kind": "function"
+    },
+    {
+      "fingerprint": "no-new-parallel-lock-mechanism::packages/pi-runtime-host/src/model/localLlama/runtimeLease.ts::writeLocalLlamaLease",
+      "rule": "no-new-parallel-lock-mechanism",
+      "file": "packages/pi-runtime-host/src/model/localLlama/runtimeLease.ts",
+      "symbol": "writeLocalLlamaLease",
+      "kind": "function"
+    },
+    {
+      "fingerprint": "no-new-parallel-lock-mechanism::packages/pi-runtime-host/src/runtime/cliBridge/antigravityAcpClient.ts::AntigravityAcpConnectionRouter.withSessionOpenLock",
+      "rule": "no-new-parallel-lock-mechanism",
+      "file": "packages/pi-runtime-host/src/runtime/cliBridge/antigravityAcpClient.ts",
+      "symbol": "AntigravityAcpConnectionRouter.withSessionOpenLock",
+      "kind": "method"
+    },
+    {
+      "fingerprint": "no-new-parallel-lock-mechanism::packages/pi-runtime-host/src/runtime/cliBridge/antigravityAcpScheduler.ts::AcpAdaptiveConcurrencyGate.activeLeases",
+      "rule": "no-new-parallel-lock-mechanism",
+      "file": "packages/pi-runtime-host/src/runtime/cliBridge/antigravityAcpScheduler.ts",
+      "symbol": "AcpAdaptiveConcurrencyGate.activeLeases",
+      "kind": "map"
+    },
+    {
+      "fingerprint": "no-new-parallel-lock-mechanism::packages/pi-runtime-host/src/runtime/cliBridge/antigravityAcpScheduler.ts::AcpAdaptiveConcurrencyGate.createLease",
+      "rule": "no-new-parallel-lock-mechanism",
+      "file": "packages/pi-runtime-host/src/runtime/cliBridge/antigravityAcpScheduler.ts",
+      "symbol": "AcpAdaptiveConcurrencyGate.createLease",
+      "kind": "method"
+    },
+    {
+      "fingerprint": "no-new-parallel-lock-mechanism::packages/pi-runtime-host/src/runtime/cliBridge/antigravityAcpScheduler.ts::AcpAdaptiveConcurrencyGate.rebalanceEscapeLease",
+      "rule": "no-new-parallel-lock-mechanism",
+      "file": "packages/pi-runtime-host/src/runtime/cliBridge/antigravityAcpScheduler.ts",
+      "symbol": "AcpAdaptiveConcurrencyGate.rebalanceEscapeLease",
+      "kind": "method"
+    },
+    {
+      "fingerprint": "no-new-parallel-lock-mechanism::packages/pi-runtime-host/src/runtime/cliBridge/antigravityRestrictedLaunch.ts::tryReclaimDeadBinarySlotLock",
+      "rule": "no-new-parallel-lock-mechanism",
+      "file": "packages/pi-runtime-host/src/runtime/cliBridge/antigravityRestrictedLaunch.ts",
+      "symbol": "tryReclaimDeadBinarySlotLock",
+      "kind": "function"
+    },
+    {
+      "fingerprint": "no-new-parallel-lock-mechanism::packages/pi-runtime-host/src/runtime/cliBridge/codex/managedAuth.ts::CodexManagedAuthLease",
+      "rule": "no-new-parallel-lock-mechanism",
+      "file": "packages/pi-runtime-host/src/runtime/cliBridge/codex/managedAuth.ts",
+      "symbol": "CodexManagedAuthLease",
+      "kind": "class"
+    },
+    {
+      "fingerprint": "no-new-parallel-lock-mechanism::packages/pi-runtime-host/src/runtime/cliBridge/codex/managedAuth.ts::CodexManagedAuthService.leases",
+      "rule": "no-new-parallel-lock-mechanism",
+      "file": "packages/pi-runtime-host/src/runtime/cliBridge/codex/managedAuth.ts",
+      "symbol": "CodexManagedAuthService.leases",
+      "kind": "map"
+    },
+    {
+      "fingerprint": "no-new-parallel-lock-mechanism::packages/pi-runtime-host/src/runtime/piDurable/dialogueHost/ownerLeaseCheck.ts::<file>",
+      "rule": "no-new-parallel-lock-mechanism",
+      "file": "packages/pi-runtime-host/src/runtime/piDurable/dialogueHost/ownerLeaseCheck.ts",
+      "symbol": "<file>",
+      "kind": "file"
+    },
+    {
+      "fingerprint": "no-new-parallel-lock-mechanism::packages/pi-runtime-host/src/runtime/piDurable/dialogueHost/ownerLeaseCheck.ts::verifyOrRenewDocumentOwnerLease",
+      "rule": "no-new-parallel-lock-mechanism",
+      "file": "packages/pi-runtime-host/src/runtime/piDurable/dialogueHost/ownerLeaseCheck.ts",
+      "symbol": "verifyOrRenewDocumentOwnerLease",
+      "kind": "function"
+    },
+    {
+      "fingerprint": "no-new-parallel-lock-mechanism::packages/pi-runtime-host/src/runtime/piDurable/nativeEnhancedCarrierGuard.ts::activeCarrierLeases",
+      "rule": "no-new-parallel-lock-mechanism",
+      "file": "packages/pi-runtime-host/src/runtime/piDurable/nativeEnhancedCarrierGuard.ts",
+      "symbol": "activeCarrierLeases",
+      "kind": "map"
+    },
+    {
+      "fingerprint": "no-new-parallel-lock-mechanism::packages/pi-runtime-host/src/runtime/piDurable/nativeEnhancedCarrierGuard.ts::withNativeEnhancedCarrierLease",
+      "rule": "no-new-parallel-lock-mechanism",
+      "file": "packages/pi-runtime-host/src/runtime/piDurable/nativeEnhancedCarrierGuard.ts",
+      "symbol": "withNativeEnhancedCarrierLease",
+      "kind": "function"
+    },
+    {
+      "fingerprint": "no-new-parallel-lock-mechanism::packages/storage-engine/src/graphRag/embeddedSqliteRuntime.ts::EmbeddedSqliteGraphRuntime.graphLocks",
+      "rule": "no-new-parallel-lock-mechanism",
+      "file": "packages/storage-engine/src/graphRag/embeddedSqliteRuntime.ts",
+      "symbol": "EmbeddedSqliteGraphRuntime.graphLocks",
+      "kind": "map"
+    },
+    {
+      "fingerprint": "no-new-parallel-lock-mechanism::packages/storage-engine/src/graphRag/embeddedSqliteRuntime.ts::EmbeddedSqliteGraphRuntime.withGraphLock",
+      "rule": "no-new-parallel-lock-mechanism",
+      "file": "packages/storage-engine/src/graphRag/embeddedSqliteRuntime.ts",
+      "symbol": "EmbeddedSqliteGraphRuntime.withGraphLock",
+      "kind": "method"
+    },
+    {
+      "fingerprint": "no-new-parallel-lock-mechanism::packages/storage-engine/src/graphRag/embeddedSqliteRuntime.ts::fileWriteLocks",
+      "rule": "no-new-parallel-lock-mechanism",
+      "file": "packages/storage-engine/src/graphRag/embeddedSqliteRuntime.ts",
+      "symbol": "fileWriteLocks",
+      "kind": "map"
+    },
+    {
+      "fingerprint": "no-new-parallel-lock-mechanism::packages/storage-engine/src/graphRag/embeddedSqliteRuntime.ts::withFileLock",
+      "rule": "no-new-parallel-lock-mechanism",
+      "file": "packages/storage-engine/src/graphRag/embeddedSqliteRuntime.ts",
+      "symbol": "withFileLock",
+      "kind": "function"
+    },
+    {
+      "fingerprint": "no-new-parallel-lock-mechanism::packages/storage-engine/src/graphRag/generationRepository.ts::acquireSdkNwmLease",
+      "rule": "no-new-parallel-lock-mechanism",
+      "file": "packages/storage-engine/src/graphRag/generationRepository.ts",
+      "symbol": "acquireSdkNwmLease",
+      "kind": "function"
+    }
+  ]
+}

@@ -130,14 +130,11 @@ export function isArchiveProofExpectedForFacade(toolId: string, params?: unknown
 }
 
 export function isUnprovedResearchArchiveTool(toolId: string, params?: unknown): boolean {
-  if (['query_craft', 'query_chapter_summary'].includes(toolId)) return true;
+  if (toolId === 'query_craft') return true;
   const parsed = parseArchiveParamsRecord(params);
   const mode = typeof parsed?.mode === 'string' ? parsed.mode : undefined;
   if (toolId === 'search_craft') {
     return mode === undefined || mode === 'all' || mode === 'craft';
-  }
-  if (toolId === 'read_chapters') {
-    return mode === 'summaries';
   }
   if (toolId === 'inspect_plot') {
     return mode === 'arc' || mode === 'arcs' || mode === 'promise' || mode === 'bundle';

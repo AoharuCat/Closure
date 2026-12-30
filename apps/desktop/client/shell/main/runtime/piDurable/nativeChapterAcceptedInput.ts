@@ -29,6 +29,7 @@ import {
   qualifyNativeAcceptedToolProducer,
 } from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
 import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
+import { resolveExpectedPostWriteNodeId } from './nativeOperationManifest';
 
 /** Readonly original/body evidence. Current permission and source admission remain separate. */
 export interface NativeChapterAcceptedInput {
@@ -344,6 +345,8 @@ export function readNativeChapterAcceptedInputInTx(
   const route = artifacts.route_decision;
   const execution = artifacts.native_chain_execution;
   const body = chapterFinalSourceText(artifacts);
+  const nodes = isPlainObject(execution) && isPlainObject(execution.nodes) ? execution.nodes : null;
+  const routeDone = (k: string) => isPlainObject(nodes?.[k]) && nodes[k].completed === true;
   if (
     !isPlainObject(candidate) ||
     typeof candidate.runId !== 'string' ||
@@ -363,9 +366,7 @@ export function readNativeChapterAcceptedInputInTx(
     !isPlainObject(execution) ||
     execution.executionKey !== executionKey ||
     execution.parentSessionId !== parentSessionId ||
-    !isPlainObject(execution.nodes) ||
-    !isPlainObject(execution.nodes['route-agent']) ||
-    execution.nodes['route-agent'].completed !== true ||
+    !(routeDone('route-agent') || routeDone('route-decide')) ||
     body === undefined ||
     !isPlainObject(artifacts.chapter_brief_input) ||
     artifacts.chapter_brief_input.episodeId !== episodeId
@@ -459,12 +460,6 @@ export function assertNativeChapterLedgerScope(
   toolId: string,
   params: Record<string, unknown>,
 ): void {
-  const node = (
-    {
-      record_episode_mentions: 'mention-ledger-node',
-      feedback_ledger_write: 'feedback-ledger-node',
-    } as Record<string, string | undefined>
-  )[toolId];
   const execution = scope.nativeExecution;
   const snapshot = input.checkpoint.snapshot as {
     runId: string;
@@ -472,6 +467,10 @@ export function assertNativeChapterLedgerScope(
     currentNodeId: string | null;
     artifacts: Record<string, unknown>;
   };
+  const node =
+    toolId === 'record_episode_mentions' || toolId === 'feedback_ledger_write'
+      ? resolveExpectedPostWriteNodeId(toolId, snapshot.artifacts)
+      : undefined;
   const native = snapshot.artifacts.native_chain_execution as {
     nodes: Record<string, { attempt: number; completed: boolean }>;
   };

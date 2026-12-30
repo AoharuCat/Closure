@@ -114,38 +114,37 @@ function buildCompactBriefCandidate(
     ['doNotWrite', brief.doNotWrite, cap],
     ['mustHide', brief.mustHide ?? info?.mustHide, cap],
     ['authorDirectives', brief.authorDirectives, cap],
+    ...(tier === 'standard'
+      ? ([
+          ['hintOnly', brief.hintOnly ?? info?.hintOnly, shortCap],
+          ['opening', brief.opening, shortCap],
+          ['ending', brief.ending, shortCap],
+          ['pacing', brief.pacing, shortCap],
+          ['nextHook', brief.nextHook, shortCap],
+        ] as Array<[string, unknown, number]>)
+      : []),
   ];
-  if (tier === 'standard') {
-    entries.push(
-      ['hintOnly', brief.hintOnly ?? info?.hintOnly, shortCap],
-      ['opening', brief.opening, shortCap],
-      ['ending', brief.ending, shortCap],
-      ['pacing', brief.pacing, shortCap],
-      ['nextHook', brief.nextHook, shortCap],
-    );
-  }
   for (const [k, v, lim] of entries) {
     const text = compactBriefText(v, lim);
     if (text !== undefined) compact[k] = text;
   }
-  if (tier !== 'minimal') {
-    const plotPoints = compactBriefList(
-      brief.plotPoints,
-      tier === 'standard' ? 10 : 5,
-      tier === 'standard' ? 100 : 60,
-    );
-    if (plotPoints) compact.plotPoints = plotPoints;
-  }
+  const plotPoints =
+    tier !== 'minimal'
+      ? compactBriefList(
+          brief.plotPoints,
+          tier === 'standard' ? 10 : 5,
+          tier === 'standard' ? 100 : 60,
+        )
+      : undefined;
+  if (plotPoints) compact.plotPoints = plotPoints;
   if (tier === 'standard') {
     const promiseTasks = compactBriefList(brief.promiseTasks, 6, 80);
     if (promiseTasks) compact.promiseTasks = promiseTasks;
-    if (typeof brief.readiness === 'string' && brief.readiness.length > 0)
+    if (typeof brief.readiness === 'string' && brief.readiness)
       compact.readiness = truncate(brief.readiness, 64);
   }
   if (Object.keys(compact).length === 0) return null;
-  compact.truncated = true;
-  compact.originalCharCount = originalSize;
-  return compact;
+  return { ...compact, truncated: true, originalCharCount: originalSize };
 }
 
 const briefCompilerProjector: NodeArtifactProjector = (_run, result) => {
@@ -161,22 +160,27 @@ const briefCompilerProjector: NodeArtifactProjector = (_run, result) => {
   return { kind: 'line', line: `任务卡过大（${size} 字符）已省略展示` };
 };
 
+const mapFindingRows = (
+  raw: unknown,
+  map: (fr: Record<string, unknown>) => ChainNodeArtifactFindingRow,
+): ChainNodeArtifactFindingRow[] => {
+  const rows: ChainNodeArtifactFindingRow[] = [];
+  for (const f of Array.isArray(raw) ? raw : []) {
+    const fr = recordOf(f);
+    if (fr) rows.push(map(fr));
+  }
+  return rows;
+};
+
 const briefReviewerProjector: NodeArtifactProjector = (_run, result) => {
   const rec = recordOf(result.artifact);
   if (!rec) return MISSING_SUMMARY;
-  const rows = (Array.isArray(rec.findings) ? rec.findings : []).flatMap((f) => {
-    const fr = recordOf(f);
-    return fr
-      ? [
-          {
-            label: truncate(strOf(fr.dimension)),
-            severity: strOf(fr.severity) || 'soft',
-            quote: truncate(strOf(fr.grounding)),
-            note: cleanText(fr.note),
-          },
-        ]
-      : [];
-  });
+  const rows = mapFindingRows(rec.findings, (fr) => ({
+    label: truncate(strOf(fr.dimension)),
+    severity: strOf(fr.severity) || 'soft',
+    quote: truncate(strOf(fr.grounding)),
+    note: cleanText(fr.note),
+  }));
   return {
     kind: 'findings',
     ...(strOf(rec.verdict) ? { verdict: truncate(strOf(rec.verdict)) } : {}),
@@ -268,23 +272,19 @@ const lintProjector: NodeArtifactProjector = (_run, result) => {
 const multiReviewProjector: NodeArtifactProjector = (run, result) => {
   const rec = recordOf(result.artifact);
   if (!rec) return MISSING_SUMMARY;
-  const rows: ChainNodeArtifactFindingRow[] = [];
-  for (const dim of Array.isArray(rec.dimensions) ? rec.dimensions : []) {
+  const rows = (Array.isArray(rec.dimensions) ? rec.dimensions : []).flatMap((dim) => {
     const d = recordOf(dim);
-    if (!d || !Array.isArray(d.findings)) continue;
-    for (const f of d.findings) {
-      const fr = recordOf(f);
-      if (!fr) continue;
-      const name = strOf(d.name);
+    const name = strOf(d?.name);
+    return mapFindingRows(d?.findings, (fr) => {
       const sub = strOf(fr.subClass);
-      rows.push({
+      return {
         label: sub ? `${name}/${sub}` : name,
         severity: strOf(fr.severity) || 'info',
         quote: truncate(strOf(fr.quote)),
         note: cleanText(fr.explanation),
-      });
-    }
-  }
+      };
+    });
+  });
   const fiveSignalAudit = projectFiveSignalAuditSummary(run.artifacts['screenwriting_prose_audit']);
   return {
     kind: 'findings',
@@ -298,19 +298,12 @@ const multiReviewProjector: NodeArtifactProjector = (run, result) => {
 const completenessProjector: NodeArtifactProjector = (_run, result) => {
   const rec = recordOf(result.artifact);
   if (!rec) return MISSING_SUMMARY;
-  const rows = (Array.isArray(rec.findings) ? rec.findings : []).flatMap((f) => {
-    const fr = recordOf(f);
-    return fr
-      ? [
-          {
-            label: truncate(strOf(fr.entityLabel) || strOf(fr.entityId)),
-            severity: strOf(fr.verdict),
-            quote: truncate(strOf(fr.quote)),
-            note: cleanText(fr.explanation),
-          },
-        ]
-      : [];
-  });
+  const rows = mapFindingRows(rec.findings, (fr) => ({
+    label: truncate(strOf(fr.entityLabel) || strOf(fr.entityId)),
+    severity: strOf(fr.verdict),
+    quote: truncate(strOf(fr.quote)),
+    note: cleanText(fr.explanation),
+  }));
   return {
     kind: 'findings',
     ...(rec.degraded === true ? { verdict: 'degraded' } : {}),
@@ -323,10 +316,9 @@ const routeProjector: NodeArtifactProjector = (run, result) => {
   const rec = recordOf(result.artifact);
   const decision = strOf(rec?.decision);
   if (!rec || !decision) return MISSING_SUMMARY;
-  const rescueRec = recordOf(rec.auditRescueSuggestion);
   const baseReason = sanitizeAuthorFacingPauseText(strOf(rec.reason));
   const fullReason =
-    rescueRec?.tool === 'run_audit_rescue'
+    recordOf(rec.auditRescueSuggestion)?.tool === 'run_audit_rescue'
       ? `${baseReason ? `${baseReason} · ` : ''}建议一键调用 run_audit_rescue 过审急救`
       : baseReason;
   const nv = projectNeedsVerificationSummaries(
@@ -341,6 +333,36 @@ const routeProjector: NodeArtifactProjector = (run, result) => {
     ...(nv ? { needsVerificationCount: nv.count, needsVerification: nv.items } : {}),
   };
 };
+
+const WORLD_AXIS_LABELS: Readonly<Record<string, string>> = {
+  physical: '物理',
+  cognitive: '认知',
+  emotional: '情绪',
+  relational: '关系',
+  factional: '阵营',
+};
+const PROMISE_ACTION_LABELS: Readonly<Record<string, string>> = {
+  add_promise: '新增伏笔',
+  add_beat: '登记推进',
+  update_promise: '更新伏笔',
+};
+const FEEDBACK_LEDGER_KEY_LABELS: Readonly<Record<string, string>> = {
+  'review.latest': '审读结论',
+  emotion_verify_result: '情绪轨迹校验',
+  completeness_verify_result: '完整性核查',
+};
+
+const compactLineProjector =
+  (
+    okText: (rec: Record<string, unknown>) => string,
+    errText: (rec: Record<string, unknown>) => string,
+  ): NodeArtifactProjector =>
+  (_run, result) => {
+    const rec = recordOf(result.artifact);
+    return rec
+      ? { kind: 'line', line: rec.ok === true ? okText(rec) : errText(rec) }
+      : MISSING_SUMMARY;
+  };
 
 const worldExtractorProjector =
   (axis: string): NodeArtifactProjector =>
@@ -358,7 +380,7 @@ const worldExtractorProjector =
     });
     return {
       kind: 'items',
-      label: `${axis} 轴提取：${patches.length} 条状态变化 · ${subjects} 主体`,
+      label: `${WORLD_AXIS_LABELS[axis] ?? axis}轴提取：${patches.length} 条状态变化 · ${subjects} 主体`,
       items: items.slice(0, CHAIN_ARTIFACT_ITEMS_CAP),
       total: patches.length,
     };
@@ -371,7 +393,7 @@ const worldMergeProjector: NodeArtifactProjector = (_run, result) => {
   const errors = Array.isArray(rec.writeErrors) ? rec.writeErrors.length : 0;
   return {
     kind: 'line',
-    line: `世界状态落表：${writes} 片 · ${numCount(rec.totalPatches)} 条 patch · ${numCount(rec.totalSubjects)} 主体${errors > 0 ? ` · ${errors} 片写失败` : ''}`,
+    line: `世界状态落表：${writes} 片 · ${numCount(rec.totalPatches)} 条变更 · ${numCount(rec.totalSubjects)} 主体${errors > 0 ? ` · ${errors} 片写失败` : ''}`,
   };
 };
 
@@ -407,7 +429,7 @@ const promiseEmergenceProjector: NodeArtifactProjector = (_run, result) => {
     const skipped = strOf(rec.skipped);
     return {
       kind: 'line',
-      line: `Promise 涌现：gap ${numCount(rec.gapsDetected)} · 无登记动作${skipped ? `（${truncate(skipped)}）` : ''}`,
+      line: `伏笔涌现：缺口 ${numCount(rec.gapsDetected)} · 无登记动作${skipped ? `（${truncate(skipped)}）` : ''}`,
     };
   }
   const items = actions.flatMap((a) => {
@@ -421,14 +443,16 @@ const promiseEmergenceProjector: NodeArtifactProjector = (_run, result) => {
       strOf(ar.beatId) ||
       strOf(ar.promiseId) ||
       strOf(beat?.id);
-    return [`${strOf(ar.type)}${name ? ` · ${truncate(name)}` : ''}`];
+    const rawType = strOf(ar.type);
+    const actionLabel = PROMISE_ACTION_LABELS[rawType] ?? rawType;
+    return [`${actionLabel}${name ? ` · ${truncate(name)}` : ''}`];
   });
   const total = numCount(rec.actionsProduced) > 0 ? numCount(rec.actionsProduced) : actions.length;
   const stateNote =
     rec.writeError !== undefined ? '（写盘失败）' : rec.applied === true ? '（已落盘）' : '';
   return {
     kind: 'items',
-    label: `Promise 涌现登记：${total} 项${stateNote}`,
+    label: `伏笔涌现登记：${total} 项${stateNote}`,
     items: items.slice(0, CHAIN_ARTIFACT_ITEMS_CAP),
     total,
   };
@@ -475,47 +499,36 @@ const storytimeDriftProjector: NodeArtifactProjector = (_run, result) => {
   if (rec.checked !== true)
     return {
       kind: 'line',
-      line: `storyTime 漂移守卫：跳过（${truncate(strOf(rec.skipped) || 'unknown')}）`,
+      line: `故事时间漂移守卫：跳过（${truncate(strOf(rec.skipped) || 'unknown')}）`,
     };
-  const warnings = Array.isArray(rec.warnings) ? rec.warnings.length : 0;
+  const n = Array.isArray(rec.warnings) ? rec.warnings.length : 0;
   return {
     kind: 'line',
     line:
-      warnings > 0
-        ? `storyTime 漂移：${warnings} 条 slice 落在本章场窗外`
-        : 'storyTime 漂移：0 告警（slice 均在场窗内）',
+      n > 0 ? `故事时间漂移：${n} 条片段落在本章场窗外` : '故事时间漂移：0 告警（片段均在场窗内）',
   };
 };
 
-const mentionLedgerProjector: NodeArtifactProjector = (_run, result) => {
-  const rec = recordOf(result.artifact);
-  if (!rec) return MISSING_SUMMARY;
-  if (rec.ok !== true)
-    return {
-      kind: 'line',
-      line: `mention 台账：跳过（${truncate(strOf(rec.reason) || 'unknown')}）`,
-    };
-  const signals = Array.isArray(rec.signals) ? rec.signals.length : 0;
-  return {
-    kind: 'line',
-    line: `mention 台账：${numCount(rec.rowCount)} 行 · ${signals} 条共现信号`,
-  };
-};
+const mentionLedgerProjector = compactLineProjector(
+  (rec) =>
+    `出场台账：${numCount(rec.rowCount)} 行 · ${Array.isArray(rec.signals) ? rec.signals.length : 0} 条共现信号`,
+  (rec) => `出场台账：跳过（${truncate(strOf(rec.reason) || 'unknown')}）`,
+);
 
 const storySyncProjector: NodeArtifactProjector = (_run, result) => {
   const rec = recordOf(result.artifact);
   if (!rec) return MISSING_SUMMARY;
-  const patches = Array.isArray(rec.patches) ? rec.patches.length : 0;
-  return {
-    kind: 'line',
-    line: `story-sync：${patches} 条设定补丁——${truncate(strOf(rec.summary))}`,
-  };
+  const n = Array.isArray(rec.patches) ? rec.patches.length : 0;
+  return { kind: 'line', line: `正文反哺：${n} 条设定补丁——${truncate(strOf(rec.summary))}` };
 };
 
 const feedbackLedgerProjector: NodeArtifactProjector = (_run, result) => {
   const rec = recordOf(result.artifact);
   if (!rec) return MISSING_SUMMARY;
-  const written = (Array.isArray(rec.written) ? rec.written : []).map((w) => String(w));
+  const written = (Array.isArray(rec.written) ? rec.written : []).map((w) => {
+    const key = String(w);
+    return FEEDBACK_LEDGER_KEY_LABELS[key] ?? key;
+  });
   if (written.length === 0)
     return {
       kind: 'line',
@@ -527,36 +540,22 @@ const feedbackLedgerProjector: NodeArtifactProjector = (_run, result) => {
   };
 };
 
-const compactPostWriteExtractProjector: NodeArtifactProjector = (_run, result) => {
-  const rec = recordOf(result.artifact);
-  if (!rec) return MISSING_SUMMARY;
-  const ok = rec.ok === true;
-  const calls = numCount(rec.llmCallsUsed);
-  const budget = recordOf(rec.budgetDecision);
-  const mode = strOf(budget?.mode) || 'auto-with-budget';
-  const degraded = rec.entityChannelDegraded === true ? ' · 实体通道降级' : '';
-  return {
-    kind: 'line',
-    line: ok
-      ? `精简写后提取：${calls} 次模型调用（${mode}）${degraded}`
-      : `精简写后提取失败：${truncate(strOf(rec.primaryError) || 'unknown')}`,
-  };
-};
+const compactPostWriteExtractProjector = compactLineProjector(
+  (rec) =>
+    `精简写后提取：${numCount(rec.llmCallsUsed)} 次模型调用（${strOf(recordOf(rec.budgetDecision)?.mode) || 'auto-with-budget'}）${rec.entityChannelDegraded === true ? ' · 实体通道降级' : ''}`,
+  (rec) => `精简写后提取失败：${truncate(strOf(rec.primaryError) || 'unknown')}`,
+);
 
-const compactPostWriteSettleProjector: NodeArtifactProjector = (_run, result) => {
-  const rec = recordOf(result.artifact);
-  if (!rec) return MISSING_SUMMARY;
-  const ok = rec.ok === true;
-  const mode = strOf(rec.mode) || 'auto-with-budget';
-  const storyTime = typeof rec.effectiveStoryTime === 'number' ? rec.effectiveStoryTime : undefined;
-  const writeErrors = Array.isArray(rec.worldWriteErrors) ? rec.worldWriteErrors.length : 0;
-  return {
-    kind: 'line',
-    line: ok
-      ? `精简写后结算：完成（${mode}${storyTime !== undefined ? ` · t=${storyTime}` : ''}${writeErrors > 0 ? ` · ${writeErrors} 条世界落表告警` : ''}）`
-      : `精简写后结算降级：${truncate(strOf(rec.error) || strOf(rec.primaryError) || 'unknown')}`,
-  };
-};
+const compactPostWriteSettleProjector = compactLineProjector(
+  (rec) => {
+    const mode = strOf(rec.mode) || 'auto-with-budget';
+    const st = typeof rec.effectiveStoryTime === 'number' ? ` · t=${rec.effectiveStoryTime}` : '';
+    const errN = Array.isArray(rec.worldWriteErrors) ? rec.worldWriteErrors.length : 0;
+    return `精简写后结算：完成（${mode}${st}${errN > 0 ? ` · ${errN} 条世界落表告警` : ''}）`;
+  },
+  (rec) =>
+    `精简写后结算降级：${truncate(strOf(rec.error) || strOf(rec.primaryError) || 'unknown')}`,
+);
 
 interface ChainNodeArtifactSpec {
   /** 事件 role（mirror withNodeStreaming 接线的 yaml 角色名；纯代码节点 = nodeId 本身）。 */
@@ -609,6 +608,18 @@ export function chainNodeArtifactRoleOf(nodeId: string): string {
 }
 
 const errMsg = (err: unknown): string => (err instanceof Error ? err.message : String(err));
+const tryEmit = (
+  emit: ChainNodeArtifactEmit,
+  nodeId: string,
+  role: string,
+  summary: ChainNodeArtifactSummary,
+): void => {
+  try {
+    emit({ nodeId, role, summary });
+  } catch (err) {
+    logger.debug({ nodeId, err: errMsg(err) }, 'chain-node-artifact: emit failed');
+  }
+};
 
 /** Re-projects and emits an overwritten loop-through verdict artifact; never throws into the chain. */
 export function emitChainNodeArtifactFor(
@@ -617,21 +628,15 @@ export function emitChainNodeArtifactFor(
   result: { stateKey: string; artifact: unknown },
   emit: ChainNodeArtifactEmit | undefined,
 ): void {
-  if (!emit) return;
-  const spec = CHAIN_NODE_ARTIFACT_SPECS[nodeId];
-  if (!spec) return;
-  let summary: ChainNodeArtifactSummary;
+  const spec = emit ? CHAIN_NODE_ARTIFACT_SPECS[nodeId] : undefined;
+  if (!spec || !emit) return;
+  let summary: ChainNodeArtifactSummary = MISSING_SUMMARY;
   try {
     summary = spec.project(run, result);
   } catch (err) {
     logger.debug({ nodeId, err: errMsg(err) }, 'chain-node-artifact: overwrite re-emit degraded');
-    summary = MISSING_SUMMARY;
   }
-  try {
-    emit({ nodeId, role: spec.role, summary });
-  } catch (err) {
-    logger.debug({ nodeId, err: errMsg(err) }, 'chain-node-artifact: overwrite re-emit failed');
-  }
+  tryEmit(emit, nodeId, spec.role, summary);
 }
 
 /** Wraps a chain node to emit projected artifact summaries before `onNodeDone`; never breaks node execution. */
@@ -639,43 +644,33 @@ export function withNodeArtifact(
   def: ChainNodeDef,
   emit: ChainNodeArtifactEmit | undefined,
 ): ChainNodeDef {
-  if (!emit) return def;
-  const spec = CHAIN_NODE_ARTIFACT_SPECS[def.id];
-  if (!spec) return def;
-  const inner = def.node;
-  const safeEmit = (summary: ChainNodeArtifactSummary): void => {
-    try {
-      emit({ nodeId: def.id, role: spec.role, summary });
-    } catch (err) {
-      logger.debug({ nodeId: def.id, err: errMsg(err) }, 'chain-node-artifact: emit failed');
-    }
-  };
+  const spec = emit ? CHAIN_NODE_ARTIFACT_SPECS[def.id] : undefined;
+  if (!spec || !emit) return def;
   return {
     ...def,
     node: {
-      ...inner,
+      ...def.node,
       run: async (input: NodeRunInput): Promise<NodeResult> => {
         let result: NodeResult;
         try {
-          result = await inner.run(input);
+          result = await def.node.run(input);
         } catch (err) {
-          if (!(err instanceof Error && err.name === 'AbortError')) {
-            safeEmit(errorChainNodeArtifactLine({ message: errMsg(err) }));
-          }
+          if (!(err instanceof Error && err.name === 'AbortError'))
+            tryEmit(emit, def.id, spec.role, errorChainNodeArtifactLine({ message: errMsg(err) }));
           throw err;
         }
         try {
-          safeEmit(
+          tryEmit(
+            emit,
+            def.id,
+            spec.role,
             isErrorArtifactShape(result.artifact)
               ? errorChainNodeArtifactLine(result.artifact)
               : spec.project(input.run, result),
           );
         } catch (err) {
-          logger.debug(
-            { nodeId: def.id, err: errMsg(err) },
-            'chain-node-artifact: projector degraded',
-          );
-          safeEmit(MISSING_SUMMARY);
+          logger.debug({ nodeId: def.id, err: errMsg(err) }, 'chain-node-artifact: degraded');
+          tryEmit(emit, def.id, spec.role, MISSING_SUMMARY);
         }
         return result;
       },

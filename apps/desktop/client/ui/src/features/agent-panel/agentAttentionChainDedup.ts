@@ -8,12 +8,33 @@ export interface InlineChainRunSnapshot {
   runId?: string | null;
   status: string;
   errorMessage?: string | null;
+  resumable?: boolean;
+  completedNodeCount?: number;
+  completedNodes?: readonly string[];
+  partialDraftSaved?: boolean;
+  draftText?: string;
+  streamText?: string;
 }
 
 const RESUME_ERROR_VISIBLE_STATUSES = new Set(['error', 'aborted', 'interrupted']);
+const CHAIN_ERROR_WRAPPER_PREFIX_RE =
+  /^\s*(?:chapter chain failed|model request admission denied|admission-authority\s*\([^)]*\))\s*[:：]\s*/i;
 
 function normalizeChainErrorText(text: string | null | undefined): string {
-  return text ? stripInternalChainNodePrefix(text).trim() : '';
+  if (!text) return '';
+  let out = stripInternalChainNodePrefix(text).trim();
+  for (let i = 0; i < 4; i += 1) {
+    const inner = stripInternalChainNodePrefix(
+      out.replace(CHAIN_ERROR_WRAPPER_PREFIX_RE, ''),
+    ).trim();
+    if (!inner || inner === out) break;
+    out = inner;
+  }
+  return out.replace(/\s+/g, ' ').toLowerCase();
+}
+
+function isSameNormalizedChainError(a: string, b: string): boolean {
+  return Boolean(a && b && a === b);
 }
 
 function hasVisibleChainResumeError(
@@ -40,13 +61,16 @@ export function isDuplicateChainErrorIncident(
   const cardNorm = normalizeChainErrorText(card.summary);
   const resumeNorm = normalizeChainErrorText(resumeErrorMessage);
   if (card.runId && chainRun.runId && card.runId !== chainRun.runId) return false;
-  if (hasVisibleChainResumeError(chainRun, resumeNorm) && cardNorm && cardNorm === resumeNorm) {
+  if (
+    hasVisibleChainResumeError(chainRun, resumeNorm) &&
+    isSameNormalizedChainError(cardNorm, resumeNorm)
+  ) {
     return true;
   }
   if (chainRun.status !== 'error') return false;
   if (card.runId && chainRun.runId) return card.runId === chainRun.runId;
   const runNorm = normalizeChainErrorText(chainRun.errorMessage);
-  return Boolean(cardNorm && runNorm && cardNorm === runNorm);
+  return isSameNormalizedChainError(cardNorm, runNorm);
 }
 
 /**
@@ -65,9 +89,10 @@ export function isDuplicateChainTailError(params: {
   if (!tailNorm) return false;
   const chainErrNorm = normalizeChainErrorText(chainRun?.errorMessage);
   const resumeErrNorm = normalizeChainErrorText(resumeErrorMessage);
-  return Boolean(
-    (chainRun?.status === 'error' && chainErrNorm && tailNorm === chainErrNorm) ||
-      (hasVisibleChainResumeError(chainRun, resumeErrNorm) && tailNorm === resumeErrNorm),
+  return (
+    (chainRun?.status === 'error' && isSameNormalizedChainError(tailNorm, chainErrNorm)) ||
+    (hasVisibleChainResumeError(chainRun, resumeErrNorm) &&
+      isSameNormalizedChainError(tailNorm, resumeErrNorm))
   );
 }
 

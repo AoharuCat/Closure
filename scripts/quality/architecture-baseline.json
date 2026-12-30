@@ -243,10 +243,10 @@
       "file": "apps/desktop/agent/src/nodes/writer-node.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "2694 lines (limit 800)",
-      "line": 2694,
+      "sample": "2677 lines (limit 800)",
+      "line": 2677,
       "count": 1,
-      "maxLines": 2694
+      "maxLines": 2677
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/agent/src/prose/negativeMicroProbe.ts|<file-lines>|max-lines:800",
@@ -881,10 +881,10 @@
       "file": "apps/desktop/client/shell/main/ipc/closureChainIpc.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "3494 lines (limit 800)",
-      "line": 3494,
+      "sample": "3491 lines (limit 800)",
+      "line": 3491,
       "count": 1,
-      "maxLines": 3494
+      "maxLines": 3491
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/ipc/craftIpc.ts|<file-lines>|max-lines:800",
@@ -1068,10 +1068,10 @@
       "file": "apps/desktop/client/shell/main/ipc/toolExecution.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "2119 lines (limit 800)",
-      "line": 2119,
+      "sample": "1956 lines (limit 800)",
+      "line": 1956,
       "count": 1,
-      "maxLines": 2119
+      "maxLines": 1956
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/ipc/toolHandlers/assetCardsHandlers.ts|<file-lines>|max-lines:800",
@@ -2707,10 +2707,10 @@
       "file": "apps/desktop/client/ui/src/features/writing/WritingPage.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1141 lines (limit 800)",
-      "line": 1141,
+      "sample": "1140 lines (limit 800)",
+      "line": 1140,
       "count": 1,
-      "maxLines": 1141
+      "maxLines": 1140
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/shared/api/visualStudioApi.ts|<file-lines>|max-lines:800",
@@ -2828,10 +2828,10 @@
       "file": "apps/desktop/client/ui/src/shared/store/chainStreamBuffer.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "871 lines (limit 800)",
-      "line": 871,
+      "sample": "859 lines (limit 800)",
+      "line": 859,
       "count": 1,
-      "maxLines": 871
+      "maxLines": 859
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/shared/store/creativeFieldsSlice.ts|<file-lines>|max-lines:800",
@@ -3774,10 +3774,10 @@
       "file": "packages/shared-contracts/src/contracts/chapter-integration.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1038 lines (limit 800)",
-      "line": 1038,
+      "sample": "1024 lines (limit 800)",
+      "line": 1024,
       "count": 1,
-      "maxLines": 1038
+      "maxLines": 1024
     },
     {
       "fingerprint": "no-god-file-over-800-lines|packages/shared-contracts/src/contracts/closure-decon.ts|<file-lines>|max-lines:800",
@@ -4301,10 +4301,10 @@
       "file": "apps/desktop/agent/src/nodes/arc-emergence-node.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "659 lines (limit 500)",
-      "line": 659,
+      "sample": "656 lines (limit 500)",
+      "line": 656,
       "count": 1,
-      "maxLines": 659
+      "maxLines": 656
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/agent/src/nodes/chain-node-artifact.ts|<file-lines>|max-lines:500",
@@ -4312,10 +4312,10 @@
       "file": "apps/desktop/agent/src/nodes/chain-node-artifact.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "685 lines (limit 500)",
-      "line": 685,
+      "sample": "680 lines (limit 500)",
+      "line": 680,
       "count": 1,
-      "maxLines": 685
+      "maxLines": 680
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/agent/src/nodes/compactChapterChain.ts|<file-lines>|max-lines:500",
@@ -4345,10 +4345,10 @@
       "file": "apps/desktop/agent/src/nodes/promise-emergence-node.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "689 lines (limit 500)",
-      "line": 689,
+      "sample": "679 lines (limit 500)",
+      "line": 679,
       "count": 1,
-      "maxLines": 689
+      "maxLines": 679
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/agent/src/nodes/research-archive-dependencies.ts|<file-lines>|max-lines:500",
@@ -4356,10 +4356,10 @@
       "file": "apps/desktop/agent/src/nodes/research-archive-dependencies.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "733 lines (limit 500)",
-      "line": 733,
+      "sample": "730 lines (limit 500)",
+      "line": 730,
       "count": 1,
-      "maxLines": 733
+      "maxLines": 730
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/agent/src/nodes/research-verifier.ts|<file-lines>|max-lines:500",
@@ -5258,10 +5258,10 @@
       "file": "apps/desktop/client/shell/main/runtime/piDurable/nativeChapterAcceptedInput.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "515 lines (limit 500)",
-      "line": 515,
+      "sample": "514 lines (limit 500)",
+      "line": 514,
       "count": 1,
-      "maxLines": 515
+      "maxLines": 514
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/shell/main/runtime/piDurable/nativeContentRating.ts|<file-lines>|max-lines:500",
@@ -6281,10 +6281,10 @@
       "file": "apps/desktop/client/ui/src/features/writing/chainTimelineView.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "576 lines (limit 500)",
-      "line": 576,
+      "sample": "567 lines (limit 500)",
+      "line": 567,
       "count": 1,
-      "maxLines": 576
+      "maxLines": 567
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/features/writing/manuscriptInspection.ts|<file-lines>|max-lines:500",
@@ -7051,10 +7051,10 @@
       "file": "packages/pi-runtime-host/src/model/localEmbedding/owner/runtimeRootResolver.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "548 lines (limit 500)",
-      "line": 548,
+      "sample": "547 lines (limit 500)",
+      "line": 547,
       "count": 1,
-      "maxLines": 548
+      "maxLines": 547
     },
     {
       "fingerprint": "no-new-file-over-500-lines|packages/pi-runtime-host/src/model/localEmbedding/owner/services.ts|<file-lines>|max-lines:500",
@@ -11213,7 +11213,7 @@
       "symbol": "evaluateProjectPreWriteReadiness->existsSync",
       "anchor": "1fa3aced5e2ab563",
       "sample": "const writingRulesInitialized = existsSync(",
-      "line": 1115,
+      "line": 1113,
       "count": 1
     },
     {
@@ -11223,7 +11223,7 @@
       "symbol": "isChapterExcludedForStaleTrack->existsSync",
       "anchor": "d4b2b64ac58afe4d",
       "sample": "if (existsSync(absFile) && hasRestrictedFrontmatterFileSync(absFile, STALE_ADULT_ONLY_OPTS)) {",
-      "line": 3012,
+      "line": 3009,
       "count": 1
     },
     {
@@ -11233,7 +11233,7 @@
       "symbol": "listStaleChaptersForProject->existsSync",
       "anchor": "57ec985ca9e86a9e",
       "sample": "if (existsSync(absFile)) {",
-      "line": 3175,
+      "line": 3172,
       "count": 1
     },
     {
@@ -11243,7 +11243,7 @@
       "symbol": "listStaleChaptersForProject->statSync",
       "anchor": "a509b33b446efedd",
       "sample": "const mtime = Math.floor(statSync(absFile).mtimeMs);",
-      "line": 3176,
+      "line": 3173,
       "count": 1
     },
     {
@@ -13443,7 +13443,7 @@
       "symbol": "executeHandler->existsSync",
       "anchor": "57411e263574db60",
       "sample": "return existsSync(full) ? realpathSync.native(full) : full;",
-      "line": 1614,
+      "line": 1613,
       "count": 1
     },
     {
@@ -13453,7 +13453,7 @@
       "symbol": "executeHandler->existsSync",
       "anchor": "f86573709ccbb768",
       "sample": "const realProjectRoot = existsSync(projectDir)",
-      "line": 1608,
+      "line": 1607,
       "count": 1
     },
     {
@@ -13463,7 +13463,7 @@
       "symbol": "normalizeProjectDirForSessionMatch->existsSync",
       "anchor": "72e39d773bb01ea5",
       "sample": "const canonical = existsSync(resolved) ? realpathSync.native(resolved) : resolved;",
-      "line": 693,
+      "line": 692,
       "count": 1
     },
     {

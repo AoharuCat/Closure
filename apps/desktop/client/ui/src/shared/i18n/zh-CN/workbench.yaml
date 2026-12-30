@@ -445,7 +445,7 @@ workbench:
     reading: 正在读取…
     retained: "历史只读稿件"
     paused: "暂停审核中的只读草稿"
-    boundary: "此视图仅供核对阅读，尚未保存为正式章节；如需保存或修改，请返回原视图操作。"
+    boundary: "此视图仅供核对阅读，尚未保存为正式章节；如需保存或修改，请返回原对话操作。"
     provenance: 稿件来源
     session: 会话
     run: "运行记录"

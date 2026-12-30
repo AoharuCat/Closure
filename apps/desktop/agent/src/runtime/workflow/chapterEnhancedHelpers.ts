@@ -10,8 +10,13 @@ import {
   type NativeEnhancedChapterDescriptor,
 } from '../../nodes/native-chapter-enhanced';
 import { createLintNode } from '../../nodes/lint-node';
+import { createCompletenessVerifyNode } from '../../nodes/completeness-verify-node';
 import { enhancedHash } from '../enhancedGeneration/value';
-import type { ChapterAcceptArtifact, Json } from '@closure/shared-contracts';
+import {
+  stripChapterFrontmatter,
+  type ChapterAcceptArtifact,
+  type Json,
+} from '@closure/shared-contracts';
 import type { ToolResult } from '../../types';
 import { assignmentModelRef, resolveTaskModel } from '../taskModelRouting';
 import { applyEditedDraft, recountDraftWordCount } from '../../nodes/chapter-nodes';
@@ -50,12 +55,44 @@ export function chapterSegmentCandidate(snapshot: RunSnapshot) {
     : undefined;
 }
 
+function normalizeComparableDraftBody(
+  rawText: string | undefined,
+  titles: ReadonlyArray<string | undefined>,
+): string {
+  if (!rawText) return '';
+  let body = stripChapterFrontmatter(rawText).replace(/\r\n?/g, '\n').replace(/^\n+/, '');
+  const heading = body.match(/^#[ \t]+([^\n]+)(?:\n|$)/);
+  if (
+    heading &&
+    titles.some(
+      (t) => typeof t === 'string' && t.trim().length > 0 && t.trim() === heading[1]!.trim(),
+    )
+  ) {
+    body = body.slice(heading[0].length).replace(/^\n+/, '');
+  }
+  return body.trim();
+}
+
 export function applyPublishedChapter(
   snapshot: RunSnapshot,
   candidate: ChapterAcceptArtifact,
 ): boolean {
-  const prevText = (snapshot.artifacts['draft.initial'] as { text?: string } | undefined)?.text;
-  const bodyChanged = prevText !== candidate.candidate.content;
+  const prevDraft = snapshot.artifacts['draft.initial'] as
+    | { title?: string; text?: string }
+    | undefined;
+  const plan = snapshot.artifacts['chapter_creation_plan'] as
+    | { stem?: string; title?: string }
+    | undefined;
+  const headingTitles = [
+    prevDraft?.title,
+    candidate.candidate.title,
+    candidate.chapterId,
+    plan?.title,
+    plan?.stem,
+  ];
+  const bodyChanged =
+    normalizeComparableDraftBody(prevDraft?.text, headingTitles) !==
+    normalizeComparableDraftBody(candidate.candidate.content, headingTitles);
   if (bodyChanged) {
     const edited = applyEditedDraft(snapshot.artifacts, candidate.candidate.content);
     delete snapshot.artifacts.cast_declaration;
@@ -95,6 +132,23 @@ export async function runDeterministicPostEnhancedLint(
       { sessionId, err: err instanceof Error ? err.message : String(err) },
       'post-enhanced deterministic lint-node failed (non-blocking)',
     );
+  }
+  if (!snapshot.artifacts['completeness_verify_result']) {
+    try {
+      const completenessNode = createCompletenessVerifyNode();
+      const result = await completenessNode.run({
+        run: snapshot,
+        requirement: '',
+      });
+      if (result?.stateKey) {
+        snapshot.artifacts[result.stateKey] = result.artifact;
+      }
+    } catch (err) {
+      logger.warn(
+        { sessionId, err: err instanceof Error ? err.message : String(err) },
+        'post-enhanced deterministic completeness-verify-node failed (non-blocking)',
+      );
+    }
   }
 }
 
@@ -158,7 +212,11 @@ export async function finalizeFinalReviewCandidateSnapshot(input: {
     };
   }
   const bodyChanged = mergedCandidate ? applyPublishedChapter(snapshot, mergedCandidate) : false;
-  if (bodyChanged || !snapshot.artifacts['lint_report']) {
+  if (
+    bodyChanged ||
+    !snapshot.artifacts['lint_report'] ||
+    !snapshot.artifacts['completeness_verify_result']
+  ) {
     await runDeterministicPostEnhancedLint(snapshot, sessionId);
   }
   if (!snapshot.artifacts['review.latest'] && descriptor.preservedFinalAudit !== undefined) {

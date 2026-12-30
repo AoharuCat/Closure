@@ -554,7 +554,7 @@ export async function main(argv) {
   const tsconfigIssues = checkStrictTsconfigs();
   const depIssues = checkForbiddenRuntimeDeps();
   const contractIssues = checkSharedContractsSurface();
-  const lockGuards = checkLockIntegrityGuards(ROOT);
+  const lockGuards = checkLockIntegrityGuards(ROOT, { strictRatchet, requireBaseline: true });
   const architecture = checkArchitectureRatchet({ strictRatchet });
 
   const passed =

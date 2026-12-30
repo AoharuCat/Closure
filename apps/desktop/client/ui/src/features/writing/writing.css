@@ -1797,8 +1797,12 @@ html[data-theme="dark"] .writing-chapters-sync-count {
   overflow: auto;
   padding-block: var(--space-xs) var(--space-xl);
   padding-inline: var(--space-sm);
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent 100%);
-  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent 100%);
+  mask-image: linear-gradient(to bottom, var(--on-surface) calc(100% - 28px), transparent 100%);
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    var(--on-surface) calc(100% - 28px),
+    transparent 100%
+  );
 }
 
 .writing-capsule-wrap {

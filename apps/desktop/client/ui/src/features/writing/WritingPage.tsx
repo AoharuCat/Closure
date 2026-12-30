@@ -62,7 +62,7 @@ import {
   type ExtendedNovelChapterMeta,
 } from './referenceDrawer/useChapterAlignedReference';
 import { ChapterRuleCapsuleBar, shouldWarnOnInternalChapterCopy } from './ChapterRuleCapsuleBar';
-import { resolveWritingObservedChainSession } from './writingPausedRunHelpers';
+import { readChainHeader, resolveWritingObservedChainSession } from './writingPausedRunHelpers';
 import { WritingEnhancedGoalStack, WritingTopStageBar } from './WritingTopStageBar';
 import { DirectorWorkbenchShell } from './DirectorWorkbenchShell';
 import {
@@ -84,7 +84,6 @@ import {
   buildChapterCognitionByCardId,
   buildResolvedChapterTitlesMap,
   buildStaleChapterIdSet,
-  formatObservedChainChapterTitle,
   isObservedChainStale,
   matchAtlasTargetChapter,
   resolveLiveAlertStatus,
@@ -653,17 +652,17 @@ export function WritingPage() {
       </div>
     );
 
-  const outlinePhases = (creativeFields as { outline?: { phases?: unknown } }).outline?.phases;
-  const outlineVolumeCount = Array.isArray(outlinePhases) ? outlinePhases.length : 0;
-  const chapterTitle = formatObservedChainChapterTitle({
-    observedChainId,
-    pausedChapterId,
-    chapter:
-      pausedChapterId !== undefined ? chapterIndexMap.get(pausedChapterId)?.chapter : undefined,
-    resolvedTitle:
-      pausedChapterId !== undefined ? resolvedChapterTitlesById[pausedChapterId] : undefined,
+  const obs = readChainHeader(
+    {
+      id: observedChainId,
+      run: observedRun,
+      timeline: observedTimeline,
+      pausedChapterId,
+      escalateChapterId,
+    },
+    { novelChapters, creativeFields, resolvedTitlesById: resolvedChapterTitlesById },
     t,
-  });
+  );
   const createFirstChapterButton =
     novelChapters.length === 0 ? (
       <Button
@@ -697,7 +696,7 @@ export function WritingPage() {
       observedPaused={observedPaused}
       observedChainId={observedChainId}
       observedRunStatus={isStaleHistoricalIssue ? undefined : observedRunStatus}
-      activeChainChapterId={pausedChapterId ?? escalateChapterId}
+      activeChainChapterId={obs.chapterId ?? pausedChapterId ?? escalateChapterId}
       chainRunning={observedRunStatus === 'running'}
       pausedChapterId={pausedChapterId}
       chaptersTitle={t('writing.chapters.title')}
@@ -1031,7 +1030,7 @@ export function WritingPage() {
                 <WritingMainChainSlot
                   observedChainId={observedChainId}
                   projectPath={currentProject.path}
-                  chapterTitle={chapterTitle}
+                  chapterTitle={obs.chapterTitle}
                   resolvedLocale={resolvedLocale}
                   writingEnhancedError={writingEnhancedError}
                   writingEnhancedGoals={writingEnhancedGoals}
@@ -1039,7 +1038,7 @@ export function WritingPage() {
                   suppressStaleRun={suppressStaleRun}
                   fallbackOpenChapterRatings={fallbackOpenChapterRatings}
                   hasChapters={novelChapters.length > 0}
-                  outlineVolumeCount={outlineVolumeCount}
+                  outlineVolumeCount={obs.outlineVolumeCount}
                   createFirstChapterButton={createFirstChapterButton}
                   onRetryEnhanced={() => {
                     void enhancedChainRuntime.refresh();
@@ -1090,7 +1089,7 @@ export function WritingPage() {
                 observedTimeline={observedTimeline}
                 observedRunStatus={observedRunStatus}
                 suppressStaleRun={suppressStaleRun}
-                chapterTitle={chapterTitle}
+                chapterTitle={obs.chapterTitle}
                 isSandboxProject={isSandboxProject}
                 onExitSubPanel={clearLiveSubPanel}
                 onSetRightDrawer={setRightDrawer}

@@ -1959,28 +1959,21 @@ export const queryChapterSummaryHandler: ToolHandler = async (ctx) => {
   const hasIds = (parsed.episodeIds?.length ?? 0) > 0;
   const hasFrom = parsed.fromIndex !== undefined;
   const hasTo = parsed.toIndex !== undefined;
-  if (!hasIds && !hasFrom && !hasTo) {
+  if (!hasIds && !hasFrom && !hasTo)
     return invalidParams(
       'query_chapter_summary',
       '需提供 episodeIds 或 fromIndex/toIndex 之一作收窄（至少其一）',
     );
-  }
-  if (hasFrom !== hasTo) {
+  if (hasFrom !== hasTo)
     return invalidParams('query_chapter_summary', 'fromIndex 与 toIndex 须成对提供');
-  }
   if (hasFrom && hasTo) {
-    if ((parsed.fromIndex as number) > (parsed.toIndex as number)) {
-      return invalidParams('query_chapter_summary', 'fromIndex 不能大于 toIndex');
-    }
-    if (
-      (parsed.toIndex as number) - (parsed.fromIndex as number) + 1 >
-      QUERY_CHAPTER_SUMMARY_EPISODE_CAP
-    ) {
+    const count = (parsed.toIndex as number) - (parsed.fromIndex as number) + 1;
+    if (count < 1) return invalidParams('query_chapter_summary', 'fromIndex 不能大于 toIndex');
+    if (count > QUERY_CHAPTER_SUMMARY_EPISODE_CAP)
       return invalidParams(
         'query_chapter_summary',
-        `范围过大（${(parsed.toIndex as number) - (parsed.fromIndex as number) + 1} 章）：单次上限 ${QUERY_CHAPTER_SUMMARY_EPISODE_CAP} 章`,
+        `范围过大（${count} 章）：单次上限 ${QUERY_CHAPTER_SUMMARY_EPISODE_CAP} 章`,
       );
-    }
   }
 
   const projectId = resolveProjectId(projectDir);
@@ -2076,16 +2069,23 @@ export const queryChapterSummaryHandler: ToolHandler = async (ctx) => {
       previousDelivery?.();
       scope.assertSourcesCurrent();
     };
-    if (Object.keys(scope.diagnostics.exclusions).length) return result;
+    const exclusionsSnapshot = { ...scope.diagnostics.exclusions };
     return researchArchiveRead(
       ctx,
       'query_chapter_summary',
       result,
       'qualified-chapter-summary-query:v1',
-      { selection: candidates, qualification: scope.archiveReadBasis() },
+      {
+        selection: candidates,
+        qualification: scope.archiveReadBasis(),
+        exclusions: exclusionsSnapshot,
+      },
       () => {
         scope.assertArchiveSourcesCurrent();
-        if (JSON.stringify(readSelection()) !== JSON.stringify(candidates))
+        if (
+          JSON.stringify(readSelection()) !== JSON.stringify(candidates) ||
+          JSON.stringify(scope.diagnostics.exclusions) !== JSON.stringify(exclusionsSnapshot)
+        )
           throw new Error('archive-summary-selection-changed');
       },
     );

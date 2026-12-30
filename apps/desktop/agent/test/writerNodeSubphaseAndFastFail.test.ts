@@ -4,12 +4,14 @@ import type { ResearchBrief, RequiredToolCheckSpec } from '@closure/shared-contr
 import type { NodeRunInput, RunSnapshot } from '../src/contracts/run';
 import type { GenerateFn } from '../src/nodes/llm-node';
 import {
+  applyEscalateBelt,
   createWriterNode,
   WRITER_READONLY_TOOL_IDS,
   type ArchivedResearchBrief,
   type WriterArchiveIo,
   type WriterNodeDeps,
 } from './nativeWriterFixture';
+import { canAutoAdoptAutonomousSoftDeviations } from '../src/nodes/writerNodeAuthorialHelper';
 import {
   createWriterSubphaseEmitter,
   detectRepeatedHostToolErrorForMissingSpecs,
@@ -509,5 +511,85 @@ describe('BUG-P0-34 fast-fail on repeated deterministic host tool errors', () =>
       consecutiveCount: 2,
     });
     expect(formatRepeatedHostErrorMessage(hit!, ['atlas'])).toContain('EACCES');
+  });
+
+  it('autonomous 模式自动采纳无硬冲突软规避偏离；非 autonomous 或硬冲突仍 100% 挂起', () => {
+    const cleanVerdict = {
+      pass: true,
+      checklist: { entities_checked: true, timeline_checked: true, contradictions_zero: true },
+      gaps: [],
+      suggestions: [],
+      archive_issues: [],
+    };
+    const mkBrief = (deviations: ResearchBrief['deviations']): ResearchBrief => ({
+      ...VALID_BRIEF,
+      deviations,
+    });
+    expect(
+      applyEscalateBelt(
+        mkBrief([
+          {
+            scene_ref: 'sc-8-1',
+            plan_says: '原大纲写到幕后黑手露面',
+            brief_says: '遵守 mustHide 与 recompileHints，本章暂不揭露幕后身份，改为背影留白',
+            reason: '信息差隔离，避免提前泄底',
+          },
+        ]),
+        { kind: 'pass', verdict: cleanVerdict },
+      ).kind,
+    ).toBe('pass');
+    expect(
+      applyEscalateBelt(
+        mkBrief([
+          {
+            scene_ref: 'sc-8-2',
+            plan_says: '主角完成撤离',
+            brief_says: '主角改为被捕并阵亡',
+            reason: '临时调整',
+          },
+        ]),
+        { kind: 'pass', verdict: cleanVerdict },
+        undefined,
+        { checkpointProfile: 'autonomous' },
+      ).kind,
+    ).toBe('escalate');
+    const softAdjust = mkBrief([
+      {
+        scene_ref: 'sc-8-3',
+        plan_says: '先交谈再巡视',
+        brief_says: '先巡视走廊确认门栓再交谈，不增删事件节点',
+        reason: '使视角动线更连贯',
+      },
+    ]);
+    expect(
+      applyEscalateBelt(softAdjust, { kind: 'pass', verdict: cleanVerdict }, undefined, {
+        checkpointProfile: 'autonomous',
+      }).kind,
+    ).toBe('pass');
+    expect(
+      applyEscalateBelt(softAdjust, { kind: 'pass', verdict: cleanVerdict }, undefined, {
+        checkpointProfile: 'final_review',
+      }).kind,
+    ).toBe('escalate');
+    const factErrVerdict = { ...cleanVerdict, contradictionCategory: 'fact_error' as const };
+    const gapsVerdict = {
+      ...cleanVerdict,
+      pass: false,
+      gaps: [{ desc: '缺漏', source_hint: 'h' }],
+    };
+    expect(canAutoAdoptAutonomousSoftDeviations(softAdjust, factErrVerdict, 'autonomous')).toBe(
+      false,
+    );
+    expect(
+      applyEscalateBelt(softAdjust, { kind: 'pass', verdict: factErrVerdict }, undefined, {
+        checkpointProfile: 'autonomous',
+      }).kind,
+    ).toBe('escalate');
+    expect(canAutoAdoptAutonomousSoftDeviations(softAdjust, gapsVerdict, 'autonomous')).toBe(false);
+    expect(
+      applyEscalateBelt(softAdjust, { kind: 'gaps', verdict: gapsVerdict }, undefined, {
+        checkpointProfile: 'autonomous',
+      }).kind,
+    ).toBe('escalate');
   });
 });

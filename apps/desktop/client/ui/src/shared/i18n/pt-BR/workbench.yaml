@@ -443,7 +443,7 @@ workbench:
     reading: "Lendo…"
     retained: "Rascunho histórico somente leitura"
     paused: "Rascunho somente leitura pausado para revisão"
-    boundary: "Esta tela é apenas para leitura e conferência; o capítulo ainda não foi salvo. Volte à tela anterior para salvar ou editar."
+    boundary: "Esta tela é apenas para leitura e conferência; o capítulo ainda não foi salvo. Use \"Voltar à conversa\" para salvar ou editar."
     provenance: "Proveniência do manuscrito"
     session: "Conversa"
     run: "ID da execução"

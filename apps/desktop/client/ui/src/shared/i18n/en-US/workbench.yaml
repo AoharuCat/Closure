@@ -445,7 +445,7 @@ workbench:
     reading: Reading…
     retained: "Historical read-only draft"
     paused: "Read-only draft paused for review"
-    boundary: "This view is for reading and checking only — it has not been saved as a chapter yet. Return to the previous view to save or edit."
+    boundary: "This view is for reading and checking only — it has not been saved as a chapter yet. Use \"Return to conversation\" to save or edit."
     provenance: Manuscript provenance
     session: Conversation
     run: "Run ID"

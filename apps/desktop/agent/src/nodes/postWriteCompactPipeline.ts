@@ -45,6 +45,7 @@ import {
   type PostWriteBudgetDecision,
   type PostWriteBudgetPolicy,
 } from './compactChapterChain';
+import { chapterFinalSourceText } from '@closure/shared-contracts/server';
 import {
   epistemicPatchMetaSchema,
   type EpistemicPatchMeta,
@@ -1157,7 +1158,7 @@ export function buildCompactPostWriteNodes(deps: CompactPostWriteNodeDeps): Chai
       const result = await runCompactPostWritePipeline({
         chapterId,
         chapterTitle: draft?.title,
-        chapterText: typeof draft?.text === 'string' ? draft.text : '',
+        chapterText: chapterFinalSourceText(run.artifacts, draft?.text) ?? '',
         baseStoryTime,
         ...(existingEntities.length > 0 ? { existingEntities } : {}),
         ...(existingPromises.length > 0 ? { existingPromises } : {}),
@@ -1183,14 +1184,14 @@ export function buildCompactPostWriteNodes(deps: CompactPostWriteNodeDeps): Chai
     async run(input: NodeRunInput): Promise<NodeResult> {
       const { run } = input;
       const raw = run.artifacts['compact_post_write_raw'] as CompactPostWriteResult | undefined;
-      if (!raw) {
+      if (!raw)
         return {
           stateKey: 'compact_post_write_report',
           artifact: { ok: false, error: 'compact_post_write_raw missing' },
         };
-      }
       const episodeId = resolveEpisodeId(run.artifacts['chapter_brief_input']);
       const draft = draftArtifactOf(run);
+      const finalDraftText = chapterFinalSourceText(run.artifacts, draft?.text);
       const chapterId = draft?.chapterId || episodeId || 'chapter';
       const resolvedProjectPath = deps.projectPath ?? run.projectPath;
       const allowAdult = resolveStorySyncAllowAdult(resolvedProjectPath, episodeId, {
@@ -1205,7 +1206,6 @@ export function buildCompactPostWriteNodes(deps: CompactPostWriteNodeDeps): Chai
       const settleToolCtx = resolveCompactSettleToolContext(run, deps);
       const settlementSummary: Record<string, unknown> = {};
       const effectiveTitle = raw.primary?.title || draft?.title || chapterId;
-
       const driftCtx = { input, raw, deps, episodeId, settleToolCtx, settlementSummary };
       const { writeErrors, generationSummary } = await settleCompactWorldAndRelations({
         run,
@@ -1214,7 +1214,7 @@ export function buildCompactPostWriteNodes(deps: CompactPostWriteNodeDeps): Chai
         episodeId,
         chapterId,
         effectiveTitle,
-        draftText: draft?.text,
+        draftText: finalDraftText,
         settlementSummary,
       });
       await settleCompactEmotionSummaryDrift({ ...driftCtx, phase: 'emotion' });
@@ -1243,7 +1243,7 @@ export function buildCompactPostWriteNodes(deps: CompactPostWriteNodeDeps): Chai
         episodeId,
         chapterId,
         effectiveTitle,
-        draftText: draft?.text,
+        draftText: finalDraftText,
         resolvedProjectPath,
         allowAdult,
         settlementSummary,
@@ -1252,7 +1252,7 @@ export function buildCompactPostWriteNodes(deps: CompactPostWriteNodeDeps): Chai
         input,
         episodeId,
         chapterId,
-        draftText: draft?.text,
+        draftText: finalDraftText,
         allowAdult,
         settleToolCtx,
         settlementSummary,

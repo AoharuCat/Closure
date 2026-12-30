@@ -445,7 +445,7 @@ workbench:
     reading: Lecture…
     retained: "Ancien brouillon en lecture seule"
     paused: "Brouillon en lecture seule en attente de relecture"
-    boundary: "Cette vue sert uniquement à lire et vérifier : ce chapitre n'est pas encore enregistré. Revenez à la vue précédente pour enregistrer ou modifier."
+    boundary: "Cette vue sert uniquement à lire et vérifier : ce chapitre n'est pas encore enregistré. Utilisez « Revenir à la discussion » pour enregistrer ou modifier."
     provenance: Provenance du manuscrit
     session: Session
     run: "ID d'exécution"

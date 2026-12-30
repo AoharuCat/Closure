@@ -196,14 +196,57 @@ export type SuspendedArchiveReuseDecision =
     }
   | { reuse: false };
 
+function isMatchingSuspensionAck(
+  ack: AuthorPlanOverrideAck | undefined,
+  episodeId: string | undefined,
+): ack is AuthorPlanOverrideAck {
+  return Boolean(
+    episodeId &&
+      ack &&
+      ack.planOverrideAcknowledged === true &&
+      ack.source === 'research-suspension' &&
+      ack.episodeId === episodeId,
+  );
+}
+
+function validateOverriddenCleanBrief(
+  rawBrief: unknown,
+  rawVerdict: unknown,
+  ack: AuthorPlanOverrideAck,
+  baseApproved: readonly ResearchBriefDeviation[] | undefined,
+  allowAckInDeviationCheck: boolean,
+): {
+  brief: ResearchBrief;
+  verdict: VerificationVerdict;
+  approvedDeviations: ResearchBriefDeviation[];
+} | null {
+  const pv = verificationVerdictSchema.safeParse(rawVerdict);
+  if (
+    !pv.success ||
+    pv.data.pass !== true ||
+    pv.data.checklist?.contradictions_zero !== true ||
+    pv.data.escalate === true ||
+    pv.data.contradictionCategory === 'fact_error'
+  )
+    return null;
+  const pb = researchBriefSchema.safeParse(rawBrief);
+  if (!pb.success) return null;
+  if (!canHonorAuthorPlanOverride(pb.data, { kind: 'pass', verdict: pv.data }, ack)) return null;
+  const approvedDeviations = mergeApprovedDeviations(baseApproved, ack.approvedDeviations);
+  if (
+    findUnapprovedBlockingDeviations(
+      pb.data.deviations,
+      approvedDeviations,
+      allowAckInDeviationCheck ? ack : undefined,
+    ).length > 0
+  )
+    return null;
+  return { brief: pb.data, verdict: pv.data, approvedDeviations };
+}
+
 /**
- * Fail-closed gate for reusing a verified prior research_brief when the author
- * explicitly overrides a `research_contradiction` suspension (`source: 'research-suspension'`).
- * Native operations MUST go exclusively through verified `native-proof` (never editable JSON
- * `source-fingerprint`). Rejects reuse immediately on any source drift, `cardChanged`, missing
- * override, `verifyDegraded`, `verify_exhausted`, `escalate`, `fact_error`, unapproved
- * blocking deviations, or cross-operation proof replay. Non-blocking `archive_issues` maintenance
- * reminders do NOT veto reuse when `verdict.pass === true && contradictions_zero === true && !escalate`.
+ * Fail-closed gate for reusing a verified prior research_brief on `research-suspension` override.
+ * Native mode uses verified `native-proof` only; rejects drift, degraded verify, or unapproved deviations.
  */
 export function evaluateSuspendedResearchArchiveReuse(args: {
   episodeId: string;
@@ -227,50 +270,39 @@ export function evaluateSuspendedResearchArchiveReuse(args: {
   approvedDeviations?: readonly ResearchBriefDeviation[];
 }): SuspendedArchiveReuseDecision {
   const { archived, planOverrideAck } = args;
-  if (archived.episodeId !== args.episodeId) return { reuse: false };
-  if (archived.briefHash !== args.briefHash) return { reuse: false };
-  if (archived.verifyDegraded === true) return { reuse: false };
-  if (archived.suspension?.kind !== 'research_contradiction') return { reuse: false };
   if (
-    !planOverrideAck ||
-    planOverrideAck.planOverrideAcknowledged !== true ||
-    planOverrideAck.source !== 'research-suspension' ||
-    planOverrideAck.episodeId !== args.episodeId
-  ) {
+    archived.episodeId !== args.episodeId ||
+    archived.briefHash !== args.briefHash ||
+    archived.verifyDegraded === true ||
+    archived.suspension?.kind !== 'research_contradiction' ||
+    !isMatchingSuspensionAck(planOverrideAck, args.episodeId)
+  )
     return { reuse: false };
-  }
 
   let candidateBrief: unknown;
   let candidateVerdict: VerificationVerdict | undefined;
   let reusePath: 'native-proof' | 'source-fingerprint';
-
   if (
     args.sourceCurrent &&
-    args.retainedProof &&
-    args.retainedProof.disposition.coverage === 'verified' &&
+    args.retainedProof?.disposition.coverage === 'verified' &&
     args.retainedProof.disposition.outcome === 'pass'
   ) {
     if (
       (args.hasNativeOperation || args.currentOperation !== undefined) &&
       !sameOperationRef(args.currentOperation, args.retainedProof.locator.operation)
-    ) {
+    )
       return { reuse: false };
-    }
     const sourceOp = archivedSourceOperation(archived.source);
-    if (sourceOp && !sameOperationRef(sourceOp, args.retainedProof.locator.operation)) {
+    if (sourceOp && !sameOperationRef(sourceOp, args.retainedProof.locator.operation))
       return { reuse: false };
-    }
     candidateBrief = args.retainedProof.brief;
     candidateVerdict = args.retainedProof.disposition.verdict;
     reusePath = 'native-proof';
   } else if (
     !args.hasNativeOperation &&
     archived.source === undefined &&
-    archived.sourceFingerprint !== undefined
+    archived.sourceFingerprint?.sourceRevision === args.currentSourceRevision
   ) {
-    if (archived.sourceFingerprint.sourceRevision !== args.currentSourceRevision) {
-      return { reuse: false };
-    }
     candidateBrief = archived.brief;
     candidateVerdict = archived.verdict ?? archived.suspension.evidence?.verdict;
     reusePath = 'source-fingerprint';
@@ -278,42 +310,69 @@ export function evaluateSuspendedResearchArchiveReuse(args: {
     return { reuse: false };
   }
 
-  if (
-    !candidateVerdict ||
-    candidateVerdict.pass !== true ||
-    candidateVerdict.checklist?.contradictions_zero !== true ||
-    candidateVerdict.escalate === true ||
-    candidateVerdict.contradictionCategory === 'fact_error'
-  ) {
-    return { reuse: false };
-  }
-
-  const parsed = researchBriefSchema.safeParse(candidateBrief);
-  if (!parsed.success) return { reuse: false };
-  if (
-    !canHonorAuthorPlanOverride(
-      parsed.data,
-      { kind: 'pass', verdict: candidateVerdict },
-      planOverrideAck,
-    )
-  ) {
-    return { reuse: false };
-  }
-
-  const mergedApproved = mergeApprovedDeviations(
+  const ok = validateOverriddenCleanBrief(
+    candidateBrief,
+    candidateVerdict,
+    planOverrideAck,
     args.approvedDeviations,
-    planOverrideAck.approvedDeviations,
+    false,
   );
-  if (findUnapprovedBlockingDeviations(parsed.data.deviations, mergedApproved).length > 0) {
-    return { reuse: false };
-  }
+  return ok ? { reuse: true, path: reusePath, ...ok } : { reuse: false };
+}
 
+export type SameRunSuspendedReuseDecision =
+  | {
+      readonly reused: true;
+      readonly brief: ResearchBrief;
+      readonly verdict: VerificationVerdict;
+      readonly approvedDeviations: ResearchBriefDeviation[];
+      readonly priorMessages: SessionMessage[];
+    }
+  | { readonly reused: false; readonly reason: string };
+
+/** Fail-closed same-run checkpoint reuse after author confirms `research-suspension` override. */
+export function resolveSameRunSuspendedResearchReuse(args: {
+  readonly runId: string;
+  readonly episodeId: string | undefined;
+  readonly briefHash: string;
+  readonly artifacts: Record<string, unknown>;
+  readonly planOverrideAck?: AuthorPlanOverrideAck;
+  readonly hasNativeOperation: boolean;
+  readonly currentOperation?: PiNativeOperationRef;
+  readonly approvedDeviations?: readonly ResearchBriefDeviation[];
+}): SameRunSuspendedReuseDecision {
+  const deny = (reason: string): SameRunSuspendedReuseDecision => ({ reused: false, reason });
+  const { planOverrideAck, episodeId } = args;
+  if (!episodeId || !args.runId) return deny('missing_ids');
+  if (!isMatchingSuspensionAck(planOverrideAck, episodeId))
+    return deny('no_matching_suspension_override');
+  const rawRb = args.artifacts['research_brief'];
+  if (!rawRb || typeof rawRb !== 'object' || Array.isArray(rawRb))
+    return deny('missing_research_brief');
+  const rb = rawRb as Record<string, unknown>;
+  if (rb.failed === true || rb.verifyDegraded === true || rb.degraded === true)
+    return deny('research_brief_degraded_or_failed');
+  if (rb.baselineRunId !== args.runId) return deny('run_id_mismatch');
+  if (rb.briefHash !== args.briefHash) return deny('brief_hash_mismatch');
+  if (rb.nativeSourceRevision !== nativeChapterSourceRevision(args.artifacts, episodeId))
+    return deny('source_revision_mismatch');
+  if (args.hasNativeOperation) {
+    const op = operationRefSchema.safeParse(rb.nativeOperation);
+    if (!op.success || !sameOperationRef(op.data, args.currentOperation))
+      return deny('operation_mismatch');
+  } else if (rb.nativeOperation !== undefined) return deny('native_operation_missing');
+  const ok = validateOverriddenCleanBrief(
+    rb.brief,
+    rb.verdict,
+    planOverrideAck,
+    args.approvedDeviations,
+    true,
+  );
+  if (!ok) return deny('brief_or_verdict_not_reusable');
   return {
-    reuse: true,
-    path: reusePath,
-    brief: parsed.data,
-    verdict: candidateVerdict,
-    approvedDeviations: mergedApproved,
+    reused: true,
+    ...ok,
+    priorMessages: buildSuspendedReusePriorMessages(ok.brief, planOverrideAck),
   };
 }
 

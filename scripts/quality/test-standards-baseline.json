@@ -2469,7 +2469,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "packages/shared-contracts/tests/chapter-integration.test.ts",
-      "maxLines": 1083
+      "maxLines": 1076
     },
     {
       "rule": "max-test-file-lines",

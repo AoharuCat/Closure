@@ -1,3 +1,4 @@
+import { orderedChapterEpisodes } from '@closure/shared-contracts';
 import type { CharacterLoreCognitionOverlay } from '../editor/characterLoreHoverExtension';
 import type { AlignedCharacterCardView } from './referenceDrawer/referenceDrawerProjections';
 import type { useAppStore } from '../../shared/store/appStore';
@@ -186,19 +187,135 @@ export function resolveObservedRunProgress(observedRun: ChainRunState | undefine
   return `${done}/${total}`;
 }
 
+export type ChainChapterInfo = {
+  chapterId?: string;
+  chapterNumber: number | null;
+  chapterTitle: string | null;
+};
+
+type TimelineChapterSource = {
+  entries: ReadonlyArray<{ summary?: { kind: string; brief?: Record<string, unknown> } }>;
+};
+
+const nonEmpty = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
+const posNum = (v: unknown) =>
+  typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : undefined;
+
+function extractBriefChapterHints(timeline?: TimelineChapterSource) {
+  const entries = timeline?.entries;
+  if (!entries) return {};
+  for (let i = entries.length - 1; i >= 0; i -= 1) {
+    const s = entries[i]?.summary;
+    if (s?.kind !== 'brief-card' || !s.brief) continue;
+    const chapterId = nonEmpty(s.brief.chapterId);
+    const episodeId = nonEmpty(s.brief.episodeId);
+    const chapterNumber = posNum(s.brief.chapterNumber);
+    const chapterTitle = nonEmpty(s.brief.chapterTitle) ?? nonEmpty(s.brief.title);
+    if (chapterId || episodeId || chapterNumber !== undefined || chapterTitle) {
+      return { chapterId, episodeId, chapterNumber, chapterTitle };
+    }
+  }
+  return {};
+}
+
+export function resolveChainChapterInfo(input: {
+  run?: Pick<ChainRunState, 'chapterId' | 'episodeId' | 'chapterNumber' | 'chapterTitle'>;
+  timeline?: TimelineChapterSource;
+  pausedChapterId?: string;
+  escalateChapterId?: string;
+  novelChapters: ReadonlyArray<{
+    id: string;
+    sortOrder: number;
+    title?: string;
+    episodeId?: string;
+    episodeRefs?: readonly string[];
+  }>;
+  episodeOutlines?: ReadonlyArray<{ id?: string; index?: number; title?: string }>;
+  resolvedTitlesById?: Readonly<Record<string, string>>;
+}): ChainChapterInfo {
+  const brief = extractBriefChapterHints(input.timeline);
+  const cid =
+    input.pausedChapterId ?? input.escalateChapterId ?? input.run?.chapterId ?? brief.chapterId;
+  const eid = input.run?.episodeId ?? brief.episodeId;
+  const ch =
+    (cid ? input.novelChapters.find((c) => c.id === cid) : undefined) ??
+    (eid
+      ? input.novelChapters.find((c) => c.episodeId === eid || c.episodeRefs?.includes(eid))
+      : undefined);
+  const outlineEid = eid ?? ch?.episodeId ?? ch?.episodeRefs?.[0];
+  const orderedOutlines = orderedChapterEpisodes(input.episodeOutlines);
+  const outlineIdx =
+    outlineEid && orderedOutlines ? orderedOutlines.findIndex((ep) => ep.id === outlineEid) : -1;
+  const outline = outlineEid
+    ? input.episodeOutlines?.find((ep) => ep.id === outlineEid)
+    : undefined;
+  const outlineNum = outlineIdx >= 0 ? outlineIdx + 1 : null;
+  const chapterNumber =
+    (ch && Number.isFinite(ch.sortOrder) ? ch.sortOrder + 1 : null) ??
+    outlineNum ??
+    posNum(input.run?.chapterNumber) ??
+    brief.chapterNumber ??
+    null;
+  const chapterTitle =
+    (ch ? (nonEmpty(input.resolvedTitlesById?.[ch.id]) ?? nonEmpty(ch.title)) : undefined) ??
+    nonEmpty(input.run?.chapterTitle) ??
+    brief.chapterTitle ??
+    nonEmpty(outline?.title) ??
+    null;
+  const chapterId = ch?.id ?? cid;
+  return { ...(chapterId ? { chapterId } : {}), chapterNumber, chapterTitle };
+}
+
+function cleanChapterSubtitle(numLabel: string, rawTitle: string | undefined): string | null {
+  const trimmed = rawTitle?.trim() ?? '';
+  if (!trimmed) return null;
+  const norm = (s: string) => s.replace(/\s+/g, '').trim().toLowerCase();
+  const escaped = norm(numLabel).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const tNorm = norm(trimmed);
+  if (
+    new RegExp(`^(?:第0*${escaped}章|chapter0*${escaped}|ch\\.?0*${escaped})$`, 'i').test(tNorm)
+  ) {
+    return null;
+  }
+  return (
+    trimmed.replace(new RegExp(`^第\\s*0*${escaped}\\s*章[\\s·:：—-]+`, 'i'), '').trim() || null
+  );
+}
+
 export function formatObservedChainChapterTitle(params: {
   observedChainId: string | null;
   pausedChapterId?: string;
   chapter?: { id: string; sortOrder: number; title?: string };
   resolvedTitle?: string;
+  chapterNumber?: number | null;
+  chapterTitle?: string | null;
   t: (key: string, vars?: Record<string, string | number>) => string;
 }): string | null {
-  const { observedChainId, pausedChapterId, chapter, resolvedTitle, t } = params;
-  if (observedChainId === null || pausedChapterId === undefined || !chapter) return null;
-  return t('writing.run.chapter', {
-    n: Number.isFinite(chapter.sortOrder) ? chapter.sortOrder + 1 : chapter.id,
-    title: resolvedTitle ?? (chapter.title || t('novelChapter.unnamed', { id: chapter.id })),
-  });
+  const {
+    observedChainId,
+    pausedChapterId,
+    chapter,
+    resolvedTitle,
+    chapterNumber,
+    chapterTitle,
+    t,
+  } = params;
+  if (observedChainId === null) return null;
+  const num =
+    chapter && Number.isFinite(chapter.sortOrder)
+      ? chapter.sortOrder + 1
+      : (posNum(chapterNumber) ?? null);
+  const rawTitle =
+    resolvedTitle ??
+    chapterTitle ??
+    (pausedChapterId !== undefined && chapter
+      ? chapter.title || t('novelChapter.unnamed', { id: chapter.id })
+      : undefined);
+  if (num === null) return nonEmpty(rawTitle) ?? null;
+  const subtitle = cleanChapterSubtitle(String(num), rawTitle ?? undefined);
+  return subtitle
+    ? t('writing.run.chapter', { n: num, title: subtitle })
+    : t('writing.chip.chapter', { n: num });
 }
 
 export function buildResolvedChapterTitlesMap<T extends { id: string; title?: string }>(

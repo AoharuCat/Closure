@@ -86,6 +86,8 @@ import {
 import {
   archivedResearchBriefSchema,
   buildArchiveSourceFingerprint,
+  nativeChapterSourceRevision,
+  resolveSameRunSuspendedResearchReuse,
   resolveSuspendedArchiveReentry,
   type ResearchArchiveSourceFingerprint,
 } from './researchArchiveReuseHelper';
@@ -134,6 +136,7 @@ import {
 export { WRITER_PHASE1_COMPLETE_BRIEF_MAX_ROUNDS, isTransientWriterTransportError };
 import {
   PHASE1_FACT_ERROR_BOUNDARY_RULE,
+  canAutoAdoptAutonomousSoftDeviations,
   canHonorAuthorPlanOverride,
   canProceedWithResidualGapCaution,
   findUnapprovedBlockingDeviations,
@@ -338,17 +341,7 @@ export interface WriterVerifyInput {
   planOverrideAck?: EscalateBeltOptions;
 }
 
-/**
- * 核实结果形态：pass=发许可直通阶段二；gaps=缺漏清单（补查回合——gaps 附进阶段一续指令重查，
- * 回合 ≤ WRITER_MAX_VERIFY_ROUNDS 在本节点循环内维护，design §1.6）；escalate=矛盾/偏离升级
- * （→ 挂起族：Step 4 落定 pause 型结果 + 全档位暂停）。escalate 的 verdict 可选——机械 belt（applyEscalateBelt）
- * 从简报本身判升级时可能无 LLM verdict（证据在简报，design §1.5）。
- *
- * **R2-盲3**：pass 形态可携 `degraded: true` = 核实器 graceful 降级直通（infra 失败——工具环境不可用 /
- * verdict 两试 parse 败 / 模型错误；「尝试降级」语义，非真许可）。写手节点对 degraded pass **不置
- * verified**（档案保持 verified=false + verifyDegraded 标记）——降级档案复用时核实重跑（见档案
- * 复用条件注释），杜绝「瞬时故障固化终身许可证」。
- */
+/** 核实结果形态：pass（可携 degraded:true 非真许可）/ gaps（补查回合）/ escalate（挂起族）/ failed。 */
 export type WriterVerificationOutcome =
   | { kind: 'pass'; verdict?: VerificationVerdict; degraded?: true }
   | { kind: 'gaps'; verdict: VerificationVerdict }
@@ -376,19 +369,10 @@ export type WriterVerifier = ((input: WriterVerifyInput) => Promise<WriterVerifi
 /** 缺省 no-op：简报存档后直接进阶段二（测试 / 工具环境降级；生产装配注入 createResearchVerifier）。 */
 const NOOP_WRITER_VERIFIER: WriterVerifier = async () => ({ kind: 'pass' });
 
-/**
- * 挂起载荷（Step 4 落定）：verify_exhausted = 核实回合耗尽仍有缺漏；research_contradiction = 简报
- * 矛盾/偏离升级（escalate 族）。两族都不带病开写（design §1.7 全档位暂停）。**schema 单源在
- * shared-contracts researchSuspensionSchema**（summarize / write_chapter / chapter_review metadata 共
- * 消费同一形态，B01 纪律）——本别名保 Step 3 起的导入面兼容（research-verifier / 测试 import 本名）。
- */
+/** 挂起载荷别名（schema 单源在 shared-contracts `researchSuspensionSchema`）。 */
 export type WriterSuspension = ResearchSuspension;
 
-/**
- * Mechanical escalate belt: pauses on unapproved structural deviations or blocking contradictions,
- * unless the verifier independently passed cleanly with zero archive issues and the author
- * explicitly acknowledged the pre-draft planning conflict.
- */
+/** Mechanical escalate belt: pauses on unapproved structural deviations or blocking contradictions. */
 export function applyEscalateBelt(
   brief: ResearchBrief,
   outcome: WriterVerificationOutcome,
@@ -402,9 +386,12 @@ export function applyEscalateBelt(
     brief.issues.some(isBlockingContradictionIssue) ||
     outcome.verdict?.contradictionCategory === 'fact_error';
   if (hasBlockingContradiction || hasUnapprovedDeviation) {
-    if (canHonorAuthorPlanOverride(brief, outcome, options)) {
-      return outcome;
-    }
+    if (canHonorAuthorPlanOverride(brief, outcome, options)) return outcome;
+    if (
+      !hasBlockingContradiction &&
+      canAutoAdoptAutonomousSoftDeviations(brief, outcome.verdict, options?.checkpointProfile)
+    )
+      return outcome.verdict?.pass ? { kind: 'pass', verdict: outcome.verdict } : outcome;
     if (outcome.kind === 'escalate') return outcome;
     return outcome.verdict !== undefined
       ? { kind: 'escalate', verdict: outcome.verdict }
@@ -415,11 +402,10 @@ export function applyEscalateBelt(
     outcome.verdict !== undefined &&
     (isNonBlockingContradictionCategory(outcome.verdict.contradictionCategory) ||
       isBenignDeviationOnlyEscalation(brief, outcome.verdict))
-  ) {
+  )
     return outcome.verdict.pass
       ? { kind: 'pass', verdict: outcome.verdict }
       : { kind: 'gaps', verdict: outcome.verdict };
-  }
   return outcome;
 }
 
@@ -429,11 +415,7 @@ export interface ArchivedResearchBrief {
   /** 编译后任务卡内容指纹（computeBriefHash）。 */
   briefHash: string;
   brief: ResearchBrief;
-  /**
-   * 许可位（Step 3）：阶段一产出即存 false（恢复不重查已查部分），核实 pass 后覆写 true（最终许可）。
-   * 复用条件之一（episodeId 同 + briefHash 同 + verified=true → 复用简报+许可零重查，D2）——未过核实的
-   * 简报（补查更新 last-wins / 挂起后 redo）不得带旧账复用直写。旧档案无此字段 → 视为未核实重查。
-   */
+  /** 许可位：阶段一产出即存 false，核实真 pass 且源闭环已验后覆写 true。 */
   verified: boolean;
   /** Locator only: every reuse re-reads the native original and its actual source closure. */
   source?: {
@@ -449,40 +431,13 @@ export interface ArchivedResearchBrief {
   };
   /** Project/disk fingerprint snapshot used for fail-closed same-operation suspension override verification. */
   sourceFingerprint?: ResearchArchiveSourceFingerprint;
-  /**
-   * R2-盲3（2026-08-19）：**降级核实标记**——本条 verified=false 的来源是核实器 graceful 降级直通
-   * （infra 失败「尝试降级」，非真许可也非缺漏挂起）。置位条目走**分裂复用**：briefHash 同 → 简报
-   * 复用（跳过自查——没坏只是没核实过）但**核实重跑**；重跑真 pass 后覆写 verified=true（标记随
-   * 新条目消失）。杜绝「verdict 两试 parse 失败的 graceful pass 固化终身许可证」（自查+核实+archive_issues
-   * 从此永跳）。
-   */
+  /** 降级核实标记（非真许可；复用时走简报复用 + 核实重跑）。 */
   verifyDegraded?: true;
-  /**
-   * 核实判定全量归档（Step 6 / A3 存档，design §1.9「简报+verdict+最终许可」都留档）：核实的完整
-   * checklist/gaps/suggestions/archive_issues（+escalate 可选）。**last-wins 单值非 rounds 历史数组**——
-   * 沿 Step 3 既有记录形式（research_brief artifact 记 verifyRounds 计数 + 单条最终 verdict，无逐轮
-   * 历史）；每次核实产出即覆写（补查回合的最后一轮 verdict 最终保留），pass 覆写 / gaps 轮 / 挂起轮
-   * 的 verdict 都经此落档。机械 belt 拦下的 escalate（无 LLM verdict）与降级 no-op 核实缺省不带。
-   * 与 verificationVerdictSchema 单源守形（坏 verdict 的旧档案防御性当损坏处理）。
-   */
+  /** 核实判定归档（last-wins 单值，与 verificationVerdictSchema 守形）。 */
   verdict?: VerificationVerdict;
-  /**
-   * 挂起记录（Step 4 / A8）：挂起原因载荷 + 时刻。挂起时随 verified=false 条目写入；重入重查后由
-   * 新条目覆盖（last-wins——决断兑现〔新简报核实过〕后 suspension 自然清除）。
-   */
+  /** 挂起记录：挂起原因载荷 + 时刻，重入核实通过后自然清除。 */
   suspension?: ResearchSuspension & { suspendedAt: string };
-  /**
-   * 决断记录（Step 4 / design §1.7 恢复）：上轮挂起后本次重入的**机械面**决断事实——cardChanged =
-   * 上轮 briefHash 与本次是否一致（改任务卡→true；维持原案→false；改设定经编译后 brief 变化同检出）。
-   * 语义决断（改了什么/为什么/谁拍板）在对话层（leader chat 是语义记录），此处只记可机械验证的方向。
-   * 仅上轮档案带 suspension 时记；随本 run 全部档案写入携带。
-   *
-   * **R2-盲2（2026-08-19）approvedDeviations**：决断=维持原案（cardChanged=false）→ 挂起载荷
-   * `suspension.evidence.deviations` 清单记为**已批准**（用户没改任务卡直接重调 = 对亮牌偏离的放行——
-   * 机械绑定语义，见 decisionRecord 计算处注释）；改任务卡/改设定（cardChanged=true）→ 不记
-   * （任务卡变了，旧偏离对照物失效，无意义）。重跑时注入写手阶段一指令 + applyEscalateBelt 过滤
-   * ——同偏离不再挂起，新偏离照常升级（批准的是具体偏离不是通行证）。
-   */
+  /** 挂起重入时的机械面决断记录（cardChanged / approvedDeviations）。 */
   decision?: {
     cardChanged: boolean;
     decidedAt: string;
@@ -497,31 +452,19 @@ export interface WriterArchiveIo {
   write(projectPath: string, entry: ArchivedResearchBrief): Promise<void>;
 }
 
-/**
- * episodeId → 档案目录名安全段（CR-003：sanitize + 短 hash 后缀保唯一）。
- *
- * 旧实现只 sanitize（`[^a-zA-Z0-9_-]`→`_`）防路径穿越不防碰撞：`ep.1` / `ep_1` / `ep 1` / 纯中文 id
- * 同折叠同目录 → persistArchive last-wins 跨章覆写（简报/verdict/suspension/decision 串台 + 复用判定
- * 永久失效，静默难排查）。新名 = `<sanitized>-<sha256(episodeId) 前 8 位>`：同 id 稳定同目录（复用/
- * last-wins 语义不变）；不同 id 必不同目录（hash 随原文）。sanitized 段截 64 字符防超长 id 撑爆路径
- * （截断碰撞由 hash 后缀消解）。**旧档案兼容**：read 先试新名再 fallback 旧名（见 FS_ARCHIVE_IO.read）；
- * write 只写新名——读不到 = 重查（章档案是 DERIVED 可重建，无害）。
- */
+/** episodeId → 唯一安全目录名（`<sanitized>-<sha256前8位>`）。 */
 export function archiveDirName(episodeId: string): string {
   const sanitized = episodeId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64);
   const hash = createHash('sha256').update(episodeId).digest('hex').slice(0, 8);
   return `${sanitized}-${hash}`;
 }
 
-/** 旧档案目录名（CR-003 前的 sanitize-only 形态——read fallback 专用，write 不再产）。 */
+/** 旧版 sanitize-only 目录名（仅 read fallback 用）。 */
 function legacyArchiveDirName(episodeId: string): string {
   return episodeId.replace(/[^a-zA-Z0-9_-]/g, '_');
 }
 
-/**
- * 稳定序列化（对象 key 字典序递归排布）——同内容不同 key 插入序产出同串，指纹比对不受 key 序漂移影响。
- * undefined 字段剔除（zod parse 后无 undefined，防御 raw 透传形态）。
- */
+/** 稳定序列化（对象 key 字典序递归排布，剔除 undefined）。 */
 export function stableStringify(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(stableStringify).join(',')}]`;
   if (value !== null && typeof value === 'object') {
@@ -534,10 +477,7 @@ export function stableStringify(value: unknown): string {
   return JSON.stringify(value);
 }
 
-/**
- * 编译后任务卡内容指纹（design §1.6 D2）。sha256 over stableStringify（hash 先例：shell
- * assetCardsIndexer createHash('sha256')；agent 侧 node:crypto 同源）。前缀 `sha256:` 标算法便于未来换。
- */
+/** 编译后任务卡内容指纹（sha256 over stableStringify）。 */
 export function computeBriefHash(chapterBrief: unknown): string {
   return `sha256:${createHash('sha256').update(stableStringify(chapterBrief)).digest('hex')}`;
 }
@@ -572,34 +512,27 @@ const FS_ARCHIVE_IO: WriterArchiveIo = {
   },
 };
 
-/**
- * 单档案文件防御式读取：读不到 / 坏 JSON / 坏形态 / **episodeId 不符**（R2-盲4——防旧名折叠目录串台，
- * 当 miss 处理）→ null（坏形态与串台均 warn 可观测，不炸）。
- */
+/** 单档案文件防御式读取：读不到 / 损坏 / episodeId 不符均当 miss 并 warn。 */
 async function tryReadArchiveFile(
   file: string,
   expectedEpisodeId: string,
 ): Promise<ArchivedResearchBrief | null> {
   try {
-    const raw = await readFile(file, 'utf-8');
-    const parsed = archivedResearchBriefSchema.safeParse(JSON.parse(raw));
+    const parsed = archivedResearchBriefSchema.safeParse(JSON.parse(await readFile(file, 'utf-8')));
     if (!parsed.success) {
-      logger.warn(
-        { file, issues: parsed.error.issues.length },
-        'writer-node: 章档案损坏 → 当无存档重查（删文件可重置）',
-      );
+      logger.warn({ file, issues: parsed.error.issues.length }, 'writer-node: 章档案损坏 → 重查');
       return null;
     }
     if (parsed.data.episodeId !== expectedEpisodeId) {
       logger.warn(
         { file, expectedEpisodeId, actualEpisodeId: parsed.data.episodeId },
-        'writer-node: 档案 episodeId 与请求不符（旧名折叠目录串台？）→ 当无存档重查',
+        'writer-node: 档案 episodeId 不符 → 重查',
       );
       return null;
     }
     return parsed.data;
   } catch {
-    return null; // 无存档 / 读失败（首次跑 / 权限）→ null = 走阶段一重查
+    return null;
   }
 }
 
@@ -641,38 +574,31 @@ export async function writeDraftCheckpointArchive(
 
 // ── 阶段指令（说人话双规则：说作用不说实现；工具/prompt 无实现词汇）──
 
-/**
- * 阶段一自查指令。R2-盲2：`approvedDeviations` 非空（上轮挂起 + 决断维持原案的重跑）→ 追加
- * 「已批准偏离」段——告知写手哪些偏离作者已放行、按批准方案写、不再作为偏离申报（消除「唯一出口
- * 是写手不再申报偏离」的制度性激励隐瞒）；清单外新偏离仍须照常亮牌。
- */
+/** 阶段一自查指令；`approvedDeviations` 非空时追加「已批准偏离」段。 */
 const MAX_PHASE1_RECEIPT_RETRIES = 2;
 
-function readWorldSimulationSheet(run: RunSnapshot): WorldSimulationSheet | undefined {
+const readWorldSimulationSheet = (run: RunSnapshot): WorldSimulationSheet | undefined => {
   const parsed = worldSimulationSheetSchema.safeParse(run.artifacts['world_simulation_sheet']);
   return parsed.success ? parsed.data : undefined;
-}
-
-function isNonEmptyString(value: unknown): value is string {
-  return typeof value === 'string' && value.trim().length > 0;
-}
+};
+const isNonEmptyString = (value: unknown): value is string =>
+  typeof value === 'string' && value.trim().length > 0;
 
 function parseArgsObject(rawArgs: string): Record<string, unknown> | null {
-  let parsed: unknown;
   try {
-    parsed = JSON.parse(rawArgs);
+    const parsed: unknown = JSON.parse(rawArgs);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : null;
   } catch {
     return null;
   }
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
-  return parsed as Record<string, unknown>;
 }
 
-function asNestedParamsObject(obj: Record<string, unknown>): Record<string, unknown> {
-  return obj.params && typeof obj.params === 'object' && !Array.isArray(obj.params)
+const asNestedParamsObject = (obj: Record<string, unknown>): Record<string, unknown> =>
+  obj.params && typeof obj.params === 'object' && !Array.isArray(obj.params)
     ? (obj.params as Record<string, unknown>)
     : {};
-}
 
 const INSPECT_WORLD_WORLD_MODES = new Set([
   'bundle',
@@ -1263,12 +1189,7 @@ function tryParseCastDeclaration(content: string): CastDeclaration {
 
 // ── 节点 deps ──
 
-/**
- * 09-13 子2 W1（design §1 H2 定案）：写手节点流载荷——phase union（'research' = 阶段一
- * 自查/补查 + 核实子循环、'writing' = 阶段二写作、'declaration' = 阶段 2.5 出场申报）+
- * channel 双通道。子3「写作三层」模板（思考+调查+正文流）靠 phase 区分调查思考与写作
- * 思考。additive union：旧消费形态（只认 'writing'+text）照旧。
- */
+/** 写手节点流载荷：phase 区分自查/写作/声明，channel 区分正文/思考。 */
 export interface WriterNodeDeltaPayload {
   phase: 'research' | 'writing' | 'declaration';
   channel: 'text' | 'reasoning';
@@ -1277,29 +1198,13 @@ export interface WriterNodeDeltaPayload {
 }
 
 export interface WriterNodeDeps extends ChapterLlmNodeDeps {
-  /**
-   * C3.2 任务路由：自查档模型（Phase1 自查/补查回合用；design §2 writer-selfcheck 档）。
-   * 缺省 fallback = deps.modelRef（= writer-draft 档）——直构测试 / 未拆档装配两阶段同模型的既有行为。
-   */
+  /** 自查档模型（缺省回退至 deps.modelRef）。 */
   selfcheckModelRef?: { keyId: string; modelId: string };
-  /**
-   * S4b（task 08-25 design §1.2）：自查档思考策略——与 selfcheckModelRef **成对**（同一
-   * assignment 归一，chapter-chain 装配处 `selfcheck ?? draft` 回退取整 assignment，不出现
-   * selfcheck 模型 + draft 思考策略的杂交）。缺省 fallback = deps.thinking（同 selfcheckModelRef
-   * 的回退语义）。
-   */
+  /** 自查档思考策略（缺省回退至 deps.thinking）。 */
   selfcheckThinking?: ThinkingControl;
-  /**
-   * S4c（task 08-25 design §4.1「native conversation 补闸门」）：draft 档模型上下文窗口——Phase2
-   * 写作 / 2.5 申报循环 pre-gate 判定用（chapter-chain 装配处按 assignment limits 注入）。
-   * 缺省 undefined → S4a 接收面回落 1M。
-   */
+  /** draft 档上下文窗口（Phase2/2.5 预检查用）。 */
   contextWindowTokens?: number;
-  /**
-   * S4c：selfcheck assignment 窗口——Phase1 自查/补查循环 pre-gate 用。与 selfcheckModelRef/
-   * selfcheckThinking 同 assignment 成对；直构形态缺省 fallback = deps.contextWindowTokens
-   *（mirror selfcheckModelRef 的 `?? deps.modelRef` 回退语义）。
-   */
+  /** selfcheck 档上下文窗口（缺省回退至 deps.contextWindowTokens）。 */
   selfcheckContextWindowTokens?: number;
   /** 压缩红线百分比（50~100，缺省 95）。 */
   redlinePercent?: number;
@@ -1638,6 +1543,23 @@ export function createWriterNode(deps: WriterNodeDeps): AgentNode {
             }
           };
 
+          const checkpointProfile =
+            typeof run.artifacts['checkpoint_profile'] === 'string'
+              ? run.artifacts['checkpoint_profile']
+              : undefined;
+          const stampResearchBriefProvenance = (rb: Record<string, unknown>): void => {
+            if (!episodeId) return;
+            rb.baselineRunId = run.runId;
+            rb.nativeSourceRevision = nativeChapterSourceRevision(run.artifacts, episodeId);
+            const op = currentNativeChapterOperation()?.operation;
+            if (op)
+              rb.nativeOperation = {
+                projectPath: op.projectPath,
+                sessionId: op.sessionId,
+                originalRequestId: op.originalRequestId,
+              };
+          };
+
           const runVerify = async (theBrief: ResearchBrief): Promise<WriterVerificationOutcome> => {
             emitSubphase('writer-phase1-verify');
             const input = {
@@ -1646,14 +1568,21 @@ export function createWriterNode(deps: WriterNodeDeps): AgentNode {
               ...(approvedDeviations !== undefined ? { approvedDeviations } : {}),
               ...(planOverrideAck !== undefined ? { planOverrideAck } : {}),
             };
-            currentNativeChapterOperation()?.beginResearchArchiveVerification(input);
             const native = currentNativeChapterOperation();
+            native?.beginResearchArchiveVerification(input);
             const outcome = await (native
               ? native.runResearchArchive(() => verifier(input))
               : verifier(input));
             latestVerdict = outcome.verdict;
             await persistArchive(theBrief, false);
-            return applyEscalateBelt(theBrief, outcome, approvedDeviations, planOverrideAck);
+            return applyEscalateBelt(
+              theBrief,
+              outcome,
+              approvedDeviations,
+              planOverrideAck || checkpointProfile
+                ? { ...planOverrideAck, ...(checkpointProfile ? { checkpointProfile } : {}) }
+                : undefined,
+            );
           };
           if (isRevisionFlow) {
             const nativeOp = currentNativeChapterOperation();
@@ -1689,6 +1618,48 @@ export function createWriterNode(deps: WriterNodeDeps): AgentNode {
               logger.info(
                 { episodeId, runId: run.runId, reason: sameRun.reason },
                 'writer-node: 同次运行修订未满足安全复用 → 回退常规核查',
+              );
+            }
+          }
+          if (!brief && episodeId && planOverrideAck?.source === 'research-suspension') {
+            const nativeOp = currentNativeChapterOperation();
+            const sameRunSusp = resolveSameRunSuspendedResearchReuse({
+              runId: run.runId,
+              episodeId,
+              briefHash,
+              artifacts: run.artifacts,
+              planOverrideAck,
+              hasNativeOperation: Boolean(nativeOp),
+              currentOperation: nativeOp?.operation,
+              approvedDeviations,
+            });
+            if (sameRunSusp.reused) {
+              brief = sameRunSusp.brief;
+              skipVerification = true;
+              latestVerdict = sameRunSusp.verdict;
+              priorMessages = sameRunSusp.priorMessages;
+              approvedDeviations = sameRunSusp.approvedDeviations;
+              decisionRecord = {
+                cardChanged: false,
+                decidedAt: nowISO(),
+                ...(approvedDeviations.length > 0
+                  ? { approvedDeviations: [...approvedDeviations] }
+                  : {}),
+              };
+              run.artifacts['research_brief'] = {
+                ...(run.artifacts['research_brief'] as Record<string, unknown>),
+                brief,
+                briefHash,
+                reused: true,
+                verified: true,
+                verdict: sameRunSusp.verdict,
+                overriddenSuspension: true,
+                sameRunSuspensionReused: true,
+              };
+              recordSameRunBaseline();
+              logger.info(
+                { episodeId, runId: run.runId, approvedCount: approvedDeviations.length },
+                'writer-node: 挂起确认命中同次运行已核实检查点 → 0 重查复用简报直入正文起草',
               );
             }
           }
@@ -2195,11 +2166,13 @@ export function createWriterNode(deps: WriterNodeDeps): AgentNode {
               verification = await runVerify(brief);
               verifyRounds += 1;
             }
-            run.artifacts['research_brief'] = {
+            const rbMeta: Record<string, unknown> = {
               ...(run.artifacts['research_brief'] as Record<string, unknown>),
               verifyRounds,
               ...(verification.verdict !== undefined ? { verdict: verification.verdict } : {}),
             };
+            stampResearchBriefProvenance(rbMeta);
+            run.artifacts['research_brief'] = rbMeta;
             if (verification.kind === 'failed') {
               logger.error(
                 { nodeId, reason: verification.reason, message: verification.message },
@@ -2268,6 +2241,16 @@ export function createWriterNode(deps: WriterNodeDeps): AgentNode {
               if (benignDeviations.length > 0) {
                 (run.artifacts['research_brief'] as Record<string, unknown>).benignDeviationsNoted =
                   benignDeviations;
+              }
+              if (
+                canAutoAdoptAutonomousSoftDeviations(brief, verification.verdict, checkpointProfile)
+              ) {
+                (run.artifacts['research_brief'] as Record<string, unknown>).autoAdoptedDeviations =
+                  brief.deviations;
+                logger.info(
+                  { episodeId, count: brief.deviations.length },
+                  'writer-node: 全自动模式自动采纳无硬冲突的软规避偏离 → 继续起草',
+                );
               }
               if (verification.kind === 'pass' && verification.degraded === true) {
                 (run.artifacts['research_brief'] as Record<string, unknown>).verifyDegraded = true;

@@ -10,11 +10,12 @@
  * and `isMacosSystemRootSymlinkAlias` (macOS `/tmp`, `/var`, `/etc`), while tolerating
  * OS-level canonical ancestor roots. Never substitutes a foreign platform/arch runtime.
  */
-import { existsSync, lstatSync, readdirSync, realpathSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync } from 'node:fs';
 import { lstat, readdir, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { foldPathForDenyOrKey } from '@closure/shared-contracts';
 import { isMacosSystemRootSymlinkAlias } from '@closure/shell-core/platform/macosPath';
+import { canonicalizeDevAncestorBaseDir, realpathNativeSync } from '../../devRuntimeResourcesRoot';
 import {
   assertPathChainLinkFreeUnderBase,
   isLinkFreeDirectoryUnderCanonicalRoot,
@@ -74,12 +75,6 @@ export interface SharpRuntimeCandidate {
 
 const NATIVE_PAYLOAD_RE = /(?:\.node|\.dll|\.so(?:\.\d+)*|\.dylib)$/i;
 const WINDOWS_DRIVE_PATH_RE = /^[A-Za-z]:[\\/]/;
-
-function realpathNativeSync(target: string): string {
-  return typeof realpathSync.native === 'function'
-    ? realpathSync.native(target)
-    : realpathSync(target);
-}
 
 function sameFoldedPath(left: string, right: string): boolean {
   return foldPathForDenyOrKey(left) === foldPathForDenyOrKey(right);
@@ -450,7 +445,11 @@ export async function resolveEmbeddingRuntimeRoot(
   }
   if (options.userDataRoot !== undefined && options.userDataRoot.length > 0) {
     const managedDir = path.isAbsolute(options.userDataRoot)
-      ? getManagedUserDataEmbeddingRuntimeRoot(options.userDataRoot, platform, arch)
+      ? getManagedUserDataEmbeddingRuntimeRoot(
+          canonicalizeDevAncestorBaseDir(options.userDataRoot),
+          platform,
+          arch,
+        )
       : options.userDataRoot;
     candidates.push({ source: 'userData', dir: managedDir });
   }
@@ -499,13 +498,19 @@ export function resolveSharpRuntimeCandidatesSync(options: {
   if (options.resourcesPath && path.isAbsolute(options.resourcesPath)) {
     roots.push({
       source: 'bundled',
-      runtimeDir: getBundledEmbeddingRuntimeRoot(options.resourcesPath),
+      runtimeDir: getBundledEmbeddingRuntimeRoot(
+        canonicalizeDevAncestorBaseDir(options.resourcesPath),
+      ),
     });
   }
   if (options.userDataRoot && path.isAbsolute(options.userDataRoot)) {
     roots.push({
       source: 'userData',
-      runtimeDir: getManagedUserDataEmbeddingRuntimeRoot(options.userDataRoot, platform, arch),
+      runtimeDir: getManagedUserDataEmbeddingRuntimeRoot(
+        canonicalizeDevAncestorBaseDir(options.userDataRoot),
+        platform,
+        arch,
+      ),
     });
   }
 
@@ -518,20 +523,14 @@ export function resolveSharpRuntimeCandidatesSync(options: {
     if (!existsSync(sharpDir)) continue;
     if (!isLinkFreeSubpathUnderRootSync(sharpDir, item.runtimeDir, platform)) continue;
 
-    const runtimePkg = path.join(item.runtimeDir, 'package.json');
-    const sharpPkg = path.join(sharpDir, 'package.json');
-    let anchorPackageJson: string | null = null;
-    if (
-      existsSync(runtimePkg) &&
-      isLinkFreeSubpathUnderRootSync(runtimePkg, item.runtimeDir, platform)
-    ) {
-      anchorPackageJson = runtimePkg;
-    } else if (
-      existsSync(sharpPkg) &&
-      isLinkFreeSubpathUnderRootSync(sharpPkg, item.runtimeDir, platform)
-    ) {
-      anchorPackageJson = sharpPkg;
-    }
+    const anchorPackageJson = [
+      path.join(item.runtimeDir, 'package.json'),
+      path.join(sharpDir, 'package.json'),
+    ].find(
+      (candidate) =>
+        existsSync(candidate) &&
+        isLinkFreeSubpathUnderRootSync(candidate, item.runtimeDir, platform),
+    );
     if (!anchorPackageJson) continue;
 
     resolved.push(

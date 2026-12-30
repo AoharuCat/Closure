@@ -44,7 +44,6 @@ import {
   isToolAllowedInShadowBranch,
   shouldExcludeChapterFromTrack,
   type NativeReadContext,
-  type ChapterAcceptArtifact,
   type NarrativeReadUsage,
 } from '@closure/shared-contracts';
 import {
@@ -1849,180 +1848,18 @@ async function handleToolExecuteInner(req: ToolExecuteRequest): Promise<ToolExec
     };
     await qualifyLedger();
   } else if (toolId === 'materialize_chapter_summary' && !req.nativeTurnReference?.toolOccurrence) {
-    const operation = currentNativeChapterOperation(),
-      scope = currentChainNodeScope();
-    const execution = scope?.nativeExecution;
-    if (
-      !operation ||
-      !scope ||
-      !execution ||
-      scope.chainNodeId !== 'chapter-summary-node' ||
-      execution.nodeId !== scope.chainNodeId ||
-      scope.projectPath !== projectDir ||
-      operation.projectPath !== projectDir ||
-      scope.parentSessionId !== sessionId ||
-      execution.runId !== operation.executionKey ||
-      !scope.chainRunId ||
-      !Number.isSafeInteger(execution.attempt) ||
-      execution.attempt < 1 ||
-      !nativeDialoguePorts.readNativeManualChapter ||
-      !nativeDialoguePorts.readNativeChapterCheckpoint ||
-      !nativeDialoguePorts.readNativeManualChapterLanding
-    )
-      throw new Error('workbench-summary-current-chain-required');
-    const runId = scope.chainRunId,
-      attempt = execution.attempt;
-    const original = await operation.checkpointOperation();
-    if (
-      !original ||
-      original.projectPath !== projectDir ||
-      original.sessionId !== sessionId ||
-      origin !== original.originalRequestId ||
-      req.nativeTurnReference?.sessionId !== sessionId
-    )
-      throw new Error('workbench-summary-original-required');
-    const { nativeSourceHash } = await import('../runtime/piDurable/nativeOperationTool');
-    const { withNativeReadonlySnapshot } = await import(
-      '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlySnapshot'
-    );
-    qualifyManualSummary = async () => {
-      throwIfAborted(abort);
-      if (
-        currentNativeChapterOperation() !== operation ||
-        currentChainNodeScope() !== scope ||
-        scope.chainRunId !== runId ||
-        scope.nativeExecution?.attempt !== attempt ||
-        scope.nativeExecution.runId !== operation.executionKey ||
-        scope.nativeExecution.nodeId !== 'chapter-summary-node'
-      )
-        throw new Error('workbench-summary-current-chain-changed');
-      const actual = await operation.checkpointOperation();
-      if (nativeSourceHash(actual) !== nativeSourceHash(original))
-        throw new Error('workbench-summary-original-changed');
-      const manual = await nativeDialoguePorts.readNativeManualChapter!({ operation: original });
-      if (
-        manual.cancelled ||
-        manual.result ||
-        manual.author.operation.projectPath !== projectDir ||
-        manual.author.operation.sessionId !== sessionId ||
-        manual.author.operation.originalRequestId !== origin ||
-        params.episodeId !== manual.request.episodeId
-      )
-        throw new Error('workbench-summary-manual-original-required');
-      // Read the current running/claimed checkpoint as evidence only. The active
-      // operation above still performs normal source, cancellation and budget checks.
-      const checkpoint = await nativeDialoguePorts.readNativeChapterCheckpoint!({
-        projectPath: projectDir,
-        parentSessionId: sessionId,
-        forCancellation: true,
-      });
-      const snapshot = checkpoint?.snapshot as
-        | {
-            runId: string;
-            status: string;
-            currentNodeId: string | null;
-            artifacts: Record<string, unknown>;
-          }
-        | undefined;
-      const candidate = snapshot?.artifacts.chapter_accept as ChapterAcceptArtifact | undefined;
-      const landing = snapshot?.artifacts.native_manual_pre_extraction_landing as
-        | { candidate?: unknown; result?: { metadata?: { type?: string; applied?: boolean } } }
-        | undefined;
-      const native = snapshot?.artifacts.native_chain_execution as
-        | {
-            executionKey: string;
-            parentSessionId: string;
-            nodes: Record<string, { attempt: number; completed: boolean }>;
-          }
-        | undefined;
-      const previous = native?.nodes['chapter-summary-node'];
-      const stopped = snapshot?.currentNodeId;
-      // A later presentation run retains the original accepted body. Only the
-      // exact consumed native checkpoint can qualify that explicit derived retry.
-      const retry =
-        !!checkpoint &&
-        snapshot?.status === 'paused' &&
-        runId !== snapshot.runId &&
-        (stopped === 'world-merge-node' || stopped === 'chapter-summary-node') &&
-        native?.nodes[stopped]?.completed === false &&
-        withNativeReadonlySnapshot(projectDir, (tx) => {
-          const row = tx.getSync<{
-            status: string;
-            claim_id: string | null;
-            run_id: string;
-            revision: number;
-            snapshot_hash: string;
-          }>(
-            'SELECT status,claim_id,run_id,revision,snapshot_hash FROM closure_pi_chapter_current WHERE project_path=? AND parent_session_id=?',
-            projectDir,
-            sessionId,
-          );
-          return (
-            row?.status === 'consumed' &&
-            !!row.claim_id &&
-            row.run_id === checkpoint.ref.runId &&
-            row.revision === checkpoint.ref.revision &&
-            row.snapshot_hash === checkpoint.ref.snapshotHash
-          );
-        });
-      const resumedFromBodyRun =
-        !!checkpoint &&
-        !!candidate &&
-        snapshot?.status === 'running' &&
-        snapshot.runId === runId &&
-        candidate.runId !== snapshot.runId &&
-        native?.nodes['route-agent']?.completed === true &&
-        withNativeReadonlySnapshot(projectDir, (tx) => {
-          const prior = tx.getSync<{ operation_json: string }>(
-            'SELECT operation_json FROM closure_pi_chapter_checkpoints WHERE project_path=? AND parent_session_id=? AND run_id=? ORDER BY revision DESC LIMIT 1',
-            projectDir,
-            sessionId,
-            candidate.runId,
-          );
-          return (
-            !!prior &&
-            nativeSourceHash(JSON.parse(prior.operation_json)) === nativeSourceHash(original)
-          );
-        });
-      if (
-        !checkpoint ||
-        !snapshot ||
-        !candidate ||
-        !native ||
-        !['running', 'paused'].includes(snapshot.status) ||
-        nativeSourceHash(checkpoint.operation) !== nativeSourceHash(original) ||
-        checkpoint.ref.runId !== snapshot.runId ||
-        (candidate.runId !== snapshot.runId && !retry && !resumedFromBodyRun) ||
-        candidate.chapterId !== manual.chapterId ||
-        native.executionKey !== execution.runId ||
-        native.parentSessionId !== sessionId ||
-        attempt !==
-          (previous
-            ? previous.attempt +
-              (previous.completed || (retry && stopped === 'chapter-summary-node') ? 1 : 0)
-            : 1) ||
-        nativeSourceHash(landing?.candidate ?? null) !== nativeSourceHash(candidate) ||
-        landing?.result?.metadata?.type !== 'workbench-chapter-landed' ||
-        landing.result.metadata.applied !== true ||
-        nativeSourceHash(snapshot.artifacts.chapter_creation_plan ?? null) !==
-          nativeSourceHash(manual.createPlan ?? null)
-      )
-        throw new Error('workbench-summary-current-candidate-required');
-      const receipt = await nativeDialoguePorts.readNativeManualChapterLanding!({
-        author: manual.author,
-        params: {
-          chapterId: candidate.chapterId,
-          runId: candidate.runId,
-          candidate: candidate.candidate,
-          ...(candidate.storyDecisions?.length ? { storyDecisions: candidate.storyDecisions } : {}),
-          ...(manual.createPlan
-            ? { createPlan: manual.createPlan, episodeId: manual.request.episodeId }
-            : {}),
-        },
-      });
-      if (!receipt) throw new Error('workbench-summary-body-receipt-required');
-    };
-    await qualifyManualSummary();
+    const { createChapterSummaryQualifier } = await import('./chapterResumeAuthorityHelper');
+    const summaryQualification = await createChapterSummaryQualifier({
+      projectDir,
+      sessionId,
+      params,
+      abort,
+      nativeTurnReference: req.nativeTurnReference,
+      nativeDialoguePorts,
+    });
+    origin = summaryQualification.origin;
+    authoritySessionId = summaryQualification.authoritySessionId;
+    qualifyManualSummary = summaryQualification.qualify;
   } else if (!origin || !req.nativeTurnReference?.toolOccurrence) {
     const { currentNativeToolOccurrence, nativeSourceHash } = await import(
       '../runtime/piDurable/nativeOperationTool'

@@ -443,7 +443,7 @@ workbench:
     reading: "Liest…"
     retained: "Älterer schreibgeschützter Entwurf"
     paused: "Zur Prüfung pausierter schreibgeschützter Entwurf"
-    boundary: "Diese Ansicht dient nur zum Lesen und Prüfen; das Kapitel ist noch nicht gespeichert. Zum Speichern oder Bearbeiten bitte zur vorherigen Ansicht zurückkehren."
+    boundary: "Diese Ansicht dient nur zum Lesen und Prüfen; das Kapitel ist noch nicht gespeichert. Zum Speichern oder Bearbeiten über „Zurück zum Gespräch“ zurückkehren."
     provenance: "Manuskriptherkunft"
     session: "Gespräch"
     run: "Lauf-ID"

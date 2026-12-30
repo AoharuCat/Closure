@@ -245,8 +245,8 @@ describe('ACP cold-start MCP tools/list readiness tracker', () => {
     expect(tracker.toolsListServedCount).toBe(0);
   });
 
-  it('defaults cold MCP wait to 25s, recycles once on timeout, fails closed when persistent, and skips 0-tool turns', async () => {
-    expect(DEFAULT_ACP_COLD_MCP_TOOLS_LIST_WAIT_MS).toBe(25_000);
+  it('defaults cold MCP wait to 40s, recycles once on timeout, fails closed when persistent, and skips 0-tool turns', async () => {
+    expect(DEFAULT_ACP_COLD_MCP_TOOLS_LIST_WAIT_MS).toBe(40_000);
     const controller = new AbortController();
 
     // 1. Timeout on attempt 1 recycles exactly once and succeeds when attempt 2 mounts tools.

@@ -21,7 +21,11 @@ import {
 import { useAppStore } from '../../shared/store/appStore';
 import { useChapterReviewStore } from '../../shared/store/chapterReviewStore';
 import { BACKEND_ERROR_I18N, renderAgentErrorMessage } from '../../shared/utils/agentErrorDisplay';
-import { isBrokenCurrentCheckpointErrorLine } from '../writing/chainOutcomeProjection';
+import {
+  canContinueChainFromCheckpoint,
+  isBrokenCurrentCheckpointErrorLine,
+  isTerminalUnresumableErrorLine,
+} from '../writing/chainOutcomeProjection';
 import {
   isDuplicateChainTailError,
   partitionAttentionIncidents,
@@ -202,9 +206,37 @@ export function AgentAttentionRail({
   );
   const visibleIncidentCount = visibleIncidents.length;
   const errorSettingsAction = useMemo(() => resolveErrorSettingsAction(error), [error]);
-  const isBrokenCheckpointError = isBrokenCurrentCheckpointErrorLine(
-    error ?? tailNativeOutcomeError ?? '',
-  );
+  const tailErrorText = error ?? tailNativeOutcomeError ?? '';
+  const isBrokenCheckpointError = isBrokenCurrentCheckpointErrorLine(tailErrorText);
+  const failedChainStatus =
+    effectiveInlineChainRun?.status === 'error' ||
+    effectiveInlineChainRun?.status === 'aborted' ||
+    effectiveInlineChainRun?.status === 'interrupted'
+      ? effectiveInlineChainRun.status
+      : null;
+  const inlineChainFailed = failedChainStatus !== null;
+  const tailTerminalUnresumable =
+    isTerminalUnresumableErrorLine(tailErrorText) ||
+    (inlineChainFailed &&
+      (isTerminalUnresumableErrorLine(effectiveInlineChainRun?.errorMessage ?? '') ||
+        isTerminalUnresumableErrorLine(resumeErrorMessage ?? '')));
+  const canContinueTail =
+    !tailTerminalUnresumable &&
+    (!failedChainStatus ||
+      canContinueChainFromCheckpoint({
+        run: {
+          status: failedChainStatus,
+          resumable: effectiveInlineChainRun?.resumable,
+          completedNodeCount: effectiveInlineChainRun?.completedNodeCount,
+          completedNodes: effectiveInlineChainRun?.completedNodes
+            ? [...effectiveInlineChainRun.completedNodes]
+            : [],
+          partialDraftSaved: effectiveInlineChainRun?.partialDraftSaved,
+          draftText: effectiveInlineChainRun?.draftText ?? '',
+          streamText: effectiveInlineChainRun?.streamText ?? '',
+        },
+        terminalUnresumable: false,
+      }));
   const suppressTailDuplicate = isDuplicateChainTailError({
     error,
     isBrokenCheckpointError,
@@ -233,20 +265,22 @@ export function AgentAttentionRail({
                 />
               ) : retryScope.sessionId && retryScope.projectPath ? (
                 <>
-                  <Button
-                    appearance="primary"
-                    size="small"
-                    className="agent-message-error-continue"
-                    aria-label={t('agent.turnResume.continueFromCheckpoint')}
-                    icon={<AgentFluentIcon name="play_arrow" />}
-                    disabled={generating || retryScope.disabled}
-                    onClick={onResumeContinue}
-                  >
-                    {t('agent.turnResume.continueFromCheckpoint')}
-                  </Button>
+                  {canContinueTail ? (
+                    <Button
+                      appearance="primary"
+                      size="small"
+                      className="agent-message-error-continue"
+                      aria-label={t('agent.turnResume.continueFromCheckpoint')}
+                      icon={<AgentFluentIcon name="play_arrow" />}
+                      disabled={generating || retryScope.disabled}
+                      onClick={onResumeContinue}
+                    >
+                      {t('agent.turnResume.continueFromCheckpoint')}
+                    </Button>
+                  ) : null}
                   {!error && retryMessage ? (
                     <Button
-                      appearance="secondary"
+                      appearance={canContinueTail ? 'secondary' : 'primary'}
                       size="small"
                       className="agent-message-error-rerun"
                       disabled={generating || retryScope.disabled}
@@ -257,7 +291,7 @@ export function AgentAttentionRail({
                   ) : null}
                   {error && retryMessage ? (
                     <Button
-                      appearance="secondary"
+                      appearance={canContinueTail ? 'secondary' : 'primary'}
                       size="small"
                       className="agent-message-error-retry"
                       disabled={generating || retryScope.disabled}

@@ -8,7 +8,7 @@ import type {
 } from './antigravityAcpClient';
 import { AntigravityAcpSilentError } from './antigravityAcpSilentPatterns';
 
-export const DEFAULT_ACP_COLD_MCP_TOOLS_LIST_WAIT_MS = 25_000;
+export const DEFAULT_ACP_COLD_MCP_TOOLS_LIST_WAIT_MS = 40_000;
 const MAX_TOOLS_LIST_INSPECT_BYTES = 4_096;
 const POST_TIMEOUT_PROBE_GRACE_MS = 250;
 

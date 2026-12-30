@@ -12,7 +12,9 @@ import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
 
 const nonEmpty = z.string().min(1);
 export const currentChapterProjectSchema = z.object({
-  episode_outlines: z.array(z.object({ id: nonEmpty, index: z.number() })),
+  episode_outlines: z.array(
+    z.object({ id: nonEmpty, index: z.number(), title: z.string().optional() }),
+  ),
   novel: z.object({
     chapters: z.array(
       z.object({
@@ -61,7 +63,7 @@ function matchesAutoCreatePlan(
     expected !== undefined &&
     plan.stem === expected.stem &&
     plan.episodeIndex === expected.episodeIndex &&
-    plan.title === expected.title
+    (plan.title === expected.title || plan.title === expected.stem)
   );
 }
 

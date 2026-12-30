@@ -551,7 +551,7 @@ describe('writingPausedAndEnhancedNav regressions', () => {
     const resolve = (
       selectedChainSessionId: string | null,
       agentSessionId: string | null,
-      status: 'aborted' | 'error' | 'interrupted' | 'running' | 'paused',
+      status: 'completed' | 'aborted' | 'error' | 'interrupted' | 'running' | 'paused',
       draftSession?: boolean,
     ) =>
       resolveWritingObservedChainSession(
@@ -564,7 +564,7 @@ describe('writingPausedAndEnhancedNav regressions', () => {
         },
         '/proj-r26',
       );
-    for (const status of ['aborted', 'error', 'interrupted'] as const) {
+    for (const status of ['completed', 'aborted', 'error', 'interrupted'] as const) {
       expect(resolve(null, null, status, true)).toBeNull();
       expect(resolve(null, 'fresh-ch10', status)).toBeNull();
       expect(resolve('old-s', 'fresh-ch10', status)).toBe('old-s');

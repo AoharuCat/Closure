@@ -14,6 +14,7 @@ import { StatusIndicator } from '../../shared/components/feedback';
 import { Badge, Button, ToggleButton, Tooltip } from '../../shared/components/fluent';
 import { ChapterAutonomyControl } from './ChapterAutonomyControl';
 import { projectChainChips } from './chainTimelineView';
+import { formatObservedChainChapterTitle } from './writingDirectorTypes';
 
 export function useAutoSelectNewChainRun(projectPath: string | null): void {
   const anchorChainId = useAppStore((s) =>
@@ -140,17 +141,27 @@ export function ChainSessionBar({
 }) {
   const {
     chainRunBySession,
+    chainTimelineBySession,
+    escalateFindingsBySession,
     runOutcomeBySession,
     projectPath,
     novelChapters,
+    episodeOutlines,
     setSelectedChainSessionId,
     resolvedLocale,
   } = useAppStore(
     useShallow((s) => ({
       chainRunBySession: s.chainRunBySession,
+      chainTimelineBySession: s.chainTimelineBySession,
+      escalateFindingsBySession: s.escalateFindingsBySession,
       runOutcomeBySession: s.runOutcomeBySession,
       projectPath: s.currentProject?.path,
       novelChapters: s.novelChapters,
+      episodeOutlines: (
+        s.creativeFields as {
+          episode_outlines?: ReadonlyArray<{ id?: string; index?: number; title?: string }>;
+        }
+      )?.episode_outlines,
       setSelectedChainSessionId: s.setSelectedChainSessionId,
       resolvedLocale: s.resolvedLocale,
     })),
@@ -160,9 +171,12 @@ export function ChainSessionBar({
 
   const chips = projectChainChips({
     chainRunBySession,
+    chainTimelineBySession,
+    escalateFindingsBySession,
     sessionProjects: getSessionProject,
     projectPath,
     pausedReviewBySession,
+    episodeOutlines,
     novelChapters,
   });
   // Filter out stale dead paused chips FIRST so a newer aborted pill cannot hide an older live pause.
@@ -205,10 +219,14 @@ export function ChainSessionBar({
   });
   if (visibleChips.length === 0) return null;
 
-  const baseLabels = visibleChips.map((chip) =>
-    chip.chapterNumber !== null
-      ? t('writing.chip.chapter', { n: chip.chapterNumber })
-      : t('writing.run.fallbackTitle'),
+  const baseLabels = visibleChips.map(
+    (chip) =>
+      formatObservedChainChapterTitle({
+        observedChainId: chip.sessionId,
+        chapterNumber: chip.chapterNumber,
+        chapterTitle: chip.chapterTitle,
+        t,
+      }) ?? t('writing.run.fallbackTitle'),
   );
   const baseLabelCounts = new Map<string, number>();
   for (const l of baseLabels) {
