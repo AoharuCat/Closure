@@ -1,6 +1,7 @@
 import { it, expect, vi } from 'vitest';
 import {
   createTransformersBackend,
+  DEFAULT_ONNX_INTRA_OP_THREADS,
   type TransformersModule,
 } from '@closure/pi-runtime-host/model/localEmbedding/transformersBackend';
 import { createRecipe } from '@closure/pi-runtime-host/model/localEmbedding/recipe';
@@ -159,7 +160,7 @@ it('controlled transformer adapter uses exact offline q8 CPU options and audio-d
     device: 'cpu',
     dtype: { model: 'q8', vision_encoder: 'q8' },
     session_options: {
-      intraOpNumThreads: 2,
+      intraOpNumThreads: DEFAULT_ONNX_INTRA_OP_THREADS,
       interOpNumThreads: 1,
       enableCpuMemArena: false,
       enableMemPattern: false,
@@ -315,7 +316,9 @@ it('real adapter marks a composite-load rejection as requiring a fresh process a
   const { createTransformersBackend: factory } = await import(
     '@closure/pi-runtime-host/model/localEmbedding/transformersBackend'
   );
-  const { LocalEmbeddingRuntime } = await import('@closure/pi-runtime-host/model/localEmbedding/runtime');
+  const { LocalEmbeddingRuntime } = await import(
+    '@closure/pi-runtime-host/model/localEmbedding/runtime'
+  );
   const { createLocalResources } = await import('@closure/shell-core/core/localResources');
   const f = controlled();
   f.api.AutoModel.from_pretrained.mockRejectedValue(new Error('controlled partial composite load'));
@@ -371,7 +374,9 @@ it('real adapter keeps late composite-load uncertainty after caller cancellation
   const { createTransformersBackend: factory } = await import(
     '@closure/pi-runtime-host/model/localEmbedding/transformersBackend'
   );
-  const { LocalEmbeddingRuntime } = await import('@closure/pi-runtime-host/model/localEmbedding/runtime');
+  const { LocalEmbeddingRuntime } = await import(
+    '@closure/pi-runtime-host/model/localEmbedding/runtime'
+  );
   const { createLocalResources } = await import('@closure/shell-core/core/localResources');
   let reject!: (error: Error) => void;
   let started!: () => void;

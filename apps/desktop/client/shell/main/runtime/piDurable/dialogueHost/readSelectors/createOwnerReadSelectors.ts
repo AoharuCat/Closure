@@ -141,7 +141,7 @@ export function createDetachedOwnerReadContext(
         adjudicateNativeAuthorityInTx(tx, scope, scopeId, check, { defaultOwnerScope: ownerScope }),
     },
     classifyAmbiguous: (tx, row, block) =>
-      classifyNativeOperationProjectionAmbiguousInTx(tx, row, block, new Map()),
+      classifyNativeOperationProjectionAmbiguousInTx(tx, row, block),
     activeExternal: () => undefined,
     hasExternal: () => false,
     chapterContinuation: () => undefined,

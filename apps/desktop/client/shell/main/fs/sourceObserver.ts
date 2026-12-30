@@ -229,50 +229,48 @@ function deepFreezeRecord<T>(root: T): T {
   return root;
 }
 
-function verifyProjectYamlStatForCache(projectPath: string): VerifiedObserverProjectStat | null {
-  const filePath = path.join(projectPath, 'project.yaml');
-  try {
-    assertWithinProject(projectPath, filePath);
-    const dirStat = lstatSync(projectPath, { bigint: true });
-    const fileStat = lstatSync(filePath, { bigint: true });
-    if (
-      dirStat.isSymbolicLink() ||
-      !dirStat.isDirectory() ||
-      dirStat.ino === 0n ||
-      fileStat.isSymbolicLink() ||
-      !fileStat.isFile() ||
-      fileStat.nlink !== 1n ||
-      fileStat.ino === 0n
-    ) {
-      return null;
-    }
-    const canonDir = path.join(projectPath, CANON_DIR_NAME);
-    let canonDirStat: BigIntStats | null = null;
-    const shardStats: ObserverShardStats = {};
+export function verifyProjectYamlStatForCache(p: string): VerifiedObserverProjectStat | null {
+  const root = path.resolve(p);
+  const filePath = path.join(root, 'project.yaml');
+  const canonDir = path.join(root, CANON_DIR_NAME);
+  const statOpt = (target: string): BigIntStats | null => {
     try {
-      assertWithinProject(projectPath, canonDir);
       // sync-fs-allow: sync-observer-stat-cache
-      const cd = lstatSync(canonDir, { bigint: true });
-      if (cd.isSymbolicLink() || !cd.isDirectory() || cd.ino === 0n) return null;
-      canonDirStat = cd;
+      return lstatSync(target, { bigint: true });
     } catch (err) {
-      if ((err as NodeJS.ErrnoException)?.code !== 'ENOENT') return null;
+      if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') return null;
+      throw err;
     }
-    if (canonDirStat !== null) {
-      for (const shardName of CANON_SHARD_NAMES) {
-        const shardPath = resolveCanonShardPath(projectPath, shardName);
-        assertWithinProject(projectPath, shardPath);
-        try {
-          // sync-fs-allow: sync-observer-stat-cache
-          const st = lstatSync(shardPath, { bigint: true });
-          if (st.isSymbolicLink() || !st.isFile() || st.nlink !== 1n || st.ino === 0n) return null;
-          shardStats[shardName] = st;
-        } catch (err) {
-          if ((err as NodeJS.ErrnoException)?.code !== 'ENOENT') return null;
-        }
-      }
+  };
+  const isSafeDir = (st: BigIntStats | null): st is BigIntStats =>
+    Boolean(st && !st.isSymbolicLink() && st.isDirectory() && st.ino !== 0n);
+  const isSafeFile = (st: BigIntStats | null): st is BigIntStats =>
+    Boolean(st && !st.isSymbolicLink() && st.isFile() && st.nlink === 1n && st.ino !== 0n);
+  try {
+    const dirStat = statOpt(root);
+    if (!isSafeDir(dirStat)) return null;
+    // sync-fs-allow: sync-observer-stat-cache
+    const realDir = realpathSync.native(root);
+    const inRoot = (t: string) => {
+      const r1 = path.relative(root, t);
+      return [r1, path.relative(realDir, path.join(realDir, r1))].every(
+        (r) => !r || (r !== '..' && !r.startsWith(`..${path.sep}`) && !path.isAbsolute(r)),
+      );
+    };
+    if (!inRoot(filePath) || !inRoot(canonDir)) return null;
+    const fileStat = statOpt(filePath);
+    if (!isSafeFile(fileStat)) return null;
+    const cd = statOpt(canonDir);
+    if (cd !== null && !isSafeDir(cd)) return null;
+    const shardStats: ObserverShardStats = {};
+    for (const n of cd ? CANON_SHARD_NAMES : []) {
+      const sp = resolveCanonShardPath(root, n);
+      if (path.dirname(sp) !== canonDir || !inRoot(sp)) return null;
+      const st = statOpt(sp);
+      if (st !== null && !isSafeFile(st)) return null;
+      if (st) shardStats[n] = st;
     }
-    return { dirStat, fileStat, canonDirStat, shardStats };
+    return { dirStat, fileStat, canonDirStat: cd, shardStats };
   } catch {
     return null;
   }

@@ -89,14 +89,19 @@ import {
   readAttemptRunBudgetHoldJson,
   sameRunBudgetBindingBlock,
   readRunBudgetFromBindingJson,
-  resolveSameTaskBudgetRef,
   RUN_BUDGET_DOMAIN_ACCOUNT_MAX_PAGES,
   RUN_BUDGET_DOMAIN_ACCOUNT_PAGE,
   RUN_BUDGET_DOMAIN_SCAN_LIMIT,
-  RUN_BUDGET_TASK_HOLD_SCAN_LIMIT,
-  scanConversationRunBudgetDomains,
   usageConsumedTokens,
 } from './runBudget';
+import {
+  type ClassifyAmbiguousPassCache,
+  classifyNativeOperationProjectionAmbiguousInTx,
+  type ConversationDomainsByConversationMap,
+  createClassifyAmbiguousPassCache,
+  type DoneSubmissionsByConversationMap,
+  getOrCreateClassifyAmbiguousTxCache,
+} from './classifyOperationProjectionAmbiguous';
 import {
   addBudgetUsage,
   budgetUnitEntries,
@@ -516,8 +521,16 @@ export class PiGatewayServices {
       denial_reason: string | null;
     },
     block: PiRunBudgetBindingBlock,
+    passCache?: ClassifyAmbiguousPassCache,
   ): string | undefined {
-    return this.classifyAmbiguousOutcomeRowTx(tx, row, block, new Map());
+    const cache = passCache ?? getOrCreateClassifyAmbiguousTxCache(tx);
+    return this.classifyAmbiguousOutcomeRowTx(
+      tx,
+      row,
+      block,
+      cache.doneSubmissionsByConversation,
+      cache.conversationDomainsByConversation,
+    );
   }
 
   /** Rechecks the already-held attempt after preparation; creates no second reservation. */
@@ -2287,10 +2300,7 @@ export class PiGatewayServices {
     let examined = 0;
     let complete = false;
     let cursor = Number.MAX_SAFE_INTEGER;
-    const doneSubmissionsByConversation = new Map<
-      string,
-      { requestId: unknown; answer: unknown }[] | 'saturated'
-    >();
+    const ambiguousCache = createClassifyAmbiguousPassCache();
     scan: for (let page = 0; page < RUN_BUDGET_DOMAIN_ACCOUNT_MAX_PAGES; page++) {
       const rows = tx.allSync<{
         rowid: number;
@@ -2314,7 +2324,8 @@ export class PiGatewayServices {
             tx,
             row,
             binding,
-            doneSubmissionsByConversation,
+            ambiguousCache.doneSubmissionsByConversation,
+            ambiguousCache.conversationDomainsByConversation,
           );
           if (refusal !== undefined) return refusal;
           continue;
@@ -2334,7 +2345,8 @@ export class PiGatewayServices {
             tx,
             row,
             binding,
-            doneSubmissionsByConversation,
+            ambiguousCache.doneSubmissionsByConversation,
+            ambiguousCache.conversationDomainsByConversation,
           );
           if (refusal !== undefined) return refusal;
           continue;
@@ -2528,16 +2540,15 @@ export class PiGatewayServices {
       denial_reason: string | null;
     },
     binding: PiRunBudgetBindingBlock,
-    doneSubmissionsByConversation: Map<
-      string,
-      { requestId: unknown; answer: unknown }[] | 'saturated'
-    >,
+    doneSubmissionsByConversation: DoneSubmissionsByConversationMap,
+    conversationDomainsByConversation?: ConversationDomainsByConversationMap,
   ): string | undefined {
     return classifyNativeOperationProjectionAmbiguousInTx(
       tx,
       row,
       binding,
       doneSubmissionsByConversation,
+      conversationDomainsByConversation,
     );
   }
 
@@ -4217,169 +4228,4 @@ export class PiGatewayServices {
   }
 }
 
-export function classifyNativeOperationProjectionAmbiguousInTx(
-  tx: BetterSqliteTransactionContext,
-  row: {
-    attempt_id: string;
-    conversation_id: string;
-    task_id: string | null;
-    status: string;
-    denial_reason: string | null;
-  },
-  binding: PiRunBudgetBindingBlock,
-  doneSubmissionsByConversation: Map<
-    string,
-    { requestId: unknown; answer: unknown }[] | 'saturated'
-  >,
-): string | undefined {
-  // J1 denied：出生 denied 的行（insertDeniedAttempt 恒写 denial_reason、无
-  // outcome 列）——积极证明的出生非 budgeted 拒绝记账，跳过。
-  if (row.status === 'denied' && row.denial_reason !== null) return undefined;
-
-  // J2 同 task 精确 holds：本 task 其余行的有效 hold 给出精确原域身份。
-  if (row.task_id !== null) {
-    const sameTaskRows = tx.allSync<{ outcome_json: string }>(
-      `SELECT outcome_json FROM closure_pi_attempts
-         WHERE task_id = ? AND attempt_id != ? AND outcome_json IS NOT NULL
-         ORDER BY rowid DESC LIMIT ${RUN_BUDGET_TASK_HOLD_SCAN_LIMIT + 1}`,
-      row.task_id,
-      row.attempt_id,
-    );
-    const sameTask = resolveSameTaskBudgetRef(
-      sameTaskRows.map((candidate) => candidate.outcome_json),
-      RUN_BUDGET_TASK_HOLD_SCAN_LIMIT,
-    );
-    if (sameTask.kind === 'exact') {
-      return sameTask.budgetRef === binding.budgetRef
-        ? `run-budget-accounting-indeterminable: attempt ${row.attempt_id} outcome_json lost its ORIGINAL runBudget hold; same-task holds prove domain ${sameTask.budgetRef} membership — original charge unrecoverable from qualified original facts (requested domain ${binding.budgetRef})`
-        : undefined;
-    }
-    if (sameTask.kind === 'ambiguous') {
-      return `run-budget-accounting-indeterminable: attempt ${row.attempt_id} outcome_json lost its ORIGINAL runBudget hold and same-task holds are ambiguous (${sameTask.distinctRefs} distinct domains)`;
-    }
-    if (sameTask.kind === 'corrupt') {
-      return `run-budget-binding-corrupt: attempt ${row.attempt_id} same-task hold evidence corrupt; domain ${binding.budgetRef} membership indeterminable`;
-    }
-    if (sameTask.kind === 'exhausted') {
-      return `run-budget-scan-exhausted: attempt ${row.attempt_id} same-task hold window saturated (limit ${sameTask.windowLimit}) while classifying lost outcome_json; domain ${binding.budgetRef} membership indeterminable`;
-    }
-  }
-
-  // J3 会话 binding 史：无任何冻结域 → 会话从未 budgeted（该行出生即非
-  // budgeted 的积极证明），跳过。
-  const bindingRows = tx.allSync<{ binding_json: string | null }>(
-    `SELECT binding_json FROM closure_pi_bindings WHERE conversation_id = ?
-       ORDER BY rowid DESC LIMIT ${RUN_BUDGET_DOMAIN_SCAN_LIMIT + 1}`,
-    row.conversation_id,
-  );
-  const domainScan = scanConversationRunBudgetDomains(
-    bindingRows.map((candidate) => candidate.binding_json),
-    RUN_BUDGET_DOMAIN_SCAN_LIMIT,
-  );
-  if (domainScan.kind === 'none') return undefined;
-  if (domainScan.kind === 'corrupt') {
-    return `run-budget-binding-corrupt: attempt ${row.attempt_id} conversation binding history corrupt; domain ${binding.budgetRef} membership indeterminable`;
-  }
-  if (domainScan.kind === 'exhausted') {
-    return `run-budget-scan-exhausted: attempt ${row.attempt_id} conversation binding-history window saturated (limit ${domainScan.windowLimit}) while classifying lost outcome_json; domain ${binding.budgetRef} membership indeterminable`;
-  }
-
-  // J4 原生 request 见证：completed 终态 task 的 result.entryId ↔ 会话 done
-  // submission 的 answer ↔ 其 record.requestId → 精确 binding 行。
-  const unprovable = (detail: string): string =>
-    `run-budget-identity-unprovable: attempt ${row.attempt_id} outcome_json lost its ORIGINAL runBudget hold and its original budget identity cannot be proven from existing facts (${detail}); zero-charge absence is not qualified for domain ${binding.budgetRef}`;
-  const taskId = parseVendorNumericId(row.task_id);
-  if (taskId === undefined) return unprovable('attempt task_id is not a numeric vendor task id');
-  const taskRow = tx.getSync<{ record: string }>('SELECT record FROM tasks WHERE id = ?', taskId);
-  if (taskRow === undefined) return unprovable(`no vendor task row for id ${taskId}`);
-  let taskRecord: unknown;
-  try {
-    taskRecord = JSON.parse(taskRow.record);
-  } catch {
-    return unprovable(`vendor task ${taskId} record unparseable`);
-  }
-  const taskState =
-    isPlainObject(taskRecord) && isPlainObject(taskRecord.state) ? taskRecord.state : undefined;
-  const taskOutcome =
-    taskState !== undefined && isPlainObject(taskState.outcome)
-      ? (taskState.outcome as Record<string, unknown>)
-      : undefined;
-  if (
-    taskState === undefined ||
-    taskState.status !== 'terminal' ||
-    taskOutcome === undefined ||
-    taskOutcome.status !== 'completed'
-  ) {
-    return unprovable(
-      `vendor task ${taskId} is not completed-terminal (${JSON.stringify(taskState?.status ?? null)}/${JSON.stringify(taskOutcome?.status ?? null)}; failed/unanswered/handover tasks keep no durable request witness — exact unsupported case)`,
-    );
-  }
-  const taskResult = isPlainObject(taskOutcome.result) ? taskOutcome.result : undefined;
-  const entryId = taskResult?.entryId;
-  if (typeof entryId !== 'number' || !Number.isSafeInteger(entryId)) {
-    return unprovable(`vendor task ${taskId} completed outcome lacks a finite result.entryId`);
-  }
-  const conversationIdNum = parseVendorNumericId(row.conversation_id);
-  if (conversationIdNum === undefined)
-    return unprovable('attempt conversation_id is not a numeric vendor conversation id');
-  let doneSubmissions = doneSubmissionsByConversation.get(row.conversation_id);
-  if (doneSubmissions === undefined) {
-    const submissionRows = tx.allSync<{ record: string }>(
-      `SELECT record FROM submissions WHERE conversation_id = ? AND status = 'done'
-         LIMIT ${RUN_BUDGET_DOMAIN_SCAN_LIMIT + 1}`,
-      conversationIdNum,
-    );
-    if (submissionRows.length > RUN_BUDGET_DOMAIN_SCAN_LIMIT) {
-      doneSubmissions = 'saturated';
-    } else {
-      doneSubmissions = [];
-      for (const submission of submissionRows) {
-        let record: unknown;
-        try {
-          record = JSON.parse(submission.record);
-        } catch {
-          continue; // vendor DDL CHECK(json_valid) 下不可达；不合规行不充当见证。
-        }
-        if (!isPlainObject(record)) continue;
-        doneSubmissions.push({ requestId: record.requestId, answer: record.answer });
-      }
-    }
-    doneSubmissionsByConversation.set(row.conversation_id, doneSubmissions);
-  }
-  if (doneSubmissions === 'saturated') {
-    return `run-budget-scan-exhausted: attempt ${row.attempt_id} conversation done-submission window saturated (limit ${RUN_BUDGET_DOMAIN_SCAN_LIMIT}) while resolving native request witness; domain ${binding.budgetRef} membership indeterminable`;
-  }
-  const matches = doneSubmissions.filter((submission) => submission.answer === entryId);
-  if (matches.length === 0) {
-    return unprovable(`no done submission answers completed task ${taskId} entry ${entryId}`);
-  }
-  if (matches.length > 1) {
-    return unprovable(
-      `multiple done submissions answer completed task ${taskId} entry ${entryId} — request identity ambiguous`,
-    );
-  }
-  const requestId = matches[0]!.requestId;
-  if (typeof requestId !== 'string' || requestId === '') {
-    return unprovable(
-      `done submission for task ${taskId} entry ${entryId} lacks a usable requestId`,
-    );
-  }
-  const requestBindingRow = tx.getSync<{ binding_json: string | null }>(
-    'SELECT binding_json FROM closure_pi_bindings WHERE conversation_id = ? AND request_id = ?',
-    row.conversation_id,
-    requestId,
-  );
-  if (requestBindingRow === undefined) {
-    return unprovable(
-      `no closure_pi_bindings row for request ${requestId} (native request witness ends without frozen budget evidence)`,
-    );
-  }
-  const requestBudgetRead = readRunBudgetFromBindingJson(requestBindingRow.binding_json);
-  if (requestBudgetRead.kind === 'corrupt') {
-    return `run-budget-binding-corrupt: attempt ${row.attempt_id} request ${requestId} binding_json corrupt; domain ${binding.budgetRef} membership indeterminable`;
-  }
-  if (requestBudgetRead.kind === 'absent') return undefined; // born-none：request 冻结时无预算块。
-  return requestBudgetRead.block.budgetRef === binding.budgetRef
-    ? `run-budget-accounting-indeterminable: attempt ${row.attempt_id} outcome_json lost its ORIGINAL runBudget hold; native request witness (task ${taskId} → entry ${entryId} → submission request ${requestId} → binding) proves domain ${requestBudgetRead.block.budgetRef} membership — original charge unrecoverable from qualified original facts (requested domain ${binding.budgetRef})`
-    : undefined; // 可证非成员（异域）：跳过，不误拒不误记账。
-}
+export { classifyNativeOperationProjectionAmbiguousInTx } from './classifyOperationProjectionAmbiguous';

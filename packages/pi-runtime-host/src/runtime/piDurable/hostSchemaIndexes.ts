@@ -29,8 +29,12 @@ const HOST_SECONDARY_INDEX_STATEMENTS: readonly string[] = [
   `CREATE INDEX IF NOT EXISTS idx_pi_occ_producer_op_session
     ON closure_pi_occurrences (${PRODUCER_OP_SESSION_EXPR})
     WHERE ${PRODUCER_OP_GUARD} AND ${PRODUCER_OP_SESSION_EXPR} IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS idx_pi_attempts_task_id
+    ON closure_pi_attempts (task_id)`,
   `CREATE INDEX IF NOT EXISTS idx_pi_session_map_conv
     ON closure_pi_session_map (project_path, map_kind, conversation_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_pi_session_map_parent
+    ON closure_pi_session_map (project_path, parent_business_id)`,
 ];
 
 function hasTable(tx: Reader, tableName: string): boolean {
@@ -45,6 +49,10 @@ function hasTable(tx: Reader, tableName: string): boolean {
 /** Idempotent partial/expression indexes on upstream `entries` & `submissions` tables. */
 export function installClosurePiDurableTableIndexes(tx: BetterSqliteTransactionContext): void {
   if (hasTable(tx, 'entries')) {
+    tx.execSync(
+      `CREATE INDEX IF NOT EXISTS entries_by_commit_seq
+        ON entries (commit_seq, id)`,
+    );
     tx.execSync(
       `CREATE INDEX IF NOT EXISTS idx_entries_source_update_action
         ON entries (id, conversation_id)

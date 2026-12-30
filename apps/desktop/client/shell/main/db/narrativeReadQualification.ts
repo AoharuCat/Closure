@@ -77,6 +77,7 @@ import {
 } from './chapterSummaryBasisHelper';
 import { stripAdultFieldsFromAssetCard } from './narrativeAssetCardRedaction';
 export { stripAdultFieldsFromAssetCard };
+import { runWithPathGuardFlightMemo } from '@closure/shell-core/core/pathGuard';
 import { snapshotClosureEntry, withSettledAbortScope } from './archiveGuardAbortScope';
 import { readPackageBOrdinalDomainRegistrationsViaPort } from '@closure/shell-core/core/dbRuntimePorts';
 import { captureNativeOriginalRequestBookendForProject } from '@closure/shell-core/core/nativeDialoguePorts';
@@ -1819,9 +1820,7 @@ export class NarrativeReadScope {
 
   private assertEntrySnapshotsCurrent(signal?: AbortSignal): void {
     if (!isDbOpen()) throw new Error('retrieval-db-closed');
-    const entry = getDb().prepare(
-      'SELECT * FROM closure_entry WHERE project_id = ? AND entry_id = ?',
-    );
+    const entry = getDb().prepare('SELECT * FROM closure_entry WHERE project_id=? AND entry_id=?');
     for (const [id, snapshot] of this.entrySnapshots) {
       signal?.throwIfAborted();
       this.chargeArchiveRead(signal);
@@ -1843,23 +1842,24 @@ export class NarrativeReadScope {
     this.assertEntrySnapshotsCurrent(signal);
   }
 
-  /** Retained source witnesses only. Native archive qualification separately
-   * proves the completed child and its exact delivered query/result set. */
+  /** Retained source witnesses only (archive qualification runs separately). */
   assertArchiveSourcesCurrent(signal?: AbortSignal): void {
     signal?.throwIfAborted();
-    const passCache = createObserveSourceLivePassCache();
-    for (const ref of [...this.dependencies.values(), ...this.products.values()]) {
-      this.chargeArchiveRead(signal);
-      const observed = observeSourceLive(this.host.projectDir, ref, signal, passCache);
-      if (!observed.ok || !sameSourceRevision(ref, observed.observation.ref))
-        throw new Error(`read-source-changed:${ref.domain}:${ref.sourceId}`);
-    }
-    for (const [key, source] of this.sourceQualifications) {
-      if (this.dependencies.has(key) && source.expected?.work.namespace !== 'global') continue;
-      this.chargeArchiveRead(signal);
-      assertQualifiedSourceReadsCurrent([source]);
-    }
-    this.assertPinnedSyncWitnesses(signal);
+    runWithPathGuardFlightMemo(() => {
+      const passCache = createObserveSourceLivePassCache();
+      for (const ref of [...this.dependencies.values(), ...this.products.values()]) {
+        this.chargeArchiveRead(signal);
+        const observed = observeSourceLive(this.host.projectDir, ref, signal, passCache);
+        if (!observed.ok || !sameSourceRevision(ref, observed.observation.ref))
+          throw new Error(`read-source-changed:${ref.domain}:${ref.sourceId}`);
+      }
+      for (const [key, source] of this.sourceQualifications) {
+        if (this.dependencies.has(key) && source.expected?.work.namespace !== 'global') continue;
+        this.chargeArchiveRead(signal);
+        assertQualifiedSourceReadsCurrent([source]);
+      }
+      this.assertPinnedSyncWitnesses(signal);
+    });
     signal?.throwIfAborted();
   }
 
@@ -1868,15 +1868,12 @@ export class NarrativeReadScope {
     signal.throwIfAborted();
     this.work?.charge('sourceReads');
     await this.host.validateReadContext!();
-    const hadAsyncStep =
-      this.dependencies.size > 0 || this.products.size > 0 || this.captureAssertions.size > 0;
     const memo = new Map<string, SourceQualification>(),
       derivedMemo = new Map<string, DerivedQualification>();
     for (const ref of this.dependencies.values()) {
       signal.throwIfAborted();
       this.work?.charge('sourceReads');
-      const result = await qualifySource({ projectPath, ref, signal });
-      if (result.status !== 'current')
+      if ((await qualifySource({ projectPath, ref, signal })).status !== 'current')
         throw new Error(`read-source-changed:${ref.domain}:${ref.sourceId}`);
     }
     for (const ref of this.products.values()) {
@@ -1886,17 +1883,19 @@ export class NarrativeReadScope {
         throw new Error(`read-dependency-changed:${ref.sourceId}`);
     }
     for (const capture of this.captureAssertions.values()) await capture.assertCurrent();
-    if (hadAsyncStep) {
+    if (this.dependencies.size + this.products.size + this.captureAssertions.size > 0) {
       this.work?.charge('sourceReads');
       await this.host.validateReadContext!();
     }
     signal.throwIfAborted();
-    for (const source of this.sourceQualifications.values()) {
-      this.work?.charge('sourceReads');
-      assertQualifiedSourceReadsCurrent([source]);
-    }
-    this.assertPinnedSyncWitnesses(signal);
-    if (this.originalBookend) this.work?.charge('sourceReads');
-    this.originalBookend?.assertCurrent();
+    runWithPathGuardFlightMemo(() => {
+      for (const source of this.sourceQualifications.values()) {
+        this.work?.charge('sourceReads');
+        assertQualifiedSourceReadsCurrent([source]);
+      }
+      this.assertPinnedSyncWitnesses(signal);
+      if (this.originalBookend) this.work?.charge('sourceReads');
+      this.originalBookend?.assertCurrent();
+    });
   }
 }

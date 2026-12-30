@@ -24,6 +24,11 @@ import {
   sdkNwmRuntimeConfigSchema,
 } from '@closure/shared-contracts/server';
 import { canonicalJsonString } from '@closure/shell-core/core/storeRuntimeCore';
+import {
+  buildEntityEmbedText,
+  buildRelationFactText,
+  resolveGraphBuildVectors,
+} from './vectorReuseLookup';
 
 export const SDK_NWM_BUILD_COMPLETE_MARKER = '__closure_sdk_nwm_build_complete__' as const;
 export const SDK_NWM_GRAPH_PREFIX = 'sdk_nwm_' as const;
@@ -882,9 +887,7 @@ export class EmbeddedSqliteGraphRuntime {
 
     const mergedEntities = [...mergedEntityMap.values()].map((plan) => {
       const mergedDescription = plan.descriptions.join('；');
-      const embedText = mergedDescription
-        ? `${plan.name} (${plan.label}): ${mergedDescription}`
-        : `${plan.name} (${plan.label})`;
+      const embedText = buildEntityEmbedText(plan.name, plan.label, mergedDescription);
       const sdkChunkIds = plan.chunkHostIds.map((cid) => chunkByHostId.get(cid)!.chunkId);
       const properties = {
         id: plan.entityId,
@@ -946,9 +949,12 @@ export class EmbeddedSqliteGraphRuntime {
       const sdkChunkIds = supportingChunks.map((c) => c.chunkId);
       const docIndices = supportingChunks.map((c) => c.docIndex);
       const primaryDocIndex = docIndices[0]!;
-      const factText = rel.description.trim()
-        ? `(${srcEnt.name}, ${rel.predicate}, ${dstEnt.name}): ${rel.description.trim()}`
-        : `(${srcEnt.name}, ${rel.predicate}, ${dstEnt.name})`;
+      const factText = buildRelationFactText(
+        srcEnt.name,
+        rel.predicate,
+        dstEnt.name,
+        rel.description,
+      );
       const properties = {
         id: rel.id,
         rel_type: rel.id,
@@ -977,28 +983,21 @@ export class EmbeddedSqliteGraphRuntime {
       };
     });
 
-    // Compute document embeddings in batches of <= 8 BEFORE opening the SQLite write transaction.
-    const embedContext = { operationId, command, authority, signal, checkLive };
-    const chunkEmbeddings = await this.embedTextsInBatches(
-      preparedChunks.map((c) => c.content),
-      'document',
-      embedContext,
-    );
-    const entityEmbeddings = await this.embedTextsInBatches(
-      mergedEntities.map((e) => e.embedText),
-      'document',
-      embedContext,
-    );
-    const relationEmbeddings = await this.embedTextsInBatches(
-      preparedRelations.map((r) => r.factText),
-      'document',
-      embedContext,
-    );
-
+    const db = this.requireDb();
+    const ctx = { operationId, command, authority, signal, checkLive };
+    const { chunkEmbeddings, entityEmbeddings, relationEmbeddings } =
+      await resolveGraphBuildVectors(db, {
+        projectId: binding.projectId,
+        embeddingRecipeId: binding.embeddingRecipeId,
+        completionMarker: SDK_NWM_BUILD_COMPLETE_MARKER,
+        expectedDimension: this.config.embedding.dimension,
+        chunkTexts: preparedChunks.map((c) => c.content),
+        entityTexts: mergedEntities.map((e) => e.embedText),
+        relationTexts: preparedRelations.map((r) => r.factText),
+        embedMisses: (miss) => this.embedTextsInBatches(miss, 'document', ctx),
+      });
     await authority.revalidate();
     checkLive();
-
-    const db = this.requireDb();
     const commitBuild = db.transaction(() => {
       deleteGraphRows(db, graphName);
 

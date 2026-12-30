@@ -123,39 +123,21 @@ function cachedStatement(
 export type BeforeCommitHook = (transaction: BetterSqliteTransactionContext) => void;
 /** COMMIT 前 fence 复核：失主抛出则整批拒绝（零写）。 */
 export type FenceGuardHook = (transaction: BetterSqliteTransactionContext) => void;
-/** 哪个阶段失败导致回滚：fence=失主拒绝；callback=调用方写入逻辑；hook=宿主事实拒绝；commit=COMMIT 本身（durable 状态未知）。 */
+/** 失败阶段：fence=失主；callback=调用方；hook=宿主事实；commit=COMMIT 本身。 */
 export type RollbackPhase = 'fence' | 'callback' | 'hook' | 'commit';
 /** 事务回滚后调用（best-effort，不抛）：按阶段清理 staged 宿主事实/镜像。 */
 export type RollbackHook = (phase: RollbackPhase, error: unknown) => void;
-/**
- * COMMIT 成功落盘后调用（best-effort，不抛、不触发回滚路径——COMMIT 已 durable）。
- * 供宿主消费“仅提交后才有意义”的状态（compaction staging 消费、authority seed 提交）。
- */
+/** COMMIT 成功落盘后调用（best-effort，不抛、不触发回滚路径）。 */
 export type AfterCommitHook = () => void;
-/**
- * 关键保存失败（`hook`/`commit` 阶段）且 ROLLBACK 成功后调用（此时连接空闲、串行
- * 队列仍持有地板）：`write` 在空闲连接上开无钩子 direct 短事务，供宿主落
- * fail-closed 事实（admission latch）。不抛（best-effort）；镜像应已在 hook 内先行置位。
- */
+/** 关键保存失败且 ROLLBACK 后在空闲连接上落 fail-closed 事实（best-effort，不抛）。 */
 export type CriticalFailureHook = (
   phase: 'hook' | 'commit',
   error: unknown,
   write: (fn: (transaction: BetterSqliteTransactionContext) => void) => void,
 ) => void;
-/**
- * G1-I03 确定性故障注入：COMMIT 已成功执行（durable）且 afterCommit 已跑后调用；
- * 返回 Error = 向调用方伪造提交失败（真实 unknown 的 actually-committed 窗）：
- * 经 onCriticalFailure 落 fail-closed 事实后 throw。测试专用；生产恒 undefined。
- */
+/** 测试专用：COMMIT 已 durable 后伪造提交失败（生产恒 undefined）。 */
 export type CommitFaultInjector = () => Error | undefined;
-/**
- * G1-I03 follow-up 确定性故障注入：COMMIT **尚未执行**（beforeCommit 钩子已跑）
- * 时调用；返回 Error = commit 阶段失败：ROLLBACK 真实回滚（本批**零 durable 写**），
- * 调用方收到 UNKNOWN 提交结果（commit 阶段按持久状态未知处理），onCriticalFailure
- * ('commit') 落 fail-closed 事实。与 CommitFaultInjector 的区别：那个是 COMMIT 已
- * durable 后伪造失败（actually-committed 窗）；这个是真实零写 + 对调用方未知。
- * 测试专用；生产恒 undefined。
- */
+/** 测试专用：beforeCommit 后、COMMIT 前伪造提交失败以真实回滚（生产恒 undefined）。 */
 export type CommitPhaseFaultInjector = () => Error | undefined;
 
 class BetterSqliteExecutor {
@@ -173,7 +155,7 @@ class BetterSqliteTransaction extends BetterSqliteExecutor implements SqliteExec
   constructor(
     db: Database.Database,
     statements: Map<string, Database.Statement>,
-    private readonly scope: { active: boolean },
+    protected readonly scope: { active: boolean; mutated?: boolean },
   ) {
     super(db, statements);
   }
@@ -182,31 +164,40 @@ class BetterSqliteTransaction extends BetterSqliteExecutor implements SqliteExec
     if (!this.scope.active) throw new InactiveTransactionError();
   }
 
+  protected prepareChecked(sql: string): Database.Statement {
+    const stmt = this.statement(sql);
+    if (!stmt.readonly) this.scope.mutated = true;
+    return stmt;
+  }
+
   exec(sql: string): Promise<void> {
     this.guard();
+    this.scope.mutated = true;
     this.db.exec(sql);
     return Promise.resolve();
   }
 
   run(sql: string, ...params: SqliteValue[]): Promise<void> {
     this.guard();
+    this.scope.mutated = true;
     this.statement(sql).run(...params.map(bindParam));
     return Promise.resolve();
   }
 
   runCounted(sql: string, ...params: SqliteValue[]): Promise<number> {
     this.guard();
+    this.scope.mutated = true;
     return Promise.resolve(this.statement(sql).run(...params.map(bindParam)).changes);
   }
 
   get<T extends object>(sql: string, ...params: SqliteValue[]): Promise<T | undefined> {
     this.guard();
-    return Promise.resolve(this.statement(sql).get(...params.map(bindParam)) as T | undefined);
+    return Promise.resolve(this.prepareChecked(sql).get(...params.map(bindParam)) as T | undefined);
   }
 
   all<T extends object>(sql: string, ...params: SqliteValue[]): Promise<T[]> {
     this.guard();
-    return Promise.resolve(this.statement(sql).all(...params.map(bindParam)) as T[]);
+    return Promise.resolve(this.prepareChecked(sql).all(...params.map(bindParam)) as T[]);
   }
 }
 
@@ -238,6 +229,7 @@ class SyncTransactionContext
 {
   execSync(sql: string): void {
     this.guard();
+    this.scope.mutated = true;
     this.db.exec(sql);
   }
 
@@ -246,18 +238,19 @@ class SyncTransactionContext
     ...params: SqliteValue[]
   ): { changes: number; lastInsertRowid: number | bigint } {
     this.guard();
+    this.scope.mutated = true;
     const info = this.statement(sql).run(...params.map(bindParam));
     return { changes: info.changes, lastInsertRowid: Number(info.lastInsertRowid) };
   }
 
   getSync<T extends object>(sql: string, ...params: SqliteValue[]): T | undefined {
     this.guard();
-    return this.statement(sql).get(...params.map(bindParam)) as T | undefined;
+    return this.prepareChecked(sql).get(...params.map(bindParam)) as T | undefined;
   }
 
   allSync<T extends object>(sql: string, ...params: SqliteValue[]): T[] {
     this.guard();
-    return this.statement(sql).all(...params.map(bindParam)) as T[];
+    return this.prepareChecked(sql).all(...params.map(bindParam)) as T[];
   }
 }
 
@@ -389,7 +382,7 @@ export class BetterSqliteAdapter implements SqliteDatabase {
   }
 
   private runSyncTransaction<T>(fn: (tx: BetterSqliteTransactionContext) => T): T {
-    const scope = { active: true };
+    const scope = { active: true, mutated: false };
     const tx = new SyncTransactionContext(this.db, this.statements, scope);
     this.db.exec('BEGIN IMMEDIATE');
     let phase: RollbackPhase = 'fence';
@@ -398,18 +391,19 @@ export class BetterSqliteAdapter implements SqliteDatabase {
       this.fenceGuardHook?.(tx);
       phase = 'callback';
       result = fn(tx);
-      phase = 'hook';
-      this.runBeforeCommitHooks(tx);
-      phase = 'commit';
-      this.commitPhaseFault();
+      if (scope.mutated) {
+        phase = 'hook';
+        this.runBeforeCommitHooks(tx);
+        phase = 'commit';
+        this.commitPhaseFault();
+      }
       scope.active = false;
       this.db.exec('COMMIT');
     } catch (error) {
       scope.active = false;
       this.rollback(error, phase);
     }
-    // COMMIT 已 durable：afterCommit 与故障注入的 throw 都在回滚路径之外（G1-I03）。
-    this.afterCommitSequence();
+    if (scope.mutated) this.afterCommitSequence();
     return result;
   }
 

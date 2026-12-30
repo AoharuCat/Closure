@@ -22,6 +22,10 @@ import {
   multiUnitUsage,
   sameBudgetScope,
 } from './multiUnitBudget';
+import {
+  type ClassifyAmbiguousPassCache,
+  getOrCreateClassifyAmbiguousTxCache,
+} from './classifyOperationProjectionAmbiguous';
 import { isRetiredSourceUpdateAttempt } from './sourceUpdateResumeFacts';
 
 export interface NativeOperationAttemptRow {
@@ -101,6 +105,7 @@ export function readNativeOperationUsageInTx(
     classifyAmbiguous: (
       row: NativeOperationAttemptRow,
       block: PiRunBudgetBindingBlock,
+      passCache?: ClassifyAmbiguousPassCache,
     ) => string | undefined;
     isFamilyBudgetRef?: (budgetRef: string) => boolean;
     isFamilyAttempt?: (row: NativeOperationAttemptRow) => boolean;
@@ -119,6 +124,7 @@ export function readNativeOperationUsageInTx(
       attempts: PiNativeOperationUsageAttempt[];
     }
   >();
+  const ambiguousPassCache = getOrCreateClassifyAmbiguousTxCache(tx);
   let cursor = Number.MAX_SAFE_INTEGER;
   let complete = false;
   for (let pageNo = 0; pageNo < RUN_BUDGET_DOMAIN_ACCOUNT_MAX_PAGES; pageNo++) {
@@ -209,7 +215,7 @@ export function readNativeOperationUsageInTx(
         }
         if (input.isFamilyAttempt?.(row)) return refuse('family-original-charge-unavailable');
         for (const block of input.domains.values()) {
-          const reason = input.classifyAmbiguous(row, block);
+          const reason = input.classifyAmbiguous(row, block, ambiguousPassCache);
           if (reason !== undefined) return refuse(reason);
         }
         continue;

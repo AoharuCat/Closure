@@ -23,6 +23,7 @@ import {
   sessionRefusal,
 } from '../types/ownerGuards';
 import {
+  cachedBindingCanonicalSha256,
   cachedBindingRunBudget,
   readCachedBindingJson,
 } from '@closure/pi-runtime-host/runtime/piDurable/dialogueHost/readSelectors/bindingJsonCache';
@@ -48,18 +49,18 @@ export function createOperationUsageOriginHelpers(deps: {
   const { projectPath, actor, host, tx, roots, exactOperationBindingInTx } = deps;
 
   const inputBinding = (conversationId: string, requestId: string) => {
-    const row = tx.getSync<{ binding_json: string }>(
-      'SELECT binding_json FROM closure_pi_bindings WHERE conversation_id=? AND request_id=?',
+    const row = tx.getSync<{ binding_json: string; payload_hash: string }>(
+      'SELECT binding_json, payload_hash FROM closure_pi_bindings WHERE conversation_id=? AND request_id=?',
       conversationId,
       requestId,
     );
     const binding =
       typeof row?.binding_json === 'string'
-        ? readCachedBindingJson(row.binding_json).parsed
+        ? readCachedBindingJson(row.binding_json, row.payload_hash).parsed
         : JSON.parse('');
     const budget =
       typeof row?.binding_json === 'string'
-        ? cachedBindingRunBudget(row.binding_json)
+        ? cachedBindingRunBudget(row.binding_json, row.payload_hash)
         : readRunBudgetFromBindingJson(row?.binding_json);
     if (
       !isPlainObject(binding) ||
@@ -85,8 +86,11 @@ export function createOperationUsageOriginHelpers(deps: {
       !permitsNativeMode(permissions, 'readonly')
     )
       return sessionRefusal('native-operation-usage-read-denied');
+    const rawBindingJson = row!.binding_json;
+    const rawPayloadHash = row!.payload_hash;
     return {
       binding,
+      bindingCanonicalSha256: () => cachedBindingCanonicalSha256(rawBindingJson, rawPayloadHash),
       authority: binding.authority,
       revisions: binding.authority.revisions as Record<string, string>,
       block: budget.block,
@@ -301,7 +305,7 @@ export function createOperationUsageOriginHelpers(deps: {
         entry.kind !== 'pi.user' ||
         String(entry.conversationId) !== row.conversation_id ||
         nativeSourceHash(entry) !== origin.inputEntryHash ||
-        nativeSourceHash(own.binding) !== origin.bindingHash ||
+        own.bindingCanonicalSha256() !== origin.bindingHash ||
         !isPlainObject(own.authority.model) ||
         own.authority.model.provider !== row.model_provider ||
         own.authority.model.modelId !== row.model_id

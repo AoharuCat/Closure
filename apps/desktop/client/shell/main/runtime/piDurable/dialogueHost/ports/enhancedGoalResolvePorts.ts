@@ -4,6 +4,7 @@ import {
   parseArchivedGoalRow,
   reconcileOrphanEnhancedGoalsInTx,
 } from '@closure/pi-runtime-host/runtime/piDurable/enhancedGoalLifecycle';
+import { readCachedBindingJson } from '@closure/pi-runtime-host/runtime/piDurable/dialogueHost/readSelectors/bindingJsonCache';
 import { nativeEnhancedGoalId } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedGoalStore';
 import { OPERATION_REVISION } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { nativeSourceHash } from '../../nativeOperationTool';
@@ -117,8 +118,12 @@ export function createEnhancedGoalResolvePorts(
         if (checkpoint) add(checkpoint.operation);
         for (const mapping of mappings) {
           try {
-            const latest = tx.getSync<{ request_id: string; binding_json: string }>(
-              `SELECT request_id,binding_json FROM closure_pi_bindings
+            const latest = tx.getSync<{
+              request_id: string;
+              binding_json: string;
+              payload_hash: string;
+            }>(
+              `SELECT request_id,binding_json,payload_hash FROM closure_pi_bindings
                WHERE conversation_id=?
                  AND request_id NOT LIKE 'workbench-input:%'
                  AND request_id NOT LIKE 'workbench-accepted:%'
@@ -138,7 +143,8 @@ export function createEnhancedGoalResolvePorts(
               mapping.conversation_id,
             );
             if (!latest) continue;
-            const binding = JSON.parse(latest.binding_json) as {
+            const binding = readCachedBindingJson(latest.binding_json, latest.payload_hash)
+              .parsed as {
               authority?: { revisions?: Record<string, string> };
             };
             const rawOperation = binding.authority?.revisions?.[OPERATION_REVISION];

@@ -1,3 +1,4 @@
+import os from 'node:os';
 import { EMBEDDING_POLICY, formatText, MAX_TOKENS } from './recipe';
 import {
   LocalEmbeddingError,
@@ -39,14 +40,19 @@ interface Model {
   sessions: Record<string, unknown>;
   dispose(): Promise<void>;
 }
+export const DEFAULT_ONNX_INTRA_OP_THREADS = Math.min(
+  6,
+  Math.max(2, Math.floor(os.cpus().length / 3)),
+);
 /**
- * Runtime-only ONNX allocator options (kept separate from EMBEDDING_POLICY so
+ * Runtime-only ONNX allocator & threading options (kept separate from EMBEDDING_POLICY so
  * recipe.id / stored vector space compatibility is preserved).
  * Disabling ORT CPU BFCArena & mem-pattern prevents a single long craft/chapter
  * forward pass from permanently pinning 3–4+ GB of off-heap native memory.
  */
-const RUNTIME_SESSION_OPTIONS = Object.freeze({
+export const RUNTIME_SESSION_OPTIONS = Object.freeze({
   ...EMBEDDING_POLICY.sessionOptions,
+  intraOpNumThreads: DEFAULT_ONNX_INTRA_OP_THREADS,
   enableCpuMemArena: false,
   enableMemPattern: false,
 });

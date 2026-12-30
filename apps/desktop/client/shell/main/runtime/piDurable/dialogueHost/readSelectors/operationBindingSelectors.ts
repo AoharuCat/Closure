@@ -33,7 +33,10 @@ import {
   permitsNativeMode,
   sessionRefusal,
 } from '../types/ownerGuards';
-import { readCachedBindingJson } from '@closure/pi-runtime-host/runtime/piDurable/dialogueHost/readSelectors/bindingJsonCache';
+import {
+  readCachedBindingJson,
+  readCachedRevisionsJson,
+} from '@closure/pi-runtime-host/runtime/piDurable/dialogueHost/readSelectors/bindingJsonCache';
 import type { createOneShotOriginSelectors } from './oneShotOriginSelectors';
 
 export type ExactOperationBinding = {
@@ -77,15 +80,15 @@ export function createOperationBindingSelectors(deps: {
     if (mappings.length !== 1)
       return sessionRefusal('native-operation-map-unavailable-or-ambiguous');
     const conversationId = mappings[0].conversation_id;
-    const row = tx.getSync<{ binding_json: string }>(
-      'SELECT binding_json FROM closure_pi_bindings WHERE conversation_id = ? AND request_id = ?',
+    const row = tx.getSync<{ binding_json: string; payload_hash: string }>(
+      'SELECT binding_json, payload_hash FROM closure_pi_bindings WHERE conversation_id = ? AND request_id = ?',
       conversationId,
       ref.originalRequestId,
     );
     let binding: Record<string, unknown>;
     let budget: ReturnType<typeof readRunBudgetFromBindingJson>;
     try {
-      const cached = readCachedBindingJson(row?.binding_json ?? '');
+      const cached = readCachedBindingJson(row?.binding_json ?? '', row?.payload_hash);
       binding = cached.parsed as Record<string, unknown>;
       budget = cached.budget ??= readRunBudgetFromBindingJson(row?.binding_json);
     } catch {
@@ -233,7 +236,7 @@ export function createOperationBindingSelectors(deps: {
         return sessionRefusal('native-operation-cancel-authority-unsupported');
       let revisions: unknown;
       try {
-        revisions = JSON.parse(current.revisions_json);
+        revisions = readCachedRevisionsJson(current.revisions_json);
       } catch {
         return sessionRefusal('native-operation-cancel-revisions-corrupt');
       }
