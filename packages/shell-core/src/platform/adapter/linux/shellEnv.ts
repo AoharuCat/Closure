@@ -278,7 +278,7 @@ async function probeLinuxLoginShellEnv(
     let timedOut = false;
     let outputBytes = 0;
     const chunks: Buffer[] = [];
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timerRef: { current?: ReturnType<typeof setTimeout> } = {};
 
     const killGroup = (child: ChildProcess) => {
       if (typeof child.pid === 'number' && child.pid > 0) {
@@ -299,7 +299,7 @@ async function probeLinuxLoginShellEnv(
     const finish = (succeeded: boolean) => {
       if (settled) return;
       settled = true;
-      if (timer) clearTimeout(timer);
+      if (timerRef.current) clearTimeout(timerRef.current);
       const rawText = Buffer.concat(chunks).toString('utf8');
       resolve({
         extracted: succeeded ? parseLinuxShellEnvOutput(rawText, startSentinel, endSentinel) : {},
@@ -321,11 +321,12 @@ async function probeLinuxLoginShellEnv(
       return;
     }
 
-    timer = setTimeout(() => {
+    const timer = setTimeout(() => {
       timedOut = true;
       killGroup(child);
       finish(false);
     }, timeoutMs);
+    timerRef.current = timer;
     (timer as { unref?: () => void }).unref?.();
 
     child.stdout?.on('data', (chunk: Buffer | string) => {

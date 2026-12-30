@@ -1,7 +1,10 @@
 import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { resolveModel } from '@closure/pi-runtime-host/runtime/modelGateway/modelResolution';
 import { resolveAssignmentProviderId } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
-import { mapThinkingLevel, resolveEffectiveTurnThinking } from '@closure/pi-runtime-host/runtime/piDurable/dialogueHost/turnThinkingControl';
+import {
+  mapThinkingLevel,
+  resolveEffectiveTurnThinking,
+} from '@closure/pi-runtime-host/runtime/piDurable/dialogueHost/turnThinkingControl';
 import type { ProjectHostState, TurnOutcome } from '../types/internalHostState';
 import { isCliProtocol } from '@closure/shared-contracts';
 import type { HostKernel } from '../kernel/kernelSessionMappings';
@@ -49,11 +52,13 @@ export function createHostTurnEngine({
   const helpers = createTurnHelpers(kernel);
   const { isHostClosingOrClosed, resolveTurnRunBudget } = helpers;
   const resolveFollowUpReference = createFollowUpReferenceResolver(kernel);
-  let executeTurn!: (host: ProjectHostState, input: ExecuteTurnInput) => Promise<TurnOutcome>;
+  const executeTurnRef: {
+    current?: (host: ProjectHostState, input: ExecuteTurnInput) => Promise<TurnOutcome>;
+  } = {};
   const runOriginChecks = createExecuteTurnOriginChecks(kernel, enhanced, {
     resolveTurnRunBudget: helpers.resolveTurnRunBudget,
     resolveFollowUpReference,
-    getExecuteTurn: () => executeTurn,
+    getExecuteTurn: () => executeTurnRef.current!,
   });
   const runPreflight = createExecuteTurnPreflight(kernel, enhanced, {
     turnAssignmentHash: helpers.turnAssignmentHash,
@@ -76,7 +81,10 @@ export function createHostTurnEngine({
   });
   const ledger = createCardRunLedgerAndViews(kernel, enhanced, tools, { isHostClosingOrClosed });
 
-  executeTurn = async (host: ProjectHostState, input: ExecuteTurnInput): Promise<TurnOutcome> => {
+  const executeTurn = async (
+    host: ProjectHostState,
+    input: ExecuteTurnInput,
+  ): Promise<TurnOutcome> => {
     const preflightResult = await runPreflight(host, input);
     if ('status' in preflightResult) return preflightResult;
     const preflight = preflightResult;
@@ -275,6 +283,7 @@ export function createHostTurnEngine({
       );
     }
   };
+  executeTurnRef.current = executeTurn;
 
   late.executeTurn = executeTurn;
   late.readAssistantEntryText = ledger.readAssistantEntryText;

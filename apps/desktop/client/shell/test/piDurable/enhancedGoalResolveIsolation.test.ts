@@ -105,9 +105,9 @@ describe('enhancedGoalResolvePorts dirty historical row isolation', () => {
       gateway,
       runBudgetPlans: { resolve: () => ({ ceilingTokens: 1_000_000 }) },
     });
-    let db: Database.Database | undefined;
+    const dbRef: { current?: Database.Database } = {};
     cleanup.push(async () => {
-      db?.close();
+      dbRef.current?.close();
       await host.close();
       revokePath(projectPath);
       closeDb(projectPath);
@@ -144,7 +144,8 @@ describe('enhancedGoalResolvePorts dirty historical row isolation', () => {
     );
     expect(turn.status).toBe('completed');
 
-    db = new Database(join(projectPath, '.closure/runtime/pi-durable.sqlite'));
+    const db = new Database(join(projectPath, '.closure/runtime/pi-durable.sqlite'));
+    dbRef.current = db;
     const activeMap = db
       .prepare(
         "SELECT conversation_id FROM closure_pi_session_map WHERE project_path=? AND business_id='active-session-1'",
@@ -257,7 +258,7 @@ describe('enhancedGoalResolvePorts dirty historical row isolation', () => {
       publication: { status: 'pending' },
     });
     const fakeTx = {
-      execSync: (sql: string) => db!.exec(sql),
+      execSync: (sql: string) => db.exec(sql),
       runSync: (sql: string, ...params: unknown[]) => db!.prepare(sql).run(...params),
       getSync: <T>(sql: string, ...params: unknown[]) => db!.prepare(sql).get(...params) as T,
       allSync: <T>(sql: string, ...params: unknown[]) => db!.prepare(sql).all(...params) as T[],
@@ -323,9 +324,9 @@ describe('enhancedGoalResolvePorts dirty historical row isolation', () => {
       gateway,
       runBudgetPlans: { resolve: () => ({ ceilingTokens: 1_000_000 }) },
     });
-    let db: Database.Database | undefined;
+    const dbRef: { current?: Database.Database } = {};
     cleanup.push(async () => {
-      db?.close();
+      dbRef.current?.close();
       await host.close();
       revokePath(projectPath);
       closeDb(projectPath);
@@ -343,7 +344,8 @@ describe('enhancedGoalResolvePorts dirty historical row isolation', () => {
       }),
     ).resolves.toEqual([]);
 
-    db = new Database(join(projectPath, '.closure/runtime/pi-durable.sqlite'));
+    const db = new Database(join(projectPath, '.closure/runtime/pi-durable.sqlite'));
+    dbRef.current = db;
     const nowMs = Date.now();
 
     // 2. Delegated child operation carrying OPERATION_ORIGIN_REVISION (like runNativeChild / WorkbenchTaskDetails).

@@ -447,7 +447,7 @@ describe('Phase 2: unified single-pass scheduler, incremental disk persist, targ
     store.savePreset(resumePreset);
     const seenResumeIds: string[] = [];
     let resumeRunnerMode: 'cancel_after_first' | 'complete_rest' = 'cancel_after_first';
-    let cancelHandle: (() => void) | undefined;
+    const cancelRef: { current?: () => void } = {};
     const resumeRunner: TavernDecisionRunner = {
       backend: 'llama-systemone',
       model: { keyId: 'local', modelId: 'H2O-Lightning-4B-Q4_K_M' },
@@ -455,7 +455,7 @@ describe('Phase 2: unified single-pass scheduler, incremental disk persist, targ
       async run(req, sig) {
         seenResumeIds.push(req.requestId);
         if (resumeRunnerMode === 'cancel_after_first' && seenResumeIds.length === 2) {
-          cancelHandle?.();
+          cancelRef.current?.();
           if (sig?.aborted) {
             throw Object.assign(new Error('tavern-smart-compile-aborted'), { name: 'AbortError' });
           }
@@ -490,7 +490,7 @@ describe('Phase 2: unified single-pass scheduler, incremental disk persist, targ
       getDecisionRunner: () => resumeRunner,
       pushEvent: (ev) => events.push(ev),
     });
-    cancelHandle = () => resumeSched.cancel({ presetId: resumePreset.id });
+    cancelRef.current = () => resumeSched.cancel({ presetId: resumePreset.id });
     await expect(resumeSched.compileAndWait({ presetId: resumePreset.id })).rejects.toThrow();
     const partialDisk = store.findLatestRoutingMatrixForPreset(resumePreset.id);
     expect(partialDisk?.compileStatus).toBe('decision_partial');

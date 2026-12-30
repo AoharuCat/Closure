@@ -67,7 +67,6 @@ export function createExecuteTurnExternalQualify(kernel: HostKernel) {
       saved,
       frozenAuthority,
     } = preflight;
-    let cliBudget: import('@closure/shared-contracts').CliObservedBudget | undefined;
     let cliExecutionSource: import('@closure/shared-contracts').CliExecutionSource | undefined;
     if (input.externalMode !== undefined)
       await qualifyExternalTurn(input.modelRef, input.externalMode);
@@ -261,20 +260,21 @@ export function createExecuteTurnExternalQualify(kernel: HostKernel) {
       if (input.jsonCompletionAllowance !== undefined && implicitVisibleRounds < 2)
         return { status: 'error' as const, error: 'native-json-completion-bound-too-small' };
     }
-    cliBudget = frozenCli ?? {
-      mode: 'cli-observed',
-      deadlineMs: invocationDeadlineMs,
-      maxVisibleRounds: Math.min(
-        input.cliImplicitOneShotRounds ? implicitVisibleRounds : (input.maxRounds ?? 50),
-        1000,
-      ),
-      ...(tokenLimits.filter((limit) => limit > 0).length === 0
-        ? {}
-        : { softTokenLimit: Math.min(...tokenLimits.filter((limit) => limit > 0)) }),
-      reservationTokens: turnRunBudget
-        ? Math.min(65_536, Math.max(1, Math.floor(turnRunBudget.ceilingTokens / 8)))
-        : 65_536,
-    };
+    const cliBudget: import('@closure/shared-contracts').CliObservedBudget | undefined =
+      frozenCli ?? {
+        mode: 'cli-observed',
+        deadlineMs: invocationDeadlineMs,
+        maxVisibleRounds: Math.min(
+          input.cliImplicitOneShotRounds ? implicitVisibleRounds : (input.maxRounds ?? 50),
+          1000,
+        ),
+        ...(tokenLimits.filter((limit) => limit > 0).length === 0
+          ? {}
+          : { softTokenLimit: Math.min(...tokenLimits.filter((limit) => limit > 0)) }),
+        reservationTokens: turnRunBudget
+          ? Math.min(65_536, Math.max(1, Math.floor(turnRunBudget.ceilingTokens / 8)))
+          : 65_536,
+      };
     if (
       !host.gateway.bindExternalTurn ||
       !input.externalSessionId ||

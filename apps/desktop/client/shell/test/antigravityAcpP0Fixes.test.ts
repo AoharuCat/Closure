@@ -451,15 +451,15 @@ describe('Safe stream/ACP diagnostics, log sanitization, and compact bridge tool
     };
     const hostCalls: string[] = [];
     const dispatchResults: unknown[] = [];
-    let turnRef!: ReturnType<typeof createAntigravityAcpTurn>;
+    const turnRefBox: { current?: ReturnType<typeof createAntigravityAcpTurn> } = {};
 
     const boundedWire = acpMemoryWire(
       acpAgent(async ({ params, client }) => {
         dispatchResults.push(
-          await turnRef.nativeDispatch('c1', readTool.id, { chapterId: 'ch1' }),
-          await turnRef.nativeDispatch('c2', readTool.id, { chapterId: 'ch2' }),
-          await turnRef.nativeDispatch('c3', readTool.id, { chapterId: 'ch3' }),
-          await turnRef.nativeDispatch('c4', readTool.id, { chapterId: 'ch4' }),
+          await turnRefBox.current!.nativeDispatch('c1', readTool.id, { chapterId: 'ch1' }),
+          await turnRefBox.current!.nativeDispatch('c2', readTool.id, { chapterId: 'ch2' }),
+          await turnRefBox.current!.nativeDispatch('c3', readTool.id, { chapterId: 'ch3' }),
+          await turnRefBox.current!.nativeDispatch('c4', readTool.id, { chapterId: 'ch4' }),
         );
         await client.notify(methods.client.session.update, {
           sessionId: params.sessionId,
@@ -472,7 +472,7 @@ describe('Safe stream/ACP diagnostics, log sanitization, and compact bridge tool
       }),
     );
 
-    turnRef = createAntigravityAcpTurn({
+    turnRefBox.current = createAntigravityAcpTurn({
       streams: boundedWire.streams,
       profileMcp: true,
       epoch: 0,
@@ -490,7 +490,7 @@ describe('Safe stream/ACP diagnostics, log sanitization, and compact bridge tool
     });
 
     try {
-      const result = await turnRef.run();
+      const result = await turnRefBox.current.run();
       expect(result.text).toBe('Council verdict based on ch1+ch2.');
       expect(hostCalls).toHaveLength(2);
       expect(dispatchResults[0]).toMatchObject({ ok: true });
@@ -501,17 +501,19 @@ describe('Safe stream/ACP diagnostics, log sanitization, and compact bridge tool
         expect(capped.output).toContain('do NOT call any more tools');
       }
     } finally {
-      turnRef.close();
+      turnRefBox.current.close();
       boundedWire.connection.close();
     }
 
     // Unbounded Leader turns (maxRounds=50) remain unaffected past 2 tool calls
     const leaderCalls: string[] = [];
-    let leaderTurn!: ReturnType<typeof createAntigravityAcpTurn>;
+    const leaderTurnBox: { current?: ReturnType<typeof createAntigravityAcpTurn> } = {};
     const leaderWire = acpMemoryWire(
       acpAgent(async ({ params, client }) => {
         for (const id of ['l1', 'l2', 'l3']) {
-          const reply = await leaderTurn.nativeDispatch(id, readTool.id, { chapterId: id });
+          const reply = await leaderTurnBox.current!.nativeDispatch(id, readTool.id, {
+            chapterId: id,
+          });
           expect(reply).toEqual({ ok: true, output: `OK:${id}` });
         }
         await client.notify(methods.client.session.update, {
@@ -524,7 +526,7 @@ describe('Safe stream/ACP diagnostics, log sanitization, and compact bridge tool
         return { stopReason: 'end_turn' };
       }),
     );
-    leaderTurn = createAntigravityAcpTurn({
+    leaderTurnBox.current = createAntigravityAcpTurn({
       streams: leaderWire.streams,
       profileMcp: true,
       epoch: 0,
@@ -542,11 +544,11 @@ describe('Safe stream/ACP diagnostics, log sanitization, and compact bridge tool
       assertCurrent: async () => {},
     });
     try {
-      const result = await leaderTurn.run();
+      const result = await leaderTurnBox.current.run();
       expect(result.text).toBe('Leader done.');
       expect(leaderCalls).toHaveLength(3);
     } finally {
-      leaderTurn.close();
+      leaderTurnBox.current.close();
       leaderWire.connection.close();
     }
   });

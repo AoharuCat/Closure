@@ -51,7 +51,8 @@ export async function prepareNativeChildContextAndPreflight(
     localRef,
     replayRoot,
   } = admitted;
-  let { input, configured } = admitted;
+  const { configured } = admitted;
+  let { input } = admitted;
   const {
     actor,
     exactOperationBindingInTx,
@@ -409,7 +410,7 @@ export async function prepareNativeChildContextAndPreflight(
   ) {
     safetyRefusalFallbackConversations.add(childConvKey);
   }
-  let childFinalStatus: TurnOutcome['status'] = 'error';
+  const childFinalStatus: TurnOutcome['status'] = 'error';
   return {
     kind: 'ready' as const,
     host,

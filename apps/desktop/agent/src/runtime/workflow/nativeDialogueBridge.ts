@@ -23,10 +23,10 @@ import type {
 export function createNativeDialogueBridge(ctx: WorkflowRuntimeContext) {
   const { nativeDialogue, projectToolSpecForNative, runtime } = ctx;
 
-  let createNativeDialogueToolBridge!: ReturnType<typeof createNativeDialogueToolBridgeFactory>;
+  const toolBridgeRef: { current?: ReturnType<typeof createNativeDialogueToolBridgeFactory> } = {};
 
   const solverHelpers = createNativeSolverAndResearchHelpers(ctx, (args, readSourceAssistant) =>
-    createNativeDialogueToolBridge(args, readSourceAssistant),
+    toolBridgeRef.current!(args, readSourceAssistant),
   );
   const {
     solverScopeFor,
@@ -37,12 +37,13 @@ export function createNativeDialogueBridge(ctx: WorkflowRuntimeContext) {
     createResearchReportRunner,
   } = solverHelpers;
 
-  createNativeDialogueToolBridge = createNativeDialogueToolBridgeFactory(ctx, {
+  const createNativeDialogueToolBridge = createNativeDialogueToolBridgeFactory(ctx, {
     solverScopeFor,
     supportsExternalForProject,
     requireNativeDialogue,
     prepareNativeSolverTools,
   });
+  toolBridgeRef.current = createNativeDialogueToolBridge;
 
   const runNativeDialogueTurn = async (args: NativeDialogueTurnArgs): Promise<SessionMessage[]> => {
     const solverScope = solverScopeFor(args.sessionId);
@@ -65,9 +66,9 @@ export function createNativeDialogueBridge(ctx: WorkflowRuntimeContext) {
     }
     const projected: SessionMessage[] = [];
     let sourceOperation: PiNativeOperationRef | undefined;
-    let eventHandler!: ReturnType<typeof createNativeDialogueEventHandler>;
+    const eventHandlerRef: { current?: ReturnType<typeof createNativeDialogueEventHandler> } = {};
     const bridge = await createNativeDialogueToolBridge(args, async (sourceMessageId) => {
-      const actual = eventHandler?.findProjectedAssistant(sourceMessageId);
+      const actual = eventHandlerRef.current?.findProjectedAssistant(sourceMessageId);
       if (actual?.content.trim()) return actual.content;
       if (nativeDialogue?.readNativeOperationAssistantText) {
         if (!sourceOperation) throw new Error('native-tool-source-operation-unavailable');
@@ -145,7 +146,7 @@ export function createNativeDialogueBridge(ctx: WorkflowRuntimeContext) {
       });
     });
 
-    eventHandler = createNativeDialogueEventHandler({
+    const eventHandler = createNativeDialogueEventHandler({
       args,
       projected,
       pathologyGuards: bridge.pathologyGuards,
@@ -153,6 +154,7 @@ export function createNativeDialogueBridge(ctx: WorkflowRuntimeContext) {
       presentedResult: () => bridge.presentedResult,
       markPathologyConvergence: (note) => bridge.markPathologyConvergence(note),
     });
+    eventHandlerRef.current = eventHandler;
     const {
       onEvent,
       publishAbortedPartial,

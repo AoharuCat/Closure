@@ -442,7 +442,7 @@ export async function prepareNativeTurnExecution(
         : keepAliveBlock;
     }
   }
-  let finalStatus: TurnOutcome['status'] = 'error';
+  const finalStatus: TurnOutcome['status'] = 'error';
   return {
     kind: 'ready' as const,
     host,
