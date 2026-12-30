@@ -117,27 +117,95 @@ function scanQuoteOccurrences(haystack: string, needle: string, limit?: number):
   return hits;
 }
 
-/**
- * Single-source quote matcher shared by UI preflight (`countQuoteMatches`) and
- * strict replacement (`applyInlineReviewReplacement`). Scans exact matches first
- * (with `cursor = hit + 1` to catch overlapping duplicates), then falls back to
- * `\r\n` <-> `\n` normalized scanning when exact matching yields 0 hits.
- */
-export function findQuoteMatches(content: string, quote: string, limit?: number): QuoteMatchResult {
-  const needle = quote.trim();
-  if (!needle || !content) return { indices: [], matchedLength: 0 };
+const LEADING_PARA_TAG_RE = /^\s*\[\s*P([1-9]\d*)\s*\]\s*/i;
+const EXPLICIT_PARA_HINT_RE = /(?:\[\s*P([1-9]\d*)\s*\]|第\s*([1-9]\d*)\s*段)/i;
+const BARE_PARA_HINT_RE =
+  /(?<![A-Za-z0-9_/])P([1-9]\d*)(?![A-Za-z0-9_])(?!\s*(?:\/\s*P\d|[-–—]\s*P\d|问题|级|阻塞|红线|建议|警告|错误|缺陷|提示|优化|优先级))/gi;
 
-  const exactHits = scanQuoteOccurrences(content, needle, limit);
+function stripLeadingParaTag(rawQuote: string): { needle: string; quoteParaIndex?: number } {
+  let needle = rawQuote.trim();
+  let quoteParaIndex: number | undefined;
+  const tagMatch = LEADING_PARA_TAG_RE.exec(needle);
+  if (tagMatch) {
+    const parsed = Number(tagMatch[1]);
+    if (Number.isInteger(parsed) && parsed >= 1) quoteParaIndex = parsed;
+    needle = needle.slice(tagMatch[0].length).trim();
+  }
+  return { needle, quoteParaIndex };
+}
+
+function unwrapOuterCornerBrackets(text: string): string | null {
+  const pair: readonly [string, string] | null =
+    text.startsWith('「') && text.endsWith('」')
+      ? ['「', '」']
+      : text.startsWith('『') && text.endsWith('』')
+        ? ['『', '』']
+        : null;
+  if (!pair) return null;
+  const [open, close] = pair;
+  const inner = text.slice(1, -1);
+  let depth = 0;
+  for (let i = 0; i < inner.length; i += 1) {
+    const ch = inner[i];
+    if (ch === open) depth += 1;
+    else if (ch === close) {
+      depth -= 1;
+      if (depth < 0) return null;
+    }
+  }
+  if (depth !== 0) return null;
+  const trimmed = inner.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+function parseParagraphHint(hint?: string): number | undefined {
+  if (!hint) return undefined;
+  const explicitMatch = EXPLICIT_PARA_HINT_RE.exec(hint);
+  if (explicitMatch) {
+    const parsed = Number(explicitMatch[1] ?? explicitMatch[2]);
+    return Number.isInteger(parsed) && parsed >= 1 ? parsed : undefined;
+  }
+  for (const bareMatch of hint.matchAll(BARE_PARA_HINT_RE)) {
+    const parsed = Number(bareMatch[1]);
+    if (Number.isInteger(parsed) && parsed >= 1) return parsed;
+  }
+  return undefined;
+}
+
+/** Match `split_numbered_paragraphs_native` (1-indexed non-empty lines) while preserving original offsets. */
+function getNonEmptyParagraphRange(
+  content: string,
+  oneBasedIndex: number,
+): { start: number; end: number } | null {
+  if (!Number.isInteger(oneBasedIndex) || oneBasedIndex < 1) return null;
+  let paraIdx = 0;
+  let lineStart = 0;
+  while (lineStart <= content.length) {
+    const lf = content.indexOf('\n', lineStart);
+    const rawEnd = lf === -1 ? content.length : lf;
+    const lineEnd = rawEnd > lineStart && content[rawEnd - 1] === '\r' ? rawEnd - 1 : rawEnd;
+    if (content.slice(lineStart, lineEnd).trim().length > 0) {
+      paraIdx += 1;
+      if (paraIdx === oneBasedIndex) return { start: lineStart, end: lineEnd };
+    }
+    if (lf === -1) break;
+    lineStart = lf + 1;
+  }
+  return null;
+}
+
+function scanWithCrlfFallback(haystack: string, needle: string, limit?: number): QuoteMatchResult {
+  const exactHits = scanQuoteOccurrences(haystack, needle, limit);
   if (exactHits.length > 0) {
     return { indices: exactHits, matchedLength: needle.length };
   }
 
   const lfNeedle = needle.replace(/\r?\n/g, '\n');
   const crlfNeedle = lfNeedle.replace(/\n/g, '\r\n');
-  const candidates = content.includes('\r\n') ? [crlfNeedle, lfNeedle] : [lfNeedle, crlfNeedle];
+  const candidates = haystack.includes('\r\n') ? [crlfNeedle, lfNeedle] : [lfNeedle, crlfNeedle];
   for (const candidate of candidates) {
     if (candidate === needle) continue;
-    const fallbackHits = scanQuoteOccurrences(content, candidate, limit);
+    const fallbackHits = scanQuoteOccurrences(haystack, candidate, limit);
     if (fallbackHits.length > 0) {
       return { indices: fallbackHits, matchedLength: candidate.length };
     }
@@ -145,9 +213,49 @@ export function findQuoteMatches(content: string, quote: string, limit?: number)
   return { indices: [], matchedLength: 0 };
 }
 
-/** Count quote occurrences using the same exact + CRLF/LF fallback semantics as replacement. */
-export function countQuoteMatches(content: string, quote: string): number {
-  return findQuoteMatches(content, quote).indices.length;
+/**
+ * Single-source quote matcher shared by UI preflight (`countQuoteMatches`) and
+ * strict replacement (`applyInlineReviewReplacement`). Strips optional leading `[P#]`
+ * tags and scans verbatim first (preserving dialogue corner brackets `「」`/`『』`),
+ * falling back to stripping balanced outer `「」`/`『』` only when verbatim scan finds 0 hits.
+ * Disambiguates multi-hit quotes using a 1-indexed `[P#]`/`第N段`/safe bare `P#` hint.
+ */
+export function findQuoteMatches(
+  content: string,
+  quote: string,
+  limit?: number,
+  locationHint?: string,
+): QuoteMatchResult {
+  const { needle, quoteParaIndex } = stripLeadingParaTag(quote);
+  if (!needle || !content) return { indices: [], matchedLength: 0 };
+
+  let activeNeedle = needle;
+  let fullDoc = scanWithCrlfFallback(content, activeNeedle, limit);
+  if (fullDoc.indices.length === 0) {
+    const unwrapped = unwrapOuterCornerBrackets(needle);
+    if (unwrapped) {
+      activeNeedle = unwrapped;
+      fullDoc = scanWithCrlfFallback(content, activeNeedle, limit);
+    }
+  }
+  if (fullDoc.indices.length > 1) {
+    const paraIndex = quoteParaIndex ?? parseParagraphHint(locationHint);
+    const range = paraIndex !== undefined ? getNonEmptyParagraphRange(content, paraIndex) : null;
+    if (range) {
+      const slice = content.slice(range.start, range.end);
+      const scoped = scanWithCrlfFallback(slice, activeNeedle, limit);
+      return {
+        indices: scoped.indices.map((i) => i + range.start),
+        matchedLength: scoped.matchedLength,
+      };
+    }
+  }
+  return fullDoc;
+}
+
+/** Count quote occurrences using the same exact + CRLF/LF fallback + `[P#]` disambiguation semantics as replacement. */
+export function countQuoteMatches(content: string, quote: string, locationHint?: string): number {
+  return findQuoteMatches(content, quote, undefined, locationHint).indices.length;
 }
 
 /**

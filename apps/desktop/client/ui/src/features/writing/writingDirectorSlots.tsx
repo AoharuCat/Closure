@@ -353,7 +353,13 @@ export function useInlineReviewController(params: {
       const app = useAppStore.getState();
       const openFile = app.openFiles.find((f) => f.path === manuscriptPath);
       if (!openFile) return false;
-      const result = applyInlineReviewReplacement(openFile.content, item.quote, nextText);
+      const locationHint = [item.location, item.explanation].filter(Boolean).join(' ');
+      const result = applyInlineReviewReplacement(
+        openFile.content,
+        item.quote,
+        nextText,
+        locationHint,
+      );
       if (result.status !== 'applied') {
         const msgKey =
           result.status === 'ambiguous'

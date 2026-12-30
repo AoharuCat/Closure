@@ -350,6 +350,9 @@ describe('InlineManuscriptReviewTray honest match gating & sandbox guard', () =>
         readOnlySandbox={false}
       />,
     );
+    // Multi-annotation tray defaults collapsed to preserve editor height.
+    expect(screen.queryByTestId(`inline-review-accept-${noQuote.id}`)).toBeNull();
+    fireEvent.click(screen.getByTestId('inline-review-tray-toggle'));
     const locale = useAppStore.getState().resolvedLocale;
     expect(
       (screen.getByTestId(`inline-review-accept-${noQuote.id}`) as HTMLButtonElement).disabled,

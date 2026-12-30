@@ -1386,7 +1386,7 @@ function formatLintReportDigest(artifact: unknown): string {
   }
   const { total, high, medium, low } = lint.summary;
   if (total === 0) return '去味终态：0 命中（干净）。';
-  const lines = [`去味终态：${total} 条命中（high ${high} / medium ${medium} / low ${low}）。`];
+  const lines = [`去味终态：${total} 条命中（高优 ${high} / 中优 ${medium} / 低优 ${low}）。`];
   const top = lint.issues
     .filter((i) => i.level === 'high' || i.level === 'medium')
     .slice(0, LINT_DIGEST_ISSUE_CAP);
@@ -1399,7 +1399,7 @@ function formatLintReportDigest(artifact: unknown): string {
     );
   }
   if (high + medium > LINT_DIGEST_ISSUE_CAP) {
-    lines.push(`  · ……等 high/medium 共 ${high + medium} 条。`);
+    lines.push(`  · ……等高/中优共 ${high + medium} 条。`);
   }
   return lines.join('\n');
 }

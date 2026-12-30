@@ -200,10 +200,18 @@
 .inline-review-tray {
   display: flex;
   flex-direction: column;
+  flex: 0 0 auto;
   gap: var(--space-xs);
+  max-height: min(36%, 240px);
+  overflow-y: auto;
   padding: var(--space-xs) var(--space-sm);
   border-top: 1px solid var(--border-subtle);
   background: var(--surface-container-low);
+}
+
+.inline-review-tray--collapsed {
+  max-height: none;
+  overflow: visible;
 }
 
 .inline-review-tray__head {
@@ -211,6 +219,13 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-xs);
+}
+
+.inline-review-tray__head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  flex-shrink: 0;
 }
 
 .inline-review-tray__title {

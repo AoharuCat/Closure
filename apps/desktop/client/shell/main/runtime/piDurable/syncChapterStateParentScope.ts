@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { PiNativeOperationRef } from '@closure/shared-contracts';
+import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { projectWriteKey } from '@closure/storage-engine/fs/projectWriteLock';
 
 export interface ActiveSyncChapterStateParent {
@@ -9,20 +10,113 @@ export interface ActiveSyncChapterStateParent {
 
 const activeSyncChapterStateParent = new AsyncLocalStorage<ActiveSyncChapterStateParent>();
 
+interface ActiveSyncChapterStateParentEntry {
+  readonly operation: PiNativeOperationRef;
+  readonly occurrenceKey: string;
+  readonly canonicalProjectPath: string;
+  refCount: number;
+}
+
+const activeSyncChapterStateParentRegistry = new Map<string, ActiveSyncChapterStateParentEntry>();
+
+const activeSyncParentRegistryKey = (
+  projectPath: string,
+  occurrenceKey: string,
+  operationHash: string,
+) => `${projectWriteKey(projectPath)}\0${occurrenceKey}\0${operationHash}`;
+
+function isPromiseLike(value: unknown): value is PromiseLike<unknown> {
+  return (
+    value !== null &&
+    (typeof value === 'object' || typeof value === 'function') &&
+    typeof (value as { then?: unknown }).then === 'function'
+  );
+}
+
+function registerActiveSyncChapterStateParent(parent: ActiveSyncChapterStateParent): () => void {
+  const canonicalProjectPath = projectWriteKey(parent.operation.projectPath);
+  const key = activeSyncParentRegistryKey(
+    parent.operation.projectPath,
+    parent.occurrenceKey,
+    nativeSourceHash(parent.operation),
+  );
+  const existing = activeSyncChapterStateParentRegistry.get(key);
+  if (existing) {
+    existing.refCount += 1;
+  } else {
+    activeSyncChapterStateParentRegistry.set(key, {
+      operation: parent.operation,
+      occurrenceKey: parent.occurrenceKey,
+      canonicalProjectPath,
+      refCount: 1,
+    });
+  }
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    const entry = activeSyncChapterStateParentRegistry.get(key);
+    if (!entry) return;
+    entry.refCount -= 1;
+    if (entry.refCount <= 0) {
+      activeSyncChapterStateParentRegistry.delete(key);
+    }
+  };
+}
+
 /**
  * Scope the currently dispatching outer `sync_chapter_state` occurrence across
- * `runOutsideNativeOccurrence` so nested child reads skip ONLY that exact
- * active parent row without relaxing checks on any other unsettled occurrence.
+ * `runOutsideNativeOccurrence` AND queued persistence/SQLite/abort callbacks
+ * where AsyncLocalStorage may be lost, so nested child reads skip ONLY that
+ * exact active parent row without relaxing checks on any other occurrence.
  */
 export function runWithActiveSyncChapterStateParent<T>(
   parent: ActiveSyncChapterStateParent,
   fn: () => T,
 ): T {
-  return activeSyncChapterStateParent.run(parent, fn);
+  const release = registerActiveSyncChapterStateParent(parent);
+  let handedOffToPromise = false;
+  try {
+    const result = activeSyncChapterStateParent.run(parent, fn);
+    if (isPromiseLike(result)) {
+      handedOffToPromise = true;
+      return Promise.resolve(result).finally(release) as unknown as T;
+    }
+    return result;
+  } finally {
+    if (!handedOffToPromise) release();
+  }
 }
 
 export function currentActiveSyncChapterStateParent(): ActiveSyncChapterStateParent | undefined {
   return activeSyncChapterStateParent.getStore();
+}
+
+/**
+ * Strictly bounded in-process lookup for an actively dispatching outer
+ * `sync_chapter_state` parent occurrence when AsyncLocalStorage context is lost
+ * across queued persistence/SQLite callbacks. Requires exact canonical project
+ * path, exact occurrenceKey, and exact operation hash.
+ */
+export function isActiveSyncChapterStateParentOccurrence(args: {
+  readonly projectPath: string;
+  readonly occurrenceKey: string;
+  readonly operation: PiNativeOperationRef;
+  readonly hashFn?: (value: unknown) => string;
+}): boolean {
+  const canonicalProjectPath = projectWriteKey(args.projectPath);
+  if (projectWriteKey(args.operation.projectPath) !== canonicalProjectPath) return false;
+  const key = activeSyncParentRegistryKey(
+    args.projectPath,
+    args.occurrenceKey,
+    nativeSourceHash(args.operation),
+  );
+  const entry = activeSyncChapterStateParentRegistry.get(key);
+  if (!entry || entry.refCount <= 0) return false;
+  if (entry.occurrenceKey !== args.occurrenceKey) return false;
+  if (entry.canonicalProjectPath !== canonicalProjectPath) return false;
+  if (args.hashFn && args.hashFn(entry.operation) !== args.hashFn(args.operation)) return false;
+  return true;
 }
 
 export interface ActiveSourceUpdateExtendedScope {

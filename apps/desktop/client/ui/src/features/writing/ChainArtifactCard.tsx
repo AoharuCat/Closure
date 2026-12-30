@@ -277,14 +277,16 @@ export function ArtifactCard({ summary }: { summary: ChainNodeArtifactSummary })
         <div className="writing-route">
           <span className="writing-route-d">{localizeFindingVerdict(summary.decision, t)}</span>
         </div>
-        {summary.reason ? <div className="writing-route-why">{summary.reason}</div> : null}
+        {summary.reason ? (
+          <div className="writing-route-why">{sanitizeEscalateTextForAuthor(summary.reason)}</div>
+        ) : null}
       </div>
     );
   }
 
   return (
     <div className="writing-artifact closure-card" data-artifact-kind="line">
-      <p className="writing-artifact-line">{summary.line}</p>
+      <p className="writing-artifact-line">{sanitizeEscalateTextForAuthor(summary.line)}</p>
     </div>
   );
 }

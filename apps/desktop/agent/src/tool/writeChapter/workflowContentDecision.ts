@@ -6,7 +6,7 @@ import {
 } from '@closure/shared-contracts';
 import type { RunSnapshotSummary } from '../../contracts/run';
 import { extractOverrideTargetKeys } from '../../nodes/writerNodeAuthorialHelper';
-import type { AuthorAnswer, ToolContext } from '../../types';
+import type { AuthorAnswer, AuthorCandidate, ToolContext } from '../../types';
 import { dispatchAdjudicator } from './adjudicatorAndPrevFeedback';
 import { readPlanEscalate, type writeChapterParams } from './paramsAndProjectInput';
 import {
@@ -55,6 +55,9 @@ export const PLAN_ESCALATION_OVERRIDE_CANDIDATE_INDEX = 2;
 export const PLAN_ESCALATION_OVERRIDE_HEADLINE = '我已知晓冲突，直接按当前规划开写';
 export const PRE_DRAFT_RESEARCH_OVERRIDE_CANDIDATE_INDEX = 0;
 export const PRE_DRAFT_RESEARCH_OVERRIDE_HEADLINE = '认可规避方案，直接按当前规划开写';
+export const REVIEW_ESCALATION_ACCEPT_CANDIDATE_INDEX = 0;
+export const REVIEW_ESCALATION_ACCEPT_HEADLINE = '接受当前草稿并保存为正式章节';
+export const REVIEW_ESCALATION_ACCEPT_DETAIL = '按当前草稿进入写后同步并正式入库为本章';
 
 export function formatPlanReviewDimensionLabel(dimension: string): string {
   const trimmed = dimension.trim();
@@ -83,6 +86,58 @@ export function isAuthorResearchOverrideDecision(decision: AuthorAnswer | undefi
   return (
     decision?.kind === 'candidate' && decision.index === PRE_DRAFT_RESEARCH_OVERRIDE_CANDIDATE_INDEX
   );
+}
+
+export function isAuthorReviewAcceptDecision(decision: AuthorAnswer | undefined): boolean {
+  return (
+    decision?.kind === 'candidate' && decision.index === REVIEW_ESCALATION_ACCEPT_CANDIDATE_INDEX
+  );
+}
+
+const LOOP_CAP_REASON_RE = /loop\s+cap\s*\((\d+)\)\s*reached(?:\s*;\s*escalating\s+to\s+user)?/i;
+
+function formatReviewEscalateQuestionText(
+  summary: RunSnapshotSummary,
+  entityDisplayNames?: Readonly<Record<string, string>>,
+): string {
+  const rawReason = summary.routeDecision?.reason?.trim() ?? '';
+  const loopCapMatch =
+    rawReason.match(LOOP_CAP_REASON_RE) ??
+    (summary.errors ?? []).join(' ').match(LOOP_CAP_REASON_RE);
+  const leadLine = loopCapMatch
+    ? `本章草稿已完成 ${loopCapMatch[1]} 轮自动审读修订（已达自动修订上限），仍有待确认的审读意见。`
+    : '本章草稿在审读阶段发现待确认的内容问题。';
+
+  const sections: string[] = [];
+  const findings = summary.escalateFindings ?? [];
+  if (findings.length > 0) {
+    const prioritized = [
+      ...findings.filter((f) => f.severity === 'block'),
+      ...findings.filter((f) => f.severity !== 'block'),
+    ].slice(0, 3);
+    const items = prioritized
+      .map((f) => {
+        const body = f.explanation?.trim() || f.quote?.trim() || '';
+        const loc = f.location?.trim();
+        const line = loc ? `${loc}：${body}` : body;
+        return truncateAuthorFacingLine(line, 180, entityDisplayNames);
+      })
+      .filter(Boolean);
+    if (items.length > 0) {
+      sections.push(`待确认审读问题：\n${items.map((s, i) => `${i + 1}. ${s}`).join('\n')}`);
+    }
+  }
+
+  const cleanedReason = rawReason
+    .replace(LOOP_CAP_REASON_RE, '')
+    .replace(/^[\s;；,，:：—-]+|[\s;；,，:：—-]+$/g, '');
+  if (cleanedReason.length > 0) {
+    const sanitized = truncateAuthorFacingLine(cleanedReason, 220, entityDisplayNames);
+    if (sanitized) sections.push(`审读说明：${sanitized}`);
+  }
+
+  const detailBlock = sections.length > 0 ? `\n\n${sections.join('\n\n')}` : '';
+  return `${leadLine}${detailBlock}\n\n已有草稿与原生检查点已保留；您可以直接接受当前草稿并保存为正式章节，或先讨论问题、保留草稿结束本轮。`;
 }
 
 export function resolveChapterContentDecisionSource(
@@ -330,7 +385,7 @@ export async function promptAuthorContentDecision(args: {
   });
 
   let questionText: string;
-  let candidates: Array<{ headline: string }>;
+  let candidates: AuthorCandidate[];
 
   if (source === 'plan' && planEscalateAtDispatch) {
     const hardConflictSummaries = (
@@ -381,6 +436,16 @@ export async function promptAuthorContentDecision(args: {
       : '';
     questionText = `章节写前核查发现待确认问题，本章尚未开写正文。${reasonLine}\n\n请先返回对话补充说明，或取消本轮写章。`;
     candidates = [{ headline: '返回对话补充说明' }, { headline: '取消本轮写章' }];
+  } else if (summary.status === 'paused' && summary.escalatePause === true) {
+    questionText = formatReviewEscalateQuestionText(summary, entityDisplayNames);
+    candidates = [
+      {
+        headline: REVIEW_ESCALATION_ACCEPT_HEADLINE,
+        detail: REVIEW_ESCALATION_ACCEPT_DETAIL,
+      },
+      { headline: '保留草稿，先讨论问题' },
+      { headline: '保留草稿，结束本轮' },
+    ];
   } else {
     questionText =
       '章节核查或审读发现仍需讨论的内容问题。原生检查点与已有候选已经保留；请说明先解决什么，或保留草稿结束本轮。';
@@ -400,7 +465,7 @@ export async function promptAuthorContentDecision(args: {
       questionId,
       runId: summary.runId,
       text: questionText,
-      candidates,
+      candidates: candidates.map(({ headline }) => ({ headline })),
     });
   }
   const decision = await ctx.questionChannel!.register(

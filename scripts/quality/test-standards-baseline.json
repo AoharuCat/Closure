@@ -1464,7 +1464,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/piDurable/workbenchHistoryAndStorage.test.ts",
-      "maxLines": 793
+      "maxLines": 791
     },
     {
       "rule": "max-test-file-lines",

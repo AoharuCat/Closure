@@ -261,7 +261,7 @@ const lintProjector: NodeArtifactProjector = (_run, result) => {
   const topStr = top ? ` · 首项：[${strOf(top.level) || '?'}] ${strOf(top.title)}` : '';
   return {
     kind: 'line',
-    line: `去味扫描：${total} 命中（high ${numCount(summaryRec.high)} / medium ${numCount(summaryRec.medium)} / low ${numCount(summaryRec.low)}）${truncate(topStr)}`,
+    line: `去味扫描：${total} 命中（高优 ${numCount(summaryRec.high)} / 中优 ${numCount(summaryRec.medium)} / 低优 ${numCount(summaryRec.low)}）${truncate(topStr)}`,
   };
 };
 

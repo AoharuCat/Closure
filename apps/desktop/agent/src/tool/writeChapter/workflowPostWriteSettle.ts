@@ -317,7 +317,11 @@ export async function settleChapterPostWrite(args: {
     metadata.briefContent = summary.briefContent;
     metadata.readonly = true;
     lines.push('候选已保留在原生章节档案；尚未落盘。历史检查点不授予新的执行权限。');
-  } else if (!contentDecisionRequired && (summary.chapter_accept || autoCreatedAccept)) {
+  } else if (
+    !contentDecisionRequired &&
+    (summary.status === 'completed' || Boolean(preExtractionLanding)) &&
+    (summary.chapter_accept || autoCreatedAccept)
+  ) {
     const ca = summary.chapter_accept ?? autoCreatedAccept!;
     metadata.type = 'workbench-chapter-draft';
     metadata.candidate = ca;

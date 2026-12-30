@@ -59,6 +59,47 @@ function formatCheckpointDraftTitle(snapshot: Record<string, unknown>, revision:
     ? `${label}写章记录 · 第 ${revision} 轮`
     : `${label} · 写章记录 · 第 ${revision} 轮`;
 }
+function extractCheckpointDraftText(snapshot: Record<string, unknown>): string {
+  const rec = (v: unknown): Record<string, unknown> | undefined =>
+    v !== null && typeof v === 'object' && !Array.isArray(v)
+      ? (v as Record<string, unknown>)
+      : undefined;
+  const artifacts = rec(snapshot.artifacts);
+  const flatInitial = rec(artifacts?.['draft.initial'])?.text;
+  if (typeof flatInitial === 'string' && flatInitial.trim()) return flatInitial;
+  const accepted = rec(rec(artifacts?.['chapter_accept'])?.candidate)?.content;
+  if (typeof accepted === 'string' && accepted.trim()) return accepted;
+  const initial = rec(rec(snapshot.draft)?.initial)?.text;
+  if (typeof initial === 'string' && initial.trim()) return initial;
+  const artifactDraft = rec(artifacts?.draft)?.text;
+  if (typeof artifactDraft === 'string' && artifactDraft.trim()) return artifactDraft;
+  if (typeof artifacts?.draft === 'string' && artifacts.draft.trim()) return artifacts.draft;
+  return '';
+}
+function formatCheckpointDraftSummary(snapshot: Record<string, unknown>, rawBytes: number): string {
+  const lines = ['> 只读检查点快照摘要（完整原生快照保留在 SQLite `checkpointRefs` 中）', ''];
+  const label = extractReadableChapterLabel(snapshot);
+  if (label) lines.push(`- 章节：${label}`);
+  if (typeof snapshot.status === 'string' && snapshot.status.trim()) {
+    lines.push(`- 状态：${snapshot.status.trim()}`);
+  }
+  if (typeof snapshot.currentNodeId === 'string' && snapshot.currentNodeId.trim()) {
+    lines.push(`- 阶段节点：${snapshot.currentNodeId.trim()}`);
+  }
+  const completedCount = Array.isArray(snapshot.completedNodes)
+    ? snapshot.completedNodes.length
+    : 0;
+  lines.push(`- 已完成节点：${completedCount}`);
+  const draftText = extractCheckpointDraftText(snapshot).trim();
+  if (draftText) {
+    lines.push(`- 草稿长度：${draftText.length} 字`);
+    const excerpt = draftText.replace(/\s+/g, ' ').slice(0, 240);
+    lines.push('', '### 稿件摘录', '', `${excerpt}${draftText.length > 240 ? '…' : ''}`);
+  } else {
+    lines.push(`- 原始快照大小：${rawBytes} 字节`);
+  }
+  return lines.join('\n');
+}
 function latestArchivedVersion(
   tx: BetterSqliteTransactionContext,
   owner: Owner,
@@ -291,10 +332,7 @@ export function migrateWorkbenchHistory(
           draft: {
             id,
             title: formatCheckpointDraftTitle(snapshot, version.revision),
-            body:
-              version.snapshot_json.length <= 1_000_000
-                ? version.snapshot_json
-                : '原始检查点较大，请按 checkpointRefs 读取保留的原生快照。',
+            body: formatCheckpointDraftSummary(snapshot, version.snapshot_json.length),
             status: 'unverified',
             discussionRefs: [],
             checkpointRefs: [ref],

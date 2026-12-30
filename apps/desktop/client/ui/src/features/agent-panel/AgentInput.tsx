@@ -17,7 +17,7 @@ import { AuthorGateBannerContent } from './AuthorGateBanner';
 import { selectComposerAuthorGate } from './authorGateState';
 import { AgentFluentIcon } from './fluentAgentIcons';
 import { useWorkbenchMessages, type WorkbenchOutgoingMessage } from './useWorkbenchMessages';
-import { WorkbenchMessageReceipts } from './WorkbenchMessageReceipts';
+import { isRecoveryDismissible, WorkbenchMessageReceipts } from './WorkbenchMessageReceipts';
 import { useComposerBeamStyle } from './composer/composerBeamPalettes';
 import { BorderBeamOverlay } from './composer/BorderBeamOverlay';
 import { ComposerAttachmentChips } from './composer/ComposerAttachmentChips';
@@ -181,14 +181,11 @@ export function AgentInput({ stateControl, tavernExtensionMenu }: AgentInputProp
   }, [activeSessionRunning, hasInputText]);
   const sendPendingRef = useRef(false);
   const [sendPending, setSendPending] = useState(false);
-  const unresolvedSameMessage = supplements.items.some(
-    (item) =>
-      item.input.text === text.trim() &&
-      (item.unconfirmed ||
-        item.recoveryReason ||
-        item.receipt?.state === 'recovery' ||
-        item.receipt?.parentNotification === 'recovery'),
-  );
+  const unresolvedSameMessage =
+    activeSessionRunning &&
+    supplements.items.some(
+      (item) => item.input.text === text.trim() && isRecoveryDismissible(item),
+    );
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const uploadChips = Object.entries(attachmentUploadStates).filter(

@@ -2723,6 +2723,10 @@ html[data-theme="dark"] .writing-chapters-sync-count {
   min-height: 0;
 }
 
+.writing-manuscript-transition {
+  min-height: min(240px, 60%);
+}
+
 .tiptap-toolbar-location-toggle {
   display: inline-flex;
   align-items: center;

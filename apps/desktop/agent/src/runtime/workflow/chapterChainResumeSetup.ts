@@ -8,6 +8,7 @@ import { getDurableRunBridge } from '../durableRunBridge';
 import type { RevisionIntent } from '@closure/shared-contracts';
 import { type RunSnapshot } from '../../contracts/run';
 import { OPTIMIZER_FAILED_KEY } from '../../nodes/revision-optimizer-node';
+import { CHAPTER_CHAIN_BACKBONE_NODE_IDS } from '../../nodes/chapter-chain';
 import { applyEditedDraft, resolveEpisodeId } from '../../nodes/chapter-nodes';
 import type { ChapterCheckpointsAndOperations } from './chapterCheckpointsAndOperations';
 import type { WorkflowRuntimeContext } from './types/runtimeOptionsAndLeaderTypes';
@@ -235,6 +236,78 @@ export async function resolveChapterChainResumeState(
               'chapter chain redo: loopNodes has unknown IDs not in completedNodes → no removal (pending will run anyway / invalid no-op)',
             );
           }
+        }
+      }
+      if (options?.resume?.fromSnapshot === true && options.resume.acceptEscalateDraft === true) {
+        const draftObj = resumeArtifacts['draft.initial'];
+        const draftText =
+          draftObj && typeof draftObj === 'object' && !Array.isArray(draftObj)
+            ? (draftObj as { text?: unknown }).text
+            : undefined;
+        const hasValidDraftProse = typeof draftText === 'string' && draftText.trim().length > 0;
+        const isResearchSuspended =
+          (resumeArtifacts['research_brief'] as { suspended?: unknown } | undefined)?.suspended !==
+          undefined;
+        const planReviewVerdict = (
+          resumeArtifacts['plan_review'] as { verdict?: unknown } | undefined
+        )?.verdict;
+        const prevRouteDecision =
+          resumeArtifacts['route_decision'] &&
+          typeof resumeArtifacts['route_decision'] === 'object' &&
+          !Array.isArray(resumeArtifacts['route_decision'])
+            ? (resumeArtifacts['route_decision'] as Record<string, unknown>)
+            : undefined;
+        const isPlanEscalateOnly =
+          planReviewVerdict === 'escalate' && prevRouteDecision?.decision !== 'escalate_user';
+        const canAcceptEscalateDraft =
+          !options.redo &&
+          !options.resume.redoFrom &&
+          !didAuthorReplan &&
+          snap.status === 'paused' &&
+          snap.escalatePause === true &&
+          hasValidDraftProse &&
+          !isResearchSuspended &&
+          !isPlanEscalateOnly;
+        if (canAcceptEscalateDraft) {
+          const completedSet = new Set(resumedCompletedNodes);
+          const usesLegacyCompactIds =
+            completedSet.has('route-decide') || completedSet.has('draft-write');
+          for (const nodeId of CHAPTER_CHAIN_BACKBONE_NODE_IDS) {
+            completedSet.add(nodeId);
+          }
+          if (usesLegacyCompactIds) {
+            for (const legacyId of Object.keys(LEGACY_COMPACT_NODE_ALIASES)) {
+              completedSet.add(legacyId);
+            }
+          }
+          resumedCompletedNodes = [...completedSet];
+          resumeArtifacts = {
+            ...resumeArtifacts,
+            route_decision: {
+              ...(prevRouteDecision?.deviation !== undefined
+                ? { deviation: prevRouteDecision.deviation }
+                : {}),
+              decision: 'accept_as_truth',
+              reason: '作者在审读升级暂停时确认接受当前草稿并保存',
+              authorAcceptedEscalate: true,
+            },
+          };
+          logger.info(
+            { sessionId: parentSessionId, runId: snap.runId },
+            'chapter chain resume: author accepted escalate draft → skipping route into post-write extraction',
+          );
+        } else {
+          logger.warn(
+            {
+              sessionId: parentSessionId,
+              status: snap.status,
+              escalatePause: snap.escalatePause === true,
+              hasValidDraftProse,
+              isResearchSuspended,
+              isPlanEscalateOnly,
+            },
+            'chapter chain resume: acceptEscalateDraft rejected by fail-closed preconditions',
+          );
         }
       }
     } else {

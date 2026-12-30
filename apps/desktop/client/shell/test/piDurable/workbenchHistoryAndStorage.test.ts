@@ -90,7 +90,7 @@ describe('workbenchHistory', () => {
           projectPath: project,
           status: 'paused',
           currentNodeId: 'review',
-          artifacts: { draft: 'Historical chapter text' },
+          artifacts: { 'draft.initial': { text: 'Historical chapter text' } },
           completedNodes: [],
           pendingNodes: ['review'],
           review: null,
@@ -169,29 +169,27 @@ describe('workbenchHistory', () => {
         complete: true,
         cursor: '251',
       });
-      expect(migrateWorkbenchHistory(tx, owner, () => 3)).toMatchObject({
-        processed: 0,
-        archived: 0,
-        complete: true,
-      });
+      const m3 = migrateWorkbenchHistory(tx, owner, () => 3);
+      expect(m3).toMatchObject({ processed: 0, archived: 0, complete: true });
     });
     addCheckpoint('0-newly-appended');
     db.transactionSync((tx) => {
-      expect(migrateWorkbenchHistory(tx, owner, () => 4)).toMatchObject({
-        processed: 1,
-        archived: 1,
-        complete: true,
-      });
+      const m4 = migrateWorkbenchHistory(tx, owner, () => 4);
+      expect(m4).toMatchObject({ processed: 1, archived: 1, complete: true });
       const store = new WorkbenchDraftStore('A');
       const archived = store.browseAuthor(tx, '').drafts;
       expect(archived).toHaveLength(4);
       expect(store.discover(tx, '').drafts).toEqual([]);
-      expect(
-        store.read(tx, { sessionId: 's', draftId: 'legacy-approval:1', version: 1 })
-          ?.discussionRefs,
-      ).toEqual([{ conversationId: '1', entryId: '1' }]);
-      const ref = archived.find((draft) => draft.checkpointRefs?.[0]?.runId === 'z-first')!
-        .checkpointRefs![0];
+      const legacy = store.read(tx, { sessionId: 's', draftId: 'legacy-approval:1', version: 1 });
+      expect(legacy?.discussionRefs).toEqual([{ conversationId: '1', entryId: '1' }]);
+      const zDraft = archived.find((d) => d.checkpointRefs?.[0]?.runId === 'z-first')!;
+      const zBody = store.read(tx, {
+        sessionId: zDraft.sessionId,
+        draftId: zDraft.id,
+        version: zDraft.version,
+      })?.body;
+      expect(zBody).toContain('草稿长度：23 字');
+      const ref = zDraft.checkpointRefs![0];
       expect(readWorkbenchCheckpointHistory(tx, 'project', ref)).toBe(snapshots.get('z-first'));
       expect(() =>
         readWorkbenchCheckpointHistory(tx, 'project', { ...ref, snapshotHash: '0'.repeat(64) }),

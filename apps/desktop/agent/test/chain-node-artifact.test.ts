@@ -627,7 +627,7 @@ describe('五 kind 载荷断言', () => {
     const { summary } = await projectFixture('lint-node', 'lint_report', report);
     expect(summary).toEqual({
       kind: 'line',
-      line: '去味扫描：3 命中（high 1 / medium 1 / low 1） · 首项：[high] 排比堆叠',
+      line: '去味扫描：3 命中（高优 1 / 中优 1 / 低优 1） · 首项：[high] 排比堆叠',
     });
     const { summary: clean } = await projectFixture('lint-node', 'lint_report', {
       ...report,

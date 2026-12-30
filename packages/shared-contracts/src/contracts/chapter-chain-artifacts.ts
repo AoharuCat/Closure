@@ -15,33 +15,35 @@ import {
   manipulationDirectiveSchema,
   emotionPointSchema,
   emotionCurveSchema,
+  type EmotionPoint,
+  type EmotionCurve,
 } from './creativeFields/curvesAndInfoRelease';
-import type { EmotionPoint, EmotionCurve } from './creativeFields/curvesAndInfoRelease';
 import {
   type SettingPrefixInput,
   type SettingPrefixOptions,
   type PinnedPrefixItem,
 } from './setting-prefix';
-import type { NarrativePov } from './read-context';
 import { isSceneInEpisode } from './scene-graph-analytics';
 import { compileSettingContext } from './setting-assembly';
 import { estimateSettingsSegments } from './compile-report';
-import { chapterBriefSchema } from './chapter-brief';
-import type { ChapterBrief } from './chapter-brief';
-import { briefEmotionTargetSchema } from './chapter-brief';
-import type { BriefEmotionTarget } from './chapter-brief';
+import {
+  chapterBriefSchema,
+  briefEmotionTargetSchema,
+  type ChapterBrief,
+  type BriefEmotionTarget,
+} from './chapter-brief';
 import type { RevisionGuardArtifact } from './revision-guard';
 import type { ResearchSuspension } from './research-brief';
 import {
+  collectRelevantDecisions,
   storyDecisionDraftSchema,
   storyDecisionSchema,
+  type StoryDecision,
   type StoryDecisionDraft,
 } from './story-decision';
-import type { StoryDecision } from './story-decision';
 import { revisionIntentSchema } from './revision-intent';
 import type { NovelStorySyncPayload } from './novel-orchestration';
 import type { FieldPatchEntry } from './project-patch';
-import { collectRelevantDecisions } from './story-decision';
 import { FINDING_BASIS_VALUES, isAuthenticityFindingLocator } from './chapter-integration';
 
 const chapterPromiseFields = {
@@ -245,29 +247,19 @@ function collectEpisodeActiveCardIds(
   extraActiveCardIds?: readonly string[],
 ): string[] {
   const ids = new Set<string>();
+  const addId = (v: unknown) => {
+    if (typeof v === 'string' && v.trim().length > 0) ids.add(v.trim());
+  };
   const context =
     episodeOutlines && episodeOutlines.length > 0 ? { episodes: episodeOutlines } : undefined;
   for (const node of sceneGraph.nodes) {
-    if (!isSceneInEpisode(node, episodeId, context)) continue;
-    for (const ref of node.assetRefs ?? []) {
-      if (typeof ref === 'string' && ref.trim().length > 0) {
-        ids.add(ref.trim());
-      }
+    if (isSceneInEpisode(node, episodeId, context)) {
+      for (const ref of node.assetRefs ?? []) addId(ref);
     }
   }
   const matchedEpisode = episodeOutlines?.find((ep) => ep.id === episodeId);
-  if (matchedEpisode) {
-    for (const prog of matchedEpisode.character_progressions ?? []) {
-      if (typeof prog.characterId === 'string' && prog.characterId.trim().length > 0) {
-        ids.add(prog.characterId.trim());
-      }
-    }
-  }
-  for (const id of extraActiveCardIds ?? []) {
-    if (typeof id === 'string' && id.trim().length > 0) {
-      ids.add(id.trim());
-    }
-  }
+  for (const prog of matchedEpisode?.character_progressions ?? []) addId(prog.characterId);
+  for (const id of extraActiveCardIds ?? []) addId(id);
   return [...ids];
 }
 
@@ -465,6 +457,14 @@ function collectCappedStrings(raw: unknown, maxItems = FIVE_SIGNAL_LIST_CAP): st
   return out;
 }
 
+const EVIDENCE_PARA_TAG_RE = /\[\s*P[1-9]\d*\s*\]/i;
+function extractQuoteFromEvidence(evidence: string): string | undefined {
+  for (const m of evidence.matchAll(/(?:「([^」]+)」|『([^』]+)』|“([^”]+)”|"([^"]+)")/g)) {
+    const q = (m[1] ?? m[2] ?? m[3] ?? m[4] ?? '').replace(/^\s*\[P\d+\]\s*/i, '').trim();
+    if (q.length >= 4) return q;
+  }
+  return undefined;
+}
 /** Defensively projects `screenwriting_prose_audit` (wrapped result or bare PlanVsDraftAuditVerdict) into FiveSignalAuditSummary. */
 export function projectFiveSignalAuditSummary(raw: unknown): FiveSignalAuditSummary | undefined {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
@@ -499,7 +499,13 @@ export function projectFiveSignalAuditSummary(raw: unknown): FiveSignalAuditSumm
       const explicitSummary = trimCapped(rec.summary);
       const evidence = trimCapped(rec.evidence);
       const suggestion = trimCapped(rec.suggestion) || trimCapped(rec.recommendation) || undefined;
-      const summary = explicitSummary || evidence || suggestion || '';
+      const pTag =
+        explicitSummary && !EVIDENCE_PARA_TAG_RE.test(explicitSummary)
+          ? evidence.match(EVIDENCE_PARA_TAG_RE)?.[0]
+          : undefined;
+      const summary = pTag
+        ? trimCapped(`${pTag} ${explicitSummary}`)
+        : explicitSummary || evidence || suggestion || '';
       if (!dimension || !summary) continue;
       const sevRaw = typeof rec.severity === 'string' ? rec.severity.trim().toLowerCase() : '';
       const classRaw =
@@ -513,7 +519,8 @@ export function projectFiveSignalAuditSummary(raw: unknown): FiveSignalAuditSumm
               ? 'info'
               : 'warn';
       const sceneId = trimCapped(rec.sceneId, 80) || undefined;
-      const quote = trimCapped(rec.quote) || trimCapped(rec.excerpt) || undefined;
+      const quote =
+        trimCapped(rec.quote) || trimCapped(rec.excerpt) || extractQuoteFromEvidence(evidence);
       sceneCraftFindings.push({
         ...(sceneId ? { sceneId } : {}),
         dimension,
@@ -806,54 +813,28 @@ function sliceOuterBraces(content: string): string | null {
 function sliceLastAnchorKeyObject(content: string, anchorKey: string): string | null {
   const keyIdx = content.lastIndexOf(anchorKey);
   if (keyIdx === -1) return null;
-
-  let openIdx = -1;
-  for (let i = keyIdx; i >= 0; i--) {
-    if (content[i] === '{') {
-      openIdx = i;
-      break;
-    }
-  }
+  const openIdx = content.lastIndexOf('{', keyIdx);
   if (openIdx === -1) return null;
-
   let depth = 0;
   for (let i = openIdx; i < content.length; i++) {
-    const ch = content[i];
-    if (ch === '{') depth++;
-    else if (ch === '}') {
-      depth--;
-      if (depth === 0) {
-        return content.slice(openIdx, i + 1);
-      }
-    }
+    if (content[i] === '{') depth++;
+    else if (content[i] === '}' && --depth === 0) return content.slice(openIdx, i + 1);
   }
   return null;
 }
 
-/**
- * 从末尾 `}` 逆向配对花括号，定位包含 `anchorSubstring` 的最内层闭合根对象切片
- * （保持 `storyDecisions` 含前置嵌套兄弟字段时的逆向扫描行为等价）。
- */
 function sliceBackwardBraceObjectContaining(
   content: string,
   anchorSubstring: string,
 ): string | null {
   const lastBrace = content.lastIndexOf('}');
   if (lastBrace === -1) return null;
-
   let depth = 0;
   for (let i = lastBrace; i >= 0; i -= 1) {
-    const ch = content[i];
-    if (ch === '}') depth += 1;
-    else if (ch === '{') {
-      depth -= 1;
-      if (depth === 0) {
-        const slice = content.slice(i, lastBrace + 1);
-        if (slice.includes(anchorSubstring)) {
-          return slice;
-        }
-        depth = 0;
-      }
+    if (content[i] === '}') depth += 1;
+    else if (content[i] === '{' && --depth === 0) {
+      const slice = content.slice(i, lastBrace + 1);
+      if (slice.includes(anchorSubstring)) return slice;
     }
   }
   return null;

@@ -17,7 +17,7 @@ const NATURAL_HYPHEN_CONNECTOR_RE = /-(?:of|to|on|in|by|and|or|the)-/;
 
 const LEADING_SLUG_PREFIX_RE =
   /^\s*(?:\[\s*([a-z][a-z0-9]*(?:_[a-z0-9]+)+)\s*\]\s*[:：\-—–]?\s*|([a-z][a-z0-9]*(?:_[a-z0-9]+)+)\s*[:：\-—–]\s+)/i;
-const TRAILING_PAREN_SLUG_RE = /\s*[（(\[]\s*([a-z][a-z0-9]*(?:_[a-z0-9]+)+)\s*[）)\]]\s*$/i;
+const TRAILING_PAREN_SLUG_RE = /\s*[（([]\s*([a-z][a-z0-9]*(?:_[a-z0-9]+)+)\s*[）)\]]\s*$/i;
 
 export function isRawEpisodeUuid(raw: string): boolean {
   return RAW_EPISODE_UUID_RE.test(raw.trim());
@@ -170,7 +170,7 @@ export function sanitizeCandidateDetailForAuthor(
 const PAREN_SCENE_ID_RE = /[ \t]*[（(]\s*sc-\d+(?:-\d+)*\s*[）)]/gi;
 const BARE_SCENE_ID_RE = /\bsc-\d+-\d+(?:-\d+)*\b/gi;
 const INTERNAL_ROOTS =
-  '(?:brief|scene_graph|creative_brief|world_setting|outline|episode_outlines|asset_cards|relationship_graph|promise_registry|story_decisions|feedback_ledger|chapter_summary|info_release_map|emotion_curve|pacing_curve|growth_curve|arc_registry|plotPoints|characterProgressions)';
+  '(?:brief|chapterBrief|scene_graph|creative_brief|world_setting|outline|episode_outlines|asset_cards|relationship_graph|promise_registry|story_decisions|feedback_ledger|chapter_summary|info_release_map|emotion_curve|pacing_curve|growth_curve|arc_registry|plotPoints|characterProgressions)';
 const INLINE_INTERNAL_JSON_PATH_RE = new RegExp(
   `[ \\t]*(?:[（(]\\s*${INTERNAL_ROOTS}(?:\\.[a-z0-9_]+|\\[\\d+\\])+\\s*[）)]|${INTERNAL_ROOTS}(?:\\.[a-z0-9_]+|\\[\\d+\\])+)`,
   'gi',
@@ -216,6 +216,57 @@ function fmtRange(prefix: string, rawA: string, sep: string, rawB: string, unit:
   return `${joined}${unit}${prefix}`;
 }
 
+const CLASSIFICATION_LABELS: Readonly<Record<string, string>> = {
+  aligned: '符合规划',
+  organic_elevation: '有机升华',
+  execution_drift: '执行偏移',
+  mixed: '混合问题',
+};
+const ACTION_LABELS: Readonly<Record<string, string>> = {
+  accept_and_sync_plan: '接受并同步规划',
+  accept: '接受',
+  revise_draft: '修订草稿',
+  escalate_author: '交作者决断',
+};
+const SEVERITY_TAG_LABELS: Readonly<Record<string, string>> = {
+  high: '高优',
+  medium: '中优',
+  low: '低优',
+};
+const ESCALATE_PRE_STRIP_RULES: ReadonlyArray<AuthorTextRule> = [
+  [
+    /loop cap\s+\(?(\d+)\)?\s+reached;\s*escalating to user/gi,
+    '自审修订已达上限（第$1轮），交由作者决断',
+  ],
+  [
+    /\bclassification=(aligned|organic_elevation|execution_drift|mixed)\b/gi,
+    (_, v: string) => `判定=${CLASSIFICATION_LABELS[v.toLowerCase()] ?? v}`,
+  ],
+  [
+    /\baction=(accept_and_sync_plan|accept|revise_draft|escalate_author)\b/gi,
+    (_, v: string) => `建议=${ACTION_LABELS[v.toLowerCase()] ?? v}`,
+  ],
+  [/\bProseCraft\.trait_checklist(?:_recitation)?\b/gi, '设定卡复读'],
+  [/\bProseCraft\.ink_allocation_inverted\b/gi, '笔墨倒挂'],
+  [/\bSceneCraft\.contrived_trait_trigger\b/gi, '生硬触发设定'],
+  [/\bSceneCraft\.character_bone\b/gi, '人物骨相'],
+  [/\bProseCraft\.cadence\b/gi, '叙事节奏'],
+  [/\b(?:ChapterBrief|chapterBrief)\.ending\b/gi, '本章收束要求'],
+  [/\b(?:ChapterBrief|chapterBrief)\.goal\b/gi, '本章目标'],
+  [/\b(?:ChapterBrief|chapterBrief)\.opening\b/gi, '开篇切入'],
+  [/\b(?:ChapterBrief|chapterBrief)\.nextHook\b/gi, '章末钩子'],
+  [/\bmustHide\s*\/\s*doNotWrite\b/gi, '暂不揭露/禁写约束'],
+  [/\b(?:ChapterBrief|chapterBrief)\.doNotWrite\b/gi, '本章禁写约束'],
+  [/\b(?:ChapterBrief|chapterBrief)\.mustHide\b/gi, '本章暂不揭露项'],
+  [/\bhigh\s*(\d+)\s*\/\s*medium\s*(\d+)\s*\/\s*low\s*(\d+)\b/gi, '高优 $1 / 中优 $2 / 低优 $3'],
+  [
+    /\[(high|medium|low)\]/gi,
+    (_, lvl: string) => `[${SEVERITY_TAG_LABELS[lvl.toLowerCase()] ?? lvl}]`,
+  ],
+  [/\bsc-(\d+)-(\d+)\b/gi, '第$1章第$2场'],
+  [/\[P([1-9]\d{0,3})\]/gi, '第$1段'],
+];
+
 const ESCALATE_FIELD_REPLACEMENTS: ReadonlyArray<AuthorTextRule> = [
   [
     /\b(?:chapterBrief\.)?manipulationDirectives\[(\d+)\]\s*(与|和|&|\/|\.\.|至|-)\s*\[?(\d+)\]?(?:\.[a-z0-9_]+)*/gi,
@@ -247,9 +298,14 @@ const ESCALATE_FIELD_REPLACEMENTS: ReadonlyArray<AuthorTextRule> = [
  * entity ID slugs, and inline internal JSON/file grounding paths from author-facing notes.
  */
 export function sanitizeEscalateTextForAuthor(raw: string): string {
-  let next = raw
-    .replace(AUTHOR_OVERRIDE_MARKER_RE, '')
-    .replace(PAREN_SCENE_ID_RE, '')
+  let next = raw.replace(AUTHOR_OVERRIDE_MARKER_RE, '').replace(PAREN_SCENE_ID_RE, '');
+  for (const [pattern, replacement] of ESCALATE_PRE_STRIP_RULES) {
+    next =
+      typeof replacement === 'string'
+        ? next.replace(pattern, replacement)
+        : next.replace(pattern, replacement);
+  }
+  next = next
     .replace(BARE_SCENE_ID_RE, '')
     // Translate bare indexed plotPoints[N] before INLINE_INTERNAL_JSON_PATH_RE strips dotted paths.
     .replace(/\b(?:chapterBrief\.)?plotPoints\[(\d+)\](?![.[])/gi, (_, idx: string) =>

@@ -4,6 +4,7 @@ import { Button, FluentIcon } from '../../shared/components/fluent';
 import { FieldError, StatusIndicator } from '../../shared/components/feedback';
 import { AnimatedShortList, SpringCollapse } from '../../shared/components/motion';
 import type { WorkbenchOutgoingMessage } from './useWorkbenchMessages';
+import { isTerminalRecoveryItem } from './workbenchMessageHelpers';
 
 export function isQueuedWithdrawEligible(item: WorkbenchOutgoingMessage): boolean {
   return !item.unconfirmed && !item.recoveryReason && item.receipt?.state === 'queued';
@@ -264,7 +265,9 @@ export function WorkbenchMessageReceipts({
                   );
                   const canReedit = Boolean(onReedit && isReeditEligible(item));
                   const isCancelling = Boolean(cancellingIds?.has(item.input.id));
-                  const actionBusy = historyBusy || sendBusy || isCancelling;
+                  const localActionBusy = sendBusy || isCancelling;
+                  const actionBusy = historyBusy || localActionBusy;
+                  const reeditBusy = isTerminalRecoveryItem(item) ? localActionBusy : actionBusy;
                   const itemTone = isRecoveryDismissible(item)
                     ? 'anomaly'
                     : isQueuedWithdrawEligible(item)
@@ -290,7 +293,7 @@ export function WorkbenchMessageReceipts({
                             <Button
                               appearance="subtle"
                               size="small"
-                              disabled={actionBusy}
+                              disabled={reeditBusy}
                               onClick={() => onReedit?.(item)}
                             >
                               {t('workbench.messages.reedit')}
@@ -314,7 +317,7 @@ export function WorkbenchMessageReceipts({
                             <Button
                               appearance="subtle"
                               size="small"
-                              disabled={actionBusy}
+                              disabled={localActionBusy}
                               onClick={() => onDismiss?.(item)}
                             >
                               {t('workbench.messages.dismissNotice')}

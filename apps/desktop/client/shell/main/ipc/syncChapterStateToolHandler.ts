@@ -44,10 +44,51 @@ export function createSyncChapterStateHandler(deps?: { executeSync?: ExecuteSync
       permissionMode = undefined;
     }
 
+    const buildAbortedNoEffectResponse = () => ({
+      title: `sync_chapter_state${chapterId ? `: ${chapterId}` : ''}`,
+      output: '章节状态同步已取消，未写入任何项目文件。',
+      isError: true as const,
+      metadata: {
+        ok: false,
+        isError: true,
+        applied: false,
+        aborted: true,
+        ...(chapterId ? { chapterId } : {}),
+        ...(episodeId ? { episodeId } : {}),
+        ...FAILED_NO_EFFECT_DISPOSITION,
+      },
+      ...effectNoOp('sync_chapter_state', 'aborted_before_execution'),
+    });
+    if (ctx.abort.aborted) {
+      return buildAbortedNoEffectResponse();
+    }
+
     const native = await assertNativeChapterSourceCurrent(ctx.projectDir);
+    if (ctx.abort.aborted) {
+      return buildAbortedNoEffectResponse();
+    }
     const beforeSnapshot = native
       ? captureChapterSourceMutationSnapshot(ctx.projectDir)
       : undefined;
+
+    const buildConfirmedMutationDisposition = (mutation: NativeChapterSourceMutation) =>
+      native !== undefined
+        ? {
+            nativeLeafDisposition: {
+              status: 'confirmed' as const,
+              evidence: {
+                kind: 'native-chapter-source-mutation' as const,
+                version: 1 as const,
+                operation: native.operation,
+                occurrenceKey: native.occurrenceKey,
+                toolId: native.toolId,
+                paramsHash: native.paramsHash,
+                manifestRevision: native.manifestRevision,
+                mutation,
+              },
+            },
+          }
+        : {};
 
     let recordedMutation: NativeChapterSourceMutation | undefined;
     let mutationRecordFailed = false;
@@ -73,6 +114,18 @@ export function createSyncChapterStateHandler(deps?: { executeSync?: ExecuteSync
               runSync,
             )
           : await runSync();
+      } catch (err) {
+        const reason = ctx.abort.aborted
+          ? '章节状态同步已中断。'
+          : err instanceof Error && err.message
+            ? err.message
+            : '章节状态同步异常中止。';
+        return {
+          ok: false,
+          ...(chapterId ? { chapterId } : {}),
+          ...(episodeId ? { episodeId } : {}),
+          reason,
+        };
       } finally {
         if (native && beforeSnapshot) {
           const settleMutation = async () => {
@@ -144,7 +197,10 @@ export function createSyncChapterStateHandler(deps?: { executeSync?: ExecuteSync
                 possiblePartialEffect: true,
                 ...(mutationRecordFailed
                   ? { nativeChapterSourceMutationUncertain: true }
-                  : { nativeChapterSourceMutation: recordedMutation }),
+                  : {
+                      nativeChapterSourceMutation: recordedMutation,
+                      ...buildConfirmedMutationDisposition(recordedMutation!),
+                    }),
               }
             : { applied: false, ...FAILED_NO_EFFECT_DISPOSITION }),
         },
@@ -210,23 +266,7 @@ export function createSyncChapterStateHandler(deps?: { executeSync?: ExecuteSync
         ...(recordedMutation !== undefined
           ? {
               nativeChapterSourceMutation: recordedMutation,
-              ...(native !== undefined
-                ? {
-                    nativeLeafDisposition: {
-                      status: 'confirmed' as const,
-                      evidence: {
-                        kind: 'native-chapter-source-mutation' as const,
-                        version: 1 as const,
-                        operation: native.operation,
-                        occurrenceKey: native.occurrenceKey,
-                        toolId: native.toolId,
-                        paramsHash: native.paramsHash,
-                        manifestRevision: native.manifestRevision,
-                        mutation: recordedMutation,
-                      },
-                    },
-                  }
-                : {}),
+              ...buildConfirmedMutationDisposition(recordedMutation),
             }
           : {}),
         ...(res.result ? { result: res.result } : {}),

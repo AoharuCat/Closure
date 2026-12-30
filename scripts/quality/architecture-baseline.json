@@ -2,7 +2,7 @@
   "schema": "closure.architecture-baseline.v1",
   "godFileMaxLines": 800,
   "newFileMaxLines": 500,
-  "totalViolations": 1711,
+  "totalViolations": 1710,
   "byRule": {
     "no-bare-sqlite-database": 0,
     "no-bare-ipc-handle": 0,
@@ -13,7 +13,7 @@
     "no-db-layer-inversion": 0,
     "no-main-process-import-cycle": 0,
     "no-renderer-server-contract-import": 0,
-    "no-new-file-over-500-lines": 354,
+    "no-new-file-over-500-lines": 353,
     "no-fluent-namespace-import": 0,
     "no-direct-desktop-bridge": 0,
     "no-bare-set-interval": 0,
@@ -1794,10 +1794,10 @@
       "file": "apps/desktop/client/ui/src/features/agent-panel/WorkbenchDraftPanel.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1842 lines (limit 800)",
-      "line": 1842,
+      "sample": "1840 lines (limit 800)",
+      "line": 1840,
       "count": 1,
-      "maxLines": 1842
+      "maxLines": 1840
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/agent-panel/WorkbenchTaskCapsule.tsx|<file-lines>|max-lines:800",
@@ -3763,10 +3763,10 @@
       "file": "packages/shared-contracts/src/contracts/chapter-chain-artifacts.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1113 lines (limit 800)",
-      "line": 1113,
+      "sample": "1094 lines (limit 800)",
+      "line": 1094,
       "count": 1,
-      "maxLines": 1113
+      "maxLines": 1094
     },
     {
       "fingerprint": "no-god-file-over-800-lines|packages/shared-contracts/src/contracts/chapter-integration.ts|<file-lines>|max-lines:800",
@@ -5357,10 +5357,10 @@
       "file": "apps/desktop/client/ui/src/features/agent-panel/AgentInput.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "681 lines (limit 500)",
-      "line": 681,
+      "sample": "678 lines (limit 500)",
+      "line": 678,
       "count": 1,
-      "maxLines": 681
+      "maxLines": 678
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/features/agent-panel/composer/borderBeamRenderer.ts|<file-lines>|max-lines:500",
@@ -5438,17 +5438,6 @@
       "line": 709,
       "count": 1,
       "maxLines": 709
-    },
-    {
-      "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/features/agent-panel/useWorkbenchMessages.ts|<file-lines>|max-lines:500",
-      "rule": "no-new-file-over-500-lines",
-      "file": "apps/desktop/client/ui/src/features/agent-panel/useWorkbenchMessages.ts",
-      "symbol": "<file-lines>",
-      "anchor": "max-lines:500",
-      "sample": "508 lines (limit 500)",
-      "line": 508,
-      "count": 1,
-      "maxLines": 508
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/features/agent-panel/WorkbenchRecallPanel.tsx|<file-lines>|max-lines:500",
@@ -6292,10 +6281,10 @@
       "file": "apps/desktop/client/ui/src/features/writing/ChainTimeline.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "536 lines (limit 500)",
-      "line": 536,
+      "sample": "532 lines (limit 500)",
+      "line": 532,
       "count": 1,
-      "maxLines": 536
+      "maxLines": 532
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/features/writing/chainTimelineView.ts|<file-lines>|max-lines:500",

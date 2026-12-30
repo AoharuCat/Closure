@@ -14,6 +14,7 @@ import {
 import { ArtifactCard, localizeFindingVerdict } from './ChainArtifactCard';
 import type { ChainTimelineState, TimelineNodeEntry } from '../../shared/store/chainTimeline';
 import { extractChainDraftView } from '../agent-panel/chainEnvelope';
+import { sanitizeEscalateTextForAuthor } from '../agent-panel/questionDisplayFormat';
 import { toolLabel } from '../agent-panel/toolMeta';
 import { formatChainToolInputSummary } from './chainToolSummary';
 import { nodeCatalogEntry, type ChainNodeSegment } from './nodeCatalog';
@@ -226,7 +227,7 @@ function NodeRow({
   // quick 档行中 meta：line 单行摘要（产出卡只在 brief-card 紧凑展开）。
   const inlineMeta =
     tier === 'quick' && entry.summary?.kind === 'line'
-      ? entry.summary.line
+      ? sanitizeEscalateTextForAuthor(entry.summary.line)
       : tier === 'writer' && liveProse
         ? t('chain.prose.words', { n: countChars(liveProse.text).toLocaleString() })
         : null;
@@ -360,10 +361,6 @@ function PendingNodeRow({ nodeId }: { nodeId: string }) {
   );
 }
 
-function segmentInfoKey(segment: ChainNodeSegment): string {
-  return `chain.segment.${segment}Info`;
-}
-
 function SegmentHead({ segment }: { segment: ChainNodeSegment }) {
   const resolvedLocale = useAppStore((s) => s.resolvedLocale);
   const { t } = useI18n(resolvedLocale);
@@ -371,7 +368,7 @@ function SegmentHead({ segment }: { segment: ChainNodeSegment }) {
     <div className="writing-seg-head" data-timeline-segment={segment}>
       <span className="writing-seg-name">{t(`chain.segment.${segment}`)}</span>
       <span className="writing-seg-line" aria-hidden="true" />
-      <span className="writing-seg-info">{t(segmentInfoKey(segment))}</span>
+      <span className="writing-seg-info">{t(`chain.segment.${segment}Info`)}</span>
     </div>
   );
 }
@@ -398,7 +395,7 @@ function LapBlock({ lap, children }: { lap: TimelineLap; children: ReactNode }) 
       ? t('chain.lap.summaryWithReason', {
           count: lap.entries.length,
           decision: localizedDecision,
-          reason: rd.reason,
+          reason: sanitizeEscalateTextForAuthor(rd.reason),
         })
       : t('chain.lap.summary', { count: lap.entries.length, decision: localizedDecision })
     : t('chain.lap.summary', { count: lap.entries.length, decision: '—' });
@@ -425,8 +422,7 @@ function LapBlock({ lap, children }: { lap: TimelineLap; children: ReactNode }) 
 
 // ── 时间线 feed ──
 
-/** 空时间线稳定引用（timeline 缺席时 ?? 兜底——数组字面量会每次渲染换 identity，
- *  打爆 entries 依赖的 useMemo 系列）。 */
+/** 空时间线稳定引用，避免 timeline 缺席时数组字面量反复换 identity。 */
 const EMPTY_TIMELINE_ENTRIES: TimelineNodeEntry[] = [];
 
 type FeedProps = {

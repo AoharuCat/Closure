@@ -83,6 +83,39 @@ export function confirmed(receipt?: WorkbenchMessageReceipt): boolean {
   return !!receipt && receipt.state !== 'recovery' && receipt.parentNotification !== 'recovery';
 }
 
+export function isTerminalRecoveryItem(item: WorkbenchOutgoingMessage): boolean {
+  return !item.unconfirmed && !item.recoveryReason && item.receipt?.state === 'recovery';
+}
+
+export function collectTerminalRecoveryIds(items: readonly WorkbenchOutgoingMessage[]): string[] {
+  return items.filter(isTerminalRecoveryItem).map((item) => item.input.id);
+}
+
+export function needsReceiptRefresh(item: WorkbenchOutgoingMessage, autoRefresh: boolean): boolean {
+  return Boolean(
+    item.unconfirmed ||
+      item.recoveryReason ||
+      item.receipt?.state === 'queued' ||
+      item.receipt?.state === 'admitted' ||
+      (!autoRefresh && isTerminalRecoveryItem(item)) ||
+      item.receipt?.parentNotification === 'recovery',
+  );
+}
+
+export function hasPendingDuplicateSend(
+  items: readonly WorkbenchOutgoingMessage[],
+  trimmedText: string,
+): boolean {
+  return items.some(
+    (item) =>
+      item.input.text === trimmedText &&
+      (item.unconfirmed ||
+        item.recoveryReason ||
+        item.receipt?.state === 'recovery' ||
+        item.receipt?.parentNotification === 'recovery'),
+  );
+}
+
 export function readDismissedIds(key: string): Set<string> {
   try {
     const raw = storage.get<unknown>(key, []);

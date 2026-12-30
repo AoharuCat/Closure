@@ -270,6 +270,7 @@ export interface WorkflowRuntime {
         editedDraft?: string;
         redoFrom?: string;
         planOverrideAck?: AuthorPlanOverrideAck;
+        acceptEscalateDraft?: true;
       };
       mode?: CheckpointPolicy;
       redo?: {
