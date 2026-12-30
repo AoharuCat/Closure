@@ -13,6 +13,7 @@ import type {
 } from '../../shared/store/writingPageSlice';
 import type { IncompleteChapterOutput } from '@closure/shared-contracts/contracts/chapter-review-presentation';
 import { extractChainDraftView } from '../agent-panel/chainEnvelope';
+import { isChainStubSession, sameProjectPath } from '../../shared/store/projectRunBusy';
 
 const id = z
   .string()
@@ -143,10 +144,11 @@ function matchesScope(
   const operation = value.nativeLeafDisposition?.evidence?.operation;
   return (
     (value.projectId === undefined || value.projectId === target.projectId) &&
-    (value.projectPath === undefined || value.projectPath === target.projectPath) &&
+    (value.projectPath === undefined || sameProjectPath(value.projectPath, target.projectPath)) &&
     (value.sessionId === undefined || value.sessionId === target.sessionId) &&
     (!operation ||
-      (operation.projectPath === target.projectPath && operation.sessionId === target.sessionId)) &&
+      (sameProjectPath(operation.projectPath, target.projectPath) &&
+        operation.sessionId === target.sessionId)) &&
     (!operation ||
       value.originalRequestId === undefined ||
       operation.originalRequestId === value.originalRequestId) &&
@@ -203,16 +205,7 @@ export function manuscriptCardTarget(
       : { revision: value.revision, snapshotHash: value.snapshotHash }),
   };
   if (!matchesScope(value, base)) return null;
-  if (value.summary?.status === 'paused') {
-    if ((value.revision === undefined) !== (value.snapshotHash === undefined)) return null;
-    return {
-      ...base,
-      kind: 'paused',
-      ...(value.revision === undefined
-        ? {}
-        : { revision: value.revision, snapshotHash: value.snapshotHash }),
-    };
-  }
+  if (value.summary?.status === 'paused') return { ...base, kind: 'paused' };
   if (chapterIds.length !== 1 || !draft(value)?.trim()) return null;
   return { ...base, kind: 'native-result', entryId: context.entryId, callId: context.callId };
 }
@@ -230,9 +223,14 @@ export async function readManuscriptInspection(
     if (
       !object(session) ||
       session.id !== target.sessionId ||
-      session.sessionRole !== 'primary' ||
-      session.parentId !== undefined ||
-      (session.projectPath !== undefined && session.projectPath !== target.projectPath) ||
+      (session.sessionRole !== undefined &&
+        session.sessionRole !== null &&
+        session.sessionRole !== 'primary') ||
+      isChainStubSession(session as { agentName?: string }) ||
+      (session.parentId !== undefined && session.parentId !== null) ||
+      (session.projectPath !== undefined &&
+        (typeof session.projectPath !== 'string' ||
+          !sameProjectPath(session.projectPath, target.projectPath))) ||
       (session.projectId !== undefined && session.projectId !== target.projectId)
     )
       return unavailable('identity');
@@ -247,7 +245,7 @@ export async function readManuscriptInspection(
         );
         if (!missing.success) return unavailable('malformed');
         return unavailable(
-          missing.data.projectPath === target.projectPath &&
+          sameProjectPath(missing.data.projectPath, target.projectPath) &&
             missing.data.sessionId === target.sessionId &&
             missing.data.runId === target.runId
             ? 'paused-unavailable'
@@ -258,7 +256,7 @@ export async function readManuscriptInspection(
       if (!parsed.success) return unavailable('malformed');
       const value = parsed.data;
       if (
-        value.projectPath !== target.projectPath ||
+        !sameProjectPath(value.projectPath, target.projectPath) ||
         value.sessionId !== target.sessionId ||
         value.runId !== target.runId ||
         (target.chapterId !== '' && value.chapterId !== target.chapterId) ||
@@ -411,7 +409,7 @@ export function captureManuscriptOrigin(): ManuscriptInspectionOrigin | null {
     const fresh = useAppStore.getState();
     return (
       fresh.manuscriptInspectionEpoch === state.manuscriptInspectionEpoch &&
-      fresh.currentProject?.path === state.currentProject?.path &&
+      sameProjectPath(fresh.currentProject?.path, state.currentProject?.path) &&
       fresh.currentProject?.projectId === state.currentProject?.projectId &&
       fresh.agentSessionId === state.agentSessionId &&
       !fresh.agentViewReadonly &&
@@ -444,7 +442,7 @@ export function inspectionOriginCurrent(selection: SavedManuscriptReturn): boole
   const state = useAppStore.getState();
   return (
     state.currentProject?.projectId === selection.target.projectId &&
-    state.currentProject.path === selection.target.projectPath &&
+    sameProjectPath(state.currentProject.path, selection.target.projectPath) &&
     state.manuscriptInspectionEpoch === selection.origin.projectEpoch &&
     state.agentSessionId === selection.origin.sessionId &&
     !state.agentViewReadonly &&

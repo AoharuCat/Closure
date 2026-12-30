@@ -16,6 +16,8 @@ workbench:
     sessionAbortedTitle: "Ursprüngliche Sitzung abgebrochen"
     sessionAborted: "Diese Sitzung wurde abgebrochen und der Lauf kann nicht fortgesetzt werden. Starten Sie eine neue Sitzung oder das Schreiben neu."
     briefPaused: "Der Kapitelplan ist bereit und wartet auf Bestätigung. Fahren Sie mit dem Schreiben fort oder passen Sie den Plan an."
+    finalReviewPaused: "Die Endfassung dieses Kapitels ist bereit. Prüfen Sie den Text unten und klicken Sie auf „Endfassung annehmen“, um ihn als Kapitel zu speichern, oder markieren Sie eine Passage für Änderungswünsche."
+    reviewPaused: "Die Schreibkette wurde hier zur Bestätigung angehalten. Prüfen Sie den Inhalt unten und fahren Sie fort oder überarbeiten Sie ihn."
     briefRevisePlaceholder: "Optionale Hinweise zur Planänderung…"
     revisePlan: "Plan ändern"
     researchSuspensionTitle: "Warten auf Bestätigung vor dem Schreiben"

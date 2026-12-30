@@ -16,6 +16,9 @@ import {
 } from '../../shared/store/chainTimeline';
 import { metadataFromPausedSummary } from '../../shared/store/chapterReviewStore';
 import type { ChapterReviewMetadata } from '@closure/shared-contracts';
+import { stripFrontmatter } from '../../shared/utils/frontmatter';
+import { extractChainDraftView } from '../agent-panel/chainEnvelope';
+import { TiptapEditor, type SelectionInfo } from '../editor/TiptapEditor';
 
 export type PausedCheckpointStatus =
   'loading' | 'available' | 'escalate' | 'in_flight' | 'aborted' | 'unavailable';
@@ -130,6 +133,8 @@ export function resolvePausedNoticeKey(flags: {
   hasIncomplete: boolean;
   isBriefStage: boolean;
   identified: boolean;
+  stage?: string;
+  resumeOptions?: readonly string[];
 }): string {
   if (flags.paused && flags.checkpointStatus !== 'available') {
     if (flags.checkpointStatus === 'loading') return 'workbench.continuation.loading';
@@ -140,9 +145,48 @@ export function resolvePausedNoticeKey(flags: {
   if (flags.isResearchSuspension) return 'workbench.continuation.researchSuspensionHint';
   if (flags.hasIncomplete) return 'workbench.continuation.partialSaved';
   if (flags.isBriefStage) return 'workbench.continuation.briefPaused';
-  return flags.identified
-    ? 'workbench.legacyApprovalStopped'
-    : 'workbench.continuation.unavailable';
+  if (!flags.identified) return 'workbench.continuation.unavailable';
+  const options = flags.resumeOptions ?? [];
+  if (flags.stage === 'final' && options.includes('accept')) {
+    return 'workbench.continuation.finalReviewPaused';
+  }
+  if (options.length > 0) {
+    return 'workbench.continuation.reviewPaused';
+  }
+  return 'workbench.legacyApprovalStopped';
+}
+
+export function derivePausedPreviewTexts(
+  draftContent: string | undefined,
+  incomplete: { rawContent: string; previousCompleteDraft?: { text: string } } | undefined,
+) {
+  const partialText = incomplete ? extractChainDraftView(incomplete.rawContent).text : undefined;
+  return {
+    draftPreviewText: draftContent ? stripFrontmatter(draftContent) : undefined,
+    partialPreviewText: partialText ? stripFrontmatter(partialText) : undefined,
+    previousCompletePreviewText: incomplete?.previousCompleteDraft
+      ? stripFrontmatter(incomplete.previousCompleteDraft.text)
+      : undefined,
+  };
+}
+
+export function PausedMarkdownPreview({
+  content,
+  onSelectionChange,
+}: {
+  content: string;
+  onSelectionChange?: (selection: SelectionInfo | null) => void;
+}) {
+  return (
+    <TiptapEditor
+      content={content}
+      format="markdown"
+      editable={false}
+      flush={false}
+      bubbleMenu={false}
+      onSelectionChange={onSelectionChange}
+    />
+  );
 }
 
 export function WritingPausedHandoffCard({

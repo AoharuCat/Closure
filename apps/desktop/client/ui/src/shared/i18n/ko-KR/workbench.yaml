@@ -16,6 +16,8 @@ workbench:
     sessionAbortedTitle: "기존 세션이 중단됨"
     sessionAborted: "이 세션은 중단되어 기존 실행을 재개할 수 없습니다. 새 세션을 시작하거나 집필을 다시 실행하세요."
     briefPaused: "챕터 기획 카드가 생성되어 확인 대기 중입니다. 집필을 계속하거나 기획을 수정할 수 있습니다."
+    finalReviewPaused: "이 챕터의 최종 초안이 준비되었습니다. 아래 본문을 검토한 뒤 문제가 없으면 '최종본 수락'을 눌러 정식 챕터로 저장하거나, 단락을 선택해 수정 의견을 남겨 주세요."
+    reviewPaused: "집필 체인이 확인을 기다리며 여기서 멈췄습니다. 아래 내용을 확인한 뒤 계속 진행하거나 수정하세요."
     briefRevisePlaceholder: "기획 수정 의견 입력(선택)…"
     revisePlan: "기획 수정"
     researchSuspensionTitle: "집필 전 확인 응답 대기 중"

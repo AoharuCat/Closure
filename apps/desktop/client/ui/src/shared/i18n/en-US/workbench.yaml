@@ -16,6 +16,8 @@ workbench:
     sessionAbortedTitle: "Original session aborted"
     sessionAborted: "This session was aborted and the original run cannot be resumed. Start a new session or restart writing."
     briefPaused: "Chapter plan brief is ready and paused for confirmation. Continue writing or revise the plan."
+    finalReviewPaused: "The final draft for this chapter is ready. Review the text below, then click \"Accept final draft\" to save it as the published chapter, or select a passage to request revisions."
+    reviewPaused: "The writing chain paused here for confirmation. Review the content below, then choose to continue or revise."
     briefRevisePlaceholder: "Optional feedback to revise the plan…"
     revisePlan: "Revise plan"
     researchSuspensionTitle: "Waiting for pre-write verification"

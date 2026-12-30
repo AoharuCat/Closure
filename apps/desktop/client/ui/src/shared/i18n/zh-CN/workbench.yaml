@@ -16,6 +16,8 @@ workbench:
     sessionAbortedTitle: "原会话已中止"
     sessionAborted: "该会话已中止，无法恢复原运行。请发起新会话或重新启动写作。"
     briefPaused: "章节规划卡已生成并暂停等待确认，可直接继续写作或补充修改规划意见。"
+    finalReviewPaused: "本章终稿已准备就绪，请审阅下方正文，确认无误后点击「接受终稿」保存为正式章节，或划选段落提出修改意见。"
+    reviewPaused: "写作链已在此停靠等待确认，请查看下方内容后选择继续或修改。"
     briefRevisePlaceholder: "输入规划修改意见（可选）…"
     revisePlan: "修改规划"
     researchSuspensionTitle: "等待写前核查确认"

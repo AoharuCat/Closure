@@ -16,6 +16,8 @@ workbench:
     sessionAbortedTitle: "Session initiale interrompue"
     sessionAborted: "Cette session a été interrompue et l’exécution initiale ne peut plus reprendre. Démarrez une nouvelle session ou relancez la rédaction."
     briefPaused: "La fiche de plan du chapitre est prête et en attente de confirmation. Poursuivez la rédaction ou révisez le plan."
+    finalReviewPaused: "La version finale de ce chapitre est prête. Relisez le texte ci-dessous puis cliquez sur « Accepter la version finale » pour l’enregistrer, ou sélectionnez un passage pour demander des modifications."
+    reviewPaused: "La chaîne d’écriture est en pause ici en attente de confirmation. Consultez le contenu ci-dessous puis choisissez de continuer ou de modifier."
     briefRevisePlaceholder: "Remarques facultatives pour modifier le plan…"
     revisePlan: "Modifier le plan"
     researchSuspensionTitle: "En attente de validation avant rédaction"

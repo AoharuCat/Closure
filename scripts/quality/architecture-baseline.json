@@ -2,7 +2,7 @@
   "schema": "closure.architecture-baseline.v1",
   "godFileMaxLines": 800,
   "newFileMaxLines": 500,
-  "totalViolations": 1710,
+  "totalViolations": 1709,
   "byRule": {
     "no-bare-sqlite-database": 0,
     "no-bare-ipc-handle": 0,
@@ -13,7 +13,7 @@
     "no-db-layer-inversion": 0,
     "no-main-process-import-cycle": 0,
     "no-renderer-server-contract-import": 0,
-    "no-new-file-over-500-lines": 353,
+    "no-new-file-over-500-lines": 352,
     "no-fluent-namespace-import": 0,
     "no-direct-desktop-bridge": 0,
     "no-bare-set-interval": 0,
@@ -6303,10 +6303,10 @@
       "file": "apps/desktop/client/ui/src/features/writing/manuscriptInspection.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "581 lines (limit 500)",
-      "line": 581,
+      "sample": "579 lines (limit 500)",
+      "line": 579,
       "count": 1,
-      "maxLines": 581
+      "maxLines": 579
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/features/writing/referenceDrawer/SpatialMiniRadarCard.tsx|<file-lines>|max-lines:500",
@@ -6318,17 +6318,6 @@
       "line": 563,
       "count": 1,
       "maxLines": 563
-    },
-    {
-      "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/features/writing/WritingPausedRun.tsx|<file-lines>|max-lines:500",
-      "rule": "no-new-file-over-500-lines",
-      "file": "apps/desktop/client/ui/src/features/writing/WritingPausedRun.tsx",
-      "symbol": "<file-lines>",
-      "anchor": "max-lines:500",
-      "sample": "505 lines (limit 500)",
-      "line": 505,
-      "count": 1,
-      "maxLines": 505
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/pages/projects/ProjectsPage.tsx|<file-lines>|max-lines:500",

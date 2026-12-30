@@ -16,6 +16,8 @@ workbench:
     sessionAbortedTitle: "Sessão original cancelada"
     sessionAborted: "Esta sessão foi cancelada e a execução original não pode ser retomada. Inicie uma nova sessão ou reinicie a escrita."
     briefPaused: "O plano do capítulo está pronto e aguardando confirmação. Continue escrevendo ou revise o plano."
+    finalReviewPaused: "A versão final deste capítulo está pronta. Revise o texto abaixo e clique em «Aceitar versão final» para salvá-lo como capítulo definitivo, ou selecione um trecho para pedir ajustes."
+    reviewPaused: "A cadeia de escrita pausou aqui aguardando confirmação. Revise o conteúdo abaixo e escolha continuar ou ajustar."
     briefRevisePlaceholder: "Instruções opcionais para ajustar o plano…"
     revisePlan: "Revisar plano"
     researchSuspensionTitle: "Aguardando confirmação pré-escrita"

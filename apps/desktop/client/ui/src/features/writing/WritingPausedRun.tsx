@@ -8,14 +8,14 @@ import type { RevisionScopeChoice } from '../../shared/store/chapterReviewTypes'
 import type { ChainRunState } from '../../shared/store/chainStreamBuffer';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { openManuscriptInspection, type ManuscriptInspectionFailure } from './manuscriptInspection';
-import { extractChainDraftView } from '../agent-panel/chainEnvelope';
 import { BrokenCheckpointResetAction } from '../agent-panel/BrokenCheckpointResetAction';
-import { TiptapEditor } from '../editor/TiptapEditor';
 import { EscalateAdjudicationCard } from './EscalateAdjudicationCard';
 import { WritingPausedIntentSection } from './WritingPausedIntentSection';
 import { extractBriefSummaryText, readPausedRunCheckpoint as readCheckpoint } from './reviewPhase';
 import {
   applyResolvedPausedCheckpoint,
+  derivePausedPreviewTexts,
+  PausedMarkdownPreview,
   resolvePausedCheckpointFromSession,
   resolvePausedHeaderTitleKey,
   resolvePausedNoticeKey,
@@ -171,7 +171,8 @@ export function WritingPausedRun({
   const isResearchSuspension = paused && Boolean(identified && meta?.researchSuspension);
   const isBriefStage = available && !incomplete && meta?.stage === 'brief';
   const briefSummaryText = isBriefStage ? extractBriefSummaryText(meta?.briefContent) : null;
-  const partialText = incomplete ? extractChainDraftView(incomplete.rawContent).text : undefined;
+  const { draftPreviewText, partialPreviewText, previousCompletePreviewText } =
+    derivePausedPreviewTexts(meta?.draftContent, incomplete);
   const current = () => {
     const state = useAppStore.getState();
     return (
@@ -245,7 +246,12 @@ export function WritingPausedRun({
       return;
     void useChapterReviewStore
       .getState()
-      .compileIntent(redoInstruction, sessionId, meta?.draftContent, reviewSelection);
+      .compileIntent(
+        redoInstruction,
+        sessionId,
+        draftPreviewText ?? meta?.draftContent,
+        reviewSelection,
+      );
   };
   return (
     <PanelShell
@@ -275,6 +281,8 @@ export function WritingPausedRun({
                 hasIncomplete: Boolean(incomplete),
                 isBriefStage,
                 identified,
+                stage: available ? meta?.stage : undefined,
+                resumeOptions: available ? meta?.resumeOptions : undefined,
               }),
             )}
           </InlineNotice>
@@ -318,26 +326,25 @@ export function WritingPausedRun({
             </Button>
           </div>
         )}
-        {!incomplete && paused && available && !meta?.researchSuspension && meta?.draftContent && (
-          <div
-            className="writing-paused-text"
-            role="region"
-            aria-label={t('workbench.chapterResult.open')}
-          >
-            <TiptapEditor
-              content={meta.draftContent}
-              format="markdown"
-              editable={false}
-              flush={false}
-              bubbleMenu={false}
-              onSelectionChange={(sel) => {
-                if (sel) {
-                  useChapterReviewStore.getState().setReviewSelection(sessionId, sel);
-                }
-              }}
-            />
-          </div>
-        )}
+        {!incomplete &&
+          paused &&
+          available &&
+          !meta?.researchSuspension &&
+          meta?.draftContent &&
+          draftPreviewText !== undefined && (
+            <div
+              className="writing-paused-text"
+              role="region"
+              aria-label={t('workbench.chapterResult.open')}
+            >
+              <PausedMarkdownPreview
+                content={draftPreviewText}
+                onSelectionChange={(sel) => {
+                  if (sel) useChapterReviewStore.getState().setReviewSelection(sessionId, sel);
+                }}
+              />
+            </div>
+          )}
         {canSelectCompileIntent && (
           <WritingPausedIntentSection
             sessionId={sessionId}
@@ -361,20 +368,14 @@ export function WritingPausedRun({
             role="region"
             aria-label={t('workbench.continuation.partialDraft')}
           >
-            {partialText?.trim() ? (
-              <TiptapEditor
-                content={partialText}
-                format="markdown"
-                editable={false}
-                flush={false}
-                bubbleMenu={false}
-              />
+            {partialPreviewText?.trim() ? (
+              <PausedMarkdownPreview content={partialPreviewText} />
             ) : (
               <p>{t('workbench.continuation.noProse')}</p>
             )}
           </div>
         )}
-        {incomplete?.previousCompleteDraft && (
+        {incomplete?.previousCompleteDraft && previousCompletePreviewText !== undefined && (
           <Collapsible
             className="closure-disclosure"
             headerClassName="closure-disclosure__trigger"
@@ -384,13 +385,7 @@ export function WritingPausedRun({
             header={t('workbench.continuation.previousComplete')}
           >
             <div className="writing-paused-text">
-              <TiptapEditor
-                content={incomplete.previousCompleteDraft.text}
-                format="markdown"
-                editable={false}
-                flush={false}
-                bubbleMenu={false}
-              />
+              <PausedMarkdownPreview content={previousCompletePreviewText} />
             </div>
           </Collapsible>
         )}

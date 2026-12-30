@@ -6,6 +6,7 @@ import { PanelBody, PanelError, PanelHeader, PanelShell } from '../../shared/com
 import { Button } from '../../shared/components/fluent';
 import { Collapsible } from '../../shared/components/Collapsible';
 import { TiptapEditor } from '../editor/TiptapEditor';
+import { stripFrontmatter } from '../../shared/utils/frontmatter';
 import {
   inspectionOriginCurrent,
   readManuscriptInspection,
@@ -169,7 +170,7 @@ export function WritingManuscriptInspection({
           aria-label={t('workbench.manuscript.readonly')}
         >
           <TiptapEditor
-            content={selection.content}
+            content={stripFrontmatter(selection.content)}
             format="markdown"
             editable={false}
             flush={false}
@@ -187,7 +188,7 @@ export function WritingManuscriptInspection({
           >
             <div className="writing-paused-text">
               <TiptapEditor
-                content={selection.incompleteOutput.previousCompleteDraft.text}
+                content={stripFrontmatter(selection.incompleteOutput.previousCompleteDraft.text)}
                 format="markdown"
                 editable={false}
                 flush={false}
