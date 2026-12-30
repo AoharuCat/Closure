@@ -15,7 +15,10 @@ import type {
 import { normalizeProjectKey } from '@closure/shell-core/core/pathGuard';
 import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import type { NativeExternalTurn } from '@closure/pi-runtime-host/runtime/cliBridge/nativeExternalTurn';
-import { type ClosurePiAuthority, PiAdmissionAuthorityError } from '@closure/pi-runtime-host/runtime/piDurable/authority';
+import {
+  type ClosurePiAuthority,
+  PiAdmissionAuthorityError,
+} from '@closure/pi-runtime-host/runtime/piDurable/authority';
 import type { captureNativeChapterContinuationWitness } from '@closure/pi-runtime-host/runtime/piDurable/nativeChapterAuthorContinuation';
 import type { NativeEnhancedAttemptBinding } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedAttempts';
 import type { NativeConfiguredRole } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
@@ -84,6 +87,8 @@ export const liveNativeChapterChainChecks = new Map<
   Set<(parentSessionId: string) => boolean>
 >();
 
+export const liveNativeChapterClaimChecks = new Map<string, Set<(claimId: string) => boolean>>();
+
 export function isNativeChapterChainLiveInProcess(
   projectPath: string,
   parentSessionId: string,
@@ -94,6 +99,18 @@ export function isNativeChapterChainLiveInProcess(
     if (key !== normalized) continue;
     for (const check of checks) {
       if (check(parentSessionId)) return true;
+    }
+  }
+  return false;
+}
+
+export function hasLiveNativeChapterClaimInProcess(projectPath: string, claimId: string): boolean {
+  if (!projectPath || !claimId) return false;
+  const normalized = normalizeProjectKey(resolve(projectPath));
+  for (const [key, checks] of liveNativeChapterClaimChecks) {
+    if (key !== normalized) continue;
+    for (const check of checks) {
+      if (check(claimId)) return true;
     }
   }
   return false;

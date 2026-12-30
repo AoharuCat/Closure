@@ -8,13 +8,25 @@ import { loadProject } from '../../../../sync';
 import { createAgyCompactionSettings as agySettings } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpSessionPolicy';
 import { DEFAULT_HOST_MAX_VIEW_TOKENS } from '@closure/pi-runtime-host/runtime/lcm';
 import { resolveModel } from '@closure/pi-runtime-host/runtime/modelGateway/modelResolution';
-import { isClosurePiRuntimeAdapterClosed, openClosurePiDurableRuntime } from '@closure/pi-runtime-host/runtime/piDurable/factory';
-import { createGatewayModels, realKeyIdOf } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import {
+  isClosurePiRuntimeAdapterClosed,
+  openClosurePiDurableRuntime,
+} from '@closure/pi-runtime-host/runtime/piDurable/factory';
+import {
+  createGatewayModels,
+  realKeyIdOf,
+} from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import { createNativeAuthorActionWriter } from '../../nativeAuthorActionWrite';
 import { projectNativeEnhancedCompaction } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedContext';
 import { assertNativeModelBillingCurrent } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedModelBilling';
-import { type NativeModelBudgetFacts, prepareNativeModelBudget } from '@closure/pi-runtime-host/runtime/piDurable/nativeModelBudget';
-import { OPERATION_REVISION, parseNativeOperationSnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
+import {
+  type NativeModelBudgetFacts,
+  prepareNativeModelBudget,
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeModelBudget';
+import {
+  OPERATION_REVISION,
+  parseNativeOperationSnapshot,
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { assertWorkbenchInheritedEffect } from '../../workbenchInheritance';
 import { type ProjectHostState, TURN_CONTROLS_REVISION } from '../types/internalHostState';
 import { nativeId } from '../types/ownerGuards';
@@ -269,6 +281,22 @@ export function createEnsureHost(deps: EnsureHostBudgetHookDeps) {
           closed: false,
         };
         mutable.state = fresh;
+        if (late.reconcileOrphanedChapterCheckpointsInTx) {
+          try {
+            const recovered = await fresh.runtime.adapter.transactionSyncQueued((tx) =>
+              late.reconcileOrphanedChapterCheckpointsInTx!(tx),
+            );
+            if (recovered > 0) {
+              log(
+                `pi dialogue host: reconciled ${recovered} orphaned consumed chapter checkpoint(s) on open`,
+              );
+            }
+          } catch (err) {
+            log(
+              `pi dialogue host: orphaned consumed chapter checkpoint reconcile skipped: ${err instanceof Error ? err.message : String(err)}`,
+            );
+          }
+        }
         return fresh;
       })();
       mutable.opening = mutable.opening.finally(() => {

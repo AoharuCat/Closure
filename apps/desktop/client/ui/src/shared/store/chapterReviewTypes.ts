@@ -220,18 +220,6 @@ export function emitCheckpointResumeError(params: {
     );
 }
 
-export function showReviewInterruptedToast(locale: string, reason?: string): void {
-  useToastStore
-    .getState()
-    .showToast(
-      reason
-        ? translate(locale, 'agent.reviewInterruptedKeptWithReason', { reason })
-        : translate(locale, 'agent.reviewInterruptedKept'),
-      'warning',
-      6000,
-    );
-}
-
 export function formatCheckpointResumeError(locale: string, rawReason?: string): ReviewResumeError {
   const detail = rawReason?.trim();
   if (detail && RESUME_AUTHORITY_REVOKED_RE.test(detail)) {
@@ -242,6 +230,35 @@ export function formatCheckpointResumeError(locale: string, rawReason?: string):
   }
   if (detail && /read-context-chapter-unresolved/i.test(detail)) {
     return { code: 'error', message: translate(locale, 'agent.errorChapterUnresolved') };
+  }
+  if (detail && /\bworkbench-checkpoint-post-failed\b/i.test(detail)) {
+    return {
+      code: 'error',
+      message: translate(locale, 'agent.errorWorkbenchCheckpointPostFailed'),
+    };
+  }
+  if (
+    detail &&
+    /\bworkbench-checkpoint-(?:pre-failed|binding-missing|binding-corrupt|operation-closed)\b/i.test(
+      detail,
+    )
+  ) {
+    return { code: 'error', message: translate(locale, 'agent.errorWorkbenchCheckpointPreFailed') };
+  }
+  if (detail && /\bnative-chapter-final-accept(?:-[a-z0-9:-]+)?\b/i.test(detail)) {
+    return { code: 'error', message: translate(locale, 'agent.errorFinalAcceptFailed') };
+  }
+  if (detail && /\bnative-chapter-checkpoint-(?:current-unavailable|terminal)\b/i.test(detail)) {
+    return {
+      code: 'error',
+      message: translate(locale, 'agent.errorNativeCheckpointCurrentUnavailable'),
+    };
+  }
+  if (
+    detail &&
+    /\bnative-chapter-checkpoint-[a-z0-9-]+\b|\bchapter chain resume refused\b/i.test(detail)
+  ) {
+    return { code: 'error', message: translate(locale, 'agent.errorChainResumeRefused') };
   }
   if (detail) {
     return {

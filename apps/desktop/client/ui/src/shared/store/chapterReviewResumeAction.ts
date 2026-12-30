@@ -20,7 +20,6 @@ import {
   emitCheckpointResumeError,
   isUnavailableReviewCurrent,
   metadataFromPausedSummary,
-  showReviewInterruptedToast,
   type ChapterReviewState,
   type ReviewAbortOptions,
   type ReviewContinueOptions,
@@ -354,18 +353,16 @@ export function createRunResumeHandler(ctx: ResumeActionContext) {
             summary.status === 'error' && summary.errors.length > 0
               ? summary.errors.join('; ')
               : undefined;
-          if (isCheckpointContinue) {
-            emitCheckpointResumeError({
-              locale,
-              rawReason,
-              runId: summary.runId ?? expectedRunId ?? currentChainRun?.runId,
-              sessionId,
-              suppressAuthorityRevokedToast: continueOptions?.suppressAuthorityRevokedToast,
-              setResumeError: ctx.setResumeError,
-            });
-          } else {
-            showReviewInterruptedToast(locale, rawReason);
-          }
+          emitCheckpointResumeError({
+            locale,
+            rawReason,
+            runId: summary.runId ?? expectedRunId ?? currentChainRun?.runId,
+            sessionId,
+            suppressAuthorityRevokedToast: isCheckpointContinue
+              ? continueOptions?.suppressAuthorityRevokedToast
+              : undefined,
+            setResumeError: ctx.setResumeError,
+          });
           return {
             status: 'retained',
             reason: summary.status === 'aborted' ? 'interrupted' : 'error',
@@ -373,17 +370,17 @@ export function createRunResumeHandler(ctx: ResumeActionContext) {
         }
         if (action !== 'abort' && summary.status !== 'completed') {
           finishResume();
-          if (isCheckpointContinue) {
-            emitCheckpointResumeError({
-              locale: useAppStore.getState().resolvedLocale ?? 'zh-CN',
-              rawReason: summary.errors?.length ? summary.errors.join('; ') : summary.status,
-              runId: summary.runId ?? expectedRunId ?? currentChainRun?.runId,
-              sessionId,
-              suppressAuthorityRevokedToast: continueOptions?.suppressAuthorityRevokedToast,
-              defaultToastType: 'warning',
-              setResumeError: ctx.setResumeError,
-            });
-          }
+          emitCheckpointResumeError({
+            locale: useAppStore.getState().resolvedLocale ?? 'zh-CN',
+            rawReason: summary.errors?.length ? summary.errors.join('; ') : summary.status,
+            runId: summary.runId ?? expectedRunId ?? currentChainRun?.runId,
+            sessionId,
+            suppressAuthorityRevokedToast: isCheckpointContinue
+              ? continueOptions?.suppressAuthorityRevokedToast
+              : undefined,
+            defaultToastType: 'warning',
+            setResumeError: ctx.setResumeError,
+          });
           return { status: 'retained', reason: 'refused' };
         }
         setPaused(null);
@@ -458,18 +455,16 @@ export function createRunResumeHandler(ctx: ResumeActionContext) {
       if (action === 'continue' || action === 'redo' || action === 'accept') {
         finishResume();
         const locale = latestApp.resolvedLocale ?? 'zh-CN';
-        if (isCheckpointContinue) {
-          emitCheckpointResumeError({
-            locale,
-            rawReason: msg,
-            runId: expectedRunId ?? currentChainRun?.runId,
-            sessionId,
-            suppressAuthorityRevokedToast: continueOptions?.suppressAuthorityRevokedToast,
-            setResumeError: ctx.setResumeError,
-          });
-        } else {
-          showReviewInterruptedToast(locale, msg);
-        }
+        emitCheckpointResumeError({
+          locale,
+          rawReason: msg,
+          runId: expectedRunId ?? currentChainRun?.runId,
+          sessionId,
+          suppressAuthorityRevokedToast: isCheckpointContinue
+            ? continueOptions?.suppressAuthorityRevokedToast
+            : undefined,
+          setResumeError: ctx.setResumeError,
+        });
         return { status: 'retained', reason: 'error' };
       }
       setPaused(null);

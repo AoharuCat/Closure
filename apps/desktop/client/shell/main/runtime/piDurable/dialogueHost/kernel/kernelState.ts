@@ -214,6 +214,10 @@ export interface HostLateBindings {
     tx: BetterSqliteTransactionContext,
     intake: NativeEnhancedSummaryIntake,
   ) => unknown;
+  reconcileOrphanedChapterCheckpointsInTx?: (
+    tx: BetterSqliteTransactionContext,
+    parentSessionId?: string,
+  ) => number;
   onRuntimeUnexpectedClose?: (error: unknown) => void;
   ports: DialogueHostAllPorts;
 }

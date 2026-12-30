@@ -184,6 +184,7 @@ agent:
   reviewContinue: "Continuar"
   reviewAbort: "Abortar"
   reviewAcceptFinal: "Aceptar versión final"
+  reviewAcceptingFinal: "Guardando versión final…"
   guardAnchorNote: "Cero ediciones fuera del ancla: el diff cubre solo el pasaje anclado y el resto se conserva intacto."
   reviewResuming: "Reanudando..."
   reviewWordCount: "{count} caracteres"
@@ -413,6 +414,7 @@ agent:
   errorNativeLiveRecordCorrupt: "El registro local de esta tarea está dañado, por lo que se detuvo la ejecución para proteger tus datos. Inicia una nueva petición o reinicia la aplicación."
   errorNativeChapterOriginalMismatch: "El contexto original del capítulo ya no coincide y no es seguro reanudar. Actualiza el estado del capítulo y vuelve a empezar."
   errorChainResumeRefused: "Esta ejecución de capítulo no puede reanudarse ahora desde el punto de control. Revisa el estado e inicia una nueva."
+  errorFinalAcceptFailed: "No se pudo guardar la versión final. Tu borrador sigue aquí; revisa el estado del capítulo y reintenta, o descarta y empieza de nuevo."
   errorNativeCheckpointCurrentUnavailable: "Falta un punto de control anterior en esta conversación. Se pausó la escritura para evitar duplicados. Pulsa «Restablecer punto de control» abajo o abre una nueva conversación con «+» arriba a la derecha."
   errorWriterToolThreeConsecutiveRounds: "Las llamadas a herramientas fallaron tres rondas seguidas; se detuvo esta subtarea."
   errorAtlasReadBudget: "Se agotó el tiempo al comprobar el atlas del mundo. Pulsa Continuar para reintentar."
@@ -464,7 +466,6 @@ agent:
   chainInterruptedAt: "Interrumpida en: {node}"
   chainFailedAt: "Falló en: {node}"
   reviewInterruptedKept: "Se interrumpió la reanudación; el panel de revisión se conserva para continuar o rehacer desde tu última revisión"
-  reviewInterruptedKeptWithReason: "Reanudación interrumpida ({reason}); el panel se conserva para continuar o rehacer desde la última revisión"
   settingMd:
     retry: "Reintentar recuperación"
     loading: "Restaurando propuesta guardada…"

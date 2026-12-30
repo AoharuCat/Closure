@@ -197,6 +197,7 @@ agent:
   reviewContinue: "Continue"
   reviewAbort: "Abort"
   reviewAcceptFinal: "Accept final draft"
+  reviewAcceptingFinal: "Saving final draft…"
   guardAnchorNote: "Zero edits outside the anchor — the diff covers only the anchored passage; the rest of the prose is preserved byte-for-byte."
   reviewResuming: "Resuming..."
   reviewWordCount: "{count} characters"
@@ -464,6 +465,7 @@ agent:
   errorNativeLiveRecordCorrupt: "The local live record for this task appears damaged or invalid, so execution stopped to protect your data. Start a new request or restart the app to verify your files."
   errorNativeChapterOriginalMismatch: "The original chapter context for this task no longer matches, so it cannot resume safely. Refresh the chapter state and start again."
   errorChainResumeRefused: "This chapter run cannot be resumed from its checkpoint right now. Check the chapter and chat status, then start a new run."
+  errorFinalAcceptFailed: "Could not save the final draft. Your draft is still here — check the chapter status and try again, or discard and start a new run."
   errorNativeCheckpointCurrentUnavailable: "An earlier chapter checkpoint state is missing for this conversation. Writing was paused to prevent duplicates. Click \"Reset broken checkpoint\" below or start a new conversation with \"+\" in the top-right corner."
   errorWriterToolThreeConsecutiveRounds: "Tool calls failed for three consecutive rounds; this subtask was stopped."
   errorAtlasReadBudget: "World atlas check timed out. Click Continue to retry."
@@ -525,7 +527,6 @@ agent:
   # dogfood R2 #105 缓① (08-30): toast when a passive resume interruption keeps the review
   # panel — the retained payload is the stale snapshot from your last review (restart point).
   reviewInterruptedKept: "Chain resume was interrupted — the review panel is kept; you can continue or redo again (restart point is the snapshot from your last review)"
-  reviewInterruptedKeptWithReason: "Chain resume was interrupted ({reason}) — the review panel is kept; you can continue or redo again (restart point is the snapshot from your last review)"
   # Story 2.2 WP-B: setting_md_patch review card.
   settingMd:
     retry: "Retry proposal recovery"

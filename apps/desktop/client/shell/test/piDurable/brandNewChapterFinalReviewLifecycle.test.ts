@@ -1,42 +1,31 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  writeFileSync,
-} from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import Database from 'better-sqlite3';
 import type { WorkflowRuntime } from '@closure/desktop-agent';
 import { setTaskSlotResolver, __clearDurableRunBridgeForTest } from '@closure/desktop-agent';
-import {
-  enhancedGenerationConfigSchema,
-  type PiNativeOperationRoleConfig,
-} from '@closure/shared-contracts';
+import { enhancedGenerationConfigSchema } from '@closure/shared-contracts';
 import { readCurrentChapterReview } from '@closure/pi-runtime-host/runtime/piDurable/currentChapterReview';
 import { captureNativeOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { captureNativeOrdinarySource } from '../../main/runtime/piDurable/nativeOrdinarySource';
 import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { closeDb as closeShellDb } from '@closure/storage-engine/db';
-import { ensureProject } from '@closure/storage-engine/db/projectRepository';
-import { createEmptyProjectDocument, loadProject, saveProject } from '../../main/sync';
+import { loadProject } from '../../main/sync';
 import { openDurableNativeWorkflow } from '../durableGatewayNativeWorkflowFixture';
 import { closeDb } from '../../../../agent/src/agent/persistence';
 import { evictSession } from '../../../../agent/src/agent/session';
-import type { GenerateFn } from '../../../../agent/src/nodes/llm-node';
 import { writeChapterTool } from '../../../../agent/src/tool/write-chapter';
-import { closeDialogueHostsForProject } from '../../main/runtime/piDurable/dialogueHostRegistry';
+import {
+  closeDialogueHostsForProject,
+  nativeDialoguePorts,
+} from '../../main/runtime/piDurable/dialogueHostRegistry';
 import { rmBestEffort } from './piDurableFixture';
 import {
-  PRE_WRITE_READY_CREATIVE_PHILOSOPHY,
-  PRE_WRITE_READY_STYLE_MARKDOWN,
-  PRE_WRITE_READY_WRITING_RULES,
-  PRE_WRITE_STYLE_MARKDOWN_PATH,
-  withPreWriteReadyProtagonist,
-} from './preWriteReadyFixture';
+  buildChainRoles,
+  createTwoEpisodeProjectWithOnlyCh1,
+  makeLeaderAndChainResponder,
+} from './brandNewChapterFinalReviewFixture';
 
 const seam = vi.hoisted(() => ({
   runtime: undefined as WorkflowRuntime | undefined,
@@ -111,194 +100,10 @@ afterEach(async () => {
   }
 });
 
-function createTwoEpisodeProjectWithOnlyCh1(dir: string) {
-  const projectId = ensureProject({
-    name: 'Brand-New Ch2 Final Review',
-    type: 'novel',
-    localFingerprint: dir,
-    path: dir,
-  }).projectId;
-  const doc = createEmptyProjectDocument('Brand-New Ch2 Final Review');
-  doc.meta.id = 'durable-work-fixture';
-  doc.meta.project_id = projectId;
-  doc.meta.theme = '战地黑魔少';
-  Object.assign(doc, {
-    creative_brief: {
-      rawRequirement: '夜袭渡口与停机',
-      genre: 'fantasy',
-      creative_philosophy: PRE_WRITE_READY_CREATIVE_PHILOSOPHY,
-    },
-    world_setting: { premise: '战地魔导航空中队守卫旧石拱桥渡口' },
-    outline_v2: {
-      central_conflict: '守住旧石拱桥与一号机',
-      main_goal: '抵御北岸夜猎手突袭',
-      phases: [{ id: 'p1', title: '第一卷', goal: '夜袭渡口与停机' }],
-    },
-    asset_cards: [
-      withPreWriteReadyProtagonist({
-        id: 'protag',
-        type: 'character',
-        name: '米拉',
-        tier: 'core',
-        summary: '机械师兼僚机',
-        narrative: { storyFunction: 'protagonist' },
-        desireAndBottomline: { coreDesire: '护住长机与渡口' },
-        personality: { coreTraits: ['克制', '沉稳'] },
-      }),
-    ],
-    episode_outlines: [
-      { id: 'ep-1', index: 0, title: '第一战', core_event: '前序遭遇战' },
-      { id: 'ep-2', index: 1, title: '寒鸦落云', core_event: '夜袭渡口与一号机停机' },
-    ],
-    scene_graph: {
-      nodes: [
-        { id: 'sc-1', episodeId: 'ep-1', storyTime: 0, presentationOrder: { chapter: 0, pos: 0 } },
-        { id: 'sc-2', episodeId: 'ep-2', storyTime: 1, presentationOrder: { chapter: 1, pos: 0 } },
-      ],
-      edges: [],
-      lines: [],
-    },
-    promise_registry: { promises: [], beats: [], version: 0 },
-    novel: {
-      chapters: [
-        {
-          id: '第01章',
-          title: '第01章',
-          sort_order: 0,
-          episodeRefs: ['ep-1'],
-          sections: [{ id: '第01章-section', sort_order: 0, content_file: 'chapters/第01章.md' }],
-        },
-      ],
-      story_decisions: [],
-    },
-  });
-  mkdirSync(join(dir, 'chapters'), { recursive: true });
-  mkdirSync(join(dir, 'settings'), { recursive: true });
-  writeFileSync(
-    join(dir, 'chapters', '第01章.md'),
-    '---\norder: 0\n---\n\n# 第01章\n\n前章正文。',
-    'utf8',
-  );
-  writeFileSync(
-    join(dir, 'settings', 'writing-rules.json'),
-    JSON.stringify(PRE_WRITE_READY_WRITING_RULES),
-    'utf8',
-  );
-  writeFileSync(join(dir, PRE_WRITE_STYLE_MARKDOWN_PATH), PRE_WRITE_READY_STYLE_MARKDOWN, 'utf8');
-  saveProject(dir, doc);
-  // Keep project.yaml JSON-parseable (valid YAML 1.2) so durableGatewayNativeWorkflowFixture
-  // resolves the same meta.project_id as dialogueHostRegistry's YAML parser.
-  writeFileSync(join(dir, 'project.yaml'), JSON.stringify(doc, null, 2), 'utf8');
-  return { projectId };
-}
-
-const ROLE_SLOTS = [
-  'dispatch',
-  'plan-review',
-  'writer-draft',
-  'writer-selfcheck',
-  'review-judge',
-  'multi-review',
-  'revision-guard',
-  'route-judge',
-  'extraction',
-] as const;
-
-function buildChainRoles(runtime: WorkflowRuntime): Record<string, PiNativeOperationRoleConfig> {
-  const c = runtime.captureChapterRoleToolCandidates('execution');
-  const mk = (
-    slot: PiNativeOperationRoleConfig['slot'],
-    toolCandidates: PiNativeOperationRoleConfig['toolCandidates'],
-  ): PiNativeOperationRoleConfig => ({
-    slot,
-    toolCandidates,
-    permissionMode: 'discussion',
-    maxRounds: 30,
-  });
-  const roles = Object.fromEntries(ROLE_SLOTS.map((s) => [s, mk(s, c[s] ?? [])]));
-  roles.director = mk('dispatch', c.director);
-  roles['chain-mutation'] = mk('dispatch', c['chain-mutation']);
-  return roles;
-}
-
-const jsonStop = (payload: unknown) => ({
-  finishReason: 'stop' as const,
-  content: JSON.stringify(payload),
-});
-
-function makeLeaderAndChainResponder(
+async function runBrandNewPausedTurn(
   routeDecision: 'accept_as_truth' | 'escalate_user',
-  writeArgs: Record<string, unknown>,
-): GenerateFn {
-  let leaderRound = 0;
-  const isAccept = routeDecision === 'accept_as_truth';
-  return async (_messages, system) => {
-    if (system.includes('Owned final-review parent')) {
-      leaderRound++;
-      if (leaderRound === 1) {
-        const rcArgs = {
-          question: '选择阅读范围',
-          readContextChoices: [
-            {
-              episodeId: 'ep-2',
-              selection: { version: 1, hBoundary: 'target-chapter', pov: 'author' },
-            },
-          ],
-        };
-        return {
-          finishReason: 'tool_use',
-          content: '',
-          toolCalls: [{ id: 'ask-rc-ch2', name: 'ask_author', arguments: JSON.stringify(rcArgs) }],
-        };
-      }
-      if (leaderRound === 2) {
-        return {
-          finishReason: 'tool_use',
-          content: '',
-          toolCalls: [
-            { id: 'write-ch2-call', name: 'write_chapter', arguments: JSON.stringify(writeArgs) },
-          ],
-        };
-      }
-      return { finishReason: 'stop', content: '已完成写章暂停交付。' };
-    }
-    if (system.includes('你是导演'))
-      return jsonStop({ infoRelease: [], emotion: { points: [] }, atomicEdits: null });
-    if (system.includes('规划审核'))
-      return jsonStop({ verdict: 'pass', summary: '规划卡可写', findings: [] });
-    if (system.includes('路由判决'))
-      return jsonStop({ decision: routeDecision, reason: isAccept ? '终稿通过' : '需人工裁决' });
-    if (system.includes('Reader-Audit') || system.includes('审核')) {
-      const warnDim = [
-        {
-          name: 'consistency',
-          findings: [
-            {
-              severity: 'warn',
-              quote: '夜袭渡口的火光照亮河岸。',
-              location: '第1段',
-              explanation: '需确认节奏',
-            },
-          ],
-        },
-      ];
-      return jsonStop({
-        verdict: isAccept ? 'pass' : 'warn',
-        summary: '审稿完成',
-        dimensions: isAccept ? [] : warnDim,
-        reasons: ['通过审校'],
-      });
-    }
-    return jsonStop({
-      title: '第02章',
-      text: '---\norder: 1\n---\n\n# 第02章\n\n夜袭渡口的火光照亮河岸，长机强启超载压向北侧石拱桥。',
-      wordCount: 2800,
-      chapterId: 'ep-2',
-    });
-  };
-}
-
-async function runBrandNewPausedTurn(routeDecision: 'accept_as_truth' | 'escalate_user') {
+  options?: { readonly preTriggerWorkbenchEffect?: boolean },
+) {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), `brand-new-${routeDecision}-`)));
   tempDirs.push(dir);
   allowPath(dir);
@@ -430,6 +235,18 @@ async function runBrandNewPausedTurn(routeDecision: 'accept_as_truth' | 'escalat
         });
         return { output: 'Selected ep-2 read context', metadata: { authorAnswer: answer } };
       }
+      if (options?.preTriggerWorkbenchEffect) {
+        await ports.prepareNativeWorkbenchEffect!({
+          projectPath: dir,
+          sessionId: parent.id,
+          originalRequestId: 'leader-write-ch2',
+          effect: {
+            taskId: 'leader-write-ch2',
+            toolId: 'write_chapter',
+            targets: [{ domain: 'chapter', id: '第02章' }],
+          },
+        });
+      }
       writeToolOutput = await writeChapterTool.execute(writeArgs as never, {
         sessionId: parent.id,
         projectPath: dir,
@@ -560,7 +377,163 @@ describe('brand-new chapter final_review pause readback & accept lifecycle', () 
     expect(existsSync(join(dir, 'chapters', '第02章.md'))).toBe(true);
     evictSession(parent.id);
   }, 60_000);
+
+  it('reopens closed leader workbench checkpoint during active chapter resume, seals post-image, and refuses reopen outside resume', async () => {
+    const { dir, fixture, parent } = await runBrandNewPausedTurn('accept_as_truth', {
+      preTriggerWorkbenchEffect: true,
+    });
+    const beforeCkpt = readWorkbenchCheckpointRow(dir, 'leader-write-ch2');
+    expect(beforeCkpt?.status).toBe('completed');
+    expect(beforeCkpt?.preOid).toBeTruthy();
+
+    // Reverse security check: outside an active chapter resume (pointer is still paused),
+    // prepareNativeWorkbenchEffect on the closed leader turn MUST still be refused.
+    await expect(
+      fixture.host.ports.prepareNativeWorkbenchEffect!({
+        projectPath: dir,
+        sessionId: parent.id,
+        originalRequestId: 'leader-write-ch2',
+        effect: {
+          taskId: 'leader-write-ch2',
+          toolId: 'accept_chapter_candidate',
+          targets: [{ domain: 'chapter', id: '第02章' }],
+        },
+      }),
+    ).rejects.toMatchObject({
+      phase: 'pre',
+      effect: 'none',
+      cause: expect.objectContaining({ message: 'workbench-checkpoint-operation-closed' }),
+    });
+
+    const reviewRead = readCurrentChapterReview({ projectPath: dir, sessionId: parent.id });
+    const pausedRunId = reviewRead.review!.runId;
+    // Verify E-stage write tools also pass prepareNativeWorkbenchEffect during the active running resume segment.
+    const origPersistRunning = fixture.runtime.persistClaimedChapterSnapshotRunning.bind(
+      fixture.runtime,
+    );
+    let eStagePreparePassed = false;
+    vi.spyOn(fixture.runtime, 'persistClaimedChapterSnapshotRunning').mockImplementationOnce(
+      async (sid, snap) => {
+        await origPersistRunning(sid, snap);
+        await nativeDialoguePorts.prepareNativeWorkbenchEffect!({
+          projectPath: dir,
+          sessionId: parent.id,
+          originalRequestId: 'leader-write-ch2',
+          effect: {
+            taskId: 'leader-write-ch2',
+            toolId: 'write_world_events',
+            targets: [{ domain: 'derived', id: 'ep-2' }],
+          },
+        });
+        eStagePreparePassed = true;
+      },
+    );
+    const accepted = await invokeAccept(dir, parent.id, pausedRunId);
+    expect(accepted).toMatchObject({ status: 'completed', chapterPersisted: true });
+    expect(accepted.errors ?? []).toEqual([]);
+    expect(eStagePreparePassed).toBe(true);
+    expect(existsSync(join(dir, 'chapters', '第02章.md'))).toBe(true);
+
+    // After resume finishes, workbench checkpoint must be sealed back to completed with a fresh postOid.
+    const afterCkpt = readWorkbenchCheckpointRow(dir, 'leader-write-ch2');
+    expect(afterCkpt?.status).toBe('completed');
+    expect(afterCkpt?.postOid).toBeTruthy();
+
+    // Reverse security check after terminal completion: reopen MUST be refused again.
+    await expect(
+      fixture.host.ports.prepareNativeWorkbenchEffect!({
+        projectPath: dir,
+        sessionId: parent.id,
+        originalRequestId: 'leader-write-ch2',
+        effect: {
+          taskId: 'leader-write-ch2',
+          toolId: 'accept_chapter_candidate',
+          targets: [{ domain: 'chapter', id: '第02章' }],
+        },
+      }),
+    ).rejects.toMatchObject({
+      phase: 'pre',
+      effect: 'none',
+      cause: expect.objectContaining({ message: 'workbench-checkpoint-operation-closed' }),
+    });
+    evictSession(parent.id);
+  }, 60_000);
+
+  it('rolls back consumed chapter checkpoint to paused on zero-side-effect pre-write failure so a second accept succeeds', async () => {
+    const { dir, fixture, parent } = await runBrandNewPausedTurn('accept_as_truth', {
+      preTriggerWorkbenchEffect: true,
+    });
+    const pausedRunId = readCurrentChapterReview({ projectPath: dir, sessionId: parent.id }).review!
+      .runId;
+
+    vi.spyOn(nativeDialoguePorts, 'prepareNativeWorkbenchEffect').mockRejectedValueOnce(
+      new Error('simulated-pre-write-failure'),
+    );
+
+    const firstAttempt = await invokeAccept(dir, parent.id, pausedRunId);
+    expect(firstAttempt.status).toBe('error');
+    expect(firstAttempt.chapterPersisted).not.toBe(true);
+    expect(existsSync(join(dir, 'chapters', '第02章.md'))).toBe(false);
+
+    // Claim must be rolled back atomically to paused so the pause card and retry remain available.
+    expect(readCurrentRow(dir, parent.id)).toEqual({ status: 'paused', claim_id: null });
+    expect(readCurrentChapterReview({ projectPath: dir, sessionId: parent.id }).review?.runId).toBe(
+      pausedRunId,
+    );
+
+    const secondAttempt = await invokeAccept(dir, parent.id, pausedRunId);
+    expect(secondAttempt).toMatchObject({ status: 'completed', chapterPersisted: true });
+    expect(secondAttempt.errors ?? []).toEqual([]);
+    expect(existsSync(join(dir, 'chapters', '第02章.md'))).toBe(true);
+    expect(readCurrentRow(dir, parent.id)).toEqual({ status: 'terminal', claim_id: null });
+    expect(readWorkbenchCheckpointRow(dir, 'leader-write-ch2')?.status).toBe('completed');
+    evictSession(parent.id);
+  }, 60_000);
+
+  it('rolls back consumed checkpoint when non-accept redo resume throws before first persist so a subsequent resume succeeds', async () => {
+    const { dir, fixture, parent } = await runBrandNewPausedTurn('accept_as_truth', {
+      preTriggerWorkbenchEffect: true,
+    });
+    const pausedRunId = readCurrentChapterReview({ projectPath: dir, sessionId: parent.id }).review!
+      .runId;
+    const { resumeHandler, mainEvent } = getResumeHandler();
+
+    vi.spyOn(fixture.runtime, 'dispatchSubagent').mockRejectedValueOnce(
+      new Error('simulated-pre-persist-redo-failure'),
+    );
+    const failedRedo = await resumeHandler(mainEvent, {
+      projectPath: dir,
+      sessionId: parent.id,
+      expectedRunId: pausedRunId,
+      chapterId: '第02章',
+      action: 'redo',
+      feedback: '补强冲突节奏',
+    });
+    expect(failedRedo.status).toBe('error');
+    expect(readCurrentRow(dir, parent.id)).toEqual({ status: 'paused', claim_id: null });
+
+    const secondResume = await invokeAccept(dir, parent.id, pausedRunId);
+    expect(secondResume).toMatchObject({ status: 'completed', chapterPersisted: true });
+    expect(existsSync(join(dir, 'chapters', '第02章.md'))).toBe(true);
+    evictSession(parent.id);
+  }, 60_000);
 });
+
+function readWorkbenchCheckpointRow(dir: string, requestId: string) {
+  const db = new Database(join(dir, '.closure', 'runtime', 'pi-durable.sqlite'), {
+    readonly: true,
+  });
+  try {
+    const row = db
+      .prepare('SELECT record_json FROM closure_pi_workbench_checkpoints WHERE request_id=?')
+      .get(requestId) as { record_json: string } | undefined;
+    return row
+      ? (JSON.parse(row.record_json) as { status: string; preOid?: string; postOid?: string })
+      : undefined;
+  } finally {
+    db.close();
+  }
+}
 
 async function invokeAccept(projectPath: string, sessionId: string, expectedRunId: string) {
   const { resumeHandler, mainEvent } = getResumeHandler();

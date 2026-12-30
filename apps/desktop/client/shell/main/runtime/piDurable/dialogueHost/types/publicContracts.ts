@@ -416,6 +416,8 @@ export interface ClosureDialogueHost {
   readSessionPresentationHistory(
     input: PiNativeSessionHistoryInput,
   ): Promise<PiNativeSessionHistoryResult>;
+  /** Safe Fail-Closed reconciliation of orphaned `consumed` chapter checkpoints from prior crashed/failed runs. */
+  reconcileOrphanedChapterCheckpoints(parentSessionId?: string): Promise<number>;
   ensureLocalSessionConversation(
     input: { projectPath: string; sessionId: string },
     assertCurrent?: () => void,

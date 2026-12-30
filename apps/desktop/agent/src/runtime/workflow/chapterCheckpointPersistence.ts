@@ -199,6 +199,44 @@ export function createChapterCheckpointPersistence(ctx: WorkflowRuntimeContext) 
     prePersistedRunningRuns.delete(sessionId);
   };
 
+  const releaseChapterSnapshotClaim = async (
+    sessionId: string,
+    options?: { readonly rollbackClaim?: boolean },
+  ): Promise<void> => {
+    const claim = chapterCheckpointClaims.get(sessionId);
+    const ref = chapterCheckpointRefs.get(sessionId);
+    try {
+      if (claim && nativeDialogue?.releaseNativeChapterCheckpointClaim) {
+        const projectPath =
+          ref?.projectPath ??
+          chapterOperations.get(sessionId)?.projectPath ??
+          getSession(sessionId)?.projectPath;
+        if (projectPath) {
+          try {
+            await nativeDialogue.releaseNativeChapterCheckpointClaim({
+              projectPath,
+              parentSessionId: sessionId,
+              claim,
+              ...(options?.rollbackClaim === false ? { memoryOnly: true as const } : {}),
+            });
+          } catch (err) {
+            logger.error(
+              {
+                sessionId,
+                projectPath,
+                err: err instanceof Error ? err.message : String(err),
+              },
+              'failed to release native chapter checkpoint claim',
+            );
+          }
+        }
+      }
+    } finally {
+      chapterCheckpointClaims.delete(sessionId);
+      clearPrePersistedRunning(sessionId);
+    }
+  };
+
   const sealDurableChainRun = async (parentSessionId: string, status: string): Promise<void> => {
     const bridge = getDurableRunBridge();
     if (!bridge) return;
@@ -236,6 +274,7 @@ export function createChapterCheckpointPersistence(ctx: WorkflowRuntimeContext) 
     persistClaimedRunningSnapshot,
     consumePrePersistedRunning,
     clearPrePersistedRunning,
+    releaseChapterSnapshotClaim,
     sealDurableChainRun,
   };
 }

@@ -133,7 +133,10 @@ export interface WorkflowRuntime {
     expectedRunId?: string,
   ): Promise<void>;
   persistClaimedChapterSnapshotRunning(sessionId: string, snapshot: RunSnapshot): Promise<void>;
-  releaseChapterSnapshotResume(sessionId: string): void;
+  releaseChapterSnapshotResume(
+    sessionId: string,
+    options?: { readonly rollbackClaim?: boolean },
+  ): Promise<void> | void;
   captureChapterRoleToolCandidates(
     permissionMode: SessionPermissionMode,
     purpose?: 'manual-chapter',

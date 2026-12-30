@@ -110,10 +110,7 @@ export function createChapterCheckpointsAndOperations(
     loadChainSnapshotForResume: persistence.loadChapterSnapshot,
     claimChapterSnapshotForResume: persistence.claimChapterSnapshot,
     persistClaimedChapterSnapshotRunning: persistence.persistClaimedRunningSnapshot,
-    releaseChapterSnapshotResume(sessionId) {
-      chapterCheckpointClaims.delete(sessionId);
-      persistence.clearPrePersistedRunning(sessionId);
-    },
+    releaseChapterSnapshotResume: persistence.releaseChapterSnapshotClaim,
 
     captureChapterRoleToolCandidates(permissionMode, purpose) {
       const tools = filterToolsForPolicy({ tools: registry.all(), sessionMode: permissionMode });

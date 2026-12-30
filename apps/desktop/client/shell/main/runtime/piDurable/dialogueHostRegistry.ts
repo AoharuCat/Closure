@@ -3,7 +3,6 @@ import {
   workbenchSourceUpdatePrepareInputSchema,
   isCliProtocol,
   resolveModelInfoWithDefaults,
-  isEnhancedGenerationArmed,
   resolveChapterIdForEpisode,
   shouldExcludeChapterFromTrack,
   stripCardSecretFields,
@@ -47,6 +46,8 @@ import {
 import type { LocalLlamaDecisionRuntime } from '@closure/pi-runtime-host/model/localLlama/owner';
 import type { GatewayModelsHandle } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import { isTerminalOrPreparedSourceUpdateView } from './dialogueHost/ports/staleSourceUpdateReconcile';
+import { reconcileOrphanedChapterCheckpointsViaRegistry } from './dialogueHost/ports/chapterResumeCheckpointHelper';
+import { createWorkbenchRegistryPortForwarders } from './dialogueHost/ports/workbenchRegistryForwarders';
 import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { captureNativeSourceUpdateAction } from './sourceUpdateActions';
 import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '@closure/pi-runtime-host/runtime/piDurable/nativeSessionPresentationWitness';
@@ -1306,6 +1307,38 @@ export async function workbenchRecallReadSetOwner(
   return host.currentRecallReadSetOwner(basis);
 }
 
+export function reconcileOrphanedChapterCheckpointsForProject(
+  projectPath: string,
+  parentSessionId?: string,
+): Promise<number> {
+  return reconcileOrphanedChapterCheckpointsViaRegistry({
+    projectPath,
+    parentSessionId,
+    guardProjectPath,
+    isShowcaseSandbox: (dir) => isShowcaseSandboxTarget({ projectDir: dir }),
+    isRestoreOpen: (dir) => {
+      try {
+        assertProjectRestoreAdmissionOpen(dir);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    hasOpenHost: (dir) => hosts.has(projectWriteKey(dir)),
+    ensureHost,
+  });
+}
+async function callOpenHostPort<T>(
+  projectPath: string,
+  fallback: T,
+  invoke: (host: ClosureDialogueHost) => Promise<T>,
+): Promise<T> {
+  guardProjectPath(projectPath);
+  if (isShowcaseSandboxTarget({ projectDir: projectPath })) return fallback;
+  const opening = hosts.get(projectWriteKey(projectPath));
+  return opening ? invoke(await opening) : fallback;
+}
+
 async function callWorkbenchPort<K extends keyof ClosureDialogueHost['ports']>(
   projectPath: string,
   method: K,
@@ -1607,78 +1640,14 @@ export const nativeDialoguePorts: NativeDialoguePorts &
   answerNativeDiscussionPlan: (i) => callDisc(i.projectPath, 'answerNativeDiscussionPlan', i),
   claimNativeDiscussionMember: (i) =>
     callDisc(i.operation.projectPath, 'claimNativeDiscussionMember', i),
-  prepareNativeWorkbenchEffect: (i) =>
-    callWorkbenchPort(i.projectPath, 'prepareNativeWorkbenchEffect', i),
-  migrateNativeWorkbenchHistory: (i) =>
-    callWorkbenchPort(i.projectPath, 'migrateNativeWorkbenchHistory', i),
-  readNativeWorkbenchTaskView: (i) =>
-    readWbPort(i.projectPath, 'readNativeWorkbenchTaskView', i, {
-      status: 'unavailable' as const,
-      reason: 'showcase-sandbox-readonly' as const,
-    }),
-  readNativeWorkbenchTarget: (i) =>
-    readWbPort(i.projectPath, 'readNativeWorkbenchTarget', i, undefined),
-  readNativeWorkbenchPolicy: (i) =>
-    readWbPort(i.projectPath, 'readNativeWorkbenchPolicy', i, 'discussion' as const),
-  readNativeWorkbench: (i) => readWbPort(i.projectPath, 'readNativeWorkbench', i, undefined),
-  requestNativeWorkbenchExecution: (i) =>
-    callWorkbenchPort(i.projectPath, 'requestNativeWorkbenchExecution', i),
-  answerNativeWorkbenchExecution: (i) =>
-    callWorkbenchPort(i.projectPath, 'answerNativeWorkbenchExecution', i),
-  revokeNativeWorkbenchExecution: (i) =>
-    callWorkbenchPort(i.projectPath, 'revokeNativeWorkbenchExecution', i),
-  setNativeWorkbenchMode: (i) => callWorkbenchPort(i.projectPath, 'setNativeWorkbenchMode', i),
-  archiveNativeWorkbenchLegacyReview: (i) =>
-    callWorkbenchPort(i.projectPath, 'archiveNativeWorkbenchLegacyReview', i),
-  writeNativeWorkbenchDraft: (i) =>
-    callWorkbenchPort(i.projectPath, 'writeNativeWorkbenchDraft', i),
-  readNativeWorkbenchCheckpointHistory: (i) =>
-    readWbPort(i.projectPath, 'readNativeWorkbenchCheckpointHistory', i, ''),
-  readNativeWorkbenchDiscussion: (i) =>
-    readWbPort(i.projectPath, 'readNativeWorkbenchDiscussion', i, ''),
-  readNativeWorkbenchDraft: (i) =>
-    readWbPort(i.projectPath, 'readNativeWorkbenchDraft', i, undefined),
-  browseNativeWorkbenchDrafts: (i) =>
-    readWbPort(i.projectPath, 'browseNativeWorkbenchDrafts', i, { drafts: [] }),
-  discoverNativeWorkbenchDrafts: (i) =>
-    readWbPort(i.projectPath, 'discoverNativeWorkbenchDrafts', i, { drafts: [] }),
-  async sendNativeWorkbenchMessage(input) {
-    return callWorkbenchPort(
-      input.target.operation.projectPath,
-      'sendNativeWorkbenchMessage',
-      input,
-    );
-  },
-  async listNativeWorkbenchMessages(input) {
-    guardProjectPath(input.projectPath);
-    if (isShowcaseSandboxTarget({ projectDir: input.projectPath })) return { messages: [] };
-    return callWorkbenchPort(input.projectPath, 'listNativeWorkbenchMessages', input);
-  },
-  async readNativeWorkbenchMessage(input) {
-    guardProjectPath(input.target.operation.projectPath);
-    if (isShowcaseSandboxTarget({ projectDir: input.target.operation.projectPath }))
-      throw new Error('workbench-session-not-found');
-    return callWorkbenchPort(
-      input.target.operation.projectPath,
-      'readNativeWorkbenchMessage',
-      input,
-    );
-  },
-  async cancelNativeWorkbenchMessage(input) {
-    guardProjectPath(input.projectPath);
-    assertNotShowcaseSandboxWrite({ projectDir: input.projectPath });
-    return callWorkbenchPort(input.projectPath, 'cancelNativeWorkbenchMessage', input);
-  },
-  async controlNativeWorkbenchTask(input) {
-    return callWorkbenchPort(
-      input.target.operation.projectPath,
-      'controlNativeWorkbenchTask',
-      input,
-    );
-  },
-  async assertNativeWorkbenchEffect(input) {
-    return callWorkbenchPort(input.projectPath, 'assertNativeWorkbenchEffect', input);
-  },
+  ...createWorkbenchRegistryPortForwarders({
+    guardProjectPath,
+    isShowcaseSandbox: (dir) => isShowcaseSandboxTarget({ projectDir: dir }),
+    assertNotShowcaseSandboxWrite: (dir) => assertNotShowcaseSandboxWrite({ projectDir: dir }),
+    callWorkbenchPort,
+    readWbPort,
+    callOpenHostPort,
+  }),
 
   async qualifyNativeAuthorProfileTool(input) {
     assertNativeHostAdmissionOpen();
@@ -1815,6 +1784,12 @@ export const nativeDialoguePorts: NativeDialoguePorts &
   readNativeChapterCheckpoint: (i) => callCp(i.projectPath, 'readNativeChapterCheckpoint', i),
   consumeNativeChapterCheckpoint: (i) =>
     callCp(i.checkpoint.projectPath, 'consumeNativeChapterCheckpoint', i),
+  releaseNativeChapterCheckpointClaim: (i) =>
+    callOpenHostPort(
+      i.projectPath,
+      false,
+      (h) => h.ports.releaseNativeChapterCheckpointClaim?.(i) ?? Promise.resolve(false),
+    ),
   recoverChapterCheckpointOnAuthorAbort: (i) =>
     callCp(i.projectPath, 'recoverChapterCheckpointOnAuthorAbort', i),
   async cancelNativeOperation(input) {

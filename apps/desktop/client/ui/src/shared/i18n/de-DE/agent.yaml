@@ -184,6 +184,7 @@ agent:
   reviewContinue: "Weiterschreiben"
   reviewAbort: "Verwerfen"
   reviewAcceptFinal: "Endfassung annehmen"
+  reviewAcceptingFinal: "Endfassung wird gespeichert…"
   guardAnchorNote: "Null Änderungen außerhalb des Ankers — der Diff berührt nur die markierte Passage; der restliche Text bleibt bytegenau erhalten."
   reviewResuming: "Wird fortgesetzt..."
   reviewWordCount: "{count} Zeichen"
@@ -413,6 +414,7 @@ agent:
   errorNativeLiveRecordCorrupt: "Der lokale Laufzeitdatensatz dieser Aufgabe ist beschädigt; zum Schutz deiner Daten wurde abgebrochen. Starte eine neue Anfrage oder die App neu."
   errorNativeChapterOriginalMismatch: "Der ursprüngliche Kapitelkontext dieser Aufgabe stimmt nicht mehr überein. Aktualisiere den Kapitelstatus und starte erneut."
   errorChainResumeRefused: "Dieser Kapitellauf kann derzeit nicht vom Checkpoint fortgesetzt werden. Prüfe Kapitel- und Chat-Status und starte neu."
+  errorFinalAcceptFailed: "Die Endfassung konnte nicht gespeichert werden. Dein Entwurf bleibt hier erhalten — prüfe den Kapitelstatus und versuche es erneut, oder brich ab und starte neu."
   errorNativeCheckpointCurrentUnavailable: "Der frühere Kapitel-Prüfpunkt dieser Unterhaltung fehlt. Der Schreibvorgang wurde pausiert, um Duplikate zu vermeiden. Klicke unten auf „Fehlerhaften Prüfpunkt zurücksetzen“ oder starte oben rechts über „+“ eine neue Unterhaltung."
   errorWriterToolThreeConsecutiveRounds: "Werkzeugaufrufe sind drei Runden hintereinander fehlgeschlagen; diese Teilaufgabe wurde abgebrochen."
   errorAtlasReadBudget: "Die Weltatlas-Prüfung hat das Zeitlimit überschritten. Klicken Sie auf Weiter, um es erneut zu versuchen."
@@ -464,7 +466,6 @@ agent:
   chainInterruptedAt: "Unterbrochen bei: {node}"
   chainFailedAt: "Fehlgeschlagen bei: {node}"
   reviewInterruptedKept: "Kettenfortsetzung unterbrochen — Prüfkarte bleibt erhalten; du kannst erneut fortsetzen oder neu schreiben (Startpunkt ist der Snapshot deiner letzten Prüfung)"
-  reviewInterruptedKeptWithReason: "Kettenfortsetzung unterbrochen ({reason}) — Prüfkarte bleibt erhalten; du kannst erneut fortsetzen oder neu schreiben (Startpunkt ist der Snapshot deiner letzten Prüfung)"
   settingMd:
     retry: "Wiederherstellung des Vorschlags wiederholen"
     loading: "Stelle aufgezeichneten Vorschlag wieder her…"

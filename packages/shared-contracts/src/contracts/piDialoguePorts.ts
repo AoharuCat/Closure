@@ -22,6 +22,22 @@ import type {
 import type { ModelRef } from '../ipc';
 import type { TaskModelSlot } from './model';
 import type { PiNativeOwnerScope } from './piDurablePorts';
+import type {
+  PiNativeChapterCheckpoint,
+  PiNativeChapterCheckpointAuthorInput,
+  PiNativeChapterCheckpointClaim,
+  PiNativeChapterCheckpointClaimReleaseInput,
+  PiNativeChapterCheckpointRef,
+  PiNativeChapterResumeCheckpointFinishInput,
+} from './piChapterCheckpointPorts';
+export type {
+  PiNativeChapterCheckpoint,
+  PiNativeChapterCheckpointAuthorInput,
+  PiNativeChapterCheckpointClaim,
+  PiNativeChapterCheckpointClaimReleaseInput,
+  PiNativeChapterCheckpointRef,
+  PiNativeChapterResumeCheckpointFinishInput,
+};
 import { z } from 'zod';
 import { generationPartSchema, modelRefSchema } from './model-ref';
 export const PI_NATIVE_IMAGE_REFERENCE_MIME = 'application/x.closure-native-image-reference+json';
@@ -724,26 +740,6 @@ export interface NativeMentionByteAssemblyReceipt {
   readonly basisSha256: string;
   readonly rowsSha256: string;
   readonly signalsSha256: string;
-}
-/** Exact persisted control-state locator. It supplies no execution authority. */
-export interface PiNativeChapterCheckpointRef {
-  readonly projectPath: string;
-  readonly parentSessionId: string;
-  readonly runId: string;
-  readonly revision: number;
-  readonly snapshotHash: string;
-}
-export interface PiNativeChapterCheckpoint {
-  readonly ref: PiNativeChapterCheckpointRef;
-  readonly operation: PiNativeOperationRef;
-  /** Main validates the complete JSON RunSnapshot; agent owns its domain type. */
-  readonly snapshot: unknown;
-}
-/** Host-issued, process-local single-consumption token; never serialized. */
-export interface PiNativeChapterCheckpointClaim {
-  readonly kind: 'native-chapter-checkpoint-claim';
-  /** Same captured absolute CLI deadline, never a fresh timeout. Main/agent only. */
-  readonly abort: AbortSignal;
 }
 export interface PiNativeApiDefaults {
   readonly maxOutputTokens?: number;
@@ -1856,6 +1852,9 @@ export interface NativeDialoguePorts {
     originalRequestId: string;
     effect: import('./workbench').WorkbenchEffect;
   }): Promise<void>;
+  finishNativeChapterResumeCheckpoint?(
+    input: PiNativeChapterResumeCheckpointFinishInput,
+  ): Promise<void>;
   assertNativeWorkbenchEffect?(input: {
     projectPath: string;
     sessionId: string;
@@ -1954,20 +1953,15 @@ export interface NativeDialoguePorts {
     readonly expectedRunId?: string;
     readonly forCancellation?: true;
     /** Exact current live author tool locator; main must independently qualify it. */
-    readonly author?: {
-      readonly originalRequestId: string;
-      readonly toolOccurrence: PiNativeLiveToolOccurrence;
-      readonly params: unknown;
-    };
+    readonly author?: PiNativeChapterCheckpointAuthorInput;
   }): Promise<PiNativeChapterCheckpoint | undefined>;
   consumeNativeChapterCheckpoint?(input: {
     readonly checkpoint: PiNativeChapterCheckpointRef;
-    readonly author?: {
-      readonly originalRequestId: string;
-      readonly toolOccurrence: PiNativeLiveToolOccurrence;
-      readonly params: unknown;
-    };
+    readonly author?: PiNativeChapterCheckpointAuthorInput;
   }): Promise<PiNativeChapterCheckpointClaim>;
+  releaseNativeChapterCheckpointClaim?(
+    input: PiNativeChapterCheckpointClaimReleaseInput,
+  ): Promise<boolean>;
   cancelNativeOperation?(input: {
     readonly operation: PiNativeOperationRef;
     readonly reason?: string;

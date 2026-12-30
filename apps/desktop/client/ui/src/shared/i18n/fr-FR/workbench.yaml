@@ -24,6 +24,7 @@ workbench:
     researchSuspensionHint: "La vérification préalable est en pause en attente de votre réponse. Ouvrez le panneau de dialogue à droite pour confirmer et continuer."
     openDialogue: "Ouvrir le dialogue"
     handoffPending: "La chaîne du chapitre est en pause. Préparation de la carte de révision…"
+    pausedShownInWritingRun: "Les actions de relecture de ce chapitre sont ouvertes à gauche dans « Exécution ». Traitez-les directement là-bas."
   discussionPlanTitle: Plan de discussion
   discussionPlanChoice: Choisissez si vous souhaitez lancer ce plan de discussion. Tout changement de participants ou de tâche nécessitera un nouvel accord.
   discussionPlanUnavailable: Impossible de vérifier ce plan de discussion. Actualisez la session avant de répondre.
@@ -442,11 +443,12 @@ workbench:
     back: Revenir à la discussion
     reread: Relire
     reading: Lecture…
-    retained: "Manuscrit conservé de l'exécution {run}"
-    paused: "Manuscrit en pause de l'exécution {run}"
-    boundary: "Lecture seule : n'atteste ni la validité actuelle des sources, ni la sauvegarde du chapitre, ni l'achèvement ou le droit de reprise."
+    retained: "Ancien brouillon en lecture seule"
+    paused: "Brouillon en lecture seule en attente de relecture"
+    boundary: "Cette vue sert uniquement à lire et vérifier : ce chapitre n'est pas encore enregistré. Revenez à la vue précédente pour enregistrer ou modifier."
     provenance: Provenance du manuscrit
     session: Session
+    run: "ID d'exécution"
     chapter: Chapitre
     entry: Entrée de résultat native
     call: Appel d'outil

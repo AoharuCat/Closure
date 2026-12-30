@@ -160,17 +160,25 @@ export class WorkbenchCheckpoints {
       );
     });
   }
-  begin(conversationId: string, requestId: string): Promise<WorkbenchCheckpoint> {
+  hasPending(conversationId: string, requestId: string): boolean {
+    return this.pending.has(this.key(conversationId, requestId));
+  }
+  begin(
+    conversationId: string,
+    requestId: string,
+    options?: { readonly allowReopenClosed?: boolean },
+  ): Promise<WorkbenchCheckpoint> {
     const key = this.key(conversationId, requestId);
     const previous = this.pending.get(key);
     if (previous) return previous;
+    const allowReopenClosed = options?.allowReopenClosed === true;
     const created = (async () => {
       const existing = await this.read(conversationId, requestId);
-      if (existing && existing.status !== 'prepared')
+      if (existing && existing.status !== 'prepared' && !allowReopenClosed)
         throw new WorkbenchCheckpointError('pre', 'none', existing.preOid, {
           cause: new Error('workbench-checkpoint-operation-closed'),
         });
-      if (existing) return existing;
+      if (existing && existing.status === 'prepared') return existing;
       try {
         const checkpoint = await withProjectLock(this.projectPath, async () => {
           if (!(await isGitRepo(this.projectPath))) await initRepo(this.projectPath);
@@ -182,7 +190,10 @@ export class WorkbenchCheckpoints {
       } catch (cause) {
         throw new WorkbenchCheckpointError('pre', 'none', undefined, { cause });
       }
-    })();
+    })().catch((error) => {
+      if (this.pending.get(key) === created) this.pending.delete(key);
+      throw error;
+    });
     this.pending.set(key, created);
     return created;
   }

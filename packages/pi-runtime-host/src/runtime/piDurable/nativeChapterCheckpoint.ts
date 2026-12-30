@@ -9,6 +9,12 @@ import type {
 import type { BetterSqliteTransactionContext } from './sqliteAdapter';
 import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import {
+  assertChapterCheckpointExecution as assertExecution,
+  readResumableChapterVersionInTx,
+  reconcileOrphanedConsumedInTx,
+  releaseChapterClaimInTx,
+} from './nativeChapterCheckpointOrphanRecovery';
+import {
   deleteCaseVariantCurrentRowsInTx,
   findCurrentChapterRowInTx,
   isVerifiedAuthorAbortRecoveryRowInTx,
@@ -76,6 +82,7 @@ export function createNativeChapterCheckpointStore(input: {
     PiNativeChapterCheckpointClaim,
     { ref: PiNativeChapterCheckpointRef; id: string }
   >();
+  const activeClaimIds = new Set<string>();
   const current = (tx: BetterSqliteTransactionContext, parent: string) =>
     findCurrentChapterRowInTx(tx, projectPath, parent);
   const refOf = (parentSessionId: string, row: CurrentRow): PiNativeChapterCheckpointRef => ({
@@ -129,58 +136,15 @@ export function createNativeChapterCheckpointStore(input: {
       return refuse('snapshot-hash-mismatch');
     return { operation, qualified, deadlineMs: version.deadline_ms, ...parsed };
   };
-  const assertExecution = (
-    snapshot: Record<string, unknown>,
-    qualified: ChapterCheckpointQualification,
-  ) => {
-    const artifacts = snapshot.artifacts as Record<string, Record<string, unknown>>;
-    if (artifacts.native_chapter_operation.invocationKey !== qualified.invocationKey)
-      return refuse('original-locator-mismatch');
-    if (qualified.node) {
-      const nodes = artifacts.native_chain_execution.nodes as Record<string, { attempt?: number }>;
-      const attempt = nodes[qualified.node.id]?.attempt;
-      if (!Number.isSafeInteger(attempt) || Number(attempt) < qualified.node.attempt)
-        return refuse('original-node-mismatch');
-    }
-  };
   const readResumableVersion = (
     tx: BetterSqliteTransactionContext,
     parentSessionId: string,
     row: CurrentRow,
-  ) => {
-    if (row.status === 'consumed') return refuse('consumed');
-    if (row.status === 'terminal') return refuse('terminal');
-    if (row.status === 'paused') {
-      const version = readVersion(tx, parentSessionId, row, false);
-      if (version.snapshot.status === 'paused') return version;
-      if (
-        (version.snapshot.status === 'error' || version.snapshot.status === 'aborted') &&
-        version.snapshot.resumable === true &&
-        !version.qualified.cancelled &&
-        !version.qualified.cancelledOwner &&
-        !version.qualified.capturedCancellation
-      ) {
-        return version;
-      }
-      return refuse('not-paused');
-    }
-    if (row.status === 'running') {
-      if (!input.isLiveRunning) return refuse('not-paused');
-      const version = readVersion(tx, parentSessionId, row, false);
-      if (
-        version.snapshot.status !== 'running' ||
-        version.qualified.cancelled ||
-        version.qualified.cancelledOwner ||
-        version.qualified.capturedCancellation
-      ) {
-        return refuse('not-paused');
-      }
-      if (input.isLiveRunning(tx, parentSessionId, row, version.operation))
-        return refuse('not-paused');
-      return version;
-    }
-    return refuse('not-paused');
-  };
+  ) =>
+    readResumableChapterVersionInTx(tx, parentSessionId, row, {
+      readVersion,
+      isLiveRunning: input.isLiveRunning,
+    });
   return {
     findCurrent: (tx: BetterSqliteTransactionContext, parentSessionId: string) =>
       current(tx, parentSessionId),
@@ -457,6 +421,10 @@ export function createNativeChapterCheckpointStore(input: {
         parsed.hash,
         pointerStatus,
       );
+      if (claim && request.claim !== undefined) {
+        activeClaimIds.delete(claim.id);
+        claims.delete(request.claim);
+      }
       return {
         projectPath,
         parentSessionId: request.parentSessionId,
@@ -513,8 +481,32 @@ export function createNativeChapterCheckpointStore(input: {
       // Do not count author waiting/cold time again from this consumption point.
       const abort = new AbortController().signal;
       const claim = Object.freeze({ kind: 'native-chapter-checkpoint-claim' as const, abort });
+      activeClaimIds.add(id);
       claims.set(claim, { ref: Object.freeze({ ...ref }), id });
       return claim;
     },
+    hasActiveClaim: (claimId: string) => activeClaimIds.has(claimId),
+    releaseClaim: (
+      tx: BetterSqliteTransactionContext,
+      claim: PiNativeChapterCheckpointClaim,
+      canRelease?: Parameters<typeof releaseChapterClaimInTx>[3],
+      options?: Parameters<typeof releaseChapterClaimInTx>[4],
+    ) =>
+      releaseChapterClaimInTx(
+        tx,
+        { projectPath, claims, activeClaimIds, current, match },
+        claim,
+        canRelease,
+        options,
+      ),
+    reconcileOrphanedConsumed: (
+      tx: BetterSqliteTransactionContext,
+      options?: Parameters<typeof reconcileOrphanedConsumedInTx>[2],
+    ) =>
+      reconcileOrphanedConsumedInTx(
+        tx,
+        { projectPath, activeClaimIds, isStoreLiveRunning: input.isLiveRunning },
+        options,
+      ),
   };
 }

@@ -11,7 +11,7 @@ import {
   invalidateWorkbenchRestoreOwners,
 } from '../../workbenchRestore';
 import { registerDialogueHostLifecycleControl } from '../kernel/kernelState';
-import { liveNativeChapterChainChecks } from '../types/ownerGuards';
+import { liveNativeChapterChainChecks, liveNativeChapterClaimChecks } from '../types/ownerGuards';
 import type { ConversationId } from '@earendil-works/pi-durable';
 import type { ClosureDialogueHost } from '../types/publicContracts';
 import { createMcpLaneAndRetainEnhancedPorts, type HostFacadeDeps } from './mcpLaneService';
@@ -48,6 +48,7 @@ export function createHostFacadeAndMcp(deps: HostFacadeDeps): ClosureDialogueHos
     enhancedForceEffectiveRefs,
     enhancedGoalContinuationControllers,
     enhancedGoalControllers,
+    hasActiveChapterClaimInHost,
     isParentChainLiveInHost,
     normalizedHostProjectKey,
   } = deps.enhanced;
@@ -127,6 +128,13 @@ export function createHostFacadeAndMcp(deps: HostFacadeDeps): ClosureDialogueHos
       normalizeProjectKey(input.projectPath) === normalizeProjectKey(projectPath)
         ? readSessionPresentationHistory({ ...input, projectPath })
         : Promise.resolve({ status: 'error', error: 'native-presentation-project-mismatch' }),
+    async reconcileOrphanedChapterCheckpoints(parentSessionId) {
+      const hostState = await ensureHost();
+      if (!k.late.reconcileOrphanedChapterCheckpointsInTx) return 0;
+      return hostState.runtime.adapter.transactionSyncQueued((tx) =>
+        k.late.reconcileOrphanedChapterCheckpointsInTx!(tx, parentSessionId),
+      );
+    },
     ensureAuthorApplicationLane: async (): Promise<ClosureAuthorApplicationLane> => {
       if (options.authorApplication === undefined)
         throw new Error('author application lane not enabled');
@@ -235,6 +243,9 @@ export function createHostFacadeAndMcp(deps: HostFacadeDeps): ClosureDialogueHos
       const checks = liveNativeChapterChainChecks.get(normalizedHostProjectKey);
       checks?.delete(isParentChainLiveInHost);
       if (checks?.size === 0) liveNativeChapterChainChecks.delete(normalizedHostProjectKey);
+      const claimChecks = liveNativeChapterClaimChecks.get(normalizedHostProjectKey);
+      claimChecks?.delete(hasActiveChapterClaimInHost);
+      if (claimChecks?.size === 0) liveNativeChapterClaimChecks.delete(normalizedHostProjectKey);
       mutable.closing = (async () => {
         await Promise.all([...enhancedActivities]);
         await drainSdkNwm();

@@ -1,18 +1,25 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import '../../main/ipc/modelGatewayIpc';
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { tmpdir } from 'node:os';
 import Database from 'better-sqlite3';
 import { WORKSPACE_DIRECTORY_NAME, type PiNativeOperationRef } from '@closure/shared-contracts';
 import type { RunSnapshot } from '@closure/desktop-agent';
-import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
+import { revokePath } from '@closure/shell-core/core/pathGuard';
 import { BetterSqliteAdapter } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import { applyClosurePiHostSchema } from '@closure/pi-runtime-host/runtime/piDurable/hostSchema';
 import {
   createNativeChapterCheckpointStore,
   type ChapterCheckpointQualification,
 } from '@closure/pi-runtime-host/runtime/piDurable/nativeChapterCheckpoint';
+import {
+  buildValidChapterSnapshot as buildValidSnapshot,
+  createChapterResumabilityTempProject,
+  seedOrphanedConsumedOccurrenceScenario,
+  seedResumableTerminalReviewScenario,
+  seedWorkbenchReopenGuardScenario,
+} from './chapterCheckpointResumabilityFixture';
+import { canReopenClosedWorkbenchCheckpointForChapterResumeInTx } from '../../main/runtime/piDurable/dialogueHost/ports/chapterResumeCheckpointHelper';
 import { readCurrentChapterReview } from '@closure/pi-runtime-host/runtime/piDurable/currentChapterReview';
 import {
   listInterruptedChapterChainEntriesDetached,
@@ -34,21 +41,8 @@ const tempProjects: string[] = [];
 const adapters: BetterSqliteAdapter[] = [];
 const hostClosers: Array<() => Promise<void>> = [];
 
-function createTempProject(prefix = 'chapter-resumability-'): string {
-  const raw = mkdtempSync(join(tmpdir(), prefix));
-  const resolved = realpathSync.native(raw);
-  tempProjects.push(resolved);
-  allowPath(resolved);
-  writeFileSync(
-    join(resolved, 'project.yaml'),
-    JSON.stringify({
-      meta: { id: 'proj-resumability', theme: 'Cold chapter recovery' },
-      episode_outlines: [{ id: 'ep1', index: 1, title: '第一章 破雾' }],
-      novel: { chapters: [{ id: 'ch-001', sort_order: 0, title: '第一章 破雾' }] },
-    }),
-  );
-  return resolved;
-}
+const createTempProject = (prefix?: string) =>
+  createChapterResumabilityTempProject(tempProjects, prefix);
 
 afterEach(async () => {
   _setModelConfigDirForTest(null);
@@ -64,48 +58,6 @@ afterEach(async () => {
     rmBestEffort(dir);
   }
 });
-
-function buildValidSnapshot(
-  projectPath: string,
-  parentSessionId: string,
-  operation: PiNativeOperationRef,
-  overrides: Partial<Record<string, unknown>> = {},
-) {
-  return {
-    runId: 'run-1',
-    projectPath,
-    status: 'paused',
-    currentNodeId: 'draft-writer-agent',
-    completedNodes: ['brief-compiler-node', 'brief-reviewer-agent'],
-    pendingNodes: ['draft-writer-agent', 'reader-audit-agent'],
-    artifacts: {
-      native_chapter_operation: {
-        source: 'chapter-chain',
-        invocationKey: `chapter:${parentSessionId}`,
-        attempt: 1,
-        local: true,
-        operation,
-      },
-      native_chain_execution: {
-        version: 1,
-        projectPath,
-        parentSessionId,
-        executionKey: `chapter:${parentSessionId}`,
-        nodes: {
-          'brief-compiler-node': { attempt: 1, completed: true },
-          'brief-reviewer-agent': { attempt: 1, completed: true },
-        },
-        loops: {},
-      },
-      chapter_brief_input: { episodeId: 'ep1', brief: { goal: 'Keep momentum' } },
-    },
-    review: null,
-    archive: null,
-    delivery: null,
-    feedback: null,
-    ...overrides,
-  };
-}
 
 describe('NativeChapterCheckpointStore non-paused resumability & live-running guard', () => {
   it('reads and consumes resumable error and aborted checkpoints while rejecting non-resumable ones', () => {
@@ -694,78 +646,9 @@ describe('durableGatewayFacade cold-resume seq monotonicity & dialogueHost cold 
     const projectPath = createTempProject('chapter-review-resumable-terminal-');
     const runtimeDir = join(projectPath, WORKSPACE_DIRECTORY_NAME, 'runtime');
     mkdirSync(runtimeDir, { recursive: true });
-    const sqlitePath = join(runtimeDir, 'pi-durable.sqlite');
-    const adapter = BetterSqliteAdapter.open(sqlitePath);
+    const adapter = BetterSqliteAdapter.open(join(runtimeDir, 'pi-durable.sqlite'));
     adapters.push(adapter);
-    adapter.transactionSync((tx) => {
-      applyClosurePiHostSchema(tx, 1000);
-      tx.runSync(
-        "INSERT INTO closure_pi_session_map(project_path,map_kind,business_id,conversation_id,created_at_ms) VALUES(?,'session','sess-res-err','1',1000)",
-        projectPath,
-      );
-      tx.runSync(
-        "INSERT INTO closure_pi_session_map(project_path,map_kind,business_id,conversation_id,created_at_ms) VALUES(?,'session','sess-res-abort','2',1000)",
-        projectPath,
-      );
-      tx.runSync(
-        "INSERT INTO closure_pi_session_map(project_path,map_kind,business_id,conversation_id,created_at_ms) VALUES(?,'session','sess-corrupt','3',1000)",
-        projectPath,
-      );
-    });
-
-    const operation: PiNativeOperationRef = {
-      projectPath,
-      sessionId: 'op-review-guard',
-      originalRequestId: 'req-review-guard',
-    };
-    const store = createNativeChapterCheckpointStore({
-      projectPath,
-      now: () => 4000,
-      qualify: (_tx, _op, _cancelling, parentSessionId) => ({
-        bindingHash: 'bind-review-guard',
-        actor: DEFAULT_NATIVE_DIALOGUE_ACTOR,
-        invocationKey: `chapter:${parentSessionId}`,
-        cancelled: false,
-      }),
-    });
-
-    adapter.transactionSync((tx) => {
-      store.persist(tx, {
-        projectPath,
-        parentSessionId: 'sess-res-err',
-        operation,
-        snapshot: buildValidSnapshot(projectPath, 'sess-res-err', operation, {
-          runId: 'run-res-err',
-          status: 'error',
-          resumable: true,
-        }),
-      });
-      store.persist(tx, {
-        projectPath,
-        parentSessionId: 'sess-res-abort',
-        operation,
-        snapshot: buildValidSnapshot(projectPath, 'sess-res-abort', operation, {
-          runId: 'run-res-abort',
-          status: 'aborted',
-          resumable: true,
-        }),
-      });
-      store.persist(tx, {
-        projectPath,
-        parentSessionId: 'sess-corrupt',
-        operation,
-        snapshot: buildValidSnapshot(projectPath, 'sess-corrupt', operation, {
-          runId: 'run-corrupt',
-          status: 'error',
-          resumable: false,
-        }),
-      });
-      // Tamper non-resumable terminal row to paused -> must still fail closed with unavailable!
-      tx.runSync(
-        "UPDATE closure_pi_chapter_current SET status='paused' WHERE project_path=? AND parent_session_id='sess-corrupt'",
-        projectPath,
-      );
-    });
+    seedResumableTerminalReviewScenario(adapter, projectPath);
 
     expect(readCurrentChapterReview({ projectPath, sessionId: 'sess-res-err' })).toEqual({
       review: null,
@@ -785,5 +668,116 @@ describe('durableGatewayFacade cold-resume seq monotonicity & dialogueHost cold 
         unavailableReason: 'checkpoint-unavailable',
       },
     });
+  });
+
+  it('reconciles orphaned consumed checkpoints with failed-no-effect on restart and refuses recovery on confirmed/unknown occurrences', () => {
+    const projectPath = createTempProject('chapter-orphan-consumed-');
+    const adapter = BetterSqliteAdapter.open(':memory:');
+    adapters.push(adapter);
+    const { store1, mkStore, claimSafe, claimConfirmed } = seedOrphanedConsumedOccurrenceScenario(
+      adapter,
+      projectPath,
+    );
+
+    // While claims are live in store1, reconcileOrphanedConsumed must not touch them.
+    expect(adapter.transactionSync((tx) => store1.reconcileOrphanedConsumed(tx))).toBe(0);
+    // releaseClaim must refuse when a confirmed write occurrence exists AND evict activeClaimIds.
+    const confirmedClaimId = adapter.transactionSync(
+      (tx) =>
+        tx.getSync<{ claim_id: string | null }>(
+          "SELECT claim_id FROM closure_pi_chapter_current WHERE parent_session_id='sess-confirmed'",
+        )?.claim_id ?? '',
+    );
+    expect(store1.hasActiveClaim(confirmedClaimId)).toBe(true);
+    expect(adapter.transactionSync((tx) => store1.releaseClaim(tx, claimConfirmed))).toBe(false);
+    expect(store1.hasActiveClaim(confirmedClaimId)).toBe(false);
+    expect(claimSafe.kind).toBe('native-chapter-checkpoint-claim');
+
+    // Cold restart: fresh store2 has an empty activeClaimIds set.
+    const store2 = mkStore();
+    expect(adapter.transactionSync((tx) => store2.reconcileOrphanedConsumed(tx))).toBe(1);
+
+    const readRow = (sid: string) =>
+      adapter.transactionSync((tx) =>
+        tx.getSync<{ status: string; claim_id: string | null }>(
+          'SELECT status,claim_id FROM closure_pi_chapter_current WHERE parent_session_id=?',
+          sid,
+        ),
+      );
+    expect(readRow('sess-safe')).toEqual({ status: 'paused', claim_id: null });
+    expect(readRow('sess-confirmed')?.status).toBe('consumed');
+    expect(readRow('sess-confirmed')?.claim_id).toBeTruthy();
+    expect(readRow('sess-unknown')?.status).toBe('consumed');
+    expect(readRow('sess-unknown')?.claim_id).toBeTruthy();
+
+    const reread = adapter.transactionSync((tx) =>
+      store2.read(tx, { projectPath, parentSessionId: 'sess-safe', expectedRunId: 'run-safe' }),
+    );
+    expect(reread?.ref.runId).toBe('run-safe');
+  });
+
+  it('refuses workbench checkpoint reopen for orphaned consumed, stale running, or cancelled conversations', () => {
+    const projectPath = createTempProject('chapter-reopen-guard-');
+    const adapter = BetterSqliteAdapter.open(':memory:');
+    adapters.push(adapter);
+    seedWorkbenchReopenGuardScenario(adapter, projectPath);
+    const check = (
+      hasActiveClaim: (id: string) => boolean,
+      isLiveRunning: (s: string) => boolean,
+    ) =>
+      adapter.transactionSync((tx) =>
+        canReopenClosedWorkbenchCheckpointForChapterResumeInTx(tx, {
+          projectPath,
+          actor: DEFAULT_NATIVE_DIALOGUE_ACTOR,
+          conversationId: '10',
+          requestId: 'leader-req-guard',
+          hasActiveClaim,
+          isLiveRunning,
+        }),
+      );
+
+    expect(
+      check(
+        (id) => id === 'claim-live-1',
+        () => false,
+      ),
+    ).toBe(true);
+    // Orphaned consumed (claim_id not in current process activeClaimIds) -> MUST refuse.
+    expect(
+      check(
+        () => false,
+        () => false,
+      ),
+    ).toBe(false);
+    // Stale running row without live host execution -> MUST refuse; live running -> allowed.
+    adapter.transactionSync((tx) =>
+      tx.runSync(
+        "UPDATE closure_pi_chapter_current SET status='running', claim_id=NULL WHERE parent_session_id='sess-guard'",
+      ),
+    );
+    expect(
+      check(
+        () => false,
+        () => false,
+      ),
+    ).toBe(false);
+    expect(
+      check(
+        () => false,
+        (sid) => sid === 'sess-guard',
+      ),
+    ).toBe(true);
+    // Cancelled parent conversation -> MUST refuse even when liveRunning is true.
+    adapter.transactionSync((tx) =>
+      tx.runSync(
+        "UPDATE closure_pi_authority SET cancelled=1 WHERE scope='conversation' AND scope_id='10'",
+      ),
+    );
+    expect(
+      check(
+        () => false,
+        () => true,
+      ),
+    ).toBe(false);
   });
 });

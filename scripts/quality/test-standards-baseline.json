@@ -1089,7 +1089,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/piDurable/chapterCheckpointResumability.test.ts",
-      "maxLines": 790
+      "maxLines": 784
     },
     {
       "rule": "max-test-file-lines",

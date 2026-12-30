@@ -966,6 +966,11 @@ html[data-theme="dark"] .writing-chapters-sync-count {
   box-shadow: 0 0 0 1.5px var(--success);
 }
 
+.writing-node--paused .writing-node-pip {
+  background: var(--warning);
+  box-shadow: 0 0 0 1.5px var(--warning);
+}
+
 .writing-node--error .writing-node-pip {
   background: var(--error);
   box-shadow: 0 0 0 1.5px var(--error);
@@ -1790,6 +1795,10 @@ html[data-theme="dark"] .writing-chapters-sync-count {
 .writing-paused-text {
   max-block-size: 24rem;
   overflow: auto;
+  padding-block: var(--space-xs) var(--space-xl);
+  padding-inline: var(--space-sm);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent 100%);
 }
 
 .writing-capsule-wrap {

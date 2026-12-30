@@ -1,4 +1,3 @@
-import path from 'node:path';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
@@ -7,7 +6,6 @@ export { captureNativeToolManifest, isNativeMentionInvocation };
 import type {
   Json,
   NativeMentionByteAssemblyReceipt,
-  PiNativeAuthorProfileAutoOperand,
   PiNativeLiveToolOccurrence,
   PiNativeOccurrenceContext,
   PiNativeOperationRef,
@@ -35,6 +33,10 @@ import {
   trackActiveDispatchingOccurrence,
 } from '@closure/pi-runtime-host/runtime/piDurable/derivedSummaryRegistry';
 import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
+import {
+  extractNativeLeafMetadataAndDisposition as extractMetadataAndDisposition,
+  retireFailedNoEffectAcceptOccurrenceInTx,
+} from './dialogueHost/ports/chapterResumeCheckpointHelper';
 import { qualifyNativeProfileAppendSource } from './nativeProfileSourceReceipt';
 import type {
   BetterSqliteAdapter,
@@ -127,15 +129,6 @@ const nonEmptyStr = z.string().min(1);
 const operationRefSchema = z
   .object({ projectPath: nonEmptyStr, sessionId: nonEmptyStr, originalRequestId: nonEmptyStr })
   .strict();
-const extractMetadataAndDisposition = (result: unknown) => {
-  const metadata =
-    isPlainObject(result) && isPlainObject(result.metadata) ? result.metadata : undefined;
-  const disposition =
-    metadata && isPlainObject(metadata.nativeLeafDisposition)
-      ? metadata.nativeLeafDisposition
-      : undefined;
-  return { metadata, disposition };
-};
 export const nativeMentionByteAssemblyReceiptSchema: z.ZodType<NativeMentionByteAssemblyReceipt> = z
   .object({
     kind: z.literal('native-mention-byte-assembly'),
@@ -406,6 +399,13 @@ async function executeNativeOperationToolInner<T>(
     },
     (tx) => {
       input.qualify(tx);
+      retireFailedNoEffectAcceptOccurrenceInTx(
+        tx,
+        producer.toolId,
+        producer.role,
+        sessionId,
+        occurrenceKey,
+      );
       const existing = tx.getSync<{ actor: string; project_path: string; revisions_json: string }>(
         "SELECT actor,project_path,revisions_json FROM closure_pi_authority WHERE scope='session' AND scope_id=?",
         sessionId,

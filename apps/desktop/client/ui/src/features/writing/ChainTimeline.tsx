@@ -1,23 +1,23 @@
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useManagedTick } from '../../shared/hooks/useManagedTick';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
 import { Badge, FluentIcon } from '../../shared/components/fluent';
-import { CollapseMotion } from '../../shared/components/motion';
 import {
   isWriterSubphaseLabel,
   resolveChainPreparingLabelKey,
   type ChainRunState,
 } from '../../shared/store/chainStreamBuffer';
 import { ArtifactCard, localizeFindingVerdict } from './ChainArtifactCard';
+import { Fold, LapBlock, PendingNodeRow, SegmentHead } from './ChainTimelineRows';
 import type { ChainTimelineState, TimelineNodeEntry } from '../../shared/store/chainTimeline';
 import { extractChainDraftView } from '../agent-panel/chainEnvelope';
 import { sanitizeEscalateTextForAuthor } from '../agent-panel/questionDisplayFormat';
 import { toolLabel } from '../agent-panel/toolMeta';
 import { formatChainToolInputSummary } from './chainToolSummary';
-import { nodeCatalogEntry, type ChainNodeSegment } from './nodeCatalog';
+import { nodeCatalogEntry } from './nodeCatalog';
 import { ChainNodeIcon } from './chainNodeIcons';
 import { isFrozenChainStatus } from './chainOutcomeProjection';
 
@@ -38,55 +38,12 @@ import {
   projectTimelineFeed,
   type ReasoningPhaseGroup,
   type TimelineFeedBlock,
-  type TimelineLap,
 } from './chainTimelineView';
 
 // Writing-page run timeline components (meta bar, segmented feed, tool rows, prose stream).
 
 function renderMarkdown(content: string): string {
   return DOMPurify.sanitize(marked.parse(content, { async: false }) as string);
-}
-
-function Fold({
-  defaultOpen,
-  summary,
-  children,
-}: {
-  defaultOpen: boolean;
-  summary: ReactNode;
-  children: ReactNode;
-}) {
-  const [open, setOpen] = useState(defaultOpen);
-  const [userTouched, setUserTouched] = useState(false);
-  const bodyId = useId();
-  useEffect(() => {
-    if (!userTouched) setOpen(defaultOpen);
-  }, [defaultOpen, userTouched]);
-  return (
-    <div className="writing-fold" data-fold-open={open ? 'true' : 'false'}>
-      <button
-        type="button"
-        className="writing-fold-summary"
-        aria-expanded={open}
-        aria-controls={open ? bodyId : undefined}
-        onClick={() => {
-          setUserTouched(true);
-          setOpen((prev) => !prev);
-        }}
-      >
-        <FluentIcon
-          name="chevronRight"
-          className={`writing-fold-tw writing-chevron--right${open ? ' is-open' : ''}`}
-        />
-        <span className="writing-fold-summary-text">{summary}</span>
-      </button>
-      <CollapseMotion visible={open}>
-        <div id={bodyId} className="writing-collapse-host">
-          <div className="writing-fold-body">{children}</div>
-        </div>
-      </CollapseMotion>
-    </div>
-  );
 }
 
 // ── 产出卡（五 kind）已拆入 ChainArtifactCard.tsx ──
@@ -342,84 +299,6 @@ function NodeRow({
   );
 }
 
-function PendingNodeRow({ nodeId }: { nodeId: string }) {
-  const resolvedLocale = useAppStore((s) => s.resolvedLocale);
-  const { t } = useI18n(resolvedLocale);
-  const catalog = nodeCatalogEntry(nodeId);
-  return (
-    <div
-      className="writing-node writing-node--pending"
-      data-node-id={nodeId}
-      data-node-status="pending"
-    >
-      <span className="writing-node-pip closure-writing-pip" aria-hidden="true" />
-      <div className="writing-node-row">
-        {catalog ? <ChainNodeIcon name={catalog.icon} className="writing-node-icon" /> : null}
-        <span className="writing-node-name">{nodeDisplayName(nodeId, t)}</span>
-      </div>
-    </div>
-  );
-}
-
-function SegmentHead({ segment }: { segment: ChainNodeSegment }) {
-  const resolvedLocale = useAppStore((s) => s.resolvedLocale);
-  const { t } = useI18n(resolvedLocale);
-  return (
-    <div className="writing-seg-head" data-timeline-segment={segment}>
-      <span className="writing-seg-name">{t(`chain.segment.${segment}`)}</span>
-      <span className="writing-seg-line" aria-hidden="true" />
-      <span className="writing-seg-info">{t(`chain.segment.${segment}Info`)}</span>
-    </div>
-  );
-}
-
-function LapBlock({ lap, children }: { lap: TimelineLap; children: ReactNode }) {
-  const resolvedLocale = useAppStore((s) => s.resolvedLocale);
-  const { t } = useI18n(resolvedLocale);
-  const lapLabel = t('chain.lap.label', { n: lap.index });
-  if (!lap.closed) {
-    return (
-      <div className="writing-lap" data-timeline-lap={lap.index} data-lap-state="active">
-        <div className="writing-lap-head">
-          <span className="writing-lap-tag writing-lap-tag--cur">{lapLabel}</span>
-          <span className="writing-lap-line" aria-hidden="true" />
-        </div>
-        {children}
-      </div>
-    );
-  }
-  const rd = lap.routeDecision;
-  const localizedDecision = rd ? localizeFindingVerdict(rd.decision, t) : '—';
-  const summary = rd
-    ? rd.reason
-      ? t('chain.lap.summaryWithReason', {
-          count: lap.entries.length,
-          decision: localizedDecision,
-          reason: sanitizeEscalateTextForAuthor(rd.reason),
-        })
-      : t('chain.lap.summary', { count: lap.entries.length, decision: localizedDecision })
-    : t('chain.lap.summary', { count: lap.entries.length, decision: '—' });
-  return (
-    <div
-      className="writing-lap writing-lap--history"
-      data-timeline-lap={lap.index}
-      data-lap-state="historical"
-    >
-      <Fold
-        defaultOpen={false}
-        summary={
-          <span className="writing-fold-parts">
-            <span className="writing-lap-tag">{lapLabel}</span>
-            <span className="writing-lap-history-summary">{summary}</span>
-          </span>
-        }
-      >
-        {children}
-      </Fold>
-    </div>
-  );
-}
-
 // ── 时间线 feed ──
 
 /** 空时间线稳定引用，避免 timeline 缺席时数组字面量反复换 identity。 */
@@ -450,6 +329,7 @@ export function ChainTimelineFeed({ timeline, run, now: nowProp }: FeedProps) {
     () => projectTimelineFeed(entries, run?.totalNodeCount),
     [entries, run?.totalNodeCount],
   );
+  const completedSet = useMemo(() => new Set(run?.completedNodes ?? []), [run?.completedNodes]);
   const endFallback = frozen ? run.updatedAt : now;
 
   // entry → 全 feed 下标（耗时区间投影用；引用同一数组元素，Map 键 = 对象恒等）。
@@ -513,7 +393,17 @@ export function ChainTimelineFeed({ timeline, run, now: nowProp }: FeedProps) {
                 </LapBlock>
               ))}
           {block.pendingNodeIds.map((nodeId) => (
-            <PendingNodeRow key={`pending-${nodeId}`} nodeId={nodeId} />
+            <PendingNodeRow
+              key={`pending-${nodeId}`}
+              nodeId={nodeId}
+              status={
+                nodeId === run?.currentNodeId && run?.status === 'paused'
+                  ? 'paused'
+                  : completedSet.has(nodeId)
+                    ? 'done'
+                    : 'pending'
+              }
+            />
           ))}
         </div>
       ))}

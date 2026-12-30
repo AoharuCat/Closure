@@ -184,6 +184,7 @@ agent:
   reviewContinue: "執筆を続行"
   reviewAbort: "中止"
   reviewAcceptFinal: "最終稿を承認"
+  reviewAcceptingFinal: "最終稿を保存中…"
   guardAnchorNote: "アンカー外の本文は一切変更なし——差分は指定段落のみを対象とし、その他の本文はバイト単位でそのまま保持されます。"
   reviewResuming: "再開中…"
   reviewWordCount: "{count} 文字"
@@ -413,6 +414,7 @@ agent:
   errorNativeLiveRecordCorrupt: "このタスクのローカル実行記録に異常が見つかったため、データ保護のため処理を中止しました。新しくやり直すか、アプリを再起動して内容を確認してください。"
   errorNativeChapterOriginalMismatch: "この章タスクの元の参照記録が一致しなくなったため、安全に再開できません。章の状態を更新してからやり直してください。"
   errorChainResumeRefused: "現在の執筆タスクは中断地点からの再開条件を満たしていません。章とチャットの状態を確認して、新しく開始してください。"
+  errorFinalAcceptFailed: "最終稿を保存できませんでした。下書きはこの画面に残っています。章の状態を確認して再試行するか、破棄してやり直してください。"
   errorNativeCheckpointCurrentUnavailable: "この会話の古い章執筆チェックポイント状態が見つからないため、重複書き込みを防ぐ目的で一時停止しました。下の「異常チェックポイントをリセット」を押すか、右上の「+」で新しい会話を始めて続けてください。"
   errorWriterToolThreeConsecutiveRounds: "ツール呼び出しが3ラウンド連続で失敗したため、このサブタスクを中止しました。"
   errorAtlasReadBudget: "世界アトラスの確認がタイムアウトしました。「続ける」から再試行できます。"
@@ -464,7 +466,6 @@ agent:
   chainInterruptedAt: "中断箇所：{node}"
   chainFailedAt: "失敗箇所：{node}"
   reviewInterruptedKept: "チェーンの再開が中断されました——レビューパネルは保持されているため、続行または改稿して再実行できます（再実行の起点は前回レビュー時のスナップショットです）"
-  reviewInterruptedKeptWithReason: "チェーンの再開が中断されました（{reason}）——レビューパネルは保持されているため、続行または改稿して再実行できます（再実行の起点は前回レビュー時のスナップショットです）"
   settingMd:
     retry: "提案の復元を再試行"
     loading: "記録済みの提案を復元中…"

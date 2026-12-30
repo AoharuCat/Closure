@@ -6,8 +6,12 @@ import {
 import type { ChainRunState } from '../../shared/store/chainStreamBuffer';
 import { resolveChainPreparingLabelKey } from '../../shared/store/chainStreamBuffer';
 import { resolveObservedChainSession } from './chainTimelineView';
+import { Button } from '../../shared/components/fluent';
+import { Collapsible } from '../../shared/components/Collapsible';
 import { InlineNotice } from '../../shared/components/feedback';
-import { PanelBody, PanelShell } from '../../shared/components/panel';
+import { PanelBody, PanelError, PanelShell } from '../../shared/components/panel';
+import type { ReviewResumeError } from '../../shared/store/chapterReviewTypes';
+import type { ManuscriptInspectionFailure } from './manuscriptInspection';
 import { sameProjectPath } from '../../shared/store/projectRunBusy';
 import {
   extractPlanEscalateFromSummary,
@@ -189,6 +193,73 @@ export function PausedMarkdownPreview({
   );
 }
 
+export function WritingPausedBriefRedoRow({
+  briefFeedback,
+  setBriefFeedback,
+  disabled,
+  onRedo,
+  t,
+}: {
+  briefFeedback: string;
+  setBriefFeedback: (value: string) => void;
+  disabled: boolean;
+  onRedo: () => void;
+  t: (key: string) => string;
+}) {
+  return (
+    <div className="writing-paused-intent-input-row" data-testid="writing-paused-brief-redo-row">
+      <input
+        type="text"
+        className="writing-paused-intent-input"
+        data-testid="writing-paused-brief-feedback-input"
+        value={briefFeedback}
+        placeholder={t('workbench.continuation.briefRevisePlaceholder')}
+        disabled={disabled}
+        onChange={(e) => setBriefFeedback(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+          if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            onRedo();
+          }
+        }}
+      />
+      <Button
+        appearance="subtle"
+        size="small"
+        data-testid="writing-paused-brief-redo-btn"
+        disabled={disabled}
+        onClick={onRedo}
+      >
+        {t('workbench.continuation.revisePlan')}
+      </Button>
+    </div>
+  );
+}
+
+export function WritingPausedPreviousDraft({
+  content,
+  t,
+}: {
+  content: string;
+  t: (key: string) => string;
+}) {
+  return (
+    <Collapsible
+      className="closure-disclosure"
+      headerClassName="closure-disclosure__trigger"
+      bodyClassName="closure-disclosure__body"
+      chevron="start"
+      chevronIcons={{ closed: 'chevron_right', open: 'expand_more' }}
+      header={t('workbench.continuation.previousComplete')}
+    >
+      <div className="writing-paused-text">
+        <PausedMarkdownPreview content={content} />
+      </div>
+    </Collapsible>
+  );
+}
+
 export function WritingPausedHandoffCard({
   runId,
   t,
@@ -316,6 +387,43 @@ export function resolvePausedCheckpointFromSession(
     ...(normalizedChapterId ? { chapterId: normalizedChapterId } : {}),
   };
   return { status: 'available', episodeId: parsed.data.episodeId, pausedReview };
+}
+
+export function resolveMatchingResumeError(
+  rawError: ReviewResumeError | undefined,
+  currentRunId: string | undefined,
+): ReviewResumeError | undefined {
+  if (!rawError) return undefined;
+  if (rawError.runId && currentRunId && rawError.runId !== currentRunId) return undefined;
+  return rawError;
+}
+
+export function WritingPausedFooterNotices({
+  retained,
+  resumeError,
+  inspectionFailure,
+  t,
+}: {
+  retained: boolean;
+  resumeError: ReviewResumeError | undefined;
+  inspectionFailure: ManuscriptInspectionFailure | null;
+  t: (key: string) => string;
+}) {
+  return (
+    <>
+      {retained && (
+        <InlineNotice intent="neutral" compact animated={false} role="status">
+          {t('workbench.continuation.notConfirmed')}
+        </InlineNotice>
+      )}
+      {resumeError && (
+        <PanelError message={resumeError.message} data-testid="writing-paused-resume-error" />
+      )}
+      {inspectionFailure && (
+        <PanelError message={t(`workbench.manuscript.failure.${inspectionFailure}`)} />
+      )}
+    </>
+  );
 }
 
 export function applyResolvedPausedCheckpoint(

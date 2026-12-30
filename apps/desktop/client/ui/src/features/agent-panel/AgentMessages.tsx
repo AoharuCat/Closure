@@ -27,6 +27,7 @@ import { AssistantTurnTrace } from './TurnTrace';
 import { mergeCouncilTurnBlocks } from './councilGroupMerge';
 import { ChainRunCard } from './ChainRunCard';
 import { WritingPausedRun } from '../writing/WritingPausedRun';
+import { isViewingWritingRunForSession } from '../writing/writingRunNavigation';
 import { isSuppressedOwnChainRun } from '../writing/writingDirectorTypes';
 import { isBrokenCurrentCheckpointErrorLine } from '../writing/chainOutcomeProjection';
 import {
@@ -36,9 +37,12 @@ import {
 } from '../../shared/components/enhanced';
 import { getEnhancedGoalProcessMeta } from '../../shared/api/enhancedGenerationRuntime';
 import { isEnhancedDialoguePendingError } from '../../shared/store/enhancedGenerationRuntimeStore';
+import {
+  BridgeNoticeStrip,
+  ModelFallbackNoticeStrip,
+  ModelSelectionNoticeStrip,
+} from './AgentMessageNoticeStrips';
 import { useEnhancedGenerationRuntime } from '../../shared/hooks/useEnhancedGenerationRuntime';
-import { fallbackKindLabelKey, modelDisplayName } from '../../shared/model/modelDisplay';
-import { renderAgentErrorMessage } from '../../shared/utils/agentErrorDisplay';
 import { extractPresentResultFallbackSummary, roleLabel, toolLabel } from './toolMeta';
 import {
   useCouncilMemberStates,
@@ -79,7 +83,6 @@ import {
 } from './AuthorOpinionReceiptPill';
 import { canContinueAbortedTurn } from './turnResumeState';
 import {
-  bridgeNoticePresentationOf,
   hasOutlineContent,
   isTurnSettledProseBlock,
   outlineFieldsOf,
@@ -374,6 +377,15 @@ export const AgentMessages = memo(function AgentMessages({
   );
   const chainStreamLength = chainRun.run?.streamText.length ?? 0;
   const chainCardMounted = chainRun.run ? 1 : 0;
+  const viewingTargetRun = useAppStore((s) => isViewingWritingRunForSession(s, chainRun.ownerSid));
+  const ownerHasPendingQuestion = useAppStore((s) =>
+    Boolean(
+      chainRun.ownerSid && (s.pendingQuestionsBySession?.[chainRun.ownerSid]?.length ?? 0) > 0,
+    ),
+  );
+  const ownerPausedReview = useChapterReviewStore((s) =>
+    chainRun.ownerSid ? s.pausedReviewBySession[chainRun.ownerSid] : undefined,
+  );
 
   const enhancedSessionScope = useAppStore(
     useShallow((s) =>
@@ -981,14 +993,32 @@ export const AgentMessages = memo(function AgentMessages({
           }
         />
       )}
-      {shownRun && Boolean(shownRun.runId) && chainRun.ownerSid && !retryScope.disabled && (
-        <WritingPausedRun
-          sessionId={chainRun.ownerSid}
-          run={shownRun}
-          hideTerminalContinue
-          suppressedByEnhancedGoal={hasPausedChapterEnhancedGoal}
-        />
-      )}
+      {shownRun &&
+        Boolean(shownRun.runId) &&
+        chainRun.ownerSid &&
+        !retryScope.disabled &&
+        (viewingTargetRun &&
+        shownRun.status === 'paused' &&
+        !hasPausedChapterEnhancedGoal &&
+        !ownerHasPendingQuestion &&
+        !ownerPausedReview?.researchSuspension ? (
+          <InlineNotice
+            intent="neutral"
+            compact
+            animated={false}
+            role="status"
+            data-testid="agent-paused-in-writing-run-notice"
+          >
+            {t('workbench.continuation.pausedShownInWritingRun')}
+          </InlineNotice>
+        ) : (
+          <WritingPausedRun
+            sessionId={chainRun.ownerSid}
+            run={shownRun}
+            hideTerminalContinue
+            suppressedByEnhancedGoal={hasPausedChapterEnhancedGoal}
+          />
+        ))}
       {fallbackNotices.length > 0 && (
         <div className="agent-fallback-notices">
           {fallbackNotices.map((notice) => (
@@ -1191,129 +1221,3 @@ export const AgentMessages = memo(function AgentMessages({
     </div>
   );
 });
-
-function ModelFallbackNoticeStrip({
-  notice,
-  t,
-  modelConfig,
-}: {
-  notice: ModelFallbackNotice;
-  t: StripT;
-  modelConfig: ModelConfig | undefined;
-}) {
-  const kindKey = fallbackKindLabelKey(notice.reason);
-  const reasonLabel = kindKey ? t(kindKey) : notice.reason.split(':')[0]?.trim() || notice.reason;
-  return (
-    <InlineNotice
-      intent="info"
-      iconName="refresh"
-      compact
-      role="status"
-      className="agent-fallback-notice"
-    >
-      {t('agent.modelFallbackNotice', {
-        from: modelDisplayName(modelConfig, notice.from),
-        to: modelDisplayName(modelConfig, notice.to),
-        reason: reasonLabel,
-      })}
-      {notice.scopeLabel && (
-        <span className="agent-fallback-notice-scope"> · {notice.scopeLabel}</span>
-      )}
-    </InlineNotice>
-  );
-}
-
-type StripT = (k: string, v?: Record<string, string | number>) => string;
-const MODEL_SELECTION_NOTICE_KEYS: Record<CouncilMemberState['status'], string> = {
-  queued: 'agent.modelSelectionNotice',
-  running: 'agent.modelSelectionNoticeRunning',
-  completed: 'agent.modelSelectionNoticeCompleted',
-  partial: 'agent.modelSelectionNoticePartial',
-  failed: 'agent.modelSelectionNoticeFailed',
-  aborted: 'agent.modelSelectionNoticeAborted',
-  unknown: 'agent.modelSelectionNoticeHistorical',
-};
-const modelSelectionNoticeKey = (s: CouncilMemberState['status'] | undefined) =>
-  (s && MODEL_SELECTION_NOTICE_KEYS[s]) || 'agent.modelSelectionNoticeHistorical';
-function ModelSelectionNoticeStrip({
-  notice,
-  councilState,
-  t,
-  modelConfig,
-}: {
-  notice: ModelSelectionNotice & { childSessionId?: string };
-  councilState?: CouncilMemberState;
-  t: StripT;
-  modelConfig: ModelConfig | undefined;
-}) {
-  const rawRole = notice.scopeLabel ?? councilState?.role;
-  const parts = rawRole?.split('·') ?? [];
-  let scopeText = rawRole
-    ? roleLabel(
-        parts.length >= 2 && parts[1] === notice.modelId
-          ? [parts[0], ...parts.slice(2)].join('·')
-          : rawRole,
-        t,
-      )
-    : undefined;
-  const perspective = councilState?.perspective?.trim();
-  if (perspective && !scopeText?.includes(perspective))
-    scopeText = scopeText ? `${scopeText} · ${perspective}` : perspective;
-  const status = councilState?.status;
-  const mainCopy = t(modelSelectionNoticeKey(status), {
-    model: modelDisplayName(modelConfig, { keyId: notice.keyId, modelId: notice.modelId }),
-  });
-  const reason = councilState?.reason?.trim();
-  const reasonText = reason
-    ? t('agent.councilStatusReason', { reason: renderAgentErrorMessage(reason, t) })
-    : undefined;
-  const noticeIntent =
-    status === 'failed' || status === 'aborted' || status === 'partial'
-      ? 'warning'
-      : status === 'completed'
-        ? 'success'
-        : 'neutral';
-  const statusClass = status ? ` agent-fallback-notice--${status}` : '';
-  return (
-    <div
-      className={`agent-fallback-notice-host${statusClass}`}
-      data-council-status={status ?? 'historical'}
-      title={reasonText ? `${mainCopy} — ${reasonText}` : mainCopy}
-    >
-      <InlineNotice
-        intent={noticeIntent}
-        iconName="people"
-        compact
-        role="status"
-        className={`agent-fallback-notice${statusClass}`}
-      >
-        {mainCopy}
-        {scopeText && <span className="agent-fallback-notice-scope"> · {scopeText}</span>}
-        {reasonText && <span className="agent-fallback-notice-reason"> · {reasonText}</span>}
-      </InlineNotice>
-    </div>
-  );
-}
-
-/** Single bridge runtime notice strip. */
-function BridgeNoticeStrip({ notice, t }: { notice: BridgeNotice; t: StripT }) {
-  const meta = bridgeNoticePresentationOf(notice.notice);
-  return (
-    <InlineNotice
-      intent={meta.tone === 'warn' ? 'warning' : 'neutral'}
-      iconName={meta.tone === 'warn' ? 'warning' : 'info'}
-      compact
-      role="status"
-      className={`agent-bridge-notice agent-bridge-notice--${meta.tone}`}
-    >
-      {t(meta.key)}
-      {notice.toolName && <span className="agent-bridge-notice-scope"> · {notice.toolName}</span>}
-      {notice.count !== undefined && notice.count > 1 && (
-        <span className="agent-bridge-notice-scope">
-          {' '}
-          {t('agent.bridgeNoticeRepeatSuffix', { n: notice.count })}
-        </span>
-      )}
-    </InlineNotice>
-  );
-}

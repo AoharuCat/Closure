@@ -193,6 +193,7 @@ agent:
   reviewContinue: "继续写"
   reviewAbort: "放弃"
   reviewAcceptFinal: "接受终稿"
+  reviewAcceptingFinal: "正在保存终稿…"
   guardAnchorNote: "锚外文字零改动——diff 只覆盖锚定段落，其余正文 byte 级保留。"
   reviewResuming: "续跑中..."
   reviewWordCount: "{count} 字"
@@ -452,6 +453,7 @@ agent:
   errorNativeLiveRecordCorrupt: "当前任务的本地运行记录出现异常或已损坏，系统已中止继续执行以保护数据。请重新发起请求，或重启应用后核对内容。"
   errorNativeChapterOriginalMismatch: "当前章节任务的原始来源记录已发生变化，暂时无法安全继续。请刷新章节状态后重新发起写章或同步。"
   errorChainResumeRefused: "当前写章任务暂不符合断点续跑条件，请确认章节与对话状态后重新发起写章。"
+  errorFinalAcceptFailed: "终稿保存失败，草稿仍保留在当前界面。请检查章节状态后重试，或点击「放弃」后重新发起。"
   errorNativeCheckpointCurrentUnavailable: "检测到当前对话的旧写章检查点状态缺失，已暂停写入以防重复。可点击下方「重置异常断点」或右上角「+」新建对话后继续写作。"
   errorWriterToolThreeConsecutiveRounds: "连续多轮工具调用失败，本次子任务已中止"
   errorAtlasReadBudget: "世界图册校验超时，可点击继续写章重试。"
@@ -512,7 +514,6 @@ agent:
   # dogfood R2 #105 缓①（08-30）：resume 被动中断（continue/redo 返 aborted/error）保留审阅卡的
   # toast——保留载荷是上一 pause 的旧快照，重跑起点即该快照。
   reviewInterruptedKept: "链段续跑被中断——审阅卡已保留，可重新继续/改稿重跑（重跑起点为上次审阅时的快照）"
-  reviewInterruptedKeptWithReason: "链段续跑被中断（{reason}）——审阅卡已保留，可重新继续/改稿重跑（重跑起点为上次审阅时的快照）"
   # Story 2.2 WP-B：setting_md_patch 审阅卡。
   settingMd:
     retry: "重试恢复提议"

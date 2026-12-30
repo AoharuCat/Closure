@@ -24,6 +24,7 @@ workbench:
     researchSuspensionHint: "写前核查已暂停并等待你的回复，请前往右侧对话面板确认后再继续。"
     openDialogue: "打开对话面板"
     handoffPending: "写章链已到达停靠点，正在整理审阅卡片…"
+    pausedShownInWritingRun: "当前章节的审阅操作已在左侧「写作运行」展开，请直接在主区处理。"
   discussionPlanTitle: 讨论方案
   discussionPlanChoice: 请选择是否开始这份讨论方案；参与模型或任务有变化时，需要重新确认。
   discussionPlanUnavailable: 暂时无法核对这份讨论方案，请刷新会话后再选择。
@@ -442,11 +443,12 @@ workbench:
     back: 返回原对话
     reread: 重新读取
     reading: 正在读取…
-    retained: "运行 {run} 的保留稿件"
-    paused: "运行 {run} 的暂停稿件"
-    boundary: 仅供阅读；不代表当前来源有效、正文已保存、全章完成或可以继续执行。
+    retained: "历史只读稿件"
+    paused: "暂停审核中的只读草稿"
+    boundary: "此视图仅供核对阅读，尚未保存为正式章节；如需保存或修改，请返回原视图操作。"
     provenance: 稿件来源
     session: 会话
+    run: "运行记录"
     chapter: 章节
     entry: 原始结果记录
     call: 工具调用

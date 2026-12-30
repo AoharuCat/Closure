@@ -101,7 +101,6 @@ import { z } from 'zod';
 import {
   chapterBriefSchema,
   evaluatePreWriteReadinessValve,
-  parseRevisionIntent,
 } from '@closure/shared-contracts/agent-tools';
 import { readAtlasWorkspaceForProjectFile } from './toolHandlers/coldStartStaticRead';
 import { readWritingRulesSync } from './toolHandlers/cardSchemaAndGraphHandlers';
@@ -110,14 +109,8 @@ import {
   loadActiveProjectStyleExemplarState,
   readStyleMdBodySync,
 } from './preWriteStyleContextBridge';
-import {
-  captureAbortedPartialSwipeBestEffort,
-  consumeEphemeralRevisionNoteForChapter,
-} from '../fs/chapterSwipeCaptureHelper';
-import {
-  captureStorySyncBaselinesFromDisk,
-  recordStorySyncProjectDocBaseline,
-} from './toolHandlers/storySyncAuthorPreserve';
+import { captureAbortedPartialSwipeBestEffort } from '../fs/chapterSwipeCaptureHelper';
+import { recordStorySyncProjectDocBaseline } from './toolHandlers/storySyncAuthorPreserve';
 import { installTemporalFactsChainArtifactInjector } from './toolHandlers/storySyncSurgicalBridge';
 import { settleStorySyncSettingMdPatches } from './toolHandlers/settingMdSurgicalGuardBridge';
 import {
@@ -160,17 +153,7 @@ import {
   summarizeRunSnapshot,
   prepareChapterChainSession,
   isAuthorizedDirectWriteMode,
-  getLintEngine,
-  projectLintReportForL2,
-  writeLintChapterLedger,
-  scanPlatformAuditRedlines,
-  runStandaloneChapterReview,
-  settleChapterProseAndEvolution,
   registerPostWriteSelfEvolutionCallback,
-  type WorkflowRuntime,
-  type StandaloneChapterReviewInput,
-  type StandaloneChapterReviewMode,
-  type StandaloneChapterReviewResult,
   type PostWriteSelfEvolutionCallbackResult,
   type PostWriteSelfEvolutionRecordInput,
   type ChainCompletedEventPayload,
@@ -196,16 +179,13 @@ import {
 } from '@closure/creative-domains/runtime/tavernCompat/carrier/chapterChainSovereigntyBridge';
 export { installTavernSovereigntyChainArtifactInjector, resolveTavernSovereigntyForChapterChain };
 import {
-  assertNotInternalProjectMetadataPath,
   assertSafePath,
-  assertStrictlyInside,
   assertWithinProject,
   assertWritableSafePath,
   normalizeProjectKey,
 } from '@closure/shell-core/core/pathGuard';
 import { getLogger } from '@closure/shell-core/logger';
-import { isProjectLockHeld, withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
-import { saveProjectWithLockGuard } from './toolHandlers/projectHandlers';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import { recordVerifiedChapterSelfEvolution as recordHindsightVerifiedChapterSelfEvolution } from '@closure/storage-engine/runtime/hindsight/authorFeedbackAutoRetain';
 
 /** Shell Hindsight self-evolution callback registered on `@closure/desktop-agent`. */
@@ -252,53 +232,28 @@ export function recordVerifiedChapterSelfEvolution(
   };
 }
 
-const normalizeCandidateTitles = (raw: unknown): string[] =>
-  Array.isArray(raw)
-    ? [
-        ...new Set(
-          raw
-            .filter((x): x is string => typeof x === 'string')
-            .map((x) => x.trim())
-            .filter(Boolean),
-        ),
-      ]
-    : [];
-export async function persistCandidateTitlesForChapter(
+export function persistCandidateTitlesForChapter(
   projectPath: string,
   chapterId: string | undefined,
   candidateTitles: readonly string[] | undefined,
 ): Promise<void> {
-  const cleanId = typeof chapterId === 'string' ? chapterId.trim() : '';
-  const cleanCandidates = normalizeCandidateTitles(candidateTitles);
-  if (!cleanId || cleanCandidates.length === 0) return;
-  try {
-    await withProjectLock(projectPath, async () => {
-      const { loadProject, saveProject } = await import('../sync');
-      const doc = loadProject(projectPath) as Record<string, unknown> | null;
-      const novel = doc?.novel as Record<string, unknown> | undefined;
-      if (!doc || !novel || !Array.isArray(novel.chapters)) return;
-      const matched = novel.chapters.find(
-        (ch) => ch && typeof ch === 'object' && (ch as Record<string, unknown>).id === cleanId,
-      ) as Record<string, unknown> | undefined;
-      if (!matched) return;
-      matched.candidate_titles = cleanCandidates;
-      const meta = (
-        doc.meta && typeof doc.meta === 'object' && !Array.isArray(doc.meta)
-          ? doc.meta
-          : (doc.meta = {})
-      ) as Record<string, unknown>;
-      meta.version =
-        (typeof meta.version === 'number' && Number.isFinite(meta.version) ? meta.version : 0) + 1;
-      meta.updated_at = new Date().toISOString();
-      saveProject(projectPath, doc as never);
-    });
-  } catch (err) {
-    getLogger().warn(
-      { err: err instanceof Error ? err.message : String(err), projectPath, chapterId: cleanId },
-      '[closureChainIpc] best-effort candidate_titles sync skipped',
-    );
-  }
+  return persistCandidateTitlesForChapterFile({
+    projectPath,
+    chapterId,
+    candidateTitles,
+    withLock: withProjectLock,
+    loadSyncModule: () => import('../sync'),
+    logWarn: (meta, msg) => getLogger().warn(meta, msg),
+  });
 }
+import {
+  resolveResumeLeaderOriginalRequestId,
+  settleChapterResumeExit,
+} from '../runtime/piDurable/dialogueHost/ports/chapterResumeCheckpointHelper';
+import {
+  normalizeCandidateTitles,
+  persistCandidateTitlesForChapterFile,
+} from '../runtime/piDurable/dialogueHost/ports/workbenchRegistryForwarders';
 import { nativeDialoguePorts } from '../runtime/piDurable/dialogueHostRegistry';
 import { chapterWriteHandler } from './toolHandlers/chapterHandlers';
 import { getProject } from '@closure/storage-engine/db/projectRepository';
@@ -1949,7 +1904,7 @@ export function registerClosureChainIpc(
                 errors: [...(snapshot?.errors ?? []), ...fact.errors],
               };
             } finally {
-              getAgentRuntime().releaseChapterSnapshotResume(sessionId);
+              await getAgentRuntime().releaseChapterSnapshotResume(sessionId);
               unregisterStreamAbortController(sessionId, abort);
               gate.release();
             }
@@ -2118,6 +2073,8 @@ export function registerClosureChainIpc(
         let finalAcceptLanded = false;
         let finalAcceptArtifact: ChapterAcceptArtifact | undefined;
         let finalAcceptLandedChapterId: string | undefined;
+        let resumeLeaderRequestId: string | undefined;
+        let resumeCheckpointStatus: 'completed' | 'aborted' | 'error' = 'error';
         try {
           // Load snapshot for continue/redo; missing, terminal error, or retired snapshot returns structured error.
           const loadedSnap = await runtime.loadChainSnapshotForResume(
@@ -2138,6 +2095,11 @@ export function registerClosureChainIpc(
           });
           if (unresumableRefusal) return unresumableRefusal;
           const snap = loadedSnap!;
+          resumeLeaderRequestId = await resolveResumeLeaderOriginalRequestId(
+            sessionId,
+            snap,
+            nativeDialoguePorts.readNativeOperationSourceRevisions,
+          );
           const briefInput = snap.artifacts['chapter_brief_input'] as
             | { episodeId?: string; brief?: ChapterBrief }
             | undefined;
@@ -2557,6 +2519,12 @@ export function registerClosureChainIpc(
               const errMsg = summary.errors.filter(Boolean).join('；') || '写章链续跑失败';
               emitChainFail(projectPath, sessionId, errMsg, rid, ro);
             }
+            resumeCheckpointStatus =
+              summary.status === 'completed' || summary.status === 'paused'
+                ? 'completed'
+                : summary.status === 'aborted'
+                  ? 'aborted'
+                  : 'error';
             return summary;
           } catch (err) {
             const msg = err instanceof Error ? err.message : String(err);
@@ -2577,6 +2545,7 @@ export function registerClosureChainIpc(
             );
             const rid = expectedRunId ?? runtime.getChainSnapshot(sessionId)?.runId;
             const isAborted = isIpcAbortError(err, resumeAbortController.signal);
+            resumeCheckpointStatus = isAborted ? 'aborted' : 'error';
             if (!isAborted)
               emitChainFail(projectPath, sessionId, msg, rid, {
                 resume: true,
@@ -2636,10 +2605,23 @@ export function registerClosureChainIpc(
           if (terminalCatchRefusal) return terminalCatchRefusal;
           return { status: 'error', errors: [`chapter chain resume refused: ${message}`] };
         } finally {
-          inFlightChainResumes.delete(resumeFlightKey);
-          runtime.releaseChapterSnapshotResume(sessionId);
-          resumeGate.release();
-          unregisterStreamAbortController(sessionId, resumeAbortController);
+          try {
+            await settleChapterResumeExit({
+              projectPath,
+              sessionId,
+              leaderRequestId: resumeLeaderRequestId,
+              checkpointStatus: resumeCheckpointStatus,
+              finalAcceptLanded,
+              finishCheckpoint: nativeDialoguePorts.finishNativeChapterResumeCheckpoint,
+              releaseResume: (sid, opts) => runtime.releaseChapterSnapshotResume(sid, opts),
+              logWarn: (meta, msg) => getLogger().warn(meta, msg),
+              logError: (meta, msg) => getLogger().error(meta, msg),
+            });
+          } finally {
+            inFlightChainResumes.delete(resumeFlightKey);
+            resumeGate.release();
+            unregisterStreamAbortController(sessionId, resumeAbortController);
+          }
         }
       },
     );

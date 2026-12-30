@@ -117,7 +117,6 @@ export function WritingManuscriptInspection({
             target.kind === 'paused'
               ? 'workbench.manuscript.paused'
               : 'workbench.manuscript.retained',
-            { run: target.runId },
           )}
         </p>
         {selection.incompleteOutput && (
@@ -137,6 +136,8 @@ export function WritingManuscriptInspection({
           <dl>
             <dt>{t('workbench.manuscript.session')}</dt>
             <dd>{target.sessionId}</dd>
+            <dt>{t('workbench.manuscript.run')}</dt>
+            <dd>{target.runId}</dd>
             <dt>{t('workbench.manuscript.chapter')}</dt>
             <dd>{target.chapterId}</dd>
             {target.originalRequestId && (

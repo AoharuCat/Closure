@@ -184,6 +184,7 @@ agent:
   reviewContinue: "繼續寫"
   reviewAbort: "放棄"
   reviewAcceptFinal: "接受終稿"
+  reviewAcceptingFinal: "正在儲存終稿…"
   guardAnchorNote: "錨外文字零改動——差異僅涵蓋錨定段落，其餘內文位元組級完整保留。"
   reviewResuming: "續跑中…"
   reviewWordCount: "{count} 字"
@@ -413,6 +414,7 @@ agent:
   errorNativeLiveRecordCorrupt: "目前任務的本機執行記錄出現異常或已損壞，系統已中止繼續執行以保護資料。請重新發起請求，或重新啟動應用後核對內容。"
   errorNativeChapterOriginalMismatch: "目前章節任務的原始來源記錄已發生變化，暫時無法安全繼續。請重新整理章節狀態後重新發起寫章或同步。"
   errorChainResumeRefused: "目前寫章任務暫不符合斷點續跑條件，請確認章節與對話狀態後重新發起寫章。"
+  errorFinalAcceptFailed: "終稿儲存失敗，草稿仍保留在目前介面。請檢查章節狀態後重試，或點選「放棄」後重新發起。"
   errorNativeCheckpointCurrentUnavailable: "偵測到目前對話的舊寫章檢查點狀態缺失，已暫停寫入以防重複。可點擊下方「重設異常斷點」或右上角「+」新建對話後繼續寫作。"
   errorWriterToolThreeConsecutiveRounds: "連續多輪工具呼叫失敗，本次子任務已中止"
   errorAtlasReadBudget: "世界圖冊校驗逾時，可點擊繼續寫章重試。"
@@ -464,7 +466,6 @@ agent:
   chainInterruptedAt: "已中斷於：{node}"
   chainFailedAt: "失敗於：{node}"
   reviewInterruptedKept: "鏈段續跑遭中斷——審閱卡已保留，可重新繼續／改稿重跑（重跑起點為上次審閱時的快照）"
-  reviewInterruptedKeptWithReason: "鏈段續跑遭中斷（{reason}）——審閱卡已保留，可重新繼續／改稿重跑（重跑起點為上次審閱時的快照）"
   settingMd:
     retry: "重試復原提議"
     loading: "正在復原已紀錄的提議…"

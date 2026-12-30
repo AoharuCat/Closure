@@ -24,6 +24,7 @@ workbench:
     researchSuspensionHint: "Pre-write research is paused pending your reply. Open the dialogue panel on the right to confirm and continue."
     openDialogue: "Open dialogue panel"
     handoffPending: "The chapter chain has paused. Preparing the review card…"
+    pausedShownInWritingRun: "Review actions for this chapter are open in Writing Run on the left. Handle them there."
   discussionPlanTitle: Discussion plan
   discussionPlanChoice: Choose whether to start this exact discussion plan. Changes to its participants or task need a new choice.
   discussionPlanUnavailable: This discussion plan cannot be verified. Refresh the conversation before answering.
@@ -442,11 +443,12 @@ workbench:
     back: Return to conversation
     reread: Read again
     reading: Reading…
-    retained: "Retained manuscript from run {run}"
-    paused: "Paused manuscript from run {run}"
-    boundary: Reading does not establish current source validity, a saved chapter, full coverage, or permission to resume.
+    retained: "Historical read-only draft"
+    paused: "Read-only draft paused for review"
+    boundary: "This view is for reading and checking only — it has not been saved as a chapter yet. Return to the previous view to save or edit."
     provenance: Manuscript provenance
     session: Conversation
+    run: "Run ID"
     chapter: Chapter
     entry: Native result entry
     call: Tool call

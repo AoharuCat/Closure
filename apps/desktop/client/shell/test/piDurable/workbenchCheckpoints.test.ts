@@ -99,3 +99,52 @@ it('localizes aborted checkpoint commit messages without English status suffixes
   await f.checkpoints.finish('1', 'task', 'aborted');
   expect(createNode).toHaveBeenNthCalledWith(2, 'project', 'AI任务结束 · 已中止');
 });
+
+it('rejects closed checkpoints by default, clears rejected pending entry, and allows explicit reopen with fresh pre/post images', async () => {
+  const f = fixture();
+  vi.mocked(createNode)
+    .mockResolvedValueOnce({ oid: 'pre-1' })
+    .mockResolvedValueOnce({ oid: 'post-1' })
+    .mockResolvedValueOnce({ oid: 'pre-2' })
+    .mockResolvedValueOnce({ oid: 'post-2' });
+
+  await f.checkpoints.begin('1', 'task');
+  await f.checkpoints.finish('1', 'task', 'completed');
+
+  // Default begin() stays 100% fail-closed on a completed checkpoint.
+  await expect(f.checkpoints.begin('1', 'task')).rejects.toMatchObject({
+    phase: 'pre',
+    effect: 'none',
+    preOid: 'pre-1',
+    cause: expect.objectContaining({ message: 'workbench-checkpoint-operation-closed' }),
+  });
+  // Rejected promise must be evicted from pending map (not permanently poisoned).
+  expect(f.checkpoints.hasPending('1', 'task')).toBe(false);
+
+  // Explicit allowReopenClosed captures a fresh pre-image and moves row back to prepared.
+  const reopened = await f.checkpoints.begin('1', 'task', { allowReopenClosed: true });
+  expect(reopened).toEqual({ version: 1, preOid: 'pre-2', status: 'prepared' });
+  expect(f.checkpoints.hasPending('1', 'task')).toBe(true);
+  expect(
+    JSON.parse(
+      (await f.db.get<{ record_json: string }>(
+        'SELECT record_json FROM closure_pi_workbench_checkpoints',
+      ))!.record_json,
+    ),
+  ).toEqual({ version: 1, preOid: 'pre-2', status: 'prepared' });
+
+  // Finishing the reopened segment seals post-image cleanly and preserves original binding untouched.
+  await f.checkpoints.finish('1', 'task', 'completed');
+  expect(f.checkpoints.hasPending('1', 'task')).toBe(false);
+  expect(
+    JSON.parse(
+      (await f.db.get<{ record_json: string }>(
+        'SELECT record_json FROM closure_pi_workbench_checkpoints',
+      ))!.record_json,
+    ),
+  ).toMatchObject({ preOid: 'pre-2', postOid: 'post-2', status: 'completed' });
+  const row = await f.db.get<{ binding_json: string }>(
+    'SELECT binding_json FROM closure_pi_bindings',
+  );
+  expect(JSON.parse(row!.binding_json)).toEqual({ original: 'preserved' });
+});

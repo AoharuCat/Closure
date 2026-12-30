@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '../../shared/components/fluent';
-import { Collapsible } from '../../shared/components/Collapsible';
-import { PanelBody, PanelError, PanelHeader, PanelShell } from '../../shared/components/panel';
+import { PanelBody, PanelHeader, PanelShell } from '../../shared/components/panel';
 import { useAppStore } from '../../shared/store/appStore';
 import { useChapterReviewStore } from '../../shared/store/chapterReviewStore';
 import type { RevisionScopeChoice } from '../../shared/store/chapterReviewTypes';
@@ -16,12 +15,16 @@ import {
   applyResolvedPausedCheckpoint,
   derivePausedPreviewTexts,
   PausedMarkdownPreview,
+  resolveMatchingResumeError,
   resolvePausedCheckpointFromSession,
   resolvePausedHeaderTitleKey,
   resolvePausedNoticeKey,
   scrollPauseAnchorIntoView,
   usePausedHandoffRefresh,
+  WritingPausedBriefRedoRow,
+  WritingPausedFooterNotices,
   WritingPausedHandoffCard,
+  WritingPausedPreviousDraft,
   type PausedCheckpointState,
 } from './writingPausedRunHelpers';
 import './writingWave4Sync.css';
@@ -53,6 +56,9 @@ export function WritingPausedRun({
   const resuming = useChapterReviewStore(
     (state) => state.reviewResumingBySession[sessionId] === true,
   );
+  const rawResumeError = useChapterReviewStore(
+    (state) => state.reviewResumeErrorBySession[sessionId],
+  );
   const reviewSelection = useChapterReviewStore(
     (state) => state.reviewSelectionBySession?.[sessionId] ?? null,
   );
@@ -76,6 +82,11 @@ export function WritingPausedRun({
     reason: ManuscriptInspectionFailure;
   } | null>(null);
   const [reading, setReading] = useState(false);
+  const acceptingRef = useRef<{ sessionId: string; runId?: string } | null>(null);
+  const [acceptingTarget, setAcceptingTarget] = useState<{
+    sessionId: string;
+    runId?: string;
+  } | null>(null);
   const [retainedResume, setRetainedResume] = useState<typeof meta>(undefined);
   const [redoInstruction, setRedoInstruction] = useState('');
   const [briefFeedback, setBriefFeedback] = useState('');
@@ -253,6 +264,29 @@ export function WritingPausedRun({
         reviewSelection,
       );
   };
+  const currentRunId = meta?.chainRunId ?? run.runId;
+  const resumeError = resolveMatchingResumeError(rawResumeError, currentRunId);
+  const isAccepting =
+    resuming &&
+    acceptingTarget !== null &&
+    acceptingTarget.sessionId === sessionId &&
+    acceptingTarget.runId === currentRunId;
+  const acceptFinal = () => {
+    if (!current()) return;
+    const target = { sessionId, runId: currentRunId };
+    acceptingRef.current = target;
+    setRetainedResume(undefined);
+    setAcceptingTarget(target);
+    void useChapterReviewStore
+      .getState()
+      .reviewAcceptFinal(undefined, sessionId)
+      .finally(() => {
+        if (acceptingRef.current === target) {
+          acceptingRef.current = null;
+          if (alive.current) setAcceptingTarget(null);
+        }
+      });
+  };
   return (
     <PanelShell
       surface="layer"
@@ -293,38 +327,13 @@ export function WritingPausedRun({
           </p>
         )}
         {isBriefStage && meta?.resumeOptions.includes('redo') && (
-          <div
-            className="writing-paused-intent-input-row"
-            data-testid="writing-paused-brief-redo-row"
-          >
-            <input
-              type="text"
-              className="writing-paused-intent-input"
-              data-testid="writing-paused-brief-feedback-input"
-              value={briefFeedback}
-              placeholder={t('workbench.continuation.briefRevisePlaceholder')}
-              disabled={resuming || reading}
-              onChange={(e) => setBriefFeedback(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-                if (e.key === 'Enter' && !e.shiftKey) {
-                  e.preventDefault();
-                  void redoBriefPlan();
-                }
-              }}
-            />
-            <Button
-              appearance="subtle"
-              size="small"
-              data-testid="writing-paused-brief-redo-btn"
-              disabled={resuming || reading}
-              onClick={() => {
-                void redoBriefPlan();
-              }}
-            >
-              {t('workbench.continuation.revisePlan')}
-            </Button>
-          </div>
+          <WritingPausedBriefRedoRow
+            briefFeedback={briefFeedback}
+            setBriefFeedback={setBriefFeedback}
+            disabled={resuming || reading}
+            onRedo={() => void redoBriefPlan()}
+            t={t}
+          />
         )}
         {!incomplete &&
           paused &&
@@ -376,18 +385,7 @@ export function WritingPausedRun({
           </div>
         )}
         {incomplete?.previousCompleteDraft && previousCompletePreviewText !== undefined && (
-          <Collapsible
-            className="closure-disclosure"
-            headerClassName="closure-disclosure__trigger"
-            bodyClassName="closure-disclosure__body"
-            chevron="start"
-            chevronIcons={{ closed: 'chevron_right', open: 'expand_more' }}
-            header={t('workbench.continuation.previousComplete')}
-          >
-            <div className="writing-paused-text">
-              <PausedMarkdownPreview content={previousCompletePreviewText} />
-            </div>
-          </Collapsible>
+          <WritingPausedPreviousDraft content={previousCompletePreviewText} t={t} />
         )}
         <div className="writing-inspection-actions">
           {isResearchSuspension && (
@@ -429,11 +427,10 @@ export function WritingPausedRun({
               appearance="primary"
               size="small"
               disabled={resuming || reading}
-              onClick={() => {
-                void useChapterReviewStore.getState().reviewAcceptFinal(undefined, sessionId);
-              }}
+              aria-busy={isAccepting ? true : undefined}
+              onClick={acceptFinal}
             >
-              {t('agent.reviewAcceptFinal')}
+              {t(isAccepting ? 'agent.reviewAcceptingFinal' : 'agent.reviewAcceptFinal')}
             </Button>
           )}
           {paused && !incomplete && available && meta?.resumeOptions.includes('continue') && (
@@ -485,14 +482,12 @@ export function WritingPausedRun({
             </Button>
           )}
         </div>
-        {meta && retainedResume === meta && (
-          <InlineNotice intent="neutral" compact animated={false} role="status">
-            {t('workbench.continuation.notConfirmed')}
-          </InlineNotice>
-        )}
-        {failure?.run === run && (
-          <PanelError message={t(`workbench.manuscript.failure.${failure.reason}`)} />
-        )}
+        <WritingPausedFooterNotices
+          retained={Boolean(meta && retainedResume === meta && !resumeError)}
+          resumeError={resumeError}
+          inspectionFailure={failure?.run === run ? failure.reason : null}
+          t={t}
+        />
       </PanelBody>
     </PanelShell>
   );

@@ -24,6 +24,7 @@ import { readCurrentChapterReview } from '@closure/pi-runtime-host/runtime/piDur
 import {
   nativeDialoguePorts,
   readSessionPresentationHistory,
+  reconcileOrphanedChapterCheckpointsForProject,
 } from '../../runtime/piDurable/dialogueHostRegistry';
 import type { ChainModelHistory } from '@closure/shared-contracts';
 import type { DomainActionRegistrar } from '../../security/domainAction';
@@ -157,6 +158,11 @@ export function registerSessionCrudIpc(reg: DomainActionRegistrar, runtime: Work
         session.sessionRole === 'fork' ||
         session.agentName === 'chapter-chain-dogfood' ||
         session.agentName === 'chapter-reextract';
+      if (!isNonPrimaryOrStub) {
+        await reconcileOrphanedChapterCheckpointsForProject(view.projectPath, view.id).catch(
+          () => undefined,
+        );
+      }
       const review = isNonPrimaryOrStub
         ? { review: null, unavailable: null }
         : readCurrentChapterReview({ projectPath: view.projectPath, sessionId: view.id });

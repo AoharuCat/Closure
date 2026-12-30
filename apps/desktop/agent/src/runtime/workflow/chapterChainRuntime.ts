@@ -124,7 +124,7 @@ export function createChapterChainRuntime(
           options,
         );
       } catch (error) {
-        chapterCheckpointClaims.delete(parentSessionId);
+        await chapterOps.releaseChapterSnapshotClaim(parentSessionId);
         inFlightChainSessions.delete(parentSessionId);
         releaseChainGuard();
         throw error;
@@ -489,7 +489,7 @@ export function createChapterChainRuntime(
         throw err;
       } finally {
         inFlightChainSessions.delete(parentSessionId);
-        chapterCheckpointClaims.delete(parentSessionId);
+        await chapterOps.releaseChapterSnapshotClaim(parentSessionId);
         if (!holdsPause) releaseChainGuard();
       }
     },

@@ -184,6 +184,7 @@ agent:
   reviewContinue: "Continuar"
   reviewAbort: "Abortar"
   reviewAcceptFinal: "Aceitar versão final"
+  reviewAcceptingFinal: "Salvando versão final…"
   guardAnchorNote: "Zero alterações fora da âncora — o diff cobre apenas o trecho ancorado; o restante do texto é preservado byte a byte."
   reviewResuming: "Retomando..."
   reviewWordCount: "{count} caracteres"
@@ -413,6 +414,7 @@ agent:
   errorNativeLiveRecordCorrupt: "O registro local desta tarefa está corrompido, então a execução foi interrompida para proteger seus dados. Faça uma nova solicitação ou reinicie o aplicativo."
   errorNativeChapterOriginalMismatch: "O contexto original deste capítulo não corresponde mais, então não é seguro retomar. Atualize o estado do capítulo e reinicie."
   errorChainResumeRefused: "Esta execução de capítulo não pode ser retomada do ponto de controle agora. Verifique o estado e inicie uma nova."
+  errorFinalAcceptFailed: "Não foi possível salvar a versão final. Seu rascunho continua aqui — verifique o estado do capítulo e tente novamente, ou descarte e inicie de novo."
   errorNativeCheckpointCurrentUnavailable: "Um ponto de verificação anterior desta conversa está ausente. A escrita foi pausada para evitar duplicatas. Clique em \"Redefinir ponto de verificação\" abaixo ou inicie uma nova conversa no \"+\" no canto superior direito."
   errorWriterToolThreeConsecutiveRounds: "As chamadas de ferramenta falharam por três rodadas seguidas; esta subtarefa foi interrompida."
   errorAtlasReadBudget: "A verificação do atlas do mundo expirou. Clique em Continuar para tentar novamente."
@@ -464,7 +466,6 @@ agent:
   chainInterruptedAt: "Interrompida em: {node}"
   chainFailedAt: "Falhou em: {node}"
   reviewInterruptedKept: "A retomada da cadeia foi interrompida — o painel de revisão foi mantido; você pode continuar ou refazer (o reinício parte do snapshot da última revisão)"
-  reviewInterruptedKeptWithReason: "A retomada da cadeia foi interrompida ({reason}) — o painel de revisão foi mantido; você pode continuar ou refazer (o reinício parte do snapshot da última revisão)"
   settingMd:
     retry: "Tentar recuperar proposta"
     loading: "Restaurando proposta registrada…"

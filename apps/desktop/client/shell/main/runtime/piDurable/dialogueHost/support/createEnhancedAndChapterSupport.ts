@@ -1,4 +1,5 @@
 import type { HostKernel } from '../kernel/kernelSessionMappings';
+import { liveNativeChapterClaimChecks } from '../types/ownerGuards';
 import { createSupportState } from './supportState';
 import { createEnhancedConversationLifecycle } from './enhancedConversationLifecycle';
 import { createRestoreEnhancedDialogue } from './restoreEnhancedDialogue';
@@ -35,18 +36,20 @@ export function createHostEnhancedAndChapterSupport({ kernel }: { kernel: HostKe
     });
   const { chapterAuthorBinding, chapterAuthorWitnessInTx, captureChapterExecution } =
     createChapterWitnessAndCapture(kernel, state);
-  let readReadonlyFallbackInTxRef!: ReturnType<typeof createChapterReadonlyFallback>;
+  const readReadonlyFallbackRef: {
+    current?: ReturnType<typeof createChapterReadonlyFallback>;
+  } = {};
   const qualifyChapterExecution = createChapterExecutionQualify(
     kernel,
     state,
-    () => readReadonlyFallbackInTxRef,
+    () => readReadonlyFallbackRef.current!,
   );
   const readReadonlyFallbackInTx = createChapterReadonlyFallback(
     kernel,
     state,
     qualifyChapterExecution,
   );
-  readReadonlyFallbackInTxRef = readReadonlyFallbackInTx;
+  readReadonlyFallbackRef.current = readReadonlyFallbackInTx;
   const chapterAuthorProof = createChapterAuthorProof(kernel, state, { chapterAuthorBinding });
   const { chapterCheckpoints, enhancedOriginalWorkflowPendingInTx, enhancedGoalViewInTx } =
     createChapterCheckpointsSupport(kernel, state, {
@@ -54,6 +57,14 @@ export function createHostEnhancedAndChapterSupport({ kernel }: { kernel: HostKe
       readReadonlyFallbackInTx,
       chapterAuthorProof,
     });
+  const hasActiveChapterClaimInHost = (claimId: string): boolean =>
+    !kernel.mutable.state?.closed && chapterCheckpoints.hasActiveClaim(claimId);
+  let hostClaimChecks = liveNativeChapterClaimChecks.get(state.normalizedHostProjectKey);
+  if (!hostClaimChecks) {
+    hostClaimChecks = new Set();
+    liveNativeChapterClaimChecks.set(state.normalizedHostProjectKey, hostClaimChecks);
+  }
+  hostClaimChecks.add(hasActiveChapterClaimInHost);
   const { readConfiguredOriginInTx, discoverOperationFamilyInTx } = createConfiguredOriginReader(
     kernel,
     { readReadonlyFallbackInTx },
@@ -95,6 +106,11 @@ export function createHostEnhancedAndChapterSupport({ kernel }: { kernel: HostKe
   late.enhancedGoalControllers = state.enhancedGoalControllers;
   late.inChapterAuthorScope = state.inChapterAuthorScope;
   late.readConfiguredOriginInTx = readConfiguredOriginInTx;
+  late.reconcileOrphanedChapterCheckpointsInTx = (tx, parentSessionId) =>
+    chapterCheckpoints.reconcileOrphanedConsumed(tx, {
+      ...(parentSessionId ? { parentSessionId } : {}),
+      isLiveRunning: (sid) => state.isParentChainLiveInHost(sid),
+    });
 
   return {
     enhancedGoalRestorers: state.enhancedGoalRestorers,
@@ -131,6 +147,7 @@ export function createHostEnhancedAndChapterSupport({ kernel }: { kernel: HostKe
     chapterCancellationWrites: state.chapterCancellationWrites,
     normalizedHostProjectKey: state.normalizedHostProjectKey,
     isParentChainLiveInHost: state.isParentChainLiveInHost,
+    hasActiveChapterClaimInHost,
     chapterAuthorIntakes: state.chapterAuthorIntakes,
     chapterAuthorBinding,
     chapterOperationKey: state.chapterOperationKey,

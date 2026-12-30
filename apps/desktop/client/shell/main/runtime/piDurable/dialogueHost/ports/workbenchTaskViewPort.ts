@@ -1,6 +1,9 @@
 import { loadProject } from '../../../../sync';
 import { readNativeForkPoint } from '@closure/pi-runtime-host/runtime/piDurable/nativeBranchOrigin';
-import { OPERATION_ORIGIN_REVISION, OPERATION_REVISION } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
+import {
+  OPERATION_ORIGIN_REVISION,
+  OPERATION_REVISION,
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { nativeSourceHash } from '../../nativeOperationTool';
 import {
   isPlainObject,
@@ -8,21 +11,34 @@ import {
   sameRunBudgetBindingBlock,
 } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
 import { readWorkbenchChildRound } from '@closure/pi-runtime-host/runtime/piDurable/workbenchChildRounds';
+import { finishWorkbenchCheckpointSafely } from '@closure/pi-runtime-host/runtime/piDurable/workbenchCheckpoints';
 import { createWorkbenchPorts } from '../../workbenchHost';
+import {
+  canReopenClosedWorkbenchCheckpointForChapterResumeInTx,
+  isClosedWorkbenchCheckpointError,
+} from './chapterResumeCheckpointHelper';
 import {
   createWorkbenchTaskViewReader,
   type WorkbenchTaskViewAncestor,
   type WorkbenchTaskViewSourceConstraint,
 } from '@closure/pi-runtime-host/runtime/piDurable/workbenchTaskView';
 import { TURN_CONTROLS_REVISION } from '../types/internalHostState';
-import { type ConfiguredOrigin, permitsNativeMode } from '../types/ownerGuards';
+import {
+  type ConfiguredOrigin,
+  hasLiveNativeChapterClaimInProcess,
+  isNativeChapterChainLiveInProcess,
+  permitsNativeMode,
+} from '../types/ownerGuards';
 import type { PiNativeOperationRef } from '@closure/shared-contracts';
 import type { DomainPortsDeps } from './domainPortsDeps';
 import type { DialogueHostAllPorts } from '../types/publicContracts';
 
 export function createWorkbenchTaskViewPort(
   deps: DomainPortsDeps,
-): Pick<DialogueHostAllPorts, 'readNativeWorkbenchTaskView'> &
+): Pick<
+  DialogueHostAllPorts,
+  'readNativeWorkbenchTaskView' | 'finishNativeChapterResumeCheckpoint'
+> &
   ReturnType<typeof createWorkbenchPorts> {
   const {
     actor,
@@ -31,10 +47,13 @@ export function createWorkbenchTaskViewPort(
     exactOperationBindingInTx,
     externalTurns,
     late,
+    log,
+    mutable,
     now,
     options,
     projectOperationUsageInTx,
     projectPath,
+    readMappedConversationId,
     resolveConversation,
     workbenchCheckpoints,
     workbenchInputs,
@@ -333,8 +352,29 @@ export function createWorkbenchTaskViewPort(
         if (external && !external.supportsSupplementResume)
           throw new Error('workbench-message-external-carrier-qualified-resume-unavailable');
       },
-      prepareEffect: (conversationId, requestId) =>
-        workbenchCheckpoints.begin(conversationId, requestId),
+      prepareEffect: async (conversationId, requestId) => {
+        try {
+          return await workbenchCheckpoints.begin(conversationId, requestId);
+        } catch (error) {
+          if (!isClosedWorkbenchCheckpointError(error)) throw error;
+          const host = await ensureHost();
+          if (host.activeTurns.has(conversationId)) throw error;
+          const allowed = await host.runtime.adapter.transactionSyncQueued((tx) =>
+            canReopenClosedWorkbenchCheckpointForChapterResumeInTx(tx, {
+              projectPath,
+              actor,
+              conversationId,
+              requestId,
+              hasActiveClaim: (claimId) => hasLiveNativeChapterClaimInProcess(projectPath, claimId),
+              isLiveRunning: (sid) => isNativeChapterChainLiveInProcess(projectPath, sid),
+            }),
+          );
+          if (!allowed) throw error;
+          return workbenchCheckpoints.begin(conversationId, requestId, {
+            allowReopenClosed: true,
+          });
+        }
+      },
       workId: () => {
         const verified = options.resolveWorkbenchIdentity?.();
         if (verified) return verified.workId;
@@ -343,5 +383,24 @@ export function createWorkbenchTaskViewPort(
         return doc.meta.id;
       },
     }),
+    async finishNativeChapterResumeCheckpoint(input) {
+      assertProject(input.projectPath);
+      const host = mutable.state;
+      if (!host || host.closed || mutable.closing !== undefined || mutable.runtimeFailed) return;
+      const conversationId = await readMappedConversationId(host, 'session', input.sessionId);
+      if (!conversationId || host.activeTurns.has(conversationId)) return;
+      if (!workbenchCheckpoints.hasPending(conversationId, input.originalRequestId)) return;
+      await finishWorkbenchCheckpointSafely(
+        workbenchCheckpoints,
+        {
+          conversationId,
+          requestId: input.originalRequestId,
+          status: input.status,
+          log,
+        },
+        () => Boolean(mutable.closing !== undefined || mutable.runtimeFailed || host.closed),
+        () => mutable.runtimeFailed,
+      );
+    },
   };
 }

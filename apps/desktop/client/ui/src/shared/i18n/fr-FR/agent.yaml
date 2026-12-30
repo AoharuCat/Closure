@@ -184,6 +184,7 @@ agent:
   reviewContinue: "Continuer"
   reviewAbort: "Abandonner"
   reviewAcceptFinal: "Accepter la version finale"
+  reviewAcceptingFinal: "Enregistrement de la version finale…"
   guardAnchorNote: "Zéro retouche hors ancre : le diff ne couvre que le passage ancré ; le reste du texte reste intact à l'octet près."
   reviewResuming: "Reprise..."
   reviewWordCount: "{count} caractères"
@@ -413,6 +414,7 @@ agent:
   errorNativeLiveRecordCorrupt: "L'enregistrement local de cette tâche est corrompu ; l'exécution a été arrêtée pour protéger vos données. Relancez une demande ou redémarrez l'application."
   errorNativeChapterOriginalMismatch: "Le contexte d'origine du chapitre ne correspond plus ; la reprise sûre est impossible. Actualisez l'état du chapitre et relancez."
   errorChainResumeRefused: "Cette rédaction de chapitre ne peut pas reprendre depuis son point de contrôle pour le moment. Vérifiez l'état et relancez."
+  errorFinalAcceptFailed: "Impossible d'enregistrer la version finale. Votre brouillon est conservé ici — vérifiez l'état du chapitre et réessayez, ou abandonnez et relancez."
   errorNativeCheckpointCurrentUnavailable: "Un ancien point de contrôle de chapitre est manquant pour cette conversation. L’écriture a été mise en pause pour éviter les doublons. Cliquez sur « Réinitialiser le point de contrôle » ci-dessous ou ouvrez une nouvelle conversation avec « + » en haut à droite."
   errorWriterToolThreeConsecutiveRounds: "Les appels d’outil ont échoué pendant trois tours consécutifs ; cette sous-tâche a été interrompue."
   errorAtlasReadBudget: "La vérification de l'atlas du monde a expiré. Cliquez sur Continuer pour réessayer."
@@ -464,7 +466,6 @@ agent:
   chainInterruptedAt: "Interrompue sur : {node}"
   chainFailedAt: "Échec sur : {node}"
   reviewInterruptedKept: "Reprise de chaîne interrompue — panneau de relecture conservé ; vous pouvez continuer ou refaire (depuis le dernier instantané relu)"
-  reviewInterruptedKeptWithReason: "Reprise de chaîne interrompue ({reason}) — panneau de relecture conservé ; vous pouvez continuer ou refaire (depuis le dernier instantané relu)"
   settingMd:
     retry: "Réessayer la restauration"
     loading: "Restauration de la proposition enregistrée…"

@@ -11,20 +11,14 @@ import {
   captureNativeToolManifest as captureToolManifest,
   nativeSourceHash,
 } from '../../nativeOperationTool';
-import {
-  parseNativeLiveToolOccurrence,
-  qualifyNativeOriginalAnswer,
-} from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
-import { PREPARATION_ORIGIN_MEMO } from '@closure/pi-runtime-host/runtime/piDurable/nativePreparationWitness';
+import { parseNativeLiveToolOccurrence } from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
 import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
-import { readWorkbenchInputOrigin } from '@closure/pi-runtime-host/runtime/piDurable/workbenchInputOrigin';
 import type { ChapterAuthor } from '../types/internalHostState';
 import { type ConfiguredOrigin, sessionRefusal } from '../types/ownerGuards';
 import type {
   PiNativeOccurrenceContext,
   PiNativeOperationToolInput,
 } from '@closure/shared-contracts';
-import { join } from 'node:path';
 import type { DomainPortsDeps } from './domainPortsDeps';
 import type { DialogueHostAllPorts } from '../types/publicContracts';
 import {
@@ -39,6 +33,7 @@ import {
   verifyFreshWriteChapterAuthorCallInTx,
   type SupersededPreDraftPlanPause,
 } from './preDraftPlanPauseSupersede';
+import { releaseChapterCheckpointClaimInTx } from './chapterResumeCheckpointHelper';
 
 export function createChapterCheckpointAndOpReadPorts(
   deps: DomainPortsDeps,
@@ -47,6 +42,7 @@ export function createChapterCheckpointAndOpReadPorts(
   | 'persistNativeChapterCheckpoint'
   | 'readNativeChapterCheckpoint'
   | 'consumeNativeChapterCheckpoint'
+  | 'releaseNativeChapterCheckpointClaim'
   | 'recoverChapterCheckpointOnAuthorAbort'
   | 'qualifyNativeAuthorProfileTool'
   | 'runNativeOperationTool'
@@ -54,15 +50,8 @@ export function createChapterCheckpointAndOpReadPorts(
   | 'readNativeOperationRoleToolCandidates'
   | 'readNativeOperationRoleModel'
 > {
-  const {
-    actor,
-    assertProject,
-    ensureHost,
-    exactOperationBindingInTx,
-    now,
-    projectPath,
-    readOperationSourceReceiptsInTx,
-  } = deps.kernel;
+  const { actor, assertProject, ensureHost, exactOperationBindingInTx, mutable, now, projectPath } =
+    deps.kernel;
   const {
     chapterAuthorActive,
     chapterAuthorBinding,
@@ -73,7 +62,7 @@ export function createChapterCheckpointAndOpReadPorts(
     chapterCheckpoints,
     chapterOperationKey,
     chapterRecord,
-    enhancedConversationService,
+    isParentChainLiveInHost,
     readConfiguredOriginInTx,
     readProfileAutoSourceInTx,
     runOperationTool,
@@ -221,6 +210,10 @@ export function createChapterCheckpointAndOpReadPorts(
         | undefined;
       let supersededPlanPause: SupersededPreDraftPlanPause | undefined;
       const result = await host.runtime.adapter.transactionSyncQueued((tx) => {
+        chapterCheckpoints.reconcileOrphanedConsumed(tx, {
+          parentSessionId: input.parentSessionId,
+          isLiveRunning: isParentChainLiveInHost,
+        });
         const cancelledClosed = chapterCheckpoints.reconcileCancelled(tx, input);
         if (cancelledClosed) {
           const key = chapterOperationKey(cancelledClosed.operation);
@@ -374,6 +367,21 @@ export function createChapterCheckpointAndOpReadPorts(
           if (intake) chapterAuthorIntakes.pop();
         }
       });
+    },
+    async releaseNativeChapterCheckpointClaim(input) {
+      assertProject(input.projectPath);
+      const host = mutable.state;
+      if (!host || host.closed) return false;
+      return host.runtime.adapter.transactionSyncQueued((tx) =>
+        releaseChapterCheckpointClaimInTx(tx, {
+          parentSessionId: input.parentSessionId,
+          claim: input.claim,
+          memoryOnly: input.memoryOnly,
+          chapterCheckpoints,
+          chapterAuthorActive,
+          chapterOperationKey,
+        }),
+      );
     },
     async recoverChapterCheckpointOnAuthorAbort(input) {
       assertProject(input.projectPath);
