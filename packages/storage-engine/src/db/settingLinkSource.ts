@@ -5,7 +5,7 @@ import { z } from 'zod';
 import type Database from 'better-sqlite3';
 import { sourceLifecycleRefSchema, type SourceRef } from '@closure/shared-contracts';
 import { readNativeConsumedFile, nativeConsumedFileStateSchema } from '../fs/nativeConsumedFiles';
-import { readNativeChapterProjectDocumentWithSha } from '../fs/nativeProjectDocument';
+import { readNativeChapterProjectDocumentWithShaReadonly } from '../fs/nativeProjectDocument';
 import { normalizeProjectKey } from '@closure/shell-core/core/pathGuard';
 import { deriveSettingId, parseSettingMd } from './settingMd';
 import {
@@ -64,6 +64,53 @@ export const settingLinkBasisSchema = z.strictObject({
 export type SettingLinkBasis = z.infer<typeof settingLinkBasisSchema>;
 export const MAX_SETTING_LINK_PROOF_BYTES = 4 * 1024 * 1024;
 
+interface CachedSettingLinkProjectInputs {
+  readonly workId: string;
+  readonly projectVersion: number;
+  readonly lookupHash: string;
+  readonly lookup: Map<string, string>;
+}
+
+const settingLinkInputsByDoc = new WeakMap<
+  Record<string, unknown>,
+  CachedSettingLinkProjectInputs
+>();
+
+function freezeLookupMap(map: Map<string, string>): Map<string, string> {
+  const rejectMutation = (): never => {
+    throw new TypeError('setting-link-lookup-readonly');
+  };
+  Object.defineProperties(map, {
+    set: { value: rejectMutation },
+    delete: { value: rejectMutation },
+    clear: { value: rejectMutation },
+  });
+  return Object.freeze(map);
+}
+
+function resolveCachedSettingLinkProjectInputs(
+  doc: Record<string, unknown>,
+): CachedSettingLinkProjectInputs {
+  const cached = settingLinkInputsByDoc.get(doc);
+  if (cached) return cached;
+  const project = projectInputsSchema.parse(doc);
+  const cards = project.asset_cards ?? [];
+  const parsed: CachedSettingLinkProjectInputs = Object.freeze({
+    workId: project.meta.id,
+    projectVersion: project.meta.version ?? 0,
+    lookupHash: hash(
+      cards.map((card) => ({
+        id: card.id,
+        name: card.name ?? null,
+        aliases: card.basics?.aliases ?? [],
+      })),
+    ),
+    lookup: freezeLookupMap(buildSettingCardLookup(cards)),
+  });
+  settingLinkInputsByDoc.set(doc, parsed);
+  return parsed;
+}
+
 /** No singleton DB, source observer, Host, work restoration or model imports. */
 export function readSettingLinkProject(
   db: Database.Database,
@@ -92,30 +139,23 @@ export function readSettingLinkProject(
   )
     throw new Error('setting-link-work-unavailable');
   const physicalProjectPath = realpathSync.native(path.resolve(projectDir));
-  let projectRead: ReturnType<typeof readNativeChapterProjectDocumentWithSha>;
+  let projectRead: ReturnType<typeof readNativeChapterProjectDocumentWithShaReadonly>;
   try {
-    projectRead = readNativeChapterProjectDocumentWithSha(physicalProjectPath);
+    projectRead = readNativeChapterProjectDocumentWithShaReadonly(physicalProjectPath);
   } catch {
     throw new Error('setting-link-source-missing');
   }
-  const project = projectInputsSchema.parse(projectRead.doc);
-  const cards = project.asset_cards ?? [];
+  const parsed = resolveCachedSettingLinkProjectInputs(projectRead.doc);
   return {
     projectId,
-    workId: project.meta.id,
+    workId: parsed.workId,
     physicalProjectPath,
     registeredPath: normalizeProjectKey(registeredPath),
     registrationFingerprint: registered.local_fingerprint,
     projectFile: projectRead.source,
-    projectVersion: project.meta.version ?? 0,
-    lookupHash: hash(
-      cards.map((card) => ({
-        id: card.id,
-        name: card.name ?? null,
-        aliases: card.basics?.aliases ?? [],
-      })),
-    ),
-    lookup: buildSettingCardLookup(cards),
+    projectVersion: parsed.projectVersion,
+    lookupHash: parsed.lookupHash,
+    lookup: parsed.lookup,
   };
 }
 

@@ -12,7 +12,7 @@ import {
   SHOWCASE_SANDBOX_READONLY_ERROR,
   ShowcaseSandboxReadonlyError,
 } from '@closure/shell-core/core/showcaseExecutionPolicy';
-import { readNativeChapterProjectDocumentWithSha } from '../runtime/nativeChapterSourceReceipt';
+import { readNativeChapterProjectDocumentWithShaReadonly } from '../runtime/nativeChapterSourceReceipt';
 import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { projectReadContextFacts } from '@closure/storage-engine/fs/readContextProjectFacts';
 import {
@@ -58,7 +58,7 @@ export function createShowcaseReadonlyNativeCharacterGraph(input: {
   const loadSnap = (abort?: AbortSignal) => {
     checkLive(abort);
     assertSafePath(projectPath);
-    const { doc: raw, source } = readNativeChapterProjectDocumentWithSha(projectPath);
+    const { doc: raw, source } = readNativeChapterProjectDocumentWithShaReadonly(projectPath);
     const parsed = projectDocumentSchema.safeParse(raw);
     if (!parsed.success) throw new CharacterGraphUnavailable('project-document-invalid');
     const doc = parsed.data;

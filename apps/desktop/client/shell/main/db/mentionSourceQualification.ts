@@ -19,7 +19,7 @@ import {
   nativeConsumedFileStateSchema,
   readNativeConsumedFile,
 } from '@closure/storage-engine/fs/nativeConsumedFiles';
-import { readNativeChapterProjectDocumentWithSha } from '@closure/storage-engine/fs/nativeProjectDocument';
+import { readNativeChapterProjectDocumentWithShaReadonly } from '@closure/storage-engine/fs/nativeProjectDocument';
 import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import {
   assertNativeChapterSourceCurrentViaPort,
@@ -297,7 +297,7 @@ function currentInputs(
   const identity = resolveProjectWorkIdentity(projectDir);
   if (!identity.ok || identity.identity.registryId !== projectId)
     throw new Error('mention-work-unavailable');
-  const document = readNativeChapterProjectDocumentWithSha(projectDir);
+  const document = readNativeChapterProjectDocumentWithShaReadonly(projectDir);
   const facts = projectReadContextFacts(document.doc);
   // Mapping is canonical and all-or-nothing; do not filter malformed entries into a guessed match.
   if (

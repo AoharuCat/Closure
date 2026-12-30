@@ -51,7 +51,7 @@ import type { RerankEvidence } from '@closure/shell-core/model/localReranker/typ
 import { RetrievalQuerySession } from '@closure/storage-engine/db/retrievalQuerySession';
 import { resolveRetrievalNames } from '@closure/storage-engine/db/retrievalIdentity';
 import { getDb } from '@closure/storage-engine/db';
-import { readNativeChapterProjectDocumentWithSha } from '../../runtime/nativeChapterSourceReceipt';
+import { readNativeChapterProjectDocumentWithShaReadonly } from '../../runtime/nativeChapterSourceReceipt';
 import { retrievalEvidenceWindow } from '../../db/retrievalEvidenceWindow';
 import { type SourceEvidenceQualification } from '../../db/retrievalSourceQualification';
 import {
@@ -432,7 +432,7 @@ export const queryStoryHandler: ToolHandler = async (ctx) => {
         scope.boundedAuthor ||
         (scope.context.h.kind === 'chapter-bounded' && scope.context.pov.kind === 'author')
       ) {
-        const doc = readNativeChapterProjectDocumentWithSha(projectDir).doc;
+        const doc = readNativeChapterProjectDocumentWithShaReadonly(projectDir).doc;
         const cards = Array.isArray(doc.asset_cards) ? doc.asset_cards : [];
         let cardSchema: ReturnType<typeof readCardSchemaOptionalSync> | null;
         try {

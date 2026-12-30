@@ -44,7 +44,7 @@ import {
   isRestrictedJsonRecord,
   pruneRestrictedJsonValue,
 } from '@closure/shell-core/core/restrictedBlockSanitizer';
-import { readNativeChapterProjectDocumentWithSha } from '../runtime/nativeChapterSourceReceipt';
+import { readNativeChapterProjectDocumentWithShaReadonly } from '../runtime/nativeChapterSourceReceipt';
 import { projectReadContextFacts } from '@closure/storage-engine/fs/readContextProjectFacts';
 import type { sourceUpdateOperation as SourceUpdateOpFn } from '../runtime/piDurable/sourceUpdateActions';
 import { sourceUpdateOperation } from '@closure/shell-core/core/nativeDialoguePorts';
@@ -333,7 +333,7 @@ export async function capturePackageBSourceEvidence(request: PackageBSourceCaptu
   const adultEpisodeIds = allowAdult
     ? new Set<string>()
     : collectAdultProjectEpisodeIds(input.projectPath);
-  const snapshot = readNativeChapterProjectDocumentWithSha(input.projectPath);
+  const snapshot = readNativeChapterProjectDocumentWithShaReadonly(input.projectPath);
   const adultCardIds = new Set<string>();
   if (!allowAdult) {
     const cardSchema = readCardSchemaOptionalSync(input.projectPath);

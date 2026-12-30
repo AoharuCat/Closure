@@ -39,6 +39,7 @@ import {
   markSdkNwmGraphEffect,
   pruneTerminalSdkNwmGenerations,
   readSdkNwmGeneration,
+  readSdkNwmGenerationMeta,
   releaseSdkNwmLease,
   retireSdkNwmGeneration,
   sdkNwmGenerationForOperation,
@@ -187,11 +188,14 @@ export class SdkNwmGenerations {
     authority?: SdkNwmOperationAuthority,
   ): Promise<void> {
     this.accepting();
+    const scopeCovered = authority?.revalidatedScope === scope;
     await authority?.revalidate();
-    await scope.revalidate();
-    scope.assertSourcesCurrent();
+    if (!scopeCovered) {
+      await scope.revalidate();
+      scope.assertSourcesCurrent();
+    }
     authority?.signal.throwIfAborted();
-    authority?.assertCurrent();
+    if (!scopeCovered) authority?.assertCurrent();
     this.accepting();
   }
   private scopeOwned(scope: NarrativeReadScope): void {
@@ -287,25 +291,17 @@ export class SdkNwmGenerations {
         });
         await this.current(input.scope, authority);
       } catch (error) {
+        const msg = error instanceof Error ? error.message : String(error);
         const knownNone = error instanceof SdkNwmRuntimeError && error.effect === 'none';
-        markSdkNwmGraphEffect(
-          this.options.db,
-          candidate.id,
-          candidate.effect === 'built' ? 'built' : knownNone ? 'none' : 'unknown',
-          Date.now(),
-          { error: error instanceof Error ? error.message : String(error) },
-        );
-        failSdkNwmGeneration(
-          this.options.db,
-          candidate.id,
-          error instanceof Error ? error.message : String(error),
-          Date.now(),
-        );
+        const nextEffect = candidate.effect === 'built' ? 'built' : knownNone ? 'none' : 'unknown';
+        markSdkNwmGraphEffect(this.options.db, candidate.id, nextEffect, Date.now(), {
+          error: msg,
+        });
+        failSdkNwmGeneration(this.options.db, candidate.id, msg, Date.now());
         throw error;
       }
     }
     try {
-      await this.current(input.scope, authority);
       if (!activateSdkNwmGeneration(this.options.db, candidate, Date.now(), assertCurrent))
         throw new Error('sdk-nwm/publication-cas-lost');
       capture.assertCurrent();
@@ -319,13 +315,9 @@ export class SdkNwmGenerations {
         );
       return activated;
     } catch (error) {
-      failSdkNwmGeneration(
-        this.options.db,
-        candidate.id,
-        error instanceof Error ? error.message : String(error),
-        Date.now(),
-      );
-      if (readSdkNwmGeneration(this.options.db, candidate.id)?.state === 'active')
+      const msg = error instanceof Error ? error.message : String(error);
+      failSdkNwmGeneration(this.options.db, candidate.id, msg, Date.now());
+      if (readSdkNwmGenerationMeta(this.options.db, candidate.id)?.state === 'active')
         retireSdkNwmGeneration(this.options.db, candidate.id, Date.now());
       throw error;
     }
@@ -501,6 +493,7 @@ export class SdkNwmGenerations {
   ): SdkNwmOperationAuthority {
     return {
       signal,
+      revalidatedScope: scope,
       callback: authority.callback,
       revalidate: async () => {
         await this.current(scope, authority);
@@ -509,7 +502,7 @@ export class SdkNwmGenerations {
       },
       assertCurrent: () => {
         signal.throwIfAborted();
-        scope.assertSourcesCurrent();
+        if (authority.revalidatedScope !== scope) scope.assertSourcesCurrent();
         authority.assertCurrent();
         assertState();
       },

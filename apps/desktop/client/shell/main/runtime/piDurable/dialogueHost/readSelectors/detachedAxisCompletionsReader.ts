@@ -27,7 +27,7 @@ import { resolveModel } from '@closure/pi-runtime-host/runtime/modelGateway/mode
 import {
   assertNativeChapterSourceReceiptsCurrent,
   type createNativeChapterSourceValidator,
-  readNativeChapterProjectDocumentWithSha,
+  readNativeChapterProjectDocumentWithShaReadonly,
 } from '../../../nativeChapterSourceReceipt';
 import { nativeSourceHash } from '../../nativeOperationTool';
 import { qualifyNativeOriginalAnswer } from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
@@ -181,7 +181,8 @@ export async function readNativeSourceUpdateAxisCompletionsDetached(
       return sessionRefusal('native-source-update-axis-source-not-current');
     qualifications.push(qualification);
   }
-  const projectDocumentWitness = readNativeChapterProjectDocumentWithSha(projectPath).source;
+  const projectDocumentWitness =
+    readNativeChapterProjectDocumentWithShaReadonly(projectPath).source;
   const mapping = await resolveEpisodeMetaForChapter(projectPath, chapterId);
   if (mapping.episodeId !== selected.episodeId || mapping.episodeIndex !== selected.episodeIndex)
     return sessionRefusal('native-source-update-axis-mapping-changed');
@@ -256,7 +257,7 @@ export async function readNativeSourceUpdateAxisCompletionsDetached(
         return sessionRefusal('native-source-update-axis-source-not-current');
       assertQualifiedSourceReadsCurrent(qualifications);
       if (
-        nativeSourceHash(readNativeChapterProjectDocumentWithSha(projectPath).source) !==
+        nativeSourceHash(readNativeChapterProjectDocumentWithShaReadonly(projectPath).source) !==
         nativeSourceHash(projectDocumentWitness)
       )
         return sessionRefusal('native-source-update-axis-mapping-document-changed');

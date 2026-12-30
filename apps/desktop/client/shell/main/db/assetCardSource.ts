@@ -12,7 +12,7 @@ import {
   type RatingScope,
 } from '@closure/shared-contracts';
 import { canonicalJsonHash, canonicalJsonString } from '@closure/shell-core/core/storeRuntimeCore';
-import { readNativeChapterProjectDocumentWithSha } from '@closure/storage-engine/fs/nativeProjectDocument';
+import { readNativeChapterProjectDocumentWithShaReadonly } from '@closure/storage-engine/fs/nativeProjectDocument';
 import { observeNativeChapterCreativeSource } from '@closure/shell-core/core/creativeFieldBaseline';
 import { observeSourceLive } from '../fs/sourceObserver';
 
@@ -151,7 +151,7 @@ export function readAssetCardSource(
   projectId: string,
   cardSchema?: CardSchemaSpec | null,
 ) {
-  const { doc } = readNativeChapterProjectDocumentWithSha(projectPath);
+  const { doc } = readNativeChapterProjectDocumentWithShaReadonly(projectPath);
   const workId = (doc.meta as { id?: unknown } | undefined)?.id;
   if (typeof workId !== 'string' || !workId) throw new Error('asset-card-source/work-unavailable');
   const observed = observeSourceLive(projectPath, {

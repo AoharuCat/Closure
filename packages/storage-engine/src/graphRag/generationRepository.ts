@@ -56,6 +56,15 @@ export interface SdkNwmScopeHead {
   activeId: string | null;
   desiredId: string | null;
 }
+type ScopeAddress = Pick<SdkNwmGenerationPayload, 'projectId' | 'workId' | 'branchId' | 'scopeKey'>;
+export type SdkNwmGenerationMeta = Omit<SdkNwmGenerationRecord, 'payload'> &
+  ScopeAddress & { viewKey: string };
+type MetaSqlRow = Omit<SdkNwmGenerationMeta, 'graphName' | 'error'> & {
+  graphName: string | null;
+  error: string | null;
+};
+const SDK_NWM_META_SQL =
+  'SELECT id,project_id AS projectId,work_id AS workId,branch_id AS branchId,scope_key AS scopeKey,view_key AS viewKey,operation_id AS operationId,epoch,revision,state,effect,graph_name AS graphName,error,created_at AS createdAt,updated_at AS updatedAt FROM closure_sdk_nwm_generation WHERE id=?';
 
 interface Row {
   id: string;
@@ -85,10 +94,20 @@ function record(row: Row): SdkNwmGenerationRecord {
     updatedAt: row.updated_at,
   };
 }
-export function readSdkNwmGeneration(
+export function readSdkNwmGenerationMeta(
   db: Database.Database,
   id: string,
-): SdkNwmGenerationRecord | undefined {
+): SdkNwmGenerationMeta | undefined {
+  const row = db.prepare(SDK_NWM_META_SQL).get(id) as MetaSqlRow | undefined;
+  if (!row) return;
+  const { graphName, error, ...rest } = row;
+  return {
+    ...rest,
+    ...(graphName === null ? {} : { graphName }),
+    ...(error === null ? {} : { error }),
+  };
+}
+export function readSdkNwmGeneration(db: Database.Database, id: string) {
   const row = db.prepare('SELECT * FROM closure_sdk_nwm_generation WHERE id=?').get(id) as
     | Row
     | undefined;
@@ -107,7 +126,6 @@ export function sdkNwmGenerationForOperation(
     .get(projectId, workId, operationId) as Row | undefined;
   return row && record(row);
 }
-type ScopeAddress = Pick<SdkNwmGenerationPayload, 'projectId' | 'workId' | 'branchId' | 'scopeKey'>;
 function address(value: ScopeAddress): string[] {
   return [value.projectId, value.workId, value.branchId, value.scopeKey];
 }
@@ -136,11 +154,8 @@ export function activeSdkNwmGeneration(
   return result;
 }
 export function sdkNwmSourceIdentity(source: SourceRefIdentity): string {
-  return canonicalSourceRefJson({
-    work: source.work,
-    domain: source.domain,
-    sourceId: source.sourceId,
-  });
+  const { work, domain, sourceId } = source;
+  return canonicalSourceRefJson({ work, domain, sourceId });
 }
 
 /** A graph job is recorded under the already-admitted native operation. This
@@ -217,7 +232,7 @@ export function assertSdkNwmCandidate(
   db: Database.Database,
   candidate: SdkNwmGenerationRecord,
 ): void {
-  const current = readSdkNwmGeneration(db, candidate.id),
+  const current = readSdkNwmGenerationMeta(db, candidate.id),
     head = readSdkNwmScopeHead(db, candidate.payload);
   if (
     !current ||
@@ -235,13 +250,12 @@ export function markSdkNwmGraphEffect(
   now: number,
   options: { graphName?: string; error?: string } = {},
 ): SdkNwmGenerationRecord {
-  // Facts may arrive after business authority is revoked. They never restore
-  // active/pending status or publication permission.
-  const previous = readSdkNwmGeneration(db, id);
-  if (previous?.effect === 'dropped' && effect !== 'dropped') return previous;
+  // Facts may arrive after business authority is revoked; they never restore publication permission.
+  const previous = readSdkNwmGenerationMeta(db, id);
+  if (previous?.effect === 'dropped' && effect !== 'dropped') return readSdkNwmGeneration(db, id)!;
   const changed = db
     .prepare(
-      `UPDATE closure_sdk_nwm_generation SET effect=?,graph_name=COALESCE(?,graph_name),error=?,revision=revision+1,updated_at=? WHERE id=?`,
+      'UPDATE closure_sdk_nwm_generation SET effect=?,graph_name=COALESCE(?,graph_name),error=?,revision=revision+1,updated_at=? WHERE id=?',
     )
     .run(effect, options.graphName ?? null, options.error ?? null, now, id).changes;
   if (!changed) throw new Error('sdk-nwm/generation-not-found');
@@ -267,7 +281,7 @@ export function activateSdkNwmGeneration(
   return db
     .transaction(() => {
       assertCurrent();
-      const current = readSdkNwmGeneration(db, candidate.id),
+      const current = readSdkNwmGenerationMeta(db, candidate.id),
         head = readSdkNwmScopeHead(db, candidate.payload);
       if (
         !current ||
@@ -286,7 +300,7 @@ export function activateSdkNwmGeneration(
       ).run(now, current.id);
       db.prepare(
         'UPDATE closure_sdk_nwm_scope SET active_id=?,desired_id=NULL WHERE project_id=? AND work_id=? AND branch_id=? AND scope_key=? AND epoch=? AND desired_id=?',
-      ).run(current.id, ...address(current.payload), current.epoch, current.id);
+      ).run(current.id, ...address(current), current.epoch, current.id);
       return true;
     })
     .immediate();
@@ -370,7 +384,7 @@ export function invalidateSdkNwmProject(
 }
 export function retireSdkNwmGeneration(db: Database.Database, id: string, now: number): void {
   db.transaction(() => {
-    const current = readSdkNwmGeneration(db, id);
+    const current = readSdkNwmGenerationMeta(db, id);
     if (!current) return;
     db.prepare(
       "UPDATE closure_sdk_nwm_generation SET state='superseded',revision=revision+1,updated_at=? WHERE id=? AND state IN ('pending','active','failed')",
@@ -381,7 +395,7 @@ export function retireSdkNwmGeneration(db: Database.Database, id: string, now: n
       WHERE project_id=? AND work_id=? AND branch_id=? AND scope_key=? AND (active_id=? OR desired_id=?)`).run(
       id,
       id,
-      ...address(current.payload),
+      ...address(current),
       id,
       id,
     );
@@ -405,12 +419,12 @@ export function acquireSdkNwmLease(
   }).immediate();
 }
 export function assertSdkNwmGenerationActive(db: Database.Database, id: string): void {
-  const current = readSdkNwmGeneration(db, id);
+  const current = readSdkNwmGenerationMeta(db, id);
   if (
     !current ||
     current.state !== 'active' ||
     current.effect !== 'built' ||
-    readSdkNwmScopeHead(db, current.payload)?.activeId !== id
+    readSdkNwmScopeHead(db, current)?.activeId !== id
   )
     throw new Error('sdk-nwm/generation-not-active');
 }
@@ -439,7 +453,7 @@ export function claimSdkNwmCleanup(
 ): SdkNwmGenerationRecord | undefined {
   return db
     .transaction(() => {
-      const value = readSdkNwmGeneration(db, id);
+      const value = readSdkNwmGenerationMeta(db, id);
       if (
         !value ||
         !['failed', 'superseded', 'cleanup'].includes(value.state) ||
@@ -448,8 +462,7 @@ export function claimSdkNwmCleanup(
         return;
       if (db.prepare('SELECT 1 FROM closure_sdk_nwm_lease WHERE generation_id=? LIMIT 1').get(id))
         return;
-      const head = readSdkNwmScopeHead(db, value.payload);
-      if (head?.activeId === id) return;
+      if (readSdkNwmScopeHead(db, value)?.activeId === id) return;
       db.prepare(
         "UPDATE closure_sdk_nwm_generation SET state='cleanup',revision=revision+1,updated_at=? WHERE id=?",
       ).run(now, id);
@@ -481,31 +494,17 @@ export function listActiveSdkNwmGenerations(
   ).map(record);
 }
 
-/**
- * 进程启动期对账：清理前次进程崩溃遗留的内存读租约（`closure_sdk_nwm_lease` 中的 owner_id 随旧进程消亡，
- * 若不清理会永久阻塞 `claimSdkNwmCleanup` 回收 superseded/failed 代），并将崩溃残留的 `pending`
- * 代显式翻为 `failed`（`building` 翻 `effect='unknown'` 供 `collect()` 安全探测/回收残留图；下次
- * `sdk-nwm:index` 按 `sourceSetSha256` 幂等复用已激活图或重新建代）。
- */
+/** Startup reconciliation: clear orphaned in-memory read leases and fail interrupted pending generations. */
 export function reconcileOrphanSdkNwmStateOnStartup(
   db: Database.Database,
-  now: number = Date.now(),
-): {
-  clearedLeases: number;
-  failedPendingGenerations: number;
-} {
+  now = Date.now(),
+): { clearedLeases: number; failedPendingGenerations: number } {
   return db
     .transaction(() => {
       const clearedLeases = db.prepare('DELETE FROM closure_sdk_nwm_lease').run().changes;
       const failedPendingGenerations = db
         .prepare(
-          `UPDATE closure_sdk_nwm_generation
-         SET state = 'failed',
-             effect = CASE WHEN effect = 'building' THEN 'unknown' ELSE effect END,
-             error = COALESCE(error, 'sdk-nwm/process-interrupted'),
-             revision = revision + 1,
-             updated_at = ?
-         WHERE state = 'pending'`,
+          `UPDATE closure_sdk_nwm_generation SET state='failed',effect=CASE WHEN effect='building' THEN 'unknown' ELSE effect END,error=COALESCE(error,'sdk-nwm/process-interrupted'),revision=revision+1,updated_at=? WHERE state='pending'`,
         )
         .run(now).changes;
       return { clearedLeases, failedPendingGenerations };

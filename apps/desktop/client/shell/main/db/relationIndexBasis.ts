@@ -7,10 +7,7 @@ import {
   type RelationshipGraph,
 } from '@closure/shared-contracts';
 import { observeSourceLive, resolveProjectWorkIdentity } from '../fs/sourceObserver';
-import {
-  readNativeChapterProjectDocumentWithSha,
-  readNativeChapterProjectDocumentWithShaReadonly,
-} from '@closure/storage-engine/fs/nativeProjectDocument';
+import { readNativeChapterProjectDocumentWithShaReadonly } from '@closure/storage-engine/fs/nativeProjectDocument';
 import { nativeConsumedFileStateSchema } from '@closure/storage-engine/fs/nativeConsumedFiles';
 import { getProjectById } from '@closure/storage-engine/db/projectRepository';
 
@@ -41,7 +38,7 @@ export function captureRelationIndexBasis(
   const identity = resolveProjectWorkIdentity(project.path);
   if (!identity.ok || identity.identity.registryId !== projectId)
     throw new Error('relation-source-identity-mismatch');
-  const read = readNativeChapterProjectDocumentWithSha(project.path);
+  const read = readNativeChapterProjectDocumentWithShaReadonly(project.path);
   const actual =
     read.doc.relationship_graph === undefined
       ? undefined

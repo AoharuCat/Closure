@@ -29,7 +29,7 @@ import {
   nativeConsumedFileStateSchema,
   readNativeConsumedFile,
 } from '@closure/storage-engine/fs/nativeConsumedFiles';
-import { readNativeChapterProjectDocumentWithSha } from '../runtime/nativeChapterSourceReceipt';
+import { readNativeChapterProjectDocumentWithShaReadonly } from '../runtime/nativeChapterSourceReceipt';
 import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
 import path from 'node:path';
 
@@ -542,7 +542,7 @@ export async function planLocationAtlasAutoSync(
     };
   }
   const catalog = await readAtlasBindingCatalog(read, signal);
-  const rawDoc = readNativeChapterProjectDocumentWithSha(read.projectPath);
+  const rawDoc = readNativeChapterProjectDocumentWithShaReadonly(read.projectPath);
   const rawCards = Array.isArray(rawDoc.doc.asset_cards) ? rawDoc.doc.asset_cards : [];
   const report = suggestAtlasLocationBindings(read.workspace, rawCards, read.workId);
   const relationKind = options.relationKind ?? 'located-at';

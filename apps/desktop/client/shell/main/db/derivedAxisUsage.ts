@@ -26,7 +26,7 @@ import {
 } from '../fs/sourceObserver';
 import { assertSafePath } from '@closure/shell-core/core/pathGuard';
 import { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
-import { readNativeChapterProjectDocumentWithSha } from '@closure/storage-engine/fs/nativeProjectDocument';
+import { readNativeChapterProjectDocumentWithShaReadonly } from '@closure/storage-engine/fs/nativeProjectDocument';
 import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { requireNativeDialoguePort } from '@closure/shell-core/core/nativeDialoguePorts';
 import { readChapterSourceChecked, resolveEpisodeMetaForChapter } from './chapterChunkIndexer';
@@ -252,7 +252,9 @@ export async function readDerivedAxisUsage(
       chapterWitness = readNativeConsumedFile(chapterFile, operation.projectPath).source;
       projectWitness = readNativeConsumedFile(projectFile, operation.projectPath).source;
       if (projectDocRefStale)
-        projectDocSha256 = readNativeChapterProjectDocumentWithSha(operation.projectPath).sha256;
+        projectDocSha256 = readNativeChapterProjectDocumentWithShaReadonly(
+          operation.projectPath,
+        ).sha256;
       sourceCurrent &&=
         chapterWitness.sha256 === selected.rawChapterSha256 && chapterWitness.fingerprint !== null;
     }
@@ -404,7 +406,7 @@ export async function readDerivedAxisUsage(
         !projectWitness?.fingerprint ||
         !same(projectWitness, readNativeConsumedFile(projectFile, operation.projectPath).source) ||
         (projectDocRefStale &&
-          readNativeChapterProjectDocumentWithSha(operation.projectPath).sha256 !==
+          readNativeChapterProjectDocumentWithShaReadonly(operation.projectPath).sha256 !==
             projectDocSha256)
       )
         diagnostic.gaps.push('source-not-current');

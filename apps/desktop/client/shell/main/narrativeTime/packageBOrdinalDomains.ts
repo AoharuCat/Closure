@@ -5,7 +5,7 @@ import {
   type ReadOrdinalDomainOptions,
   type ReadOrdinalDomainRef,
 } from '@closure/shared-contracts';
-import { readNativeChapterProjectDocumentWithSha } from '../runtime/nativeChapterSourceReceipt';
+import { readNativeChapterProjectDocumentWithShaReadonly } from '../runtime/nativeChapterSourceReceipt';
 import {
   invalidateObserverProjectCache,
   observeSourceLive,
@@ -24,7 +24,7 @@ export function readPackageBOrdinalDomainRegistrations(projectPath: string, sign
   const identity = resolveProjectWorkIdentity(projectPath);
   if (!identity.ok) throw new Error('read-ordinal-registration-work-unavailable');
   const captureConsistent = () => {
-    const snapshot = readNativeChapterProjectDocumentWithSha(projectPath);
+    const snapshot = readNativeChapterProjectDocumentWithShaReadonly(projectPath);
     const observed = observeSourceLive(
       projectPath,
       { work: identity.identity, domain: 'project-document', sourceId: 'project.yaml' },

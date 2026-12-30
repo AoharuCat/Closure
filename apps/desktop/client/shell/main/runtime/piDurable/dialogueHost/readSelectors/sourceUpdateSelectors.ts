@@ -37,7 +37,7 @@ import {
   SOURCE_UPDATE_EXTENDED_ROLE,
   SOURCE_UPDATE_EXTENDED_TOOL_ID,
 } from '../../sourceUpdateExtendedReceipt';
-import { readNativeChapterProjectDocumentWithSha } from '../../../nativeChapterSourceReceipt';
+import { readNativeChapterProjectDocumentWithShaReadonly } from '../../../nativeChapterSourceReceipt';
 import {
   type NativeSourceUpdateAnswer,
   reconstructNativeEnhancedSourceUpdateWorld,
@@ -461,7 +461,7 @@ export function createSourceUpdateSelectors(
       const advancedSha = resolveAccountedProjectDocumentSha256(extReceipts, origDocSha);
       if (
         advancedSha !== undefined &&
-        readNativeChapterProjectDocumentWithSha(projectPath).sha256 === advancedSha
+        readNativeChapterProjectDocumentWithShaReadonly(projectPath).sha256 === advancedSha
       ) {
         accountedOriginalDoc = { doc: original.artifact.basis.project, sha256: origDocSha };
       }

@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync } from 'node:fs';
+import { setImmediate as yieldToEventLoop } from 'node:timers/promises';
 import path from 'node:path';
 import type Database from 'better-sqlite3';
 import { openManagedSqliteDatabase } from '../db';
@@ -45,6 +46,8 @@ export class SdkNwmRuntimeError extends Error {
 /** Main-owned live capabilities, never deserialized from a renderer DTO. */
 export interface SdkNwmOperationAuthority {
   readonly signal: AbortSignal;
+  /** Main-only live reference (never serialized) declaring that both `revalidate()` and `assertCurrent()` cover this exact `NarrativeReadScope` instance. */
+  readonly revalidatedScope?: object;
   revalidate(): Promise<void>;
   assertCurrent(): void;
   callback(
@@ -684,20 +687,23 @@ export class EmbeddedSqliteGraphRuntime {
     const blobs: Buffer[] = [];
 
     for (let offset = 0; offset < texts.length; offset += SDK_NWM_EMBED_BATCH_SIZE) {
+      if (offset > 0) {
+        try {
+          await yieldToEventLoop(undefined, { signal: context.signal });
+        } catch (error) {
+          context.checkLive();
+          throw error;
+        }
+      }
       context.checkLive();
-      await context.authority.revalidate();
-      context.checkLive();
-
       const batch = texts
         .slice(offset, offset + SDK_NWM_EMBED_BATCH_SIZE)
         .map((t) => (t.length > 0 ? t : ' '));
-      const callbackId = randomUUID();
-
       const callTask = context.authority.callback(
         { kind: 'embed', role, texts: batch },
         {
           operationId: context.operationId,
-          callbackId,
+          callbackId: randomUUID(),
           command: context.command,
           signal: context.signal,
         },
@@ -709,30 +715,24 @@ export class EmbeddedSqliteGraphRuntime {
       } finally {
         this.activeCallbacks.delete(callTask);
       }
-
       await context.authority.revalidate();
       context.checkLive();
-
-      if (result.kind !== 'embed') {
+      if (result.kind !== 'embed')
         throw new SdkNwmRuntimeError(
           'callback-kind-mismatch',
           'Expected embed callback result',
           'none',
         );
-      }
       if (
         result.recipeId !== this.config.embedding.recipeId ||
         result.vectors.length !== batch.length
-      ) {
+      )
         throw new SdkNwmRuntimeError(
           'embedding-recipe-mismatch',
           'Host returned mismatched embedding recipe or vector count',
           'none',
         );
-      }
-      for (const vec of result.vectors) {
-        blobs.push(float32VectorToBlob(vec, dimension));
-      }
+      for (const vec of result.vectors) blobs.push(float32VectorToBlob(vec, dimension));
     }
 
     return blobs;

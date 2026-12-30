@@ -41,7 +41,7 @@ import {
   type AcceptedPublicationReader,
 } from '../narrativeTime/acceptedPatchTimes';
 import { readPackageBOrdinalDomainRegistrations } from '../narrativeTime/packageBOrdinalDomains';
-import { readNativeChapterProjectDocumentWithSha } from '../runtime/nativeChapterSourceReceipt';
+import { readNativeChapterProjectDocumentWithShaReadonly as readProjectDocReadonly } from '../runtime/nativeChapterSourceReceipt';
 import { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
 import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import {
@@ -492,7 +492,7 @@ export async function qualifyAtlasSyncSource(input: {
   const subject = row && work.read(() => getWorldSubject(installation.projectId, row.subject_id));
   if (!subject || subject.type !== 'location' || subject.sourceCardId !== selection.locationId)
     return refuseAtlasSync('canonical-location-subject');
-  const doc = work.read(() => readNativeChapterProjectDocumentWithSha(original.projectPath));
+  const doc = work.read(() => readProjectDocReadonly(original.projectPath));
   const card = assetCardsSchema.parse(doc.doc.asset_cards).find((card) => {
     work.charge('visitedNodes');
     return card.id === selection.locationId && card.type === 'location';
@@ -604,10 +604,7 @@ export async function qualifyAtlasSyncSource(input: {
           work.read(() => getWorldSubject(installation.projectId, subject.id)),
           subject,
         ) ||
-        !same(
-          work.read(() => readNativeChapterProjectDocumentWithSha(original.projectPath)).source,
-          doc.source,
-        )
+        !same(work.read(() => readProjectDocReadonly(original.projectPath)).source, doc.source)
       )
         return refuseAtlasSync('source-map-changed');
     });

@@ -60,6 +60,7 @@ import { buildChapterSummaryBodyText, chapterSummaryEntryId } from './chapterSum
 import { qualifyChapterIndexStage } from './chapterIndexQualification';
 import { readChapterSourceChecked, readChapterSynopsis } from './chapterChunkIndexer';
 import {
+  createObserveSourceLivePassCache,
   observeSourceLive,
   qualifyDerived,
   qualifySource,
@@ -530,6 +531,7 @@ export class NarrativeReadScope {
   private readonly referenceBodies = new Map<string, string>();
   private readonly redactedEntryBodies = new Map<string, string>();
   private readonly referenceAssertions = new Map<string, (signal?: AbortSignal) => void>();
+  private readonly refAssertionKey = new Map<string, string>();
   private readonly materialQualifications = new Map<string, Promise<MaterialReadEvidence>>();
   private readonly sourceQualifications = new Map<
     string,
@@ -1601,10 +1603,12 @@ export class NarrativeReadScope {
     }
     if (!(await this.current(source.ref))) return;
     source.assertCurrent();
-    this.referenceAssertions.set(row.entry_id, (signal) => {
-      signal?.throwIfAborted();
-      source.assertCurrent();
-    });
+    if (!this.referenceAssertions.has('__asset_card_source__'))
+      this.referenceAssertions.set(
+        '__asset_card_source__',
+        (s) => (s?.throwIfAborted(), source.assertCurrent()),
+      );
+    this.refAssertionKey.set(row.entry_id, '__asset_card_source__');
     this.referenceBodies.set(row.entry_id, source.text);
     const gateSnaps = this.getCustomTableSnapshots(
       Array.from(source.byId.values(), (c) => c.original),
@@ -1659,15 +1663,9 @@ export class NarrativeReadScope {
   }
 
   private async qualifySettingReference(row: Candidate): Promise<NarrativeEntryProof | undefined> {
-    const [
-      { qualifySettingLinkIndex },
-      { readSettingLinkSource, assertSettingLinkSourceCurrent },
-      { resolveSettingMdRatingScope },
-    ] = await Promise.all([
-      import('./settingLinkQualification'),
-      import('@closure/storage-engine/db/settingLinkSource'),
-      import('@closure/storage-engine/db/settingMd'),
-    ]);
+    const { qualifySettingLinkIndex } = await import('./settingLinkQualification');
+    const { readSettingLinkSource } = await import('@closure/storage-engine/db/settingLinkSource');
+    const { resolveSettingMdRatingScope } = await import('@closure/storage-engine/db/settingMd');
     this.host.abort.throwIfAborted();
     const links = (this.settingQualification ??= qualifySettingLinkIndex(
       getDb(),
@@ -1713,14 +1711,14 @@ export class NarrativeReadScope {
       source.parsed.body !== row.body_text
     )
       return this.drop('setting-source-or-body-anchor-mismatch');
-    const assertCurrent = (signal?: AbortSignal) => {
-      signal?.throwIfAborted();
-      assertSettingLinkSourceCurrent(getDb(), this.host.projectDir, basis);
+    if (!this.referenceAssertions.has('__setting_link_index__')) {
       links.assertCurrent();
-      signal?.throwIfAborted();
-    };
-    assertCurrent(this.host.abort);
-    this.referenceAssertions.set(row.entry_id, assertCurrent);
+      this.referenceAssertions.set('__setting_link_index__', (s) => {
+        s?.throwIfAborted();
+        links.assertCurrent();
+      });
+    }
+    this.refAssertionKey.set(row.entry_id, '__setting_link_index__');
     this.referenceBodies.set(row.entry_id, source.parsed.body);
     return {
       entryId: row.entry_id,
@@ -1795,16 +1793,16 @@ export class NarrativeReadScope {
     };
   }
 
-  /** The exact body used to qualify a non-chapter anchor; never parser Markdown. */
-  referenceBody(entryId: string): string | undefined {
-    this.referenceAssertions.get(entryId)?.(this.host.abort);
-    return this.referenceBodies.get(entryId);
+  private readQualifiedBody(map: Map<string, string>, id: string): string | undefined {
+    const k = this.refAssertionKey.get(id) ?? (this.referenceAssertions.has(id) ? id : undefined);
+    if (k) this.referenceAssertions.get(k)?.(this.host.abort);
+    return map.get(id);
   }
-
-  /** Bounded-author redacted canonical card JSON when future reveal fields were stripped. */
+  referenceBody(entryId: string): string | undefined {
+    return this.readQualifiedBody(this.referenceBodies, entryId);
+  }
   redactedEntryBody(entryId: string): string | undefined {
-    this.referenceAssertions.get(entryId)?.(this.host.abort);
-    return this.redactedEntryBodies.get(entryId);
+    return this.readQualifiedBody(this.redactedEntryBodies, entryId);
   }
 
   /** Synchronous final check over the actual recursively qualified witnesses. */
@@ -1837,29 +1835,31 @@ export class NarrativeReadScope {
     for (const assertCurrent of this.worldSelections.values()) assertCurrent(signal);
     this.ordinalRegistrations?.assertSourcesCurrent();
     for (const capture of this.captureAssertions.values()) capture.assertFinalSourcesCurrent();
+    for (const [ep, snap] of this.worldGenerationSnapshots) {
+      this.chargeArchiveRead(signal);
+      if (JSON.stringify(latestPublishedWorldGeneration(this.projectId, ep)) !== snap)
+        throw new Error(`read-dependency-changed:${ep}`);
+    }
+    this.assertEntrySnapshotsCurrent(signal);
   }
 
   /** Retained source witnesses only. Native archive qualification separately
    * proves the completed child and its exact delivered query/result set. */
   assertArchiveSourcesCurrent(signal?: AbortSignal): void {
     signal?.throwIfAborted();
+    const passCache = createObserveSourceLivePassCache();
     for (const ref of [...this.dependencies.values(), ...this.products.values()]) {
       this.chargeArchiveRead(signal);
-      const observed = observeSourceLive(this.host.projectDir, ref, signal);
+      const observed = observeSourceLive(this.host.projectDir, ref, signal, passCache);
       if (!observed.ok || !sameSourceRevision(ref, observed.observation.ref))
         throw new Error(`read-source-changed:${ref.domain}:${ref.sourceId}`);
     }
-    for (const source of this.sourceQualifications.values()) {
+    for (const [key, source] of this.sourceQualifications) {
+      if (this.dependencies.has(key) && source.expected?.work.namespace !== 'global') continue;
       this.chargeArchiveRead(signal);
       assertQualifiedSourceReadsCurrent([source]);
     }
     this.assertPinnedSyncWitnesses(signal);
-    for (const [episodeId, snapshot] of this.worldGenerationSnapshots) {
-      this.chargeArchiveRead(signal);
-      if (JSON.stringify(latestPublishedWorldGeneration(this.projectId, episodeId)) !== snapshot)
-        throw new Error(`read-dependency-changed:${episodeId}`);
-    }
-    this.assertEntrySnapshotsCurrent(signal);
     signal?.throwIfAborted();
   }
 
@@ -1886,7 +1886,6 @@ export class NarrativeReadScope {
         throw new Error(`read-dependency-changed:${ref.sourceId}`);
     }
     for (const capture of this.captureAssertions.values()) await capture.assertCurrent();
-    this.assertEntrySnapshotsCurrent(signal);
     if (hadAsyncStep) {
       this.work?.charge('sourceReads');
       await this.host.validateReadContext!();

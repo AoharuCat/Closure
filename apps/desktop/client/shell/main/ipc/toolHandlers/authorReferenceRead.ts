@@ -33,7 +33,7 @@ import {
 import { getProject } from '@closure/storage-engine/db/projectRepository';
 import { collectAdultProjectEpisodeIds } from '../../db/worldStateRepository';
 import { observeSourceLive } from '../../fs/sourceObserver';
-import { readNativeChapterProjectDocumentWithSha } from '../../runtime/nativeChapterSourceReceipt';
+import { readNativeChapterProjectDocumentWithShaReadonly } from '../../runtime/nativeChapterSourceReceipt';
 import { readReadContextProjectFacts } from '@closure/storage-engine/fs/readContextProjectFacts';
 import { detectShardedProjectOnDisk, loadProjectReadonly } from '../../sync';
 import { isShowcaseSandboxTarget } from '@closure/shell-core/core/showcaseExecutionPolicy';
@@ -70,7 +70,7 @@ function readDiskAssetCards(dir: string): Record<string, unknown>[] {
   const doc =
     tryOr(() => loadProjectReadonly(dir) as Record<string, unknown> | null, null) ??
     (!detectShardedProjectOnDisk(dir)
-      ? tryOr(() => readNativeChapterProjectDocumentWithSha(dir).doc, null)
+      ? tryOr(() => readNativeChapterProjectDocumentWithShaReadonly(dir).doc, null)
       : null);
   return (Array.isArray(doc?.asset_cards) ? doc.asset_cards : []).filter(
     (v): v is Record<string, unknown> => Boolean(v && typeof v === 'object' && !Array.isArray(v)),

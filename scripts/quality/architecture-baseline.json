@@ -705,10 +705,10 @@
       "file": "apps/desktop/client/shell/main/db/narrativeReadQualification.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1904 lines (limit 800)",
-      "line": 1904,
+      "sample": "1903 lines (limit 800)",
+      "line": 1903,
       "count": 1,
-      "maxLines": 1904
+      "maxLines": 1903
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/db/qualifiedWorldRead.ts|<file-lines>|max-lines:800",
@@ -4686,10 +4686,10 @@
       "file": "apps/desktop/client/shell/main/atlas/syncReview.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "767 lines (limit 500)",
-      "line": 767,
+      "sample": "764 lines (limit 500)",
+      "line": 764,
       "count": 1,
-      "maxLines": 767
+      "maxLines": 764
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/shell/main/bootstrap/privateProfile.ts|<file-lines>|max-lines:500",
@@ -4895,10 +4895,10 @@
       "file": "apps/desktop/client/shell/main/graphRag/generation.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "644 lines (limit 500)",
-      "line": 644,
+      "sample": "637 lines (limit 500)",
+      "line": 637,
       "count": 1,
-      "maxLines": 644
+      "maxLines": 637
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/shell/main/graphRag/threeWayProductionBridge.ts|<file-lines>|max-lines:500",
@@ -7909,10 +7909,10 @@
       "file": "packages/storage-engine/src/graphRag/generationRepository.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "515 lines (limit 500)",
-      "line": 515,
+      "sample": "514 lines (limit 500)",
+      "line": 514,
       "count": 1,
-      "maxLines": 515
+      "maxLines": 514
     },
     {
       "fingerprint": "no-new-file-over-500-lines|packages/storage-engine/src/graphRag/storyGraph.ts|<file-lines>|max-lines:500",
@@ -8172,7 +8172,7 @@
       "symbol": "captureAtlasSyncCoverage->lstatSync",
       "anchor": "d995ea2c86e23cf9",
       "sample": "const item = work.read(() => lstatSync(file));",
-      "line": 655,
+      "line": 652,
       "count": 1
     },
     {
@@ -8182,7 +8182,7 @@
       "symbol": "captureAtlasSyncCoverage->lstatSync",
       "anchor": "f2eb2f2b750e6388",
       "sample": "const stat = work.read(() => lstatSync(directory));",
-      "line": 644,
+      "line": 641,
       "count": 1
     },
     {
@@ -8192,7 +8192,7 @@
       "symbol": "captureAtlasSyncCoverage->readdirSync",
       "anchor": "ad8ecfd4e6a0952d",
       "sample": "const names = work.read(() => readdirSync(directory));",
-      "line": 647,
+      "line": 644,
       "count": 1
     },
     {
