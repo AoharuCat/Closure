@@ -399,33 +399,31 @@ describe('afterPackSlim & afterPackMacHelpers (mocked darwin arm64/x64/universal
 
     const macUnpacked = makeTempDir('closure-mac-nested-nc-');
     const nc = 'node_modules/@closure/native-core';
+    const ncMod = `${nc}/node_modules/@closure/native-core-darwin-`;
+    const bin = (a: string) => `closure-native-core.darwin-${a}.node`;
     const arm64Bin = Buffer.from([0xcf, 0xfa, 0xed, 0xfe, 0x0c, 0x00, 0x00, 0x01]);
     const x64Bin = Buffer.from([0xcf, 0xfa, 0xed, 0xfe, 0x07, 0x00, 0x00, 0x01]);
     for (const [rel, buf] of [
-      [
-        `${nc}/node_modules/@closure/native-core-darwin-arm64/closure-native-core.darwin-arm64.node`,
-        arm64Bin,
-      ],
-      [
-        `${nc}/node_modules/@closure/native-core-darwin-x64/closure-native-core.darwin-x64.node`,
-        x64Bin,
-      ],
-      [`${nc}/npm/darwin-arm64/closure-native-core.darwin-arm64.node`, arm64Bin],
-      [`${nc}/npm/darwin-x64/closure-native-core.darwin-x64.node`, x64Bin],
+      [`${ncMod}arm64/${bin('arm64')}`, arm64Bin],
+      [`${ncMod}x64/${bin('x64')}`, x64Bin],
+      [`${nc}/npm/darwin-arm64/${bin('arm64')}`, arm64Bin],
+      [`${nc}/npm/darwin-x64/${bin('x64')}`, x64Bin],
     ] as const)
       writeFixtureFile(macUnpacked, rel, buf);
     pruneNodeRsForeignPlatforms(macUnpacked, 'darwin', 'arm64');
     for (const [rel, expected] of [
-      [
-        `${nc}/node_modules/@closure/native-core-darwin-arm64/closure-native-core.darwin-arm64.node`,
-        true,
-      ],
-      [`${nc}/node_modules/@closure/native-core-darwin-x64`, false],
-      [`${nc}/npm/darwin-arm64/closure-native-core.darwin-arm64.node`, true],
+      [`${ncMod}arm64/${bin('arm64')}`, true],
+      [`${ncMod}x64`, false],
+      [`${nc}/npm/darwin-arm64/${bin('arm64')}`, true],
       [`${nc}/npm/darwin-x64`, false],
     ] as const)
       expect(existsSync(path.join(macUnpacked, rel))).toBe(expected);
-    const archOpts = { unpackedRoot: macUnpacked, platform: 'darwin', arch: 'arm64' };
+    const archOpts = {
+      unpackedRoot: macUnpacked,
+      resourcesDir: null,
+      platform: 'darwin',
+      arch: 'arm64',
+    };
     expect(assertNativeBinariesMatchTargetArch(archOpts).checked).toBe(2);
 
     const linuxUnpacked = makeTempDir('closure-linux-vec-');

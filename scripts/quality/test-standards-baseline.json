@@ -344,7 +344,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/afterPackSlim.darwin.test.ts",
-      "maxLines": 1313
+      "maxLines": 1311
     },
     {
       "rule": "max-test-file-lines",
