@@ -70,6 +70,9 @@ const ELECTRON_ARGS = [
   '--disable-backgrounding-occluded-windows',
   '--disable-features=CalculateNativeWinOcclusion',
 ];
+// Isolated synthetic harness only: bypass macOS Keychain prompts on headless CI and avoid polluting local Keychain.
+export const buildElectronArgs = (platform = process.platform) =>
+  platform === 'darwin' ? [...ELECTRON_ARGS, '--use-mock-keychain'] : [...ELECTRON_ARGS];
 const TITLES =
   '雾起旧港|钟塔暗契|失忆证人|灰烬档案|渡口伏击|镜廊审讯|逆潮回声|黎明封存|黑市残页|铁桥追踪|无名账册|雾散晨光'.split(
     '|',
@@ -648,7 +651,7 @@ async function launchElectron(profileDir, port, viewport, logName, pids) {
   for (const k of STRIP) delete env[k];
   const logPath = path.join(profileDir, logName);
   const fd = fs.openSync(logPath, 'a');
-  const proc = spawn(getElectronExe(), ELECTRON_ARGS, {
+  const proc = spawn(getElectronExe(), buildElectronArgs(), {
     cwd: SHELL_DIR,
     env,
     stdio: ['ignore', fd, fd],
@@ -1252,6 +1255,9 @@ export function runSelfTest() {
   });
   assert.equal(emojiSum.ok, false);
   assert.deepEqual(emojiSum.rawEmojis, ['⚠']);
+  assert.equal(buildElectronArgs('darwin').includes('--use-mock-keychain'), true);
+  assert.equal(buildElectronArgs('win32').includes('--use-mock-keychain'), false);
+  assert.equal(buildElectronArgs('linux').includes('--use-mock-keychain'), false);
   const src = fs.readFileSync(__filename, 'utf8');
   assert.equal(new RegExp(`\\bclosure-${'stable'}\\b`, 'i').test(src), false);
   assert.equal(new RegExp(`\\bClosure-${'private'}(?!-profile)\\b`, 'i').test(src), false);
