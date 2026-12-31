@@ -9,25 +9,14 @@ import type {
   SpatialObject,
 } from '@closure/shared-contracts/atlas';
 import { makeAtlasCommand, ownValue, queryRoute } from '@closure/shared-contracts/atlas';
-import {
-  Badge,
-  Button,
-  Field,
-  FluentIcon,
-  Input,
-  MessageBar,
-  MessageBarBody,
-  Select,
-  makeStyles,
-  shorthands,
-  tokens,
-} from '../../shared/components/fluent';
+import { Badge, Button, Field, FluentIcon, Input, Select, makeStyles, shorthands, tokens } from '../../shared/components/fluent';
 import { Collapsible } from '../../shared/components/Collapsible';
 import { SegmentedControl } from '../../shared/components/SegmentedControl';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
 import type { AtlasWorkspaceHost } from './atlasWorkspaceHost';
 import type { AtlasRouteResult } from './AtlasInspectorDrawer';
+import { AlertBanner } from '../../shared/components/feedback';
 
 type PassageConditionMode = 'open' | 'conditional' | 'blocked' | 'secret';
 type TravelUnitChoice = 'min' | 'h' | 'days' | 'km' | 'li';
@@ -764,9 +753,9 @@ export function AtlasPassageRouteTab({
   return (
     <div className={styles.root} data-atlas-tab="passages">
       {feedback && (
-        <MessageBar intent={feedback.intent}>
-          <MessageBarBody>{feedback.text}</MessageBarBody>
-        </MessageBar>
+        <AlertBanner intent={feedback.intent}>
+{feedback.text}
+</AlertBanner>
       )}
 
       {/* Selected connection quick navigation banner */}

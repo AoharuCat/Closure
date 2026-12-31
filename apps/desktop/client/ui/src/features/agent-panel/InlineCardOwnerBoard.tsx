@@ -1,3 +1,4 @@
+import './agent-chain-review.css';
 import { useId, useMemo, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import {
@@ -7,7 +8,7 @@ import {
   type InquirySisterCardView,
 } from '@closure/shared-contracts';
 import { useAppStore } from '../../shared/store/appStore';
-import { sisterStreamKey } from '../../shared/store/deepInquirySlice';
+import { sisterStreamKey, useDeepInquiryStore } from '../../shared/store/deepInquiryStore';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { Badge, Button, FluentIcon, Input } from '../../shared/components/fluent';
 import { CollapseMotion } from '../../shared/components/motion';
@@ -58,16 +59,15 @@ export interface InlineCardOwnerBoardProps {
 }
 
 export function InlineCardOwnerBoard({ board }: InlineCardOwnerBoardProps) {
-  const { resolvedLocale, liveBoard, streamingByCard, diConsultCard, diRequestOpenWorkbench } =
-    useAppStore(
-      useShallow((s) => ({
-        resolvedLocale: s.resolvedLocale,
-        liveBoard: s.diCardBoardsByRunId[board.runId],
-        streamingByCard: s.diStreamingByCard,
-        diConsultCard: s.diConsultCard,
-        diRequestOpenWorkbench: s.diRequestOpenWorkbench,
-      })),
-    );
+  const resolvedLocale = useAppStore((s) => s.resolvedLocale);
+  const { liveBoard, streamingByCard, diConsultCard, diRequestOpenWorkbench } = useDeepInquiryStore(
+    useShallow((s) => ({
+      liveBoard: s.diCardBoardsByRunId[board.runId],
+      streamingByCard: s.diStreamingByCard,
+      diConsultCard: s.diConsultCard,
+      diRequestOpenWorkbench: s.diRequestOpenWorkbench,
+    })),
+  );
   const { t } = useI18n(resolvedLocale);
 
   const effectiveBoard = liveBoard ?? board;
@@ -128,7 +128,9 @@ export function InlineCardOwnerBoard({ board }: InlineCardOwnerBoardProps) {
     const preview = streamDelta || card.summaryExcerpt || card.streamingText || card.question;
 
     return (
-      <button
+      <Button
+        appearance="transparent"
+        size="small"
         key={card.cardId}
         type="button"
         className={`di-kanban-tile di-kanban-tile--${card.status}${isSelected ? ' is-selected' : ''}`}
@@ -142,7 +144,7 @@ export function InlineCardOwnerBoard({ board }: InlineCardOwnerBoardProps) {
           )}
         </div>
         <div className="di-kanban-tile__preview">{preview}</div>
-      </button>
+      </Button>
     );
   };
 

@@ -8,7 +8,7 @@ import type {
 
 let mockModelConfig: ModelConfig = { keys: [] };
 
-vi.mock('../main/ipc/configIpc', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => mockModelConfig,
 }));
 
@@ -41,7 +41,7 @@ import {
   _setBreakerClockForTest,
   peekBreakerState,
   recordFailureFor,
-} from '../main/ipc/circuitBreaker';
+} from '@closure/shell-core/ipc/circuitBreaker';
 import { handleGenerateText } from '../main/ipc/modelGatewayIpc';
 import {
   DynamicRequestLeaseTracker,
@@ -50,8 +50,8 @@ import {
   RuntimeThreePointTrace,
   getDeepInquiryModelDriver,
   setDeepInquiryModelDriverForTests,
-} from '../main/runtime/deepInquiry/modelDriver';
-import { __setNativeRoutingPortsForTest } from '../main/runtime/piDurable/nativeOneShotRouting';
+} from '@closure/creative-domains/runtime/deepInquiry/modelDriver';
+import { __setNativeRoutingPortsForTest } from '@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting';
 
 describe('Wave 18A: Category Lease Budget Gate & RuntimeThreePointTrace', () => {
   afterEach(() => {

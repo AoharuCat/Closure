@@ -1,6 +1,6 @@
 import { copyFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import type { CodexCommand } from '../../main/runtime/cliBridge/codex/process';
+import type { CodexCommand } from '@closure/pi-runtime-host/runtime/cliBridge/codex/process';
 
 /** An owned scripted stdio peer, never the user's installed Codex. Native
  * authority/storage and production adapter/profile/turn code remain real. */

@@ -8,7 +8,7 @@ import {
   captureGlobalMaterialBootstrapQualification,
   type GlobalMaterialRoots,
 } from '../../main/runtime/piDurable/globalMaterialOwner';
-import { resolveClosureDataDir } from '../../main/bootstrap/closureUserDirs';
+import { resolveClosureDataDir } from '@closure/shell-core/bootstrap/closureUserDirs';
 
 /** Retained fixtures when NATIVE_OWNER_FOUNDATION_TEST_ROOT is bound; otherwise uses isolated os.tmpdir(). */
 export function fixture() {

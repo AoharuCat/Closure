@@ -5,11 +5,15 @@ import type {
   Material,
 } from '@closure/shared-contracts';
 import { DECON_PASS_UNIT_ALL, deconDictionaryEntrySchema } from '@closure/shared-contracts';
-import { isFullBookScope, resolveJobTargetChapters } from './deconScope';
-import { getScopedDeconDictionary, saveDeconDictionaryArtifact } from './p1ScopedStore';
-import { getDeconDictionary, getDeconPassState, upsertDeconPassState } from '../db/closure-decon';
+import { isFullBookScope, resolveJobTargetChapters } from '@closure/creative-domains/decon/deconScope';
+import { getScopedDeconDictionary, saveDeconDictionaryArtifact } from '@closure/creative-domains/decon/p1ScopedStore';
+import {
+  getDeconDictionary,
+  getDeconPassState,
+  upsertDeconPassState,
+} from '@closure/storage-engine/db/closure-decon';
 import { getMaterialRow } from '../db/materialIndexer';
-import { getLogger } from '../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import {
   DECON_LLM_RETRY_ESCALATE,
   DECON_STALE_NOTE,
@@ -26,8 +30,8 @@ import {
   writeDeconPassState,
   deconGenerateSubjectFromMaterial,
 } from './deconRun';
-import { getDeconLlmCore, type DeconGenerateText } from './deconLlmCore';
-import { accumulateDeconCost, wouldExceedDeconBudget } from './deconBudget';
+import { getDeconLlmCore, type DeconGenerateText } from '@closure/creative-domains/decon/deconLlmCore';
+import { accumulateDeconCost, wouldExceedDeconBudget } from '@closure/creative-domains/decon/deconBudget';
 import {
   decideDeconPassReentry,
   extractMaterialId,

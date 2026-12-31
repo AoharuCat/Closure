@@ -295,7 +295,7 @@ describe('Visual / Image Tools Reachability & Progressive Disclosure Contract (#
 
     // Director & shell M2_READONLY_TOOL_IDS source guards
     const writeChapterSrc = readFileSync(
-      path.resolve(__dirname, '../src/tool/write-chapter.ts'),
+      path.resolve(__dirname, '../src/tool/writeChapter/directorDispatch.ts'),
       'utf-8',
     );
     expect(writeChapterSrc).toMatch(
@@ -314,7 +314,10 @@ describe('Visual / Image Tools Reachability & Progressive Disclosure Contract (#
     );
 
     const nativeOpSrc = readFileSync(
-      path.resolve(__dirname, '../../client/shell/main/runtime/piDurable/nativeOperation.ts'),
+      path.resolve(
+        __dirname,
+        '../../../../packages/pi-runtime-host/src/runtime/piDurable/nativeOperation.ts',
+      ),
       'utf-8',
     );
     const m2Match = nativeOpSrc.match(

@@ -23,6 +23,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../src/shared/i18n/useI18n', () => ({
   useI18n: (locale: string) => ({
     t: (key: string) => key,
+    tOr: (_key: string, fallback: string) => fallback,
     tArray: () => [],
     ready: true,
   }),
@@ -34,6 +35,8 @@ vi.mock('../src/shared/i18n/useI18n', () => ({
 import { MaterialsPage } from '../src/features/materials/MaterialsPage';
 import { MaterialRow } from '../src/features/materials/MaterialRow';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useDeconStore } from '../src/shared/store/deconStore';
+import { useMaterialsStore } from '../src/shared/store/materialsStore';
 import { useConfirmStore } from '../src/shared/store/confirmStore';
 import { useToastStore } from '../src/shared/store/toastStore';
 import type { Material, MaterialSummary } from '@closure/shared-contracts';
@@ -156,6 +159,9 @@ function installBridge() {
 
 /** 两步落种（mirror settingPage.test.tsx：先 currentProject 触发项目订阅 reset，后落数据）。 */
 function seedState(over: Record<string, unknown> = {}, withProject = true) {
+  if (Array.isArray(over.materialsList)) {
+    listMaterialsSpy.mockResolvedValue(over.materialsList as MaterialSummary[]);
+  }
   useAppStore.setState({
     ...(withProject
       ? { currentProject: { projectId: '00001', name: 'P1', path: '/proj-1', type: 'novel' } }
@@ -165,7 +171,7 @@ function seedState(over: Record<string, unknown> = {}, withProject = true) {
     mainView: 'page',
     activePage: 'materials',
   } as any);
-  useAppStore.setState({
+  useMaterialsStore.setState({
     materialsScope: 'project',
     materialsListLoadedFor: withProject ? 'project:00001' : null,
     materialsList: [],
@@ -184,6 +190,7 @@ function seedState(over: Record<string, unknown> = {}, withProject = true) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  listMaterialsSpy.mockResolvedValue([]);
   installBridge();
   useToastStore.setState({ toasts: [] });
   useConfirmStore.setState({ confirmOpen: false, confirmOptions: null, confirmResolve: null });
@@ -298,12 +305,12 @@ describe('材料页渲染（徽章 / scope / 导入回报）', () => {
     expect(container.querySelector('[data-materials-scope="project"]')).not.toBeNull();
     const globalTab = screen.getByRole('tab', { name: 'materials.scope.global' });
     fireEvent.click(globalTab);
-    expect(useAppStore.getState().materialsScope).toBe('global');
+    expect(useMaterialsStore.getState().materialsScope).toBe('global');
 
     cleanup();
     seedState({}, false);
     const dead = render(<MaterialsPage />).container;
-    await waitFor(() => expect(useAppStore.getState().materialsScope).toBe('global'));
+    await waitFor(() => expect(useMaterialsStore.getState().materialsScope).toBe('global'));
     expect(dead.querySelector('[data-materials-scope-tab="project"]')).toBeNull();
     expect(dead.querySelector('[data-materials-scope-tab="global"]')).not.toBeNull();
   });
@@ -472,6 +479,7 @@ describe('删除流（D8：确认弹窗归 UI，IPC 不二次确认）', () => {
       render(<MaterialsPage />);
       fireEvent.click(getRowMenuItem('materials.action.deleteAgain'));
       const original = useAppStore.getState();
+      const originalMaterials = useMaterialsStore.getState();
       act(() => {
         if (kind === 'project') {
           useAppStore.setState({
@@ -479,10 +487,10 @@ describe('删除流（D8：确认弹窗归 UI，IPC 不二次确认）', () => {
           });
           useAppStore.setState({ currentProject: original.currentProject });
         } else if (kind === 'scope') {
-          useAppStore.setState({ materialsScope: 'global' });
-          useAppStore.setState({ materialsScope: original.materialsScope });
+          useMaterialsStore.setState({ materialsScope: 'global' });
+          useMaterialsStore.setState({ materialsScope: originalMaterials.materialsScope });
         } else {
-          useAppStore.setState({
+          useMaterialsStore.setState({
             materialsList:
               kind === 'removed'
                 ? []
@@ -495,7 +503,7 @@ describe('删除流（D8：确认弹窗归 UI，IPC 不二次确认）', () => {
                   ],
           });
         }
-        useAppStore.setState({ materialsList: original.materialsList });
+        useMaterialsStore.setState({ materialsList: originalMaterials.materialsList });
       });
       await act(async () => {
         useConfirmStore.getState().resolveConfirm(true);
@@ -615,13 +623,13 @@ describe('provenance 表单（F-05 五字段 + 回声抑制保草稿）', () => 
     // 编辑（dirty）→ 模拟 material:changed 驱动的 detail 刷新（服务器旧值）——草稿不被覆写。
     fireEvent.change(authorInput, { target: { value: '新作者' } });
     act(() => {
-      useAppStore.setState({
+      useMaterialsStore.setState({
         materialDetail: {
           material: materialFixture(), // 服务器仍是旧值「原作者甲」
           derivedAbsPath: null,
           sourceAbsPath: null,
         },
-      } as any);
+      });
     });
     expect(authorInput.value).toBe('新作者'); // 🔙 回声抑制：编辑中不重置基线
 
@@ -672,18 +680,18 @@ describe('provenance 表单（F-05 五字段 + 回声抑制保草稿）', () => 
   });
 });
 
-describe('导入来源引导（C9/F3——反馈区选来源可跳过，落库走 update-provenance）', () => {
-  function feedbackFixture(
-    imported: Array<{
-      name: string;
-      relPath: string;
-      materialId: string | null;
-      outcome: 'registered' | 'reused' | 'orphaned';
-    }>,
-  ) {
-    return { ok: true as const, imported, rejected: [], failed: [] };
-  }
+function feedbackFixture(
+  imported: Array<{
+    name: string;
+    relPath: string;
+    materialId: string | null;
+    outcome: 'registered' | 'reused' | 'orphaned';
+  }>,
+) {
+  return { ok: true as const, imported, rejected: [], failed: [] };
+}
 
+describe('导入来源引导（C9/F3——反馈区选来源可跳过，落库走 update-provenance）', () => {
   it('成功导入项渲染 medium/tier 下拉；orphaned（materialId=null）不渲染行', () => {
     seedState({
       materialsImportFeedback: feedbackFixture([
@@ -818,7 +826,7 @@ describe('F1 belt：busy 行分章列冻结预 busy 值（dogfood R3）', () => 
 
     // busy 窗口内：material:changed 驱动的清单重拉读到 0 章中间态（W3b 根治前的假态形状）。
     act(() => {
-      useAppStore.setState({
+      useMaterialsStore.setState({
         materialsList: [
           summaryFixture({
             chapterCount: 0,
@@ -827,7 +835,7 @@ describe('F1 belt：busy 行分章列冻结预 busy 值（dogfood R3）', () => 
             status: 'low-confidence',
           }),
         ],
-      } as any);
+      });
     });
     const busyRow = container.querySelector('[data-material-id="mat-aaaaaaaaaaaa"]')!;
     // 分章列仍显预 busy 值（4 章在场、无琥珀徽章、不闪 0 章）。
@@ -900,17 +908,6 @@ describe('F1 belt seenIdle 守卫（CR-20——挂载即 busy 不冻结中间态
 });
 
 describe('导入来源引导批次语义（CR-13——新导入批重置 + 已保存可回跳）', () => {
-  function feedbackFixture(
-    imported: Array<{
-      name: string;
-      relPath: string;
-      materialId: string | null;
-      outcome: 'registered' | 'reused' | 'orphaned';
-    }>,
-  ) {
-    return { ok: true as const, imported, rejected: [], failed: [] };
-  }
-
   it('同文件重导（新导入批）：选择态/「已保存」标记重置回跳过占位，不显陈旧值', async () => {
     seedState({
       materialsImportFeedback: feedbackFixture([
@@ -931,11 +928,11 @@ describe('导入来源引导批次语义（CR-13——新导入批重置 + 已�
 
     // 同 materialId 再次导入（新批反馈落地——store 换新 imported 数组）。
     act(() => {
-      useAppStore.setState({
+      useMaterialsStore.setState({
         materialsImportFeedback: feedbackFixture([
           { name: 'a.txt', relPath: 'a.txt', materialId: 'mat-aaaaaaaaaaaa', outcome: 'reused' },
         ]),
-      } as any);
+      });
     });
     const fresh = container.querySelector(
       '[data-import-source-medium="mat-aaaaaaaaaaaa"]',
@@ -975,7 +972,7 @@ describe('导入来源引导批次语义（CR-13——新导入批重置 + 已�
 describe('F8 材料 → 拆书 预填入口（deconSlice 意图 + 页内切换；§7.11 按材料类型启用并解释）', () => {
   function seedDeconView() {
     // deconSlice 无项目 reset（机器级）——本 describe 逐测显式归零防跨测意图泄漏。
-    useAppStore.setState({ deconWizardOpen: false, deconMaterialIntent: null } as any);
+    useDeconStore.setState({ deconWizardOpen: false, deconMaterialIntent: null });
     useAppStore.setState({ activePage: 'materials' } as any);
   }
 
@@ -988,9 +985,10 @@ describe('F8 材料 → 拆书 预填入口（deconSlice 意图 + 页内切换�
     expect(item).not.toHaveAttribute('aria-disabled', 'true');
     fireEvent.click(item);
     const state = useAppStore.getState();
-    expect(state.deconWizardOpen).toBe(true);
+    const deconState = useDeconStore.getState();
+    expect(deconState.deconWizardOpen).toBe(true);
     expect(state.activePage).toBe('decon');
-    expect(state.deconMaterialIntent).toEqual({
+    expect(deconState.deconMaterialIntent).toEqual({
       materialId: 'mat-aaaaaaaaaaaa',
       scope: 'project',
       projectId: '00001',
@@ -1012,7 +1010,7 @@ describe('F8 材料 → 拆书 预填入口（deconSlice 意图 + 页内切换�
     const item = getRowMenuItem('materials.action.decon');
     expect(item).toHaveAttribute('aria-disabled', 'true');
     // 禁用态仍点击（jsdom 不触发 handler 语义守卫）→ 零意图零导航。
-    expect(useAppStore.getState().deconMaterialIntent).toBeNull();
+    expect(useDeconStore.getState().deconMaterialIntent).toBeNull();
     expect(useAppStore.getState().activePage).toBe('materials');
   });
 
@@ -1165,13 +1163,13 @@ describe('转入全局库菜单与沙盒/状态反馈', () => {
       mainView: 'page',
       activePage: 'materials',
     } as any);
-    useAppStore.setState({
+    useMaterialsStore.setState({
       materialsScope: 'project',
       materialsListLoadedFor: 'project:00000',
       materialsList: [summaryFixture({ scope: 'project', projectId: '00000' })],
       materialsListLoading: false,
       materialsListError: null,
-    } as any);
+    });
     render(<MaterialsPage />);
     expect(getRowMenuItem('materials.promoteGlobal.action')).toHaveAttribute(
       'aria-disabled',

@@ -20,11 +20,14 @@ import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
 import { registerSelfWrite } from '../fs/projectWatcher';
 import { extractChapterH1Title } from '../ipc/chapterTitleSync';
 import { deriveChapterEpisodeAndSceneBindings } from '../ipc/nativeChapterCandidateApply';
-import { assertStrictlyInside } from '../ipc/pathGuard';
-import { isShowcaseSandboxTarget } from '../ipc/showcaseExecutionPolicy';
-import { notifyUI } from '../ipc/toolNotify';
+import { assertStrictlyInside } from '@closure/shell-core/core/pathGuard';
+import { isShowcaseSandboxTarget } from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { notifyUI } from '@closure/shell-core/core/toolNotify';
 import { loadProject, saveProject } from '../sync';
-import { reflectHindsightMentalModels, retainHindsightMemory } from './hindsight';
+import {
+  reflectHindsightMentalModels,
+  retainHindsightMemory,
+} from '@closure/storage-engine/runtime/hindsight';
 
 const DRAW_SESSION_ID_RE = /^draw_[a-zA-Z0-9_-]{4,64}$/;
 const MAX_PERSISTED_DRAW_RUNS = 16;

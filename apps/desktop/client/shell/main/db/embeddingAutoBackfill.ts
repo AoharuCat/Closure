@@ -14,8 +14,11 @@
  * - 同 `(modelId, scope, pending)` 签名若未能减少待补数，进入指数退避冷却（60s→10m），杜绝死循环；
  * - 仅在 `isDbOpen()` 时触碰 SQLite，严禁在退出阶段懒开 DB。
  */
-import { isDbOpen, getDb } from './index';
-import { isEmbeddingSweepInflight, startBackgroundEmbeddingSweep } from './embeddingSweepGate';
+import { isDbOpen, getDb } from '@closure/storage-engine/db';
+import {
+  isEmbeddingSweepInflight,
+  startBackgroundEmbeddingSweep,
+} from '@closure/storage-engine/db/embeddingSweepGate';
 import {
   reconcileVectorPayloads,
   vectorIntegrationAvailable,
@@ -23,9 +26,12 @@ import {
 } from './vectorIntegration';
 import { rebuildProjectVectorSources, rebuildRegisteredVectorSources } from './vectorRebuild';
 import { reindexAllCraft, scanAndReindexCraftKb } from './closureCraftIndexer';
-import { getProjectById, SHOWCASE_SANDBOX_PROJECT_ID } from './projectRepository';
-import { isShowcaseSandboxTarget } from '../ipc/showcaseExecutionPolicy';
-import { getLogger } from '../logger';
+import {
+  getProjectById,
+  SHOWCASE_SANDBOX_PROJECT_ID,
+} from '@closure/storage-engine/db/projectRepository';
+import { isShowcaseSandboxTarget } from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { getLogger } from '@closure/shell-core/logger';
 
 const MIN_RETRIGGER_COOLDOWN_MS = 5_000;
 const BASE_STALLED_COOLDOWN_MS = 60_000;

@@ -526,7 +526,11 @@ deepInquiryPanorama:
     pullSymptomPrompt: "Un présupposé implicite risqué a été repéré : « {premise} » (Risque : {risk}). Question suggérée : {probe}. Analysons-le ensemble."
   readingDag:
     title: "Graphe d'évolution de lecture partagée"
-    statsSummary: "{turns} tours · {fork} bifurcations · {compare} comparaisons · {reread} relectures · {presuppose} présupposés"
+    statTurns: "{count} tours"
+    statFork: "{count} bifurcations"
+    statCompare: "{count} comparaisons"
+    statReread: "{count} relectures"
+    statPresuppose: "{count} présupposés"
     emptyGraph: "Après le premier tour de lecture, les bifurcations, comparaisons croisées et relectures s'afficheront ici."
     handoffBanner: "Transféré depuis « {source} » pour lecture partagée : {target}"
     parentsLabel: "Issu de {count} tour(s) parent(s)"

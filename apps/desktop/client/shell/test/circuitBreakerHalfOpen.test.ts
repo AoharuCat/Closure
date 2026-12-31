@@ -4,7 +4,7 @@ import { CircuitOpenError } from '@closure/model-protocols';
 
 let mockGatewayConfig: ModelConfig = { keys: [] };
 
-vi.mock('../main/ipc/configIpc', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => mockGatewayConfig,
 }));
 
@@ -25,7 +25,7 @@ import {
   recordFailureFor,
   releaseProbe,
   tryAcquireHalfOpenProbe,
-} from '../main/ipc/circuitBreaker';
+} from '@closure/shell-core/ipc/circuitBreaker';
 import { _setGatewayRetryPolicyForTest, handleGenerateText } from '../main/ipc/modelGatewayIpc';
 
 describe('Wave 18A: CircuitBreaker half-open single-probe mutex lock & failure classification', () => {

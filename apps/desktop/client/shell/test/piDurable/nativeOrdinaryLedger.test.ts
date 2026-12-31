@@ -5,11 +5,11 @@ import path from 'node:path';
 import { renameSync } from 'node:fs';
 import { currentNativeChapterOperation } from '../../../../agent/src/nodes/native-chapter-operation';
 import { readNativeChapterAcceptedInputDetached } from '../../main/runtime/piDurable/dialogueHost';
-import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '../../main/runtime/piDurable/nativeSessionPresentationWitness';
+import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '@closure/pi-runtime-host/runtime/piDurable/nativeSessionPresentationWitness';
 import { readNativeMentionByteAssemblyDetached } from '../../main/runtime/piDurable/nativeManualChapterRead';
-import { readMentionBasisJson } from '../../main/db/mentionLedgerRepository';
-import { readEpisodeFeedback } from '../../main/db/feedbackLedgerRepository';
-import { withNativeReadonlySnapshot } from '../../main/runtime/piDurable/nativeReadonlySnapshot';
+import { readMentionBasisJson } from '@closure/storage-engine/db/mentionLedgerRepository';
+import { readEpisodeFeedback } from '@closure/storage-engine/db/feedbackLedgerRepository';
+import { withNativeReadonlySnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlySnapshot';
 import Database from 'better-sqlite3';
 import { tmpdir } from 'node:os';
 import { afterAll, afterEach, expect, it, vi } from 'vitest';
@@ -28,7 +28,7 @@ import {
   withPreWriteReadyProtagonist,
 } from './preWriteReadyFixture';
 const isolatedRegistry = vi.hoisted(() => ({ dir: '' }));
-vi.mock('../../main/db/registryStateRoot', async () => {
+vi.mock('@closure/storage-engine/db/registryStateRoot', async () => {
   const fsMod = await import('node:fs');
   const osMod = await import('node:os');
   const pathMod = await import('node:path');
@@ -52,37 +52,39 @@ vi.mock('electron', () => ({
     },
   },
 }));
-vi.mock('../../main/ipc/configIpc', async () => {
+vi.mock('@closure/shell-core/config/modelConfigReaders', async () => {
   const { createSyntheticTextModelConfig } = await import('./preWriteReadyFixture');
   return { readModelConfigFromDisk: () => createSyntheticTextModelConfig() };
 });
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveEmbeddingModel: () => null,
-  resolveRerankModel: () => null,
-  resolveSummaryModel: () => null,
-  resolveModel: (ref: ModelRef) => ({
-    ...ref,
-    protocol: 'openai-compatible',
-    baseUrl: 'http://offline.invalid',
-    apiKey: 'fixture',
-    capability: 'text',
-  }),
-  handleGenerateText: () => {
-    throw new Error('uncontrolled provider');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('uncontrolled provider');
-  },
-}));
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveEmbeddingModel: () => null,
+    resolveRerankModel: () => null,
+    resolveSummaryModel: () => null,
+    resolveModel: (ref: ModelRef) => ({
+      ...ref,
+      protocol: 'openai-compatible',
+      baseUrl: 'http://offline.invalid',
+      apiKey: 'fixture',
+      capability: 'text',
+    }),
+    handleGenerateText: () => {
+      throw new Error('uncontrolled provider');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('uncontrolled provider');
+    },
+  })),
+);
 const physical = vi.hoisted(() => ({
   dispatch: undefined as
     | ((
-        call: import('../../main/runtime/piDurable/modelsGateway').GatewayDispatchCall,
+        call: import('@closure/pi-runtime-host/runtime/piDurable/modelsGateway').GatewayDispatchCall,
       ) => Promise<TextGenerationResponse>)
     | undefined,
 }));
-vi.mock('../../main/runtime/piDurable/modelsGateway', async (original) => {
-  const actual = await original<typeof import('../../main/runtime/piDurable/modelsGateway')>();
+vi.mock('@closure/pi-runtime-host/runtime/piDurable/modelsGateway', async (original) => {
+  const actual = await original<typeof import('@closure/pi-runtime-host/runtime/piDurable/modelsGateway')>();
   return {
     ...actual,
     createGatewayModels: (options: Parameters<typeof actual.createGatewayModels>[0]) =>
@@ -105,8 +107,8 @@ import {
 import { _setAuthorProfilePathForTest } from '../../../../agent/src/runtime/workflow';
 import { setExecuteToolFn } from '../../../../agent/src/tool/remote';
 import { __clearGatewayServicesForTest } from '../../../../agent/src/gateway/seam';
-import { ensureProject } from '../../main/db/projectRepository';
-import { closeDb, getDb } from '../../main/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { closeDb, getDb } from '@closure/storage-engine/db';
 import {
   durableReadInvocation,
   durableGatewayOpenProjects,
@@ -124,16 +126,15 @@ import {
   closeDialogueHostsForProject,
   nativeDialoguePorts,
 } from '../../main/runtime/piDurable/dialogueHostRegistry';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { handleToolExecute } from '../../main/ipc/toolExecution';
-import { readCurrentChapterReview } from '../../main/runtime/piDurable/currentChapterReview';
+import { readCurrentChapterReview } from '@closure/pi-runtime-host/runtime/piDurable/currentChapterReview';
 import { installToolGatewayShellCore } from '../../main/ipc/toolGatewayInstall';
 import { installDurableGatewayShellCore } from '../../main/ipc/durableGatewayInstall';
 import { executeGrantedTool } from '../../../../agent/src/gateway/dispatch';
 import { registry } from '../../../../agent/src/tool/registry';
 import type { GatewayInvocationBeginRequest } from '../../../../agent/src/gateway/seam';
 import type { ToolContext } from '../../../../agent/src/types';
-
 const roots: string[] = [],
   aborts: AbortController[] = [];
 afterEach(async () => {
@@ -165,7 +166,6 @@ afterAll(() => {
     } catch {}
   }
 });
-
 async function runActualOrdinaryLedger(
   key: string,
   foreign?: PiNativeOperationRef,

@@ -31,12 +31,12 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
   }),
   ModelResolutionError: class ModelResolutionError extends Error {},
 }));
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: vi.fn(), info: vi.fn(), debug: vi.fn(), error: vi.fn() }),
 }));
 import { setTaskSlotResolver } from '@closure/desktop-agent';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
-import { _setModelConfigDirForTest } from '../main/ipc/configIpc';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
+import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
@@ -44,15 +44,15 @@ import {
 import {
   createGatewayModels,
   type GatewayDispatchCall,
-} from '../main/runtime/piDurable/modelsGateway';
-import { registerCliProviderAdapter } from '../main/runtime/cliBridge/providerRegistry';
-import { __setNativeRoutingPortsForTest } from '../main/runtime/piDurable/nativeOneShotRouting';
+} from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { registerCliProviderAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry';
+import { __setNativeRoutingPortsForTest } from '@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting';
 import {
   createNativePipelineOperation,
   type NativePipelineCall,
-} from '../main/ipc/toolHandlers/nativePipelineOperation';
-import { createFileRunBudgetPlanStore } from '../main/runtime/piDurable/runPlanStore';
-import { captureNativeModelRetry } from '../main/runtime/piDurable/nativeModelRetry';
+} from '@closure/pi-runtime-host/ipc/toolHandlers/nativePipelineOperation';
+import { createFileRunBudgetPlanStore } from '@closure/pi-runtime-host/runtime/piDurable/runPlanStore';
+import { captureNativeModelRetry } from '@closure/pi-runtime-host/runtime/piDurable/nativeModelRetry';
 import { rmBestEffort } from './piDurable/piDurableFixture';
 
 const proof: PiNativeMarkdownOutputAllocation = { version: 1, source: 'decon-p5-book-reading' };
@@ -95,7 +95,7 @@ afterEach(async () => {
   __setNativeRoutingPortsForTest(undefined);
   setTaskSlotResolver(undefined);
   _setModelConfigDirForTest(null);
-  const { closeDb } = await import('../main/db/index');
+  const { closeDb } = await import('@closure/storage-engine/db');
   closeDb();
   revokePath(fixture.home);
   rmBestEffort(fixture.home);

@@ -435,7 +435,7 @@ describe('S4 接线 — 链装配 slot 映射（chapter-chain llmDepsFor，desig
     );
 
     expect(snapshot.status).toBe('completed');
-    expect(generate.mock.calls.length).toBe(13);
+    expect(generate.mock.calls.length).toBe(12); // 65210147: completeness 0-LLM
 
     const slotCounts: Record<string, number> = {};
     for (let i = 0; i < generate.mock.calls.length; i += 1) {
@@ -450,7 +450,7 @@ describe('S4 接线 — 链装配 slot 映射（chapter-chain llmDepsFor，desig
     expect(slotCounts).toEqual({
       'plan-review': 1,
       'writer-draft': 1,
-      'multi-review': 3,
+      'multi-review': 2,
       'route-judge': 1,
       extraction: 7,
     });
@@ -469,7 +469,7 @@ describe('S4 接线 — 链装配 slot 映射（chapter-chain llmDepsFor，desig
     );
 
     expect(snapshot.status).toBe('completed');
-    expect(generate.mock.calls.length).toBe(13);
+    expect(generate.mock.calls.length).toBe(12);
     for (let i = 0; i < generate.mock.calls.length; i += 1) {
       expect(modelRefAt(generate, i), `call#${i}`).toBeUndefined();
     }

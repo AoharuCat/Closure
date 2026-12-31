@@ -35,7 +35,7 @@ import {
   resolveEffectiveWeights,
   type MergedInput,
   type ProviderHit,
-} from '../main/research/searchBoostFusion';
+} from '@closure/media-research/research/searchBoostFusion';
 
 // ── results.js ports ──
 

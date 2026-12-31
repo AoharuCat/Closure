@@ -51,7 +51,8 @@ vi.mock('../main/ipc/agentImageParts', async (original) => ({
   resolveImageParts: resolveImagePartsMock,
 }));
 
-import { _setModelConfigDirForTest, registerConfigIpc } from '../main/ipc/configIpc';
+import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
+import { registerConfigIpc } from '../main/ipc/configIpc';
 import {
   _setGatewayRetryPolicyForTest,
   handleGenerateText,
@@ -62,7 +63,7 @@ import {
   _resetBreakerForTest,
   _setBreakerClockForTest,
   peekBreakerState,
-} from '../main/ipc/circuitBreaker';
+} from '@closure/shell-core/ipc/circuitBreaker';
 import {
   classifyCliError,
   classifyGenerationFailure,
@@ -73,14 +74,14 @@ import {
   setGenerationUsageSink,
 } from '@closure/model-protocols';
 import type { GenerationCallRecord } from '@closure/model-protocols';
-import { BREAKER_COOLDOWN_MS, BREAKER_THRESHOLD } from '../main/ipc/circuitBreaker';
+import { BREAKER_COOLDOWN_MS, BREAKER_THRESHOLD } from '@closure/shell-core/ipc/circuitBreaker';
 
 const TEST_MODEL_DIR = path.join(process.cwd(), 'test-tmp-model-gateway-fallback');
 const ORIGINAL_FETCH = globalThis.fetch;
 
 import { openClosureDialogueHost } from '../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../main/runtime/piDurable/modelsGateway';
-import { registerCliProviderAdapter } from '../main/runtime/cliBridge/providerRegistry';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { registerCliProviderAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry';
 
 let nativeCliResponse:
   | ((model: ResolvedModel, request: TextGenerationRequest) => Promise<TextGenerationResponse>)

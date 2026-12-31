@@ -4,6 +4,21 @@ import {
   type LeaderPersonaConfig,
 } from '@closure/shared-contracts';
 import type { LeaderPersonaConfigInput } from './leaderPersona';
+import {
+  ASCII_IDENTIFIER_RE,
+  FIRST_PERSON_PERSONA_CLAUSE_RE,
+  HONORIFIC_META_PREFIX_RE,
+  LEADING_META_LINE_RE,
+  PARENTHETICAL_META_ASIDE_RE,
+  PERSONA_SANITIZED_TOOL_IDS,
+  STRUCTURAL_STRING_KEYS,
+  TRAILING_META_LINE_RE,
+  escapeRegExp,
+  shouldSanitizeToolArgs,
+  stripContextualEngineeringJargon,
+} from './personaSanitizerRules';
+
+export { PERSONA_SANITIZED_TOOL_IDS, shouldSanitizeToolArgs };
 
 export interface SanitizedTextResult {
   text: string;
@@ -17,67 +32,148 @@ export interface SanitizedPayloadResult<T> {
   matchedMarkers: string[];
 }
 
-const STRUCTURAL_STRING_KEYS = new Set<string>([
-  'id',
-  'draftId',
-  'chapterId',
-  'episodeId',
-  'sceneId',
-  'phaseId',
-  'phase_ref',
-  'arcId',
-  'arcRef',
-  'cardId',
-  'characterId',
-  'targetId',
-  'fromId',
-  'toId',
-  'type',
-  'kind',
-  'status',
-  'mode',
-  'action',
-  'operation',
-  'op',
-  'role',
-  'presetId',
-  'quirkLevel',
-  'filePath',
-  'relPath',
-  'path',
-  'projectPath',
-  'sessionId',
-  'workId',
-  'namespace',
-  'b64hash',
-  'hash',
-  'sha256',
-  'source',
-  'sourceType',
-  'visibility',
-  'createdAt',
-  'updatedAt',
-  'color',
-  'icon',
-  'slug',
-]);
+function collectCustomPersonaTerms(persona: LeaderPersonaConfig | null): {
+  names: string[];
+  catchphrases: string[];
+} {
+  if (!persona || persona.presetId !== 'custom') {
+    return { names: [], catchphrases: [] };
+  }
+  const activeCustom =
+    Array.isArray(persona.customPersonas) && persona.customPersonas.length > 0
+      ? (persona.customPersonas.find((item) => item.id === persona.activeCustomPersonaId) ??
+        persona.customPersonas[0])
+      : undefined;
 
-const ASCII_IDENTIFIER_RE = /^[A-Za-z0-9_.:/#-]+$/;
+  const nameSet = new Set<string>();
+  const addName = (candidate?: string) => {
+    const trimmed = candidate?.trim();
+    if (trimmed && trimmed.length >= 2 && trimmed.length <= 32) {
+      nameSet.add(trimmed);
+    }
+  };
+  addName(activeCustom?.name);
+  addName(persona.customName);
 
-const LEADING_META_LINE_RE =
-  /^(?:(?:好的|收到|好嘞|没问题|来啦|明白|放心|嘿嘿|哼哼)[^。！？!?\n]{0,24}(?:主人|铲屎官|博士|老师|总编大人)|(?:主人|铲屎官|博士|老师)[，,！!~～\s]{1,4}(?:本喵|本总工|可露希尔|琉璃幻梦|这?就|已经|下面|以下是)|[^\n]{0,28}(?:本喵|本总工)[^\n]{0,28}[：:])$/u;
+  const catchphraseSet = new Set<string>();
+  const promptText = activeCustom?.prompt ?? persona.customPersonaPrompt ?? '';
+  if (promptText) {
+    // 仅吸收 prompt 中显式标注为「自称/口头禅/口癖」的引号词，防止误伤普通创作词汇
+    const labeledRe =
+      /(?:自称|口头禅|口癖)(?:是|为|[：:\s]){0,3}[「“"『]([^」”"』\n]{2,14})[」”"』]/gu;
+    let match: RegExpExecArray | null;
+    while ((match = labeledRe.exec(promptText)) !== null) {
+      const term = match[1]?.trim();
+      if (term) catchphraseSet.add(term);
+    }
+  }
 
-const TRAILING_META_LINE_RE =
-  /^(?:[^\n]{0,40}(?:草莓味小鱼干|快夸夸本喵|本喵随时待命|本总工随时待命)[^\n]*|(?:主人|铲屎官|博士|老师)[，,！!~～\s]{0,3}[^\n]{0,30}(?:觉得怎么样|看看满不满意|要不要本喵再改|需要调整随时喊)[^\n]*)$/u;
+  return {
+    names: [...nameSet],
+    catchphrases: [...catchphraseSet],
+  };
+}
 
-const PARENTHETICAL_META_ASIDE_RE =
-  /[（(][^）)\n]{0,48}?(?:本喵|本总工|草莓味小鱼干|铲屎官|(?:摇尾巴|竖起猫耳|晃尾巴))[^）)\n]{0,48}?[）)]/gu;
+function resolveEffectiveAuthorTitle(
+  persona: LeaderPersonaConfig | null,
+  rawInput?: LeaderPersonaConfigInput | null,
+): string | undefined {
+  if (!persona) return undefined;
+  const activeCustom =
+    persona.presetId === 'custom' &&
+    Array.isArray(persona.customPersonas) &&
+    persona.customPersonas.length > 0
+      ? (persona.customPersonas.find((item) => item.id === persona.activeCustomPersonaId) ??
+        persona.customPersonas[0])
+      : undefined;
+  const hasExplicitInputTitle = Boolean(
+    rawInput && typeof rawInput.authorTitle === 'string' && rawInput.authorTitle.trim().length > 0,
+  );
+  const resolved =
+    !hasExplicitInputTitle && activeCustom?.authorTitle?.trim()
+      ? activeCustom.authorTitle.trim()
+      : persona.authorTitle;
+  return resolved && resolved !== '老师' ? resolved : undefined;
+}
 
-const FIRST_PERSON_PERSONA_CLAUSE_RE =
-  /(?:本喵|本总工)(?:觉得|认为|建议|看来|猜想|整理了?|汇总了?|觉得这里|特地)?[，,：:\s]*/gu;
+function stripCustomPersonaTerms(
+  input: string,
+  names: readonly string[],
+  catchphrases: readonly string[],
+  effectiveAuthorTitle: string | undefined,
+  addMarker: (marker: string) => void,
+): string {
+  let out = input;
 
-const HONORIFIC_META_PREFIX_RE =
-  /(?:^|(?<=[。！？!?\n]))\s*(?:铲屎官|主人)[，,！!~～：:\s]+(?=(?:第[零一二三四五六七八九十百千万\d]+[章节卷幕回]|【|#|-|\*|\d+\.))/gu;
+  for (const name of names) {
+    const escaped = escapeRegExp(name);
+    // 1. 括号内包含自定义人设名的吐槽/旁注
+    out = out.replace(
+      new RegExp(`[（(][^）)\\n]{0,48}?${escaped}[^）)\\n]{0,48}?[）)]`, 'gu'),
+      () => {
+        addMarker(`custom_aside:${name}`);
+        return '';
+      },
+    );
+    // 2. 自称/署名前缀/元点评短语
+    out = out.replace(
+      new RegExp(
+        `(?:^|(?<=[。！？!?\\n]))\\s*(?:我|作为|我是)?(?:本)?${escaped}\\s*[：:]\\s*`,
+        'gu',
+      ),
+      () => {
+        addMarker(`custom_prefix:${name}`);
+        return '';
+      },
+    );
+    out = out.replace(
+      new RegExp(
+        `(?:(?:由|让|帮|替)?(?:本)?${escaped})(?:觉得|认为|建议|提醒|整理了?|汇总了?|撰写了?|编写了?|优化了?|润色了?|准备了?|点评|吐槽|看来|特地|在此|随时待命|注|提示|补充|推荐|表示|说)[，,：:\\s]*`,
+        'gu',
+      ),
+      () => {
+        addMarker(`custom_clause:${name}`);
+        return '';
+      },
+    );
+    // 3. 明确自称 `本<name>`
+    out = out.replace(new RegExp(`本${escaped}`, 'gu'), () => {
+      addMarker(`custom_self:${name}`);
+      return '';
+    });
+  }
+
+  for (const phrase of catchphrases) {
+    const escaped = escapeRegExp(phrase);
+    out = out.replace(new RegExp(`${escaped}[~～！!。，,]*`, 'gu'), () => {
+      addMarker(`custom_catchphrase:${phrase}`);
+      return '';
+    });
+  }
+
+  if (effectiveAuthorTitle) {
+    const escapedTitle = escapeRegExp(effectiveAuthorTitle);
+    out = out.replace(
+      new RegExp(`(?:给|替|帮)${escapedTitle}(?:整理的|撰写的|写的|准备的)`, 'gu'),
+      () => {
+        addMarker(`authorTitle:${effectiveAuthorTitle}`);
+        return '';
+      },
+    );
+    out = out.replace(
+      new RegExp(
+        `(?:^|(?<=[。！？!?\\n]))\\s*${escapedTitle}[，,！!~～：:\\s]+(?=(?:第[零一二三四五六七八九十百千万\\d]+[章节卷幕回]|【|#|-|\\*|\\d+\\.))`,
+        'gu',
+      ),
+      () => {
+        addMarker(`authorTitle_prefix:${effectiveAuthorTitle}`);
+        return '';
+      },
+    );
+  }
+
+  return out;
+}
 
 /**
  * 精准剔除句尾/分句尾猫娘语气词（如 `喵~`、`喵！`、`喵。`、`喵呜~`），
@@ -222,20 +318,32 @@ export function sanitizePersonaQuirksFromText(
     return '';
   });
 
-  // 若当前激活自定义人设且设置了明确的特定称呼（非通用“老师”），剥离元前缀“给<authorTitle>整理的”
-  if (normalizedPersona?.authorTitle && normalizedPersona.authorTitle !== '老师') {
-    const escapedTitle = normalizedPersona.authorTitle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const customHonorificMetaRe = new RegExp(
-      `(?:给|替|帮)${escapedTitle}(?:整理的|撰写的|准备的)`,
-      'gu',
+  // 5. 动态吸收并清洗自定义人设名、自称、显式口头禅与自定义称呼
+  const { names: customNames, catchphrases: customCatchphrases } =
+    collectCustomPersonaTerms(normalizedPersona);
+  const effectiveAuthorTitle = resolveEffectiveAuthorTitle(normalizedPersona, personaConfig);
+  if (customNames.length > 0 || customCatchphrases.length > 0 || effectiveAuthorTitle) {
+    working = stripCustomPersonaTerms(
+      working,
+      customNames,
+      customCatchphrases,
+      effectiveAuthorTitle,
+      recordHit,
     );
-    working = working.replace(customHonorificMetaRe, () => {
-      recordHit(`authorTitle:${normalizedPersona.authorTitle}`);
-      return '';
-    });
   }
 
-  // 5. 剥离句尾/分句尾猫娘口癖语气词（`喵~` / `喵！` / `喵。` / `喵呜~`），保护正常写猫语句
+  // 6. 精准剥离可露希尔工程部隐喻黑话（仅在剧情规划锚点或工程部人设锚点共现时触发，不误伤科幻/工业正文）
+  working = stripContextualEngineeringJargon(working, recordHit);
+
+  // 在剥离句尾猫语助词前先规整因前置剥除留下的孤立逗号/空格，防止「，喵~」逃过匹配
+  if (strippedCount > 0) {
+    working = working
+      .replace(/(^|\n)\s*[，,、；;]+\s*/gu, '$1')
+      .replace(/([，,])[，,]+/gu, '$1')
+      .replace(/[，,、；;]+\s*(?=(?:喵呜|喵)(?:[~～。！？!?…]+|$))/gu, '');
+  }
+
+  // 7. 剥离句尾/分句尾猫娘口癖语气词（`喵~` / `喵！` / `喵。` / `喵呜~`），保护正常写猫语句
   working = stripSentenceFinalCatParticles(working, recordHit);
 
   // 清理因剥除人设词留下的多余连续标点或句首孤立逗号
@@ -243,6 +351,9 @@ export function sanitizePersonaQuirksFromText(
     working = working
       .replace(/(^|\n)\s*[，,、；;]+\s*/gu, '$1')
       .replace(/([，,])[，,]+/gu, '$1')
+      .replace(/([。！？!?])[，,、；;]+/gu, '$1')
+      .replace(/[，,、；;]+\s*$/gu, '')
+      .replace(/ {2,}/g, ' ')
       .trim();
   }
 

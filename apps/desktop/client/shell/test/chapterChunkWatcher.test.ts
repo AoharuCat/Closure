@@ -32,13 +32,13 @@ const { reindexChapter, rebuildChapterChunks } = vi.hoisted(() => ({
   })),
 }));
 vi.mock('../main/db/chapterChunkIndexer', () => ({ reindexChapter, rebuildChapterChunks }));
-vi.mock('../main/db/projectRepository', () => ({
+vi.mock('@closure/storage-engine/db/projectRepository', () => ({
   getProject: vi.fn(() => ({ projectId: '00091' })),
 }));
 
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
 import { startChapterChunkWatcher, stopChapterChunkWatcher } from '../main/db/chapterChunkWatcher';
-import { setWatchFactory, type WatchFn } from '../main/fs/watchFactory';
+import { setWatchFactory, type WatchFn } from '@closure/storage-engine/fs/watchFactory';
 
 // ── fake watch 源（注入缝）：捕获 watcher 注册的回调，测试合成事件驱动 ──
 
@@ -223,5 +223,25 @@ describe('chapterChunkWatcher（Story 8.3 S3）', () => {
     emitWatchEvent(TMP, 'chapters/ch_002.md');
     await waitForCalls(reindexChapter, 2); // 后续章照常（未死链）
     expect(reindexChapter.mock.calls[1]![2]).toBe('ch_002');
+  });
+
+  it('BUG-P1-08: superseded / vector-integration/source-changed retries once cleanly without throwing batch error', async () => {
+    let calls = 0;
+    reindexChapter.mockImplementation(async () => {
+      calls += 1;
+      if (calls === 1) return { outcome: 'superseded', chunkCount: 0 };
+      if (calls === 2) throw new Error('vector-integration/source-changed');
+      return { outcome: 'written', chunkCount: 1 };
+    });
+    startChapterChunkWatcher(TMP);
+    emitWatchEvent(TMP, 'chapters/ch_001.md');
+    // First attempt returns superseded -> schedules single retry after ~250ms -> second attempt throws source-changed -> stops after 1 retry (no infinite loop)
+    await waitForCalls(reindexChapter, 2);
+    await tick(400);
+    expect(reindexChapter).toHaveBeenCalledTimes(2);
+    // Subsequent real save resets retry budget and succeeds cleanly
+    emitWatchEvent(TMP, 'chapters/ch_001.md');
+    await waitForCalls(reindexChapter, 3);
+    expect(reindexChapter).toHaveBeenCalledTimes(3);
   });
 });

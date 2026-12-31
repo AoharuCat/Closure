@@ -10,7 +10,6 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
-import { MessageBar, MessageBarBody } from '../../shared/components/fluent';
 import { PanelShell } from '../../shared/components/panel';
 import { promiseWorkspaceApi } from '../../shared/api/promiseWorkspace';
 import { registerCloseSaveParticipant } from '../../shared/hooks/closeSaveParticipants';
@@ -26,6 +25,7 @@ import {
   type NormalizedPromiseRegistry,
   type PromiseRead,
 } from './promiseUiModel';
+import { AlertBanner, InlineNotice } from '../../shared/components/feedback';
 
 export interface ForeshadowStructureBridge {
   open: boolean;
@@ -266,27 +266,31 @@ export function ForeshadowAuthorPanel({ children }: { children: ReactNode }) {
         inert={!open}
       >
         {read.status === 'available' && (
-          <p className="closure-foreshadow__author-scope" role="status">
+          <InlineNotice
+            intent="neutral"
+            compact
+            animated={false}
+            className="closure-foreshadow__author-scope"
+            role="status"
+          >
             {t(
               read.authorProgress?.status === 'partial'
                 ? 'authorOverviewPartial'
                 : 'authorOverviewUnknown',
             )}
-          </p>
+          </InlineNotice>
         )}
         {canCommit && snapshot.commitState === 'idle' && (
-          <MessageBar intent="warning" layout="multiline" data-foreshadow-uncommitted-banner="true">
-            <MessageBarBody>
-              <p>
-                <strong>{t('local')}</strong>
-                {t('separator')}
-                {t('commitHelp')}
-              </p>
-            </MessageBarBody>
-          </MessageBar>
+          <AlertBanner intent="warning" data-foreshadow-uncommitted-banner="true">
+            <p>
+              <strong>{t('local')}</strong>
+              {t('separator')}
+              {t('commitHelp')}
+            </p>
+          </AlertBanner>
         )}
         {current && snapshot.commitState !== 'idle' && (
-          <MessageBar
+          <AlertBanner
             intent={
               snapshot.commitState === 'saving'
                 ? 'info'
@@ -294,21 +298,18 @@ export function ForeshadowAuthorPanel({ children }: { children: ReactNode }) {
                   ? 'warning'
                   : 'error'
             }
-            layout="multiline"
           >
-            <MessageBarBody>
-              <p>
-                {t(
-                  snapshot.commitState === 'saving'
-                    ? 'saving'
-                    : snapshot.commitState === 'unknown'
-                      ? 'commitUnknown'
-                      : 'commitFailed',
-                )}
-              </p>
-              {snapshot.error && <p>{snapshot.error}</p>}
-            </MessageBarBody>
-          </MessageBar>
+            <p>
+              {t(
+                snapshot.commitState === 'saving'
+                  ? 'saving'
+                  : snapshot.commitState === 'unknown'
+                    ? 'commitUnknown'
+                    : 'commitFailed',
+              )}
+            </p>
+            {snapshot.error && <p>{snapshot.error}</p>}
+          </AlertBanner>
         )}
         <ForeshadowWorkspace
           hostedInStructure

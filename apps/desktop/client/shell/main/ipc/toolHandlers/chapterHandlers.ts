@@ -9,7 +9,7 @@ import {
   assertStrictlyInside,
   assertWithinProject,
   assertWritableSafePath,
-} from '../pathGuard';
+} from '@closure/shell-core/core/pathGuard';
 import {
   assertChapterWritableOnTrack,
   commitChapterWriteUnlocked,
@@ -23,32 +23,36 @@ import {
   shouldExcludeChapterFromTrack,
   stripChapterFrontmatter,
 } from '@closure/shared-contracts';
-import { getProject } from '../../db/projectRepository';
+import { getProject } from '@closure/storage-engine/db/projectRepository';
 import { listChapterSummaries } from '../../db/worldStateRepository';
 import { readChapterSource } from '../../db/chapterChunkIndexer';
-import { readNativeConsumedFile } from '../../runtime/nativeConsumedFiles';
+import { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
 import { effectApplied } from './effectEvidence';
-import { getLogger } from '../../logger';
-import { isProjectLockHeld, withProjectLock } from '../../fs/projectWriteLock';
+import { getLogger } from '@closure/shell-core/logger';
+import { isProjectLockHeld, withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import {
   assertNativeChapterSourceCurrent,
   nativeChapterCandidateMutation,
   readNativeChapterProjectDocumentWithSha,
 } from '../../runtime/nativeChapterSourceReceipt';
-import { extractChapterH1Title } from '../chapterTitleSync';
+import {
+  ensureChapterRegisteredInProjectDocumentUnlocked,
+  extractChapterH1Title,
+  formatStoryTimeWindow,
+} from '../chapterTitleSync';
 import {
   buildProjectChapterTrackMap,
   readProjectChapterTrackMetadata,
   resolveProjectEffectiveRatingTrack,
-} from '../showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   hasRestrictedFrontmatterDocument,
   isRestrictedAdultRelativePath,
   stripRestrictedTextBlocks,
-} from './restrictedBlockSanitizer';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
 import { computeChapterGateFromReadContext } from './closureHandlers';
 import { enrichFactsWithEpisodeRefs } from '../../db/narrativeReadQualification';
-import { readReadContextProjectFacts } from '../../runtime/piDurable/readContextProjectFacts';
+import { readReadContextProjectFacts } from '@closure/storage-engine/fs/readContextProjectFacts';
 
 const CHAPTERS_DIR = 'chapters';
 
@@ -67,19 +71,6 @@ interface ChapterLineEnrichment {
   storyTimeWindow: string | null;
   /** 一段话梗概（写手出场申报产物）；undefined = 缺申报章不编造（schema 契约）。 */
   synopsis?: string;
-}
-
-/** storyTime 窗格式化：闭区间 `${start}-${end}`；单点/半缺退单值；全缺 → null。 */
-function formatStoryTimeWindow(
-  start: number | null | undefined,
-  end: number | null | undefined,
-): string | null {
-  const s = typeof start === 'number' && Number.isFinite(start) ? start : null;
-  const e = typeof end === 'number' && Number.isFinite(end) ? end : null;
-  if (s !== null && e !== null) return s === e ? `${s}` : `${s}-${e}`;
-  if (e !== null) return `${e}`;
-  if (s !== null) return `${s}`;
-  return null;
 }
 
 /**
@@ -515,6 +506,13 @@ export const chapterWriteHandler: ToolHandler = async ({ params, projectDir, rea
         native?.markEffectStarted();
       },
       afterMetaAndStaleSynced: async () => {
+        if (native === undefined || native.toolId === 'chapter_write') {
+          await ensureChapterRegisteredInProjectDocumentUnlocked(
+            projectDir,
+            chapterId,
+            effectiveContent,
+          );
+        }
         const afterDocument =
           beforeDocument === undefined
             ? undefined
@@ -574,12 +572,6 @@ export const rewritePassageHandler: ToolHandler = async ({ params }) => {
   return {
     title: 'rewrite_passage',
     output: `选段改写已备好（约 ${replacement.length} 字）。请等待用户审阅。`,
-    metadata: {
-      type: 'passage',
-      chapterId,
-      filePath,
-      originalText,
-      replacement,
-    },
+    metadata: { type: 'passage', chapterId, filePath, originalText, replacement },
   };
 };

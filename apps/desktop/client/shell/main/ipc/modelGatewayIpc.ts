@@ -1,6 +1,11 @@
-import { isCliProtocol, isGoogleProtocol } from '@closure/shared-contracts';
+import {
+  resolveRequestTimeoutBudget,
+  isCliProtocol,
+  isGoogleProtocol,
+} from '@closure/shared-contracts';
+import { signalWithCeiling } from '@closure/shell-core/ipc/requestTimeoutPolicyStore';
 import { randomUUID } from 'node:crypto';
-import { registerGuardedIpc } from '../security/guardedIpc';
+import { createDomainActionRegistrar } from '../security/domainAction';
 import type {
   GenerateEmbeddingPayload,
   GenerateImagePayload,
@@ -32,22 +37,25 @@ import {
   FallbackChainExhaustedError,
 } from '@closure/model-protocols';
 import type { FallbackAttemptRecord, GenerationDelta } from '@closure/model-protocols';
-import { notifyModelRetryEvent, runDirectGatewayRetry } from '../model/modelRetryContext';
-export { _setGatewayRetryPolicyForTest } from '../model/modelRetryContext';
+import {
+  notifyModelRetryEvent,
+  runDirectGatewayRetry,
+} from '@closure/shell-core/model/modelRetryContext';
+export { _setGatewayRetryPolicyForTest } from '@closure/shell-core/model/modelRetryContext';
 import type {
   TavernCarrierCallOptions,
   TavernStreamReplacedNotice,
-} from '../runtime/tavernCompat/carrier';
-import { notifyStreamReplacedRetryEvent } from '../runtime/tavernCompat/carrier/refusalRetryHelpers';
-import type { TavernDecisionRunner } from '../runtime/tavernCompat/compiler';
+} from '@closure/creative-domains/runtime/tavernCompat/carrier';
+import { notifyStreamReplacedRetryEvent } from '@closure/creative-domains/runtime/tavernCompat/carrier/refusalRetryHelpers';
+import type { TavernDecisionRunner } from '@closure/creative-domains/runtime/tavernCompat/compiler';
 import {
   createDefaultTavernDecisionRunner,
   deriveSafeTavernProjectId,
   isProjectTavernArmed,
-} from '../runtime/tavernCompat/store';
-import { broadcastTavernEventToWindows } from '../runtime/tavernCompat/store/runtimeSupport';
+} from '@closure/creative-domains/runtime/tavernCompat/store';
+import { broadcastTavernEventToWindows } from '@closure/creative-domains/runtime/tavernCompat/store/runtimeSupport';
 import { getActiveTavernCompatRuntime } from './tavernCompatIpc';
-import { readModelConfigFromDisk } from './configIpc';
+import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
 import { resolveImageParts } from './agentImageParts';
 import {
   acquireBreakerAttemptSafe,
@@ -58,24 +66,27 @@ import {
   recordSuccessSafe,
   releaseProbeSafe,
 } from './modelGatewayBreakerSafe';
-import { getLogger } from '../logger';
-import { runRoutedHostContextOneShot } from '../runtime/piDurable/nativeOneShotRouting';
+import { getLogger } from '@closure/shell-core/logger';
+import { runRoutedHostContextOneShot } from '@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting';
 import {
   isEnhancedSafetyRefusalSignal,
   resolveEnhancedSafetyFallbackModelRef,
-} from '../runtime/piDurable/nativeEnhancedSafetyFallback';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedSafetyFallback';
 import {
   classifyPiTextFailure as classifyGenerationFailure,
   generatePiTextAttempt,
   type PiTextCarrierContext,
-} from '../runtime/piDurable/piTextCarrier';
+} from '@closure/pi-runtime-host/runtime/piDurable/piTextCarrier';
 import {
   assertNotShowcaseSandboxBilling,
   resolveProjectEffectiveRatingTrack,
   resolveSenderWatchedProjectDirSafe,
-} from './showcaseExecutionPolicy';
-import { createSsrfGuardedSystemFetch, resolveSystemFetch, systemFetch } from '../net/systemFetch';
-import { detectActiveSystemProxyRoute } from '../tools/verifiedArtifactDownloader';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
+import {
+  createSsrfGuardedImageDownloadFetch,
+  type GuardedImageDownloadFetchDeps,
+} from '@closure/shell-core/net/systemFetch';
+import { registerModelResolutionPorts } from '@closure/shell-core/core/modelResolutionPort';
 import {
   ModelResolutionError,
   enrichSlotAssignment,
@@ -84,8 +95,8 @@ import {
   resolveModel,
   resolveRerankModel,
   resolveSummaryModel,
-} from '../runtime/modelGateway/modelResolution';
-import * as localPolicy from '../runtime/modelGateway/localOnlyPolicy';
+} from '@closure/pi-runtime-host/runtime/modelGateway/modelResolution';
+import * as localPolicy from '@closure/pi-runtime-host/runtime/modelGateway/localOnlyPolicy';
 import {
   fallbackErrorReason,
   loopModelFor,
@@ -94,7 +105,7 @@ import {
   scopeLocalOnlyTextPayload,
   tavernSecondaryFallbackModel,
   textProjectPath,
-} from '../runtime/modelGateway/localOnlyAdapters';
+} from '@closure/pi-runtime-host/runtime/modelGateway/localOnlyAdapters';
 const logger = getLogger();
 export {
   ModelResolutionError,
@@ -166,54 +177,28 @@ export function registerModelGatewayIpc() {
   // shape, so validation lives here rather than in the handlers.
   // Text generation uses the trusted sender/project native route; only explicit
   // model safety refusals fall back when enhancedGeneration.safetyRefusalFallback is enabled.
-  registerGuardedIpc('model:generate-text', {
-    frame: 'main',
-    handler: async (event, payload: GenerateTextPayload) => {
-      assertNotShowcaseSandboxBilling({ event });
-      const parsed = generateTextPayloadSchema.parse(payload);
-      const senderId = event.sender?.id;
-      return runModelGenerateTextWithEnhancedFallback(parsed, senderId);
-    },
-  });
-  registerGuardedIpc('model:rerank', {
-    frame: 'main',
-    handler: async (event, payload: RerankPayload) => {
-      assertNotShowcaseSandboxBilling({ event });
-      const projectPath = resolveSenderWatchedProjectDirSafe(event.sender?.id);
-      return handleRerank(rerankPayloadSchema.parse(payload), undefined, projectPath);
-    },
-  });
-}
-// Non-streaming background ceiling (mirrors model-protocols BACKGROUND_FALLBACK_TOTAL_TIMEOUT_MS).
-const BACKGROUND_NONSTREAM_CEILING_MS = 600_000;
-function signalWithCeiling(outer: AbortSignal | undefined, ms: number): AbortSignal {
-  const controller = new AbortController();
-  const fire = () => {
-    controller.abort(
-      new DOMException(
-        'background non-streaming generation exceeded its total ceiling',
-        'TimeoutError',
+  const reg = createDomainActionRegistrar({ frame: 'main', auth: 'frame-only' });
+  reg.action({
+    channel: 'model:generate-text',
+    sandboxWrite: 'billing',
+    handler: async ({ event }, payload: GenerateTextPayload) =>
+      runModelGenerateTextWithEnhancedFallback(
+        generateTextPayloadSchema.parse(payload),
+        event.sender?.id,
       ),
-    );
-  };
-  const timer = setTimeout(fire, ms);
-  (timer as { unref?: () => void }).unref?.();
-  if (outer === undefined) return controller.signal;
-  if (outer.aborted) {
-    clearTimeout(timer);
-    controller.abort(outer.reason);
-    return controller.signal;
-  }
-  outer.addEventListener(
-    'abort',
-    () => {
-      clearTimeout(timer);
-      controller.abort(outer.reason);
-    },
-    { once: true },
-  );
-  return controller.signal;
+  });
+  reg.action({
+    channel: 'model:rerank',
+    sandboxWrite: 'billing',
+    handler: async ({ event }, payload: RerankPayload) =>
+      handleRerank(
+        rerankPayloadSchema.parse(payload),
+        undefined,
+        resolveSenderWatchedProjectDirSafe(event.sender?.id),
+      ),
+  });
 }
+// Non-streaming background ceiling uses `resolveRequestTimeoutBudget` (standard default: 1200s).
 let invalidLaneWarned = false;
 function normalizeRequestLane(raw: unknown): GenerationLane | undefined {
   const parsed = generationLaneSchema.optional().safeParse(raw);
@@ -534,14 +519,22 @@ async function executeNonStreamingAttempt(
   if (lane !== 'background') {
     return generatePiTextAttempt(resolved, request, { ...sharedCtx, signal });
   }
-  const ceilingSignal = signalWithCeiling(signal, BACKGROUND_NONSTREAM_CEILING_MS);
+  const ceilingMs = resolveRequestTimeoutBudget({
+    policy: resolved.requestTimeoutPolicy,
+    timeoutSeconds: resolved.timeoutSeconds,
+    lane: 'background',
+  }).backgroundTotalCeilingMs;
+  if (ceilingMs <= 0) {
+    return generatePiTextAttempt(resolved, request, { ...sharedCtx, signal });
+  }
+  const ceilingSignal = signalWithCeiling(signal, ceilingMs);
   try {
     return await generatePiTextAttempt(resolved, request, { ...sharedCtx, signal: ceilingSignal });
   } catch (err) {
     if (signal?.aborted) throw err;
     if (ceilingSignal.aborted) {
       throw new ProtocolTimeoutError(
-        `background non-streaming generation exceeded its ${BACKGROUND_NONSTREAM_CEILING_MS / 1_000}s total ceiling`,
+        `background non-streaming generation exceeded its ${ceilingMs / 1_000}s total ceiling`,
       );
     }
     throw err;
@@ -1028,41 +1021,7 @@ export async function handleGenerateTextStream(
   );
 }
 
-const IMAGE_DOWNLOAD_ACTIVE_PROXY_RE = /\b(?:PROXY|HTTPS|SOCKS|SOCKS4|SOCKS5)\s+\S+/i;
-
-export interface GuardedImageDownloadFetchDeps {
-  proxyResolver?: (url: string, signal?: AbortSignal) => Promise<string | null>;
-  directFetch?: typeof fetch;
-  proxyFetch?: typeof fetch;
-  resolveHost?: (hostname: string) => Promise<string[]>;
-  maxRedirects?: number;
-}
-
-/** SSRF-hardened image download transport: per-hop DNS validation, TCP IP pinning on direct routes, and proxy fallback via `systemFetch`. */
-export function createSsrfGuardedImageDownloadFetch(
-  deps: GuardedImageDownloadFetchDeps = {},
-): typeof fetch {
-  const proxyResolver = deps.proxyResolver ?? detectActiveSystemProxyRoute;
-  const directFetch = deps.directFetch ?? globalThis.fetch;
-  const proxyFetch = deps.proxyFetch ?? systemFetch;
-  return createSsrfGuardedSystemFetch({
-    allowRedirects: true,
-    maxRedirects: deps.maxRedirects ?? 5,
-    resolveHost: deps.resolveHost,
-    baseFetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
-      const href =
-        input instanceof URL ? input.href : typeof input === 'string' ? input : input.url;
-      const route = await proxyResolver(href, init?.signal ?? undefined);
-      if (route && IMAGE_DOWNLOAD_ACTIVE_PROXY_RE.test(route)) {
-        const { dispatcher: _d, ...proxyInit } = (init ?? {}) as RequestInit & {
-          dispatcher?: unknown;
-        };
-        return proxyFetch(href, proxyInit);
-      }
-      return directFetch(href, init);
-    }) as typeof fetch,
-  });
-}
+export { createSsrfGuardedImageDownloadFetch, type GuardedImageDownloadFetchDeps };
 
 const defaultGuardedImageDownloadFetch = createSsrfGuardedImageDownloadFetch();
 
@@ -1112,3 +1071,8 @@ export async function handleRerank(
   assertOrdinaryApiModel(resolved, 'rerank');
   return rerank(resolved, payload.request, { signal, taskType: 'renderer-rerank' }); // CR-5：同 handleGenerateEmbedding
 }
+
+registerModelResolutionPorts({
+  handleGenerateText: handleGenerateText as never,
+  handleGenerateTextStream: handleGenerateTextStream as never,
+});

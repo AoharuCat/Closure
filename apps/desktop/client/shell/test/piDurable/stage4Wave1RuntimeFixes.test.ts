@@ -1,13 +1,15 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import '../../main/ipc/modelGatewayIpc';
 import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { Json } from '@closure/shared-contracts';
-import { BetterSqliteAdapter } from '../../main/runtime/piDurable/sqliteAdapter';
-import { applyClosurePiHostSchema } from '../../main/runtime/piDurable/hostSchema';
-import { ClosurePiAuthority } from '../../main/runtime/piDurable/authority';
-import { PiGatewayServices } from '../../main/runtime/piDurable/gatewayServices';
-import { OwnerFence } from '../../main/runtime/piDurable/ownerFence';
+import { BetterSqliteAdapter } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
+import { applyClosurePiHostSchema } from '@closure/pi-runtime-host/runtime/piDurable/hostSchema';
+import { ClosurePiAuthority } from '@closure/pi-runtime-host/runtime/piDurable/authority';
+import { PiGatewayServices } from '@closure/pi-runtime-host/runtime/piDurable/gatewayServices';
+import { OwnerFence } from '@closure/pi-runtime-host/runtime/piDurable/ownerFence';
+import '../../main/atlas/agentOperationRecords';
 import {
   currentNativeToolOccurrence,
   executeNativeOperationTool,
@@ -18,7 +20,7 @@ import {
   readNativeChapterSourceReceiptsInTx,
   type NativeChapterSourceOccurrenceRow,
 } from '../../main/runtime/nativeChapterSourceReceipt';
-import { readDirectoryRecursive } from '../../main/ipc/projectIpcHelpers';
+import { readDirectoryRecursive } from '@closure/shell-core/ipc/projectIpcHelpers';
 
 const opened: BetterSqliteAdapter[] = [];
 const tempDirs: string[] = [];
@@ -372,7 +374,7 @@ describe('Stage 4 Wave 1 runtime fixes (#S4-10b, #S4-6b, #S4-1)', () => {
     const { coerceToolArgumentsByJsonSchema } = await import(
       '@closure/shared-contracts/agent-tools'
     );
-    const { createGatewayModels } = await import('../../main/runtime/piDurable/modelsGateway');
+    const { createGatewayModels } = await import('@closure/pi-runtime-host/runtime/piDurable/modelsGateway');
 
     const schema = {
       type: 'object',

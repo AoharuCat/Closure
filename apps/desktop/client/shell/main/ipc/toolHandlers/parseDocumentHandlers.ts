@@ -16,16 +16,16 @@ import {
   assertNotInternalProjectMetadataPath,
   assertWithinProject,
   assertWritableSafePath,
-} from '../pathGuard';
+} from '@closure/shell-core/core/pathGuard';
 import {
   assertSenderBoundToProject,
   buildProjectChapterTrackMap,
   resolveProjectEffectiveRatingTrack,
-} from '../showcaseExecutionPolicy';
-import { isManagedProjectDocumentPath } from '../managedProjectDocument';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { isManagedProjectDocumentPath } from '@closure/storage-engine/ipc/managedProjectDocument';
 import { chapterIdOfChapterFilePath } from '../../db/mentionLedgerDegrade';
-import * as projectRepoMod from '../../db/projectRepository';
-import { getDb } from '../../db/index';
+import * as projectRepoMod from '@closure/storage-engine/db/projectRepository';
+import { getDb } from '@closure/storage-engine/db';
 import {
   collectProjectAdultMaterialRelKeys,
   collectProjectAdultVisualAssetRelKeys,
@@ -33,10 +33,11 @@ import {
   isProjectFileAdultRestricted,
   normalizeComparableRelPath,
   stripRestrictedTextBlocks,
-} from './restrictedBlockSanitizer';
-import { withProjectLock } from '../../fs/projectWriteLock';
-import { notifyUI } from '../toolNotify';
-import { getLogger } from '../../logger';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
+import { notifyUI } from '@closure/shell-core/core/toolNotify';
+import { registerDbRuntimePorts } from '@closure/shell-core/core/dbRuntimePorts';
+import { getLogger } from '@closure/shell-core/logger';
 import {
   NON_UTF8_SUSPECT_RATIO,
   PDF_SCANNED_CHAR_THRESHOLD,
@@ -52,16 +53,16 @@ import {
   extractXlsxText,
   type DocumentKind,
   type EpubTextExtraction,
-} from '../../research/docParsing';
+} from '@closure/media-research/research/docParsing';
 import {
   buildScannedPdfGuidanceLines,
   formatNativeOcrPdfMessages,
   ocrPdfPagesWithNativeOcr,
   resolveNativeOcrVia,
   runNativeOcr,
-} from '../../research/nativeOcr';
+} from '@closure/media-research/research/nativeOcr';
 import { autoParsePdfWithMineru, formatOcrTruncationWarning } from '../../research/mineruAutoRoute';
-import { type DocParserProbeResult } from '../../research/docParserConfigV2';
+import { type DocParserProbeResult } from '@closure/media-research/research/docParserConfigV2';
 import {
   ATTACHMENT_SAMPLE_MAX_CHARS,
   findExactEntry,
@@ -69,14 +70,12 @@ import {
   loadAttachmentMeta,
   saveAttachmentMeta,
   withAttachmentMetaLock,
-} from '../../research/attachmentMeta';
-import { focusFilter } from '../../research/searchBoostPageService';
+} from '@closure/media-research/research/attachmentMeta';
+import { focusFilter } from '@closure/media-research/research/searchBoostPageService';
 import { capFetchedText } from './fetchHandlers';
 import { extractWikiOutline } from './wikiHandlers';
 import type { ToolHandler, ToolExecuteResponse } from './types';
-
 // ── Constants ──
-
 export const PARSE_DOC_DEFAULT_MAX_CHARS = 64_000;
 export const PARSE_DOC_MAX_CHARS_LIMIT = 500_000;
 /**
@@ -611,7 +610,7 @@ export async function parseDocumentToMarkdown(
     if (MINERU_ENV_UNAVAILABLE_ERRORS.has(errorCode)) return true;
     if (errorCode === 'mineru-protection') {
       try {
-        const { readDocParserV2View } = await import('../../research/docParserConfigV2');
+        const { readDocParserV2View } = await import('@closure/media-research/research/docParserConfigV2');
         const view = readDocParserV2View();
         return view.mode === 'online' && !view.onlineApiKeySet;
       } catch {
@@ -1118,7 +1117,7 @@ async function evaluateParseDocScope(
     ] = await Promise.all([
       import('./closureHandlers'),
       import('../../db/narrativeReadQualification'),
-      import('../../runtime/piDurable/readContextProjectFacts'),
+      import('@closure/storage-engine/fs/readContextProjectFacts'),
     ]);
     const gate = computeChapterGateFromReadContext(
       readContext!,
@@ -1396,8 +1395,7 @@ export interface ResolveInboxAttachmentOk {
 }
 
 export type ResolveInboxAttachmentResult =
-  | ResolveInboxAttachmentOk
-  | { ok: false; error: string; kind?: 'scanned' };
+  ResolveInboxAttachmentOk | { ok: false; error: string; kind?: 'scanned' };
 
 export interface StoreAttachmentDescriptionInput {
   projectPath: string;
@@ -1410,8 +1408,7 @@ export interface StoreAttachmentDescriptionInput {
 }
 
 export type StoreAttachmentDescriptionResult =
-  | { ok: true; contentHash: string }
-  | { ok: false; error: string };
+  { ok: true; contentHash: string } | { ok: false; error: string };
 
 export interface InboxAttachmentIpcHandlers {
   parseInboxDoc: (
@@ -1887,3 +1884,6 @@ export function registerInboxAttachmentIpc(): void {
     handlers.storeAttachmentDescription(input as StoreAttachmentDescriptionInput, e),
   );
 }
+registerDbRuntimePorts({
+  localMaterialParser: { parseLocalMaterialToMarkdown: parseLocalMaterialToMarkdown as never },
+});

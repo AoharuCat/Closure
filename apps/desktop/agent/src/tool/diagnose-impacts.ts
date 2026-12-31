@@ -1,8 +1,9 @@
-import { readFile } from 'node:fs/promises';
-import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import * as yaml from 'yaml';
 import { z } from 'zod';
+import {
+  readProjectDocumentAssembled,
+  readProjectDocumentAssembledSync,
+} from './readShardedProjectYaml';
 import {
   buildWorldStateSnapshot,
   fieldMetadataSchema,
@@ -27,14 +28,11 @@ import {
 } from '@closure/shared-contracts/agent-tools';
 import { defineTool } from './define';
 import { logger } from '../logger';
-import type { SkillExecutorRef } from '../types';
-import type { ToolContext } from '../types';
+import type { SkillExecutorRef, ToolContext } from '../types';
 import { fetchWorldPatchesViaTool } from '../nodes/world-state-query';
 import { registry } from './registry';
 import { executeChainToolCall } from '../gateway';
 import { formatCompactPromptKv } from '../utils/compactPromptKv';
-
-const BOM_CHAR_CODE = 0xfeff;
 
 // ── stale 字段描述（L2 changeDiff var 用，帮 LLM 理解各字段代表什么数据）──
 const FIELD_DESCRIPTIONS: Record<string, string> = {
@@ -135,32 +133,16 @@ interface DiagnoseProjectInput {
  * scene_graph safeParse 降级 undefined（graceful，非崩）。
  */
 async function loadDiagnoseProjectInput(projectPath: string): Promise<DiagnoseProjectInput | null> {
-  const filePath = path.join(projectPath, 'project.yaml');
-  let raw: string;
+  let obj: Record<string, unknown>;
   try {
-    raw = await readFile(filePath, 'utf8');
+    obj = await readProjectDocumentAssembled(projectPath);
   } catch (err) {
     logger.warn(
       { err: err instanceof Error ? err.message : String(err), projectPath },
-      'diagnose_impacts: project.yaml unreadable',
+      'diagnose_impacts: project.yaml unreadable or malformed',
     );
     return null;
   }
-
-  const bomStripped = raw.charCodeAt(0) === BOM_CHAR_CODE ? raw.slice(1) : raw;
-  let parsed: unknown;
-  try {
-    parsed = yaml.parse(bomStripped);
-  } catch (err) {
-    logger.warn(
-      { err: err instanceof Error ? err.message : String(err), projectPath },
-      'diagnose_impacts: project.yaml malformed yaml',
-    );
-    return null;
-  }
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
-
-  const obj = parsed as Record<string, unknown>;
 
   // field_metadata：读 stale 标记（候选源）。非 object → 空 map。
   const fmRaw = obj.field_metadata;
@@ -371,15 +353,8 @@ async function requalifyDiagnosticContext(ctx: ToolContext): Promise<void> {
 
 /** Last delivery check is synchronous, after the final native authority await. */
 function assertDiagnosticDocumentCurrent(projectPath: string, input: DiagnoseProjectInput): void {
-  const raw = readFileSync(path.join(projectPath, 'project.yaml'), 'utf8');
-  const current = yaml.parse(raw.charCodeAt(0) === BOM_CHAR_CODE ? raw.slice(1) : raw);
-  if (
-    !current ||
-    typeof current !== 'object' ||
-    Array.isArray(current) ||
-    rippleDocumentWitness(current as Record<string, unknown>) !==
-      rippleDocumentWitness(input.document)
-  )
+  const current = readProjectDocumentAssembledSync(projectPath);
+  if (rippleDocumentWitness(current) !== rippleDocumentWitness(input.document))
     throw new Error('diagnostic-source-changed');
 }
 
@@ -753,6 +728,14 @@ const diagnoseImpactsParams = z.object({
     ),
 });
 
+const RIPPLE_SCOPE_HINT =
+  'diagnose_impacts 需要先绑定整书作者计划读取范围（whole-book-author-plan + author POV）。请先通过 ask_author(readContextChoices) 请作者确认绑定整书作者计划（h=whole-book-author-plan, pov=author）后重试；本次未读取计划或运行诊断。';
+const rippleErrMsg = (r: string, fb: string) =>
+  r === 'read-context-ripple-scope-unavailable' ||
+  r === 'read-context-ripple-plan-projection-unavailable'
+    ? RIPPLE_SCOPE_HINT
+    : fb;
+
 export const diagnoseImpactsTool = defineTool({
   id: 'diagnose_impacts',
   description:
@@ -765,30 +748,25 @@ export const diagnoseImpactsTool = defineTool({
       await requalifyDiagnosticContext(ctx);
     } catch (error) {
       ctx.abort?.throwIfAborted();
+      const reason = error instanceof Error ? error.message : 'read-context-ripple-unavailable';
+      const output = rippleErrMsg(reason, '当前本机原始阅读依据不可用，未读取计划或运行诊断。');
       return {
         title: 'diagnose_impacts',
-        output: '当前本机原始阅读依据不可用，未读取计划或运行诊断。',
-        metadata: {
-          ok: false,
-          degraded: true,
-          findings: [],
-          reason: error instanceof Error ? error.message : 'read-context-ripple-unavailable',
-        },
+        output,
+        metadata: { ok: false, degraded: true, findings: [], reason },
       };
     }
     // ── 1. 读 project.yaml（mirror write_chapter loadChainProjectInput）──
     const input = await loadDiagnoseProjectInput(ctx.projectPath);
-    if (!input) {
+    if (!input)
       return {
         title: 'diagnose_impacts',
         output: `无法读取 project.yaml（${ctx.projectPath} 缺失或不可读），无法诊断。`,
       };
-    }
-
     // ── 2. L1a：读 stale 字段（候选源）──
     const staleFields = findStaleFields(input.fieldMetadata);
     const diagnosticFields = findDiagnosticFields(input.fieldMetadata);
-    if (diagnosticFields.length === 0 && !params.sourceChange) {
+    if (diagnosticFields.length === 0 && !params.sourceChange)
       return {
         title: 'diagnose_impacts',
         output: '当前无 stale 字段标记；尚未核查源依赖，不能据此判定所有来源均为最新。',
@@ -800,7 +778,6 @@ export const diagnoseImpactsTool = defineTool({
           dependencyStatus: 'unknown',
         },
       };
-    }
 
     // ── 3. L1b：候选缩小 + world-state 取数（纯代码）──
     let candidates: L1CandidateResult;
@@ -811,9 +788,13 @@ export const diagnoseImpactsTool = defineTool({
     } catch (error) {
       ctx.abort?.throwIfAborted();
       const reason = error instanceof Error ? error.message : String(error);
+      const output = rippleErrMsg(
+        reason,
+        '涟漪诊断来源资格不可用；保留 stale 标记，请在原请求范围内重新读取后诊断。',
+      );
       return {
         title: 'diagnose_impacts',
-        output: '涟漪诊断来源资格不可用；保留 stale 标记，请在原请求范围内重新读取后诊断。',
+        output,
         metadata: {
           ok: false,
           findings: [],
@@ -944,7 +925,6 @@ export const diagnoseImpactsTool = defineTool({
     // ── 5. 结果汇总 + graceful fallback（mirror completeness-verify-node AC6）──
     let findings: RippleImpactFinding[];
     let summary: string;
-    let degraded: boolean;
     let degradationNote: string | undefined;
 
     if (result) {
@@ -952,7 +932,6 @@ export const diagnoseImpactsTool = defineTool({
       // L2 已按 prompt 产 no-events finding for degraded scenes；但若 L2 漏标，L1 补齐（守不漏报）。
       findings = result.findings;
       summary = result.summary;
-      degraded = result.degraded;
       degradationNote = result.degradationNote;
 
       // L1 补漏：degraded 场无对应 no-events finding → 补（mirror revision-guard filterValidFindings 补漏哲学）。
@@ -965,7 +944,6 @@ export const diagnoseImpactsTool = defineTool({
       for (const f of l1Degraded) {
         if (!l2DegradedSceneIds.has(f.targets[0].id)) {
           findings.push(f);
-          degraded = true;
         }
       }
     } else {
@@ -974,7 +952,6 @@ export const diagnoseImpactsTool = defineTool({
       summary = candidates.backfillNeeded
         ? '涟漪诊断未能完成（L2 不可用 / 失败），且项目无 world state 数据——所有候选场标 degraded。建议补提取 world state 后重诊。'
         : '涟漪诊断未能完成（L2 不可用 / 失败）——候选场标 degraded，建议人工核对或重试。';
-      degraded = true;
       degradationNote =
         'L2 ripple-diagnosis-agent dispatch/parse failed → L1 degraded fallback (AC6)';
     }

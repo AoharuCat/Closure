@@ -1,8 +1,9 @@
 import { memo, useEffect, useRef, useState } from 'react';
+import { useManagedTick } from '../../shared/hooks/useManagedTick';
 import type { DeconReviewCheckpoint } from '@closure/shared-contracts';
 import { Button, FluentIcon, Spinner } from '../../shared/components/fluent';
 import { AnimatedMetric } from '../../shared/components/motion';
-import type { useAppStore } from '../../shared/store/appStore';
+import type { useDeconStore } from '../../shared/store/deconStore';
 import { renderAgentErrorMessage } from '../../shared/utils/agentErrorDisplay';
 import {
   deconDimensionLabelKey,
@@ -22,7 +23,7 @@ export {
 } from './DeconJobHeaderActions';
 export type DeconJobData = DeconDetailData['job'];
 export type DeconPendingReview = NonNullable<DeconDetailData['reviews']>[number];
-export type DeconProgressEvent = ReturnType<typeof useAppStore.getState>['deconProgress'][string];
+export type DeconProgressEvent = ReturnType<typeof useDeconStore.getState>['deconProgress'][string];
 export type DeconPassSummary = ReturnType<typeof summarizeDeconPassStates>[number];
 export type DeconFindingLike = {
   insight: string;
@@ -49,14 +50,10 @@ function useLiveTickDeltaMs(active: boolean, resetKey: string): number {
   if (anchorRef.current.key !== resetKey) anchorRef.current = { key: resetKey, at: Date.now() };
   useEffect(() => {
     setDeltaMs(0);
-    if (!active) return;
-    const anchor = anchorRef.current;
-    // interval-guard-allow: 1s live elapsed and ETA countdown while decon job is running
-    const timer = window.setInterval(() => {
-      setDeltaMs(Math.max(0, Date.now() - anchor.at));
-    }, 1000);
-    return () => window.clearInterval(timer);
   }, [active, resetKey]);
+  useManagedTick(1000, active, () => {
+    setDeltaMs(Math.max(0, Date.now() - anchorRef.current.at));
+  });
   return active ? deltaMs : 0;
 }
 

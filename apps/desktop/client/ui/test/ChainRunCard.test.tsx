@@ -25,6 +25,7 @@ vi.mock('../src/shared/api/agent', async (importOriginal) => {
 import { ChainRunCard } from '../src/features/agent-panel/ChainRunCard';
 import { AgentMessages } from '../src/features/agent-panel/AgentMessages';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useChapterReviewStore } from '../src/shared/store/chapterReviewStore';
 import { useToastStore } from '../src/shared/store/toastStore';
 import {
   __clearChainStreamState,
@@ -55,14 +56,15 @@ beforeEach(() => {
   apiMocks.streamAgentMessage.mockClear();
   apiMocks.streamAgentMessage.mockResolvedValue({ status: 'completed' });
   useToastStore.setState({ toasts: [] });
+  useChapterReviewStore.setState({
+    pausedReviewBySession: {},
+    reviewResumingBySession: {},
+    reviewResumeErrorBySession: {},
+  });
   // 两步 set：currentProject 变更会触发项目订阅的切换管线（runProjectResets →
   // resetAgentForProjectSwitch 把 agentSessionId 归 null）——视图会话态必须在其后补
   //（第二次 set 不再变路径，不触发 clobber）。
-  useAppStore.setState({
-    currentProject: { path: '/proj-a' },
-    pausedReviewBySession: {},
-    reviewResumeErrorBySession: {},
-  } as any);
+  useAppStore.setState({ currentProject: { path: '/proj-a' } } as any);
   useAppStore.setState({
     agentSessionId: 'sess-a',
     agentMessages: [],
@@ -71,21 +73,23 @@ beforeEach(() => {
     sessionSwitching: false,
     chainRunBySession: {},
     chainRunAnchorByProject: {},
-    reviewResumingBySession: {},
-    reviewResumeErrorBySession: {},
   } as any);
 });
 
 afterEach(() => {
   cleanup();
   __clearChainStreamState();
+  useChapterReviewStore.setState({
+    pausedReviewBySession: {},
+    reviewResumingBySession: {},
+    reviewResumeErrorBySession: {},
+  });
   useAppStore.setState({
     chainRunBySession: {},
     chainRunAnchorByProject: {},
     agentSessionId: null,
     activeSessionRunning: false,
     currentProject: null,
-    pausedReviewBySession: {},
   } as any);
 });
 
@@ -446,11 +450,13 @@ describe('CR-T1-048 项目级锚挂载 + paused resume 入口（dogfood stub 链
   });
 
   it('paused + 视图会话有 pausedReview（leader 路径）→ 链卡不给 resume 钮（ChapterReviewPanel 承载，不叠加）', () => {
-    useAppStore.setState({
-      agentSessionId: 'sess-a',
+    useChapterReviewStore.setState({
       pausedReviewBySession: {
         'sess-a': { type: 'chapter_review', stage: 'draft', resumeOptions: ['continue'] } as any,
       },
+    });
+    useAppStore.setState({
+      agentSessionId: 'sess-a',
       chainRunBySession: {
         'sess-a': baseRun({
           status: 'paused',
@@ -679,13 +685,12 @@ describe('Wave U4 回归 — 失败卡片「继续写章（从第 N 步续跑）
   });
 
   it('点击 onRetry 或新 run 启动时同步清除 reviewResumeErrorBySession[sid]', async () => {
+    const err = { code: 'error' as const, message: '旧的续跑失败提示' };
+    useChapterReviewStore.setState({ reviewResumeErrorBySession: { 'sess-a': err } });
     useAppStore.setState({
       resolvedLocale: 'zh-CN',
       activeSessionRunning: false,
       agentSessionId: 'sess-a',
-      reviewResumeErrorBySession: {
-        'sess-a': { code: 'error', message: '旧的续跑失败提示' },
-      },
       chainRunBySession: {
         'sess-a': baseRun({
           runId: 'run-u4-retry',
@@ -708,18 +713,13 @@ describe('Wave U4 回归 — 失败卡片「继续写章（从第 N 步续跑）
     ) as HTMLButtonElement;
     expect(retryBtn).not.toBeNull();
     await userEvent.click(retryBtn);
-    expect(useAppStore.getState().reviewResumeErrorBySession['sess-a']).toBeUndefined();
+    expect(useChapterReviewStore.getState().reviewResumeErrorBySession['sess-a']).toBeUndefined();
 
     // 再次写入残留错误后模拟新 run 启动，确认自动清除
+    useChapterReviewStore.setState({ reviewResumeErrorBySession: { 'sess-a': err } });
     useAppStore.setState({
-      reviewResumeErrorBySession: {
-        'sess-a': { code: 'error', message: '旧的续跑失败提示' },
-      },
       chainRunBySession: {
-        'sess-a': baseRun({
-          runId: 'run-u4-old',
-          status: 'error',
-        }),
+        'sess-a': baseRun({ runId: 'run-u4-old', status: 'error' }),
       },
     } as any);
     applyChainDelta(useAppStore, 'sess-a', {
@@ -730,6 +730,6 @@ describe('Wave U4 回归 — 失败卡片「继续写章（从第 N 步续跑）
       delta: 'hello',
       seq: 1,
     });
-    expect(useAppStore.getState().reviewResumeErrorBySession['sess-a']).toBeUndefined();
+    expect(useChapterReviewStore.getState().reviewResumeErrorBySession['sess-a']).toBeUndefined();
   });
 });

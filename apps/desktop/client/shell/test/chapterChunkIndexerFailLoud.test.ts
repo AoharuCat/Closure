@@ -51,21 +51,21 @@ vi.mock('../main/sync', async (importOriginal) => {
   return { ...actual, loadProject };
 });
 
-// B5 本体：chunkChapter 被劫持产 schema-invalid chunk（缺 span 字段）——真实现自产恒过，
+// B5 本体：chunkChapterNative 被劫持产 schema-invalid chunk（缺 span 字段）——真实现自产恒过，
 // 只有 mock 能构造该契约破坏形态。其余导出保持真实现（chapterChunkSchema 校验面真实）。
-vi.mock('@closure/shared-contracts/server', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@closure/shared-contracts/server')>();
+vi.mock('@closure/native-core', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@closure/native-core')>();
   return {
     ...actual,
-    chunkChapter: () => [{ index: 0, text: '缺 span 字段的坏 chunk' }],
+    chunkChapterNative: () => [{ index: 0, text: '缺 span 字段的坏 chunk' }],
   };
 });
 
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
 import { reindexChapter } from '../main/db/chapterChunkIndexer';
-import { closeDb, getDb } from '../main/db/index';
-import { ensureProject, getProject } from '../main/db/projectRepository';
-import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { ensureProject, getProject } from '@closure/storage-engine/db/projectRepository';
+import { resetSqliteVecState } from '@closure/storage-engine/db/sqliteVecLoader';
 
 let sqliteUsable = true;
 try {

@@ -2,7 +2,7 @@ import type { ParseDocumentHandlerDeps } from '../../ipc/toolHandlers/parseDocum
 import {
   bindNativeInboxDocumentRead,
   currentNativeInboxDocumentContext,
-} from './nativeInboxDocumentContext';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeInboxDocumentContext';
 import { ensureDocumentParserOwnerForProject } from './dialogueHostRegistry';
 
 /** Injected only in Main's parse_document handler. Renderer preparse receives no

@@ -4,16 +4,14 @@ import {
   endSessionRunPhase,
   noteSessionRunActivity,
   readSessionRunPhaseSnapshot,
+  resolveStallThresholdMs,
   STREAM_STALL_MS,
 } from './agentRunPhaseTracker';
 
 // Per-session delta buffer: keeps high-frequency deltas out of Zustand via a module-level Map
 // with 250ms flushes, immediate first-delta placeholders, and active-view scoping.
 
-/**
- * 缓冲写回所需的 store 结构面（appStore 的 AppState 结构满足；结构性类型避免
- * appStore ↔ slice ↔ buffer 循环 import，mirror agentEvents.AgentDispatchStore 模式）。
- */
+/** Structural store surface required by stream buffer writes (avoids circular imports). */
 export type StreamBufferState = {
   agentSessionId: string | null;
   agentMessages: AgentMessage[];
@@ -39,6 +37,7 @@ type StreamBufferEntry = {
   lastSpeedEvalAt?: number;
   cachedLiveTokPerSec: number | null;
   toolName?: string;
+  lastChannel?: 'text' | 'reasoning' | 'tool';
 };
 
 /** 后端真实 usage + timing 校准后的单轮输出速率（回合结束后跨空闲期保留至下一轮/删会话）。 */
@@ -177,19 +176,12 @@ export function recordCalibratedTurnSpeed(
   return metric;
 }
 
-/**
- * dogfood T1 Stage 5：childSessionId → 当前流式占位 messageId。child 占位的废弃规则按
- * **childSessionId** 维度跟踪（S2 打回坑 child 侧同样存在：child loop 下一 turn 新
- * assistantId 的首条 delta 废弃旧占位）——与 leader 的 session 维度互不干扰。
- */
+/** childSessionId → active streaming placeholder messageId. */
 const activeChildStreamByChildSession = new Map<string, string>();
 /** childSessionId → parent leader sessionId (for session-scoped started-child summary counts). */
 const childParentByChildSession = new Map<string, string>();
 
-/**
- * child delta 的分组元数据（事件 child 包装自带，design §6.4「占位消息复用 child assistant
- * 消息构造——带同款分组元数据被既有分组逻辑识别」）。
- */
+/** Group metadata for child stream placeholders. */
 export type ChildStreamScope = {
   childSessionId: string;
   source: 'subagent' | 'skill';
@@ -206,18 +198,19 @@ export function childTagPrefix(scope: {
   return `[${scope.source}:${scope.role}${scope.depth > 1 ? `:d${scope.depth}` : ''}]`;
 }
 
-let flushTimer: ReturnType<typeof setInterval> | null = null;
+const HIDDEN_TAB_FLUSH_MS = 100;
+const FALLBACK_FRAME_MS = 16;
 
-/** flush 间隔（250ms，design §6.1）；测试可调（fake-timer 快进）。 */
-let flushIntervalMs = 250;
+let rafId: number | null = null;
+let bgFlushTimer: ReturnType<typeof setTimeout> | null = null;
+let stallWatchdogTimer: ReturnType<typeof setTimeout> | null = null;
+let summaryDirty = false;
+/** Test override (null = production rAF 16ms / hidden-tab 100ms). */
+let flushIntervalMsOverride: number | null = null;
 
 export { STREAM_STALL_MS };
 
-/**
- * Lightweight raw snapshot exposed for `useSyncExternalStore` summary
- * subscribers (`agentStreamSummary.ts`), keeping high-frequency delta reads
- * decoupled from Zustand store updates.
- */
+/** Lightweight raw snapshot for `useSyncExternalStore` summary subscribers. */
 export interface RawAgentStreamSnapshot {
   readonly sessionId: string | null;
   readonly isStreaming: boolean;
@@ -283,6 +276,7 @@ export function readAgentStreamSummarySnapshot(
   let liveTokPerSec: number | null = null;
   let hasEntry = false;
 
+  let latestChannel: 'text' | 'reasoning' | 'tool' | null = null;
   for (const [messageId, entry] of streamBuffers) {
     if (entry.sessionId !== sessionId) continue;
     hasEntry = true;
@@ -303,6 +297,15 @@ export function readAgentStreamSummarySnapshot(
     }
     if (latestDeltaAt === null || entry.lastDeltaAt > latestDeltaAt) {
       latestDeltaAt = entry.lastDeltaAt;
+      latestChannel =
+        entry.lastChannel ??
+        (entry.toolName
+          ? 'tool'
+          : entry.reasoning && !entry.text
+            ? 'reasoning'
+            : entry.text
+              ? 'text'
+              : null);
     }
   }
 
@@ -317,9 +320,15 @@ export function readAgentStreamSummarySnapshot(
   }
 
   const isStreaming = hasEntry || activeLeaderMessageId !== null || activeChildCount > 0;
+  const runPhaseSnap = readSessionRunPhaseSnapshot(sessionId, now);
+  const summaryThresholdMs = resolveStallThresholdMs({
+    phase: runPhaseSnap.phase?.phase,
+    channel: latestChannel,
+    hasReceivedFirstDelta: runPhaseSnap.hasReceivedFirstDelta || textChars > 0,
+  });
   const stalled =
-    (hasEntry && latestDeltaAt !== null && now - latestDeltaAt >= STREAM_STALL_MS) ||
-    readSessionRunPhaseSnapshot(sessionId, now).stalled;
+    (hasEntry && latestDeltaAt !== null && now - latestDeltaAt >= summaryThresholdMs) ||
+    runPhaseSnap.stalled;
 
   return {
     sessionId,
@@ -339,8 +348,8 @@ export function readAgentStreamSummarySnapshot(
 
 let latestStore: StreamBufferStore | null = null;
 
-export function setStreamFlushIntervalMs(ms: number): void {
-  flushIntervalMs = ms;
+export function setStreamFlushIntervalMs(ms: number | null): void {
+  flushIntervalMsOverride = ms;
 }
 
 export function __clearAgentStreamBuffers(): void {
@@ -349,34 +358,99 @@ export function __clearAgentStreamBuffers(): void {
   lastCalibratedSpeedBySession.clear();
   activeChildStreamByChildSession.clear();
   childParentByChildSession.clear();
-  if (flushTimer !== null) {
-    clearInterval(flushTimer);
-    flushTimer = null;
-  }
+  cancelPendingFrameFlush();
+  summaryDirty = false;
+  flushIntervalMsOverride = null;
   clearAllSessionRunPhases();
   latestStore = null;
   emitBufferSummaryChange();
 }
 
-function ensureFlushTimer(store: StreamBufferStore): void {
-  latestStore = store;
-  if (flushTimer !== null) return;
-  flushTimer = setInterval(() => {
-    // 计时器回调内最新 store 优先（视图可能已换 store 引用——测试多 store 场景）。
-    const target = latestStore;
-    if (!target || streamBuffers.size === 0) {
-      stopFlushTimer();
-      return;
-    }
-    flushStreamBuffers(target);
-  }, flushIntervalMs);
+function runFrameFlush(): void {
+  rafId = null;
+  bgFlushTimer = null;
+  const target = latestStore;
+  if (!target) {
+    summaryDirty = false;
+    return;
+  }
+  const hadDirtySummary = summaryDirty;
+  summaryDirty = false;
+  if (streamBuffers.size > 0) {
+    flushStreamBuffers(target, false);
+  }
+  if (hadDirtySummary || streamBuffers.size === 0) {
+    emitBufferSummaryChange();
+  }
 }
 
-function stopFlushTimer(): void {
-  if (flushTimer !== null) {
-    clearInterval(flushTimer);
-    flushTimer = null;
+function scheduleFrameFlush(store: StreamBufferStore): void {
+  latestStore = store;
+  if (rafId !== null || bgFlushTimer !== null) return;
+  if (flushIntervalMsOverride !== null) {
+    bgFlushTimer = setTimeout(runFrameFlush, flushIntervalMsOverride);
+    return;
   }
+  const isHidden = typeof document !== 'undefined' && document.hidden === true;
+  if (!isHidden && typeof requestAnimationFrame === 'function') {
+    rafId = requestAnimationFrame(runFrameFlush);
+    return;
+  }
+  bgFlushTimer = setTimeout(runFrameFlush, isHidden ? HIDDEN_TAB_FLUSH_MS : FALLBACK_FRAME_MS);
+}
+
+function cancelPendingFrameFlush(): void {
+  if (rafId !== null) {
+    if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId);
+    rafId = null;
+  }
+  if (bgFlushTimer !== null) {
+    clearTimeout(bgFlushTimer);
+    bgFlushTimer = null;
+  }
+  if (stallWatchdogTimer !== null) {
+    clearTimeout(stallWatchdogTimer);
+    stallWatchdogTimer = null;
+  }
+}
+
+function scheduleStallWatchdog(store: StreamBufferStore, now: number): void {
+  if (stallWatchdogTimer !== null) {
+    clearTimeout(stallWatchdogTimer);
+    stallWatchdogTimer = null;
+  }
+  if (streamBuffers.size === 0) return;
+  let earliestRemainingMs = Infinity;
+  for (const entry of streamBuffers.values()) {
+    const thresholdMs = resolveStallThresholdMs({
+      phase: readSessionRunPhaseSnapshot(entry.sessionId, now).phase?.phase,
+      channel: entry.lastChannel,
+      hasReceivedFirstDelta: entry.text.length > 0,
+    });
+    const elapsed = now - entry.lastDeltaAt;
+    if (elapsed < thresholdMs) {
+      const remaining = thresholdMs - elapsed;
+      if (remaining < earliestRemainingMs) earliestRemainingMs = remaining;
+    }
+  }
+  if (!Number.isFinite(earliestRemainingMs)) return;
+  latestStore = store;
+  stallWatchdogTimer = setTimeout(() => {
+    stallWatchdogTimer = null;
+    const target = latestStore;
+    if (!target || streamBuffers.size === 0) return;
+    flushStreamBuffers(target, true);
+  }, earliestRemainingMs + 1);
+}
+
+export function flushStreamBuffersNow<S extends StreamBufferState>(
+  store: StreamBufferStore<S>,
+): void {
+  cancelPendingFrameFlush();
+  const hadDirtySummary = summaryDirty;
+  summaryDirty = false;
+  flushStreamBuffers(asBaseStore(store), false);
+  if (hadDirtySummary) emitBufferSummaryChange();
 }
 
 /** 泛型 S 收敛到基形态（S extends StreamBufferState 只收窄——cast 运行时安全，
@@ -419,11 +493,7 @@ function resolveChildSource(
   return undefined;
 }
 
-/**
- * delta 到达：追加进缓冲；新 messageId 首条 delta 时立即把首条 text/reasoning/tool
- * 写入占位消息本身（streaming:true，杜绝 0–250ms 空壳占位竞态）+ 废弃同 session 旧占位。
- * 后续同窗 delta 仍留在模块级缓冲由 250ms flush 合并写入。仅活跃视图会话落 store。
- */
+/** Appends a delta to the per-session buffer and writes the initial placeholder immediately. */
 export function bufferStreamDelta<S extends StreamBufferState>(
   store: StreamBufferStore<S>,
   sessionId: string,
@@ -456,6 +526,7 @@ export function bufferStreamDelta<S extends StreamBufferState>(
     streamBuffers.set(messageId, entry);
     activeStreamBySession.set(sessionId, messageId);
   }
+  const prevToolName = entry.toolName;
   if (channel === 'text' || channel === 'reasoning') {
     if (channel === 'text') entry.text += delta;
     else entry.reasoning += delta;
@@ -480,19 +551,24 @@ export function bufferStreamDelta<S extends StreamBufferState>(
       streamingToolName: entry.toolName,
     });
   }
+  const toolChanged = channel === 'tool' && Boolean(toolName) && prevToolName !== toolName;
   entry.lastDeltaAt = now;
+  entry.lastChannel = channel;
   noteSessionRunActivity(sessionId, {
     firstDelta: (channel === 'text' || channel === 'reasoning') && delta.length > 0,
+    channel,
     now,
   });
-  ensureFlushTimer(base);
-  emitBufferSummaryChange();
+  scheduleFrameFlush(base);
+  if (isNew || toolChanged) {
+    summaryDirty = false;
+    emitBufferSummaryChange();
+  } else {
+    summaryDirty = true;
+  }
 }
 
-/**
- * R2 #30：把流式消息的 streamingToolName 标记写上（终帧 assistant 替换整条消息，
- * 标记自然消失——无需显式清除路径）。消息不在（终帧已落/视图切走）则跳过。
- */
+/** Records the active streamingToolName on an in-flight message placeholder. */
 function markStreamingTool(
   store: StreamBufferStore,
   sessionId: string,
@@ -511,14 +587,7 @@ function markStreamingTool(
   }));
 }
 
-/**
- * dogfood T1 Stage 5（design §6.4，D5）：child delta 入缓冲——与 leader 同节流思想（模块级
- * Map + 250ms flush），差异在两处：
- * - 废弃规则按 **childSessionId** 维度跟踪（child loop 每 turn 预分配新 assistantId，旧占位
- *   等不到终帧即废弃——S2 打回坑 child 侧同款）；
- * - 占位 content 带 `[source:role(:dN)]` 前缀（复用 child assistant 消息构造形状，被既有
- *   groupChildTags 分组识别 → ChildExecutionGroup 组内流式），首条 delta 同步落入占位避免空壳闪跳。
- */
+/** Buffers a child delta scoped by childSessionId with its group tag prefix. */
 export function bufferChildStreamDelta<S extends StreamBufferState>(
   store: StreamBufferStore<S>,
   sessionId: string,
@@ -557,6 +626,7 @@ export function bufferChildStreamDelta<S extends StreamBufferState>(
     activeChildStreamByChildSession.set(scope.childSessionId, messageId);
     childParentByChildSession.set(scope.childSessionId, sessionId);
   }
+  const prevToolName = entry.toolName;
   if (channel === 'text') entry.text += delta;
   else if (channel === 'reasoning') entry.reasoning += delta;
   // R2 #30：tool 通道同 leader 路径——活性 + 首块工具名标记（组内子代理消息同样渲染指示）。
@@ -573,10 +643,17 @@ export function bufferChildStreamDelta<S extends StreamBufferState>(
       streamingToolName: entry.toolName,
     });
   }
+  const toolChanged = channel === 'tool' && Boolean(toolName) && prevToolName !== toolName;
   entry.lastDeltaAt = now;
-  noteSessionRunActivity(sessionId, { now });
-  ensureFlushTimer(base);
-  emitBufferSummaryChange();
+  entry.lastChannel = channel;
+  noteSessionRunActivity(sessionId, { channel, now });
+  scheduleFrameFlush(base);
+  if (isNew || toolChanged) {
+    summaryDirty = false;
+    emitBufferSummaryChange();
+  } else {
+    summaryDirty = true;
+  }
 }
 
 /** 首条 child delta 或 started 建占位（带分组前缀，首条 delta 同步写入避免 0–250ms 空壳竞态）。 */
@@ -607,11 +684,7 @@ function createChildPlaceholder(
 
 // ── dogfood 第二轮 findings #3（子 agent 派发起点零信号）：started 占位 ──
 
-/**
- * started 占位的合成 messageId 前缀（每派发一个 child 会话恰一个 id：`child-start:<childSessionId>`
- * ——dispatchSubagent 每次派发新建 child 会话，id 天然不撞）。与真实 messageId（runLoop 预分配
- * assistantId 的 UUID）空间隔离。
- */
+/** Synthetic messageId prefix for child `started` placeholders. */
 const CHILD_START_ID_PREFIX = 'child-start:';
 
 function childStartedPlaceholderId(childSessionId: string): string {
@@ -710,7 +783,7 @@ export function clearStreamingPlaceholderBuffer<S extends StreamBufferState>(
     activeStreamBySession.delete(sessionId);
     removeSessionStreamingPlaceholders(base, sessionId);
   }
-  if (streamBuffers.size === 0) stopFlushTimer();
+  if (streamBuffers.size === 0) cancelPendingFrameFlush();
   emitBufferSummaryChange();
 }
 
@@ -735,7 +808,7 @@ export function settleStreamPlaceholder<S extends StreamBufferState>(
       childParentByChildSession.delete(childSid);
     }
   }
-  if (streamBuffers.size === 0) stopFlushTimer();
+  if (streamBuffers.size === 0) cancelPendingFrameFlush();
   emitBufferSummaryChange();
   const state = base.getState();
   if (state.agentSessionId !== sessionId) return;
@@ -770,10 +843,7 @@ function clearSessionChildStreams(sessionId: string): void {
   }
 }
 
-/**
- * dogfood T1 CR-T1-029：会话删除时修剪模块级缓冲（无 store 面——视图消息若属该会话由
- * deleteAgentSession 的整段清理负责）。清该 session 的全部缓冲条目 + leader/child 跟踪表。
- */
+/** Clears module-level stream buffers and tracking maps for a deleted session. */
 export function forgetSessionStreams(sessionId: string): void {
   clearSessionChildStreams(sessionId);
   for (const [messageId, entry] of streamBuffers) {
@@ -782,15 +852,11 @@ export function forgetSessionStreams(sessionId: string): void {
   if (activeStreamBySession.has(sessionId)) activeStreamBySession.delete(sessionId);
   lastCalibratedSpeedBySession.delete(sessionId);
   endSessionRunPhase(sessionId);
-  if (streamBuffers.size === 0) stopFlushTimer();
+  if (streamBuffers.size === 0) cancelPendingFrameFlush();
   emitBufferSummaryChange();
 }
 
-/**
- * done/error 兜底：清该 session 全部缓冲 + 移除等不到终帧的残余占位（打回丢弃的
- * response 已流 delta、run 却直接结束——占位内容是「被要求重做」的废稿，应移除；
- * 移除后 done 对账 fetch 长度差触发权威替换）。
- */
+/** Purges session stream buffers and removes stale streaming placeholders on terminal frames. */
 export function purgeSessionStreams<S extends StreamBufferState>(
   store: StreamBufferStore<S>,
   sessionId: string,
@@ -800,7 +866,7 @@ export function purgeSessionStreams<S extends StreamBufferState>(
     if (entry.sessionId === sessionId) streamBuffers.delete(messageId);
   }
   if (activeStreamBySession.get(sessionId) !== undefined) activeStreamBySession.delete(sessionId);
-  if (streamBuffers.size === 0) stopFlushTimer();
+  if (streamBuffers.size === 0) cancelPendingFrameFlush();
   removeSessionStreamingPlaceholders(asBaseStore(store), sessionId);
   emitBufferSummaryChange();
 }
@@ -813,7 +879,7 @@ function removeSessionStreamingPlaceholders(store: StreamBufferStore, sessionId:
   writeState(store, { agentMessages: next });
 }
 
-function flushStreamBuffers(store: StreamBufferStore): void {
+function flushStreamBuffers(store: StreamBufferStore, emitSummary = true): void {
   const state = store.getState();
   const activeSessionId = state.agentSessionId;
   const now = Date.now();
@@ -852,7 +918,13 @@ function flushStreamBuffers(store: StreamBufferStore): void {
         ? `${entry.tag} ${entry.text}`
         : entry.tag
       : entry.text;
-    const stalled = now - entry.lastDeltaAt >= STREAM_STALL_MS;
+    const stalled =
+      now - entry.lastDeltaAt >=
+      resolveStallThresholdMs({
+        phase: readSessionRunPhaseSnapshot(entry.sessionId, now).phase?.phase,
+        channel: entry.lastChannel,
+        hasReceivedFirstDelta: entry.text.length > 0,
+      });
     if (
       current.content === nextContent &&
       (current.reasoning ?? '') === entry.reasoning &&
@@ -869,6 +941,7 @@ function flushStreamBuffers(store: StreamBufferStore): void {
     messages = base.map((m, i) => (i === index ? updated : m));
   }
   if (messages) writeState(store, { agentMessages: messages });
-  if (streamBuffers.size === 0) stopFlushTimer();
-  emitBufferSummaryChange();
+  if (streamBuffers.size === 0) cancelPendingFrameFlush();
+  else scheduleStallWatchdog(store, now);
+  if (emitSummary) emitBufferSummaryChange();
 }

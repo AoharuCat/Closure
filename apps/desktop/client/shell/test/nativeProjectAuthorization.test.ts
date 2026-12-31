@@ -19,10 +19,10 @@ vi.mock('../main/runtime/piDurable/dialogueHostRegistry', () => ({
   captureNativeOperationForAuthor: vi.fn(),
 }));
 vi.mock('../main/ipc/projectIpc', () => ({ getSenderWatchedProjectDir: senderProject }));
-vi.mock('../main/logger', () => ({ getLogger: () => ({ info: vi.fn() }) }));
+vi.mock('@closure/shell-core/logger', () => ({ getLogger: () => ({ info: vi.fn() }) }));
 import { registerMcpEntryIpc } from '../main/ipc/mcpEntryIpc';
 import { registerResearchAuthorIpc } from '../main/ipc/researchAuthorIpc';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 const root = mkdtempSync(join(tmpdir(), 'native-project-authorization-'));
 const project = join(root, 'project-a');
 const other = join(root, 'project-b');

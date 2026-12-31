@@ -63,7 +63,7 @@ Chega de jogar toda cena decisiva numa «casa de chá / sala de estar / sala de 
 
 ### 2. Pivô dos Três Cenários (scenario pivot · Proibido Aceitar o Primeiro Cenário Medíocre)
 
-Em cenas heavy dramatize, elabore três encarnações espaciais por três paradigmas profissionais (comparáveis ou combináveis às cegas via draw variants):
+Em cenas de alto peso dramático, elabore três encarnações espaciais por três paradigmas profissionais (comparáveis ou combináveis às cegas entre várias variantes):
 - **Paradigma A · Ritmo de Espetáculo (Arquétipo: Barco das Flores)**:
   - Batidas: `Acúmulo de presságio → clímax disruptivo diferenciado (convicção cênica acima de picuinha de detalhe) → eco duplo (alvoroço da multidão + eco silencioso íntimo do protagonista)`.
   - Golpe assinatura: Insira entre clímax e eco um **quadro congelado duplo perto–longe (quietude dentro do movimento)** — primeiro plano fervendo em massa ou águas, centro contido num microgesto ou olhar.
@@ -122,7 +122,7 @@ Elevar «Ambiente / Enredo / Personagem» a três pilares de palco cura rascunho
 | **5** | **Rubricas entre parênteses** *(com raiva) / (culpado)* | Traduza em **atrito com objetos, hesitação corporal, quebra de tom e um julgamento frio irrefreável no POV restrito**. | ❌ *«Faça como quiser»*, disse ele culpado e furioso.<br>✅ A tampa de porcelana bateu duas vezes na borda antes de encaixar. *«Faça como quiser.»* Até nos próprios ouvidos soou oca. |
 
 - **Duas Regras Extras de Fôlego Romanesco**:
-  1. **Corte o recuo por pronome/nome no POV**: Dentro de um POV subjetivo próximo, pare de abrir frases seguidas com *«Lin Mo viu… Lin Mo pensou… Ele sentiu…»* — isso puxa a câmera para trás. Use **rastreio subjetivo sem sujeito repetido** colado às sensações.
+  1. **Corte o recuo por pronome/nome no POV**: Dentro de um POV subjetivo próximo, pare de abrir frases seguidas com *«Song Chuan viu… Song Chuan pensou… Ele sentiu…»* — isso puxa a câmera para trás. Use **rastreio subjetivo sem sujeito repetido** colado às sensações.
   2. **Alternância respiratória em quatro tempos**: Evite tanto 20 linhas de pingue-pongue vazio quanto serrote de 1 fala para 3 linhas de paisagem; alterne organicamente **rajadas concentradas de diálogo** com **ação–sensação–julgamento frio de POV**.
 
 ---

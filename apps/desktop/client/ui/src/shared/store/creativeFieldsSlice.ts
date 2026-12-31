@@ -32,7 +32,8 @@ import {
 } from '@closure/shared-contracts';
 import type { ProjectMeta } from './types';
 import { useToastStore } from './toastStore';
-import { translate } from '../i18n/useI18n';
+import { ensureI18nDomains, isDomainLoaded, translate } from '../i18n/useI18n';
+import * as projectEditErr from '../utils/projectEditErrorDisplay';
 import { registerProjectReset } from './resetRegistry';
 import { getSessionProject } from './agentEvents';
 import {
@@ -57,6 +58,7 @@ import {
 import { sameProjectPath } from './projectRunBusy';
 import { creativeFieldsApi } from '../api/creativeFields';
 import { isSandboxShowcaseMeta, notifySandboxReadonly } from '../../features/tour/sandboxGuard';
+import { hasDesktopMethod } from '../api/callDesktop';
 
 export type SceneGraphSnapshot = {
   source: SourceRef;
@@ -76,12 +78,15 @@ export const SCENE_GRAPH_WRITE_FEEDBACK_MS = 15_000;
 const sameBasis = (a: SourceRef, b: SourceRef): boolean =>
   sameSourceIdentity(a, b) && sameSourceRevision(a, b);
 
-/** Surface a field-sync failure instead of swallowing it (was `.catch(()=>{})`). */
 function reportSyncFailure(locale: string, field: CreativeFieldKey, err: unknown): void {
-  const reason = err instanceof Error ? err.message : String(err);
-  useToastStore
-    .getState()
-    .showToast(translate(locale, 'creative.field.syncFailed', { field, reason }), 'error');
+  const show = () => {
+    const reason = projectEditErr.formatProjectEditError(err, (k, v) => translate(locale, k, v));
+    const msg = translate(locale, 'creative.field.syncFailed', { field, reason });
+    useToastStore.getState().showToast(msg, 'error');
+  };
+  const raw = err instanceof Error ? err.message : String(err);
+  if (!projectEditErr.parseProjectEditLockError(raw) || isDomainLoaded('setting', locale)) show();
+  else void ensureI18nDomains(['setting'], locale).finally(show);
 }
 
 type FieldMetadata = z.infer<typeof fieldMetadataSchema>;
@@ -116,8 +121,7 @@ export type PendingPatchEntry = {
 };
 
 export type NativeAuthorReadState =
-  | { status: 'loading' | 'ready' }
-  | { status: 'error'; reason: string };
+  { status: 'loading' | 'ready' } | { status: 'error'; reason: string };
 
 const nativeRefreshTokens = new Map<string, symbol>();
 
@@ -599,10 +603,7 @@ export const createCreativeFieldsSlice: StateCreator<
           fieldUndoStack: nextUndo,
           fieldRedoStack: nextRedo,
         });
-        if (
-          typeof window !== 'undefined' &&
-          typeof window.closureDesktop?.project?.loadProjectDocument === 'function'
-        ) {
+        if (typeof window !== 'undefined' && hasDesktopMethod('project', 'loadProjectDocument')) {
           try {
             const doc = await readAuthorAppliedDocument(targetPath);
             if (!scopeCurrent(targetPath, token) || fieldSyncSeq.get(field) !== seq) return;
@@ -1214,13 +1215,7 @@ export const createCreativeFieldsSlice: StateCreator<
         notifySandboxReadonly((get() as { resolvedLocale?: string }).resolvedLocale);
         return;
       }
-      // Story 3.1 WP5: optimistic store flip + persist via the lock-toggle IPC.
-      // (no version bump / no stale — fieldSyncBridge.toggleFieldLock only flips
-      // field_metadata[field].locked.)
-      // CR-workbench-interaction-core-001: rollback the optimistic flip on IPC
-      // failure, and DON'T flip when no preload/project means nothing persists —
-      // otherwise store shows locked while disk stays unlocked, and the next agent
-      // patch overwrites the field the author believes is locked (defeats WP5).
+      // Story 3.1 WP5: optimistic lock flip + persist (rollback on IPC failure).
       const { fieldMetadata, currentProject } = get();
       const fieldApi = currentProject?.path ? creativeFieldsApi() : undefined;
       if (!currentProject?.path || !fieldApi?.toggleFieldLock) {

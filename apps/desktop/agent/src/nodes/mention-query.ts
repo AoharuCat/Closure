@@ -202,8 +202,19 @@ export async function fetchAppearanceGapStatsViaTools(
   const episodeIds = mentions ? [...new Set(mentions.map((r) => r.episodeId))] : [];
   const windows = await fetchEpisodeStoryTimeWindowsViaTool(projectPath, episodeIds);
 
+  const activeOp = currentNativeChapterOperation();
+  let readTimeKind = activeOp?.readContext?.t.kind;
+  if (readTimeKind === undefined && activeOp?.readToolContext) {
+    try {
+      readTimeKind = activeOp.readToolContext()?.readContext?.t.kind;
+    } catch {
+      readTimeKind = undefined;
+    }
+  }
+  const worldPatchesIntentionallyOmitted =
+    readTimeKind === 'actual-ordinal-bound' || readTimeKind === 'unknown';
   const patches = await fetchWorldPatchesViaTool(projectPath);
-  if (patches === undefined) {
+  if (patches === undefined && !(mentions !== undefined && worldPatchesIntentionallyOmitted)) {
     degradedReasons.push('世界状态查询不可用');
   }
 

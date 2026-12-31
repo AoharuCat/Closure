@@ -1,6 +1,8 @@
+import './agent-methodology.css';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../../shared/store/appStore';
+import { useDeepInquiryStore } from '../../shared/store/deepInquiryStore';
 import { useToastStore } from '../../shared/store/toastStore';
 import { useI18n } from '../../shared/i18n/useI18n';
 import {
@@ -68,8 +70,6 @@ export function MethodologyPicker({ onClose }: Props) {
     activeSessionRunning,
     agentViewReadonly,
     agentSessionId,
-    diExpertProfiles,
-    diLoadExpertProfiles,
   } = useAppStore(
     useShallow((s) => ({
       resolvedLocale: s.resolvedLocale,
@@ -80,6 +80,10 @@ export function MethodologyPicker({ onClose }: Props) {
       activeSessionRunning: s.activeSessionRunning,
       agentViewReadonly: s.agentViewReadonly,
       agentSessionId: s.agentSessionId,
+    })),
+  );
+  const { diExpertProfiles, diLoadExpertProfiles } = useDeepInquiryStore(
+    useShallow((s) => ({
       diExpertProfiles: s.diExpertProfiles,
       diLoadExpertProfiles: s.diLoadExpertProfiles,
     })),

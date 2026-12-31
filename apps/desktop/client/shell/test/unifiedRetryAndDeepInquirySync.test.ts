@@ -9,17 +9,20 @@ vi.mock('electron', () => ({
   app: { getPath: () => process.env.TEMP ?? os.tmpdir(), isPackaged: false },
   ipcMain: { handle: vi.fn() },
 }));
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }),
 }));
 
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
-import { notifyModelRetryEvent, runWithModelRetryObserver } from '../main/model/modelRetryContext';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
+import {
+  notifyModelRetryEvent,
+  runWithModelRetryObserver,
+} from '@closure/shell-core/model/modelRetryContext';
 import {
   closeAllDeepInquiryStores,
   getDeepInquiryStore,
-} from '../main/runtime/deepInquiry/sqliteStore';
-import { subscribeDeepInquiryEvents } from '../main/runtime/deepInquiry/eventBus';
+} from '@closure/creative-domains/runtime/deepInquiry/sqliteStore';
+import { subscribeDeepInquiryEvents } from '@closure/creative-domains/runtime/deepInquiry/eventBus';
 import {
   runSisterCardsBatch,
   sendSteerMessageToSister,
@@ -27,7 +30,7 @@ import {
 import {
   DynamicRequestLeaseTracker,
   setDeepInquiryModelDriverForTests,
-} from '../main/runtime/deepInquiry/modelDriver';
+} from '@closure/creative-domains/runtime/deepInquiry/modelDriver';
 import {
   createInquiryRun,
   getInquiryRunDetail,

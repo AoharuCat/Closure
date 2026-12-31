@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync, renameSync, mkdtempSync } from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildNativeReadContext, projectDocumentSchema } from '@closure/shared-contracts';
-import { resolveClosureDataDir } from '../main/bootstrap/closureUserDirs';
+import { resolveClosureDataDir } from '@closure/shell-core/bootstrap/closureUserDirs';
 import type { CraftHit, EntryHit } from '@closure/shared-contracts';
 
 // Real-SQLite handler suite (mirror queryEvidenceWindow.test.ts harness): real
@@ -23,14 +23,14 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
   resolveEmbeddingModel: () => null,
   resolveRerankModel: () => null,
 }));
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
 }));
 
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
 import type { ToolHandlerContext } from '../main/ipc/toolHandlers/types';
-import { closeDb, getDb } from '../main/db/index';
+import { closeDb, getDb } from '@closure/storage-engine/db';
 import { chapterEntryId, reindexChapter } from '../main/db/chapterChunkIndexer';
 import { reindexCraftDoc } from '../main/db/closureCraftIndexer';
 import {

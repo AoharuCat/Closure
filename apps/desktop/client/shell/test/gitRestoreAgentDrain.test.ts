@@ -18,7 +18,7 @@ vi.mock('electron', () => ({
   app: { getPath: () => process.env.USERPROFILE, isPackaged: false },
   safeStorage: { isEncryptionAvailable: () => false },
 }));
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() }),
 }));
 vi.mock('../main/ipc/codexLoginIpc', () => ({ registerCodexLoginIpc() {} }));
@@ -32,9 +32,13 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
   enrichSlotAssignment: (value: unknown) => value,
   resolveModel: () => null,
 }));
-vi.mock('../main/ipc/configIpc', () => ({
+vi.mock('@closure/shell-core/config/taskModelSlots', () => ({
   readTaskModelSlots: () => undefined,
+}));
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
+}));
+vi.mock('../main/config/userPreferencesStore', () => ({
   readUserPreferencesFromDisk: () => ({}),
 }));
 vi.mock('../main/ipc/toolExecution', () => ({
@@ -67,9 +71,10 @@ import {
   disposeAllSessionTranscriptSinks,
   sealProjectPersistence,
 } from '@closure/desktop-agent';
-import { registerAgentIpc, sealAgentRunsForRestore } from '../main/ipc/agentIpc';
-import { createNativeRestoreWriteOwner } from '../main/runtime/piDurable/nativeRestoreAuthorWrite';
-import { sealProjectWritesForRestore } from '../main/fs/projectWriteLock';
+import { registerAgentIpc } from '../main/ipc/agentIpc';
+import { sealAgentRunsForRestore } from '../main/ipc/agentIpc/runLeaseRegistry';
+import { createNativeRestoreWriteOwner } from '@closure/pi-runtime-host/runtime/piDurable/nativeRestoreAuthorWrite';
+import { sealProjectWritesForRestore } from '@closure/storage-engine/fs/projectWriteLock';
 function deferred() {
   let resolve!: () => void;
   return {

@@ -1,14 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Badge,
-  Button,
-  Divider,
-  FluentIcon,
-  MessageBar,
-  MessageBarBody,
-  Tab,
-  TabList,
-} from '../../shared/components/fluent';
+import { Badge, Button, Divider, FluentIcon, Tab, TabList } from '../../shared/components/fluent';
 import {
   AppDialog,
   EmptyState,
@@ -31,6 +22,7 @@ import { sameProjectPath } from '../../shared/store/projectRunBusy';
 import { clampPercent, localizeCocreationError, localizePruneReason } from './helpers';
 import { DeliveryReceiptExemplarSummary } from './DeliveryReceiptExemplarSummary';
 import './cocreation.css';
+import { AlertBanner } from '../../shared/components/feedback';
 
 export interface FinalContextInspectorModalProps {
   open: boolean;
@@ -279,9 +271,9 @@ export function FinalContextInspectorModal({
     >
       <div className="cc-stack">
         {error && (
-          <MessageBar intent="error" layout="multiline" role="alert">
-            <MessageBarBody>{error}</MessageBarBody>
-          </MessageBar>
+          <AlertBanner intent="error" role="alert">
+{error}
+</AlertBanner>
         )}
 
         {!bridgeReady || !projectPath || !sessionId ? (

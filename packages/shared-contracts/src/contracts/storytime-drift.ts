@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { isSceneInEpisode } from './scene-graph-analytics';
-import type { SceneGraph } from './creative-fields';
+import type { SceneGraph } from './creativeFields/sceneGraph';
 
 // ── Story 8.4 C2（design §3.3）：提取器 storyTime 漂移守卫（纯代码核心）──
 //
@@ -52,7 +52,22 @@ export interface SliceStoryTimeEntry {
 }
 
 /**
+ * Resolve a scene node's integer storyTime coordinate for drift window checks.
+ * Prefers structured `literaryTime.dayOffset` (Tier 1) and falls back to legacy `storyTime`.
+ */
+export function resolveSceneDriftStoryTime(node: SceneGraph['nodes'][number]): number {
+  const lt = node.literaryTime;
+  if (lt && typeof lt.dayOffset === 'number' && Number.isFinite(lt.dayOffset)) {
+    return Math.round(lt.dayOffset);
+  }
+  return node.storyTime;
+}
+
+/**
  * 本章场 storyTime 窗 [min, max]（`isSceneInEpisode` 单源归属判定 + min-max 归约）。
+ * 优先读取 `literaryTime.dayOffset`，缺省回退 `storyTime`；当同场显式声明了正整数 `storyTime`
+ * 且同时携带 `literaryTime.dayOffset` 时，同步纳入两者的整数坐标，避免 1-based 场序与 0-based
+ * `dayOffset` 造成误报，同时保留 `storyTime === 0` 占位符的 `dayOffset` 严格口径。
  * 窗不可算（sceneGraph / episodeId 缺 / 本章无归属场）→ undefined。守卫与呈现侧共用（单源）。
  */
 export function computeChapterSceneWindow(
@@ -62,10 +77,20 @@ export function computeChapterSceneWindow(
   if (!sceneGraph || !episodeId) return undefined;
   let min: number | undefined;
   let max: number | undefined;
+  const include = (t: number) => {
+    if (min === undefined || t < min) min = t;
+    if (max === undefined || t > max) max = t;
+  };
   for (const node of sceneGraph.nodes) {
     if (!isSceneInEpisode(node, episodeId)) continue;
-    if (min === undefined || node.storyTime < min) min = node.storyTime;
-    if (max === undefined || node.storyTime > max) max = node.storyTime;
+    include(resolveSceneDriftStoryTime(node));
+    if (
+      typeof node.storyTime === 'number' &&
+      Number.isFinite(node.storyTime) &&
+      node.storyTime > 0
+    ) {
+      include(Math.round(node.storyTime));
+    }
   }
   if (min === undefined || max === undefined) return undefined;
   return { min, max };

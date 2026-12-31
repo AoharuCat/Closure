@@ -292,7 +292,7 @@ html[data-motion="reduced"] .enhanced-goal-strip__budget-chevron {
   align-items: center;
   gap: 4px;
   padding: 2px 8px;
-  border-radius: var(--borderRadiusMedium, 4px);
+  border-radius: var(--borderRadiusMedium);
   border: 1px solid var(--border-default);
   background: var(--surface-container-low);
   color: var(--on-surface);
@@ -486,7 +486,7 @@ html[data-motion="reduced"] .enhanced-goal-strip__budget-chevron {
   align-items: center;
   gap: 4px;
   padding: 2px 7px;
-  border-radius: var(--borderRadiusMedium, 4px);
+  border-radius: var(--borderRadiusMedium);
   background: var(--surface-container);
   border: 1px solid var(--border-subtle);
   color: var(--on-surface-variant);
@@ -507,7 +507,7 @@ html[data-motion="reduced"] .enhanced-goal-strip__budget-chevron {
   align-items: center;
   gap: 5px;
   padding: 2px 8px;
-  border-radius: var(--borderRadiusLarge, 6px);
+  border-radius: var(--borderRadiusLarge);
   border: 1px solid var(--border-subtle);
   background: var(--surface-container-low);
   color: var(--on-surface-variant);
@@ -587,15 +587,16 @@ html[data-motion="reduced"] .enhanced-goal-strip__budget-chevron {
 .status-bar-enhanced-pill.status-bar-enhanced-pill {
   display: inline-flex;
   align-items: center;
+  justify-content: flex-start;
   gap: 5px;
   padding: 0 7px;
   height: 20px;
   min-width: 0;
-  max-width: 170px;
+  max-width: 220px;
   flex-shrink: 1;
   overflow: hidden;
   text-overflow: ellipsis;
-  border-radius: var(--borderRadiusMedium, 4px);
+  border-radius: var(--borderRadiusMedium);
   border: 1px solid var(--border-subtle);
   background: var(--surface-container);
   color: var(--on-surface);
@@ -604,6 +605,17 @@ html[data-motion="reduced"] .enhanced-goal-strip__budget-chevron {
   line-height: 1.2;
   cursor: pointer;
   white-space: nowrap;
+}
+
+.status-bar-enhanced-pill.status-bar-enhanced-pill > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.status-bar-enhanced-pill.status-bar-enhanced-pill > svg {
+  flex-shrink: 0;
 }
 
 .status-bar-enhanced-pill.status-bar-enhanced-pill:hover {
@@ -622,6 +634,7 @@ html[data-motion="reduced"] .enhanced-goal-strip__budget-chevron {
 }
 
 .status-bar-enhanced-pill--error.status-bar-enhanced-pill--error {
+  max-width: min(320px, 42vw);
   background: var(--error-bg);
   color: var(--error);
   border-color: color-mix(in srgb, var(--error) 45%, transparent);

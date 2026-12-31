@@ -119,10 +119,10 @@ vi.mock('../../main/ipc/toolHandlers/promiseLedgerHandlers', async (original) =>
 import {
   captureNativeAuthorOperation,
   captureNativeOperation,
-} from '../../main/runtime/piDurable/nativeOperation';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { captureNativeSourceUpdateAction } from '../../main/runtime/piDurable/sourceUpdateActions';
 import { openClosureDialogueHost } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import { resolveProjectWorkIdentity, sourceLifecycleReadPort } from '../../main/fs/sourceObserver';
 import {
   capturePackageBSourceEvidence,
@@ -149,8 +149,8 @@ import {
   readNativeChapterWorldSource,
   createNativeChapterSourceValidator,
 } from '../../main/runtime/nativeChapterSourceReceipt';
-import { withNativeReadonlySnapshot } from '../../main/runtime/piDurable/nativeReadonlySnapshot';
-import { qualifyNativeAcceptedToolProducer } from '../../main/runtime/piDurable/nativeOriginalRequestWitness';
+import { withNativeReadonlySnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlySnapshot';
+import { qualifyNativeAcceptedToolProducer } from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
 import { captureNativeOrdinarySource } from '../../main/runtime/piDurable/nativeOrdinarySource';
 import { nativeSourceHash } from '../../main/runtime/piDurable/nativeOperationTool';
 

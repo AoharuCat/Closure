@@ -610,7 +610,7 @@ async function recovery(kind: 'unknown' | 'not-found') {
     kind === 'unknown' ? m.outcomeUnknown : m.originalNotFound,
     { selector: 'strong' },
   );
-  const group = title.closest('[role="group"]');
+  const group = title.closest('.fui-MessageBar, [role="alert"], [role="group"]');
   if (!(group instanceof HTMLElement)) throw new Error('Actual recovery MessageBar missing');
   return within(group);
 }

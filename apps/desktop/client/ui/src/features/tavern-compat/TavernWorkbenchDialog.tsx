@@ -6,6 +6,14 @@ import {
 } from '@closure/shared-contracts';
 import {
   Badge,
+  Button,
+  FluentIcon,
+  Menu,
+  MenuDivider,
+  MenuItem,
+  MenuList,
+  MenuPopover,
+  MenuTrigger,
   Select,
   Tab,
   TabList,
@@ -28,7 +36,7 @@ import {
 import { getTavernErrorMessage } from './tavernCompatI18n';
 import { sanitizeProjectBindingForR18Policy } from './tavernBindingOverrides';
 import { TavernBindingScopeBar } from './TavernBindingScopeBar';
-import { TavernPresetOrderTab } from './TavernPresetOrderTab';
+import { TavernPresetOrderTab, type TavernPresetMenuBridge } from './TavernPresetOrderTab';
 import { TavernRoutingMatrixTab } from './TavernRoutingMatrixTab';
 import { TavernScriptsAndRegexTab } from './TavernScriptsAndRegexTab';
 import { TavernDiagnosticsTab } from './TavernDiagnosticsTab';
@@ -64,7 +72,6 @@ export function TavernWorkbenchDialog({
   const projectBinding = useTavernCompatStore((s) => s.projectBinding);
   const hasProjectOverride = useTavernCompatStore((s) => s.hasProjectOverride);
   const editingScope = useTavernCompatStore((s) => s.editingScope);
-  const compileProgress = useTavernCompatStore((s) => s.compileProgress);
   const faultByScriptId = useTavernCompatStore((s) => s.faultByScriptId);
   const lastError = useTavernCompatStore((s) => s.lastError);
   const openSandboxPanelScriptId = useTavernCompatStore((s) => s.openSandboxPanelScriptId);
@@ -77,6 +84,7 @@ export function TavernWorkbenchDialog({
 
   const [activeTab, setActiveTab] = useState<TavernWorkbenchTab>(initialTab);
   const [dirtyMap, setDirtyMap] = useState<Record<string, boolean>>({});
+  const [presetMenuBridge, setPresetMenuBridge] = useState<TavernPresetMenuBridge | null>(null);
   const wasOpenRef = useRef(false);
 
   useEffect(() => {
@@ -209,23 +217,99 @@ export function TavernWorkbenchDialog({
     openSandboxPanelScriptId && trackConfig.isolatedScriptIds.includes(openSandboxPanelScriptId),
   );
 
+  const headerControls = (
+    <div className="tavern-workbench-header-controls">
+      <Select
+        size="small"
+        aria-label={t('tavernCompat.workbench.activePresetLabel')}
+        className="tavern-workbench-preset-select"
+        value={activePresetId ?? NONE_PRESET_VALUE}
+        disabled={isSandboxShowcase}
+        onChange={(_, data) => {
+          void handleSelectActivePreset(data.value);
+        }}
+      >
+        <option value={NONE_PRESET_VALUE}>{t('tavernCompat.workbench.noActivePreset')}</option>
+        {presets.map((preset) => (
+          <option key={preset.id} value={preset.id}>
+            {preset.name}
+          </option>
+        ))}
+      </Select>
+      {activeTab === 'presets' && presetMenuBridge?.hasPreset ? (
+        <Menu positioning="below-end">
+          <MenuTrigger disableButtonEnhancement>
+            <Button
+              appearance="subtle"
+              size="small"
+              icon={<FluentIcon name="more" />}
+              aria-label={t('tavernCompat.presets.manageMenuLabel')}
+              data-testid="tavern-workbench-preset-menu-btn"
+            />
+          </MenuTrigger>
+          <MenuPopover>
+            <MenuList>
+              {presetMenuBridge.groups.length > 1
+                ? presetMenuBridge.groups.map((grp, idx) => (
+                    <MenuItem
+                      key={`${grp.character_id}-${idx}`}
+                      icon={
+                        idx === presetMenuBridge.safeGroupIdx ? (
+                          <FluentIcon name="check" />
+                        ) : undefined
+                      }
+                      onClick={() => presetMenuBridge.onGroupIdxChange(idx)}
+                    >
+                      {t('tavernCompat.presets.orderGroupItem', {
+                        name: String(grp.character_id),
+                      })}
+                    </MenuItem>
+                  ))
+                : null}
+              {presetMenuBridge.groups.length > 1 ? <MenuDivider /> : null}
+              <MenuItem icon={<FluentIcon name="download" />} onClick={presetMenuBridge.onExport}>
+                {t('tavernCompat.presets.exportJson')}
+              </MenuItem>
+              <MenuItem
+                icon={<FluentIcon name="delete" />}
+                disabled={isSandboxShowcase}
+                onClick={presetMenuBridge.onDelete}
+              >
+                {t('tavernCompat.presets.deletePreset')}
+              </MenuItem>
+            </MenuList>
+          </MenuPopover>
+        </Menu>
+      ) : null}
+      {!isSandboxShowcase && projectPath ? (
+        <TavernBindingScopeBar
+          compact
+          scope={effectiveScope}
+          onScopeChange={setEditingScope}
+          projectPath={projectPath}
+          hasProjectOverride={hasProjectOverride}
+          isSandboxShowcase={isSandboxShowcase}
+        />
+      ) : null}
+      {faultCount > 0 || lastError ? (
+        <StatusIndicator
+          status="error"
+          count={faultCount > 0 ? faultCount : undefined}
+          label={t('tavernCompat.workbench.statusFault')}
+        />
+      ) : null}
+    </div>
+  );
+
   return (
     <>
       <AppDialog
         modalId={TAVERN_MODAL_IDS.workbench}
         open={open}
         onClose={handleRequestClose}
-        title={t('tavernCompat.workbench.title')}
-        iconName="sparkle"
-        size="wide"
-        priority="dialog"
-        showCloseButton
-        className="tavern-workbench-dialog"
-        contentClassName="tavern-workbench-content"
-        data-testid="tavern-workbench-dialog"
-      >
-        <div className="tavern-workbench-topbar">
-          <div className="tavern-workbench-topbar__left">
+        title={
+          <span className="tavern-workbench-title-inline">
+            <span>{t('tavernCompat.workbench.title')}</span>
             <Badge
               appearance="tint"
               color={track === 'r18' ? 'warning' : 'brand'}
@@ -239,79 +323,44 @@ export function TavernWorkbenchDialog({
                   : 'tavernCompat.workbench.trackBadgeAllAges',
               )}
             </Badge>
-            <Select
-              size="small"
-              aria-label={t('tavernCompat.workbench.activePresetLabel')}
-              className="tavern-workbench-preset-select"
-              value={activePresetId ?? NONE_PRESET_VALUE}
-              disabled={isSandboxShowcase}
-              onChange={(_, data) => {
-                void handleSelectActivePreset(data.value);
-              }}
-            >
-              <option value={NONE_PRESET_VALUE}>
-                {t('tavernCompat.workbench.noActivePreset')}
-              </option>
-              {presets.map((preset) => (
-                <option key={preset.id} value={preset.id}>
-                  {preset.name}
-                </option>
-              ))}
-            </Select>
-          </div>
-
-          <div className="tavern-workbench-topbar__tabs">
-            <TabList
-              size="small"
-              selectedValue={activeTab}
-              onTabSelect={handleTabSelect}
-              aria-label={t('tavernCompat.workbench.title')}
-            >
-              <Tab value="presets" data-testid="tavern-tab-presets">
-                {t('tavernCompat.workbench.tabPresets')}
-              </Tab>
-              <Tab value="matrix" data-testid="tavern-tab-matrix">
-                {t('tavernCompat.workbench.tabMatrix')}
-              </Tab>
-              <Tab value="scripts" data-testid="tavern-tab-scripts">
-                {t('tavernCompat.workbench.tabScripts')}
-              </Tab>
-              <Tab value="diagnostics" data-testid="tavern-tab-diagnostics">
-                {t('tavernCompat.workbench.tabDiagnostics')}
-              </Tab>
-            </TabList>
-          </div>
-
-          <div className="tavern-workbench-topbar__right">
-            {compileProgress ? (
-              <StatusIndicator
-                status="running"
-                label={t('tavernCompat.workbench.statusCompiling')}
-              />
-            ) : faultCount > 0 || lastError ? (
-              <StatusIndicator
-                status="error"
-                count={faultCount > 0 ? faultCount : undefined}
-                label={t('tavernCompat.workbench.statusFault')}
-              />
-            ) : null}
-          </div>
+          </span>
+        }
+        iconName="sparkle"
+        size="wide"
+        priority="dialog"
+        showCloseButton
+        headerActions={headerControls}
+        className="tavern-workbench-dialog"
+        contentClassName="tavern-workbench-content"
+        data-testid="tavern-workbench-dialog"
+      >
+        <div className="tavern-workbench-tabbar">
+          <TabList
+            size="small"
+            selectedValue={activeTab}
+            onTabSelect={handleTabSelect}
+            aria-label={t('tavernCompat.workbench.title')}
+          >
+            <Tab value="presets" data-testid="tavern-tab-presets">
+              {t('tavernCompat.workbench.tabPresets')}
+            </Tab>
+            <Tab value="matrix" data-testid="tavern-tab-matrix">
+              {t('tavernCompat.workbench.tabMatrix')}
+            </Tab>
+            <Tab value="scripts" data-testid="tavern-tab-scripts">
+              {t('tavernCompat.workbench.tabScripts')}
+            </Tab>
+            <Tab value="diagnostics" data-testid="tavern-tab-diagnostics">
+              {t('tavernCompat.workbench.tabDiagnostics')}
+            </Tab>
+          </TabList>
         </div>
 
         {isSandboxShowcase ? (
           <AlertBanner intent="warning" compact animated={false}>
             {t('tavernCompat.mode.showcaseLockedBanner')}
           </AlertBanner>
-        ) : (
-          <TavernBindingScopeBar
-            compact
-            scope={effectiveScope}
-            onScopeChange={setEditingScope}
-            projectPath={projectPath}
-            hasProjectOverride={hasProjectOverride}
-            isSandboxShowcase={isSandboxShowcase}
-          />
-        )}
+        ) : null}
 
         <ContentTransition transitionKey={activeTab} distance={0} className="tavern-workbench-body">
           {activeTab === 'presets' ? (
@@ -321,7 +370,10 @@ export function TavernWorkbenchDialog({
               track={track}
               isSandboxShowcase={isSandboxShowcase}
               activePresetId={activePresetId}
+              hidePresetManageMenu
+              onPresetMenuChange={setPresetMenuBridge}
               onActivePresetChange={handleSelectActivePreset}
+              onJumpToLocalModel={handleJumpToLocalModel}
               onDirtyChange={(dirty) => handleDirtyChange('presets', dirty)}
             />
           ) : activeTab === 'matrix' ? (

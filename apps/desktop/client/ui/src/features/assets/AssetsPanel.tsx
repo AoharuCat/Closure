@@ -29,8 +29,6 @@ import {
   Field,
   FluentIcon,
   Input,
-  MessageBar,
-  MessageBarBody,
   Option,
   Select,
   Slider,
@@ -53,6 +51,8 @@ import { useDialogMotion } from '../../shared/components/settings/useDialogMotio
 import { AnimatedMetric, ContentTransition } from '../../shared/components/motion';
 import { useModalStackRegistration } from '../../shared/store/modalStackStore';
 import { useAppStore } from '../../shared/store/appStore';
+import { useVisualStudioStore } from '../../shared/store/visualStudioStore';
+import { useAtlasEcosystemStore } from '../../shared/store/atlasEcosystemStore';
 import { useConfirmStore } from '../../shared/store/confirmStore';
 import { useToastStore } from '../../shared/store/toastStore';
 import { sameProjectPath } from '../../shared/store/projectRunBusy';
@@ -104,6 +104,8 @@ import {
 } from '../editor/visualAssets/studio/visualStudioWave6Helpers';
 import { AssetsDetailPane } from './AssetsDetailPane';
 import './assets.css';
+import { getDesktopNamespace } from '../../shared/api/callDesktop';
+import { AlertBanner } from '../../shared/components/feedback';
 
 type SortMode = 'name' | 'time' | 'backlinks';
 type ViewMode = 'grid' | 'list';
@@ -184,15 +186,15 @@ export function AssetsPanel() {
   const projectPath = useAppStore((s) => s.currentProject?.path);
   const projectId = useAppStore((s) => s.currentProject?.projectId);
   const isSandboxShowcase = useAppStore((s) => isSandboxShowcaseMeta(s.currentProject));
-  const atlasSnapshot = useAppStore((s) => s.atlasSnapshot);
-  const atlasSnapshotProjectPath = useAppStore((s) => s.atlasSnapshotProjectPath);
-  const refreshAtlasSnapshot = useAppStore((s) => s.refreshAtlasSnapshot);
+  const atlasSnapshot = useAtlasEcosystemStore((s) => s.atlasSnapshot);
+  const atlasSnapshotProjectPath = useAtlasEcosystemStore((s) => s.atlasSnapshotProjectPath);
+  const refreshAtlasSnapshot = useAtlasEcosystemStore((s) => s.refreshAtlasSnapshot);
   const focusWorldMap = useAppStore((s) => s.focusWorldMap);
   const navigateFromAtlas = useAppStore((s) => s.navigateFromAtlas);
   const setActivePage = useAppStore((s) => s.setActivePage);
   const novelChapters = useAppStore((s) => s.novelChapters);
   const creativeFields = useAppStore((s) => s.creativeFields);
-  const blurShieldEnabled = useAppStore((s) => s.visualSafeBlurShieldEnabled);
+  const blurShieldEnabled = useVisualStudioStore((s) => s.visualSafeBlurShieldEnabled);
   const assetCards = useAppStore((s) => (s as { assetCards?: unknown }).assetCards);
   const requestConfirm = useConfirmStore((s) => s.requestConfirm);
   const showToast = useToastStore((s) => s.showToast);
@@ -274,7 +276,7 @@ export function AssetsPanel() {
       const allowedRail = resolveProjectAllowedRail(
         st.projectWritingRulesByPath,
         projectPath,
-        st.visualAuthoritativeAllowAdult,
+        useVisualStudioStore.getState().visualAuthoritativeAllowAdult,
       );
       const [registryRes, dbRecords] = await Promise.all([
         projectId
@@ -1326,7 +1328,7 @@ export function AssetsPanel() {
     setZipBusy(true);
     try {
       const entries: Array<{ fileName: string; bytes: Uint8Array }> = [];
-      const readBinary = window.closureDesktop?.fs?.readFileBinary;
+      const readBinary = getDesktopNamespace('fs')?.readFileBinary;
 
       for (const asset of filtered) {
         if (typeof readBinary === 'function') {
@@ -1602,9 +1604,9 @@ export function AssetsPanel() {
         </div>
 
         {isSandboxShowcase && (
-          <MessageBar intent="info" data-testid="assets-sandbox-readonly-banner">
-            <MessageBarBody>{t('assets.sandboxReadonlyBanner')}</MessageBarBody>
-          </MessageBar>
+          <AlertBanner intent="info" data-testid="assets-sandbox-readonly-banner">
+            {t('assets.sandboxReadonlyBanner')}
+          </AlertBanner>
         )}
 
         <ContentTransition transitionKey={scope} className="asset-scope-stage">
@@ -1923,7 +1925,9 @@ export function AssetsPanel() {
                                     <span className="asset-panel-card-name">{asset.assetName}</span>
                                   </article>
                                 ) : (
-                                  <button
+                                  <Button
+                                    appearance="transparent"
+                                    size="small"
                                     key={asset.assetId}
                                     type="button"
                                     className={`asset-panel-card closure-card${selected?.assetId === asset.assetId ? ' is-selected' : ''}`}
@@ -1947,7 +1951,7 @@ export function AssetsPanel() {
                                           </Badge>
                                         )}
                                     </span>
-                                  </button>
+                                  </Button>
                                 ),
                               )}
                             </div>
@@ -1967,7 +1971,9 @@ export function AssetsPanel() {
                               {thumbFailedActions(row.asset, true)}
                             </article>
                           ) : (
-                            <button
+                            <Button
+                              appearance="transparent"
+                              size="small"
                               type="button"
                               className={`asset-panel-row closure-card${selected?.assetId === row.asset.assetId ? ' is-selected' : ''}`}
                               data-testid={`asset-row-${row.asset.assetId}`}
@@ -1981,7 +1987,7 @@ export function AssetsPanel() {
                               <span className="asset-panel-row-date">
                                 {new Date(row.asset.updatedAt).toLocaleDateString(resolvedLocale)}
                               </span>
-                            </button>
+                            </Button>
                           )}
                         </div>
                       );

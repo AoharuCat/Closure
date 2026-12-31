@@ -2,7 +2,9 @@ import { sceneGraphStructureSchema } from './scene-graph-structure';
 import { receiptEnvelope, documentCollectionLimits } from './narrative-time/limits';
 import { withinEnvelope } from './narrative-time/value';
 import { z } from 'zod';
-import { sceneGraphSchema, episodeOutlinesSchema, promiseRegistrySchema } from './creative-fields';
+import { sceneGraphSchema } from './creativeFields/sceneGraph';
+import { episodeOutlinesSchema } from './creativeFields/outlineV2SchemaAndHelpers';
+import { promiseRegistrySchema } from './creativeFields/promiseRegistry';
 import {
   scenePlanChangeRequestSchema,
   scenePlanSourceBasisSchema,

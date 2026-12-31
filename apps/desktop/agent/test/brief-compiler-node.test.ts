@@ -949,23 +949,10 @@ describe('brief-compiler-node — #7 promiseTasks 汇编（6.5，纯代码）', 
   });
 });
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Story 6.3 §3 段②：brief-compiler-node #3 信息控制 + manipulationDirectives 汇编。
-// 纯代码段 from info_release_map artifact（assembleChapterChainArtifacts 注入）：filter 本章相关 entries
-// （episodeId 匹配 OR sceneRef ∈ 本章 scenes）→ 每条 entry.directive 投影 #3 字段（mode→字段结构映射）+
-// 收集 manipulationDirectives[]。graceful：artifact 缺 / entries 空 / 无匹配 / 无 directive → 空。
-// merge precedence（design §6 CRITICAL）：leader 已填 #3 字段优先，Director compileInfoRelease 只补未填。
-// 范式判据：mode→字段 = 纯代码结构映射（不判「该透露什么」归 Director LLM 已判）。
-// ─────────────────────────────────────────────────────────────────────────────
-
-/** 构造 InfoReleaseMap（entries fixture 拼装，schema.parse 归一 defaults）。 */
-function makeInfoReleaseMap(entries: Record<string, unknown>[]): InfoReleaseMap {
-  return infoReleaseMapSchema.parse({ entries });
-}
-
+const makeInfoReleaseMap = (entries: Record<string, unknown>[]): InfoReleaseMap =>
+  infoReleaseMapSchema.parse({ entries });
 describe('brief-compiler-node — #3 compileInfoRelease mode→字段映射（6.3，纯代码）', () => {
   it('reveal_first → readerKnows（前置透露给读者）', async () => {
-    const node = createBriefCompilerNode();
     const map = makeInfoReleaseMap([
       {
         id: 'ir1',
@@ -974,7 +961,7 @@ describe('brief-compiler-node — #3 compileInfoRelease mode→字段映射（6.
         directive: { mode: 'reveal_first', actions: ['release'], target: '反派出底牌' },
       },
     ]);
-    const result = await node.run({
+    const result = await createBriefCompilerNode().run({
       run: makeRun({
         chapter_brief_input: { episodeId: TARGET_EPISODE, brief: {} },
         scene_graph: buildSceneGraph(),
@@ -989,7 +976,6 @@ describe('brief-compiler-node — #3 compileInfoRelease mode→字段映射（6.
   });
 
   it('sustain_unknown → mustHide（维持未知）', async () => {
-    const node = createBriefCompilerNode();
     const map = makeInfoReleaseMap([
       {
         id: 'ir1',
@@ -998,7 +984,7 @@ describe('brief-compiler-node — #3 compileInfoRelease mode→字段映射（6.
         directive: { mode: 'sustain_unknown', actions: ['withhold'], target: '凶手身份' },
       },
     ]);
-    const result = await node.run({
+    const result = await createBriefCompilerNode().run({
       run: makeRun({
         chapter_brief_input: { episodeId: TARGET_EPISODE, brief: {} },
         scene_graph: buildSceneGraph(),
@@ -1012,7 +998,6 @@ describe('brief-compiler-node — #3 compileInfoRelease mode→字段映射（6.
   });
 
   it('method_foreseen → hintOnly（方法预期，只暗示）', async () => {
-    const node = createBriefCompilerNode();
     const map = makeInfoReleaseMap([
       {
         id: 'ir1',
@@ -1021,7 +1006,7 @@ describe('brief-compiler-node — #3 compileInfoRelease mode→字段映射（6.
         directive: { mode: 'method_foreseen', actions: ['plant'], target: '解谜方法' },
       },
     ]);
-    const result = await node.run({
+    const result = await createBriefCompilerNode().run({
       run: makeRun({
         chapter_brief_input: { episodeId: TARGET_EPISODE, brief: {} },
         scene_graph: buildSceneGraph(),
@@ -1035,7 +1020,6 @@ describe('brief-compiler-node — #3 compileInfoRelease mode→字段映射（6.
   });
 
   it('subjective_mislead → mustHide + hintOnly（主观误导）', async () => {
-    const node = createBriefCompilerNode();
     const map = makeInfoReleaseMap([
       {
         id: 'ir1',
@@ -1044,7 +1028,7 @@ describe('brief-compiler-node — #3 compileInfoRelease mode→字段映射（6.
         directive: { mode: 'subjective_mislead', actions: ['withhold'], target: '主角动机' },
       },
     ]);
-    const result = await node.run({
+    const result = await createBriefCompilerNode().run({
       run: makeRun({
         chapter_brief_input: { episodeId: TARGET_EPISODE, brief: {} },
         scene_graph: buildSceneGraph(),
@@ -1160,7 +1144,7 @@ describe('brief-compiler-node — #3 compileInfoRelease mode→字段映射（6.
     expect(brief.readerKnows).toContain('B');
   });
 
-  it('无 directive 的 entry 跳过（无操控指令不下发）', async () => {
+  it('无 directive 的 entry 仍编译 reveal/withhold/dramaticIrony/forbiddenMoves 与 legacy 锚点', async () => {
     const node = createBriefCompilerNode();
     const map = makeInfoReleaseMap([
       {
@@ -1168,8 +1152,13 @@ describe('brief-compiler-node — #3 compileInfoRelease mode→字段映射（6.
         sceneRef: 's_single',
         episodeId: TARGET_EPISODE,
         reveal: ['仅 reveal 数组无 directive'],
+        withhold: ['主角真名'],
+        dramaticIrony: ['杯中有毒'],
       },
+      { id: 'ir_ep_legacy', sceneRef: `episode:${TARGET_EPISODE}`, reveal: ['旧锚点情报'] },
+      { id: 'ir_ch_plan', sceneRef: `chapter-plan:${TARGET_EPISODE}`, withhold: ['章级计划隐瞒'] },
     ]);
+    (map.entries[0] as Record<string, unknown>).forbiddenMoves = ['提前曝光卧底身份'];
     const result = await node.run({
       run: makeRun({
         chapter_brief_input: { episodeId: TARGET_EPISODE, brief: {} },
@@ -1178,8 +1167,19 @@ describe('brief-compiler-node — #3 compileInfoRelease mode→字段映射（6.
       }),
       requirement: '',
     });
-    const brief = result.artifact as { readerKnows?: string; manipulationDirectives?: unknown[] };
-    expect(brief.readerKnows).toBeUndefined();
+    const brief = result.artifact as {
+      readerKnows?: string;
+      mustHide?: string;
+      hintOnly?: string;
+      manipulationDirectives?: unknown[];
+    };
+    expect(brief.readerKnows).toContain('仅 reveal 数组无 directive');
+    expect(brief.readerKnows).toContain('杯中有毒');
+    expect(brief.readerKnows).toContain('旧锚点情报');
+    expect(brief.mustHide).toContain('主角真名');
+    expect(brief.mustHide).toContain('禁止透露：提前曝光卧底身份');
+    expect(brief.mustHide).toContain('章级计划隐瞒');
+    expect(brief.hintOnly).toContain('杯中有毒');
     expect(brief.manipulationDirectives).toBeUndefined();
   });
 });
@@ -2156,11 +2156,10 @@ describe('brief-compiler-node — W2 遗留① recompileHints 注入（规划环
     expect(brief.recompileHints).toBeUndefined();
   });
 
-  it('plan_review verdict=pass / 坏形态 → 零注入（仅 revise 回环语义注入）', async () => {
+  it('plan_review verdict=pass / 坏形态 → 零注入（revise 与 escalate 的 hard finding 均注入重编提示）', async () => {
     const node = createBriefCompilerNode();
     for (const bad of [
       { verdict: 'pass', summary: 'ok', findings: PLAN_REVIEW_REVISE.findings },
-      { verdict: 'escalate', summary: '灰区', findings: PLAN_REVIEW_REVISE.findings },
       'not-an-object',
     ]) {
       const result = await node.run({

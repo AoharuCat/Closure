@@ -1,39 +1,12 @@
 import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
 /**
- * task2 source lifecycle（S3，2026-10-21）：统一来源观察/对账服务（sole observer service）。
- *
- * 冻结语义见 shared-contracts contracts/source-lifecycle.ts（F1–F3）与任务
- * research/parallel-readiness-20261020/contract-freeze.md。本模块是 SourceLifecycleReadPort /
- * SourceObserverPort 的 shell 实现：
- *
- *   - **observeSource = 纯活读**（内容+清单哈希，非仅 mtime），不落库、不持锁——资格探测高频复用
- *     不灌日志；持久化只经 reportSourceObservation（显式渠道 intake）与 reconcileProjectSources
- *     （重开对账全量走查）。live 探测观察统一记 channel 'reopen-reconcile'（冻结枚举的「对账」
- *     语义；不改冻结枚举）。
- *   - **所有变更渠道收敛同一 intake**：managed-save（projectMetaIpc）、tool-write（chapterHandlers
- *     等工具写面）、external-change（projectWatcher 钩子——best-effort 输入，不是保证每个事件到达，
- *     依赖重开对账兜底）、reopen-reconcile、delete（S7 删除补偿接）、其余渠道（import/git-restore/
- *     rename/reorder）由持有对应写面的调用方报告。
- *   - **身份闸**：project 车道观察先验证 registration（getProject）+ project.yaml meta.id（workId）
- *     与 caller 身份配对一致，不一致 = identity-mismatch 类型化失败，绝不按路径猜归属（F1）。
- *   - **research-source 域已接线（task2 S5，2026-10-21）**：detached 只读 version-refs 活读
- *     （researchSourceBridge——activity 域内最新 r<counter>-<sha8>，sourceId 编码
- *     `${activityId}/${sourceKey}`；research 核心对 task2 仍只读，不取 OwnerFence 租约）。
- *   - **S4 生成账已接线（world-generation 域）**：observeSourceLive 活读最新 **published** 代
- *     （失败/拒绝尝试是 attempt history，经 qualifyDerived 行账呈现，不充当当前事实），
- *     qualifyDerived 按成功代 + basis 依赖闭包判 current/stale('generation-superseded'/
- *     'dependency-not-current'/'dependency-unverified')；无证明闭包（basis 缺席/不可读/空）
- *     → unverified，不 vacuous current。
- *   - **S5 章摘要生成账已接线（chapter-summary 域）**：closure_chapter_summary generation/
- *     basis_json 列（materializeChapterSummaryCore 发布时锚定 project-document + world-
- *     projection 闭包）；observeSourceLive 活读 `${generation}:materialized`（legacy 行如实报
- *     `legacy:unproved`），qualifyDerived 与 world-generation 共用 basis 闭包回放器。
- *
- * 红线（contract 冻结）：引用不授写权；revision 仅同族等值比较；资格 ≠ 内容相等（同字节 stale
- * 合法）；失败/未知生产不折叠成 current 或空。
+ * Unified source observation & reconciliation service (SourceLifecycleReadPort / SourceObserverPort).
+ * Pure live reads (content+manifest hash, lock-free) + intake persistence via reportSourceObservation
+ * & reconcileProjectSources; strict project identity gate; derived basis replay qualification.
  */
 import { setImmediate as yieldToCaller } from 'node:timers/promises';
 import { createHash, randomUUID } from 'node:crypto';
+import { scanAndHashDirectoryAsync } from '@closure/native-core';
 import {
   closeSync,
   existsSync,
@@ -78,37 +51,57 @@ import {
   foldPathForDenyOrKey,
   isMacosSystemJunkName,
 } from '@closure/shared-contracts';
-import { getDb } from '../db/index';
+import { getDb } from '@closure/storage-engine/db';
 import {
   captureGlobalMaterialOwnerReadWitness,
   currentGlobalMaterialOwnerBinding,
   assertGlobalMaterialOwnerBinding,
   materialDerivedContentHash,
 } from '../db/globalMaterialOwnerRef';
-import { getProject, getProjectById, listProjects } from '../db/projectRepository';
-import { listAssets } from '../db/assetRepository';
-import { getCraftCard } from '../db/craftCardRead';
-import { getCraftKbBundledDir, getCraftKbUserDir } from '../db/craftKbPaths';
-import { deriveCraftId, parseCraftMd } from '../db/craftMd';
-import { deriveSettingId, parseSettingMd } from '../db/settingMd';
+import {
+  getProject,
+  getProjectById,
+  listProjects,
+} from '@closure/storage-engine/db/projectRepository';
+import { listAssets } from '@closure/storage-engine/db/assetRepository';
+import { getCraftCard } from '@closure/storage-engine/db/craftCardRead';
+import { getCraftKbBundledDir, getCraftKbUserDir } from '@closure/storage-engine/db/craftKbPaths';
+import { deriveCraftId, parseCraftMd } from '@closure/storage-engine/db/craftMd';
+import { deriveSettingId, parseSettingMd } from '@closure/storage-engine/db/settingMd';
 import {
   DERIVED_BASIS_REPLAY_DEPTH_CAP,
   REPLAY_BASIS_JSON_MAX_CHARS,
   REPLAY_TOTAL_REF_CAP,
   SOURCE_BASIS_MAX_REFS,
   readChapterSummaryGeneration,
-} from '../db/worldStateBasisConstants';
-import { assertWithinProject } from '../ipc/pathGuard';
-import { getLogger } from '../logger';
+} from '@closure/storage-engine/db/worldStateBasisConstants';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
+import { getLogger } from '@closure/shell-core/logger';
+import { observeNativeChapterCreativeSource } from '@closure/shell-core/core/creativeFieldBaseline';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
+import { readNativeChapterProjectDocumentWithSha } from '@closure/storage-engine/fs/nativeProjectDocument';
+import { readWorldSourceProjection } from '../db/worldStateRepository';
+import { observeResearchSourceRevision } from '@closure/storage-engine/fs/researchSourceBridge';
+import { isProjectLockHeld, withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
+import { reconcileSdkNwmObservation } from '@closure/storage-engine/graphRag/generationRepository';
 import {
-  observeNativeChapterCreativeSource,
-  readNativeChapterProjectDocumentWithSha,
-  readNativeChapterWorldSource,
-} from '../runtime/nativeChapterSourceReceipt';
-import { observeResearchSourceRevision } from './researchSourceBridge';
-import { isProjectLockHeld, withProjectLock } from './projectWriteLock';
-import { reconcileSdkNwmObservation } from '../graphRag/generationRepository';
+  CANON_DIR_NAME,
+  CANON_SHARD_NAMES,
+  resolveCanonShardPath,
+  type CanonShardName,
+} from '@closure/storage-engine/sync/projectCanonShards';
 import { readCachedRawProjectYamlWithSha } from '../sync';
+import {
+  evaluateWorldGenerationProjectBinding,
+  type WorldGenerationProjectBindingCheck,
+} from './worldGenerationBindingWitness';
+import {
+  applyReplayProjectDocQualificationUpgrade,
+  evaluateChapterSummaryProjectBinding,
+  prepareReplayBasisContext,
+  resolveReplayProjectDocMemoAndUpgrade,
+} from '../db/chapterSummaryBasisHelper';
+import { registerProjectDocumentCacheInvalidator } from '@closure/storage-engine/sync/projectDocumentCache';
 
 const CHAPTERS_DIR = 'chapters';
 /** 章文件观察字节窗（mirror nativeChapterSourceReceipt SOURCE_FILE_BYTE_LIMIT）。 */
@@ -162,96 +155,122 @@ type ResolveResult =
       message: string;
     };
 
+type ObserverFileIdentity = Pick<BigIntStats, 'dev' | 'ino' | 'size' | 'mtimeNs' | 'ctimeNs'>;
+type ObserverShardStats = Partial<Record<CanonShardName, ObserverFileIdentity>>;
+interface VerifiedObserverProjectStat {
+  readonly dirStat: BigIntStats;
+  readonly fileStat: BigIntStats;
+  readonly canonDirStat: BigIntStats | null;
+  readonly shardStats: ObserverShardStats;
+}
 interface ObserverRawYamlCacheEntry {
-  readonly dirDev: bigint;
-  readonly dirIno: bigint;
-  readonly dev: bigint;
-  readonly ino: bigint;
-  readonly size: bigint;
-  readonly mtimeNs: bigint;
-  readonly ctimeNs: bigint;
+  readonly verified: VerifiedObserverProjectStat;
   readonly sha256: string;
   readonly doc: Record<string, unknown>;
 }
 
 const OBSERVER_RAW_YAML_CACHE_MAX = 16;
-/**
- * Racy-Write guard window (100ms covers Windows NTFS ~15.6ms file clock ticks).
- * Enforced on CACHE WRITE: hot files modified within this window are NEVER stored
- * in stat-only caches so a same-tick, same-length overwrite cannot poison the cache.
- */
 const OBSERVER_RACY_WRITE_GUARD_MS = 100;
 const observerRawYamlCache = new Map<string, ObserverRawYamlCacheEntry>();
-
-function observerRawYamlCacheKey(projectPath: string): string {
-  return foldPathForDenyOrKey(path.resolve(projectPath));
-}
-
-function sameObserverFileStat(
-  a: {
-    readonly dev: bigint;
-    readonly ino: bigint;
-    readonly size: bigint;
-    readonly mtimeNs: bigint;
-    readonly ctimeNs: bigint;
-  },
-  b: {
-    readonly dev: bigint;
-    readonly ino: bigint;
-    readonly size: bigint;
-    readonly mtimeNs: bigint;
-    readonly ctimeNs: bigint;
-  },
-): boolean {
-  return (
-    a.dev === b.dev &&
-    a.ino === b.ino &&
-    a.size === b.size &&
-    a.mtimeNs === b.mtimeNs &&
-    a.ctimeNs === b.ctimeNs
+const observerRawYamlCacheKey = (p: string): string => foldPathForDenyOrKey(path.resolve(p));
+export const invalidateObserverProjectCache = (projectPath?: string): void => {
+  if (!projectPath) {
+    observerRawYamlCache.clear();
+    return;
+  }
+  const dir =
+    path.basename(projectPath).toLowerCase() === 'project.yaml'
+      ? path.dirname(projectPath)
+      : projectPath;
+  observerRawYamlCache.delete(observerRawYamlCacheKey(dir));
+};
+registerProjectDocumentCacheInvalidator(invalidateObserverProjectCache);
+const sameObserverFileStat = (a: ObserverFileIdentity, b: ObserverFileIdentity): boolean =>
+  a.dev === b.dev &&
+  a.ino === b.ino &&
+  a.size === b.size &&
+  a.mtimeNs === b.mtimeNs &&
+  a.ctimeNs === b.ctimeNs;
+const sameVerifiedObserverStat = (
+  a: VerifiedObserverProjectStat,
+  b: VerifiedObserverProjectStat,
+): boolean =>
+  a.dirStat.dev === b.dirStat.dev &&
+  a.dirStat.ino === b.dirStat.ino &&
+  sameObserverFileStat(a.fileStat, b.fileStat) &&
+  a.canonDirStat?.dev === b.canonDirStat?.dev &&
+  a.canonDirStat?.ino === b.canonDirStat?.ino &&
+  CANON_SHARD_NAMES.every((n) =>
+    a.shardStats[n] && b.shardStats[n]
+      ? sameObserverFileStat(a.shardStats[n]!, b.shardStats[n]!)
+      : a.shardStats[n] === b.shardStats[n],
   );
-}
-
+const isVerifiedObserverStatRacy = (
+  v: VerifiedObserverProjectStat,
+  nowMs = Date.now(),
+): boolean => {
+  const isHot = (s: ObserverFileIdentity) =>
+    nowMs - Number(s.mtimeNs / 1_000_000n) <= OBSERVER_RACY_WRITE_GUARD_MS;
+  return (
+    isHot(v.fileStat) ||
+    CANON_SHARD_NAMES.some((n) => Boolean(v.shardStats[n] && isHot(v.shardStats[n]!)))
+  );
+};
 function deepFreezeRecord<T>(root: T): T {
   if (root === null || typeof root !== 'object') return root;
   const stack: unknown[] = [root];
   while (stack.length > 0) {
-    const current = stack.pop();
-    if (current === null || typeof current !== 'object' || Object.isFrozen(current)) continue;
-    Object.freeze(current);
-    const values = Array.isArray(current)
-      ? current
-      : Object.values(current as Record<string, unknown>);
-    for (let i = 0; i < values.length; i += 1) {
-      const child = values[i];
-      if (child !== null && typeof child === 'object' && !Object.isFrozen(child)) {
-        stack.push(child);
-      }
-    }
+    const cur = stack.pop();
+    if (cur === null || typeof cur !== 'object' || Object.isFrozen(cur)) continue;
+    Object.freeze(cur);
+    for (const child of Array.isArray(cur) ? cur : Object.values(cur as Record<string, unknown>))
+      if (child !== null && typeof child === 'object' && !Object.isFrozen(child)) stack.push(child);
   }
   return root;
 }
 
-function verifyProjectYamlStatForCache(
-  projectPath: string,
-): { readonly dirStat: BigIntStats; readonly fileStat: BigIntStats } | null {
-  const filePath = path.join(projectPath, 'project.yaml');
-  try {
-    assertWithinProject(projectPath, filePath);
-    const dirStat = lstatSync(projectPath, { bigint: true });
-    const fileStat = lstatSync(filePath, { bigint: true });
-    if (
-      !dirStat.isSymbolicLink() &&
-      dirStat.isDirectory() &&
-      dirStat.ino !== 0n &&
-      !fileStat.isSymbolicLink() &&
-      fileStat.isFile() &&
-      fileStat.nlink === 1n &&
-      fileStat.ino !== 0n
-    ) {
-      return { dirStat, fileStat };
+export function verifyProjectYamlStatForCache(p: string): VerifiedObserverProjectStat | null {
+  const root = path.resolve(p);
+  const filePath = path.join(root, 'project.yaml');
+  const canonDir = path.join(root, CANON_DIR_NAME);
+  const statOpt = (target: string): BigIntStats | null => {
+    try {
+      // sync-fs-allow: sync-observer-stat-cache
+      return lstatSync(target, { bigint: true });
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') return null;
+      throw err;
     }
-    return null;
+  };
+  const isSafeDir = (st: BigIntStats | null): st is BigIntStats =>
+    Boolean(st && !st.isSymbolicLink() && st.isDirectory() && st.ino !== 0n);
+  const isSafeFile = (st: BigIntStats | null): st is BigIntStats =>
+    Boolean(st && !st.isSymbolicLink() && st.isFile() && st.nlink === 1n && st.ino !== 0n);
+  try {
+    const dirStat = statOpt(root);
+    if (!isSafeDir(dirStat)) return null;
+    // sync-fs-allow: sync-observer-stat-cache
+    const realDir = realpathSync.native(root);
+    const inRoot = (t: string) => {
+      const r1 = path.relative(root, t);
+      return [r1, path.relative(realDir, path.join(realDir, r1))].every(
+        (r) => !r || (r !== '..' && !r.startsWith(`..${path.sep}`) && !path.isAbsolute(r)),
+      );
+    };
+    if (!inRoot(filePath) || !inRoot(canonDir)) return null;
+    const fileStat = statOpt(filePath);
+    if (!isSafeFile(fileStat)) return null;
+    const cd = statOpt(canonDir);
+    if (cd !== null && !isSafeDir(cd)) return null;
+    const shardStats: ObserverShardStats = {};
+    for (const n of cd ? CANON_SHARD_NAMES : []) {
+      const sp = resolveCanonShardPath(root, n);
+      if (path.dirname(sp) !== canonDir || !inRoot(sp)) return null;
+      const st = statOpt(sp);
+      if (st !== null && !isSafeFile(st)) return null;
+      if (st) shardStats[n] = st;
+    }
+    return { dirStat, fileStat, canonDirStat: cd, shardStats };
   } catch {
     return null;
   }
@@ -259,28 +278,22 @@ function verifyProjectYamlStatForCache(
 
 function readObserverCachedProjectYaml(
   projectPath: string,
-  verified: { readonly dirStat: BigIntStats; readonly fileStat: BigIntStats },
+  verified: VerifiedObserverProjectStat,
 ): { doc: Record<string, unknown>; sha256: string } | null {
   const key = observerRawYamlCacheKey(projectPath);
   const cached = observerRawYamlCache.get(key);
   if (!cached) return null;
-  if (cached.dirIno === 0n || cached.ino === 0n) {
-    observerRawYamlCache.delete(key);
-    return null;
-  }
-  const { dirStat, fileStat } = verified;
   if (
-    dirStat.dev !== cached.dirDev ||
-    dirStat.ino !== cached.dirIno ||
-    !sameObserverFileStat(fileStat, cached) ||
-    Date.now() - Number(fileStat.mtimeNs / 1_000_000n) <= OBSERVER_RACY_WRITE_GUARD_MS
+    cached.verified.dirStat.ino === 0n ||
+    cached.verified.fileStat.ino === 0n ||
+    !sameVerifiedObserverStat(verified, cached.verified) ||
+    isVerifiedObserverStatRacy(verified)
   ) {
     observerRawYamlCache.delete(key);
     return null;
   }
   observerRawYamlCache.delete(key);
   observerRawYamlCache.set(key, cached);
-  // `cached.doc` is deep-frozen on cache write so callers cannot mutate shared state.
   return { doc: cached.doc, sha256: cached.sha256 };
 }
 
@@ -288,54 +301,43 @@ function writeObserverCachedProjectYaml(
   projectPath: string,
   doc: Record<string, unknown>,
   sha256: string,
-  fingerprint: {
-    readonly dev: string;
-    readonly ino: string;
-    readonly size: string;
-    readonly mtimeNs: string;
-    readonly ctimeNs: string;
-  } | null,
+  pre: VerifiedObserverProjectStat | null,
+  fp: { dev: string; ino: string; size: string; mtimeNs: string; ctimeNs: string } | null,
 ): void {
-  if (!fingerprint) return;
-  const filePath = path.join(projectPath, 'project.yaml');
+  if (!fp || !pre) return;
   try {
-    const dev = BigInt(fingerprint.dev);
-    const ino = BigInt(fingerprint.ino);
-    const size = BigInt(fingerprint.size);
-    const mtimeNs = BigInt(fingerprint.mtimeNs);
-    const ctimeNs = BigInt(fingerprint.ctimeNs);
-    // Reject unreliable zero inodes (FAT32/exFAT/SMB) and hot files inside the racy-write window.
-    if (ino === 0n) return;
-    if (Date.now() - Number(mtimeNs / 1_000_000n) <= OBSERVER_RACY_WRITE_GUARD_MS) return;
-
-    assertWithinProject(projectPath, filePath);
-    const dirStat = lstatSync(projectPath, { bigint: true });
-    const fileStat = lstatSync(filePath, { bigint: true });
-    if (
-      dirStat.isSymbolicLink() ||
-      !dirStat.isDirectory() ||
-      dirStat.ino === 0n ||
-      fileStat.isSymbolicLink() ||
-      !fileStat.isFile() ||
-      fileStat.nlink !== 1n ||
-      !sameObserverFileStat(fileStat, { dev, ino, size, mtimeNs, ctimeNs })
-    ) {
-      return;
+    const fpId: ObserverFileIdentity = {
+      dev: BigInt(fp.dev),
+      ino: BigInt(fp.ino),
+      size: BigInt(fp.size),
+      mtimeNs: BigInt(fp.mtimeNs),
+      ctimeNs: BigInt(fp.ctimeNs),
+    };
+    if (fpId.ino === 0n) return;
+    const post = verifyProjectYamlStatForCache(projectPath);
+    if (!post || !sameVerifiedObserverStat(post, pre) || isVerifiedObserverStatRacy(post)) return;
+    const { fileStat, shardStats } = post;
+    let compositeSize = fileStat.size;
+    let hasShards = false;
+    for (const n of CANON_SHARD_NAMES) {
+      const shard = shardStats[n];
+      if (!shard) continue;
+      hasShards = true;
+      compositeSize += shard.size;
     }
+    const statMatches = !hasShards
+      ? sameObserverFileStat(fileStat, fpId)
+      : fileStat.dev === fpId.dev && fileStat.ino === fpId.ino && compositeSize === fpId.size;
+    if (!statMatches) return;
     const key = observerRawYamlCacheKey(projectPath);
     observerRawYamlCache.delete(key);
-    if (observerRawYamlCache.size >= OBSERVER_RAW_YAML_CACHE_MAX) {
-      const oldest = observerRawYamlCache.keys().next().value;
-      if (oldest !== undefined) observerRawYamlCache.delete(oldest);
-    }
+    const oldest =
+      observerRawYamlCache.size >= OBSERVER_RAW_YAML_CACHE_MAX
+        ? observerRawYamlCache.keys().next().value
+        : undefined;
+    if (oldest !== undefined) observerRawYamlCache.delete(oldest);
     observerRawYamlCache.set(key, {
-      dirDev: dirStat.dev,
-      dirIno: dirStat.ino,
-      dev,
-      ino,
-      size,
-      mtimeNs,
-      ctimeNs,
+      verified: post,
       sha256,
       doc: deepFreezeRecord(structuredClone(doc)),
     });
@@ -350,13 +352,11 @@ export interface ObserveSourceLivePassCache {
   readonly chaptersDirContained: Map<string, boolean>;
 }
 
-export function createObserveSourceLivePassCache(): ObserveSourceLivePassCache {
-  return {
-    resolvedProject: new Map(),
-    dirStats: new Map(),
-    chaptersDirContained: new Map(),
-  };
-}
+export const createObserveSourceLivePassCache = (): ObserveSourceLivePassCache => ({
+  resolvedProject: new Map(),
+  dirStats: new Map(),
+  chaptersDirContained: new Map(),
+});
 
 export function readObserverProjectAssetCards(
   projectPath: string,
@@ -367,17 +367,14 @@ export function readObserverProjectAssetCards(
     resolved = resolveProjectSource(projectPath);
     passCache?.resolvedProject.set(projectPath, resolved);
   }
-  if (!resolved.ok) return undefined;
-  return resolved.doc.asset_cards;
+  return resolved.ok ? resolved.doc.asset_cards : undefined;
 }
 
 function getCachedDirStat(
   dirPath: string,
   passCache?: ObserveSourceLivePassCache,
 ): BigIntStats | null {
-  if (passCache && passCache.dirStats.has(dirPath)) {
-    return passCache.dirStats.get(dirPath)!;
-  }
+  if (passCache?.dirStats.has(dirPath)) return passCache.dirStats.get(dirPath)!;
   let stat: BigIntStats | null = null;
   try {
     const st = lstatSync(dirPath, { bigint: true });
@@ -452,7 +449,13 @@ function resolveProjectSource(
       const read = readNativeChapterProjectDocumentWithSha(projectPath);
       doc = read.doc;
       documentSha256 = read.sha256;
-      writeObserverCachedProjectYaml(projectPath, doc, documentSha256, read.source.fingerprint);
+      writeObserverCachedProjectYaml(
+        projectPath,
+        doc,
+        documentSha256,
+        verifiedStat,
+        read.source.fingerprint,
+      );
     } catch {
       return {
         ok: false,
@@ -974,7 +977,9 @@ export function observeSourceLive(
         );
       }
       try {
-        const { valueSha256 } = readNativeChapterWorldSource(work.registryId);
+        const valueSha256 = canonicalJsonHash(
+          JSON.parse(JSON.stringify(readWorldSourceProjection(work.registryId))),
+        );
         return {
           ok: true,
           observation: liveObservation(
@@ -1328,8 +1333,7 @@ export type QualifiedSourceReadCheckResult =
 const SOURCE_CHANGED_REBIND_HINT =
   'read-context-unavailable:source-changed — project source changed after qualification; call ask_author(readContextChoices) to rebind reading scope before retrying read tools.';
 type QualifiedSourceWitnessResult =
-  | { readonly stale: false }
-  | { readonly stale: true; readonly entry: QualifiedSourceDriftEntry };
+  { readonly stale: false } | { readonly stale: true; readonly entry: QualifiedSourceDriftEntry };
 /** Typed error carrying structured `source-changed` rebind guidance while preserving message compatibility. */
 export class SourceChangedError extends Error {
   readonly stale = true as const;
@@ -1476,64 +1480,19 @@ export async function qualifySource(input: {
   };
 }
 
-/**
- * 派生产物资格（F3/S4/S5）：world-generation 域按 closure_world_generation 生成账判定。
- *  - 无任何生成行 → unverified（从未提取的章，不是失败）；
- *  - 最新行 failed/rejected 且存在更早 published → stale 'generation-superseded'：membership 不动，
- *    该章当前派生事实仍是旧 published 代（expected=旧成功代 ref，observed=最新尝试行 ref，修订分叉）；
- *  - 最新行 published → 按 basis.sourceRefs 依赖闭包判 current/stale（依赖漂移 →
- *    'dependency-not-current'，依赖无版本绑定 → 'dependency-unverified'；同字节 stale 合法——
- *    产物代未变但闭包过时）。basis 缺席/不可读/无有效 sourceRefs（含畸形 ref）→ unverified
- *    'dependency-unverified'（root 2026-10-21 producer-proof：空/无证明闭包不再 vacuous current
- *    ——无证明生成代唯一出路是显式缺口恢复，不自动重放）。
- *
- * task2 S5（2026-10-21）：chapter-summary 域接入同一资格语义（closure_chapter_summary 生成账列
- * generation/basis_json——materializeChapterSummaryCore 发布时锚定 project-document + world-
- * projection 闭包）：
- *  - 无行 → unverified 'no-qualified-observation'（从未物化）；
- *  - 行存在但 generation/basis_json NULL（legacy 加列前存量行 / 物化时闭包不可证）→ unverified
- *    'dependency-unverified'（legacy 未证明 basis 可被显式选中恢复而不变 current——root 裁定）；
- *  - 有证明代 → replayBasisClosure 逐依赖活读复验（与 world-generation 同一回放器，同一理由词汇）。
- */
-/**
- * gate-v3（review B4/B5，root 方向）：共享**总量**预算给一次请求一个连贯有限上界（不截断
- * 消费事实：超限 fail-visible 拒证；配合请求内 memo，长篇真实闭包在预算内照常全量回放可证，
- * 重复 ref 只活读一次）。gate-v5（root integration finding）：计费点**先于** schema 校验与
- * 去重——raw 候选（含畸形/重复）逐个计费，嵌套层 basis 的候选也吃同一请求预算；序列化
- * 字节同样请求内累计计费（charsBudget，先于 JSON.parse）。「4096 远超现实所以够用」不是
- * 证明——上界由计费语义保证，不靠规模假设。
- */
-
+/** Derived qualification for world-generation & chapter-summary via shared basis replay. */
 export async function qualifyDerived(input: {
   projectPath: string;
   signal?: AbortSignal;
   product: SourceRefIdentity;
-  /**
-   * task2（2026-10-22 channel fix，auditor1）：派生闭包递归回放深度（直连 caller 恒 0）。
-   * basis 回放器遇 world-generation/chapter-summary 依赖时 +1 递归 qualifyDerived——正常链
-   * chapter-summary → world-generation → 文件域两层自然终止，深度帽只拦环/损坏链（fail-visible）。
-   */
   depth?: number;
-  /**
-   * gate-v3（review B4/B5）**请求内**去重/预算（@internal——直连 caller 不传；顶层请求自建，
-   * 嵌套回放共享）：同一请求内重复 ref（如 260 个嵌套闭包各自携带的 project-document）只活读
-   * 一次；共享总 ref 预算给「一次请求」一个连贯有限的总量上界（超限 fail-visible 拒证，不截断
-   * 消费事实——长篇真实闭包在预算内照常全量回放可证）。无全局缓存/跨请求状态。
-   */
   memo?: Map<string, SourceQualification>;
+  derivedMemo?: Map<string, DerivedQualification>;
   refBudget?: { remaining: number };
-  /**
-   * gate-v5（root integration finding）：请求内**序列化工作**预算——每个 basis_json 的字符数
-   * 在 JSON.parse 之前计入同一请求（嵌套层不各自重置）。per-basis 信封仍先判（单 basis 超
-   * 4MiB 即先验拒）；本预算限**一次请求累计读入的 basis 字符总量**，防止多个嵌套 basis 各自
-   * 顶满 per-basis 信封而无请求级总量上界。顶层请求自建，嵌套透传复用。
-   */
   charsBudget?: { remaining: number };
 }): Promise<DerivedQualification> {
   input.signal?.throwIfAborted();
   if (input.signal) await yieldToCaller(undefined, { signal: input.signal });
-  // gate-v3 B4：顶层请求自建请求内 memo/预算（嵌套调用透传复用——O(refs) 而非 O(refs²)）。
-  // gate-v5：charsBudget 同建（同一请求的 ref/字符两种工作量一个来源，防嵌套各自重置）。
   if (
     input.memo === undefined ||
     input.refBudget === undefined ||
@@ -1542,6 +1501,7 @@ export async function qualifyDerived(input: {
     return qualifyDerived({
       ...input,
       memo: input.memo ?? new Map<string, SourceQualification>(),
+      derivedMemo: input.derivedMemo ?? new Map<string, DerivedQualification>(),
       refBudget: input.refBudget ?? { remaining: REPLAY_TOTAL_REF_CAP },
       charsBudget: input.charsBudget ?? { remaining: REPLAY_BASIS_JSON_MAX_CHARS },
     });
@@ -1556,15 +1516,26 @@ export async function qualifyDerived(input: {
     productIdentity.domain === 'world-generation' || productIdentity.domain === 'chapter-summary'
       ? productIdentity.domain
       : undefined;
+  const unverified = (
+    product: SourceRef | SourceRefIdentity,
+    reason: 'no-qualified-observation' | 'dependency-unverified',
+    detail: string,
+    includeExpected = false,
+  ): DerivedQualification => ({
+    product,
+    status: 'unverified',
+    reason,
+    detail,
+    ...(includeExpected ? { expected: product, observed: product } : {}),
+    checkedAtMs,
+    dependencies: [],
+  });
   if (derivedDomain === undefined || productIdentity.work.namespace !== 'project') {
-    return {
-      product: productIdentity,
-      status: 'unverified',
-      reason: 'no-qualified-observation',
-      detail: `derived qualification requires a project derived domain (world-generation|chapter-summary; got ${productIdentity.work.namespace}/${productIdentity.domain})`,
-      checkedAtMs,
-      dependencies: [],
-    };
+    return unverified(
+      productIdentity,
+      'no-qualified-observation',
+      `derived qualification requires a project derived domain (world-generation|chapter-summary; got ${productIdentity.work.namespace}/${productIdentity.domain})`,
+    );
   }
   const resolved = resolveProjectSource(input.projectPath, productIdentity.work);
   if (!resolved.ok) {
@@ -1578,19 +1549,29 @@ export async function qualifyDerived(input: {
     };
   }
   const work = resolved.identity;
+  const derivedMemoKey = input.derivedMemo
+    ? canonicalSourceRefJson({ work, domain: derivedDomain, sourceId: productIdentity.sourceId })
+    : undefined;
+  const cachedDerived = derivedMemoKey ? input.derivedMemo!.get(derivedMemoKey) : undefined;
+  if (cachedDerived !== undefined) return cachedDerived;
+  const replayAndRemember = async (
+    productRef: SourceRef,
+    basisJson: string | null,
+    productDescription: string,
+  ): Promise<DerivedQualification> => {
+    const res = await replayBasisClosure({ ...input, productRef, basisJson, productDescription });
+    if (derivedMemoKey && res.status === 'current') input.derivedMemo!.set(derivedMemoKey, res);
+    return res;
+  };
 
   if (derivedDomain === 'chapter-summary') {
-    // task2 S5：章摘要生成账（readChapterSummaryGeneration 纯读投影）。判据见函数头注释。
     const row = readChapterSummaryGeneration(work.registryId, productIdentity.sourceId);
     if (row === undefined) {
-      return {
-        product: productIdentity,
-        status: 'unverified',
-        reason: 'no-qualified-observation',
-        detail: `no chapter summary materialized for episode (never materialized): ${productIdentity.sourceId}`,
-        checkedAtMs,
-        dependencies: [],
-      };
+      return unverified(
+        productIdentity,
+        'no-qualified-observation',
+        `no chapter summary materialized for episode (never materialized): ${productIdentity.sourceId}`,
+      );
     }
     const productRef: SourceRef =
       row.generation === null || row.basisJson === null
@@ -1618,28 +1599,18 @@ export async function qualifyDerived(input: {
         row.generation === null
           ? 'legacy pre-generation row (summary materialized before the generation store existed)'
           : 'basis closure unprovable at materialization time (identity gate or world projection unreadable)';
-      return {
-        product: productRef,
-        status: 'unverified',
-        reason: 'dependency-unverified',
-        detail: `materialized summary row has no provable basis closure — ${cause}; explicit gap recovery only, no auto-replay`,
-        expected: productRef,
-        observed: productRef,
-        checkedAtMs,
-        dependencies: [],
-      };
+      return unverified(
+        productRef,
+        'dependency-unverified',
+        `materialized summary row has no provable basis closure — ${cause}; explicit gap recovery only, no auto-replay`,
+        true,
+      );
     }
-    return replayBasisClosure({
-      projectPath: input.projectPath,
+    return replayAndRemember(
       productRef,
-      basisJson: row.basisJson,
-      productDescription: `materialized summary generation ${row.generation}`,
-      depth: input.depth,
-      memo: input.memo,
-      refBudget: input.refBudget,
-      charsBudget: input.charsBudget,
-      signal: input.signal,
-    });
+      row.basisJson,
+      `materialized summary generation ${row.generation}`,
+    );
   }
 
   const row = getDb()
@@ -1650,14 +1621,11 @@ export async function qualifyDerived(input: {
     | { generation: number; status: string; basis_json: string | null }
     | undefined;
   if (row === undefined) {
-    return {
-      product: productIdentity,
-      status: 'unverified',
-      reason: 'no-qualified-observation',
-      detail: `no world generation recorded for episode (never extracted): ${productIdentity.sourceId}`,
-      checkedAtMs,
-      dependencies: [],
-    };
+    return unverified(
+      productIdentity,
+      'no-qualified-observation',
+      `no world generation recorded for episode (never extracted): ${productIdentity.sourceId}`,
+    );
   }
   const latestRef: SourceRef = {
     work,
@@ -1674,77 +1642,70 @@ export async function qualifyDerived(input: {
       )
       .get(work.registryId, productIdentity.sourceId) as { generation: number } | undefined;
     if (prior === undefined) {
-      return {
-        product: productIdentity,
-        status: 'unverified',
-        reason: 'no-qualified-observation',
-        detail: `latest attempt ${row.generation} is ${row.status} and no published generation exists for episode ${productIdentity.sourceId}`,
-        checkedAtMs,
-        dependencies: [],
-      };
+      return unverified(
+        productIdentity,
+        'no-qualified-observation',
+        `latest attempt ${row.generation} is ${row.status} and no published generation exists for episode ${productIdentity.sourceId}`,
+      );
     }
+    const expected: SourceRef = {
+      work,
+      domain: 'world-generation',
+      sourceId: productIdentity.sourceId,
+      clock: 'source-generation',
+      revision: `${prior.generation}:published`,
+      locator: { kind: 'world-generation', key: `${productIdentity.sourceId}#${prior.generation}` },
+    };
     return {
       product: latestRef,
       status: 'stale',
       reason: 'generation-superseded',
       detail: `latest attempt ${row.generation} is ${row.status}; current derived fact remains published generation ${prior.generation} (auditable but stale, membership unchanged)`,
-      expected: {
-        work,
-        domain: 'world-generation',
-        sourceId: productIdentity.sourceId,
-        clock: 'source-generation',
-        revision: `${prior.generation}:published`,
-        locator: {
-          kind: 'world-generation',
-          key: `${productIdentity.sourceId}#${prior.generation}`,
-        },
-      },
+      expected,
       observed: latestRef,
       checkedAtMs,
       dependencies: [],
     };
   }
-  // 最新行 published：product ref = 该成功代；依赖闭包回放（basis.sourceRefs 发布前已锁内校验，
-  // 此处逐项活读复验——这正是「任务卡 hash 未变不代表事实源未变」的运行时检查点）。回放器与
-  // chapter-summary 域共享（replayBasisClosure）。
-  return replayBasisClosure({
-    projectPath: input.projectPath,
-    productRef: latestRef,
-    basisJson: row.basis_json,
-    productDescription: `published generation ${row.generation}`,
-    depth: input.depth,
-    memo: input.memo,
-    refBudget: input.refBudget,
-    charsBudget: input.charsBudget,
-    signal: input.signal,
+  return replayAndRemember(latestRef, row.basis_json, `published generation ${row.generation}`);
+}
+
+export function verifyWorldGenerationProjectDocumentBinding(input: {
+  projectPath: string;
+  projectDocRef: SourceRef;
+  episodeId: string;
+  basisChapterIds: readonly string[];
+}): WorldGenerationProjectBindingCheck {
+  return evaluateWorldGenerationProjectBinding({
+    ...input,
+    resolved: resolveProjectSource(input.projectPath, input.projectDocRef.work),
   });
 }
 
-/**
- * basis 依赖闭包回放器（task2 S5 抽出，world-generation 与 chapter-summary 共用；语义冻结自
- * 原 world-generation 内联块——peer 归属注释随体迁移）。
- *
- * 判定（root 2026-10-21 producer-proof 裁定，逐条保留）：
- *  - basis 缺席/不可读/无 sourceRefs 数组 → unverified 'dependency-unverified'：无证明闭包不冒充
- *    current（显式缺口恢复是唯一出路，不自动重放）。
- *  - 闭包 > 256 refs（legacy/损坏行）→ 拒绝回放不截断（fail-visible，不猜测）。
- *  - 依赖按 canonicalSourceRefJson 去重；存储行是历史 JSON，逐条经 sourceRefSchema 复验——畸形
- *    ref 不静默踢出闭包（踢出会让产物在不完整闭包上判 current），按依赖不可验证处理。
- *  - 任一依赖非 current → stale（unverified → 'dependency-unverified'，其余 → 'dependency-
- *    not-current'）；全 current → current。
- */
+export function verifyChapterSummaryProjectDocumentBinding(input: {
+  projectPath: string;
+  projectId: string;
+  projectDocRef: SourceRef;
+  episodeId: string;
+  basisChapterIds: readonly string[];
+}): WorldGenerationProjectBindingCheck {
+  return evaluateChapterSummaryProjectBinding({
+    ...input,
+    resolved: resolveProjectSource(input.projectPath, input.projectDocRef.work),
+  });
+}
+
+/** Shared basis dependency closure replayer for world-generation and chapter-summary. */
 async function replayBasisClosure(input: {
   projectPath: string;
   signal?: AbortSignal;
   productRef: SourceRef;
   basisJson: string | null;
   productDescription: string;
-  /** 派生回放深度（task2 2026-10-22 channel fix，auditor1——见 qualifyDerived.depth 注释）。 */
   depth?: number;
-  /** gate-v3 B4 请求内 memo/共享预算（qualifyDerived 顶层自建，嵌套透传）。 */
   memo?: Map<string, SourceQualification>;
+  derivedMemo?: Map<string, DerivedQualification>;
   refBudget?: { remaining: number };
-  /** gate-v5 请求内序列化工作预算（qualifyDerived 顶层自建，嵌套透传——见 qualifyDerived 注释）。 */
   charsBudget?: { remaining: number };
 }): Promise<DerivedQualification> {
   input.signal?.throwIfAborted();
@@ -1754,8 +1715,6 @@ async function replayBasisClosure(input: {
   let basisRefs: SourceRef[] = [];
   let basisNote = '';
   if (typeof input.basisJson === 'string' && input.basisJson.length > 0) {
-    // gate-v4 §2：序列化界在 JSON.parse **之前**——巨型畸形 basis_json 不进解析（无界 CPU/内存
-    // 消耗点；拒绝不消耗任何回放预算）。信封与生产侧共享（worldStateRepository 单源定义）。
     if (input.basisJson.length > REPLAY_BASIS_JSON_MAX_CHARS) {
       return {
         product: productRef,
@@ -1768,10 +1727,6 @@ async function replayBasisClosure(input: {
         dependencies: [],
       };
     }
-    // gate-v5（root integration finding）：per-basis 信封之上还有**请求级累计**序列化工作预算——
-    // 每个嵌套 basis 的字符数在 JSON.parse 之前计入同一请求（charsBudget 嵌套透传，不各自
-    // 重置）。没有它，N 个嵌套 basis 各自顶满 per-basis 信封仍是无界解析工作。fail-visible
-    // 拒证（本 basis 不进解析器），不截断任何已证依赖。
     if (input.charsBudget !== undefined) {
       if (input.charsBudget.remaining < input.basisJson.length) {
         return {
@@ -1790,10 +1745,6 @@ async function replayBasisClosure(input: {
     try {
       const parsed = JSON.parse(input.basisJson) as { sourceRefs?: unknown };
       if (Array.isArray(parsed.sourceRefs)) {
-        // gate-v4 §2：per-basis 候选总数界在逐项校验循环**之前**——海量候选不逐项进 schema
-        // 解析（信封与生产侧共享：生产侧超界即不发布）。gate-v5：per-basis 之内，raw 候选
-        //（含畸形/重复）在循环顶逐个计入**共享** refBudget（见下方计费点）——多个嵌套 basis
-        // 各自顶满 per-basis 界不再是无界工作。
         if (parsed.sourceRefs.length > SOURCE_BASIS_MAX_REFS) {
           return {
             product: productRef,
@@ -1828,11 +1779,6 @@ async function replayBasisClosure(input: {
       dependencies: [],
     };
   }
-  // gate-v3（review A2，root 方向）：chapter-summary 的 legacy 弱闭包（只携带 project-document/
-  // world-projection、无任何 chapter-file/world-generation 证据 ref）对「章文件编辑」不可见——
-  // 该形状永远 vacuous current。如实 unverified（不伪造 current、不自动付费重提取；恢复 = 该
-  // episode 产生 world generation 后重物化锚定完整闭包，producer 新增的 generation refs 只上
-  // 新行、不升级已存弱行——旧行由本判定收口）。world-generation 域不受影响（其 basis 语义自证）。
   if (productRef.domain === 'chapter-summary') {
     const carriesChapterEvidence = basisRefs.some((candidate) => {
       const domain = (candidate as { domain?: unknown }).domain;
@@ -1855,6 +1801,7 @@ async function replayBasisClosure(input: {
   let failing:
     | { reason: 'dependency-not-current' | 'dependency-unverified'; detail: string }
     | undefined;
+  const replayBasisCtx = prepareReplayBasisContext(productRef, basisRefs);
   const REPLAY_REF_PAGE = 128;
   const replayDepth = input.depth ?? 0;
   const seen = new Set<string>();
@@ -1862,13 +1809,8 @@ async function replayBasisClosure(input: {
   for (let pageStart = 0; pageStart < basisRefs.length; pageStart += REPLAY_REF_PAGE) {
     input.signal?.throwIfAborted();
     if (input.signal) await yieldToCaller(undefined, { signal: input.signal });
-    // 页内串行（单页 = 有界工作量；跨页顺序推进不丢弃任何依赖）。
     for (const candidate of basisRefs.slice(pageStart, pageStart + REPLAY_REF_PAGE)) {
       input.signal?.throwIfAborted();
-      // gate-v5（root integration finding）：计费点在 schema 校验**与**去重之前——raw 候选逐个
-      // 计入共享 refBudget。旧序（校验→去重→计费）下畸形/重复候选做满 schema 解析工作却不花
-      // 预算：N 个嵌套 basis 各带 4096 个畸形/重复候选 = 无界解析工作 + 零预算消耗。计费只管
-      // 记账；去重仍省**活读**（memo/seen），不省计费——IO/复用策略不变，账面先于一切解析。
       if (input.refBudget !== undefined) {
         if (input.refBudget.remaining <= 0) {
           return {
@@ -1893,7 +1835,14 @@ async function replayBasisClosure(input: {
       const dedupeKey = canonicalSourceRefJson(ref);
       if (seen.has(dedupeKey)) continue;
       seen.add(dedupeKey);
-      const memoQualification = input.memo?.get(dedupeKey);
+      if (replayBasisCtx.summaryHasTargetWorldGen && ref.domain === 'world-projection') continue;
+      const { memoKey, kind: projectDocUpgradeKind } = resolveReplayProjectDocMemoAndUpgrade({
+        productRef,
+        ref,
+        dedupeKey,
+        ctx: replayBasisCtx,
+      });
+      const memoQualification = input.memo?.get(memoKey);
       if (memoQualification !== undefined) {
         dependencies.push({ ref, qualification: memoQualification });
         if (failing === undefined && memoQualification.status !== 'current') {
@@ -1929,11 +1878,8 @@ async function replayBasisClosure(input: {
           projectPath: input.projectPath,
           product: { work: ref.work, domain: ref.domain, sourceId: ref.sourceId },
           depth: replayDepth + 1,
-          // gate-v4 §2：同一请求的 memo/预算透传进**每一层**递归——旧调用漏传会在每层递归各自新开
-          // 4096 预算/新 memo（一次请求的总量无上界 + 共享 ref 跨层重复活读，B4 共享预算的目的
-          // 落空）。gate-v5：charsBudget 同透传（序列化工作同账面）。嵌套层的 basis 数组界
-          // （SOURCE_BASIS_MAX_REFS）仍逐层独立生效。
           memo: input.memo,
+          derivedMemo: input.derivedMemo,
           refBudget: input.refBudget,
           charsBudget: input.charsBudget,
           signal: input.signal,
@@ -1971,13 +1917,21 @@ async function replayBasisClosure(input: {
         }
         continue;
       }
-      const qualification = await qualifySource({
+      const rawQual = await qualifySource({
         projectPath: input.projectPath,
         ref,
         signal: input.signal,
       });
       input.signal?.throwIfAborted();
-      input.memo?.set(dedupeKey, qualification);
+      const qualification = applyReplayProjectDocQualificationUpgrade({
+        kind: projectDocUpgradeKind,
+        qualification: rawQual,
+        productRef,
+        ref,
+        resolveProjectDoc: () => resolveProjectSource(input.projectPath, ref.work),
+        ctx: replayBasisCtx,
+      });
+      input.memo?.set(memoKey, qualification);
       dependencies.push({ ref, qualification });
       if (failing === undefined && qualification.status !== 'current') {
         failing = {
@@ -2310,8 +2264,20 @@ export async function reconcileProjectSourcesAsync(
   let chapterFiles: string[] = [];
   let chapterDirectoryReadable = true;
   try {
-    const entries = await fsPromises.readdir(chaptersDir);
-    chapterFiles = entries.filter((name) => !isMacosSystemJunkName(name) && name.endsWith('.md'));
+    const stat = await fsPromises.stat(chaptersDir);
+    if (stat.isDirectory()) {
+      const scanned = await scanAndHashDirectoryAsync(
+        {
+          rootDir: chaptersDir,
+          extensions: ['.md'],
+          computeSha256: true,
+        },
+        signal,
+      );
+      chapterFiles = scanned
+        .map((entry) => entry.relPath)
+        .filter((rel) => !rel.includes('/') && !isMacosSystemJunkName(rel));
+    }
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
     if (code !== 'ENOENT') {

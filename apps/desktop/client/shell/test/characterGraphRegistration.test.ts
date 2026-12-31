@@ -50,19 +50,19 @@ vi.mock('electron', async () => {
 });
 
 import { app } from 'electron';
-import { closeDb } from '../main/db';
-import { ensureProject } from '../main/db/projectRepository';
+import { closeDb } from '@closure/storage-engine/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
 import { reindexAssetCards } from '../main/db/assetCardsIndexer';
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
 import { registerProjectIpc } from '../main/ipc/projectIpc';
 import * as native from '../main/runtime/piDurable/dialogueHostRegistry';
-import { withNativeReadonlySnapshot } from '../main/runtime/piDurable/nativeReadonlySnapshot';
+import { withNativeReadonlySnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlySnapshot';
 import { registerCharacterGraphIpc } from '../main/characterGraph/registration';
 import {
   openClosurePiDurableRuntime,
   type ClosurePiDurableRuntime,
-} from '../main/runtime/piDurable/factory';
-import { DEFAULT_SINGLE_INSTANCE_LEASE_MS, OwnerFence } from '../main/runtime/piDurable/ownerFence';
+} from '@closure/pi-runtime-host/runtime/piDurable/factory';
+import { DEFAULT_SINGLE_INSTANCE_LEASE_MS, OwnerFence } from '@closure/pi-runtime-host/runtime/piDurable/ownerFence';
 import { makeFauxModels, NO_RETRY_NO_COMPACTION } from './piDurable/piDurableFixture';
 import { rmBestEffort } from './rmBestEffort';
 

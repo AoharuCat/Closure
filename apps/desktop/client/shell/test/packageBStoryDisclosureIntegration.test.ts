@@ -21,7 +21,7 @@ import {
 import { readEvidenceHandleSchema } from '@closure/shared-contracts/agent-tools';
 import { sourceAnnotationCandidateSchema } from '@closure/shared-contracts/server';
 import { reindexChapter } from '../main/db/chapterChunkIndexer';
-import { getDb } from '../main/db/index';
+import { getDb } from '@closure/storage-engine/db';
 import * as vectors from '../main/db/vectorIntegration';
 import {
   cognitionTimeWithinReadBound,
@@ -29,8 +29,8 @@ import {
 } from '../main/db/narrativeReadQualification';
 import { assembleEvidence, expandEvidence } from '../main/db/retrievalEvidenceAssembly';
 import { ALLOWED_CHAPTER_IDS_MAX, searchClosure } from '../main/db/closureRetrieval';
-import { resolveRetrievalNames } from '../main/db/retrievalIdentity';
-import * as modelsGateway from '../main/runtime/piDurable/modelsGateway';
+import { resolveRetrievalNames } from '@closure/storage-engine/db/retrievalIdentity';
+import * as modelsGateway from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import { upsertWorldSubject } from '../main/db/worldStateRepository';
 import { readPackageBOrdinalDomainRegistrations } from '../main/narrativeTime/packageBOrdinalDomains';
 import type { PackageBSourceCaptureRequest } from '../main/narrativeTime/packageBSourceCapture';
@@ -38,7 +38,7 @@ import { nativeDialoguePorts } from '../main/runtime/piDurable/dialogueHostRegis
 import { queryStoryHandler } from '../main/ipc/toolHandlers/closureHandlers';
 import type { ToolHandlerContext } from '../main/ipc/toolHandlers/types';
 import { handleToolExecute } from '../main/ipc/toolExecution';
-import { NativeResearchManifestCapture } from '../main/runtime/piDurable/nativeResearchManifest';
+import { NativeResearchManifestCapture } from '@closure/pi-runtime-host/runtime/piDurable/nativeResearchManifest';
 
 // Keep the installed writer/read/manifest path; the existing route fixture
 // accepts its draft without running unrelated review/extraction stages.

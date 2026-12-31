@@ -168,3 +168,55 @@ describe('D1 footer 跳转钮（大纲草案卡「到大纲面板查看」）', 
     },
   );
 });
+
+describe('超长/大段原始 YAML 草案折叠保护', () => {
+  it('超过 4,000 字符的原始 YAML 草案默认折叠、渲染轻量体量徽标，展开先给预览并支持展开全文', async () => {
+    const hugeYaml = `\`\`\`yaml\n${'title: 测试大纲条目\nsummary: 详细剧情节点说明内容。\n'.repeat(200)}\n\`\`\``;
+    expect(hugeYaml.length).toBeGreaterThan(4_000);
+
+    const { container } = render(
+      <AgentMessages
+        messages={toolMessage('dispatch_story_planner', hugeYaml, { ok: true })}
+        loading={false}
+        error={null}
+      />,
+    );
+
+    const card = container.querySelector('.agent-dispatch-draft') as HTMLElement;
+    expect(card.getAttribute('data-open')).toBe('false');
+    // 折叠态不挂载正文 DOM，不阻塞渲染主线程
+    expect(container.querySelector('.agent-dispatch-draft-body')).toBeNull();
+    expect(container.querySelector('.agent-dispatch-draft-md')).toBeNull();
+    expect(card.textContent).toContain('KB');
+
+    // 用户点击展开 → 先渲染安全预览 + 展开全文按钮
+    fireEvent.click(container.querySelector('.agent-dispatch-draft-header') as HTMLElement);
+    expect(card.getAttribute('data-open')).toBe('true');
+    const md = container.querySelector('.agent-dispatch-draft-md') as HTMLElement;
+    expect(md).not.toBeNull();
+    const expandBtn = container.querySelector('.agent-dispatch-draft-expand') as HTMLButtonElement;
+    expect(expandBtn).not.toBeNull();
+    expect(expandBtn.textContent).toBe('展开全文');
+    expect((md.textContent ?? '').length).toBeLessThan(hugeYaml.length);
+
+    // 点击展开全文 → 完整渲染
+    fireEvent.click(expandBtn);
+    expect(expandBtn.textContent).toBe('收起');
+  });
+
+  it('短文本内含大段原始 JSON/YAML 块时同样默认折叠', () => {
+    const rawBlock = `摘要\n\`\`\`yaml\n${'k: value_1234567890\n'.repeat(80)}\n\`\`\``;
+    expect(rawBlock.length).toBeLessThan(4_000);
+    const { container } = render(
+      <AgentMessages
+        messages={toolMessage('dispatch_story_planner', rawBlock, { ok: true })}
+        loading={false}
+        error={null}
+      />,
+    );
+    expect(container.querySelector('.agent-dispatch-draft')?.getAttribute('data-open')).toBe(
+      'false',
+    );
+    expect(container.querySelector('.agent-dispatch-draft-body')).toBeNull();
+  });
+});

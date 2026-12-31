@@ -19,27 +19,49 @@ import {
   type ReconcileChaptersMetaResult,
   type RegisteredProject,
 } from '@closure/shared-contracts';
-import { decodeFileToUtf8 } from '../fs/decodeText';
+import { decodeFileToUtf8 } from '@closure/storage-engine/fs/decodeText';
 import {
   hasActiveDeepWork,
   onProjectDeepWorkDrained,
-} from '../runtime/deepInquiry/multiOpenConcurrency';
+} from '@closure/creative-domains/runtime/deepInquiry/multiOpenConcurrency';
+import {
+  addWatchedProjectDir,
+  clearAllLiveWatchedProjectAssociations,
+  clearLiveWatchedProjectAssociationsMatching,
+  clearWatchedProjectDirs,
+  deleteSenderWatchedProjectRegistration,
+  deleteWatchedProjectDir,
+  getSenderWatchedProjectAssociation,
+  getSenderWatchedProjectDir,
+  getSenderWatchedProjectRegistration,
+  getSenderWatchedProjectRegistrationIdentity,
+  hasWatchedProjectDirWithKey,
+  listWatchedProjectDirs,
+  registerWatchedProjectSender,
+  type SenderWatchedProjectAssociation,
+} from '@closure/shell-core/core/watchedProjectRegistry';
+export {
+  getSenderWatchedProjectAssociation,
+  getSenderWatchedProjectDir,
+  getSenderWatchedProjectRegistrationIdentity,
+  type SenderWatchedProjectAssociation,
+};
 import {
   allowPath,
   assertSafePath,
   assertWritableSafePath,
   getProjectsRoot,
   issueTransientFileGrant,
-} from './pathGuard';
-import { expandLinuxCaseInsensitiveFilters } from './linuxDialogFilters';
-import { registerGuardedIpc } from '../security/guardedIpc';
+} from '@closure/shell-core/core/pathGuard';
+import { expandLinuxCaseInsensitiveFilters } from '@closure/shell-core/ipc/linuxDialogFilters';
+import { createDomainActionRegistrar } from '../security/domainAction';
 import {
   assertNotShowcaseSandboxWrite,
   assertSenderBoundToProject,
   clearSenderProjectBootstrapGrants,
   grantSenderProjectBootstrapDir,
   isShowcaseSandboxTarget,
-} from './showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { watchProject, unwatchProject, unwatchProjectForPath } from '../fs/projectWatcher';
 import { observeSourceLive } from '../fs/sourceObserver';
 import {
@@ -62,8 +84,8 @@ import {
   stopProjectMaterialWatcher,
   stopProjectMaterialWatcherForPath,
 } from '../db/materialWatcher';
-import { closeProjectSqliteDatabase } from '../db/projectDatabase';
-import { notifyProjectQuarantined } from './toolNotify';
+import { closeProjectSqliteDatabase } from '@closure/storage-engine/db/projectDatabase';
+import { notifyProjectQuarantined } from '@closure/shell-core/core/toolNotify';
 import { observeOperation } from '../observability/events';
 import {
   SHOWCASE_SANDBOX_PROJECT_ID,
@@ -72,7 +94,11 @@ import {
   listProjects,
   normalizeProjectRegistryPath,
   touchProject,
-} from '../db/projectRepository';
+} from '@closure/storage-engine/db/projectRepository';
+import {
+  resolveExistingRegistrationOrRetireOrphan,
+  type EnsureProjectRegistrationInput,
+} from './projectRegistrationHelper';
 import {
   extractChapterH1Title,
   isPlaceholderChapterTitle,
@@ -102,7 +128,7 @@ import {
   renameProject,
   type ProjectLifecycleTeardownMode,
 } from './projectLifecycle';
-import { withProjectLock, projectWriteKey } from '../fs/projectWriteLock';
+import { withProjectLock, projectWriteKey } from '@closure/storage-engine/fs/projectWriteLock';
 import { loadVerifiedProjectDocument } from './projectIdentity';
 // C4.2 W1（自动备份）：项目打开锚定里程碑基线 + 项目关闭/切换兜底即时 flush（放弃防抖窗）。
 import {
@@ -119,8 +145,8 @@ import {
 } from '@closure/desktop-agent';
 // MR-3 D2：项目关闭/切换收口 per-project pi-durable dialogue host（best-effort；租约 TTL 兜底）。
 import { closeDialogueHostsForProject } from '../runtime/piDurable/dialogueHostRegistry';
-import { closeDeepInquiryStoreForProject } from '../runtime/deepInquiry/sqliteStore';
-import { getLogger } from '../logger';
+import { closeDeepInquiryStoreForProject } from '@closure/creative-domains/runtime/deepInquiry/sqliteStore';
+import { getLogger } from '@closure/shell-core/logger';
 import {
   admitRegisteredProjectIdentity,
   assertProjectWorkspacePathAdmission,
@@ -135,87 +161,12 @@ const logger = getLogger();
  * CR-8 改 Set：project:watch 连续两次（切换未先 unwatch / 重复 watch）不再覆写丢前项目锚
  * ——unwatch 消费全部并清，级联取消面不因覆写漏项目。
  */
-const watchedProjectDirs = new Set<string>();
 /** Migration never substitutes best-effort unwatch for strict quiescence. */
 export function assertIdentityMigrationProjectUnwatched(projectPath: string): void {
-  for (const watched of watchedProjectDirs) {
+  for (const watched of listWatchedProjectDirs()) {
     if (projectWriteKey(watched) === projectWriteKey(projectPath))
       throw new Error('identity-migration-project-still-watched');
   }
-}
-
-/**
- * MR-3 D5 admission-intake G1（root）：watch 登记的**注册 sender** 面——
- * `project:watch` 的 Electron sender 身份（`event.sender.id`，宿主指派的 WebContents
- * id，renderer 不可自报/伪造）→ 其登记的项目目录。消费方（renderer one-shot /
- * storySync 的 trusted host context）据此绑定「请求方 sender ↔ 项目」——全局唯一
- * watched project 不再作为关联证明（另一个窗口/未开项目的 renderer 不能蹭它）。
- * Live eligibility follows watchedProjectDirs; registration identity survives unwatch.
- * sender 销毁（窗口关闭
- * 未 unwatch）即弃自己的登记。同一 sender 连续 watch（切换未先 unwatch）后者覆盖
- * 前者——sender 级与 CR-8 Set 语义一致。
- */
-/** Main-only live watch identity. A repeated watch always creates a new object. */
-export interface SenderWatchedProjectAssociation {
-  readonly projectDir: string;
-  readonly sender: IpcMainInvokeEvent['sender'];
-}
-interface SenderWatchedProjectRegistration {
-  readonly identity: SenderWatchedProjectAssociation;
-  liveAssociation: SenderWatchedProjectAssociation | undefined;
-}
-const watchedProjectSenders = new Map<number, SenderWatchedProjectRegistration>();
-/** CR-wave-b-9: attach at most one `destroyed` cleanup listener per live `(webContents.id, sender)` instance. */
-const watchedSenderDestroyBound = new Map<number, IpcMainInvokeEvent['sender']>();
-
-function registerWatchedProjectSender(
-  sender: IpcMainInvokeEvent['sender'],
-  senderId: number,
-  projectDir: string,
-): SenderWatchedProjectRegistration {
-  clearSenderProjectBootstrapGrants(senderId);
-  const association = Object.freeze({ projectDir, sender });
-  const registration: SenderWatchedProjectRegistration = {
-    identity: association,
-    liveAssociation: association,
-  };
-  watchedProjectSenders.set(senderId, registration);
-  if (typeof sender.once === 'function' && watchedSenderDestroyBound.get(senderId) !== sender) {
-    watchedSenderDestroyBound.set(senderId, sender);
-    sender.once('destroyed', () => {
-      clearSenderProjectBootstrapGrants(senderId);
-      if (watchedSenderDestroyBound.get(senderId) === sender)
-        watchedSenderDestroyBound.delete(senderId);
-      if (watchedProjectSenders.get(senderId)?.identity.sender === sender)
-        watchedProjectSenders.delete(senderId);
-    });
-  }
-  return registration;
-}
-
-/** Return the same live object so callers can detect replacement, including A → B → A. */
-export function getSenderWatchedProjectAssociation(
-  senderId: number,
-): SenderWatchedProjectAssociation | undefined {
-  const association = watchedProjectSenders.get(senderId)?.liveAssociation;
-  return association !== undefined && watchedProjectDirs.has(association.projectDir)
-    ? association
-    : undefined;
-}
-
-/** Opaque registration identity, including inactive registrations. Not live authority. */
-export function getSenderWatchedProjectRegistrationIdentity(senderId: number): object | undefined {
-  return watchedProjectSenders.get(senderId)?.identity;
-}
-
-/**
- * MR-3 D5 admission-intake G1：该 sender 是否持有**在世** watch 登记——返回其登记的
- * 项目目录，且该目录必须仍在 watchedProjectDirs 内（一致窗：登记后目录被消费即失效）。
- * 未登记/已失效 ⇒ undefined = 无 trusted sender/project 关联（native 门下的消费方
- * typed 拒绝，不静默落 paid legacy）。
- */
-export function getSenderWatchedProjectDir(senderId: number): string | undefined {
-  return getSenderWatchedProjectAssociation(senderId)?.projectDir;
 }
 
 /** C4.2 CR-7：关闭兜底 flush 的等待预算（mirror AUTO_BACKUP_QUIT_FLUSH_BUDGET_MS 量级）——
@@ -255,11 +206,7 @@ export function setUnwatchProjectRunChecker(fn: ProjectLeaderRunChecker | null |
 }
 
 function isProjectCurrentlyWatched(projectPath: string): boolean {
-  const key = projectWriteKey(projectPath);
-  for (const watched of watchedProjectDirs) {
-    if (projectWriteKey(watched) === key) return true;
-  }
-  return false;
+  return hasWatchedProjectDirWithKey(projectPath);
 }
 
 async function drainDeepInquiryForProject(projectPath: string, label: string): Promise<void> {
@@ -417,23 +364,16 @@ async function teardownWatchedProjectForLifecycle(
   cancelProjectOpenSession(projectPath, `lifecycle-${mode}`);
   projectWatchGenerations.set(targetKey, (projectWatchGenerations.get(targetKey) ?? 0) + 1);
 
-  for (const watchedDir of [...watchedProjectDirs]) {
+  for (const watchedDir of listWatchedProjectDirs()) {
     if (!isSameOrInsideWatchedPath(watchedDir, projectPath)) continue;
     const watchedKey = projectWriteKey(watchedDir);
     if (watchedKey !== targetKey) {
       projectWatchGenerations.set(watchedKey, (projectWatchGenerations.get(watchedKey) ?? 0) + 1);
     }
-    watchedProjectDirs.delete(watchedDir);
+    deleteWatchedProjectDir(watchedDir);
   }
 
-  for (const registration of watchedProjectSenders.values()) {
-    if (
-      registration.liveAssociation &&
-      isSameOrInsideWatchedPath(registration.liveAssociation.projectDir, projectPath)
-    ) {
-      registration.liveAssociation = undefined;
-    }
-  }
+  clearLiveWatchedProjectAssociationsMatching((dir) => isSameOrInsideWatchedPath(dir, projectPath));
 
   if (mode === 'delete') {
     const cancelled = cancelBgTasksForProject(projectPath);
@@ -942,7 +882,7 @@ async function bindWatchedProjectAndWatchers(
 
   watchProject(projectDir);
   observeOperation('open', 'succeeded');
-  watchedProjectDirs.add(projectDir);
+  addWatchedProjectDir(projectDir);
   const senderId = event?.sender?.id;
   let registration:
     | {
@@ -961,13 +901,9 @@ async function bindWatchedProjectAndWatchers(
   }
   const resolvedId = getProject(path.resolve(projectDir))?.projectId ?? '';
   if (isBindCancelled()) {
-    watchedProjectDirs.delete(projectDir);
-    if (
-      registration &&
-      typeof senderId === 'number' &&
-      watchedProjectSenders.get(senderId) === registration
-    ) {
-      watchedProjectSenders.delete(senderId);
+    deleteWatchedProjectDir(projectDir);
+    if (registration && typeof senderId === 'number') {
+      deleteSenderWatchedProjectRegistration(senderId, registration);
     }
     unwatchProjectForPath(projectDir);
     return '';
@@ -982,13 +918,9 @@ async function bindWatchedProjectAndWatchers(
     startChapterChunkWatcher(projectDir);
     startProjectMaterialWatcher(projectDir);
     if (isBindCancelled()) {
-      watchedProjectDirs.delete(projectDir);
-      if (
-        registration &&
-        typeof senderId === 'number' &&
-        watchedProjectSenders.get(senderId) === registration
-      ) {
-        watchedProjectSenders.delete(senderId);
+      deleteWatchedProjectDir(projectDir);
+      if (registration && typeof senderId === 'number') {
+        deleteSenderWatchedProjectRegistration(senderId, registration);
       }
       unwatchProjectForPath(projectDir);
       void stopAssetCardsWatcherForPath(projectDir);
@@ -1009,9 +941,11 @@ export function registerProjectIpc() {
 
   /* ── Dialog-based (user picks path via OS dialog — inherently safe) ── */
 
-  registerGuardedIpc('project:pick-directory', {
-    frame: 'main',
-    handler: async (event) => {
+  const reg = createDomainActionRegistrar({ frame: 'main', auth: 'frame-only' });
+  reg.action({
+    channel: 'project:pick-directory',
+    sandboxWrite: 'allow',
+    handler: async ({ event }) => {
       const picked = await pickExistingProjectDirectory(event, projectsRoot);
       if (!picked) return null;
       const allowed = normalizeProjectRegistryPath(allowPath(picked));
@@ -1020,9 +954,10 @@ export function registerProjectIpc() {
     },
   });
 
-  registerGuardedIpc('project:pick-cover-image', {
-    frame: 'main',
-    handler: async (event) => {
+  reg.action({
+    channel: 'project:pick-cover-image',
+    sandboxWrite: 'allow',
+    handler: async ({ event }) => {
       const result = await showOpenDialogForEvent(event, {
         properties: ['openFile'],
         filters: expandLinuxCaseInsensitiveFilters([
@@ -1053,9 +988,10 @@ export function registerProjectIpc() {
   registerWritingRulesAndBatchIpc();
 
   /* ── Stage 1 (<200ms) & Stage 2A Two-Stage Async Project Open (#228) ── */
-  registerGuardedIpc<[string], ProjectShellSnapshot | null>(PROJECT_HYDRATION_CHANNELS.openShell, {
-    frame: 'main',
-    handler: async (event, projectDirInput: string): Promise<ProjectShellSnapshot | null> => {
+  reg.action<[string], ProjectShellSnapshot | null>({
+    channel: PROJECT_HYDRATION_CHANNELS.openShell,
+    sandboxWrite: 'allow',
+    handler: async ({ event }, projectDirInput: string): Promise<ProjectShellSnapshot | null> => {
       assertSafePath(projectDirInput);
       const unwatchEpochAtStart = projectUnwatchEpoch;
       const isCancelledOrDestroyed = (): boolean =>
@@ -1064,12 +1000,10 @@ export function registerProjectIpc() {
       const projectDir = path.resolve(projectDirInput);
       if (!existsSync(projectDir)) return null;
       const hasYaml = existsSync(path.join(projectDir, 'project.yaml'));
-      const hasLegacyJson = existsSync(path.join(projectDir, 'project.json'));
-      if (!hasYaml && !hasLegacyJson) return null;
+      if (!hasYaml) return null;
 
       const registration = getProject(projectDir);
-      const { loadProject, readProjectDocumentReadOnly, migrateLegacyProjectJsonWithQuarantine } =
-        await import('../sync');
+      const { loadProject, readProjectDocumentReadOnly } = await import('../sync');
       if (isCancelledOrDestroyed()) return null;
 
       let doc: Record<string, any> | null = null;
@@ -1086,7 +1020,6 @@ export function registerProjectIpc() {
         }
         if (
           !registration.identityBackfillPending &&
-          !hasLegacyJson &&
           fastRead.document &&
           fastRead.document.meta.project_id === registration.projectId &&
           fastRead.document.narrative_domain !== undefined
@@ -1102,17 +1035,8 @@ export function registerProjectIpc() {
           doc = (verified.document as Record<string, any> | null) ?? null;
         }
       } else {
-        if (hasLegacyJson) {
-          const migrated = await withProjectLock(projectDir, () =>
-            migrateLegacyProjectJsonWithQuarantine(projectDir),
-          );
-          if (isCancelledOrDestroyed()) return null;
-          if (migrated.quarantined) notifyProjectQuarantined(projectDir, migrated.quarantined);
-          doc = (migrated.document as Record<string, any> | null) ?? null;
-        } else {
-          // Pure read path: never quarantine/rename project.yaml on open-shell.
-          doc = (loadProject(projectDir) as Record<string, any> | null) ?? null;
-        }
+        // Pure read path: never quarantine/rename project.yaml on open-shell.
+        doc = (loadProject(projectDir) as Record<string, any> | null) ?? null;
         if (doc && typeof doc.meta?.project_id === 'string') {
           projectId = doc.meta.project_id;
         }
@@ -1169,7 +1093,7 @@ export function registerProjectIpc() {
         storedChapters.length,
       );
       if (isCancelledOrDestroyed()) {
-        watchedProjectDirs.delete(projectDirInput);
+        deleteWatchedProjectDir(projectDirInput);
         unwatchProjectForPath(projectDirInput);
         void stopAssetCardsWatcherForPath(projectDirInput);
         void stopSettingMdWatcherForPath(projectDirInput);
@@ -1193,168 +1117,155 @@ export function registerProjectIpc() {
     },
   });
 
-  registerGuardedIpc<[string, number?], ReconcileChaptersMetaResult | null>(
-    PROJECT_HYDRATION_CHANNELS.reconcileChaptersMeta,
-    {
-      frame: 'main',
-      handler: async (
-        event,
-        projectDirInput: string,
-        openEpoch?: number,
-      ): Promise<ReconcileChaptersMetaResult | null> => {
-        assertSenderBoundToProject(event, {
-          projectDir: projectDirInput,
-          channel: PROJECT_HYDRATION_CHANNELS.reconcileChaptersMeta,
-        });
-        assertSafePath(projectDirInput);
-        const unwatchEpochAtStart = projectUnwatchEpoch;
-        const projectDir = path.resolve(projectDirInput);
-        if (!existsSync(projectDir)) return null;
+  reg.action<[string, number?], ReconcileChaptersMetaResult | null>({
+    channel: PROJECT_HYDRATION_CHANNELS.reconcileChaptersMeta,
+    auth: 'project-bound',
+    sandboxWrite: 'allow',
+    handler: async (
+      { event },
+      projectDirInput: string,
+      openEpoch?: number,
+    ): Promise<ReconcileChaptersMetaResult | null> => {
+      assertSenderBoundToProject(event, {
+        projectDir: projectDirInput,
+        channel: PROJECT_HYDRATION_CHANNELS.reconcileChaptersMeta,
+      });
+      assertSafePath(projectDirInput);
+      const unwatchEpochAtStart = projectUnwatchEpoch;
+      const projectDir = path.resolve(projectDirInput);
+      if (!existsSync(projectDir)) return null;
 
-        const checkStaleEpoch = (): boolean => {
-          if (projectUnwatchEpoch !== unwatchEpochAtStart) return true;
-          if (typeof openEpoch !== 'number') return false;
-          const activeEpoch = getCurrentProjectOpenEpoch(projectDir);
-          return activeEpoch !== undefined && activeEpoch !== openEpoch;
-        };
+      const checkStaleEpoch = (): boolean => {
+        if (projectUnwatchEpoch !== unwatchEpochAtStart) return true;
+        if (typeof openEpoch !== 'number') return false;
+        const activeEpoch = getCurrentProjectOpenEpoch(projectDir);
+        return activeEpoch !== undefined && activeEpoch !== openEpoch;
+      };
+      if (checkStaleEpoch()) return null;
+
+      const { loadProject } = await import('../sync');
+      const loadedDoc = loadProject(projectDir);
+      const storedChapters = mapStoredChaptersFromDocument(loadedDoc as Record<string, any> | null);
+
+      const chaptersDir = path.join(projectDir, 'chapters');
+      let mdNames: string[] = [];
+      try {
+        const entries = await fsPromises.readdir(chaptersDir, { withFileTypes: true });
+        mdNames = entries
+          .filter((e) => e.isFile() && !isMacosSystemJunkName(e.name) && /\.md$/i.test(e.name))
+          .map((e) => e.name);
+      } catch {
+        mdNames = [];
+      }
+
+      const diskChapters: DiskChapterMeta[] = [];
+      let yieldedCount = 0;
+      for (const fileName of mdNames) {
         if (checkStaleEpoch()) return null;
-
-        const { loadProject } = await import('../sync');
-        const loadedDoc = loadProject(projectDir);
-        const storedChapters = mapStoredChaptersFromDocument(
-          loadedDoc as Record<string, any> | null,
-        );
-
-        const chaptersDir = path.join(projectDir, 'chapters');
-        let mdNames: string[] = [];
-        try {
-          const entries = await fsPromises.readdir(chaptersDir, { withFileTypes: true });
-          mdNames = entries
-            .filter((e) => e.isFile() && !isMacosSystemJunkName(e.name) && /\.md$/i.test(e.name))
-            .map((e) => e.name);
-        } catch {
-          mdNames = [];
-        }
-
-        const diskChapters: DiskChapterMeta[] = [];
-        let yieldedCount = 0;
-        for (const fileName of mdNames) {
+        yieldedCount += 1;
+        if (yieldedCount >= 15) {
+          yieldedCount = 0;
+          await yieldToEventLoop();
           if (checkStaleEpoch()) return null;
-          yieldedCount += 1;
-          if (yieldedCount >= 15) {
-            yieldedCount = 0;
-            await yieldToEventLoop();
-            if (checkStaleEpoch()) return null;
-          }
-          const fullPath = path.join(chaptersDir, fileName);
-          const contentFile = `chapters/${fileName}`;
-          const cacheKey = fileStatCacheKey(fullPath);
-          try {
-            const st = await fsPromises.stat(fullPath);
-            const cached = chapterFileMetaCache.get(cacheKey);
-            if (cached && cached.mtimeMs === st.mtimeMs && cached.size === st.size) {
-              diskChapters.push(cached.diskChapter);
-              incrementalWordCountCache.set(cacheKey, {
-                mtimeMs: st.mtimeMs,
-                size: st.size,
-                count: cached.diskChapter.wordCount,
-              });
-              continue;
-            }
-            const text = decodeFileToUtf8(await fsPromises.readFile(fullPath));
-            const parsed = parseDiskChapterMeta(fileName, contentFile, text);
-            if (chapterFileMetaCache.size >= MAX_CHAPTER_FILE_CACHE_ENTRIES) {
-              const oldest = chapterFileMetaCache.keys().next().value;
-              if (oldest !== undefined) chapterFileMetaCache.delete(oldest);
-            }
-            chapterFileMetaCache.set(cacheKey, {
-              mtimeMs: st.mtimeMs,
-              size: st.size,
-              diskChapter: parsed,
-            });
+        }
+        const fullPath = path.join(chaptersDir, fileName);
+        const contentFile = `chapters/${fileName}`;
+        const cacheKey = fileStatCacheKey(fullPath);
+        try {
+          const st = await fsPromises.stat(fullPath);
+          const cached = chapterFileMetaCache.get(cacheKey);
+          if (cached && cached.mtimeMs === st.mtimeMs && cached.size === st.size) {
+            diskChapters.push(cached.diskChapter);
             incrementalWordCountCache.set(cacheKey, {
               mtimeMs: st.mtimeMs,
               size: st.size,
-              count: parsed.wordCount,
+              count: cached.diskChapter.wordCount,
             });
-            diskChapters.push(parsed);
-          } catch {
-            // Skip unreadable/vanished chapter file.
+            continue;
           }
+          const text = decodeFileToUtf8(await fsPromises.readFile(fullPath));
+          const parsed = parseDiskChapterMeta(fileName, contentFile, text);
+          if (chapterFileMetaCache.size >= MAX_CHAPTER_FILE_CACHE_ENTRIES) {
+            const oldest = chapterFileMetaCache.keys().next().value;
+            if (oldest !== undefined) chapterFileMetaCache.delete(oldest);
+          }
+          chapterFileMetaCache.set(cacheKey, {
+            mtimeMs: st.mtimeMs,
+            size: st.size,
+            diskChapter: parsed,
+          });
+          incrementalWordCountCache.set(cacheKey, {
+            mtimeMs: st.mtimeMs,
+            size: st.size,
+            count: parsed.wordCount,
+          });
+          diskChapters.push(parsed);
+        } catch {
+          // Skip unreadable/vanished chapter file.
         }
+      }
 
-        const chapters =
-          diskChapters.length === 0
-            ? []
-            : mergeSortedDiskWithStored(sortChapterOrderingEntries(diskChapters), storedChapters);
-        const changed = JSON.stringify(chapters) !== JSON.stringify(storedChapters);
+      const chapters =
+        diskChapters.length === 0
+          ? []
+          : mergeSortedDiskWithStored(sortChapterOrderingEntries(diskChapters), storedChapters);
+      const changed = JSON.stringify(chapters) !== JSON.stringify(storedChapters);
 
-        // Incremental total project word count across non-/inbox .md/.txt files (reusing chapters cache).
-        let totalWordCount = 0;
-        const proseFiles = await collectCountableProseFiles(projectDir, 10);
-        for (const fullPath of proseFiles) {
+      // Incremental total project word count across non-/inbox .md/.txt files (reusing chapters cache).
+      let totalWordCount = 0;
+      const proseFiles = await collectCountableProseFiles(projectDir, 10);
+      for (const fullPath of proseFiles) {
+        if (checkStaleEpoch()) return null;
+        yieldedCount += 1;
+        if (yieldedCount >= 15) {
+          yieldedCount = 0;
+          await yieldToEventLoop();
           if (checkStaleEpoch()) return null;
-          yieldedCount += 1;
-          if (yieldedCount >= 15) {
-            yieldedCount = 0;
-            await yieldToEventLoop();
-            if (checkStaleEpoch()) return null;
-          }
-          const cacheKey = fileStatCacheKey(fullPath);
-          try {
-            const st = await fsPromises.stat(fullPath);
-            const cachedWc = incrementalWordCountCache.get(cacheKey);
-            if (cachedWc && cachedWc.mtimeMs === st.mtimeMs && cachedWc.size === st.size) {
-              totalWordCount += cachedWc.count;
-              continue;
-            }
-            const text = decodeFileToUtf8(await fsPromises.readFile(fullPath));
-            const count = countManuscriptWords(text);
-            if (incrementalWordCountCache.size >= MAX_WORD_COUNT_CACHE_ENTRIES) {
-              const oldest = incrementalWordCountCache.keys().next().value;
-              if (oldest !== undefined) incrementalWordCountCache.delete(oldest);
-            }
-            incrementalWordCountCache.set(cacheKey, { mtimeMs: st.mtimeMs, size: st.size, count });
-            totalWordCount += count;
-          } catch {
-            // Skip unreadable file.
-          }
         }
-
-        const effectiveEpoch = openEpoch ?? getCurrentProjectOpenEpoch(projectDir) ?? 0;
-        if (effectiveEpoch > 0) {
-          markProjectChaptersReconciled(projectDir, effectiveEpoch, chapters.length);
+        const cacheKey = fileStatCacheKey(fullPath);
+        try {
+          const st = await fsPromises.stat(fullPath);
+          const cachedWc = incrementalWordCountCache.get(cacheKey);
+          if (cachedWc && cachedWc.mtimeMs === st.mtimeMs && cachedWc.size === st.size) {
+            totalWordCount += cachedWc.count;
+            continue;
+          }
+          const text = decodeFileToUtf8(await fsPromises.readFile(fullPath));
+          const count = countManuscriptWords(text);
+          if (incrementalWordCountCache.size >= MAX_WORD_COUNT_CACHE_ENTRIES) {
+            const oldest = incrementalWordCountCache.keys().next().value;
+            if (oldest !== undefined) incrementalWordCountCache.delete(oldest);
+          }
+          incrementalWordCountCache.set(cacheKey, { mtimeMs: st.mtimeMs, size: st.size, count });
+          totalWordCount += count;
+        } catch {
+          // Skip unreadable file.
         }
+      }
 
-        return {
-          openEpoch: effectiveEpoch,
-          chapters,
-          totalWordCount,
-          changed,
-        };
-      },
+      const effectiveEpoch = openEpoch ?? getCurrentProjectOpenEpoch(projectDir) ?? 0;
+      if (effectiveEpoch > 0) {
+        markProjectChaptersReconciled(projectDir, effectiveEpoch, chapters.length);
+      }
+
+      return {
+        openEpoch: effectiveEpoch,
+        chapters,
+        totalWordCount,
+        changed,
+      };
     },
-  );
+  });
 
   /* ── Local project registration (SQLite) ── */
-  registerGuardedIpc<
-    [
-      {
-        projectId?: string;
-        name: string;
-        type: 'novel' | 'script';
-        localFingerprint: string;
-        path?: string;
-        coverImage?: string;
-      },
-    ]
-  >('project:ensure-registration', {
-    frame: 'main',
-    extractSandboxTarget: (input) => ({
+  reg.action<[EnsureProjectRegistrationInput]>({
+    channel: 'project:ensure-registration',
+    sandboxWrite: 'write',
+    resolveProjectTarget: (input) => ({
       projectId: input?.projectId,
       projectPath: input?.path ?? input?.localFingerprint,
     }),
-    handler: async (event, input) => {
+    handler: async ({ event }, input) => {
       const localFingerprint = normalizeProjectRegistryPath(path.resolve(input.localFingerprint));
       const projectPath = normalizeProjectRegistryPath(
         path.resolve(input.path ?? input.localFingerprint),
@@ -1366,8 +1277,15 @@ export function registerProjectIpc() {
       assertProjectWorkspacePathAdmission(projectPath);
       let projectId = input.projectId;
       const { loadProject, readProjectDocumentReadOnly } = await import('../sync');
-      const existing = getProject(projectPath);
-      if (existing && !existing.deletedAt) {
+      const outcome = await resolveExistingRegistrationOrRetireOrphan(
+        projectPath,
+        getProject(projectPath),
+        () =>
+          ensureProject({ ...input, projectId: undefined, localFingerprint, path: projectPath }),
+      );
+      if (outcome.kind === 'ensured') return outcome.result;
+      if (outcome.kind === 'verify') {
+        const { existing } = outcome;
         await admitRegisteredProjectIdentity(projectPath);
         const ro = readProjectDocumentReadOnly(projectPath);
         if (!ro.ok) {
@@ -1389,8 +1307,9 @@ export function registerProjectIpc() {
   });
 
   // Durable project list for ProjectsPage (survives app version changes / reinstalls).
-  registerGuardedIpc('project:list-registered', {
-    frame: 'main',
+  reg.action({
+    channel: 'project:list-registered',
+    sandboxWrite: 'allow',
     handler: async () => {
       const { readProjectDocumentReadOnly } = await import('../sync');
       const projects: RegisteredProject[] = [];
@@ -1467,44 +1386,38 @@ export function registerProjectIpc() {
     },
   });
 
-  registerGuardedIpc<[{ localFingerprint: string; coverImage?: string }]>(
-    'project:touch-registration',
-    {
-      frame: 'main',
-      extractSandboxTarget: (input) => ({ projectPath: input?.localFingerprint }),
-      handler: async (event, input) => {
-        assertNotShowcaseSandboxWrite({ projectPath: input?.localFingerprint, event });
-        touchProject(input);
-      },
+  reg.action<[{ localFingerprint: string; coverImage?: string }]>({
+    channel: 'project:touch-registration',
+    sandboxWrite: 'write',
+    resolveProjectTarget: (input) => ({ projectPath: input?.localFingerprint }),
+    handler: async (_ctx, input) => {
+      touchProject(input);
     },
-  );
-
-  registerGuardedIpc<[string, string]>('project:duplicate', {
-    frame: 'main',
-    extractSandboxTarget: (projectPath) => ({ projectPath }),
-    handler: async (event, projectPath, name) => {
-      assertNotShowcaseSandboxWrite({ projectPath, event });
+  });
+  reg.action<[string, string]>({
+    channel: 'project:duplicate',
+    sandboxWrite: 'write',
+    resolveProjectTarget: (projectPath) => ({ projectPath }),
+    handler: async (_ctx, projectPath, name) => {
       assertWritableSafePath(projectPath);
       return duplicateProject(projectPath, name);
     },
   });
-
-  registerGuardedIpc<[string, string]>('project:rename', {
-    frame: 'main',
-    extractSandboxTarget: (projectPath) => ({ projectPath }),
-    handler: async (event, projectPath, name) => {
-      assertNotShowcaseSandboxWrite({ projectPath, event });
+  reg.action<[string, string]>({
+    channel: 'project:rename',
+    sandboxWrite: 'write',
+    resolveProjectTarget: (projectPath) => ({ projectPath }),
+    handler: async (_ctx, projectPath, name) => {
       assertWritableSafePath(projectPath);
       await teardownWatchedProjectForLifecycle(projectPath, 'rename');
       return renameProject(projectPath, name);
     },
   });
-
-  registerGuardedIpc<[string]>('project:delete', {
-    frame: 'main',
-    extractSandboxTarget: (projectPath) => ({ projectPath }),
-    handler: async (event, projectPath) => {
-      assertNotShowcaseSandboxWrite({ projectPath, event });
+  reg.action<[string]>({
+    channel: 'project:delete',
+    sandboxWrite: 'write',
+    resolveProjectTarget: (projectPath) => ({ projectPath }),
+    handler: async (_ctx, projectPath) => {
       assertWritableSafePath(projectPath);
       // W3 级联：删项目先杀其后台子 agent（防 bg 子 run 向将删目录续写）——取消数记日志不阻塞删除。
       const cancelled = cancelBgTasksForProject(projectPath);
@@ -1520,19 +1433,20 @@ export function registerProjectIpc() {
   });
 
   /* ── Filesystem watcher (auto-refresh on external changes) ── */
-  registerGuardedIpc<[string]>('project:watch', {
-    frame: 'main',
-    handler: async (event, projectDir) => {
+  reg.action<[string]>({
+    channel: 'project:watch',
+    sandboxWrite: 'allow',
+    handler: async ({ event }, projectDir) => {
       if (typeof projectDir !== 'string' || !projectDir.trim() || !path.isAbsolute(projectDir)) {
         throw new Error('Invalid project directory for project:watch');
       }
       assertSafePath(projectDir);
       const senderIdAtStart = (event as IpcMainInvokeEvent | undefined)?.sender?.id;
       if (typeof senderIdAtStart === 'number' && Number.isSafeInteger(senderIdAtStart)) {
-        const prev = watchedProjectSenders.get(senderIdAtStart);
+        const prev = getSenderWatchedProjectRegistration(senderIdAtStart);
         if (prev) {
           prev.liveAssociation = undefined;
-          watchedProjectSenders.delete(senderIdAtStart);
+          deleteSenderWatchedProjectRegistration(senderIdAtStart);
         }
       }
       const watchKey = projectWriteKey(projectDir);
@@ -1558,7 +1472,7 @@ export function registerProjectIpc() {
       if (isWatchCancelled()) return;
       watchProject(projectDir);
       observeOperation('open', 'succeeded');
-      watchedProjectDirs.add(projectDir);
+      addWatchedProjectDir(projectDir);
       const senderId = (event as IpcMainInvokeEvent | undefined)?.sender?.id;
       if (
         typeof senderId === 'number' &&
@@ -1598,8 +1512,9 @@ export function registerProjectIpc() {
     },
   });
 
-  registerGuardedIpc('project:unwatch', {
-    frame: 'main',
+  reg.action({
+    channel: 'project:unwatch',
+    sandboxWrite: 'allow',
     handler: async () => {
       projectUnwatchEpoch += 1;
       try {
@@ -1611,10 +1526,8 @@ export function registerProjectIpc() {
         );
       }
       // 先停目录 watcher 并清理活跃 sender 关联，再排空 DerivedIndexBus 并关闭 SQLite（与 projectLifecycle.ts:169-205 对齐）。
-      const dirsToUnwatch = [...watchedProjectDirs];
-      watchedProjectDirs.clear();
-      for (const registration of watchedProjectSenders.values())
-        registration.liveAssociation = undefined;
+      const dirsToUnwatch = clearWatchedProjectDirs();
+      clearAllLiveWatchedProjectAssociations();
       try {
         unwatchProject();
       } catch (err) {

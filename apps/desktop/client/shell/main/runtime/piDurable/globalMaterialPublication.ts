@@ -6,17 +6,17 @@ import {
   type PiNativeGlobalMaterialParserOriginal,
   type PiNativeGlobalMaterialPublication,
 } from '@closure/shared-contracts';
-import { getDb } from '../../db';
+import { getDb } from '@closure/storage-engine/db';
 import { hashSourceFileBytes } from '../../db/materialIndexer';
 import {
   derivedRelPathFor,
   materialIdFor,
   materialSourcePath,
-} from '../../ipc/toolHandlers/materialIngest';
-import { BYTE_LIMIT, readNativeConsumedFile } from '../nativeConsumedFiles';
+} from '@closure/shell-core/core/materialPaths';
+import { BYTE_LIMIT, readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
 import { nativeConsumedFileStateSchema } from '../nativeChapterSourceReceipt';
-import { nativeSourceHash } from './nativeOperationTool';
-import { isPlainObject } from './runBudget';
+import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
+import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
 import {
   nativeCueArtifactIntentSchema,
   type NativeCueArtifactIntent,
@@ -25,8 +25,8 @@ import {
   derivedTranscriptMappingSchema,
   transcriptRevisionSchema,
 } from '@closure/shared-contracts/contracts/media-evidence';
-import { assertWithinProject } from '../../ipc/pathGuard';
-import { readTranscriptEvidence } from '../../research/media/transcriptEvidence';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
+import { readTranscriptEvidence } from '@closure/shell-core/research/media/transcriptEvidence';
 
 export function validateCueArtifactIntent(value: unknown): NativeCueArtifactIntent {
   const intent = nativeCueArtifactIntentSchema.parse(value);
@@ -315,3 +315,15 @@ export function assertPublicationObserved(
     throw new Error('global-material-publication-projection-changed');
   }
 }
+
+import { registerDbRuntimePorts } from '@closure/shell-core/core/dbRuntimePorts';
+registerDbRuntimePorts({
+  globalMaterialPublication: {
+    readGlobalMaterialPublication: readGlobalMaterialPublication as never,
+    publicationRowIsAfter: publicationRowIsAfter as never,
+    materialMaintenanceKey: materialMaintenanceKey as never,
+    materialMaintenanceRowKey: materialMaintenanceRowKey as never,
+    materialMaintenanceMatches: materialMaintenanceMatches as never,
+    materialProjectionMatches: materialProjectionMatches as never,
+  },
+});

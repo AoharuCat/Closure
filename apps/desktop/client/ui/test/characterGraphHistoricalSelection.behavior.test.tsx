@@ -131,45 +131,30 @@ function result(request: GraphRequest): QualifiedGraphResult {
   };
 }
 function fixture() {
+  const unavailable = async () => ({ status: 'unavailable' as const });
+  const notFound = async (req: { projectId: string; operationId: string }) => ({
+    ...req,
+    status: 'not-found' as const,
+  });
   return {
     characterGraph: {
-      readCardTemporalState: vi.fn<CharacterGraphElectronAPI['readCardTemporalState']>(async () => {
+      readCardTemporalState: vi.fn(async () => {
         throw new Error('card temporal seam unused by graph workspace fixture');
       }),
-      readCharacterGraphSelectionOptions: vi.fn<
-        CharacterGraphElectronAPI['readCharacterGraphSelectionOptions']
-      >(async (input) => selectionOptions(input.mode, input.horizonId)),
-      selectCharacterGraphContext: vi.fn<CharacterGraphElectronAPI['selectCharacterGraphContext']>(
-        async (input) => selectedBootstrap(input.mode),
+      readCharacterGraphSelectionOptions: vi.fn(async (input) =>
+        selectionOptions(input.mode, input.horizonId),
       ),
-      bootstrapCharacterGraph: vi.fn<CharacterGraphElectronAPI['bootstrapCharacterGraph']>(
-        async () => bootstrap(),
-      ),
-      resolveCharacterGraphContext: vi.fn<
-        CharacterGraphElectronAPI['resolveCharacterGraphContext']
-      >(async () => context),
+      selectCharacterGraphContext: vi.fn(async (input) => selectedBootstrap(input.mode)),
+      bootstrapCharacterGraph: vi.fn(async () => bootstrap()),
+      resolveCharacterGraphContext: vi.fn(async () => context),
       queryCharacterGraph: vi.fn(async (request: GraphRequest) => result(request)),
-      cancelCharacterGraphRead: vi.fn<CharacterGraphElectronAPI['cancelCharacterGraphRead']>(
-        async () => {},
-      ),
-      openCharacterGraphEvidence: vi.fn<CharacterGraphElectronAPI['openCharacterGraphEvidence']>(
-        async () => ({ status: 'unavailable' as const }),
-      ),
-      openCharacterGraphCharacter: vi.fn<CharacterGraphElectronAPI['openCharacterGraphCharacter']>(
-        async () => ({ status: 'unavailable' as const }),
-      ),
-      readCharacterGraphLayout: vi.fn<CharacterGraphElectronAPI['readCharacterGraphLayout']>(
-        async () => layout,
-      ),
-      readCharacterGraphCharacters: vi.fn<
-        CharacterGraphElectronAPI['readCharacterGraphCharacters']
-      >(async () => characters),
-      readCharacterGraphRecovery: vi.fn<CharacterGraphElectronAPI['readCharacterGraphRecovery']>(
-        async () => recovery,
-      ),
-      inspectCharacterGraphMutation: vi.fn<
-        CharacterGraphElectronAPI['inspectCharacterGraphMutation']
-      >(async () => ({
+      cancelCharacterGraphRead: vi.fn(async () => {}),
+      openCharacterGraphEvidence: vi.fn(unavailable),
+      openCharacterGraphCharacter: vi.fn(unavailable),
+      readCharacterGraphLayout: vi.fn(async () => layout),
+      readCharacterGraphCharacters: vi.fn(async () => characters),
+      readCharacterGraphRecovery: vi.fn(async () => recovery),
+      inspectCharacterGraphMutation: vi.fn(async () => ({
         projectId: context.projectId,
         semanticRevision: context.semanticRevision,
         fieldLocked: false,
@@ -177,48 +162,34 @@ function fixture() {
         authorized: true,
         targetDomain: 'authored' as const,
       })),
-      applyCharacterGraphMutation: vi.fn<CharacterGraphElectronAPI['applyCharacterGraphMutation']>(
-        async (request) => ({
-          status: 'applied',
-          projectId: context.projectId,
-          operationId: request.operationId,
-          semanticRevision: 5,
-          undoToken: 'native-undo-token',
-        }),
-      ),
-      undoCharacterGraphMutation: vi.fn<CharacterGraphElectronAPI['undoCharacterGraphMutation']>(
-        async (request) => ({
-          status: 'applied',
-          projectId: context.projectId,
-          operationId: request.operationId,
-          semanticRevision: 6,
-        }),
-      ),
-      reconcileCharacterGraphMutation: vi.fn<
-        CharacterGraphElectronAPI['reconcileCharacterGraphMutation']
-      >(async (request) => ({ ...request, status: 'not-found' })),
-      saveCharacterGraphLayout: vi.fn<CharacterGraphElectronAPI['saveCharacterGraphLayout']>(
-        async (request) => ({
-          status: 'saved',
-          projectId: request.projectId,
-          operationId: request.operationId,
-          layoutRevision: 3,
-        }),
-      ),
-      reconcileCharacterGraphLayout: vi.fn<
-        CharacterGraphElectronAPI['reconcileCharacterGraphLayout']
-      >(async (request) => ({ ...request, status: 'not-found' })),
-      admitCharacterGraphCharacters: vi.fn<
-        CharacterGraphElectronAPI['admitCharacterGraphCharacters']
-      >(async (request) => ({
-        status: 'applied',
+      applyCharacterGraphMutation: vi.fn(async (request) => ({
+        status: 'applied' as const,
+        projectId: context.projectId,
+        operationId: request.operationId,
+        semanticRevision: 5,
+        undoToken: 'native-undo-token',
+      })),
+      undoCharacterGraphMutation: vi.fn(async (request) => ({
+        status: 'applied' as const,
+        projectId: context.projectId,
+        operationId: request.operationId,
+        semanticRevision: 6,
+      })),
+      reconcileCharacterGraphMutation: vi.fn(notFound),
+      saveCharacterGraphLayout: vi.fn(async (request) => ({
+        status: 'saved' as const,
+        projectId: request.projectId,
+        operationId: request.operationId,
+        layoutRevision: 3,
+      })),
+      reconcileCharacterGraphLayout: vi.fn(notFound),
+      admitCharacterGraphCharacters: vi.fn(async (request) => ({
+        status: 'applied' as const,
         projectId: context.projectId,
         operationId: request.operationId,
         semanticRevision: 5,
       })),
-      reconcileCharacterGraphCharacterAdmission: vi.fn<
-        CharacterGraphElectronAPI['reconcileCharacterGraphCharacterAdmission']
-      >(async (request) => ({ ...request, status: 'not-found' })),
+      reconcileCharacterGraphCharacterAdmission: vi.fn(notFound),
     },
   } satisfies CharacterGraphElectronAPI;
 }
@@ -239,7 +210,25 @@ function focusCard(id = 'card-a') {
   });
 }
 const ready = () => screen.findByRole('button', { name: 'Add relationship' });
-const refresh = () => screen.getAllByRole('button', { name: 'Refresh' })[0];
+const TABLE_TAB = /^(Table|表格)$/;
+const EXPORT_JSON = /^(Export relationships \(JSON\)|导出关系数据 \(JSON\))$/;
+const triggerRefresh = () => {
+  const more = screen.queryByRole('button', { name: 'More actions' });
+  if (more) {
+    fireEvent.click(more);
+    const item = screen.queryByRole('menuitem', { name: 'Refresh' });
+    if (item) return fireEvent.click(item);
+  }
+  fireEvent.click(screen.getAllByRole('button', { name: 'Refresh' })[0]);
+};
+const openTableTab = () => {
+  const tab = screen.queryByRole('tab', { name: TABLE_TAB });
+  if (tab && tab.getAttribute('aria-selected') !== 'true') fireEvent.click(tab);
+};
+const triggerExportJson = () => {
+  fireEvent.click(screen.getByRole('button', { name: 'Export current scope' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: EXPORT_JSON }));
+};
 const sourceControl = () => screen.getByRole('combobox', { name: 'Relationship source' });
 const openView = () => screen.getByRole('button', { name: 'Open selected view' });
 beforeEach(() => {
@@ -379,6 +368,8 @@ async function selected(api: API, mode: 'history' | 'belief' = 'history') {
       expect.objectContaining({ context: expect.objectContaining({ mode }) }),
     ),
   );
+  await screen.findByRole('tab', { name: TABLE_TAB });
+  openTableTab();
   await screen.findByRole('button', { name: /Native relation/ });
 }
 
@@ -494,6 +485,8 @@ async function actualSelected(
       expect.objectContaining({ context: expect.objectContaining({ mode }) }),
     ),
   );
+  await screen.findByRole('tab', { name: TABLE_TAB });
+  openTableTab();
   await screen.findByRole('button', { name: /Native relation/ });
 }
 
@@ -565,7 +558,7 @@ describe('actual story time selection', () => {
         expect.objectContaining({ context: response.context }),
       ),
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Export current scope' }));
+    triggerExportJson();
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
     expect(JSON.parse(save.mock.calls[0][0]).result.context).toEqual(response.context);
   });
@@ -606,6 +599,8 @@ describe('actual story time selection', () => {
       target: { value: 'reader-choice' },
     });
     fireEvent.click(openView());
+    await screen.findByRole('tab', { name: TABLE_TAB });
+    openTableTab();
     await screen.findByRole('button', { name: /Native relation/ });
     expect(screen.getByRole('combobox', { name: 'Story time T' })).toHaveDisplayValue(
       'Source records through 12 (legacy)',
@@ -628,7 +623,7 @@ describe('actual story time selection', () => {
     const response = await api.characterGraph.selectCharacterGraphContext.mock.results[0].value;
     if (response.status !== 'available') throw new Error('fixture selection unavailable');
     const reads = api.characterGraph.readCharacterGraphCharacters.mock.calls.length;
-    fireEvent.click(refresh());
+    triggerRefresh();
     await waitFor(() =>
       expect(api.characterGraph.readCharacterGraphCharacters.mock.calls.length).toBeGreaterThan(
         reads,
@@ -641,6 +636,8 @@ describe('actual story time selection', () => {
       target: { value: '' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Restore current view' }));
+    await screen.findByRole('tab', { name: TABLE_TAB });
+    openTableTab();
     await screen.findByRole('button', { name: /Native relation/ });
     expect(screen.getByRole('combobox', { name: 'Story time T' })).toHaveDisplayValue(
       `Qualified story time ${actualPoint}`,
@@ -663,7 +660,7 @@ describe('actual story time selection', () => {
     api.characterGraph.readCharacterGraphCharacters.mockRejectedValueOnce(
       new Error('character-graph:selection-time-source-changed'),
     );
-    fireEvent.click(refresh());
+    triggerRefresh();
     await screen.findByText(
       'The qualified view is unavailable: character-graph:selection-time-source-changed',
     );
@@ -781,7 +778,7 @@ describe('native historical selection composition', () => {
         expect.objectContaining({ context: response.context }),
       ),
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Export current scope' }));
+    triggerExportJson();
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
     expect(JSON.parse(save.mock.calls[0][0]).result.context).toEqual(response.context);
   });
@@ -918,7 +915,7 @@ describe('native historical selection composition', () => {
     const response = await api.characterGraph.selectCharacterGraphContext.mock.results[0].value;
     if (response.status !== 'available') throw new Error('fixture selection unavailable');
     const reads = api.characterGraph.readCharacterGraphCharacters.mock.calls.length;
-    fireEvent.click(refresh());
+    triggerRefresh();
     await waitFor(() =>
       expect(api.characterGraph.readCharacterGraphCharacters.mock.calls.length).toBeGreaterThan(
         reads,
@@ -931,6 +928,8 @@ describe('native historical selection composition', () => {
       target: { value: '' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Restore current view' }));
+    await screen.findByRole('tab', { name: TABLE_TAB });
+    openTableTab();
     await screen.findByRole('button', { name: /Native relation/ });
     expect(api.characterGraph.readCharacterGraphCharacters).toHaveBeenLastCalledWith(
       expect.objectContaining({ context: response.context }),
@@ -950,7 +949,7 @@ describe('native historical selection composition', () => {
     api.characterGraph.readCharacterGraphCharacters.mockRejectedValueOnce(
       new Error('character-graph:selection-time-source-changed'),
     );
-    fireEvent.click(refresh());
+    triggerRefresh();
     await screen.findByText(
       'The qualified view is unavailable: character-graph:selection-time-source-changed',
     );

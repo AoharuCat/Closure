@@ -31,18 +31,18 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
     };
   },
 }));
-import { closeDb } from '../main/db/index';
+import { closeDb } from '@closure/storage-engine/db';
 import { upsertMaterialRow } from '../main/db/materialIndexer';
 import {
   upsertDeconChapterFacts,
   upsertDeconProduct,
   getDeconJob,
   getDeconReport,
-} from '../main/db/closure-decon';
+} from '@closure/storage-engine/db/closure-decon';
 import { createDeconJob, startDeconJob } from '../main/decon/deconJob';
 import { runDeconP5 } from '../main/decon/p5Output';
 import { runDeconLlmCall, sha256DeconContent } from '../main/decon/deconRun';
-import type { DeconGenerateText } from '../main/decon/deconLlmCore';
+import type { DeconGenerateText } from '@closure/creative-domains/decon/deconLlmCore';
 import { composeDerivedText } from '../main/ipc/toolHandlers/materialIngest';
 import { rmBestEffort } from './rmBestEffort';
 import {
@@ -53,13 +53,13 @@ import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../main/runtime/piDurable/modelsGateway';
-import { registerCliProviderAdapter } from '../main/runtime/cliBridge/providerRegistry';
-import { createFileRunBudgetPlanStore } from '../main/runtime/piDurable/runPlanStore';
-import { __setNativeRoutingPortsForTest } from '../main/runtime/piDurable/nativeOneShotRouting';
-import { createNativePipelineOperation } from '../main/ipc/toolHandlers/nativePipelineOperation';
-import { _setModelConfigDirForTest } from '../main/ipc/configIpc';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { registerCliProviderAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry';
+import { createFileRunBudgetPlanStore } from '@closure/pi-runtime-host/runtime/piDurable/runPlanStore';
+import { __setNativeRoutingPortsForTest } from '@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting';
+import { createNativePipelineOperation } from '@closure/pi-runtime-host/ipc/toolHandlers/nativePipelineOperation';
+import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 
 const now = new Date('2026-10-17T12:00:00Z'),
   materialId = 'mat-000000000519';
@@ -249,8 +249,8 @@ it('carries the same separate purpose through real grouped drafts and synthesis 
     },
   });
   expect(result.status).toBe('done');
-  expect(calls.length).toBeGreaterThanOrEqual(4);
-  expect(calls.length).toBeLessThanOrEqual(6);
+  // 12 ~48k-char single-chapter arcs under 90k dynamic group limit -> 12 group drafts + 1 synthesis (no hard cap of 5).
+  expect(calls).toHaveLength(13);
   expect(calls.at(-1)?.user).toContain('【分组草稿');
   for (const call of calls) {
     expect(call.markdownOutputAllocation).toEqual(proof);

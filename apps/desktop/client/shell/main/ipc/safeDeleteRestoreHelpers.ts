@@ -7,8 +7,8 @@ import {
 } from '@closure/shared-contracts';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
 import { updateFrontmatterOrderIfPresent } from './chapterFrontmatterOrderSync';
-import { assertWithinProject } from './pathGuard';
-import type { TrashBackedUpSqliteTableRows, TrashManifest } from './safeDeleteCoordinator';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
+import type { TrashBackedUpSqliteTableRows, TrashManifest } from './safeDelete/typesAndSchemas';
 
 function hasSqliteTable(db: Database.Database, tableName: string): boolean {
   const row = db

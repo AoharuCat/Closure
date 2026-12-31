@@ -1,0 +1,10 @@
+{
+  "name": "@closure/native-core-win32-x64-msvc",
+  "version": "0.1.0",
+  "private": true,
+  "os": ["win32"],
+  "cpu": ["x64"],
+  "main": "closure-native-core.win32-x64-msvc.node",
+  "files": ["closure-native-core.win32-x64-msvc.node"],
+  "license": "AGPL-3.0-or-later"
+}

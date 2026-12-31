@@ -12,6 +12,7 @@ import { useAppStore } from '../../shared/store/appStore';
 import { modelRouteLabel } from '../../shared/model/modelDisplay';
 import { attributeModelFallbacks, ModelFallbackRow } from './modelFallbackView';
 import { toolLabel } from './toolMeta';
+import { FieldError } from '../../shared/components/feedback';
 
 /** Facts are kept separate: inherited constraints, requests, outcomes and model routing. */
 export function WorkbenchTaskDetails({
@@ -19,6 +20,7 @@ export function WorkbenchTaskDetails({
   view,
   loading,
   failed,
+  fallbackStatus,
   modelFallbacks,
   onRefresh,
 }: {
@@ -26,6 +28,7 @@ export function WorkbenchTaskDetails({
   view?: WorkbenchTaskView;
   loading: boolean;
   failed: boolean;
+  fallbackStatus?: string;
   modelFallbacks?: readonly ChainModelFallback[];
   onRefresh: () => void;
 }) {
@@ -66,11 +69,29 @@ export function WorkbenchTaskDetails({
     aborted: 'cancelled',
     unknown: 'unknown',
   };
-  const state = current
+  const matchingTasks = view.tasks.filter((task) => task.conversationId === view.conversationId);
+  const latestTask =
+    [...matchingTasks].reverse().find((task) => task.terminalOutcome?.status) ??
+    matchingTasks.at(-1);
+  const fallbackTaskStatus =
+    latestTask?.terminalOutcome?.status ??
+    (latestTask?.nativeState === 'terminal' ? undefined : latestTask?.nativeState);
+  const normalizedFallbackState = fallbackStatus ? stateLabels[fallbackStatus] : undefined;
+  const isFallbackActive =
+    normalizedFallbackState === 'running' || normalizedFallbackState === 'waiting';
+  const fallbackState = stateLabels[fallbackTaskStatus ?? ''] ?? normalizedFallbackState;
+  const resolvedState = current
     ? (stateLabels[nativeStatus ?? ''] ?? 'observed')
     : view.selection === 'history'
       ? 'history'
-      : 'unknown';
+      : (fallbackState ?? 'unknown');
+  const state =
+    isFallbackActive &&
+    view.selection !== 'history' &&
+    resolvedState !== 'running' &&
+    resolvedState !== 'waiting'
+      ? normalizedFallbackState
+      : resolvedState;
   const usage = view.usage.status === 'available' ? view.usage.value : undefined;
   const attempts = usage?.attempts ?? [];
   const { matches: matchedFallbacks, loose: looseFallbacks } = attributeModelFallbacks(
@@ -128,7 +149,7 @@ export function WorkbenchTaskDetails({
     ));
   return (
     <div className="workbench-task-details" aria-busy={loading}>
-      {failed && <p role="alert">{t('workbench.child.unavailable')}</p>}
+      {failed && <FieldError role="alert">{t('workbench.child.unavailable')}</FieldError>}
       <Collapsible
         className="wb-collapsible"
         headerClassName="wb-collapsible-trigger"

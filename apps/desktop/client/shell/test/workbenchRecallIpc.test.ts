@@ -16,7 +16,7 @@ vi.mock('electron', () => ({
     ) => f.handlers.set(name, handler),
   },
 }));
-vi.mock('../main/ipc/nativeProjectAuthority', () => ({
+vi.mock('../main/core/nativeProjectAuthority', () => ({
   captureAuthorizedNativeProject: f.capture,
 }));
 vi.mock('../main/runtime/piDurable/workbenchRecallRead', () => ({

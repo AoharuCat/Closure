@@ -260,6 +260,8 @@ nav:
   setting: "Códice"
   character_graph: "Relaciones"
   world_map: "Atlas"
+  worldSandbox: Mundo en vivo
+  world_sandbox: Mundo en vivo
   materials: "Materiales"
   craft: "Oficio"
   decon: "Análisis"

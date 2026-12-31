@@ -1,8 +1,11 @@
 /** R5 复审：app-window 关闭守卫必须走统一 flushDirty——章节/项目 meta 待存不再被静默丢弃。 */
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { DeconJob } from '@closure/shared-contracts';
 import { useCloseGuard } from '../src/shared/hooks/useCloseGuard';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useDeconStore } from '../src/shared/store/deconStore';
+import { setHasActiveDeconJob } from '../src/shared/store/domainActiveRunRegistry';
 import { useConfirmStore } from '../src/shared/store/confirmStore';
 import { useToastStore } from '../src/shared/store/toastStore';
 
@@ -47,6 +50,8 @@ describe('useCloseGuard — window close vs pending metadata', () => {
 
   afterEach(() => {
     useAppStore.setState(original, true);
+    useDeconStore.setState({ deconJobs: [], deconProgress: {} });
+    setHasActiveDeconJob(false);
     vi.restoreAllMocks();
     delete (window as any).confirm;
   });
@@ -347,9 +352,12 @@ describe('useCloseGuard — window close vs pending metadata', () => {
       hasDirtyFiles: () => false,
       flushDirty,
       resolvedLocale: 'en-US',
-      deconJobs: [{ jobId: 'decon-1', status: 'running' }],
-      deconProgress: {},
     } as any);
+    useDeconStore.setState({
+      deconJobs: [{ jobId: 'decon-1', status: 'running' } as DeconJob],
+      deconProgress: {},
+    });
+    setHasActiveDeconJob(true);
     const hook = renderGuard();
 
     const firstClose = handler!();
@@ -390,9 +398,9 @@ describe('useCloseGuard — window close vs pending metadata', () => {
       hasDirtyFiles: () => false,
       flushDirty,
       resolvedLocale: 'en-US',
-      deconJobs: [],
-      deconProgress: {},
     } as any);
+    useDeconStore.setState({ deconJobs: [], deconProgress: {} });
+    setHasActiveDeconJob(false);
     const hook = renderGuard();
 
     const first = handler!({ hasActiveDecon: true });
@@ -425,9 +433,9 @@ describe('useCloseGuard — window close vs pending metadata', () => {
       hasDirtyFiles: () => false,
       flushDirty: vi.fn(async () => ({ failed: [], error: 'EPERM' })),
       resolvedLocale: 'en-US',
-      deconJobs: [],
-      deconProgress: {},
     } as any);
+    useDeconStore.setState({ deconJobs: [], deconProgress: {} });
+    setHasActiveDeconJob(false);
     const hook = renderGuard();
 
     const attempt = handler!({ hasActiveDecon: true });

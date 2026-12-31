@@ -11,9 +11,9 @@ import {
   estimateLcmTokens,
   partRefKey,
   summarySuppressionState,
-} from '../../main/runtime/lcm';
-import type { LcmAssembleResult } from '../../main/runtime/lcm';
-import { workbenchLcmMessages } from '../../main/runtime/piDurable/workbenchLcm';
+} from '@closure/pi-runtime-host/runtime/lcm';
+import type { LcmAssembleResult } from '@closure/pi-runtime-host/runtime/lcm';
+import { workbenchLcmMessages } from '@closure/pi-runtime-host/runtime/piDurable/workbenchLcm';
 import {
   SUMMARY_PREFIX,
   SUMMARY_SUFFIX,

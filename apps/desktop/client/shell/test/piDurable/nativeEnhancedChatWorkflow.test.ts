@@ -25,7 +25,7 @@ const physical = vi.hoisted(() => ({
     | ((request: TextGenerationRequest) => Promise<TextGenerationResponse>)
     | undefined,
   decide: undefined as
-    | typeof import('../../main/runtime/piDurable/nativeDecisionHttp').dispatchNativeDecisionHttp
+    | typeof import('@closure/pi-runtime-host/runtime/piDurable/nativeDecisionHttp').dispatchNativeDecisionHttp
     | undefined,
   wire: undefined as ((body: unknown) => void) | undefined,
 }));
@@ -74,8 +74,8 @@ vi.mock('electron', () => {
     },
   };
 });
-vi.mock('../../main/runtime/piDurable/piTextCarrier', async (original) => {
-  const actual = await original<typeof import('../../main/runtime/piDurable/piTextCarrier')>();
+vi.mock('@closure/pi-runtime-host/runtime/piDurable/piTextCarrier', async (original) => {
+  const actual = await original<typeof import('@closure/pi-runtime-host/runtime/piDurable/piTextCarrier')>();
   return {
     ...actual,
     generatePiTextAttempt: (...args: Parameters<typeof actual.generatePiTextAttempt>) => {
@@ -128,8 +128,8 @@ vi.mock('../../main/runtime/piDurable/piTextCarrier', async (original) => {
     },
   };
 });
-vi.mock('../../main/runtime/piDurable/nativeDecisionHttp', async (original) => {
-  const actual = await original<typeof import('../../main/runtime/piDurable/nativeDecisionHttp')>();
+vi.mock('@closure/pi-runtime-host/runtime/piDurable/nativeDecisionHttp', async (original) => {
+  const actual = await original<typeof import('@closure/pi-runtime-host/runtime/piDurable/nativeDecisionHttp')>();
   return {
     ...actual,
     dispatchNativeDecisionHttp: (...args: Parameters<typeof actual.dispatchNativeDecisionHttp>) => {
@@ -139,28 +139,29 @@ vi.mock('../../main/runtime/piDurable/nativeDecisionHttp', async (original) => {
   };
 });
 
-import { _setModelConfigDirForTest, readModelConfigFromDisk } from '../../main/ipc/configIpc';
+import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
+import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
 import { resolveModel } from '../../main/ipc/modelGatewayIpc';
 import {
   installAgentImagePartsCore,
   __getAgentImagePartsCoreForTest,
   __setAgentImagePartsCoreForTest,
 } from '../../main/ipc/agentImageParts';
-import { prepareVisionImage, prepareOriginalVisionImage } from '../../main/research/visionAnalysis';
+import { prepareVisionImage, prepareOriginalVisionImage } from '@closure/media-research/research/visionAnalysis';
 import {
   extractOneShotPayload,
   oneShotResultToTextResponse,
   runRoutedNativePreparationOneShot,
-} from '../../main/runtime/piDurable/nativeOneShotRouting';
-import { closeDb } from '../../main/db';
-import { ensureProject } from '../../main/db/projectRepository';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting';
+import { closeDb } from '@closure/storage-engine/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import {
   closeDialogueHostsForProject,
   nativeDialoguePorts,
   prepareOrdinaryAuthorRunPlan,
 } from '../../main/runtime/piDurable/dialogueHostRegistry';
-import type { NativeEnhancedGoalState } from '../../main/runtime/piDurable/nativeEnhancedGoalStore';
+import type { NativeEnhancedGoalState } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedGoalStore';
 import { rmBestEffort } from '../rmBestEffort';
 
 const model = { keyId: 'TEST-chat', modelId: 'TEST-chat-model' };

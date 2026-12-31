@@ -26,7 +26,7 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { ResolvedModel } from '@closure/shared-contracts';
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
-import { ensureProject } from '../main/db/projectRepository';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
 
 // gate-v6：fresh mkdtemp 语义的独占根（每次进程运行唯一——不落在工作区旧固定测试目录）。
 // vi.hoisted 早于模块 import 求值——node 模块经 require 取真身（home mock 之前）。
@@ -86,7 +86,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   };
 });
 
-import { closeDb, getDb } from '../main/db/index';
+import { closeDb, getDb } from '@closure/storage-engine/db';
 import {
   backfillProjectMaterials,
   getMaterialRow,

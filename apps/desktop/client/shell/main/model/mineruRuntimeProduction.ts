@@ -4,17 +4,20 @@ import { lstatSync, realpathSync } from 'node:fs';
 import { lstat, mkdir, mkdtemp, readFile, rmdir } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
-import { assertWithinProject } from '../ipc/pathGuard';
-import { isMacosSystemRootSymlinkAlias, normalizeScopePathForCompare } from '../platform/macosPath';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
+import {
+  isMacosSystemRootSymlinkAlias,
+  normalizeScopePathForCompare,
+} from '@closure/shell-core/platform/macosPath';
 import type { MineruLeaseProviderOptions } from '../research/mineruLeaseProvider';
-import { MINERU_SUPPORTED_LOCAL_VERSIONS } from '../research/mineruProtocol';
-import { createMineruResourceInventory } from '../research/documentParserRuntime';
+import { MINERU_SUPPORTED_LOCAL_VERSIONS } from '@closure/media-research/research/mineruProtocol';
+import { createMineruResourceInventory } from '@closure/media-research/research/documentParserRuntime';
 import {
   describeMineruPosixPlatformSupport,
   type MineruPosixPlatformSupport,
 } from '../runtime/mineruOwnedPosixProcess';
-import { isPackagedRuntime } from '../bootstrap/runtimePackaging';
-import { resolveRuntimeResourcesRoot } from './devRuntimeResourcesRoot';
+import { isPackagedRuntime } from '@closure/shell-core/bootstrap/runtimePackaging';
+import { resolveRuntimeResourcesRoot } from '@closure/pi-runtime-host/model/devRuntimeResourcesRoot';
 export { describeMineruPosixPlatformSupport, type MineruPosixPlatformSupport };
 
 // From the released Task9 ordinary helper source, not the provisioned tree or

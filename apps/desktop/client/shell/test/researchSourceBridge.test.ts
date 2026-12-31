@@ -22,9 +22,9 @@ vi.mock('electron', () => ({
   ipcMain: { handle: () => undefined },
 }));
 
-import { closeAllDbs, closeDb, openManagedSqliteDatabase } from '../main/db/index';
-import { ensureProject } from '../main/db/projectRepository';
-import { observeResearchSourceRevision } from '../main/fs/researchSourceBridge';
+import { closeAllDbs, closeDb, openManagedSqliteDatabase } from '@closure/storage-engine/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { observeResearchSourceRevision } from '@closure/storage-engine/fs/researchSourceBridge';
 import { buildSourceRecoveryInventory } from '../main/fs/sourceObserver';
 import { rmBestEffort } from './rmBestEffort';
 

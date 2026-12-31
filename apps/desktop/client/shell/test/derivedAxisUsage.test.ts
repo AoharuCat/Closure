@@ -27,7 +27,20 @@ vi.mock('electron', () => ({
   BrowserWindow: { getAllWindows: () => [] },
   ipcMain: { handle: vi.fn() },
 }));
-vi.mock('../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({}) }));
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: () => ({
+    keys: [
+      {
+        id: 'owned',
+        name: 'owned',
+        protocol: 'openai-compatible',
+        baseUrl: 'http://owned.invalid',
+        apiKey: 'offline',
+        models: [{ id: 'bounded', name: 'bounded', enabled: true, capability: 'text' }],
+      },
+    ],
+  }),
+}));
 vi.mock('../main/ipc/modelGatewayIpc', () => ({
   resolveEmbeddingModel: () => null,
   resolveRerankModel: () => null,
@@ -61,21 +74,22 @@ vi.mock('@closure/desktop-agent', async (original) => {
   };
 });
 
-import { closeDb, getDb } from '../main/db';
-import { ensureProject } from '../main/db/projectRepository';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import '../main/ipc/toolHandlers/worldStateHandlers';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
 import {
   readDerivedAxisUsage,
   type DerivedAxisUsageNativePorts,
 } from '../main/db/derivedAxisUsage';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
-import { captureNativeOperation } from '../main/runtime/piDurable/nativeOperation';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
+import { captureNativeOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { captureNativeSourceUpdateAction } from '../main/runtime/piDurable/sourceUpdateActions';
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../main/runtime/piDurable/modelsGateway';
-import { readNativeConsumedFile } from '../main/runtime/nativeConsumedFiles';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
 import { rmBestEffort } from './rmBestEffort';
 
 const hosts: ClosureDialogueHost[] = [];
@@ -481,4 +495,83 @@ it('D4 rejects identical-byte physical chapter replacement in the final async wi
   expect(result.gaps).not.toContain('native-completed-axis-proof-unavailable');
   expect(result.gaps).toContain('native-completed-axis-proof-rejected');
   expect(result.coverage).toBe('incomplete');
+});
+
+it('BUG-P0-10b settles retired cli-observed attempts cleanly while failing closed on violated or HTTP-unknown attempts', async () => {
+  const f = await fixture();
+  expect((await f.host.ports.startNativeSourceUpdate!(f.action)).state).toBe('completed');
+  const baseUsage = await f.host.ports.readNativeOperationUsage!({
+    operation: f.prepared.operation,
+  });
+
+  const makeCliUsage = (
+    override?: (
+      a: (typeof baseUsage.byCallKey)[number]['attempts'][number],
+    ) => (typeof baseUsage.byCallKey)[number]['attempts'][number],
+  ) => ({
+    ...baseUsage,
+    hasUnknown: true,
+    estimated: true,
+    byCallKey: baseUsage.byCallKey.map((group) => ({
+      ...group,
+      hasUnknown: true,
+      attempts: group.attempts.map((a) => {
+        const { tokens: _t, ...rest } = a;
+        const cliAttempt = {
+          ...rest,
+          status: 'unknown',
+          budgetMode: 'cli-observed' as const,
+          cliObservedRetired: true as const,
+          observedTokens: 420,
+          heldTokens: 0,
+        };
+        return override ? override(cliAttempt) : cliAttempt;
+      }),
+    })),
+  });
+
+  const assertFailClosed = async (
+    override: (
+      a: (typeof baseUsage.byCallKey)[number]['attempts'][number],
+    ) => (typeof baseUsage.byCallKey)[number]['attempts'][number],
+  ) => {
+    const res = await readDerivedAxisUsage(f.readInput, {
+      ...f.host.ports,
+      readNativeOperationUsage: async () => makeCliUsage(override),
+      readNativeSourceUpdateAxisCompletions: undefined,
+    });
+    expect(res.coverage).toBe('incomplete');
+    expect(
+      res.rows.every(
+        (r) =>
+          r.accounting === 'unknown' &&
+          r.qualification === 'partial' &&
+          r.gaps.includes('axis-usage-unsettled'),
+      ),
+    ).toBe(true);
+  };
+
+  // 1. Retired cli-observed (cliObservedRetired: true, observedTokens >= 0, heldTokens === 0, no violation) -> settled & qualified
+  const cliRetired = await readDerivedAxisUsage(f.readInput, {
+    ...f.host.ports,
+    readNativeOperationUsage: async () => makeCliUsage(),
+    readNativeSourceUpdateAxisCompletions: async (input, captureFinalRead) =>
+      f.host.ports.readNativeSourceUpdateAxisCompletions!(input, (assertCur) =>
+        captureFinalRead?.(assertCur, makeCliUsage()),
+      ),
+  });
+  expect(cliRetired.coverage).toBe('qualified');
+  expect(cliRetired.gaps).not.toContain('axis-usage-unsettled');
+  expect(
+    cliRetired.rows.every((r) => r.accounting === 'settled' && r.qualification === 'current'),
+  ).toBe(true);
+
+  // 2. Crashed/unretired cli-observed (no cliObservedRetired proof, observedTokens: 0) -> fail-closed
+  await assertFailClosed(({ cliObservedRetired: _r, ...rest }) => ({ ...rest, observedTokens: 0 }));
+
+  // 3. Violated cli-observed attempt -> fail-closed
+  await assertFailClosed((a) => ({ ...a, violation: { kind: 'ceiling' } }));
+
+  // 4. HTTP-unknown (no budgetMode: 'cli-observed') -> fail-closed
+  await assertFailClosed(({ budgetMode: _bm, cliObservedRetired: _r, ...rest }) => rest);
 });

@@ -25,11 +25,11 @@ vi.mock('electron', async () => {
 vi.mock('node:dns/promises', () => ({
   lookup: async () => [{ address: '93.184.216.34', family: 4 }],
 }));
-vi.mock('../main/db/index', () => ({ closeDb: vi.fn() }));
-import { BrowserResearchRuntime } from '../main/research/browser/runtime';
-import { launchOwnedChromium } from '../main/research/browser/chromium';
-import type { OwnedChromium } from '../main/research/browser/chromium';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+vi.mock('@closure/storage-engine/db', () => ({ closeDb: vi.fn() }));
+import { BrowserResearchRuntime } from '@closure/media-research/research/browser/runtime';
+import { launchOwnedChromium } from '@closure/media-research/research/browser/chromium';
+import type { OwnedChromium } from '@closure/media-research/research/browser/chromium';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 
 const html = `<!doctype html><meta charset="utf-8"><style>
 body{font:22px sans-serif;background:#162b38;color:#cceedd;margin:20px}button,input{font:inherit}

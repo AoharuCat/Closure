@@ -1,16 +1,14 @@
-import path from 'node:path';
-import { recordArcAuditRequestSchema } from '@closure/shared-contracts';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
+import { captureNativeToolManifest, isNativeMentionInvocation } from './nativeOperationManifest';
+export { captureNativeToolManifest, isNativeMentionInvocation };
 import type {
   Json,
   NativeMentionByteAssemblyReceipt,
-  PiNativeAuthorProfileAutoOperand,
   PiNativeLiveToolOccurrence,
   PiNativeOccurrenceContext,
   PiNativeOperationRef,
-  PiNativeToolSpec,
 } from '@closure/shared-contracts';
 import {
   NATIVE_CHAPTER_SOURCE_TOOL_IDS,
@@ -19,11 +17,13 @@ import {
   nativeChapterSourceTargetIdentity,
   nativeChapterSourceReadSchema,
 } from '../nativeChapterSourceReceipt';
-import { canonicalJsonHash } from '../storeRuntimeCore';
+import { nativeSourceHash, nativeSourceJson } from '@closure/shell-core/core/storeRuntimeCore';
+export { nativeSourceHash, nativeSourceJson };
+import { SHELL_EFFECT_EVIDENCE_ADAPTER } from '@closure/desktop-agent';
 import {
   isChapterReadEvidenceDisposition,
   isFailedNoEffectOperationSettlement,
-} from './nativeChapterReadHelpers';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeChapterReadHelpers';
 import {
   findActiveDerivedSummaryOccurrenceKey,
   isActiveDispatchingOccurrence,
@@ -31,12 +31,22 @@ import {
   registerActiveDerivedSummaryForProducer,
   runInProjectSourceToolQueue,
   trackActiveDispatchingOccurrence,
-} from './derivedSummaryRegistry';
-import { isPlainObject } from './runBudget';
+} from '@closure/pi-runtime-host/runtime/piDurable/derivedSummaryRegistry';
+import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
+import {
+  extractNativeLeafMetadataAndDisposition as extractMetadataAndDisposition,
+  retireFailedNoEffectAcceptOccurrenceInTx,
+} from './dialogueHost/ports/chapterResumeCheckpointHelper';
 import { qualifyNativeProfileAppendSource } from './nativeProfileSourceReceipt';
-import type { BetterSqliteAdapter, BetterSqliteTransactionContext } from './sqliteAdapter';
-import type { ClosurePiAuthority } from './authority';
-import type { PiGatewayServices, BeginLeafOccurrenceInput } from './gatewayServices';
+import type {
+  BetterSqliteAdapter,
+  BetterSqliteTransactionContext,
+} from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
+import type { ClosurePiAuthority } from '@closure/pi-runtime-host/runtime/piDurable/authority';
+import type {
+  PiGatewayServices,
+  BeginLeafOccurrenceInput,
+} from '@closure/pi-runtime-host/runtime/piDurable/gatewayServices';
 import {
   atlasExecutionResult,
   classifyAtlasOperationResultInTx,
@@ -48,10 +58,7 @@ import {
   readAtlasLink,
   readAtlasOuterRow,
   readAtlasSealedRefusalInTx,
-} from '../../atlas/agentOperationRecords';
-export const nativeSourceJson = (value: unknown): Json => JSON.parse(JSON.stringify(value)) as Json;
-export const nativeSourceHash = (value: unknown) => canonicalJsonHash(nativeSourceJson(value));
-
+} from './atlasHostProxy';
 async function settleAtlasOperationErrorFromActualState(
   input: { adapter: BetterSqliteAdapter; services: PiGatewayServices },
   producer: NativeToolProducer,
@@ -102,47 +109,26 @@ async function settleAtlasOperationErrorFromActualState(
     );
   });
 }
-
-export const NATIVE_TOOL_PRODUCER_REVISION = 'closure.native-tool-producer';
-export const NATIVE_PROFILE_AUTO_ORIGIN = 'native-author-profile-auto';
-export interface NativeToolProducer {
-  readonly version: 1;
-  readonly operation: PiNativeOperationRef;
-  readonly role: string;
-  readonly conversationId: string;
-  readonly requestId: string;
-  readonly invocationKey: string;
-  readonly toolId: string;
-  readonly paramsHash: string;
-  readonly manifestRevision: string;
-  readonly toolOccurrence?: PiNativeLiveToolOccurrence;
-  readonly rootToolOccurrence?: PiNativeLiveToolOccurrence;
-  readonly toolTaskId?: number;
-  readonly generationTaskId?: number;
-  readonly submissionId?: number;
-  readonly lineage: readonly PiNativeOperationRef[];
-  readonly params: Json;
-  readonly profileAutoSource?: Json;
-  /** Exact durable purpose-specific claim, only readonly chapter reader may carry it. */
-  readonly discussionSource?: Json;
-  /** Exact main-owned action claim; never a model tool capability. */
-  readonly sourceUpdateSource?: Json;
-}
+import {
+  NATIVE_PROFILE_AUTO_ORIGIN,
+  NATIVE_TOOL_PRODUCER_REVISION,
+  nativeProfileAutoOperand,
+  nativeToolSessionId,
+  parseNativeToolProducer,
+  type NativeToolProducer,
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeProducerConstants';
+export * from '@closure/pi-runtime-host/runtime/piDurable/nativeProducerConstants';
 type SourceMutation = ReturnType<typeof nativeChapterSourceMutationSchema.parse>;
+const targetId = nativeChapterSourceTargetIdentity;
+const cmpTarget = (a: SourceMutation['targets'][number], b: SourceMutation['targets'][number]) =>
+  targetId(a) < targetId(b) ? -1 : targetId(a) > targetId(b) ? 1 : 0;
+const mutationSetHash = (m: SourceMutation) =>
+  nativeSourceHash({ version: m.version, targets: [...m.targets].sort(cmpTarget) });
 const mentionSha = z.string().regex(/^[a-f0-9]{64}$/);
 const nonEmptyStr = z.string().min(1);
 const operationRefSchema = z
   .object({ projectPath: nonEmptyStr, sessionId: nonEmptyStr, originalRequestId: nonEmptyStr })
   .strict();
-const extractMetadataAndDisposition = (result: unknown) => {
-  const metadata =
-    isPlainObject(result) && isPlainObject(result.metadata) ? result.metadata : undefined;
-  const disposition =
-    metadata && isPlainObject(metadata.nativeLeafDisposition)
-      ? metadata.nativeLeafDisposition
-      : undefined;
-  return { metadata, disposition };
-};
 export const nativeMentionByteAssemblyReceiptSchema: z.ZodType<NativeMentionByteAssemblyReceipt> = z
   .object({
     kind: z.literal('native-mention-byte-assembly'),
@@ -189,60 +175,6 @@ export function qualifyNativeMentionReceipt(
     throw new Error('native-mention-original-receipt-mismatch');
   return receipt;
 }
-const nativeArcPublicationSchema = z
-  .object({
-    kind: z.literal('native-arc-audit-publication'),
-    version: z.literal(1),
-    operation: operationRefSchema,
-    occurrenceKey: nonEmptyStr,
-    toolId: z.literal('record_arc_audit'),
-    paramsHash: mentionSha,
-    manifestRevision: nonEmptyStr,
-    publication: z
-      .object({
-        kind: z.literal('native-arc-audit'),
-        witnessSha256: mentionSha,
-        arcRef: nonEmptyStr,
-        auditKind: z.enum(['closure', 'stagnation']),
-      })
-      .strict(),
-  })
-  .strict();
-/** Validate the original stored publication/result/producer, not current source. */
-export function qualifyNativeArcPublication(
-  producer: NativeToolProducer,
-  evidence: unknown,
-  result: unknown,
-) {
-  const receipt = nativeArcPublicationSchema.parse(evidence);
-  const params = recordArcAuditRequestSchema.parse(producer.params);
-  const { metadata, disposition } = extractMetadataAndDisposition(result);
-  if (
-    producer.toolId !== 'record_arc_audit' ||
-    producer.role !== 'chain-mutation' ||
-    !params.nativeCompletedInput ||
-    receipt.occurrenceKey !== `${nativeToolSessionId(producer)}:leaf` ||
-    receipt.paramsHash !== producer.paramsHash ||
-    producer.paramsHash !== nativeSourceHash(producer.params) ||
-    receipt.manifestRevision !== producer.manifestRevision ||
-    nativeSourceHash(receipt.operation) !== nativeSourceHash(producer.operation) ||
-    nativeSourceHash(params.nativeCompletedInput.operation) !==
-      nativeSourceHash(producer.operation) ||
-    receipt.publication.arcRef !== params.result.arcRef ||
-    receipt.publication.auditKind !== params.auditKind ||
-    metadata?.ok !== true ||
-    metadata.recorded !== true ||
-    metadata.qualified !== true ||
-    metadata.arcRef !== receipt.publication.arcRef ||
-    metadata.auditKind !== receipt.publication.auditKind ||
-    nativeSourceHash(metadata.nativeArcPublication ?? null) !==
-      nativeSourceHash(receipt.publication) ||
-    disposition?.status !== 'confirmed' ||
-    nativeSourceHash(disposition.evidence ?? null) !== nativeSourceHash(receipt)
-  )
-    throw new Error('native-arc-original-publication-mismatch');
-  return receipt;
-}
 export interface NativeToolOccurrenceContext extends PiNativeOccurrenceContext {
   readonly markEffectStarted: () => void;
   readonly recordSourceMutation: (mutation: unknown) => Promise<void>;
@@ -265,6 +197,8 @@ const activeDerivedSummary = new WeakMap<
 >();
 const activeSourceReads = new WeakMap<NativeToolOccurrenceContext, <T>(read: () => T) => T>();
 export const currentNativeToolOccurrence = () => occurrenceScope.getStore();
+export const runOutsideNativeOccurrence = <T>(fn: () => T): T =>
+  occurrenceScope.run(undefined as never, fn);
 export const resolveActiveDerivedSummaryOccurrenceKey = (input: {
   projectPath: string;
   operation: PiNativeOperationRef;
@@ -287,72 +221,6 @@ export function withCurrentNativeToolSourceGuard<T>(read: () => T): T {
   const live = occurrenceScope.getStore();
   const guarded = live && activeSourceReads.get(live);
   return guarded ? guarded(read) : read();
-}
-export function parseNativeToolProducer(text: unknown): NativeToolProducer {
-  const value = JSON.parse(typeof text === 'string' ? text : '') as unknown;
-  if (!isPlainObject(value) || value.version !== 1 || !isPlainObject(value.operation))
-    throw new Error('native-operation-tool-producer-corrupt');
-  const operation = value.operation;
-  if (
-    !['projectPath', 'sessionId', 'originalRequestId'].every(
-      (key) => typeof operation[key] === 'string' && operation[key],
-    ) ||
-    ![
-      'role',
-      'conversationId',
-      'requestId',
-      'invocationKey',
-      'toolId',
-      'paramsHash',
-      'manifestRevision',
-    ].every((key) => typeof value[key] === 'string' && value[key]) ||
-    !Array.isArray(value.lineage) ||
-    !value.lineage.length ||
-    value.lineage.length > 64 ||
-    value.lineage.some(
-      (ref) =>
-        !isPlainObject(ref) ||
-        !['projectPath', 'sessionId', 'originalRequestId'].every(
-          (key) => typeof ref[key] === 'string' && ref[key],
-        ),
-    )
-  )
-    throw new Error('native-operation-tool-producer-corrupt');
-  return value as unknown as NativeToolProducer;
-}
-export const nativeToolSessionId = (producer: NativeToolProducer) =>
-  `native-operation-tool:${producer.conversationId}:${producer.requestId}:${producer.role}:${producer.toolId}:${producer.invocationKey}`;
-export function nativeProfileAutoOperand(
-  producer: NativeToolProducer,
-): PiNativeAuthorProfileAutoOperand {
-  const value = producer.params;
-  const target = isPlainObject(value) && isPlainObject(value.target) ? value.target : undefined;
-  if (
-    producer.role !== 'author-profile-auto' ||
-    producer.toolId !== 'author_profile_update' ||
-    !isPlainObject(producer.profileAutoSource) ||
-    !isPlainObject(value) ||
-    value.version !== 1 ||
-    typeof value.note !== 'string' ||
-    !value.note.trim() ||
-    value.note.length > 4000 ||
-    !Number.isSafeInteger(value.atMs) ||
-    Number(value.atMs) <= 0 ||
-    Number(value.atMs) > 8640000000000000 ||
-    !target ||
-    Object.keys(target).length !== 6 ||
-    ![
-      'homePath',
-      'profilePath',
-      'registryPath',
-      'realHomePath',
-      'realOrisonPath',
-      'realRegistryPath',
-    ].every((key) => typeof target[key] === 'string' && target[key]) ||
-    producer.paramsHash !== nativeSourceHash(value)
-  )
-    throw new Error('native-profile-auto-operand-corrupt');
-  return value as unknown as PiNativeAuthorProfileAutoOperand;
 }
 export function assertNativeOperationToolsSettledInTx(
   tx: BetterSqliteTransactionContext,
@@ -389,7 +257,7 @@ export function assertNativeOperationToolsSettledInTx(
       continue;
     if (
       allowLiveDispatchingConversationId !== undefined &&
-      (row.status === 'dispatching' || row.status === 'pending') &&
+      (row.status === 'prepared' || row.status === 'dispatching' || row.status === 'pending') &&
       producer.conversationId === allowLiveDispatchingConversationId &&
       row.tool_id === producer.toolId &&
       row.params_hash === producer.paramsHash &&
@@ -435,15 +303,13 @@ export function assertNativeOperationToolsSettledInTx(
         continue;
       }
       if (row.tool_id === 'record_arc_audit' || producer.toolId === 'record_arc_audit') {
+        // Legacy retired tool: tolerate historical archived occurrence rows read-only.
         if (
-          row.occurrence_key !== `${nativeToolSessionId(producer)}:leaf` ||
-          row.session_id !== nativeToolSessionId(producer) ||
-          row.tool_id !== producer.toolId ||
-          row.params_hash !== producer.paramsHash ||
-          row.manifest_revision !== producer.manifestRevision
+          !isPlainObject(evidence) ||
+          evidence.kind !== 'native-arc-audit-publication' ||
+          evidence.toolId !== 'record_arc_audit'
         )
           throw new Error('native-arc-original-record-mismatch');
-        qualifyNativeArcPublication(producer, evidence, result);
         continue;
       }
       if (
@@ -533,6 +399,13 @@ async function executeNativeOperationToolInner<T>(
     },
     (tx) => {
       input.qualify(tx);
+      retireFailedNoEffectAcceptOccurrenceInTx(
+        tx,
+        producer.toolId,
+        producer.role,
+        sessionId,
+        occurrenceKey,
+      );
       const existing = tx.getSync<{ actor: string; project_path: string; revisions_json: string }>(
         "SELECT actor,project_path,revisions_json FROM closure_pi_authority WHERE scope='session' AND scope_id=?",
         sessionId,
@@ -572,14 +445,14 @@ async function executeNativeOperationToolInner<T>(
   const transitions: SourceMutation['targets'] = [];
   let mention: NativeMentionByteAssemblyReceipt | undefined;
   let validateMention: (() => void) | undefined;
-  const receiptBase = {
-    version: 1 as const,
+  const occurrenceBase = {
     operation: producer.operation,
     occurrenceKey,
     toolId: producer.toolId,
     paramsHash: producer.paramsHash,
     manifestRevision: producer.manifestRevision,
   };
+  const receiptBase = { version: 1 as const, ...occurrenceBase };
   const mutationReceipt = (mutation: SourceMutation) => ({
     kind: 'native-chapter-source-mutation',
     ...receiptBase,
@@ -679,9 +552,8 @@ async function executeNativeOperationToolInner<T>(
       if (!active || !uncertain) throw new Error('native-operation-tool-progress-without-effect');
       const mutation = nativeChapterSourceMutationSchema.parse(value);
       const accumulated = structuredClone(progress?.targets ?? []);
-      const identity = nativeChapterSourceTargetIdentity;
       for (const target of mutation.targets) {
-        const previous = accumulated.find((candidate) => identity(candidate) === identity(target));
+        const previous = accumulated.find((candidate) => targetId(candidate) === targetId(target));
         if (previous === undefined) accumulated.push(target);
         else {
           if (nativeSourceHash(previous.after) !== nativeSourceHash(target.before))
@@ -733,6 +605,12 @@ async function executeNativeOperationToolInner<T>(
       read,
     );
   });
+  const fallbackEvidence = (): Json | undefined =>
+    mention
+      ? nativeSourceJson(mention)
+      : progress !== undefined
+        ? nativeSourceJson(mutationReceipt(progress))
+        : undefined;
   let result: T;
   try {
     try {
@@ -752,14 +630,11 @@ async function executeNativeOperationToolInner<T>(
         : 'unknown';
     const failure = partialResult();
     failure.metadata.nativeLeafDisposition.status = status;
+    const ev = fallbackEvidence();
     try {
       await input.services.settleLeafOccurrenceQueued(occurrenceKey, {
         status,
-        ...(mention
-          ? { evidence: nativeSourceJson(mention) }
-          : progress === undefined
-            ? {}
-            : { evidence: nativeSourceJson(mutationReceipt(progress)) }),
+        ...(ev !== undefined ? { evidence: ev } : {}),
         result: nativeSourceJson({
           ...failure,
           ...(mention ? { originalMentionReceipt: mention } : {}),
@@ -796,20 +671,20 @@ async function executeNativeOperationToolInner<T>(
   let status: 'confirmed' | 'failed-no-effect' | 'unknown' = 'unknown';
   let evidence: Json | undefined;
   try {
-    if (
-      isFailedNoEffectOperationSettlement({
-        toolId: producer.toolId,
-        disposition,
-        profile,
-        uncertain,
-        progress,
-        mention,
-        result,
-        metadata,
-        hashFn: nativeSourceHash,
-      })
-    )
-      status = 'failed-no-effect';
+    const failedNoEffect = isFailedNoEffectOperationSettlement({
+      toolId: producer.toolId,
+      disposition,
+      profile,
+      uncertain,
+      progress,
+      mention,
+      result,
+      metadata,
+      hashFn: nativeSourceHash,
+      expectedNoEffectAdapter: SHELL_EFFECT_EVIDENCE_ADAPTER,
+      expectedNoEffect: { kind: 'native-tool-no-effect', ...occurrenceBase },
+    });
+    if (failedNoEffect) status = 'failed-no-effect';
     if (disposition?.status === 'confirmed' && (profile !== undefined || !uncertain)) {
       let receipt: unknown;
       if (profile !== undefined) {
@@ -834,8 +709,6 @@ async function executeNativeOperationToolInner<T>(
           ...receiptBase,
           append: saved,
         };
-      } else if (producer.toolId === 'record_arc_audit') {
-        receipt = qualifyNativeArcPublication(producer, disposition.evidence, result);
       } else if (producer.toolId === 'record_episode_mentions') {
         if (!mention || !validateMention)
           throw new Error('native-mention-original-writer-proof-missing');
@@ -872,7 +745,7 @@ async function executeNativeOperationToolInner<T>(
         const mutation = nativeChapterSourceMutationSchema.parse(
           metadata?.nativeChapterSourceMutation,
         );
-        if (progress !== undefined && nativeSourceHash(progress) !== nativeSourceHash(mutation))
+        if (progress !== undefined && mutationSetHash(progress) !== mutationSetHash(mutation))
           throw new Error('native-operation-tool-progress-final-mismatch');
         receipt = mutationReceipt(mutation);
         if (
@@ -885,16 +758,11 @@ async function executeNativeOperationToolInner<T>(
       status = 'confirmed';
     }
     if (status === 'confirmed') input.beforeSettle?.(occurrenceKey);
+    const settlementEvidence = evidence ?? fallbackEvidence();
     const settlement = {
       status,
       result: nativeSourceJson(result),
-      ...(evidence === undefined && mention === undefined && progress === undefined
-        ? {}
-        : {
-            evidence:
-              evidence ??
-              (mention ? nativeSourceJson(mention) : nativeSourceJson(mutationReceipt(progress!))),
-          }),
+      ...(settlementEvidence !== undefined ? { evidence: settlementEvidence } : {}),
       claim: nativeSourceJson({
         nativeParams: input.params,
         nativePartialTransitions: transitions,
@@ -909,16 +777,12 @@ async function executeNativeOperationToolInner<T>(
       });
     else await input.services.settleLeafOccurrenceQueued(occurrenceKey, settlement);
   } catch (error) {
+    const catchEvidence =
+      profile !== undefined && evidence !== undefined ? evidence : fallbackEvidence();
     try {
       await input.services.settleLeafOccurrenceQueued(occurrenceKey, {
         status: 'unknown',
-        ...(mention
-          ? { evidence: nativeSourceJson(mention) }
-          : profile !== undefined && evidence !== undefined
-            ? { evidence }
-            : progress === undefined
-              ? {}
-              : { evidence: nativeSourceJson(mutationReceipt(progress)) }),
+        ...(catchEvidence !== undefined ? { evidence: catchEvidence } : {}),
         result: nativeSourceJson(result),
         claim: nativeSourceJson({
           nativeParams: input.params,
@@ -936,41 +800,4 @@ async function executeNativeOperationToolInner<T>(
     throw error;
   }
   return result;
-}
-
-/** Session identifiers are literal operands, never regular-expression syntax. */
-export function isNativeMentionInvocation(executionKey: string, invocationKey: string): boolean {
-  const prefix = `chain:${executionKey}:node:mention-ledger-node:`;
-  return (
-    invocationKey.startsWith(prefix) &&
-    /^revision:[1-9][0-9]*:tool:[1-9][0-9]*:record_episode_mentions$/.test(
-      invocationKey.slice(prefix.length),
-    )
-  );
-}
-
-/** Original host manifest validator, shared unchanged with detached readers. */
-export function captureNativeToolManifest(
-  specs: readonly PiNativeToolSpec[],
-): readonly PiNativeToolSpec[] {
-  if (!Array.isArray(specs)) throw new Error('tool-refresh-manifest-invalid');
-  const names = new Set<string>();
-  for (const spec of specs) {
-    if (
-      spec === null ||
-      typeof spec !== 'object' ||
-      typeof spec.id !== 'string' ||
-      spec.id.length === 0 ||
-      typeof spec.description !== 'string' ||
-      spec.parametersJson === null ||
-      typeof spec.parametersJson !== 'object' ||
-      Array.isArray(spec.parametersJson) ||
-      (spec.manifestRevision !== undefined && typeof spec.manifestRevision !== 'string')
-    ) {
-      throw new Error('tool-refresh-manifest-invalid');
-    }
-    if (names.has(spec.id)) throw new Error(`tool-refresh-duplicate: ${spec.id}`);
-    names.add(spec.id);
-  }
-  return JSON.parse(JSON.stringify(specs)) as PiNativeToolSpec[];
 }

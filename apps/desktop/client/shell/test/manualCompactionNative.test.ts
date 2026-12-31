@@ -38,7 +38,7 @@ vi.mock('node:os', async (original) => {
   const owned = { ...actual, homedir: () => fixture.home };
   return { ...owned, default: owned };
 });
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() }),
 }));
 vi.mock('../main/ipc/toolExecution', () => ({
@@ -49,7 +49,7 @@ vi.mock('../main/ipc/toolExecution', () => ({
 vi.mock('../main/runtime/cliBridge/antigravityAdapter', () => ({
   installAntigravityCliAdapter: () => undefined,
 }));
-vi.mock('../main/runtime/cliBridge/claudeCode/adapter', () => ({
+vi.mock('@closure/pi-runtime-host/runtime/cliBridge/claudeCode/adapter', () => ({
   installClaudeCodeCliAdapter: () => undefined,
 }));
 vi.mock('../main/ipc/modelGatewayIpc', () => ({
@@ -73,9 +73,10 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
   },
 }));
 
-import { registerAgentIpc, getAgentRuntime } from '../main/ipc/agentIpc';
-import { _setModelConfigDirForTest } from '../main/ipc/configIpc';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { registerAgentIpc } from '../main/ipc/agentIpc';
+import { getAgentRuntime } from '../main/ipc/agentIpc/runLeaseRegistry';
+import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
@@ -83,11 +84,11 @@ import {
 import {
   createGatewayModels,
   type GatewayDispatchCall,
-} from '../main/runtime/piDurable/modelsGateway';
-import { registerCliProviderAdapter } from '../main/runtime/cliBridge/providerRegistry';
-import * as nativeRouting from '../main/runtime/piDurable/nativeOneShotRouting';
-import { __setNativeRoutingPortsForTest } from '../main/runtime/piDurable/nativeOneShotRouting';
-import { createFileRunBudgetPlanStore } from '../main/runtime/piDurable/runPlanStore';
+} from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { registerCliProviderAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry';
+import * as nativeRouting from '@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting';
+import { __setNativeRoutingPortsForTest } from '@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting';
+import { createFileRunBudgetPlanStore } from '@closure/pi-runtime-host/runtime/piDurable/runPlanStore';
 import { closeDb as closeAgentDb } from '../../../agent/src/agent/persistence';
 import { rmBestEffort } from './rmBestEffort';
 

@@ -19,16 +19,16 @@ import {
 import {
   createNativeDecisionExecutor,
   type NativeDecisionExecutorOptions,
-} from '../../main/runtime/piDurable/nativeDecisionExecutor';
-import { nativeDecisionIdentity as nativeSourceHash } from '../../main/runtime/piDurable/nativeDecisionIdentity';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeDecisionExecutor';
+import { nativeDecisionIdentity as nativeSourceHash } from '@closure/pi-runtime-host/runtime/piDurable/nativeDecisionIdentity';
 import {
   buildMultiUnitHold,
   envelopeRefusal,
   settleMultiUnitHold,
   multiUnitUsage,
-} from '../../main/runtime/piDurable/multiUnitBudget';
-import type { ModelAttemptSettlement } from '../../main/runtime/piDurable/gatewayServices';
-import { prepareNativeModelBudget } from '../../main/runtime/piDurable/nativeModelBudget';
+} from '@closure/pi-runtime-host/runtime/piDurable/multiUnitBudget';
+import type { ModelAttemptSettlement } from '@closure/pi-runtime-host/runtime/piDurable/gatewayServices';
+import { prepareNativeModelBudget } from '@closure/pi-runtime-host/runtime/piDurable/nativeModelBudget';
 
 const cleanups: (() => Promise<unknown>)[] = [];
 const records: GenerationCallRecord[] = [];

@@ -1,4 +1,6 @@
+import { resolveSceneLocationIds } from '@closure/shared-contracts/renderer';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { getDesktopBridge } from '../../shared/api/callDesktop';
 import { LocationRegular, MapRegular } from '@fluentui/react-icons';
 import {
   EPISODE_BATCH_CORE_DIMENSIONS,
@@ -36,8 +38,6 @@ import {
   MenuList,
   MenuPopover,
   MenuTrigger,
-  MessageBar,
-  MessageBarBody,
   Popover,
   PopoverSurface,
   PopoverTrigger,
@@ -45,6 +45,8 @@ import {
   useRestoreFocusTarget,
 } from '../../shared/components/fluent';
 import { useAppStore } from '../../shared/store/appStore';
+import { useAtlasEcosystemStore } from '../../shared/store/atlasEcosystemStore';
+import { EpisodeOutlinesLockBanner } from './EpisodeOutlinesLockBanner';
 import { SpringCollapse } from '../../shared/components/motion';
 import { VirtualList } from '../../shared/components/VirtualList';
 import { randomUUID } from '../../shared/util/id';
@@ -59,6 +61,7 @@ import {
 } from './episodePrecheckPersistence';
 import { findChapterForEpisode, openOrCreateChapterForEpisode } from './episodeWritingBridge';
 import './outlineMirrorPrecheck.css';
+import { AlertBanner, InlineNotice } from '../../shared/components/feedback';
 
 type Translate = (key: string, vars?: Record<string, string | number>) => string;
 
@@ -157,19 +160,17 @@ function readSceneNodeLocationRefs(sceneGraph: unknown, sceneId: string | null):
   const found = nodes.find((n): n is Record<string, unknown> =>
     Boolean(n && typeof n === 'object' && (n as { id?: unknown }).id === sceneId),
   );
-  if (!found || !Array.isArray(found.location_refs)) return [];
-  return found.location_refs.filter(
-    (r): r is string => typeof r === 'string' && r.trim().length > 0,
-  );
+  return found ? resolveSceneLocationIds(found) : [];
 }
 
-/** 读取单章当前生效的地点引用（优先同章首场景 scene_graph.nodes[].location_refs，回退项目级大纲草稿）。 */
+/** 读取单章当前生效的地点引用（优先同章首场景 locationIds/location_refs，回退项目级大纲草稿）。 */
 export function getEffectiveEpisodeLocationRef(
   episode: Pick<EpisodeOutline, 'id' | 'index'>,
   sceneGraph: unknown,
   projectPath: string | null,
+  episodes?: readonly EpisodeOutline[],
 ): string | null {
-  const sceneId = findFirstSceneIdForChapter(sceneGraph, episode.index);
+  const sceneId = findFirstSceneIdForChapter(sceneGraph, episode.index, episodes);
   const sceneRefs = readSceneNodeLocationRefs(sceneGraph, sceneId);
   if (sceneRefs.length > 0) return sceneRefs[0]!;
   const draftMap = readEpisodeLocationDraftMap(projectPath);
@@ -191,25 +192,31 @@ export function EpisodeLocationChip({
   t: Translate;
 }) {
   const sceneGraph = useAppStore((s) => s.creativeFields.scene_graph);
+  const sceneGraphCommitted = useAppStore((s) => s.sceneGraphCommitted);
+  const episodeOutlines = useAppStore(
+    (s) => s.creativeFields.episode_outlines as readonly EpisodeOutline[] | undefined,
+  );
   const sceneGraphLocked = useAppStore((s) => Boolean(s.fieldMetadata.scene_graph?.locked));
   const assetCards = useAppStore(
     (s) => s.creativeFields.asset_cards as ReadonlyArray<OutlineAssetCardLite> | undefined,
   );
-  const atlasSnapshot = useAppStore((s) => s.atlasSnapshot);
+  const atlasSnapshot = useAtlasEcosystemStore((s) => s.atlasSnapshot);
   const focusWorldMap = useAppStore((s) => s.focusWorldMap);
-  const updateField = useAppStore((s) => s.updateField);
-
+  const saveSceneGraph = useAppStore((s) => s.saveSceneGraph);
   const [open, setOpen] = useState(false);
   const [customDraft, setCustomDraft] = useState('');
   const [, setDraftTick] = useState(0);
-
   useEffect(() => subscribeEpisodeLocationDrafts(() => setDraftTick((n) => n + 1)), []);
-
   const matchedSceneId = useMemo(
-    () => findFirstSceneIdForChapter(sceneGraph, episode.index),
-    [sceneGraph, episode.index],
+    () => findFirstSceneIdForChapter(sceneGraph, episode.index, episodeOutlines),
+    [sceneGraph, episode.index, episodeOutlines],
   );
-  const currentRef = getEffectiveEpisodeLocationRef(episode, sceneGraph, projectPath);
+  const currentRef = getEffectiveEpisodeLocationRef(
+    episode,
+    sceneGraph,
+    projectPath,
+    episodeOutlines,
+  );
   const resolved = useMemo(
     () => (currentRef ? resolveOutlineLocationInfo(currentRef, assetCards, atlasSnapshot) : null),
     [currentRef, assetCards, atlasSnapshot],
@@ -236,26 +243,24 @@ export function EpisodeLocationChip({
     if (locked) return;
     const clean = nextRef?.trim() || null;
     writeEpisodeLocationDraft(projectPath, episode.id, clean);
-    if (matchedSceneId && !sceneGraphLocked && sceneGraph && typeof sceneGraph === 'object') {
-      const sg = sceneGraph as { nodes?: unknown[]; [key: string]: unknown };
+    const baseGraph = sceneGraphCommitted?.graph ?? sceneGraph;
+    if (matchedSceneId && !sceneGraphLocked && baseGraph && typeof baseGraph === 'object') {
+      const sg = baseGraph as { nodes?: unknown[]; [key: string]: unknown };
       if (Array.isArray(sg.nodes)) {
         const nextNodes = sg.nodes.map((node) => {
-          if (
-            !node ||
-            typeof node !== 'object' ||
-            (node as { id?: unknown }).id !== matchedSceneId
-          ) {
+          if (!node || typeof node !== 'object' || (node as { id?: unknown }).id !== matchedSceneId)
             return node;
-          }
           const copy = { ...(node as Record<string, unknown>) };
           if (clean) {
+            copy.locationIds = [clean];
             copy.location_refs = [clean];
           } else {
+            delete copy.locationIds;
             delete copy.location_refs;
           }
           return copy;
         });
-        updateField('scene_graph', { ...sg, nodes: nextNodes });
+        void saveSceneGraph({ ...sg, nodes: nextNodes } as Parameters<typeof saveSceneGraph>[0]);
       }
     }
     setCustomDraft('');
@@ -554,8 +559,7 @@ async function invokeEpisodeBatchPrecheckIpc(
   request: EpisodeBatchReviewRequest,
 ): Promise<BatchIpcOutcome> {
   if (typeof window === 'undefined') return { kind: 'unavailable' };
-  const desktop = (window as unknown as { closureDesktop?: Record<string, unknown> })
-    .closureDesktop;
+  const desktop = getDesktopBridge() as unknown as Record<string, unknown> | undefined;
   if (!desktop) return { kind: 'unavailable' };
   const settingBridge = desktop.setting as Record<string, unknown> | undefined;
   const parseEnvelope = (raw: unknown): BatchIpcOutcome => {
@@ -668,7 +672,6 @@ export function PhaseEpisodes({
   const episodeDirtyRef = useRef(false);
   const episodeDebounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
-  // ── Wave 3B + P1-8：批量体检持久化（切换阶段/页面不清空） ──
   const initialCachedPrecheck =
     initialPrecheckReport !== null ? null : getCachedEpisodePrecheck(resolvedProjectPath, phaseId);
   const [rangePreset, setRangePreset] = useState<Exclude<EpisodeBatchRangePreset, 'custom_range'>>(
@@ -692,7 +695,6 @@ export function PhaseEpisodes({
     setPrecheckError(null);
     setDispatchedCount(null);
     setFocusedEpisodeId(null);
-    // Wave 8 P0-10a：切换分卷时单章工艺卡回归默认折叠态（Tier 0 心流），避免跨卷残留展开撑爆右栏。
     setCraftPanelOpenIds({});
     setSelectedUnitFilter('all');
     const seq = ++precheckLoadSeqRef.current;
@@ -720,13 +722,10 @@ export function PhaseEpisodes({
     });
   }, [initialPrecheckReport, resolvedProjectPath, phaseId]);
 
-  // render 期同步最新编辑载荷（mirror OutlineEditor latestRef 模式），flush 时读它——
-  // 避免 setState 闭包外的 stale draft 丢失末次输入。
   const episodeEditRef = useRef<{ id: string; patch: EpisodeUpdatePatch } | null>(null);
   episodeEditRef.current = editingId
     ? {
         id: editingId,
-        // title 空串不进 patch（episodeOutlineSchema title.min(1)——空 = 不改，保留旧题）。
         patch: {
           ...(draft.title.trim() ? { title: draft.title } : {}),
           purpose: draft.purpose,
@@ -962,16 +961,7 @@ export function PhaseEpisodes({
 
   return (
     <section className="outline-pane-section outline-ep-sub" data-section="episodes">
-      {episodesLocked && (
-        <MessageBar
-          intent="warning"
-          layout="multiline"
-          className="outline-ep-lockbar"
-          role="status"
-        >
-          <MessageBarBody>{t('outline.episodesLockedHint')}</MessageBarBody>
-        </MessageBar>
-      )}
+      {episodesLocked && <EpisodeOutlinesLockBanner showWhenSandbox t={t} />}
       <div className="outline-ep-header">
         <h3 className="outline-pane-section-title">{t('outline.phaseEpisodes')}</h3>
         <span className="outline-ep-count">
@@ -1073,20 +1063,25 @@ export function PhaseEpisodes({
           </div>
 
           {dispatchedCount !== null && (
-            <p className="outline-precheck-summary-text" role="status" data-precheck-dispatched>
+            <InlineNotice
+              intent="neutral"
+              compact
+              animated={false}
+              className="outline-precheck-summary-text"
+              role="status"
+              data-precheck-dispatched
+            >
               {t('outlineMirrorPrecheck.precheck.dispatchedBanner', {
                 phase: phaseTitle,
                 count: dispatchedCount,
               })}
-            </p>
+            </InlineNotice>
           )}
 
           {precheckError && (
-            <MessageBar intent="error" layout="multiline" role="alert">
-              <MessageBarBody>
-                {t('outlineMirrorPrecheck.precheck.errorBanner', { message: precheckError })}
-              </MessageBarBody>
-            </MessageBar>
+            <AlertBanner intent="error" role="alert">
+              {t('outlineMirrorPrecheck.precheck.errorBanner', { message: precheckError })}
+            </AlertBanner>
           )}
 
           {report && (

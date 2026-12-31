@@ -1,5 +1,3 @@
-# W4B Co-Creation Suite (#1 Style Learning, #2 0-LLM Recall & FinalContext, #3 Steering & Overlay, #4 Foreshadow Gantt & Volume Retro/POV, #6 Draw Mode, #7 Safe Rename & Turn Undo)
-
 cocreation:
   common:
     actionFailed: 작업에 실패했습니다. 잠시 후 다시 시도하세요
@@ -31,10 +29,10 @@ cocreation:
     safeRename: 전권 안전 이름 바꾸기
     safeRenameTooltip: 충돌 가드와 원클릭 되돌리기로 모든 장과 설정의 개체 이름을 안전하게 변경합니다
     styleLearning: 퇴고 문체 학습
-    volumeRetrospective: 권말 회고 및 POV 감사
     writingMenu: 공동 창작
     writingMenuTooltip: 문체 학습, 로컬 기억 회상, 복선 간트, 권말 회고, 다중 버전 비교 열기
-    contextDelivery: "컨텍스트 전달 내역"
+    contextDelivery: 컨텍스트 전달 내역
+    macroReview: 단계 점검 센터
   style:
     afterTextLabel: 작가 최종본
     afterTextPlaceholder: 직접 다듬은 최종 원고 구절을 붙여넣거나 입력하세요…
@@ -129,7 +127,7 @@ cocreation:
       L3: L3 전술 리콜
     tiersTitle: 계층별 용량 예산
     title: 로컬 기억 회상 미리보기
-    totalTokensBadge: "추정 {tokens} 한도"
+    totalTokensBadge: 추정 {tokens} 한도
     trackBadge: "트랙: {track}"
     truncated: 잘림
     zeroCostHint: 로컬 인덱스만으로 실시간 시뮬레이션하며 모델 호출이나 과금이 발생하지 않습니다.
@@ -161,13 +159,13 @@ cocreation:
       cleared: 현재 세션의 컨텍스트 스냅샷 슬롯을 비웠습니다
     turnMeta: 턴 {turnId} · SHA {sha}
     exemplars:
-      title: "문체 예시 전달 요약"
+      title: 문체 예시 전달 요약
       densityBadge: "밀도: {tier}"
-      abstractMutedBadge: "추상 문체 지침 음소거됨"
-      pinnedStat: "고정 {count}개 ({chars}자)"
-      dynamicStat: "동적 {count}개 ({chars}자)"
-      slotPinned: "고정"
-      slotDynamic: "동적"
+      abstractMutedBadge: 추상 문체 지침 음소거됨
+      pinnedStat: 고정 {count}개 ({chars}자)
+      dynamicStat: 동적 {count}개 ({chars}자)
+      slotPinned: 고정
+      slotDynamic: 동적
   foreshadow:
     addButton: 복선/정보 격차 추가
     badge:
@@ -224,58 +222,12 @@ cocreation:
     threadColumn: 서스펜스 스레드
     toast:
       saved: 복선 스레드를 저장했습니다
-  retro:
-    buildButton: 이번 권 회고 생성
-    carryOverCount: 이월 스레드 {count}건
-    field:
-      endChapter: 종료 장
-      startChapter: 시작 장
-      volumeIndex: 권 번호
-      volumeTitle: 권 제목(선택)
-      volumeTitlePlaceholder: "예: 제1권 잠룡재연"
-    growthTitle: 이번 권 인물 상태 변화
-    handoffTitle: 다음 권 도입 인계 팩 미리보기
-    kpi:
-      fulfillment: 약속 회수율
-      growthCount: 인물 변화 수
-      infoGaps: 미해결 정보 격차
-      unresolved: 미회수 복선
-    loadNextOpening: 다음 권 도입 팩 미리보기
-    nextOpeningTitle: 제 {volume} 권 도입 인계 컨텍스트
-    pacing:
-      empty: 이 권 범위에 아카이브된 장 분량 통계가 아직 없습니다.
-      summary: 총 {chapterCount}장, 평균 {avgWordCountPerChapter}자(범위 {minWordCount}–{maxWordCount}자), 미회수 스레드 {unresolvedThreadCount}건.
-    pacingTitle: 구조화 템포 요약
-    subtitle: 미회수 복선, 인물 상태 변화, 약속 회수율 및 다음 권 도입 인계 팩을 통합 집계
-    title: 권말 회고 및 연속성 감사
-    toast:
-      built: 권말 회고 보고서를 생성하고 저장했습니다
-      noOpeningContext: 이전 권에서 인계할 다음 권 도입 컨텍스트를 찾지 못했습니다
-    unresolvedListTitle: 다음 권으로 이월되는 미회수 스레드
-  pov:
-    chapterTextLabel: 감사할 장 본문
-    chapterTextPlaceholder: 전지적 시점 유출을 점검할 본문 단락을 붙여넣으세요…
-    characterLabel: 인물 이름
-    characterPlaceholder: "예: 임묵"
-    checkedSummary: 인지 주장 {checked}건 검증 완료, 미확인 인용 {skipped}건 건너뜀.
-    knowledgeKeyLabel: 점검할 비밀 단서
-    knowledgeKeyPlaceholder: "예: 숨겨진 종탑 장치"
-    leakTitle: POV 전지적 스포일러 위반 {count}건 감지
-    leakType:
-      mistaken-belief-violation: 오인 상태 위반
-      unacquired-knowledge: 미획득 정보 조기 유출
-    passTitle: POV 전지적 스포일러가 감지되지 않았습니다
-    quoteLabel: 원문 인용(선택)
-    quotePlaceholder: 비워두면 장 본문에서 자동으로 샘플링하여 검증합니다
-    runButton: 시점 스포일러 감사 실행
-    subtitle: 현재 장 지평선에서 인물의 인지/미인지/오인 경계를 검증해 전지적 시점 유출을 차단합니다.
-    title: 시점 스포일러 감사
   draw:
     addDirection: 방향 추가
-    adoptAction: 이 안 채택 후 반영
+    adoptAction: 이 버전 사용
     adoptConfirmMessage: 후보 "{label}"을(를) 채택해 대상 장에 기록합니다. 나머지 후보는 폐기됩니다. 계속할까요?
     adoptConfirmTitle: 이 후보 원고를 채택하시겠습니까?
-    adoptedLabel: 채택 및 반영 완료
+    adoptedLabel: 선택·저장됨
     avgSentence: 평균 문장 {value}자
     basePromptLabel: 장면 기본 지시
     basePromptPlaceholder: 이 장면의 핵심 갈등, 등장인물, 주요 비트를 설명하세요…
@@ -306,20 +258,20 @@ cocreation:
     removeDirection: 이 방향 제거
     resultsTitle: 후보 결과 비교({count}개)
     runButton: "{count}개 방향 동시 드로우"
-    subtitle: 2~10갈래 다방향 드로우, 오프닝 아레나 블라인드 순위, 동일 주제 3장면 연출을 지원하며 채택·혼합·재생성이 가능합니다
+    subtitle: 2–10안 생성, 초반 비교, 다각도 시험 집필을 지원하며 원하는 안을 저장하거나 융합해 다듬을 수 있습니다
     textOnlyBadge: 텍스트 전용 · 이미지 생성 없음
     title: 다중 버전 뽑기 비교
     toast:
-      adopted: '"{label}"을(를) 채택해 기록했습니다({chars}자)'
+      adopted: 「{label}」을(를) 저장했습니다 ({chars}자)
     winnerBadge: 선정됨
     targetChapterLabel: 대상 기록 장
     targetChapterPlaceholder: 기록할 장을 선택하세요
-    noTargetChapterHint: 이 프로젝트에 사용 가능한 장 파일이 아직 없습니다. 후보를 채택하기 전에 먼저 장을 생성하세요.
+    noTargetChapterHint: 아직 프로젝트에 장 파일이 없습니다. 먼저 장을 만든 뒤 저장하세요.
     arena:
       modeAria: 드로우 모드 전환
       modeStandard: 표준 드로우
       modeOpening: 오프닝 아레나
-      modeScenarioPivot: 동일 주제 3장면
+      modeScenarioPivot: 다각도 시험 집필
       variantCountLabel: 후보 수
       variantCountOption: "{count}개 후보"
       openingModeHint: 기본으로 5가지 직교 도입 전략과 상투어 블랙리스트를 적용하고, 전체 개요·문체·작가 취향을 자동 반영해 블라인드 순위와 1~3장 계약 기준 점수를 제공합니다.
@@ -333,7 +285,7 @@ cocreation:
         foil_noise_buffer: 조연 소음 완충 배치
         moving_stage: 이동 무대
       optionalConstraintsToggle: 장면 앵커 제약(시공간 / 관계 / 소품 / 감각)
-      optionalConstraintsHeader: 동일 주제 3장면 앵커
+      optionalConstraintsHeader: 다각도 시험 집필 장면 앵커
       optTimeSpace: 시공간 좌표
       optTimeSpacePlaceholder: "예: 비 내리는 밤 대합실, 막차 출발 10분 전"
       optRelationshipPressure: 관계 긴장감
@@ -359,9 +311,9 @@ cocreation:
       hybridSelectedBadge: "{count}안 선택됨(2개 이상 필요)"
       hybridInstructionsLabel: 합성 및 취사선택 지시(선택)
       hybridInstructionsPlaceholder: "예: 1안의 서스펜스 도입부를 취하고 3안의 건조한 대사 템포를 이어 붙이기…"
-      hybridHint: 최소 2개 후보를 선택하면 장점을 결합한 단일 초고로 합성해 원자적으로 기록합니다.
+      hybridHint: 후보를 2개 이상 고르면 하나의 초고로 합쳐 바로 저장합니다.
       hybridSubmit: 합성 후 대상 장에 기록
-      hybridSuccessToast: 다안 합성을 완료하고 기록했습니다({chars}자)
+      hybridSuccessToast: 통합 초고를 저장했습니다 ({chars}자)
       critiqueAction: 비평 후 재드로우
       critiqueTitle: 비평 피드백 → 취향 반영 후 재생성
       critiqueLabel: 이번 라운드 아쉬운 점 / 다음 수정 요구
@@ -439,7 +391,7 @@ cocreation:
     showcaseWriteDenied: 데모 샌드박스(00000)는 읽기 전용 보호 모드이므로 이 쓰기 작업이 차단되었습니다.
     showcaseBillingDenied: 데모 샌드박스(00000)에서는 유료 모델 호출이나 과금 요청이 차단됩니다.
     ratingTrackBlocked: 활성 등급 트랙 안전 경계에 의해 이 작업이 차단되었습니다.
-    drawTargetRequired: 이 초고를 채택하기 전에 유효한 대상 장 파일을 먼저 선택하세요.
+    drawTargetRequired: 저장하기 전에 유효한 대상 장 파일을 선택하세요.
     bridgeUnavailable: 로컬 공동 창작 커널 서비스에 연결할 수 없습니다. 프로젝트가 올바르게 열려 있는지 확인하세요.
   enums:
     entityKind:
@@ -468,35 +420,149 @@ cocreation:
       compacted: 압축 병합됨
       other: 정책에 따라 제외됨
   delivery:
-    title: "컨텍스트 전달 내역"
-    subtitle: "이번 집필에 실제로 포함된 자료 블록과 예산 상태를 읽기 전용으로 확인합니다"
-    refreshBtn: "새로 고침"
-    readOnlyNotice: "확인 전용 화면입니다. 여기서 프롬프트를 편집하거나 저장할 수 없습니다."
-    loading: "전달 기록 불러오는 중…"
-    emptyTitle: "전달 기록이 아직 없습니다"
-    emptyDesc: "집필을 한 번 완료하면 실제로 전달된 자료 블록과 축소 내역이 표시됩니다."
-    slotSelectAria: "스냅샷 배치 선택"
+    title: 컨텍스트 전달 내역
+    subtitle: 이번 집필에 실제로 포함된 자료 블록과 예산 상태를 읽기 전용으로 확인합니다
+    refreshBtn: 새로 고침
+    readOnlyNotice: 확인 전용 화면입니다. 여기서 프롬프트를 편집하거나 저장할 수 없습니다.
+    loading: 전달 기록 불러오는 중…
+    emptyTitle: 전달 기록이 아직 없습니다
+    emptyDesc: 집필을 한 번 완료하면 실제로 전달된 자료 블록과 축소 내역이 표시됩니다.
+    slotSelectAria: 스냅샷 배치 선택
     slotOption: "스냅샷 #{seq} ({tokens} Token)"
     episodeBadge: "챕터 단위: {episode}"
-    episodeFallback: "현재 챕터"
-    budgetBadge: "추정 {tokens} / {window} Token"
+    episodeFallback: 현재 챕터
+    budgetBadge: 추정 {tokens} / {window} Token
     statusCount:
-      selected: "선택 {count}"
-      compressed: "압축 {count}"
-      dropped: "제외 {count}"
-      missing_required: "필수 누락 {count}"
+      selected: 선택 {count}
+      compressed: 압축 {count}
+      dropped: 제외 {count}
+      missing_required: 필수 누락 {count}
     mutedSlotsNotice: "비활성화된 보조 슬롯: {slots}"
-    blockMetrics: "추정 {tokens} Token · {chars}자"
-    requiredTag: "필수"
-    reasonToggle: "처리 설명 보기"
+    blockMetrics: 추정 {tokens} Token · {chars}자
+    requiredTag: 필수
+    reasonToggle: 처리 설명 보기
     status:
-      selected: "선택됨"
-      compressed: "압축됨"
-      dropped: "제외됨"
-      missing_required: "필수 누락"
+      selected: 선택됨
+      compressed: 압축됨
+      dropped: 제외됨
+      missing_required: 필수 누락
     block:
-      chapterNodes: "챕터 노드 및 줄거리"
-      spatialWorldSim: "공간 및 세계 상태"
-      writingRulesContract: "집필 규칙 및 제약"
-      climaxDirective: "절정 호흡 안내"
-      activeDecisions: "적용 중인 결정 기록"
+      chapterNodes: 챕터 노드 및 줄거리
+      spatialWorldSim: 공간 및 세계 상태
+      writingRulesContract: 집필 규칙 및 제약
+      climaxDirective: 절정 호흡 안내
+      activeDecisions: 적용 중인 결정 기록
+  macroReview:
+    title: 단계 점검 센터
+    subtitle: 무료 로컬 빠른 점검 후 필요할 때만 심층 독해를 실행해 수정점, 인계 메모, 하이라이트를 관리하세요
+    scope:
+      unit: 유닛 점검
+      volume: 권 점검
+      milestone: 전체 마일스톤
+    action:
+      runUnit: 유닛 점검
+      runVolume: 권 점검
+      runMilestone: 전체 마일스톤 점검
+      cancelKeepChunks: 중지 (완료 조각 유지)
+      historyLabel: 저장된 점검 기록
+      chapterRange: "{start}–{end}장"
+      volumeNumber: "{index}권"
+    status:
+      backfillProgress: 기록 보완 {done}/{total}
+      runningPulse: 무료 로컬 점검 중…
+      runningLayer2: 심층 독해 분석 중…
+      staleNotice: 장면이나 설정이 변경되었습니다. 무료 점검을 다시 실행해 보세요.
+    empty:
+      title: 아직 점검 기록이 없습니다
+      desc: 위 버튼으로 무료 로컬 빠른 점검을 시작하세요.
+    pulse:
+      title: 무료 빠른 점검 및 예상 비용
+      subtitle: 로컬 규칙 검사가 완료되었습니다. 독자 시점 평가와 하이라이트 추천이 필요할 때 심층 독해를 시작하세요.
+      freeBadge: 무료 로컬 점검
+      cachedBadge: 변경 없는 결과 재사용
+      kpiChapters: 대상 장 수
+      kpiFindings: 발견 항목
+      kpiMainRatio: 주 줄거리 비중
+      kpiBreathingRatio: 여백 비중
+      coldStreakNotice: "{count}장 연속으로 전개 위주였습니다. 다음 틈에 좋아하는 취향을 살짝 담아 보세요."
+      sandboxReadonlyNotice: 읽기 전용 예시 작품입니다. 과금이나 쓰기 없이 무료 점검만 가능합니다.
+      costEstimate: 예상 {chunks}개 · 약 {tokens} 토큰 · {usd}
+      resumableChunks: 완료된 {count}개부터 이어서 실행 가능
+      startLayer2Btn: 심층 독해 시작
+      resumeLayer2Btn: 이어서 실행
+    severity:
+      info: 참고
+      warning: 주의
+      blocker: 필수 수정
+    issue:
+      homogenizedPlotSolution: 여러 전개의 해법이 비슷합니다.
+      powerCostInflation: 능력이나 위기 상승에 비해 대가가 가볍습니다.
+      resourceScarcityEvaporation: 희소 자원의 긴장감이 약해졌습니다.
+      characterGrowthStagnation: 주요 인물의 변화가 정체되어 있습니다.
+      characterToolization: 일부 인물이 지나치게 기능적으로 보입니다.
+      characterVoiceDrift: 인물 말투가 초반과 달라졌습니다.
+      worldAmnesiaZeroAftermath: 큰 사건 이후의 파장이 부족합니다.
+      zombieSettingAsset: 강조한 설정이나 물건이 거의 쓰이지 않습니다.
+      suspenseShelfLifeExpired: 떡밥과 미스터리가 오래 방치되었습니다.
+      epistemicGapStall: 독자와 인물 간 정보 격차가 멈춰 있습니다.
+      timelineDensityDistortion: 작중 시간 흐름과 사건 밀도가 어긋납니다.
+      proseStyleDrift: 문체 톤이 서서히 이동하고 있습니다.
+      crossChapterAiClicheNgram: 여러 장에서 비슷한 상투구가 반복됩니다.
+      depictionRepetitionFatigue: 익숙한 외모 묘사가 잦습니다.
+      depictionLongForgetGap: 주요 인물이나 특징이 오래 언급되지 않았습니다.
+      volumeSettlementWeak: 권말 마무리의 카타르시스가 다소 약합니다.
+      postVolumeSagRisk: 다음 권을 여는 동력이 약합니다.
+      authorFlowColdStreak: 연속으로 개인적인 온기가 줄었습니다.
+      inkAllocationInverted: 배경 설명이 핵심 매력을 누르고 있습니다.
+    col1:
+      title: 수정 사항 및 보완안
+      empty: 수정이 필요한 객관적 문제가 없습니다.
+      retconBridge: 후속 장 있음 · 앞쪽 보완 권장
+      jumpToFix: 해당 장으로 이동
+    col2:
+      title: 다음 단계 인계 및 개고
+      autoFactsTitle: 자동 반영되는 읽기 전용 사실
+      autoFactsEmpty: 자동 메모가 없습니다.
+      handoffHeader: 제{index}권 "{volume}" ({chapters}화) 인수인계 요약
+      handoffHeaderNoTitle: "제{index}권 ({chapters}화) 인수인계 요약"
+      handoffHeaderWithPrefixedTitle: "{volume} ({chapters}장) 인계 요약"
+      handoffMetrics: 이행률 {fulfillment}, 지연 {overdue}건, 화당 평균 {avgWords}자, 미회수 단서 {unresolvedThreads}건
+      handoffForeshadows: 이월 복선
+      handoffInfoGaps: 미해결 정보 차
+      handoffGrowth: 캐릭터 변화
+      fieldGrowthTurningPoint: "성장 전환점"
+      fieldGrowthArc: "성장 서사"
+      handoffHighlights: 유지할 명장면
+      handoffMandates: 다음 단계 메모
+      mandatesTitle: 확인 대기 개고 제안 (체크 시 반영)
+      mandatesEmpty: 대기 중인 제안이 없습니다.
+      notesLabel: 메모 및 남길 문장
+      notesPlaceholder: 한 줄에 하나씩 입력…
+    col3:
+      title: 몰입력 · 취향 · 하이라이트
+      refusalDegraded: 일부 구간이 안전 차단으로 완화 표시되었습니다.
+      pullTitle: 다음 장을 부르는 힘
+      tasteTitle: 핵심 취향 충족도
+      livingTitle: 생동감과 피로도
+      emotionFlowTitle: 감정 완급 균형
+      layer2Pending: 아직 심층 독해를 실행하지 않았습니다.
+      conflictsTitle: 신호 방향 충돌 · 선택해 주세요
+      layer1Label: 객관 신호
+      layer2Label: 독자 인상
+      pickLayer1: 객관 따르기
+      pickLayer2: 독자 인상 따르기
+      highlightsTitle: 추천 하이라이트
+      promoteBtn: 예시 라이브러리 저장
+      promoted: 저장됨
+    telemetry:
+      title: 고급 진단 · 시스템 추적
+      empty: 추적 기록이 없습니다.
+    toast:
+      layer2Done: 심층 독해가 완료되었습니다
+      cancelled: 중지되었으며 완료된 조각을 보관했습니다
+      jumped: "{order}장으로 이동했습니다"
+      notesSaved: 메모를 저장했습니다
+      highlightPromoted: 하이라이트를 예시 라이브러리에 저장했습니다
+    exposureStrip:
+      summary: 묘사 휴식 중 {cooled}건 · 문체 변화 알림 {warnings}건
+      openBtn: 검토 패널에서 보기/해제

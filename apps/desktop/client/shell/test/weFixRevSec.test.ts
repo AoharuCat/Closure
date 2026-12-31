@@ -79,16 +79,22 @@ vi.mock('../main/ipc/projectIpc', () => ({
   getSenderWatchedProjectDir: (senderId: number) => state.senderProjectById.get(senderId),
 }));
 
-import { closeDb } from '../main/db';
+import { closeDb } from '@closure/storage-engine/db';
 import {
   SHOWCASE_SANDBOX_PROJECT_ID,
   clearEphemeralShowcaseProject,
   ensureProject,
   getProject,
   registerEphemeralShowcaseProject,
-} from '../main/db/projectRepository';
-import { getActiveCraftKbLocale, setActiveCraftKbLocale } from '../main/db/craftKbPaths';
-import { recordVisualDerivation, upsertVisualAsset } from '../main/db/visualRegistryRepository';
+} from '@closure/storage-engine/db/projectRepository';
+import {
+  getActiveCraftKbLocale,
+  setActiveCraftKbLocale,
+} from '@closure/storage-engine/db/craftKbPaths';
+import {
+  recordVisualDerivation,
+  upsertVisualAsset,
+} from '@closure/storage-engine/db/visualRegistryRepository';
 import {
   allowPath,
   allowReadableStaticRoot,
@@ -97,34 +103,35 @@ import {
   getProjectsRoot,
   initProjectsRoot,
   revokePath,
-} from '../main/ipc/pathGuard';
+} from '@closure/shell-core/core/pathGuard';
 import {
   installShowcasePathWriteGuard,
   registerShowcaseSenderProjectResolver,
-} from '../main/ipc/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { registerVisualDirectorIpc } from '../main/ipc/visualDirectorIpc';
 import { registerCraftKbAndPresetHubIpc } from '../main/ipc/craftKbAndPresetHubIpc';
 import { registerProjectMetaIpc } from '../main/ipc/projectMetaIpc';
 import { registerWorldIpc } from '../main/ipc/worldIpc';
-import { executeSafeDelete } from '../main/ipc/safeDeleteCoordinator';
+import { executeSafeDelete } from '../main/ipc/safeDelete/executeEntityAndAssetDelete';
 import { CREDITS_READ_ELECTRON_NOTICE_CHANNEL, registerCreditsIpc } from '../main/ipc/creditsIpc';
-import { _setCraftKbLocaleReindexForTest, registerConfigIpc } from '../main/ipc/configIpc';
-import { authorizeLocalCodexPath } from '../main/imageStudio/personalCodexImporter';
-import { authorizeCommunityPackLocalArchive } from '../main/imageStudio/communityDictionaryDownloader';
-import { OptionalLocalVisualToolManager } from '../main/imageStudio/visualPipelineService';
+import { _setCraftKbLocaleReindexForTest } from '../main/config/modelConfigWriters';
+import { registerConfigIpc } from '../main/ipc/configIpc';
+import { authorizeLocalCodexPath } from '@closure/media-research/imageStudio/personalCodexImporter';
+import { authorizeCommunityPackLocalArchive } from '@closure/media-research/imageStudio/communityDictionaryDownloader';
+import { OptionalLocalVisualToolManager } from '@closure/media-research/imageStudio/visualPipelineService';
 import {
   readNovelAiCredentialFromMainVault,
   resetStudioPreferencesCacheForTest,
   saveStudioAccount,
   saveStudioRelayAccount,
-} from '../main/imageStudio/studioPreferencesStore';
+} from '@closure/media-research/imageStudio/studioPreferencesStore';
 import {
   ArtifactSecurityError,
   downloadVerifiedArtifactToBuffer,
   downloadVerifiedArtifactToFile,
   extractVerifiedZipArchive,
   preScanZipCentralDirectory,
-} from '../main/tools/verifiedArtifactDownloader';
+} from '@closure/shell-core/tools/verifiedArtifactDownloader';
 import afterPackSlim from '../build/afterPackSlim.mjs';
 
 function sha256(buf: Buffer): string {

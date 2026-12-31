@@ -8,7 +8,6 @@ import {
   foldPathForDenyOrKey,
   normalizeChapterIdParam,
   shouldExcludeChapterFromTrack,
-  type AuthorOpinionReceiptPill,
   type AuditChapterPovIpcInput,
   type AuditChapterPovIpcResult,
   type BuildVolumeRetrospectiveIpcInput,
@@ -100,22 +99,22 @@ import {
   getForeshadowGanttFromSource,
   upsertForeshadowViaPromiseRegistry,
 } from '../db/foreshadowIndexer';
-import { withProjectLock } from '../fs/projectWriteLock';
-import { assertWritableSafePath } from '../ipc/pathGuard';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
+import { assertWritableSafePath } from '@closure/shell-core/core/pathGuard';
 import {
   readProjectChapterTrackMetadata,
   resolveProjectEffectiveRatingTrack,
-} from '../ipc/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   collectProjectAdultMaterialRelKeys,
   collectProjectAdultVisualAssetRelKeys,
   hasRestrictedFrontmatterDocument,
   isProjectFileAdultRestricted,
   isRestrictedAdultRelativePath,
-} from '../ipc/toolHandlers/restrictedBlockSanitizer';
-import { assertNoSecretLeakInDto } from '../security/strictSecretVault';
-import type { ResolvedSecurityScope } from '../security/securityAndScopeMiddleware';
-import { runUnifiedSlotOneShot } from './piDurable/nativeOneShotRouting';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
+import { assertNoSecretLeakInDto } from '@closure/shell-core/security/strictSecretVault';
+import type { ResolvedSecurityScope } from '@closure/shell-core/security/securityAndScopeMiddleware';
+import { runUnifiedSlotOneShot } from '@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting';
 import {
   atomicWriteProjectFileUnlocked,
   createProductionDrawVariantGenerator,
@@ -128,11 +127,14 @@ import {
   preserveChapterFrontmatterForWrite,
   readCurrentOverlayHashes,
   resolveSafeRelativeTarget,
-  retainOpeningArenaCritiqueOpinion,
   runChapterPostWriteSyncUnlocked,
   synthesizeHybridDrawVariant,
 } from './cocreationKernelRuntimeHelpers';
 import { buildNextBeatCardsPrompts } from './cocreationDrawAndHindsightHelpers';
+import {
+  appendOpeningArenaAuthorialContext,
+  retainArenaCritiqueWithAuthorTaste,
+} from './openingArenaAuthorialHelper';
 export { createProductionDrawVariantGenerator, resolveSafeRelativeTarget };
 import {
   auditChapterPovOp,
@@ -223,7 +225,7 @@ export type SelectDrawVariantKernelInput = Omit<SelectDrawVariantIpcInput, 'winn
 export type SelectDrawVariantKernelResult = SelectDrawVariantIpcResult & {
   readonly action?: 'adopt' | 'hybrid_synthesize' | 'critique_and_regenerate';
   readonly synthesizedText?: string;
-  readonly opinionReceipt?: AuthorOpinionReceiptPill;
+  readonly opinionReceipt?: ReturnType<typeof retainArenaCritiqueWithAuthorTaste>;
   readonly regeneratedSession?: DrawVariantsSessionDto;
   readonly chapterAutoCreated?: boolean;
   readonly episodeRefs?: readonly string[];
@@ -797,26 +799,21 @@ export class CocreationKernelService {
           includeSceneAnchors: input.includeSceneAnchors,
           globalDbPath: this.hindsightGlobalDbPath,
         });
+    const basePrompt = isShowcase
+      ? input.basePrompt
+      : appendOpeningArenaAuthorialContext(input.basePrompt, {
+          projectPath: input.projectPath,
+          effectiveRatingTrack: scope.ratingTrack.track,
+        });
     const session = await this.drawScheduler.draw({
-      projectPath: input.projectPath,
-      targetChapterId: input.targetChapterId,
-      mode: input.mode,
-      variantCount: input.variantCount,
-      directorConstraints: input.directorConstraints,
-      antiClicheBlacklist: input.antiClicheBlacklist,
-      maxConcurrency: input.maxConcurrency,
-      onVariantProgress: input.onVariantProgress,
+      ...input,
       groundedContext: grounded.markdown || undefined,
       groundedContextTokens: grounded.estimatedTokens,
-      basePrompt: input.basePrompt,
-      baselineText: input.baselineText,
-      directions: input.directions,
+      basePrompt,
       generator: this.getDrawGen(input.projectPath, scope.ratingTrack.track, input.targetChapterId),
       judgeLlmRunner: this.drawJudgeRunner,
-      abort: input.abort,
       isShowcaseSandbox: isShowcase,
       effectiveRatingTrack: scope.ratingTrack.track,
-      requireAdultTrack: input.requireAdultTrack,
     });
     if (!isShowcase) await persistDrawSessionSnapshotBestEffort(session);
     assertNoSecretLeakInDto(session);
@@ -864,7 +861,7 @@ export class CocreationKernelService {
       const critique = input.critique?.trim();
       if (!critique)
         throw new Error('draw-variants: critique is required for critique_and_regenerate');
-      const opinionReceipt = retainOpeningArenaCritiqueOpinion({
+      const opinionReceipt = retainArenaCritiqueWithAuthorTaste({
         projectPath: input.projectPath,
         session,
         critique,
@@ -965,8 +962,8 @@ export class CocreationKernelService {
             : path.resolve(input.projectPath);
           const resolvedTarget = existsSync(absTarget) ? realpathSync.native(absTarget) : absTarget;
           const [{ getDb, isDbOpen }, { getProject, listProjects }] = await Promise.all([
-            import('../db/index'),
-            import('../db/projectRepository'),
+            import('@closure/storage-engine/db'),
+            import('@closure/storage-engine/db/projectRepository'),
           ]);
           const dbDeps = isDbOpen() ? { getDb, getProject, listProjects } : undefined;
           const restricted = isProjectFileAdultRestricted({

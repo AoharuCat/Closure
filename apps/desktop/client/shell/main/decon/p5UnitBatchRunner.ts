@@ -6,8 +6,8 @@ import type {
   DeconSpan,
   GenerationFinishReason,
 } from '@closure/shared-contracts';
-import { isDeconSlotAntigravityAcp } from './deconAcpBudget';
-import type { DeconGenerateText } from './deconLlmCore';
+import { isDeconSlotAntigravityAcp } from '@closure/creative-domains/decon/deconAcpBudget';
+import type { DeconGenerateText } from '@closure/creative-domains/decon/deconLlmCore';
 import { runDeconPassUnits } from './deconPassUnitRunner';
 import {
   applyDeconCostUpdate,

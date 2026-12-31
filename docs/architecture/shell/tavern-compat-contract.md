@@ -118,3 +118,23 @@
    - **通用最小改写原则（全 3 模式强制通用，单一真相常量 `UNIVERSAL_MINIMAL_REWRITE_PRINCIPLES`）**：无论 `deep_fusion`、`tavern_first` 还是 `closure_first`，一律遵守：(1) 尽量保留原文表达风格、语感、措辞习惯、结构层级与隐含配合意图；(2) 严禁整篇重写、润色改腔、道德说教或无故删减不冲突原始规则；(3) 仅对实际存在 RP 互动口吻（`{{user}}`/`{{char}}` 玩家回合交互）或与模式边界/Closure `protected_core` 直接冲突的句子做最小局部手术；(4) 所有 `[[CLOSURE_KEEP_BLOCK_k]]` 冻结占位符 100% 原字节完整保留。
    - **改写后本地决策模型复判与有界重试**：改写输出须通过 SSoT 拒答检测、锚点完整性校验与 4 问 `choice-only` 复判（`Q_refusal_or_preach` / `Q_style_preserved` / `Q_rp_cleaned` / `Q_verdict` + 残留 RP 与非 `closure_first` 下 `< 35%` 异常收缩兜底）；默认最多 2 轮定向重试，耗尽绝不死循环并无损回退 `localFallbackContent`（`judgeVerdict: 'rejected_fallback_local'`、`canRequestMoreRetries: true` 供用户决定批准继续重试或直接采用本地回退）。
    - **决策模型与改写模型单源生产接线（`store/novelizerModelBridge.ts`、`main/index.ts`、`modelGatewayIpc.ts`）**：`createDefaultTavernDecisionRunner()` 统一供 `tavernCompatIpc` 与 `modelGatewayIpc` 共用——第一顺位本机 `llama-systemone`，第二顺位仅放行用户显式标注 `key.providerTag === 'unmoderated'`（复用 `providerTagSchema`）的在线 HTTP Decision 连接（非 `semif`），未标注或 `low-moderation` 一律安全跳过并降级 0-LLM 启发式；默认改写器优先本地回环文本模型 → 低审/无审查增强模型 → 常规聊天模型（强制 `tavern: { bypass: true }` 防递归）。
+
+---
+
+## 8. ST 1:1 对齐、8-Marker 双通道映射、自动流式体检与 75/25 单界面工作台（Wave T1–T2 · 2026-12-25）
+
+1. **L1 严格 1:1 对齐 SillyTavern 原版内核（零山寨分组 / 零互斥连坐 / 零未挂载污染）**：
+   - 彻底删除 `tavernPresetGrouping.ts` 与 `TavernPresetGroupedList.tsx` 及伪 `isExclusive` 互斥单选连坐关闭逻辑；列表严格按激活 `prompt_order[characterId]`（ChatCompletion 优先 `100001`）渲染，未挂载词条（detached）单独收口于底部折叠池供手动「追加挂载」。
+   - 补齐 `injection_trigger` 生成类型过滤、`forbid_overrides` 与 `{{original}}`、`main` 禁用相对占位锚点、同 `(depth, order)` `assistant -> user -> system` 合并排序、Marker 自定义 `role/position/depth/order`、`promptPostProcessor` `single`/`claude`/`*_tools` 区分与 `squashSystemMessages` 排除表。
+   - 宏与正则补齐 `<USER>`/`<BOT>`/`<CHAR>`、全局/局部变量全簇、`xbsetvar` + `xbgetvar` 点号/数组嵌套路径、`{{trim}}` 仅删换行、日期时间与上下文宏、`minDepth >= -1` 与 `REASONING(6)` 通道；新增 `xmlShellPruner.ts` 自动剪除包裹空 Marker 的悬挂空 XML 壳。
+2. **单源 8-Marker 双通道映射与 Dry-Run 实算**：
+   - `closureContextAdapter.ts` 统一 HTTP API 与 CLI/ACP 双通道填充 8 大内置 ST Marker 与 `macroContext`（`{{user}}`/`{{char}}`），空槽位如实标注「无数据」并联动剪枝空 XML 壳。
+   - `executeDryRunPreset`（`store/smartAdaptHandlers.ts`）单源复用 `dryRunCompileTavernPreset` 与 `inspectPresetPromptDependencies`，消除重复估算，精确返回 `realTokens`（CJK 感知）、`prunedXmlShellIds`、`unresolvedMacroVars` 与 `compiledMessages`。
+3. **小白X 分级治理、v3 三层判定管线（1A+2A+3A）与按需单条评估**：
+   - `classifyXiaobaiScheduledTasks` 将 `xiaobai_ext.scheduledTasks` 精准拆分为 `config_panel`（配置选项盒，由 Closure 智能配置工作台接管）与 `native_overlap_task`（记忆/档案/大纲/文风/生图/语音定时任务，由 Closure 原生引擎接管），横幅诚实展示受影响依赖词条数，不再谎称「正文照常生效」。
+   - **三层判定优先级（`TAVERN_SMART_ADAPT_SCHEMA_VERSION = 3`）**：Layer 1（`compiler/stNativeStructure.ts`）先于一切规则解析 8 个 ST 内置 `marker`（`st_marker`/`inert_marker`）、4 个 `system_prompt: true` 原生槽位（`st_system_slot`/`st_native_slot`）、`prompt_order` 序列级成对 XML 结构边界（同显同隐，永不半拆）、紧邻 `chatHistory` ±1 单符号边界与作者默认关闭的说明/版权/分隔卡片（`note_comment`/`inert_shell`）；Layer 2（`smartPromptHeuristics.ts`）零宽泛关键词猜语义，仅留 4 条客观工程护栏（失效扩展、空/注释、显式 HTML/CSS/JS 前端代码挂件、Stage 2 运行时安全守卫），其余词条中性透传为 `general_instruction`/`pending_analysis`。
+   - **统一单趟 Layer 3 + 逐条增量落盘 + 按需单条评估（`targetPromptId`）**：`smartCompileScheduler.ts` 将矩阵路由与智能标注合并为单趟 4 问请求（`q_category`/`q_novelize`/`q_conflict`/`q_prose_slot`），自动编译仅针对已启用且为 `pending_analysis` 的词条，逐条经 `writeRoutingMatrixCache` 增量落盘并流式推送 `matrix_progress`（`phase: 'unified'` + `updatedEntryId`/`updatedAnnotation`），支持中途取消后自动断点续跑与 `targetPromptId` 按需单条评估（含默认关闭词条，同预设串行且不擦除其余词条）；本地 `llama-server` 单请求 60s 超时仅在 `owner.ts` 内部触发 `AbortError` + 有界 `/health` 503 重探保活，对外降级普通错误免中断写作流。用户采纳推荐开关（`apply_smart_recommendations`）强制经过确认预览，关闭态词条静默不弹告警（3A）。
+4. **单一 75% / 25% 酒馆工作台（严禁拆双视图）**：
+   - **左 75%**：1:1 ST 原版 `prompt_order` 列表 + 行内 Fluent 2 智能标注徽标（越狱/破限、文风、视角冲突、纯RP、空XML壳已剪枝、已映射来源、依赖小白X）+ Dry-Run 真实 Token 数 + 顶部快捷筛选（`全部` / `有效配置` / `已启用` / `锚点` / `已隔离/无效项`）+ 底部未挂载词条折叠池。
+   - **右 25%（`TavernSmartAdaptSidebar.tsx`）**：判定模型状态与流式进度条/取消、4 项核心 KPI 摘要、一键重分析 / 确认采纳推荐 / 打开 `TavernDryRunPreviewDrawer`，以及选中词条诊断详情与快捷「单条小说化改写 / 采纳建议 / 跳转编辑」；窄视口响应式纵排。
+   - Tab 2（`TavernMatrixTable.tsx`）在 `decisionModelAvailable === true` 且缓存为 `heuristic_fallback` 时，横幅按钮改为「立即用本地判定模型智能编译」（不再误导跳转设置页）。

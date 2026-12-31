@@ -1,5 +1,5 @@
 import type { GatewayClaimsDesktopApi } from '../contracts/piDialoguePorts';
-import type { CreateAgentSessionInput } from './agentSessionTypes';
+import type { CreateAgentSessionInput, StreamAgentMessageInput } from './agentSessionTypes';
 type DesktopSessionPermMode = 'discussion' | 'execution' | 'readonly' | 'suggest' | 'auto';
 type DeconScoped = {
   projectId?: string;
@@ -706,14 +706,7 @@ export interface ClosureDesktopApi {
       | { ok: true; removed: number }
       | { ok: false; reason: 'not-found' | 'running' | 'tool-activity' }
     >;
-    streamAgentMessage(input: {
-      sessionId: string;
-      content: string;
-      attachments?: unknown[];
-      childRoundTarget?: WorkbenchChildRoundTarget;
-      childRoundActionId?: string;
-      resumeTurn?: ResumeTurnInput;
-    }): Promise<StreamAgentMessageResult>;
+    streamAgentMessage(input: StreamAgentMessageInput): Promise<StreamAgentMessageResult>;
     onAgentStreamEvent(callback: (event: { type: string; data: unknown }) => void): () => void;
     onImageRelayProgress(
       callback: (progress: { current: number; total: number }) => void,

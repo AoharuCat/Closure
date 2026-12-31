@@ -280,8 +280,8 @@ craft:
         custom: Habilidades do Projeto e Próprias
       displayNames:
         screenwritingCraft: Ofício de Roteiro e Pivô em 3 Cenários
-        openingThreeChaptersOptimizer: Otimizador dos 3 Primeiros Capítulos
-        writersRoomRevisionCoach: Coach de Revisão em Sala de Roteiristas
+        openingThreeChaptersOptimizer: Revisão dos 3 capítulos
+        writersRoomRevisionCoach: Coach de revisão multiângulo
         antiCollapseGuardrailsMethod: Barreiras Anticolapso para Obra Longa
         characterArchitect: Arquitetura de Personagens
         desireEmotionMethod: Tensão de Desejo e Emoção
@@ -301,15 +301,15 @@ craft:
         coldStartBackbone: "Cold Start: Espinha Dorsal Rápida"
         coldStartLightweight: "Cold Start: Rascunho Leve Imediato"
       descriptions:
-        screenwritingCraft: Projete cenas de alta tensão com viradas de polaridade, subtexto e testes em 3 cenários.
+        screenwritingCraft: "Crie cenas intensas com viradas, subtexto e testes em vários ângulos."
         openingThreeChaptersOptimizer: "Audite os capítulos 1–3 por critérios editoriais: ganchos, entregas de recompensa e transições de mapa."
-        writersRoomRevisionCoach: Simule uma sala de roteiristas para diagnosticar rascunhos mornos e planejar reescritas cirúrgicas.
+        writersRoomRevisionCoach: Diagnostique rascunhos parados por vários pontos de vista de leitura e edição com ajustes pontuais.
         antiCollapseGuardrailsMethod: "Estabeleça barreiras anticolapso para obra longa: racionalidade de vilões, tetos de poder e limites."
         characterArchitect: Construa protagonistas e elenco com cadeias de desejo, falhas internas, agendas próprias e tensão relacional.
         desireEmotionMethod: Mapeie metas externas, desejos profundos e curvas de escalada emocional entre cenas.
         fourCausesMethod: Teste a inevitabilidade do enredo pelas causas material, formal, eficiente e final.
         informationGapMethod: Orquestre assimetrias de informação entre leitor e personagens para gerar suspense e viradas certeiras.
-        sixStepMethod: Conduza a progressão de obra longa em seis fases de escalada, crises e fechamento de recompensas.
+        sixStepMethod: "Conduza histórias longas em seis fases, crises e recompensas."
         worldSystemArchitect: Estruture regras de mundo coerentes, disputas entre facções e tabelas de sistema rastreáveis.
         characterNaming: Gere nomes marcantes e adequados à época, à origem social e à cadência sonora.
         narrativeDepthArchitect: Eleve a densidade de subtexto, os ecos de motivos e a ressonância dramática em cenas-chave.
@@ -442,6 +442,14 @@ craft:
       preWriteReadiness: verificação de prontidão pré-escrita
       cognitionGraph: perspectiva cognitiva do personagem
       independentAgenda: agenda independente
+      voiceAnchorFields: "papel, tique verbal e âncora de uma linha"
+      roleTag: "papel"
+      speechTic: "tique verbal"
+      oneLineAnchor: "âncora de uma linha"
+      npcAutonomy: "autonomia de coadjuvantes"
+      dramaticMisalignment: "desalinhamento dramático"
+      antiDeusExMachinaAndSanderson: "regras contra deus ex machina e custo de habilidades"
+      cadenceChapters: "intervalo de ritmo (capítulos)"
       syncIntoStoryFiles: e sincroniza automaticamente nos arquivos da obra
       storyUnits: unidades narrativas
       settingArchive: arquivo de códice correspondente
@@ -465,7 +473,7 @@ craft:
       savedToast: Habilidade do projeto “{slug}” cristalizada
       saveFailedGeneric: Falha ao cristalizar a habilidade. Verifique os campos e tente novamente.
       successTitle: "Habilidade do projeto salva: {slug}"
-      savedPathLabel: "Salvo em:"
+      savedPathLabel: "Caminho salvo:"
       descriptionTruncatedHint: "Aviso: A descrição curta excedeu o limite e foi encurtada automaticamente."
       securityWarningsTitle: Salvo com avisos de segurança
       securityBlockedTitle: Bloqueado pelo verificador de segurança (não salvo)
@@ -496,7 +504,7 @@ craft:
       fieldProduces: Produz (opcional)
       fieldProducesPlaceholder: "ex.: scene-drama, information-gap"
       fieldSourceSummary: Origem da experiência (opcional)
-      fieldSourceSummaryPlaceholder: "ex.: Revisão do cap. 12 e rodada 3 da árvore de lacunas"
+      fieldSourceSummaryPlaceholder: "ex.: Revisão do capítulo 12 e rodada 3 de checagem de ajustes"
       fieldOverwrite: Sobrescrever habilidade do projeto se já existir
       createAnother: Cristalizar outra
       cancelBtn: Cancelar
@@ -871,6 +879,19 @@ materials:
     mappingAbsent: "Nenhum mapeamento calibrado parágrafo-linha do tempo ainda"
     transcriptDigest: "Resumo criptográfico da transcrição: {hash}"
     modalityBoundaryNote: "Folhas de contato permitem visão geral e quadros cobrem apenas trechos amostrados; música, ambiente e tom vocal não são analisados."
+  transcribe:
+    action: Transcrever áudio (Whisper)
+    running: Transcrevendo…
+    hint: Transforma áudio ou vídeo em texto e legendas com Whisper local ou configurado
+    noProject: Abra um projeto antes de transcrever arquivos de mídia
+    successToast: "Transcrição concluída: {chars} caracteres ({cues} legendas)"
+    summaryTitle: Transcrição concluída ({chars} caracteres · {cues} legendas)
+    provider: "Motor: {provider}"
+    srtPath: "Arquivo de legendas: {path}"
+    truncated: O resultado é longo; exibindo apenas o trecho inicial
+    envMissingHint: O Whisper ainda não está configurado neste computador ou o serviço está indisponível. Verifique as configurações e tente novamente.
+    failed: "Falha na transcrição: {message}"
+    emptyOutput: A transcrição terminou, mas nenhuma fala legível foi detectada.
 
 # ── kbIndex ──
 kbIndex:
@@ -889,7 +910,7 @@ kbIndex:
   count: "Registros"
   projectAssets: "Ativos (imagens)"
   assetCards: "Fichas de códice"
-  settingMd: "Prosa de códice (settings/*.md)"
+  settingMd: "Documentos de prosa de códice"
   chapterChunks: "Blocos de capítulo"
   chapterSummaries: "Resumos de capítulo"
   pending: "Vetores pendentes"
@@ -902,10 +923,10 @@ kbIndex:
   degradedModel: "Os vetores existentes foram gerados por \"{stored}\", diferente do configurado \"{configured}\". Reconstrua para aplicar."
   degradedMixed: "Os vetores existentes vêm de {n} versões de modelo diferentes — espaços vetoriais misturados. É necessária reconstrução completa."
   degradedAction: "Verifique o backend de busca ativo e reconstrua este índice; carregue o modelo ou conecte-se antes se precisar."
-  rebuildCraft: "Reconstruir Craft KB"
+  rebuildCraft: "Reconstruir base de técnicas"
   rebuildStory: "Reconstruir índice do códice"
   rebuilding: "Reconstruindo…"
-  rebuildCraftSuccess: "Base Craft reconstruída — {n} registros."
+  rebuildCraftSuccess: "Base de conhecimento de técnicas reconstruída — {n} registros."
   rebuildStorySuccess: "Índice do códice reconstruído — {n} registros."
   indexedSuccess: "Índice de fichas pronto — {n} fichas."
   indexedError: "Falha na indexação de fichas: {reason}"
@@ -958,7 +979,7 @@ sourceUpdates:
   selectSource: "Selecione uma fonte para inspecionar"
   sourceUnavailable: "O manuscrito atual não pode ser verificado. Nenhuma atualização será iniciada."
   diagnosticsReadOnly: "Os diagnósticos são exibidos separadamente e não são reconstruídos por esta ação."
-  actionIdentity: "Operação original: {id}"
+  actionIdentity: "ID da tarefa: {id}"
   scopeCount: "{n} fontes"
   scopeLabelsNote: "Números e títulos atuais dos capítulos são rótulos de navegação. As fontes originais da tarefa permanecem inalteradas."
   unmappedChapter: "Capítulo original (sem mapeamento atual)"
@@ -978,9 +999,33 @@ sourceUpdates:
   absentReceipt: "Apenas etapas registradas são listadas. Uma etapa omitida não significa que não foi executada."
   noStageReceipt: "Nenhum recibo de etapa disponível ainda; o resultado da execução aguarda confirmação."
   resultDetail: "Detalhes da etapa"
+  technicalDetails: "Detalhes técnicos"
+  rawReference: "ID completo: {id}"
+  detailCodes:
+    materialBytesChanged: "Os arquivos de origem do projeto mudaram durante a atualização. Clique em «Continuar etapas pendentes» para sincronizar novamente."
+    materialStale: "Os arquivos de origem ou configurações mudaram durante a execução e este resultado ficou desatualizado. Atualize e clique em «Continuar etapas pendentes»."
+    materialUnavailable: "Não foi possível ler ou verificar o texto do capítulo ou os arquivos de origem necessários. Confirme que existem e não estão em uso e tente novamente."
+    temperatureUnsupported: "O modelo selecionado não aceita temperatura personalizada. Ajuste as configurações ou troque de modelo e tente novamente."
+    runtimeBusy: "O canal do modelo está ocupado no momento. Aguarde um instante e clique em «Continuar etapas pendentes»."
+    providerUnavailable: "O serviço de modelo local ou externo está indisponível no momento. Verifique as configurações do modelo e a conexão."
+    capabilityUnsupported: "O canal do modelo selecionado não oferece suporte a um parâmetro ou recurso exigido. Ajuste as configurações ou escolha um modelo compatível."
+    runtimeError: "O canal do modelo retornou um erro. Verifique as configurações e clique em «Verificar resultado» ou «Continuar etapas pendentes»."
+    hostPortUnavailable: "Um serviço em segundo plano do aplicativo ainda não está pronto. Tente novamente em instantes ou reinicie o aplicativo."
+    checkpointMismatch: "O registro da tarefa do capítulo não corresponde ao estado atual do projeto. Clique em «Verificar resultado» antes de iniciar novamente."
+    stageCheckFailed: "Esta etapa não passou na verificação das fontes. Clique em «Verificar resultado» ou «Continuar etapas pendentes»."
+    timeout: "Esta etapa excedeu o tempo limite. Aguarde um instante e clique em «Verificar resultado» ou «Continuar etapas pendentes»."
+    aborted: "Esta etapa foi interrompida. Clique em «Verificar resultado» ou «Continuar etapas pendentes» para concluir."
+    genericCode: "Ocorreu um problema nesta etapa. Clique em «Verificar resultado» ou «Continuar etapas pendentes»."
+    sourceDrift: "O texto do capítulo ou as configurações mudaram antes do início, então esta tarefa não começou. Atualize e tente novamente."
+    axisOutcomesIncomplete: "Algumas dimensões não concluíram a verificação ou extração. Clique em «Continuar etapas pendentes» para tentar novamente."
+    noPublishedGeneration: "Esta tentativa de atualização falhou e ainda não há uma versão publicada disponível. Verifique as configurações do modelo e tente novamente."
+    stalePublishedGeneration: "Esta tentativa de atualização falhou; a versão publicada anterior continua mantida (pode estar desatualizada). Você pode tentar novamente para atualizá-la."
+  workbenchDraftFallbackNotice: "O painel não conseguiu enviar agora. Sua instrução foi colocada no rascunho para você revisar e enviar."
+  capsuleAriaWithRecentFailures: "{base}, {count} registro(s) de falha recente(s)"
   axisUsage:
-    title: "Qualificação das fontes dos eixos e uso histórico"
-    readOnly: "A qualificação atual da fonte e a contabilização original são mostradas separadamente. O uso histórico liquidado permanece após mudanças na fonte. Atualizar apenas lê registros existentes."
+    title: "Status e registros por dimensão"
+    readOnly: "Mostra se cada dimensão está atualizada e se o registro está completo. Atualizar apenas lê registros existentes."
+    detailsToggle: "Mostrar detalhes por dimensão"
     chapterScope: "Diagnósticos de eixo cobrem apenas o capítulo original: {id}"
     rows: "Diagnósticos por eixo"
     qualification: "Qualificação atual da fonte"
@@ -1009,7 +1054,7 @@ sourceUpdates:
       native-usage-unavailable: "Não foi possível ler o uso nativo"
       native-usage-owner-mismatch: "O uso nativo não corresponde à operação original"
       native-completed-axis-proof-unavailable: "Prova de conclusão do eixo indisponível"
-      native-completed-axis-proof-rejected: "Prova de conclusão do eixo rejeitada"
+      native-completed-axis-proof-rejected: "O registro de conclusão não passou na verificação"
       native-completed-axis-proof-mismatch: "Prova de conclusão do eixo incompatível"
       native-facts-changed: "Fatos nativos mudaram durante a verificação"
       operation-not-completed: "Operação original não concluída"
@@ -1018,8 +1063,8 @@ sourceUpdates:
       recipe-not-current: "A receita mudou"
       recipe-unavailable: "Não foi possível verificar a receita"
       axis-usage-not-recorded: "Uso do eixo não registrado"
-      axis-usage-unsettled: "Uso do eixo não liquidado"
-      unattributed-native-calls: "Existem chamadas nativas não atribuídas"
+      axis-usage-unsettled: "O uso desta dimensão ainda não foi fechado"
+      unattributed-native-calls: "Há chamadas não atribuídas a esta tarefa"
   outcomes:
     current-reused: "Resultado existente reutilizado"
     rebuilt: "Reconstrução executada"
@@ -1067,6 +1112,7 @@ sourceUpdates:
     unknown: "O resultado da requisição não foi verificado. Inspecione a operação original primeiro."
     scopeChanged: "A identidade do projeto mudou. Fontes antigas e seleção foram limpas. Abra esta tela novamente."
     selectionLimit: "Selecione até 128 fontes por vez ou reduza o intervalo."
+    reconcileInProgress: "Esta atualização ainda está em andamento em segundo plano. Aguarde a atualização automática."
   focusedRepair:
     title: "Ajustar apenas o estado do capítulo"
     subtitle: "Corrige pontualmente o estado do mundo já extraído com uma instrução rápida, sem reextrair o capítulo inteiro. Permite visualizar as diferenças antes de gravar e desfazer com um clique depois."

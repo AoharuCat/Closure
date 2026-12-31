@@ -2,12 +2,12 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import type { CliTurnInput } from '@closure/shared-contracts';
-import { createClaudeCodeCliAdapter } from '../main/runtime/cliBridge/claudeCode/adapter';
+import { createClaudeCodeCliAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/adapter';
 import {
   createClaudeProfile,
   resolveClaudeExecutable,
-} from '../main/runtime/cliBridge/claudeCode/environment';
-import { loadClaudeSdk } from '../main/runtime/cliBridge/claudeCode/sdkSession';
+} from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/environment';
+import { loadClaudeSdk } from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/sdkSession';
 import { api, cleanup, type FixtureResponse } from './claudeCodeCliQualificationFixture';
 
 export const purposeFacts = {

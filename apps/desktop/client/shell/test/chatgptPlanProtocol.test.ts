@@ -8,8 +8,8 @@ import {
   type PlanAttempt,
   type PlanBinding,
   type PlanTarget,
-} from '../main/runtime/chatgptPlan';
-import { buildPlanPayload } from '../main/runtime/chatgptPlan/payload';
+} from '@closure/pi-runtime-host/runtime/chatgptPlan';
+import { buildPlanPayload } from '@closure/pi-runtime-host/runtime/chatgptPlan/payload';
 
 const target: PlanTarget = {
   protocol: 'chatgpt-plan',
@@ -1249,5 +1249,27 @@ describe('ChatGPT plan on installed Pi public Responses stream and parser', () =
       },
     });
     expect(f.calls[0].headers.get('authorization')).toBe('Bearer sk-ordinary-api-key');
+  });
+
+  it('passes unlimited sdkStreamTimeoutMs (86_400_000) so OpenAI SDK never aborts at 600s', async () => {
+    vi.useFakeTimers();
+    try {
+      const f = fixture();
+      let seenAbortDuringWait = false;
+      const slowFetch: typeof globalThis.fetch = async (url, init) => {
+        expect(String(url)).toBe(PLAN_RESPONSES_URL);
+        await vi.advanceTimersByTimeAsync(700_000);
+        seenAbortDuringWait = init?.signal?.aborted === true;
+        return sse([...textEvents(), terminal('completed')]);
+      };
+      const result = await generateChatgptPlanAttempt({
+        ...f.input,
+        lease: { ...f.input.lease, fetch: slowFetch, sdkStreamTimeoutMs: 86_400_000 },
+      });
+      expect(seenAbortDuringWait).toBe(false);
+      expect(result.status).toBe('completed');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

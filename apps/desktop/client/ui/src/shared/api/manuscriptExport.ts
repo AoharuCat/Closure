@@ -5,11 +5,12 @@ import {
   type ManuscriptExportSnapshot,
 } from '@closure/shared-contracts';
 import { sameProjectPath } from '../store/projectRunBusy';
+import { getDesktopNamespace } from './callDesktop';
 
 export async function captureManuscriptExport(
   input: ManuscriptExportRequest,
 ): Promise<ManuscriptExportSnapshot> {
-  const capture = window.closureDesktop?.fs?.captureManuscriptExportSnapshot;
+  const capture = getDesktopNamespace('fs')?.captureManuscriptExportSnapshot;
   if (!capture) throw new Error('manuscript-export:capability-unavailable');
   const snapshot = manuscriptExportSnapshotSchema.parse(await capture(input));
   if (
@@ -23,7 +24,7 @@ export async function captureManuscriptExport(
 export async function assertManuscriptExportCurrent(
   snapshot: ManuscriptExportSnapshot,
 ): Promise<void> {
-  const verify = window.closureDesktop?.fs?.assertManuscriptExportSnapshotCurrent;
+  const verify = getDesktopNamespace('fs')?.assertManuscriptExportSnapshotCurrent;
   if (!verify) throw new Error('manuscript-export:capability-unavailable');
   await verify(snapshot);
 }

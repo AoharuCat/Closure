@@ -19,7 +19,8 @@ vi.mock('electron', () => ({
   app: { getPath: () => `${process.cwd()}/test-tmp-user-data-keyless` },
 }));
 
-import { _setModelConfigDirForTest, registerConfigIpc } from '../main/ipc/configIpc';
+import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
+import { registerConfigIpc } from '../main/ipc/configIpc';
 import {
   BASE_URL_CHANGED_REQUIRES_SAVE_OR_KEY,
   registerModelProviderIpc,

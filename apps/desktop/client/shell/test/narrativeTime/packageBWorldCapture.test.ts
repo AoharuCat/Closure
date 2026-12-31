@@ -267,7 +267,7 @@ it('rejects a generation recipe that names different original native answer entr
   const f = await createNativeAxisCompletionFixture();
   await f.start();
   await f.host.close();
-  const { getDb } = await import('../../main/db');
+  const { getDb } = await import('@closure/storage-engine/db');
   const row = getDb()
     .prepare(
       "SELECT recipe_json FROM closure_world_generation WHERE project_id=? AND episode_id='episode-1' AND status='published'",

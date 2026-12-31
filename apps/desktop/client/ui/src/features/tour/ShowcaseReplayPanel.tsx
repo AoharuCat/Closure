@@ -8,6 +8,7 @@ import { useToastStore } from '../../shared/store/toastStore';
 import { getTourCopy } from './tourSteps';
 import { useTourStore } from './tourStore';
 import './SpotlightTourOverlay.css';
+import { getDesktopNamespace } from '../../shared/api/callDesktop';
 type ReplayPersona = 'closure_engineer' | 'neko_liuli';
 interface ReplayAuditHighlight {
   readonly dimension: string;
@@ -52,18 +53,18 @@ export interface ReplaySnapshot {
 }
 
 const DEFAULT_ZH_REPLAY: ReplaySnapshot = {
-  chapterLabel: '第 3 章 · 旧钟楼的停摆指针 · 零计费导演预录样本',
-  zeroCostNotice: '当前为只读零计费预录导演回放样本，切换语气或展开卡片不会消耗任何模型额度。',
+  chapterLabel: '第 3 章 · 停摆的钟 · 零计费预录样本',
+  zeroCostNotice: '当前为只读零计费预录回放样本，切换语气或展开卡片不会消耗任何模型额度。',
   userPrompt:
     '请按第 2 章末认知基线审校第 3 章午休旧钟楼坡道交接段落：保持米浴「蓝蔷薇」马甲不被室友星野葵识破，并润色钟盘霜迹与波旁收尾试探的潜台词。',
   closureName: '可露希尔',
-  closureBadge: '总工程师 · 精密电路拆招',
+  closureBadge: '写作搭档 · 平实直给',
   closureReply:
-    '博士，第 3 章《旧钟楼的停摆指针》的承重排线我已经全部跑通啦！波旁前辈用“未登记守夜人”试探米浴这一拍，既接住了第 2 章借阅地下管网图的引线，又把今晚 23:50 的四线交汇稳稳架上了发射台。放心，我把陪伴聊天的工程比喻全留在对话框里了，下方的细纲体检、基线抽屉和润色正文 100% 走双层净水隔离，半句口癖都不会漏进稿纸！',
-  liuliName: '猫娘搭档 · 琉璃幻梦',
-  liuliBadge: '造世界搭档 · 电影级五感运镜',
+    '第 3 章《停摆的钟》的衔接和伏笔都理顺了。波旁用“未登记守夜人”试探米浴这一段，自然接住了第 2 章借阅管网图的伏笔，也引出了今晚 23:50 在钟楼汇合。聊天里的讨论不会写进正文，下面可以直接查看细纲检查、前文基线和修订对照。',
+  liuliName: '琉璃幻梦',
+  liuliBadge: '轻盈搭档 · 画面与细节',
   liuliReply:
-    '哼哼，本喵刚才趴在钟楼拱窗边把第 3 章盯完啦喵~！诗集书脊露出一截蓝蔷薇丝带、波旁前辈视线停顿半秒这组特写镜头太有拉扯感了，比干巴巴写“她心中一惊”高明十倍喵！而且双层净水阀门已经锁得死死的——本喵只在聊天框里晃尾巴讨草莓小鱼干，底下生成的体检卡和小说正文可是连半个“喵”字都不会串进去的！',
+    '第 3 章看完啦，波旁视线停在诗集蓝蔷薇丝带上的那一拍特别抓人，比直接写“她心里一惊”有味道多了。聊天里的闲聊不会混进正文，下面的检查卡片和润色对照都是干净的稿子。',
   outlineCheckTitle: '11 维细纲体检 · 通过',
   outlineCheckBadge: '11 / 11 维通过 · 0 阻断项',
   outlineCheckSummary:
@@ -71,7 +72,7 @@ const DEFAULT_ZH_REPLAY: ReplaySnapshot = {
   outlineDimensions: ['限知视角锁', '马甲知情白名单', '世界地图空间锚点', '双轨记忆脱敏闸'],
   k1Title: '前文防剧透记忆锁定（第 2 章末基线）',
   k1Badge: '物理隔离生效',
-  k1Summary: '第 2 章《白昼室友与折耳发带》章末快照 + SP 2.5 单向脱敏摘要',
+  k1Summary: '第 2 章《折耳发带》章末快照 + SP 2.5 单向脱敏摘要',
   k1IncludedFacts: [
     '米浴右手食指贴有透明创可贴（第 1 章夜战擦伤，第 2 章晨间已建立）',
     '星野葵归还的诗集内夹有蓝蔷薇压花书签（源自 SP 2.5 番外脱敏事实摘要）',
@@ -79,8 +80,8 @@ const DEFAULT_ZH_REPLAY: ReplaySnapshot = {
   ],
   k1ShieldedFacts: [
     '已物理屏蔽：SP 2.5《温室雨夜·未寄出的祈愿笺》铁皮饼干盒八封未寄出信笺原文细节',
-    '已物理屏蔽：第 4 章《旧钟楼停摆夜的四线交汇》星屑魔女残响真身与倒悬钟摆核心反转',
-    '已物理屏蔽：第 5 章《倒悬钟摆与短剑失声期》祈愿短剑暂时封禁设定（防提前剧透）',
+    '已物理屏蔽：第 4 章《钟楼三层》星屑魔女残响真身与倒悬钟摆核心反转',
+    '已物理屏蔽：第 5 章《短剑失声》祈愿短剑暂时封禁设定（防提前剧透）',
   ],
   lintTitle: '文风去套话体检 · 0 处命中',
   lintBadge: '0 命中 · 6 处台词受保护',
@@ -122,19 +123,19 @@ const DEFAULT_ZH_REPLAY: ReplaySnapshot = {
 };
 
 const DEFAULT_EN_REPLAY: ReplaySnapshot = {
-  chapterLabel: 'Ch. 3 “The Halted Hands of the Old Belltower” · Zero-Billing Director Replay',
+  chapterLabel: 'Ch. 3 “The Halted Clock” · Zero-Billing Replay',
   zeroCostNotice:
-    'Read-only zero-billing director replay sample; switching persona tones or inspecting cards consumes zero model quota.',
+    'Read-only zero-billing replay sample; switching companion tones or inspecting cards consumes zero model quota.',
   userPrompt:
     'Review Chapter 3’s lunch-break slope handoff outside the Old Belltower against the end-of-Chapter-2 baseline: keep Rice Shower’s “Blue Rose” persona hidden from roommate Aoi and refine the minute-hand frost clue and Bourbon’s closing subtext.',
   closureName: 'Closure',
-  closureBadge: 'Chief Engineer · Precision Circuit Check',
+  closureBadge: 'Writing Partner · Direct & Clear',
   closureReply:
-    'Doctor, Chapter 3 “The Halted Hands of the Old Belltower” passed every load-bearing check! Bourbon’s subtle probe about the “unregistered nightwatch” hooks cleanly into the Ch.2 drainage blueprints and primes tonight’s 23:50 four-line convergence. All engineering banter stays strictly inside chat—the checkup cards, spoiler-free drawer, and prose diff below pass through the Dual-Purifier with 0-byte persona bleed.',
-  liuliName: 'Neko Liuli',
-  liuliBadge: 'World-Building Companion · Sensory Framing',
+    'Chapter 3 “The Halted Clock” flows cleanly with every setup linked. Bourbon’s subtle probe about the “unregistered nightwatch” connects to the Ch.2 culvert blueprints and sets up tonight’s 23:50 belltower meeting. Chat discussion never leaks into the manuscript—the checkup cards, prior-chapter baseline, and polish diff below stay clean.',
+  liuliName: 'Liuli',
+  liuliBadge: 'Light Companion · Visual Details',
   liuliReply:
-    'Nyaa~ Liuli watched the belltower lunch-break scene from the arch window! That beat where Bourbon’s gaze pauses on the blue-rose bookmark ribbon peeking from Aoi’s poetry book hits ten times harder than telling us Rice Shower was startled. And the Dual-Purifier valve is locked tight—zero “nyaa” ever leaks into the checkup cards or manuscript prose!',
+    'Finished reading Ch. 3! That beat where Bourbon’s gaze pauses on the blue-rose bookmark ribbon peeking from the poetry book hits way harder than telling us she was startled. Casual chat stays out of the prose, so the checkup cards and polish diff below are completely clean.',
   outlineCheckTitle: '11-D Outline Checkup · Passed',
   outlineCheckBadge: '11 / 11 Passed · 0 Blockers',
   outlineCheckSummary:
@@ -147,8 +148,7 @@ const DEFAULT_EN_REPLAY: ReplaySnapshot = {
   ],
   k1Title: 'Spoiler-Free Prior Memory Lock (End of Ch.2 Baseline)',
   k1Badge: 'Baseline Isolated',
-  k1Summary:
-    'End of Ch.2 “Daytime Roommate & Folded-Ear Ribbon” snapshot + sanitized SP 2.5 summary',
+  k1Summary: 'End of Ch.2 “Folded-Ear Ribbon” snapshot + sanitized SP 2.5 summary',
   k1IncludedFacts: [
     'Transparent bandage on Rice Shower’s right index finger (established after Ch.1 night skirmish)',
     'Poetry book returned to Aoi holds a pressed blue-rose ribbon bookmark (from SP 2.5 sanitized fact summary)',
@@ -156,8 +156,8 @@ const DEFAULT_EN_REPLAY: ReplaySnapshot = {
   ],
   k1ShieldedFacts: [
     'Shielded: SP 2.5 private tin-box letters and unspoken monologue details',
-    'Shielded: Ch.4 Stardust Witch Remnant identity and inverted pendulum twist',
-    'Shielded: Ch.5 Wish Dagger temporary silencing arc (prevents premature spoilers)',
+    'Shielded: Ch.4 “Third Floor of the Belltower” Stardust Witch Remnant identity and inverted pendulum twist',
+    'Shielded: Ch.5 “Silent Dagger” Wish Dagger temporary silencing arc (prevents premature spoilers)',
   ],
   lintTitle: 'Prose Cliché Check · 0 Hits',
   lintBadge: '0 Hits · 6 Dialogue Spans Protected',
@@ -484,7 +484,7 @@ export function ShowcaseReplayPanel() {
   // Best-effort read of bundled `.closure/showcase-replay.json` if not yet cached
   useEffect(() => {
     if (sandboxReplayData || !projectPath) return undefined;
-    const readFile = window.closureDesktop?.fs?.readFile;
+    const readFile = getDesktopNamespace('fs')?.readFile;
     if (typeof readFile !== 'function') return undefined;
     let cancelled = false;
     const sep = projectPath.includes('\\') ? '\\' : '/';

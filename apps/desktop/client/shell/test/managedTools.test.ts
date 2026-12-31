@@ -16,8 +16,8 @@ import JSZip from 'jszip';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ResearchManagedToolsSnapshot } from '@closure/shared-contracts';
 import type { ToolHandler, ToolHandlerContext } from '../main/ipc/toolHandlers/types';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
-import { findExecutable } from '../main/research/browser/chromium';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
+import { findExecutable } from '@closure/media-research/research/browser/chromium';
 import {
   _resetManagedToolsStateForTest,
   _setManagedToolsDepsForTest,
@@ -35,19 +35,19 @@ import {
   resolveSelectedExecutablePath,
   runManagedToolAction,
   subscribeManagedToolsProgress,
-} from '../main/research/managedTools';
+} from '@closure/media-research/research/managedTools';
 import {
   _setAsrTranscribeDepsForTest,
   parseSubtitleTextToCues,
   runAsrTranscribe,
-} from '../main/research/media/asrTranscribe';
+} from '@closure/media-research/research/media/asrTranscribe';
 import { registerMediaToolHandlers } from '../main/research/media/mediaToolHandlers';
 import {
   _setPublicVideoIngestDepsForTest,
   fetchPublicVideoEvidence,
 } from '../main/research/media/publicVideoIngest';
-import { getLinuxStaticUserBinDirs } from '../main/bootstrap/linuxShellEnv.js';
-import { assertValidManagedToolExecutablePath } from '../main/research/managedToolsPathValidation';
+import { getLinuxStaticUserBinDirs } from '@closure/shell-core/platform/adapter/linux/shellEnv';
+import { assertValidManagedToolExecutablePath } from '@closure/media-research/research/managedToolsPathValidation';
 import { rmBestEffort } from './rmBestEffort';
 
 function makeStreamResponse(

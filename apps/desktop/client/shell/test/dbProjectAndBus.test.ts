@@ -2,15 +2,18 @@ import { mkdtempSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { closeAllDbs, openManagedSqliteDatabase } from '../main/db';
+import { closeAllDbs, openManagedSqliteDatabase } from '@closure/storage-engine/db';
 import {
   closeProjectSqliteDatabase,
   isProjectSqliteDatabaseOpen,
   openProjectSqliteDatabase,
   resetProjectDerivedTables,
   resolveProjectSqlitePath,
-} from '../main/db/projectDatabase';
-import { SharedEmbeddingCache, hashEmbeddingText } from '../main/db/sharedEmbeddingCache';
+} from '@closure/storage-engine/db/projectDatabase';
+import {
+  SharedEmbeddingCache,
+  hashEmbeddingText,
+} from '@closure/storage-engine/db/sharedEmbeddingCache';
 import {
   DerivedIndexBus,
   readFileTearProof,

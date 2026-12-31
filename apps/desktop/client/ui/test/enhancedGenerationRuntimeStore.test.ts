@@ -567,9 +567,13 @@ describe('completed original workflow continuation', () => {
   });
 });
 
-it('hook polls readonly scope sequentially, refreshes paused eligibility and stops polling on unmount', async () => {
+it('hook polls active running scope sequentially and stops polling on unmount', async () => {
   vi.useFakeTimers();
   try {
+    api.resolveGoals.mockResolvedValue({
+      status: 'available',
+      goals: [view({ running: true, stage: 'normal' })],
+    });
     const hook = renderHook(() => useEnhancedGenerationRuntime(scope));
     await act(async () => {
       await Promise.resolve();

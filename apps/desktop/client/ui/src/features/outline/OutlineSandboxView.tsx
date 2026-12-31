@@ -30,6 +30,7 @@ import {
   useRestoreFocusTarget,
 } from '../../shared/components/fluent';
 import { EmptyState } from '../../shared/components/EmptyState';
+import { EpisodeOutlinesLockBanner } from './EpisodeOutlinesLockBanner';
 import {
   ContentTransition,
   GlidingTextareaOverlay,
@@ -39,6 +40,9 @@ import { useDialogMotion } from '../../shared/components/settings/useDialogMotio
 import { useModalStackRegistration } from '../../shared/store/modalStackStore';
 import { hasWorldSimV2Bridge } from '../../shared/api/worldSim';
 import { useAppStore } from '../../shared/store/appStore';
+import { useVisualStudioStore } from '../../shared/store/visualStudioStore';
+import { useWorldStateStore } from '../../shared/store/worldStateStore';
+import { useAtlasEcosystemStore } from '../../shared/store/atlasEcosystemStore';
 import { useToastStore } from '../../shared/store/toastStore';
 import { OutlineFluentIcon } from '../editor/fluentOutlineIcons';
 import {
@@ -72,6 +76,8 @@ import {
   countUnitTacticalItems,
 } from './OutlineUnitTacticalDisclosure';
 import './outlineMirrorPrecheck.css';
+import { getDesktopNamespace } from '../../shared/api/callDesktop';
+import { schedulePostPaintTask } from '../../widgets/layout/pagePreloader';
 
 type Translate = (key: string, vars?: Record<string, string | number>) => string;
 
@@ -132,14 +138,7 @@ export interface OutlineSandboxViewProps {
   t: Translate;
 }
 
-/**
- * Wave 8A V3：大纲页默认直入的「当前卷 · 小故事单元与章纲中观沙盘」。
- *
- * 三层渐进披露：
- * - Tier 0（列表常显）：单行直写章纲（拖拽/序号/点击循环四拍/无边框标题与看点/Enter 新建/就绪点/写正文/结构/战术卡）
- * - Tier 1（泳道头静默信号）：4 拍微格、供能箭头、阻碍↔解法配对、续命钩、刻意破格、六步推演与结构泳道入口
- * - Tier 2（右侧单层 DetailPane）：仅点 `[卷设置]` / `[六步推演 ▸]` / `[战术卡 ▸]` 时按需滑出
- */
+/** 大纲页默认直入的「当前卷 · 小故事单元与章纲中观沙盘」。 */
 export function OutlineSandboxView({
   phases,
   activePhase,
@@ -183,24 +182,23 @@ export function OutlineSandboxView({
   const projectPath = useAppStore((s) => s.currentProject?.path ?? null);
   const collapseBaseId = useId();
   const novelChapters = useAppStore((s) => s.novelChapters);
-  const atlasSnapshot = useAppStore((s) => s.atlasSnapshot);
-  const atlasSnapshotProjectPath = useAppStore((s) => s.atlasSnapshotProjectPath);
-  const refreshAtlasSnapshot = useAppStore((s) => s.refreshAtlasSnapshot);
+  const atlasSnapshot = useAtlasEcosystemStore((s) => s.atlasSnapshot);
+  const atlasSnapshotProjectPath = useAtlasEcosystemStore((s) => s.atlasSnapshotProjectPath);
+  const refreshAtlasSnapshot = useAtlasEcosystemStore((s) => s.refreshAtlasSnapshot);
   const focusWorldMap = useAppStore((s) => s.focusWorldMap);
-  const worldSimDashboard = useAppStore((s) => s.worldSimDashboard);
-  const worldSimDashboardProjectPath = useAppStore((s) => s.worldSimDashboardProjectPath);
-  const loadWorldSimDashboard = useAppStore((s) => s.loadWorldSimDashboard);
-  const overrideUndercurrentItem = useAppStore((s) => s.overrideUndercurrentItem);
-  const setProjectTreeOpen = useAppStore((s) => s.setProjectTreeOpen);
-  const setActiveSidebarPanel = useAppStore((s) => s.setActiveSidebarPanel);
-  const setWorldActiveTab = useAppStore((s) => s.setWorldActiveTab);
+  const worldSimDashboard = useWorldStateStore((s) => s.worldSimDashboard);
+  const worldSimDashboardProjectPath = useWorldStateStore((s) => s.worldSimDashboardProjectPath);
+  const loadWorldSimDashboard = useWorldStateStore((s) => s.loadWorldSimDashboard);
+  const overrideUndercurrentItem = useWorldStateStore((s) => s.overrideUndercurrentItem);
+  const setActivePage = useAppStore((s) => s.setActivePage);
+  const setWorldActiveTab = useWorldStateStore((s) => s.setWorldActiveTab);
   const assetCards = useAppStore(
     (s) => s.creativeFields.asset_cards as readonly AssetCardLite[] | undefined,
   );
 
   const [collapsedUnits, setCollapsedUnits] = useState<Record<string, boolean>>({});
   const [tacticalOpenByUnit, setTacticalOpenByUnit] = useState<Record<string, boolean>>({});
-  const visualDirectorPlan = useAppStore((s) => s.visualDirectorPlan);
+  const visualDirectorPlan = useVisualStudioStore((s) => s.visualDirectorPlan);
   const [consumedForceSeq, setConsumedForceSeq] = useState<number>(0);
   const [openingCastDismissed, setOpeningCastDismissed] = useState(false);
   const [focusEpisodeId, setFocusEpisodeId] = useState<string | null>(null);
@@ -210,22 +208,30 @@ export function OutlineSandboxView({
   useEffect(() => subscribeEpisodeLocationDrafts(() => setEpLocationDraftTick((n) => n + 1)), []);
 
   useEffect(() => {
-    if (!projectPath) return;
-    if (typeof window === 'undefined' || !window.closureDesktop?.atlas) return;
-    if (atlasSnapshotProjectPath === projectPath && atlasSnapshot !== null) return;
-    void refreshAtlasSnapshot(projectPath);
-  }, [projectPath, atlasSnapshotProjectPath, atlasSnapshot, refreshAtlasSnapshot]);
-
-  useEffect(() => {
-    if (!projectPath || !hasWorldSimV2Bridge()) return;
-    if (
-      worldSimDashboard !== null &&
-      (!worldSimDashboardProjectPath || worldSimDashboardProjectPath === projectPath)
-    ) {
-      return;
-    }
-    void loadWorldSimDashboard();
-  }, [projectPath, worldSimDashboardProjectPath, worldSimDashboard, loadWorldSimDashboard]);
+    if (!projectPath || typeof window === 'undefined') return;
+    const needAtlas =
+      Boolean(getDesktopNamespace('atlas')) &&
+      !(atlasSnapshotProjectPath === projectPath && atlasSnapshot !== null);
+    const needWorldSim =
+      hasWorldSimV2Bridge() &&
+      !(
+        worldSimDashboard !== null &&
+        (!worldSimDashboardProjectPath || worldSimDashboardProjectPath === projectPath)
+      );
+    if (!needAtlas && !needWorldSim) return;
+    return schedulePostPaintTask(120, () => {
+      if (needAtlas) void refreshAtlasSnapshot(projectPath);
+      if (needWorldSim) void loadWorldSimDashboard();
+    });
+  }, [
+    projectPath,
+    atlasSnapshotProjectPath,
+    atlasSnapshot,
+    refreshAtlasSnapshot,
+    worldSimDashboardProjectPath,
+    worldSimDashboard,
+    loadWorldSimDashboard,
+  ]);
 
   const handleOverrideUnitUndercurrent = async (
     item: OutlineUnitUndercurrentMatch,
@@ -239,28 +245,21 @@ export function OutlineSandboxView({
         itemId: item.itemId,
         action,
       });
-      if (res.ok) {
-        useToastStore
-          .getState()
-          .showToast(
-            action === 'defer'
-              ? t('outlinePage.undercurrent.overrideDeferredToast', { title: item.title })
-              : t('outlinePage.undercurrent.overrideIgnoredToast', { title: item.title }),
-            'info',
-          );
-      } else {
-        useToastStore
-          .getState()
-          .showToast(t('outlinePage.undercurrent.overrideFailedToast'), 'warning');
-      }
+      const msgKey = res.ok
+        ? action === 'defer'
+          ? 'outlinePage.undercurrent.overrideDeferredToast'
+          : 'outlinePage.undercurrent.overrideIgnoredToast'
+        : 'outlinePage.undercurrent.overrideFailedToast';
+      useToastStore
+        .getState()
+        .showToast(t(msgKey, { title: item.title }), res.ok ? 'info' : 'warning');
     } finally {
       setOverridingItemId(null);
     }
   };
 
   const handleOpenUndercurrentClock = () => {
-    setProjectTreeOpen(true);
-    setActiveSidebarPanel('world');
+    setActivePage('world_sandbox');
     setWorldActiveTab('undercurrent');
     void loadWorldSimDashboard();
   };
@@ -440,11 +439,6 @@ export function OutlineSandboxView({
   ) => {
     const phaseId = activePhase?.id ?? ep.phase_ref ?? '';
     const matchedChapter = findChapterForEpisode(novelChapters, ep);
-    const beat = normalizeUnitPhase(ep.unit_phase);
-    const readiness = computeEpisodeReadiness(ep);
-    const isSelected = activeInspectorEpisodeId === ep.id;
-    const pulsed = pulseTarget === `episode-${ep.id}`;
-
     return (
       <SandboxEpisodeRow
         key={ep.id}
@@ -454,11 +448,11 @@ export function OutlineSandboxView({
         scopedList={scopedList}
         unitId={unitId}
         phaseUnits={phaseUnits}
-        beat={beat}
-        readiness={readiness}
+        beat={normalizeUnitPhase(ep.unit_phase)}
+        readiness={computeEpisodeReadiness(ep)}
         hasExistingChapter={Boolean(matchedChapter)}
-        selected={isSelected}
-        pulsed={pulsed}
+        selected={activeInspectorEpisodeId === ep.id}
+        pulsed={pulseTarget === `episode-${ep.id}`}
         locked={episodesLocked}
         aiDisabled={aiDisabled}
         onCycleBeat={() => {
@@ -469,13 +463,13 @@ export function OutlineSandboxView({
         onEnterNext={() => handleAddAndFocusEpisode(unitId)}
         onReorder={(from, to) => onReorderEpisodes(scopedList, from, to)}
         onAssignUnit={(targetUnitId) => onAssignEpisodesToUnit([ep.id], targetUnitId)}
-        onWrite={() => {
+        onWrite={() =>
           void openOrCreateChapterForEpisode({
             episode: ep,
             action: matchedChapter ? 'open' : 'create',
             t,
-          });
-        }}
+          })
+        }
         onJumpStructure={() => onJumpStructureEpisode(ep)}
         onOpenTactical={() => onOpenEpisodeInspector(phaseId, ep.id)}
         onDiscuss={() => onDiscussEpisode(ep)}
@@ -487,6 +481,7 @@ export function OutlineSandboxView({
 
   return (
     <div className="outline-sandbox" data-testid="outline-sandbox-view">
+      <EpisodeOutlinesLockBanner t={t} />
       {phases.length === 0 ? (
         <section className="outline-section outline-sandbox-empty">
           <EmptyState
@@ -1291,7 +1286,9 @@ function SandboxEpisodeRow({
 
       <span className="outline-ep-id">E{(episode.index ?? 0) + 1}</span>
 
-      <button
+      <Button
+        appearance="transparent"
+        size="small"
         type="button"
         disabled={locked}
         data-testid={`sandbox-ep-beat-${episode.id}`}
@@ -1302,7 +1299,7 @@ function SandboxEpisodeRow({
         onClick={onCycleBeat}
       >
         {beatShort}
-      </button>
+      </Button>
 
       <input
         type="text"

@@ -7,18 +7,20 @@ allowed-tools: [asset_cards_update, safe_entity_rename, info_release_map_update,
 
 # character-naming · 全题材角色与世界命名师
 
+> **沟通纪律**：本技能里的方法论术语只作你的内部思考框架；和作者沟通时请用日常白话与具体场景说清楚，不要把内部术语（如“尸检四问”“三骨相”“五阶剥洋葱”“全员向日葵”“主角摄像头化”“非理性人性毛边”“箱书”“甲提乙附”“活棋手”“落盘”“拍板”“总阀门”）原样甩给作者。
+
 > 核心公理：**先建文化与叙事坐标系，再取人物名。** 没有语源或功能锚点的名字不许交付；任意两个同阵营名字之间须有可验证的风格/序列拓扑，且多人组织至少留白 **20%–30%** 席位供中后期扩容。本技能为**非方法论单轮叠加层**：在任意方法论或冷启动运行期均可随时调用，完成后自动恢复底层方法论与原问答进度，不中断当前流程。
 
 ---
 
-## 一、强制主动触发与严禁误触发红线
+## 一、强制主动触发与严禁误触发边界
 
 ### 必须主动调用本 Skill 的时机（不等作者提醒）
-1. **AI 自主创造/引入未定名新实体**：在开书、建卡、分卷/集纲推演或中后期新卷中，只要即将为**尚未由作者指定姓名（且非原作 Canon 真名）**的新角色——尤其是 **S 级主角/核心主线人物、A 级核心对手/关键盟友/阵营领袖、常驻 B 级配角**——或重要组织、秘境、城邦、体系起名，**必须在定名与落盘前主动先调本 Skill**。
+1. **AI 自主创造/引入未定名新实体**：在开书、建卡、分卷/集纲推演或中后期新卷中，只要即将为**尚未由作者指定姓名（且非原作 Canon 真名）**的新角色——尤其是 **S 级主角/核心主线人物、A 级核心对手/关键盟友/阵营领袖、常驻 B 级配角**——或重要组织、秘境、城邦、体系起名，**必须在定名与保存前主动先调本 Skill**。
 2. **作者显式起名 / 改名 / 换名 / 去 AI 味**：要求给人物/势力/招式/境界起名，嫌暂定名太网文 AI 味（如林辰/苏婉/叶玄/沈砚），或全书改名换姓。
 3. **跨文化 / 历史 / 同人 OC 与多身份设计**：需要母语正字法、先秦/朝代名·字·号、卧底马甲四层真名、觉醒改名轨迹或称谓矩阵。
 
-### 严禁误触发或越权改名的红线
+### 避免误触发或越权改名的边界
 - **作者已亲自定名**：作者明确给出了名字且未表达不满 → **100% 沿用**，绝不擅自改名或啰嗦劝改。
 - **原作 Canon 真名**：同人或历史题材中的既有官方/历史真名 → 严禁套用本技能魔改（仅作用于作者原创 OC、原创势力、新化名/卧底代号）。
 - **纯剧情/文风讨论**：本轮不引入任何新具名实体 → 不触发。
@@ -47,7 +49,7 @@ allowed-tools: [asset_cards_update, safe_entity_rename, info_release_map_update,
 
 ---
 
-## 三、六步闭环工作流（严格按序执行）
+## 三、六步流程工作流（严格按序执行）
 
 ### Step 1：并行环境探测与正字法核实
 - 首轮并行调用（均由系统永久保底）：
@@ -77,25 +79,25 @@ allowed-tools: [asset_cards_update, safe_entity_rename, info_release_map_update,
 3. **剧情功能与反差说明**；
 4. 按角色层级与题材按需附带：**四层身份**（本源真名 / 组织序列号 / 尘世俗名 / 命运判词）、**称谓矩阵**（不同关系方怎么称呼）或 **三段衍生命名**（普攻写实动作 → 核心技机制隐喻 → 终结技哲学判词 / 专属器物）。
 
-### Step 5：确定性防撞名与反 AI 味自检（落盘前必过）
+### Step 5：确定性防撞名与反 AI 味自检（保存前必过）
 对照 Step 1 拉取的 `catalog` 逐项核验（细则见 `references/anti-cliche-and-audit-checklist.md`）：
 - **零撞名 / 零别名碰撞**：不与既有任何角色 `name` 或 `aliases` 重名；
 - **姓氏分散**：避免已有 `>= 2` 人或占比 `>= 25%` 的高频姓氏继续扎堆（除非明确同宗族亲属）；
 - **首尾字与声母/韵母排重**：避免与同阵营 S/A 级角色首字、尾字或高混声母（如《原神》实证 K/C/L/S/Y 扎堆现象）重复；同阵营核心角色平仄声调包络须有区分；
 - **硬拦截 AI 味黑名单**（见第四节）。
 
-### Step 6：结构化落盘、防剧透双轨与安全改名
-- **新建/更新角色卡（`asset_cards_update`）**：仅在**执行态**或作者拍板确认后写入（讨论态/规划态只通过 `present_result` 呈交方案，不强写）；落盘时**必须同步填齐结构化 `namingProfile`**，使角色卡详情区与写作编辑器「悬停考据卡」立刻生效：
+### Step 6：结构化保存、防剧透双轨与安全改名
+- **新建/更新角色卡（`asset_cards_update`）**：仅在**执行态**或作者确认后写入（讨论态/规划态只通过 `present_result` 呈交方案，不强写）；保存时**必须同步填齐结构化 `namingProfile`**，使角色卡详情区与写作编辑器「悬停考据卡」立刻生效：
   - `tier` (`"S" | "A" | "B" | "C"`)、`paradigm`、`cultureLock`、`originLanguageName`、`etymology`、`phoneticNote`、`destinyAnchor`、`closedSetName`、`closedSetSeat`、`deprecatedNames` (`string[]`)、`addressMatrix` (`[{ speakerId?, speakerLabel, address, context? }]`)、`derivedTerms` (`string[]`)。
 - **四层身份与双时间线防剧透**：
   - 日常高频俗名/当前通行名写 `card.name`；历史弃名、外文原名、化名与组织代号同步入 `basics.aliases`（弃用名同时入 `namingProfile.deprecatedNames`）；
   - 凡含「隐藏真名 / 卧底代号 / 阶段揭晓身份」，同步写入 `masqueradeIdentities`（填清 `codename`/`status`/`knownByCharacterIds`/`plannedRevealEpisodeRef`），必要时配合 `info_release_map_update` 锁定揭晓章，防止写手提前剧透！
   - 若 `asset_cards_update` 回执带出 `[命名体检提示]` 软告警，立即评估是否微调避撞或向作者说明保留理由。
-- **既有角色全书改名**：**严禁手动零散改卡名！** 一律走 `safe_entity_rename` 两阶段闭环：先 `preview` 检查命中范围与碰撞阻断，经作者确认后执行 `execute`（完整同步全书卡片、大纲与未锁草稿）。
+- **既有角色全书改名**：**严禁手动零散改卡名！** 一律走 `safe_entity_rename` 两阶段收束：先 `preview` 检查命中范围与碰撞阻断，经作者确认后执行 `execute`（完整同步全书卡片、大纲与未锁草稿）。
 
 ---
 
-## 四、常驻反 AI 味硬禁令（无真实典故支撑严禁交付）
+## 四、常见 AI 味避坑清单（无真实典故支撑严禁交付）
 
 1. **AI 高频烂大街整名黑名单（严禁主动生成）**：`林辰、苏婉、苏婉儿、叶玄、叶辰、叶凡、沈砚、沈清秋、顾倾城、顾北、凌霄、墨渊、楚风、萧炎、林凡、林清雪、陆沉、苏沐、苏浅、白芷（非本草体系时）、陈平安` 及同类高频拼接变体。
 2. **无典故禁用高频废字根**：缺乏明确文献/语源/族谱/声学支撑时，严禁随机拼接 `轩、辰、凌、傲、紫、汐、墨、梓、昊、嫣、渊、宸`。
@@ -112,4 +114,4 @@ allowed-tools: [asset_cards_update, safe_entity_rename, info_release_map_update,
 | `references/evolution-awakening-and-occult.md` | 机甲修仙升阶/智械觉醒/新怪谈克苏鲁 | 非人名化 100%→0% 光谱、库洛学科语义网+心境后缀、散爆军工→自选人名三桥、深蓝反人名展品语法、同小传六厂对照实证 |
 | `references/intimate-tonal-and-containment.md` | 现代言情/写实都市/市井群像/暗黑收容所 | 叠纸零代号汉姓声调包络与平仄矩阵、写实都市年代/阶层烟火气梯度词槽、自意收容钢印+唯一破例编号伏笔 |
 | `references/classical-cn-and-global-etymology.md` | 古风仙侠典籍考据 / 跨文明多语系正字法 | 《楚辞》《诗经》《本草》《山海经》《周礼》先秦复姓与律吕词池；拉丁/希腊/斯拉夫/北欧/罗曼/阿拉伯/日语正字法与避坑 |
-| `references/anti-cliche-and-audit-checklist.md` | 命名自检 / 防撞名排雷 / Closure 结构化落盘 | AI 废名全量避雷、5 维体检清单（对齐 `nameAudit`）、`namingProfile` + `masqueradeIdentities` + `safe_entity_rename` 落盘样板 |
+| `references/anti-cliche-and-audit-checklist.md` | 命名自检 / 防撞名排雷 / Closure 结构化保存 | AI 废名全量避雷、5 维体检清单（对齐 `nameAudit`）、`namingProfile` + `masqueradeIdentities` + `safe_entity_rename` 保存样板 |

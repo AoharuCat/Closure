@@ -10,7 +10,7 @@ import {
   retainMineruMainRequestOrigin,
   setResearchSessionAllowlist,
 } from '../../main/research/researchSession';
-import { mineruProtocolTransport } from '../../main/research/mineruProtocol';
+import { mineruProtocolTransport } from '@closure/media-research/research/mineruProtocol';
 
 const profile = process.argv[2],
   report = process.argv[3];

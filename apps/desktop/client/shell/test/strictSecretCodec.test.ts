@@ -1,14 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 vi.mock('electron', () => ({ safeStorage: {} }));
-vi.mock('../main/logger', () => ({ getLogger: () => ({}) }));
+vi.mock('@closure/shell-core/logger', () => ({ getLogger: () => ({}) }));
 import {
   createStrictSecretCodec,
   type StrictSecretStorage,
-} from '../main/research/strictSecretCodec';
+} from '@closure/media-research/research/strictSecretCodec';
 import {
   createStrictXSecretCodec,
   XSecretEncryptionUnavailableError,
-} from '../main/research/searchBoostXAuth';
+} from '@closure/media-research/research/searchBoostXAuth';
 function storage(backend = 'gnome_libsecret'): StrictSecretStorage {
   return {
     isEncryptionAvailable: vi.fn(() => true),

@@ -9,22 +9,14 @@ import {
   type CoverPlatformPreset,
   type CoverTitlePosition,
 } from '@closure/shared-contracts';
-import {
-  Badge,
-  Button,
-  Checkbox,
-  Field,
-  Input,
-  MessageBar,
-  MessageBarBody,
-  Select,
-} from '../../../../shared/components/fluent';
+import { Badge, Button, Checkbox, Field, Input, Select } from '../../../../shared/components/fluent';
 import { PanelBody, PanelShell } from '../../../../shared/components/panel';
 import {
   visualStudioApi,
   type CoverRenderCompositeResult,
 } from '../../../../shared/api/visualStudioApi';
 import { useAppStore } from '../../../../shared/store/appStore';
+import { useVisualStudioStore } from '../../../../shared/store/visualStudioStore';
 import { resolveProjectCoverUrl } from '../../../../shared/utils/projectCoverUrl';
 import { isSandboxShowcaseMeta } from '../../../tour/sandboxGuard';
 import { SafeVisualImage } from './SafeVisualImage';
@@ -47,6 +39,7 @@ import {
   resolveEffectiveTitleSafeZone,
   type CoverFontPreset,
 } from './CoverKonvaStage';
+import { AlertBanner } from '../../../../shared/components/feedback';
 
 export { COVER_FONT_FAMILIES };
 
@@ -96,16 +89,16 @@ export function CoverStudioPanel({
 }: CoverStudioPanelProps) {
   const currentProject = useAppStore((s) => s.currentProject);
   const creativeFields = useAppStore((s) => s.creativeFields);
-  const visualAssets = useAppStore((s) => s.visualAssets);
-  const stylePacks = useAppStore((s) => s.visualStylePacks);
+  const visualAssets = useVisualStudioStore((s) => s.visualAssets);
+  const stylePacks = useVisualStudioStore((s) => s.visualStylePacks);
   const theme = useAppStore((s) => s.theme);
-  const blurShieldEnabled = useAppStore((s) => s.visualSafeBlurShieldEnabled);
+  const blurShieldEnabled = useVisualStudioStore((s) => s.visualSafeBlurShieldEnabled);
   const writingRulesByPath = useAppStore((s) => s.projectWritingRulesByPath);
-  const authoritativeAllowAdult = useAppStore((s) => s.visualAuthoritativeAllowAdult);
-  const loadVisualCoverSchemes = useAppStore((s) => s.loadVisualCoverSchemes);
-  const refreshVisualOperationQueue = useAppStore((s) => s.refreshVisualOperationQueue);
-  const refreshVisualAssets = useAppStore((s) => s.refreshVisualAssets);
-  const selectVisualAsset = useAppStore((s) => s.selectVisualAsset);
+  const authoritativeAllowAdult = useVisualStudioStore((s) => s.visualAuthoritativeAllowAdult);
+  const loadVisualCoverSchemes = useVisualStudioStore((s) => s.loadVisualCoverSchemes);
+  const refreshVisualOperationQueue = useVisualStudioStore((s) => s.refreshVisualOperationQueue);
+  const refreshVisualAssets = useVisualStudioStore((s) => s.refreshVisualAssets);
+  const selectVisualAsset = useVisualStudioStore((s) => s.selectVisualAsset);
   const projectPath = currentProject?.path ?? projectId;
   const isShowcaseSandbox = isSandboxShowcaseMeta(currentProject) || projectId === '00000';
   const allowedRail = useMemo(
@@ -639,13 +632,9 @@ export function CoverStudioPanel({
         </div>
 
         {statusNotice && (
-          <MessageBar
-            intent={statusNotice.intent}
-            data-testid="vs-cover-status-notice"
-            data-status-intent={statusNotice.intent}
-          >
-            <MessageBarBody>{statusNotice.message}</MessageBarBody>
-          </MessageBar>
+          <AlertBanner intent={statusNotice.intent} data-testid="vs-cover-status-notice" data-status-intent={statusNotice.intent}>
+{statusNotice.message}
+</AlertBanner>
         )}
 
         {lastDualOutputs && (

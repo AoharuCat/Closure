@@ -114,7 +114,9 @@ describe('write_chapter 链流程重排 W2：终稿 checkpoint + 挂起保留 + 
   let ctx: ToolContext;
 
   beforeEach(async () => {
-    const { __resetSuspensionStreaks } = await import('../src/tool/write-chapter');
+    const { __resetSuspensionStreaks } = await import(
+      '../src/tool/writeChapter/storySyncAndSuspension'
+    );
     __resetSuspensionStreaks();
     projectPath = mkdtempSync(path.join(os.tmpdir(), 'orison-write-chapter-final-'));
     runChapterChain = vi.fn();
@@ -365,7 +367,9 @@ describe('write_chapter 链流程重排 W2：终稿 checkpoint + 挂起保留 + 
   it('auto 档同章连续挂起 + hardEscalate=ask → 始终保留快照不自动跳章', async () => {
     writeReadyProject();
     setSession('auto');
-    const { __resetSuspensionStreaks } = await import('../src/tool/write-chapter');
+    const { __resetSuspensionStreaks } = await import(
+      '../src/tool/writeChapter/storySyncAndSuspension'
+    );
     __resetSuspensionStreaks();
     runChapterChain.mockResolvedValue(makeSuspensionPauseSummary());
 
@@ -388,7 +392,9 @@ describe('write_chapter 链流程重排 W2：终稿 checkpoint + 挂起保留 + 
   it('auto 档同章连续挂起 + hardEscalate=auto → 仍不自动终弃，保留挂起证据交作者决断', async () => {
     writeReadyProject();
     setSession('auto', { hardEscalate: 'auto' });
-    const { __resetSuspensionStreaks } = await import('../src/tool/write-chapter');
+    const { __resetSuspensionStreaks } = await import(
+      '../src/tool/writeChapter/storySyncAndSuspension'
+    );
     __resetSuspensionStreaks();
     runChapterChain.mockResolvedValue(makeSuspensionPauseSummary());
 
@@ -514,7 +520,7 @@ describe('write_chapter 链流程重排 W2：终稿 checkpoint + 挂起保留 + 
 
   it('CR-15：peekSuspensionStreak 在 24h 衰减窗内保留计数，超 24h 自动过期清零', async () => {
     const { __resetSuspensionStreaks, __seedSuspensionStreak, peekSuspensionStreak } = await import(
-      '../src/tool/write-chapter'
+      '../src/tool/writeChapter/storySyncAndSuspension'
     );
     __resetSuspensionStreaks();
     __seedSuspensionStreak('leader-session-1', 'ep1', 2, 1000);

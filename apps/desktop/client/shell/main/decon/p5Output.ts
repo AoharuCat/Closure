@@ -16,7 +16,7 @@ import {
   type DeconStatsPayload,
   type Material,
 } from '@closure/shared-contracts';
-import { getDb } from '../db/index';
+import { getDb } from '@closure/storage-engine/db';
 import {
   CHAPTER_HEADING_NUM_RE,
   CHAPTER_HEADING_NUMERALS,
@@ -24,7 +24,7 @@ import {
   chapterRangeLabel,
   parseChapterHeadingNumber,
   type ChapterHeadingInfo,
-} from '../db/chapterHeadings';
+} from '@closure/storage-engine/db/chapterHeadings';
 import {
   getDeconJob,
   getDeconPassState,
@@ -33,8 +33,8 @@ import {
   listDeconChapterFacts,
   listDeconProducts,
   upsertDeconReport,
-} from '../db/closure-decon';
-import { getLogger } from '../logger';
+} from '@closure/storage-engine/db/closure-decon';
+import { getLogger } from '@closure/shell-core/logger';
 import {
   splitParagraphBlocks,
   type MaterialParagraphBlock,
@@ -51,14 +51,14 @@ import {
   writeDeconPassState,
   type DeconBoundaryStop,
 } from './deconRun';
-import { getDeconLlmCore, isDeconContextRejection, type DeconGenerateText } from './deconLlmCore';
+import { getDeconLlmCore, isDeconContextRejection, type DeconGenerateText } from '@closure/creative-domains/decon/deconLlmCore';
 import {
   DECON_ACP_CHUNK_MAX_UTF8_BYTES,
   DECON_ACP_P5_SYNTH_MAX_UTF8_BYTES,
   isDeconSlotAntigravityAcp,
   runDeconP5GroupedDraftsAndSynth,
   splitDeconArcGroupsByUtf8Bytes,
-} from './deconAcpBudget';
+} from '@closure/creative-domains/decon/deconAcpBudget';
 import { decideDeconPassReentry, extractMaterialId, transitionDeconJob } from './deconJob';
 import { hashDeconProductOutput } from './p3Label';
 import {
@@ -67,13 +67,13 @@ import {
   formatSpatialLadderSummary,
   type SpatialLadderMetrics,
 } from './p3Metrics';
-import { resolveJobTargetChapters } from './deconScope';
-import { resolveDeconBatchPolicy } from './deconBatchPlan';
+import { resolveJobTargetChapters } from '@closure/creative-domains/decon/deconScope';
+import { resolveDeconBatchPolicy } from '@closure/creative-domains/decon/deconBatchPlan';
 import {
   DECON_P5_GROUPED_CHAPTER_REVIEW_MAX_TOKENS,
   DECON_P5_GROUPED_CHAPTER_SYSTEM_PROMPT,
   buildChapterReviewWorkItems,
-} from './p5ChapterReviewGrouping';
+} from '@closure/creative-domains/decon/p5ChapterReviewGrouping';
 import {
   callDeconP5Generate,
   runP5ReportBatch,
@@ -88,7 +88,7 @@ import {
   formatDeconSkippedReportPrefix,
   renderDeconHeadingTableForScale,
   splitDeconP5GroupsDynamic,
-} from './p5PromptBudget';
+} from '@closure/creative-domains/decon/p5PromptBudget';
 import {
   SPATIAL_LADDER_CRAFT_TYPE,
   buildSpatialLadderCraftCardDocument,
@@ -98,8 +98,8 @@ import {
   DECON_P4_STANCE_PROMPT,
   buildDeconP4BookQuestionnaire,
   type DeconP4BookDimensionId,
-} from './p4Questionnaires';
-import { normalizeCraftRatingScope } from '../db/craftMd';
+} from '@closure/creative-domains/decon/p4Questionnaires';
+import { normalizeCraftRatingScope } from '@closure/storage-engine/db/craftMd';
 
 export {
   SPATIAL_LADDER_CRAFT_TYPE,

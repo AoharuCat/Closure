@@ -12,17 +12,19 @@ import path from 'node:path';
 import { afterAll, afterEach, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { createEmptyProjectDocument, loadProject, saveProject } from '../main/sync';
-import { arcRegistrySchema, estimateTextTokens } from '@closure/shared-contracts';
-import { researchArchiveDependencySchema } from '@closure/shared-contracts/server';
-import type {
-  ModelRef,
-  NativeReadContext,
-  PiNativeChildInput,
-  PiNativeOperationRef,
-  PiNativeToolCall,
-  ResearchBrief,
-  VerificationVerdict,
+import { resolveClosureDataDir } from '@closure/shell-core/bootstrap/closureUserDirs';
+import {
+  arcRegistrySchema,
+  estimateTextTokens,
+  type ModelRef,
+  type NativeReadContext,
+  type PiNativeChildInput,
+  type PiNativeOperationRef,
+  type PiNativeToolCall,
+  type ResearchBrief,
+  type VerificationVerdict,
 } from '@closure/shared-contracts';
+import { researchArchiveDependencySchema } from '@closure/shared-contracts/server';
 
 const physicalTarget = vi.hoisted(() => ({
   protocol: 'openai-compatible' as 'openai-compatible' | 'anthropic-compatible',
@@ -99,13 +101,8 @@ const retainedCase = (
   );
 const ordinaryCase = it.skipIf(retainedFixture !== undefined);
 const legacyCase = retainedCase('consume', 'legacy', 'legacy-scan');
-const originalBookend = vi.hoisted(() => ({
-  capture: undefined as
-    | typeof import('../main/runtime/piDurable/dialogueHostRegistry')['captureNativeOriginalRequestBookendForProject']
-    | undefined,
-}));
 vi.mock('electron', () => ({
-  app: { getPath: () => process.env.APPDATA!, isPackaged: false },
+  app: { getPath: () => process.env.APPDATA || fixtureHome.owned || tmpdir(), isPackaged: false },
   ipcMain: { handle: vi.fn() },
   BrowserWindow: { getAllWindows: () => [] },
   shell: {},
@@ -243,24 +240,24 @@ vi.mock('../../../agent/src/nodes/chapter-chain', async (original) => {
     },
   };
 });
-vi.mock('../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({ keys: [] }) }));
-vi.mock('../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: (ref: ModelRef) => ({
-    ...ref,
-    ...physicalTarget,
-    apiKey: 'offline',
-    capability: 'text',
-    limits: { contextWindow: 32768, maxOutputTokens: 4096 },
-  }),
-  resolveEmbeddingModel: () => null,
-  resolveRerankModel: () => null,
-  handleGenerateText: () => {
-    throw new Error('unexpected provider');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('unexpected provider');
-  },
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: () => ({ keys: [] }),
 }));
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./piDurable/fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: (ref: ModelRef) => ({
+      ...ref,
+      ...physicalTarget,
+      apiKey: 'offline',
+      capability: 'text',
+      limits: { contextWindow: 32768, maxOutputTokens: 4096 },
+    }),
+    resolveEmbeddingModel: () => null,
+    resolveRerankModel: () => null,
+    handleGenerateText: () => Promise.reject(new Error('unexpected provider')),
+    handleGenerateTextStream: () => Promise.reject(new Error('unexpected provider')),
+  })),
+);
 
 import {
   setTaskSlotResolver,
@@ -292,18 +289,19 @@ import {
 } from '../../../agent/src/nodes/writer-node';
 import type { CreateNativeAgentLoopSession } from '../../../agent/src/nodes/native-agent-loop';
 import type { RunSnapshot } from '../../../agent/src/contracts/run';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
-import { ensureProject, getProject } from '../main/db/projectRepository';
-import { closeDb, getDb } from '../main/db/index';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
+import { ensureProject, getProject } from '@closure/storage-engine/db/projectRepository';
+import { closeDb, getDb } from '@closure/storage-engine/db';
 import { queryArcHandler } from '../main/ipc/toolHandlers/arcLedgerHandlers';
 import {
   captureNativeAuthorOperation,
   captureNativeOperation,
-} from '../main/runtime/piDurable/nativeOperation';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import {
   captureNativeManualChapterAction,
   manualChapterOperation,
 } from '../main/runtime/piDurable/nativeManualChapterAction';
+import * as dialoguePorts from '@closure/shell-core/core/nativeDialoguePorts';
 import { nativeDialoguePorts } from '../main/runtime/piDurable/dialogueHostRegistry';
 import { resolveProjectWorkIdentity, sourceLifecycleReadPort } from '../main/fs/sourceObserver';
 import {
@@ -311,8 +309,8 @@ import {
   assertMentionSnapshotCurrent,
 } from '../main/db/mentionSourceQualification';
 import { NarrativeReadScope } from '../main/db/narrativeReadQualification';
-import { NativeResearchManifestCapture } from '../main/runtime/piDurable/nativeResearchManifest';
-import { readMentionBasisJson } from '../main/db/mentionLedgerRepository';
+import { NativeResearchManifestCapture } from '@closure/pi-runtime-host/runtime/piDurable/nativeResearchManifest';
+import { readMentionBasisJson } from '@closure/storage-engine/db/mentionLedgerRepository';
 import { captureNativeOrdinarySource } from '../main/runtime/piDurable/nativeOrdinarySource';
 import {
   readNativeChapterProjectDocument,
@@ -327,8 +325,8 @@ import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../main/runtime/piDurable/modelsGateway';
-import { generatePiTextAttempt } from '../main/runtime/piDurable/piTextCarrier';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { generatePiTextAttempt } from '@closure/pi-runtime-host/runtime/piDurable/piTextCarrier';
 
 // Reuse the released real local-writer/SQLite fixture. No accepted rows or grants are inserted.
 type Native = ReturnType<typeof createNativeChapterOperation>;
@@ -340,9 +338,17 @@ const verifyInput = {
   episodeOutlines: [],
 };
 const hosts: ClosureDialogueHost[] = [],
-  roots: { path: string; owned: boolean }[] = [];
-const transcripts: string[] = [];
+  roots: { path: string; owned: boolean }[] = [],
+  transcripts: string[] = [];
 let restoreRegistry: import('@closure/shared-contracts').NativeDialoguePorts | undefined;
+let restoreBookendPort: (() => void) | undefined;
+const removeOwnedTemp = (target: string, prefix: string, label: string) => {
+  const owned = path.resolve(target);
+  const tempRoot = path.resolve(realpathSync.native(tmpdir()));
+  if (path.dirname(owned) !== tempRoot || !path.basename(owned).startsWith(prefix))
+    throw new Error(`fixture ${label} outside owned temp`);
+  rmSync(owned, { recursive: true, force: true });
+};
 afterEach(async () => {
   physicalTarget.protocol = 'openai-compatible';
   physicalTarget.baseUrl = 'https://physical.invalid/v1';
@@ -354,7 +360,8 @@ afterEach(async () => {
   registry.__clearForTest();
   while (transcripts.length) await flushSessionTranscript(transcripts.pop()!);
   while (hosts.length) await hosts.pop()!.close();
-  originalBookend.capture = undefined;
+  restoreBookendPort?.();
+  restoreBookendPort = undefined;
   if (restoreRegistry) {
     Object.assign(nativeDialoguePorts, restoreRegistry);
     restoreRegistry = undefined;
@@ -365,24 +372,12 @@ afterEach(async () => {
     const root = roots.pop()!;
     closeAgentDb(root.path);
     revokePath(root.path);
-    if (root.owned) {
-      const owned = path.resolve(root.path);
-      const tempRoot = path.resolve(realpathSync.native(tmpdir()));
-      if (path.dirname(owned) !== tempRoot || !path.basename(owned).startsWith('manifest-host-'))
-        throw new Error('fixture project outside owned temp');
-      rmSync(owned, { recursive: true, force: true });
-    }
+    if (root.owned) removeOwnedTemp(root.path, 'manifest-host-', 'project');
   }
 });
 afterAll(() => {
   closeDb();
-  if (fixtureHome.owned) {
-    const owned = path.resolve(fixtureHome.owned);
-    const tempRoot = path.resolve(realpathSync.native(tmpdir()));
-    if (path.dirname(owned) !== tempRoot || !path.basename(owned).startsWith('acq5-home-'))
-      throw new Error('fixture home outside owned temp');
-    rmSync(owned, { recursive: true, force: true });
-  }
+  if (fixtureHome.owned) removeOwnedTemp(fixtureHome.owned, 'acq5-home-', 'home');
 });
 const model = { keyId: 'owned', modelId: 'bounded' };
 const brief: ResearchBrief = {
@@ -940,14 +935,22 @@ async function fixture(
     runBudgetPlans: { resolve: () => ({ ceilingTokens: 1000000 }) },
   });
   hosts.push(host);
-  originalBookend.capture = async (input) => {
+  const actualRegistry = await import('../main/runtime/piDurable/dialogueHostRegistry');
+  const captureBookend = async (
+    input: Parameters<typeof actualRegistry.captureNativeOriginalRequestBookendForProject>[0],
+  ) => {
     if (input.projectPath !== projectPath) throw new Error('owned host work mismatch');
     return host.captureOriginalRequestBookend(input);
   };
-  const actualRegistry = await import('../main/runtime/piDurable/dialogueHostRegistry');
   vi.spyOn(actualRegistry, 'captureNativeOriginalRequestBookendForProject').mockImplementation(
-    originalBookend.capture,
+    captureBookend,
   );
+  const key = 'captureNativeOriginalRequestBookendForProject' as const;
+  const prev = dialoguePorts.getNativeDialoguePorts()[key];
+  restoreBookendPort ??= () => {
+    dialoguePorts.registerNativeDialoguePorts({ [key]: prev });
+  };
+  dialoguePorts.registerNativeDialoguePorts({ [key]: captureBookend as never });
   if (acceptedSource) {
     restoreRegistry = { ...nativeDialoguePorts };
     const ports = {
@@ -2706,7 +2709,7 @@ async function productionACase(
           expect(() => scope.host.assertSourceOccurrenceDelivery!()).toThrow(
             'Late actual B source delivery Stop',
           );
-          expect(() => scope.assertArchiveSourcesCurrent()).toThrow(
+          expect(() => scope.assertArchiveSourcesCurrent(abort.signal)).toThrow(
             'Late actual B source delivery Stop',
           );
         }
@@ -3118,11 +3121,18 @@ ordinaryCase.each(['projected', 'legacy'] as const)(
     try {
       await nativeDomainCase('parse-retry', 'A');
       expect(homedir()).toBe(fixtureHome.owned);
-      expect(existsSync(path.join(fixtureHome.owned!, '.closure/data/projects.db'))).toBe(true);
+      const ownedDb = path.join(
+        resolveClosureDataDir({ homedir: fixtureHome.owned! }),
+        'data',
+        'projects.db',
+      );
+      expect(existsSync(ownedDb)).toBe(true);
       expect(loadProject(project)).toEqual(saved);
       expect(readFileSync(body, 'utf8')).toBe('Protected external chapter body');
       expect(readFileSync(homeMarker, 'utf8')).toBe('Protected external home');
-      expect(existsSync(path.join(home, '.closure/data/projects.db'))).toBe(false);
+      expect(
+        existsSync(path.join(resolveClosureDataDir({ homedir: home }), 'data', 'projects.db')),
+      ).toBe(false);
     } finally {
       for (const key of keys) {
         if (prior[key] === undefined) delete process.env[key];

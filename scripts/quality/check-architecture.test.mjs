@@ -10,22 +10,28 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
+  analyzeMainOrphanModules,
   analyzeSourceText,
   compareAgainstBaseline,
   groupFindingsToEntries,
   runSelfTest,
 } from '../check-architecture.mjs';
-import { BUNDLE_BUDGETS, checkBundleBudget } from '../check-bundle-size.mjs';
+import {
+  BUNDLE_BUDGETS,
+  MAIN_BUNDLE_BUDGETS,
+  checkBundleBudget,
+  checkMainBundleBudget,
+} from '../check-bundle-size.mjs';
 import { findDiffArchaeologyViolations } from '../clean-stale-comments.mjs';
 import {
   auditRuntimeTransitiveImports,
   checkSharedContractsSurface,
 } from './check-engineering.mjs';
 
-test('check-architecture built-in --self-test passes all 24 AST & ratchet assertions', () => {
+test('check-architecture built-in --self-test passes all 32 AST & ratchet assertions', () => {
   const res = runSelfTest();
   assert.equal(res.passed, true);
-  assert.equal(res.checks, 24);
+  assert.equal(res.checks, 32);
 });
 
 test('Rule 9: blocks renderer imports of @closure/shared-contracts/{agent-tools,server} and server-only subpaths while allowing agent/main', () => {
@@ -341,7 +347,7 @@ test('Rule 16: blocks bare app.getVersion() in shell/main/** while exempting app
   );
 });
 
-test('check-bundle-size enforces separate non-locale vs locale chunk caps and initialJsTotal', () => {
+test('check-bundle-size enforces separate non-locale vs locale core/feature chunk caps and initialJsTotal', () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'closure-bundle-v2-test-'));
   try {
     const assetsDir = path.join(tmpDir, 'assets');
@@ -358,13 +364,43 @@ test('check-bundle-size enforces separate non-locale vs locale chunk caps and in
     fs.writeFileSync(path.join(assetsDir, 'index-AAA.js'), 'console.log("ok");\n');
     fs.writeFileSync(path.join(assetsDir, 'vendor-react-BBB.js'), 'export const r = 1;\n');
     fs.writeFileSync(path.join(assetsDir, 'index-AAA.css'), 'body { color: #000; }\n');
-    // 1000 KiB locale chunk passes (cap 1400 KiB), while 1000 KiB non-locale chunk fails (cap 900 KiB)
-    const bigLocale = `export const dict = "${'a'.repeat(1000 * 1024)}";\n`;
-    fs.writeFileSync(path.join(assetsDir, 'ru-RU-CCC.js'), bigLocale);
+    // 450 KiB core chunk & 190 KiB feature chunk pass (caps 480 / 220 KiB)
+    fs.writeFileSync(
+      path.join(assetsDir, 'ru-RU-core-CCC.js'),
+      `export const dict = "${'a'.repeat(450 * 1024)}";\n`,
+    );
+    fs.writeFileSync(
+      path.join(assetsDir, 'ru-RU-outline-DDD.js'),
+      `export const dict = "${'b'.repeat(190 * 1024)}";\n`,
+    );
     const okRes = checkBundleBudget(tmpDir, BUNDLE_BUDGETS);
     assert.equal(okRes.passed, true);
 
-    fs.writeFileSync(path.join(assetsDir, 'SomeFeature-DDD.js'), bigLocale);
+    // Oversized feature chunk (250 KiB > 220 KiB) fails maxLocaleFeatureChunk
+    fs.writeFileSync(
+      path.join(assetsDir, 'ru-RU-settings-EEE.js'),
+      `export const dict = "${'c'.repeat(250 * 1024)}";\n`,
+    );
+    const badFeat = checkBundleBudget(tmpDir, BUNDLE_BUDGETS);
+    assert.equal(badFeat.passed, false);
+    assert.ok(badFeat.violations.some((v) => v.kind === 'maxLocaleFeatureChunk'));
+    fs.unlinkSync(path.join(assetsDir, 'ru-RU-settings-EEE.js'));
+
+    // Oversized core chunk (500 KiB > 480 KiB) fails maxLocaleCoreChunk
+    fs.writeFileSync(
+      path.join(assetsDir, 'zh-CN-core-FFF.js'),
+      `export const dict = "${'d'.repeat(500 * 1024)}";\n`,
+    );
+    const badCore = checkBundleBudget(tmpDir, BUNDLE_BUDGETS);
+    assert.equal(badCore.passed, false);
+    assert.ok(badCore.violations.some((v) => v.kind === 'maxLocaleCoreChunk'));
+    fs.unlinkSync(path.join(assetsDir, 'zh-CN-core-FFF.js'));
+
+    // 1000 KiB non-locale chunk fails maxNonLocaleChunk (cap 900 KiB)
+    fs.writeFileSync(
+      path.join(assetsDir, 'SomeFeature-GGG.js'),
+      `export const dict = "${'e'.repeat(1000 * 1024)}";\n`,
+    );
     const badRes = checkBundleBudget(tmpDir, BUNDLE_BUDGETS);
     assert.equal(badRes.passed, false);
     assert.ok(badRes.violations.some((v) => v.kind === 'maxNonLocaleChunk'));
@@ -392,4 +428,173 @@ test('clean-stale-comments findDiffArchaeologyViolations flags only newly added 
       [5, 'CR-#42'],
     ],
   );
+});
+
+test('Rule 17-20: sync fs aliases/bracket/destructure, appStore strict object check, main eager side-effect import, and reachability orphan graph', () => {
+  // Rule 17: sync fs in shell/main/** with sync-fs-allow exemption, alias bypass, bracket, destructure
+  const syncHits = analyzeSourceText(
+    'apps/desktop/client/shell/main/ipc/demoSync.ts',
+    `
+      import fs, { readFileSync } from 'node:fs';
+      const { appendFileSync: appSync } = fs;
+      // sync-fs-allow: boot init
+      export const ok = fs.readFileSync('/boot', 'utf8');
+      export const bad1 = readFileSync('/a', 'utf8');
+      export const bad2 = fs.writeFileSync('/b', '1');
+      export const bad3 = fs['statSync']('/c');
+      export const bad4 = appSync('/d', '2');
+    `,
+  ).filter((f) => f.rule === 'no-new-sync-fs-in-main');
+  assert.equal(syncHits.length, 4);
+  const aliasOnly = analyzeSourceText(
+    'apps/desktop/client/shell/main/ipc/alias.ts',
+    `import { readFileSync as rfs } from 'node:fs'; export const d = rfs('/a', 'utf8');`,
+  ).filter((f) => f.rule === 'no-new-sync-fs-in-main');
+  assert.equal(aliasOnly.length, 1);
+
+  // Rule 18: appStore slice allowlist blocks renamed spreads, member calls, and inline properties
+  const storeHits = analyzeSourceText(
+    'apps/desktop/client/ui/src/shared/store/appStore.ts',
+    `
+      export const useAppStore = create()((...a) => ({
+        ...createProjectSlice(...a),
+        ...makeSneakyExtra(...a),
+        ...extra.buildSlice(...a),
+        inlineFlag: true,
+      }));
+    `,
+  ).filter((f) => f.rule === 'no-new-non-core-appstore-slice');
+  assert.equal(storeHits.length, 3);
+
+  // Wave 3 ratchet: none of the 17 extracted domain slices may return to appStore.ts
+  const extractedHits = analyzeSourceText(
+    'apps/desktop/client/ui/src/shared/store/appStore.ts',
+    `
+      export const useAppStore = create()((...a) => ({
+        ...createDeepInquirySlice(...a),
+        ...createVisualStudioSlice(...a),
+        ...createWorldStateSlice(...a),
+        ...createSourceUpdatesSlice(...a),
+        ...createDeconSlice(...a),
+        ...createCraftSlice(...a),
+        ...createLintSlice(...a),
+        ...createMaterialsSlice(...a),
+        ...createAtlasEcosystemSlice(...a),
+        ...createOutlineViewSlice(...a),
+        ...createStructureSlice(...a),
+        ...createSettingSlice(...a),
+        ...createKbIndexSlice(...a),
+        ...createLocalEmbeddingSlice(...a),
+        ...createRerankerResourceSlice(...a),
+        ...createTasksSlice(...a),
+        ...createChapterReviewSlice(...a),
+      }));
+    `,
+  ).filter((f) => f.rule === 'no-new-non-core-appstore-slice');
+  assert.equal(extractedHits.length, 17);
+
+  // Rule 19: main/index.ts eager static import count ratchet includes bare side-effect imports
+  const eagerEntries = groupFindingsToEntries(
+    analyzeSourceText(
+      'apps/desktop/client/shell/main/index.ts',
+      `import './initSideEffect';\nimport type { T } from './t';\nimport { a } from './a';\nimport { b } from './b';\nexport const r = [a, b];`,
+    ),
+  ).filter((e) => e.rule === 'no-new-eager-import-in-main-index');
+  assert.equal(eagerEntries.length, 1);
+  assert.equal(eagerEntries[0].count, 3);
+
+  // Rule 20: reachability graph propagates consumed barrel symbols, ignores dispose-only dynamic imports, catches dead subgraphs, skips pure types
+  const orphanRes = analyzeMainOrphanModules(
+    new Map([
+      [
+        'apps/desktop/client/shell/main/index.ts',
+        `
+          import { run } from './active';
+          import { liveHelper } from './sync';
+          import { disposeSub } from './onlyDisposed';
+          const shutdown = {
+            disposeWorker: async () => {
+              const mod = await import('./workers/computeWorkerClient');
+              if (mod.hasActiveClosureComputeWorker()) await mod.disposeClosureComputeWorker();
+            },
+          };
+          run();
+          liveHelper();
+          disposeSub();
+          export { shutdown };
+        `,
+      ],
+      [
+        'apps/desktop/client/shell/main/sync/index.ts',
+        `export * from './liveHelper'; export * from './projectShardMigration';`,
+      ],
+      ['apps/desktop/client/shell/main/sync/liveHelper.ts', `export const liveHelper = () => 1;`],
+      ['apps/desktop/client/shell/main/sync/projectShardMigration.ts', `export const m = 1;`],
+      ['apps/desktop/client/shell/main/onlyDisposed.ts', `export function disposeSub() {}`],
+      [
+        'apps/desktop/client/shell/main/workers/computeWorkerClient.ts',
+        `import { k } from './computeWorkerKernels'; export const hasActiveClosureComputeWorker = () => k(); export const disposeClosureComputeWorker = async () => {};`,
+      ],
+      [
+        'apps/desktop/client/shell/main/workers/computeWorkerKernels.ts',
+        `export const k = () => false;`,
+      ],
+      ['apps/desktop/client/shell/main/active.ts', `export function run() {}`],
+      ['apps/desktop/client/shell/main/db/workspaceSqliteConsolidation.ts', `export const w = 1;`],
+      ['apps/desktop/client/shell/main/pureTypes.ts', `export type OnlyType = string;`],
+    ]),
+  );
+  assert.ok(
+    orphanRes.orphans.includes('apps/desktop/client/shell/main/sync/projectShardMigration.ts'),
+  );
+  assert.ok(!orphanRes.orphans.includes('apps/desktop/client/shell/main/sync/liveHelper.ts'));
+  assert.ok(
+    orphanRes.orphans.includes('apps/desktop/client/shell/main/db/workspaceSqliteConsolidation.ts'),
+  );
+  assert.ok(
+    orphanRes.orphans.includes('apps/desktop/client/shell/main/workers/computeWorkerClient.ts'),
+  );
+  assert.ok(
+    orphanRes.orphans.includes('apps/desktop/client/shell/main/workers/computeWorkerKernels.ts'),
+  );
+  assert.ok(orphanRes.orphans.includes('apps/desktop/client/shell/main/onlyDisposed.ts'));
+  assert.ok(!orphanRes.orphans.includes('apps/desktop/client/shell/main/active.ts'));
+  assert.ok(!orphanRes.orphans.includes('apps/desktop/client/shell/main/pureTypes.ts'));
+});
+
+test('check-bundle-size enforces per-locale shard total sum, dist/main budget, and >=85% warnings', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'closure-bundle-v3-test-'));
+  try {
+    const rendererDir = path.join(tmpDir, 'renderer');
+    const assetsDir = path.join(rendererDir, 'assets');
+    const mainDir = path.join(tmpDir, 'main');
+    fs.mkdirSync(assetsDir, { recursive: true });
+    fs.mkdirSync(mainDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(rendererDir, 'index.html'),
+      '<!doctype html><script type="module" src="./assets/index-AAA.js"></script>',
+    );
+    fs.writeFileSync(path.join(assetsDir, 'index-AAA.js'), 'console.log("ok");\n');
+    fs.writeFileSync(path.join(assetsDir, 'index-AAA.css'), 'body{}\n');
+    // Split ru-RU across core + feature shards whose sum exceeds 1650 KiB cap
+    const shard = (tag, kib) => `export const ${tag} = "${'x'.repeat(kib * 1024)}";\n`;
+    fs.writeFileSync(path.join(assetsDir, 'ru-RU-core-AAA.js'), shard('c', 450));
+    fs.writeFileSync(path.join(assetsDir, 'ru-RU-outline-BBB.js'), shard('f1', 210));
+    fs.writeFileSync(path.join(assetsDir, 'ru-RU-settings-CCC.js'), shard('f2', 210));
+    fs.writeFileSync(path.join(assetsDir, 'ru-RU-models-DDD.js'), shard('f3', 210));
+    fs.writeFileSync(path.join(assetsDir, 'ru-RU-visualStudio-EEE.js'), shard('f4', 210));
+    fs.writeFileSync(path.join(assetsDir, 'ru-RU-setting-FFF.js'), shard('f5', 210));
+    fs.writeFileSync(path.join(assetsDir, 'ru-RU-craft-GGG.js'), shard('f6', 210));
+    const res = checkBundleBudget(rendererDir, BUNDLE_BUDGETS);
+    assert.equal(res.passed, false);
+    assert.ok(res.violations.some((v) => v.kind === 'maxLocaleTotal'));
+
+    // Check dist/main warning at 88%
+    fs.writeFileSync(path.join(mainDir, 'entry.cjs'), Buffer.alloc(6.5 * 1024 * 1024));
+    const mainRes = checkMainBundleBudget(mainDir, MAIN_BUNDLE_BUDGETS);
+    assert.equal(mainRes.passed, true);
+    assert.ok(mainRes.warnings.some((w) => w.kind === 'maxMainChunk'));
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });

@@ -8,7 +8,9 @@ const fixture = vi.hoisted(() => ({
   dispose: vi.fn(),
 }));
 vi.mock('electron', () => ({ ipcMain: { handle: fixture.handle } }));
-vi.mock('../main/db/projectRepository', () => ({ getProjectById: fixture.project }));
+vi.mock('@closure/storage-engine/db/projectRepository', () => ({
+  getProjectById: fixture.project,
+}));
 vi.mock('../main/ipc/sceneAuthorContext', () => ({
   createSceneAuthorCapture: () => fixture.capture,
 }));
@@ -180,4 +182,86 @@ it('propagates unavailable native ownership without an empty graph and releases 
     handler('character-graph:cancel-read')(event, { projectId: 'p', requestId: 'same-id' }),
   ).resolves.toBeUndefined();
   expect(fixture.dispose).toHaveBeenCalledTimes(3);
+});
+
+it('BUG-P2-12: swallows expected AbortError when cancel-read aborts an in-flight query while still rethrowing genuine errors', async () => {
+  let rejectQuery: ((err: unknown) => void) | undefined;
+  let capturedSignal: AbortSignal | undefined;
+  const queryFn = vi.fn(
+    (_input: unknown, opts: { signal: AbortSignal }) =>
+      new Promise<unknown>((_resolve, reject) => {
+        capturedSignal = opts.signal;
+        rejectQuery = reject;
+        opts.signal.addEventListener(
+          'abort',
+          () => reject(new DOMException('This operation was aborted', 'AbortError')),
+          { once: true },
+        );
+      }),
+  );
+  const native = vi.fn(async () => ({
+    projectId: 'p',
+    projectPath: '/controlled/work',
+    producer: { query: queryFn },
+  }));
+  registerCharacterGraphReadIpc({
+    getMainWindow: () => null,
+    rendererDocumentUrl: 'file:///controlled/index.html',
+    captureNativeGraph: native as never,
+  });
+
+  const validQueryInput = {
+    requestId: 'req-abort-1',
+    context: {
+      projectId: 'p',
+      mode: 'authored' as const,
+      horizonRef: 'whole',
+      storyTimeRef: 'latest',
+      povRef: 'author',
+      sourceRevision: 'rev-1',
+      projectionRevision: 'proj-1',
+      semanticRevision: 1,
+    },
+    focusNodeIds: ['n1'],
+    budget: { maxNodes: 20, maxEdges: 40, maxDepth: 1, maxWork: 200 },
+    direction: 'both' as const,
+  };
+
+  // 1. Expected abort via cancel-read resolves cleanly (no Electron handler stderr spam)
+  const inFlight = handler('character-graph:query')(event, validQueryInput);
+  await vi.waitFor(() => expect(queryFn).toHaveBeenCalledTimes(1));
+  await handler('character-graph:cancel-read')(event, {
+    projectId: 'p',
+    requestId: 'req-abort-1',
+  });
+  expect(capturedSignal?.aborted).toBe(true);
+  await expect(inFlight).resolves.toBeUndefined();
+
+  // 2. Un-aborted AbortError is NOT swallowed
+  queryFn.mockImplementationOnce(async () => {
+    throw new DOMException('Unexpected abort without signal', 'AbortError');
+  });
+  await expect(
+    handler('character-graph:query')(event, { ...validQueryInput, requestId: 'req-unaborted-2' }),
+  ).rejects.toThrow('Unexpected abort without signal');
+
+  // 3. Genuine non-abort error is NOT swallowed even when signal was aborted
+  const genuineBoom = new Error('sqlite-io-boom');
+  queryFn.mockImplementationOnce(
+    (_input: unknown, opts: { signal: AbortSignal }) =>
+      new Promise<unknown>((_resolve, reject) => {
+        opts.signal.addEventListener('abort', () => reject(genuineBoom), { once: true });
+      }),
+  );
+  const boomFlight = handler('character-graph:query')(event, {
+    ...validQueryInput,
+    requestId: 'req-genuine-3',
+  });
+  await vi.waitFor(() => expect(queryFn).toHaveBeenCalledTimes(3));
+  await handler('character-graph:cancel-read')(event, {
+    projectId: 'p',
+    requestId: 'req-genuine-3',
+  });
+  await expect(boomFlight).rejects.toBe(genuineBoom);
+  expect(rejectQuery).toBeTypeOf('function');
 });

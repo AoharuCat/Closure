@@ -22,8 +22,11 @@ vi.mock('electron', () => ({
   },
 }));
 
-import { closeDb, getDb } from '../main/db/index';
-import { queryMentionLedger, upsertEpisodeMentions } from '../main/db/mentionLedgerRepository';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import {
+  queryMentionLedger,
+  upsertEpisodeMentions,
+} from '@closure/storage-engine/db/mentionLedgerRepository';
 import {
   findWorldRefs,
   getWorldSubject,
@@ -41,11 +44,11 @@ import {
 import {
   decodeEpistemicMetaJson,
   encodeEpistemicMetaJson,
-} from '../main/db/worldPatchEpistemicCodec';
+} from '@closure/storage-engine/db/worldPatchEpistemicCodec';
 import { type WorldPatchInput, type WorldGenerationAxisOutcomes } from '@closure/shared-contracts';
 import { buildCognitionSnapshot, buildPresenceSignal } from '@closure/shared-contracts/agent-tools';
 import { sourceBoundAnnotationSchema } from '@closure/shared-contracts/server';
-import { canonicalJsonHash } from '../main/runtime/storeRuntimeCore';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 
 // better-sqlite3 ABI gate (mirror closureSchema.test.ts): skip the SQL suite
 // instead of failing when the native addon cannot load under plain-Node vitest.

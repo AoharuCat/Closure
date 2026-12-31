@@ -338,7 +338,7 @@ export function SearchPanel() {
       </PanelToolbar>
       {/* CR-17：精简 live region——此前 aria-live 挂整组结果容器，每次渲染全量重播。
           现只由独立 visually-hidden status 承载结果集摘要，仅在结果集变化时播报。 */}
-      <div className="search-panel-live" role="status">
+      <div className="search-panel-live sr-only" role="status">
         {!searching &&
           !error &&
           searchedQuery &&

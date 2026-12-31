@@ -6,7 +6,7 @@ import {
 import { withMaterialResourceAdmission } from '../db/materialIndexer';
 /** 材料库管理面 IPC（11 invoke 通道 + material:changed 广播），含权威双轨、跨项目隔离与安全导入/删除。 */
 import type { IpcMainInvokeEvent } from 'electron';
-import { registerGuardedIpc } from '../security/guardedIpc';
+import { createDomainActionRegistrar } from '../security/domainAction';
 import {
   assertNotShowcaseSandboxBilling,
   assertNotShowcaseSandboxWrite,
@@ -15,7 +15,7 @@ import {
   resolveExecutionPolicy,
   resolveProjectEffectiveRatingTrack,
   resolveSenderWatchedProjectDirSafe,
-} from './showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { canManageAuthorDualTrackProject } from './dualTrackShellHelpers';
 import type { CapturedGlobalMaterialAuthorization } from '../runtime/piDurable/globalMaterialOwner';
 import { createHash, randomUUID } from 'node:crypto';
@@ -27,15 +27,23 @@ import {
   lstatSync,
   mkdirSync,
   openSync,
+  promises as fsPromises,
   readdirSync,
   readFileSync,
   realpathSync,
   readSync,
-  renameSync,
   rmSync,
   statSync,
   type BigIntStats,
 } from 'node:fs';
+import {
+  atomicWriteFileAsync,
+  ensureDirAsync,
+  existsAsync,
+  lstatOrNullAsync,
+  removeIfExistsAsync,
+  statOrNullAsync,
+} from '@closure/storage-engine/fs/asyncAtomicFs';
 import path from 'node:path';
 import { foldPathForDenyOrKey } from '@closure/shared-contracts';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
@@ -76,7 +84,7 @@ import {
   consumeTransientFileGrantForPath,
   isDangerousExecutableExtension,
   isInternalProjectMetadataPath,
-} from './pathGuard';
+} from '@closure/shell-core/core/pathGuard';
 import {
   hasValidBufferMagicForExtension,
   isBinaryExecutableMagic,
@@ -84,18 +92,22 @@ import {
   type ImportFileBufferEntry,
 } from './projectFileIpc';
 import { cancelCraftDistillNativeOperation } from './toolHandlers/craftDistillPipeline';
-import { getScopePrefs } from '../imageStudio/communityDictionaryDownloader';
-import { snapshotToLocalHistory } from '../fs/localHistory';
-import { getLogger } from '../logger';
-import { getDb } from '../db';
-import { getProject, getProjectById, listProjects } from '../db/projectRepository';
+import { getScopePrefs } from '@closure/media-research/imageStudio/communityDictionaryDownloader';
+import { snapshotToLocalHistory } from '@closure/storage-engine/fs/localHistory';
+import { getLogger } from '@closure/shell-core/logger';
+import { getDb } from '@closure/storage-engine/db';
+import {
+  getProject,
+  getProjectById,
+  listProjects,
+} from '@closure/storage-engine/db/projectRepository';
+import { MATERIAL_IMPORT_MAX_BATCH } from './toolHandlers/materialIngest';
 import {
   MATERIAL_ALLOWED_EXTENSIONS,
-  MATERIAL_IMPORT_MAX_BATCH,
   MATERIAL_MAX_FILE_BYTES,
   materialIdFor,
   materialSourcePath,
-} from './toolHandlers/materialIngest';
+} from '@closure/shell-core/core/materialPaths';
 import {
   ONLINE_SOURCE_DIR,
   ONLINE_STEM_HASH_WIDTHS,
@@ -127,17 +139,17 @@ import {
   deleteDeconProductsByMaterial,
   failDeconJobsByMaterialForCleanup,
   listDeconJobsByMaterial,
-} from '../db/closure-decon';
-import { cancelInflightDeconPipeline } from '../decon/deconInflight';
+} from '@closure/storage-engine/db/closure-decon';
+import { cancelInflightDeconPipeline } from '@closure/creative-domains/decon/deconInflight';
 import { cancelDeconNativeOperation } from '../decon/deconNativeOperation';
-import { sendMaterialChanged } from './materialNotify';
+import { sendMaterialChanged } from '@closure/shell-core/core/materialNotify';
 import {
   LOCAL_VIDEO_FORMATS,
   LOCAL_VIDEO_MAX_FILE_BYTES,
 } from '@closure/shared-contracts/contracts/media-evidence';
 import { executeMaterialReingest } from './materialSourceReplace';
 import { registerMaterialPromoteToGlobalIpc } from './materialPromoteToGlobal';
-import { cancelMaterialMediaOperations } from '../research/media/localMediaRuntime';
+import { cancelMaterialMediaOperations } from '@closure/media-research/research/media/localMediaRuntime';
 
 function allowedMaterialImportExtension(ext: string, scope: 'project' | 'global'): boolean {
   return (
@@ -1491,8 +1503,8 @@ export function createMaterialIpcHandlers(deps: MaterialIpcDeps = {}): MaterialI
             material.materialId,
           );
           assertWithinProject(resolved.materialsRoot, evidence);
-          if (existsSync(evidence)) {
-            if (lstatSync(evidence).isSymbolicLink())
+          if (await existsAsync(evidence)) {
+            if ((await lstatOrNullAsync(evidence))?.isSymbolicLink())
               throw new Error('media-evidence-directory-link');
             const archived = path.join(
               resolved.historyRoot,
@@ -1503,11 +1515,11 @@ export function createMaterialIpcHandlers(deps: MaterialIpcDeps = {}): MaterialI
             );
             assertWithinProject(resolved.historyRoot, archived);
             deleteCapture?.assertCurrent();
-            mkdirSync(path.dirname(archived), { recursive: true });
+            await ensureDirAsync(path.dirname(archived));
             assertWithinProject(resolved.materialsRoot, evidence);
             assertWithinProject(resolved.historyRoot, archived);
             deleteCapture?.assertCurrent();
-            renameSync(evidence, archived);
+            await fsPromises.rename(evidence, archived);
           }
         } catch (error) {
           return { ok: false, error: 'operation-failed', message: errMsg(error) };
@@ -1531,9 +1543,9 @@ export function createMaterialIpcHandlers(deps: MaterialIpcDeps = {}): MaterialI
           materialsRoot: resolved.materialsRoot,
           projectId: resolved.projectId,
         };
-        const unlinkSide = (
+        const unlinkSideAsync = async (
           side: 'source' | 'derived',
-        ): { landed: boolean; sparedReason?: string } => {
+        ): Promise<{ landed: boolean; sparedReason?: string }> => {
           if (rel === null) return { landed: true };
           const decision = qualifyMaterialSideUnlink(
             material,
@@ -1545,14 +1557,14 @@ export function createMaterialIpcHandlers(deps: MaterialIpcDeps = {}): MaterialI
           if (decision.absent) return { landed: true };
           if (!decision.unlink) return { landed: false, sparedReason: decision.reason };
           try {
-            rmSync(decision.abs, { force: true });
+            await removeIfExistsAsync(decision.abs);
             return { landed: true };
           } catch (err) {
             return { landed: false, sparedReason: `unlink failed: ${errMsg(err)}` };
           }
         };
         if (rel !== null) {
-          const sourceOutcome = unlinkSide('source');
+          const sourceOutcome = await unlinkSideAsync('source');
           if (sourceOutcome.landed) removedSourceFile = true;
           else {
             sourceUnlinkFailed = true;
@@ -1561,7 +1573,7 @@ export function createMaterialIpcHandlers(deps: MaterialIpcDeps = {}): MaterialI
               'materials:delete source side spared (unqualified/replaced) - delete-pending',
             );
           }
-          const derivedOutcome = unlinkSide('derived');
+          const derivedOutcome = await unlinkSideAsync('derived');
           if (derivedOutcome.landed) removedDerivedFile = true;
           else {
             derivedUnlinkFailed = true;
@@ -1918,8 +1930,7 @@ export function createMaterialIpcHandlers(deps: MaterialIpcDeps = {}): MaterialI
 
       try {
         try {
-          if (!existsSync(resolved.materialsRoot))
-            mkdirSync(resolved.materialsRoot, { recursive: true });
+          await ensureDirAsync(resolved.materialsRoot);
         } catch (err) {
           return {
             ok: false,
@@ -1944,7 +1955,11 @@ export function createMaterialIpcHandlers(deps: MaterialIpcDeps = {}): MaterialI
           }
           let size: number;
           try {
-            const stats = statSync(src);
+            const stats = await statOrNullAsync(src);
+            if (!stats) {
+              rejected.push({ name, kind: 'missing' });
+              continue;
+            }
             if (!stats.isFile()) {
               rejected.push({ name, kind: 'unsupported-format' });
               continue;
@@ -1956,7 +1971,7 @@ export function createMaterialIpcHandlers(deps: MaterialIpcDeps = {}): MaterialI
           }
           let realSrc: string;
           try {
-            realSrc = realpathSync(src);
+            realSrc = await fsPromises.realpath(src);
           } catch {
             rejected.push({ name, kind: 'missing' });
             continue;
@@ -1995,7 +2010,7 @@ export function createMaterialIpcHandlers(deps: MaterialIpcDeps = {}): MaterialI
             reservedPendingPaths,
           );
           try {
-            copyFileSync(src, dest);
+            await fsPromises.copyFile(src, dest);
           } catch (err) {
             getLogger().warn({ err: errMsg(err), src }, 'materials:import copy failed');
             failed.push({ name, relPath: '', reason: `拷入失败：${errMsg(err)}` });
@@ -2058,7 +2073,7 @@ export function createMaterialIpcHandlers(deps: MaterialIpcDeps = {}): MaterialI
           );
           try {
             assertWithinProject(resolved.materialsRoot, dest);
-            atomicWriteFileSync(dest, buf);
+            await atomicWriteFileAsync(dest, buf);
           } catch (err) {
             getLogger().warn(
               { err: errMsg(err), name: trimmed },
@@ -2235,7 +2250,7 @@ export function createMaterialIpcHandlers(deps: MaterialIpcDeps = {}): MaterialI
       let fileName: string | null = null;
       for (const width of ONLINE_STEM_HASH_WIDTHS) {
         const candidate = onlineFileNameFor(input.url, width);
-        if (!existsSync(path.join(onlineDir, candidate))) {
+        if (!(await existsAsync(path.join(onlineDir, candidate)))) {
           fileName = candidate;
           break;
         }
@@ -2268,8 +2283,8 @@ export function createMaterialIpcHandlers(deps: MaterialIpcDeps = {}): MaterialI
       }
       const relPath = `${ONLINE_SOURCE_DIR}/${fileName}`;
       try {
-        mkdirSync(onlineDir, { recursive: true });
-        atomicWriteFileSync(path.join(onlineDir, fileName), extraction.content, 'utf-8');
+        await ensureDirAsync(onlineDir);
+        await atomicWriteFileAsync(path.join(onlineDir, fileName), extraction.content, 'utf-8');
       } catch (err) {
         return { ok: false, error: 'ingest-failed', message: `在线材料落盘失败：${errMsg(err)}` };
       }
@@ -2494,68 +2509,58 @@ export function registerMaterialIpc(
   > = {},
 ): void {
   const handlers = (event: IpcMainInvokeEvent) => createMaterialIpcHandlers({ ...deps, event });
-  registerGuardedIpc('materials:global-library-status', {
-    frame: 'main',
-    syncPrecheck: true,
-    handler: (event) => handlers(event).getGlobalMaterialLibraryStatus(),
-  });
-  registerGuardedIpc('materials:initialize-global-library', {
-    frame: 'main',
-    syncPrecheck: true,
-    handler: (event, input: unknown) => handlers(event).initializeGlobalMaterialLibrary(input),
-  });
-  registerGuardedIpc('materials:list', {
-    frame: 'main',
-    syncPrecheck: true,
-    handler: (event, input: unknown) => handlers(event).listMaterials(input),
-  });
-  registerGuardedIpc('materials:get', {
-    frame: 'main',
-    syncPrecheck: true,
-    handler: (event, input: unknown) => handlers(event).getMaterial(input),
-  });
-  registerGuardedIpc('materials:delete', {
-    frame: 'main',
-    syncPrecheck: true,
-    extractSandboxTarget: extractMaterialIdSandboxTarget,
-    handler: (event, input: unknown) => handlers(event).deleteMaterial(input),
-  });
-  registerGuardedIpc('materials:reingest', {
-    frame: 'main',
-    syncPrecheck: true,
-    sandboxPolicy: 'deny-showcase-billing',
-    extractSandboxTarget: extractMaterialIdSandboxTarget,
-    handler: (event, input: unknown) => handlers(event).reingestMaterial(input),
-  });
-  registerGuardedIpc('materials:import', {
-    frame: 'main',
-    syncPrecheck: true,
-    sandboxPolicy: 'deny-showcase-billing',
-    extractSandboxTarget: extractMaterialScopeSandboxTarget,
-    handler: (event, input: unknown) => handlers(event).importMaterials(input),
-  });
-  registerGuardedIpc('materials:update-provenance', {
-    frame: 'main',
-    syncPrecheck: true,
-    extractSandboxTarget: extractMaterialIdSandboxTarget,
-    handler: (event, input: unknown) => handlers(event).updateProvenance(input),
-  });
-  registerGuardedIpc('materials:update-name', {
-    frame: 'main',
-    syncPrecheck: true,
-    extractSandboxTarget: extractMaterialIdSandboxTarget,
-    handler: (event, input: unknown) => handlers(event).updateName(input),
-  });
-  registerGuardedIpc('materials:import-online', {
-    frame: 'main',
-    syncPrecheck: true,
-    extractSandboxTarget: extractMaterialScopeSandboxTarget,
-    handler: (event, input: unknown) => handlers(event).importOnlineMaterial(input),
-  });
-  registerGuardedIpc('materials:search-online', {
-    frame: 'main',
-    syncPrecheck: true,
-    handler: (event, input: unknown) => handlers(event).searchOnlineSources(input),
-  });
+  const reg = createDomainActionRegistrar({ auth: 'optional-project-bound', syncPrecheck: true });
+  const act = (
+    channel: string,
+    opts: {
+      auth?: 'frame-only';
+      sandboxWrite?: 'write' | 'billing';
+      resolveProjectTarget?: (
+        raw: unknown,
+      ) => { projectId: string; projectPath?: string } | undefined;
+    },
+    fn: (event: IpcMainInvokeEvent, input: unknown) => unknown,
+  ) => reg.action({ channel, ...opts, handler: ({ event }, input: unknown) => fn(event, input) });
+  act('materials:global-library-status', { auth: 'frame-only' }, (e) =>
+    handlers(e).getGlobalMaterialLibraryStatus(),
+  );
+  act('materials:initialize-global-library', { auth: 'frame-only' }, (e, i) =>
+    handlers(e).initializeGlobalMaterialLibrary(i),
+  );
+  act('materials:list', {}, (e, i) => handlers(e).listMaterials(i));
+  act('materials:get', {}, (e, i) => handlers(e).getMaterial(i));
+  act(
+    'materials:delete',
+    { sandboxWrite: 'write', resolveProjectTarget: extractMaterialIdSandboxTarget },
+    (e, i) => handlers(e).deleteMaterial(i),
+  );
+  act(
+    'materials:reingest',
+    { sandboxWrite: 'billing', resolveProjectTarget: extractMaterialIdSandboxTarget },
+    (e, i) => handlers(e).reingestMaterial(i),
+  );
+  act(
+    'materials:import',
+    { sandboxWrite: 'billing', resolveProjectTarget: extractMaterialScopeSandboxTarget },
+    (e, i) => handlers(e).importMaterials(i),
+  );
+  act(
+    'materials:update-provenance',
+    { sandboxWrite: 'write', resolveProjectTarget: extractMaterialIdSandboxTarget },
+    (e, i) => handlers(e).updateProvenance(i),
+  );
+  act(
+    'materials:update-name',
+    { sandboxWrite: 'write', resolveProjectTarget: extractMaterialIdSandboxTarget },
+    (e, i) => handlers(e).updateName(i),
+  );
+  act(
+    'materials:import-online',
+    { sandboxWrite: 'billing', resolveProjectTarget: extractMaterialScopeSandboxTarget },
+    (e, i) => handlers(e).importOnlineMaterial(i),
+  );
+  act('materials:search-online', { auth: 'frame-only' }, (e, i) =>
+    handlers(e).searchOnlineSources(i),
+  );
   registerMaterialPromoteToGlobalIpc({ getGlobalLibraryStatus: deps.getGlobalLibraryStatus });
 }

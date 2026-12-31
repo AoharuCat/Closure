@@ -39,6 +39,8 @@ export { rerank } from './rerank';
 export {
   setGenerationUsageSink,
   dispatchGenerationCallRecord,
+  setGenerationUsageProjectIdResolver,
+  resolveGenerationUsageProjectId,
 } from './usageSink';
 export type {
   AttemptMeteringRecord,

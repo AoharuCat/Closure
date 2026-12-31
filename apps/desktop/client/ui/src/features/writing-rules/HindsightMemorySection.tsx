@@ -320,53 +320,50 @@ export function HindsightMemorySection({
     promoteTarget: HindsightScope | null;
   }) => {
     const disabled = isWriteDisabled || busyKey !== null;
+    const { directiveId, unitId, locked, label, promoteTarget } = opts;
+    const lockLabel = t(`writingRulesStudio.hindsight.${locked ? 'unlockBtn' : 'lockBtn'}`);
+    const promoteLabel = promoteTarget
+      ? t(`writingRulesStudio.hindsight.promoteTo_${promoteTarget}`)
+      : '';
+    const retractLabel = t('writingRulesStudio.hindsight.retractBtn');
+    const snippet = label.trim().slice(0, 48);
+    const withCtx = (action: string) => (snippet ? `${action}: ${snippet}` : action);
     return (
       <div className="wr-hindsight-card__actions">
         <Button
           size="small"
           appearance="subtle"
           disabled={disabled}
-          icon={<FluentIcon name="shield" filled={opts.locked} />}
+          aria-label={withCtx(lockLabel)}
+          icon={<FluentIcon name="shield" filled={locked} />}
           data-testid={`${opts.prefix}-lock-${opts.id}`}
-          onClick={() =>
-            void handleToggleLock({
-              directiveId: opts.directiveId,
-              unitId: opts.unitId,
-              locked: opts.locked,
-            })
-          }
+          onClick={() => void handleToggleLock({ directiveId, unitId, locked })}
         >
-          {opts.locked
-            ? t('writingRulesStudio.hindsight.unlockBtn')
-            : t('writingRulesStudio.hindsight.lockBtn')}
+          {lockLabel}
         </Button>
-        {opts.unitId && opts.promoteTarget && (
+        {unitId && promoteTarget && (
           <Button
             size="small"
             appearance="subtle"
             disabled={disabled}
+            aria-label={withCtx(promoteLabel)}
             icon={<FluentIcon name="upload" />}
             data-testid={`${opts.prefix}-promote-${opts.id}`}
-            onClick={() => void handlePromoteScope(opts.unitId!, opts.promoteTarget!)}
+            onClick={() => void handlePromoteScope(unitId, promoteTarget)}
           >
-            {t(`writingRulesStudio.hindsight.promoteTo_${opts.promoteTarget}`)}
+            {promoteLabel}
           </Button>
         )}
         <Button
           size="small"
           appearance="subtle"
           disabled={disabled}
+          aria-label={withCtx(retractLabel)}
           icon={<FluentIcon name="delete" />}
           data-testid={`${opts.prefix}-retract-${opts.id}`}
-          onClick={() =>
-            void handleRetract({
-              directiveId: opts.directiveId,
-              unitId: opts.unitId,
-              label: opts.label,
-            })
-          }
+          onClick={() => void handleRetract({ directiveId, unitId, label })}
         >
-          {t('writingRulesStudio.hindsight.retractBtn')}
+          {retractLabel}
         </Button>
       </div>
     );

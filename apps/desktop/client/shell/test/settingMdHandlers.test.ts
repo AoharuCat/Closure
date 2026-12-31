@@ -50,7 +50,7 @@ vi.mock('../main/ipc/toolHandlers/nativeFormalSourceApply', () => ({
       recordMutation: () => Promise<void>;
     }) => Promise<{ output: string; metadata?: Record<string, unknown>; noEffect?: true }>,
   ) => {
-    const { withProjectLock } = await import('../main/fs/projectWriteLock');
+    const { withProjectLock } = await import('@closure/storage-engine/fs/projectWriteLock');
     return withProjectLock(ctx.projectDir, async () => {
       let started = false;
       try {
@@ -87,7 +87,7 @@ vi.mock('../main/ipc/toolHandlers/nativeFormalSourceApply', () => ({
 }));
 
 import { reindexSettingMd } from '../main/db/settingMdIndexer';
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
 import {
   settingMdUpdateHandler,
   slugifySettingDoc,
@@ -95,8 +95,8 @@ import {
   pickConflictFreeSettingSlug,
   applyAndPersistSettingMd,
 } from '../main/ipc/toolHandlers/settingMdHandlers';
-import { parseSettingMd, deriveSettingId } from '../main/db/settingMd';
-import { isProjectLockHeld, withProjectLock } from '../main/fs/projectWriteLock';
+import { parseSettingMd, deriveSettingId } from '@closure/storage-engine/db/settingMd';
+import { isProjectLockHeld, withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 
 const ctx = (params: Record<string, unknown>) => ({
   params,

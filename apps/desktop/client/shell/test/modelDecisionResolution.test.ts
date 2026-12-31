@@ -17,12 +17,12 @@ vi.mock('@closure/model-protocols', async (importOriginal) => ({
     throw new Error('Unexpected reranking dispatch');
   },
 }));
-vi.mock('../main/runtime/piDurable/nativeOneShotRouting', () => ({
+vi.mock('@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting', () => ({
   runRoutedHostContextOneShot: () => {
     throw new Error('Unexpected native dispatch');
   },
 }));
-vi.mock('../main/runtime/piDurable/piTextCarrier', () => ({
+vi.mock('@closure/pi-runtime-host/runtime/piDurable/piTextCarrier', () => ({
   classifyPiTextFailure: () => {
     throw new Error('Unexpected physical failure');
   },
@@ -30,7 +30,7 @@ vi.mock('../main/runtime/piDurable/piTextCarrier', () => ({
     throw new Error('Unexpected physical dispatch');
   },
 }));
-vi.mock('../main/ipc/configIpc', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => {
     throw new Error('Tests supply their exact model configuration');
   },

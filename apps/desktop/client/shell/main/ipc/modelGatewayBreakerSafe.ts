@@ -1,5 +1,5 @@
-import { getLogger } from '../logger';
-import type { PiTextCarrierContext } from '../runtime/piDurable/piTextCarrier';
+import { getLogger } from '@closure/shell-core/logger';
+import type { PiTextCarrierContext } from '@closure/pi-runtime-host/runtime/piDurable/piTextCarrier';
 import {
   acquireAttemptFor,
   BREAKER_COOLDOWN_MS,
@@ -11,7 +11,7 @@ import {
   releaseProbe,
   type BreakerAttemptAcquisition,
   type BreakerFailureTransition,
-} from './circuitBreaker';
+} from '@closure/shell-core/ipc/circuitBreaker';
 
 export function nativeBreakerTaskKey(native?: PiTextCarrierContext): string | undefined {
   const prep = native?.preparation;

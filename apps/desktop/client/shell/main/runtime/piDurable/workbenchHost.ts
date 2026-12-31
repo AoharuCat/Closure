@@ -1,15 +1,16 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
+import { getDefaultRunSteeringManager } from '@closure/desktop-agent';
 import {
   isShowcaseSandboxTarget,
   ShowcaseSandboxReadonlyError,
-} from '../../ipc/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { resolveWorkbenchDraftAllowAdult } from '../../ipc/dualTrackShellHelpers';
-import { createWorkbenchSourceProjection } from './workbenchSources';
+import { createWorkbenchSourceProjection } from '@closure/pi-runtime-host/runtime/piDurable/workbenchSources';
 import { readNativeWorkbenchTaskOrigin } from './nativeWorkbenchTaskOrigin';
 import { assertNativeManualChapterCurrentInTx } from './nativeManualChapterAction';
 import type { SourceLifecycleReadPort } from '@closure/shared-contracts/contracts/source-lifecycle';
-import { canonicalJsonHash } from '../storeRuntimeCore';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import type { Context } from '@earendil-works/chord/context';
 import { LiveDoc } from '@earendil-works/pi-durable';
 import type {
@@ -27,8 +28,8 @@ import type {
   WorkbenchMessageReceipt,
   WorkbenchMessageTarget,
 } from '@closure/shared-contracts';
-import type { ClosurePiDurableRuntime } from './factory';
-import { withdrawStaleQueuedCompactions } from './compactionInboxHygiene';
+import type { ClosurePiDurableRuntime } from '@closure/pi-runtime-host/runtime/piDurable/factory';
+import { withdrawStaleQueuedCompactions } from '@closure/pi-runtime-host/runtime/piDurable/compactionInboxHygiene';
 import {
   assertWorkbenchInheritedEffect,
   readWorkbenchInheritedState,
@@ -40,13 +41,13 @@ import {
 } from './workbenchHistory';
 import { readWorkbenchDiscussion } from './workbenchDiscussion';
 import { WorkbenchDraftStore } from './workbenchDrafts';
-import { WorkbenchInputLine } from './workbenchInputLine';
+import { WorkbenchInputLine } from '@closure/pi-runtime-host/runtime/piDurable/workbenchInputLine';
 import {
   recordWorkbenchAnswer,
   recordWorkbenchQuestion,
   WORKBENCH_ANSWER_KIND,
   WORKBENCH_QUESTION_KIND,
-} from './workbenchAuthority';
+} from '@closure/pi-runtime-host/runtime/piDurable/workbenchAuthority';
 import {
   WORKBENCH_INPUT_KIND,
   isWorkbenchMessageCancelled,
@@ -56,59 +57,16 @@ import {
   qualifyWorkbenchMessageTarget,
   readWorkbenchMessageReceipt,
   workbenchMessageRequestId,
-} from './workbenchMessages';
+} from '@closure/pi-runtime-host/runtime/piDurable/workbenchMessages';
 
-interface Host {
-  runtime: ClosurePiDurableRuntime;
-  context: Context;
-  activeTurns: ReadonlyMap<string, unknown>;
-}
-interface Options {
-  readContextQuestions?: Pick<
-    ReturnType<typeof import('./readContextQuestions').createReadContextQuestions>,
-    'pending' | 'answer' | 'publishManual' | 'resolveManual'
-  >;
-  projectPath: string;
-  actor: string;
-  now: () => number;
-  sources?: SourceLifecycleReadPort;
-  bootstrapArchiveOwner: (sessionId: string) => Promise<void>;
-  prepareEffect: (conversationId: string, requestId: string) => Promise<unknown>;
-  qualifySupplement: (conversationId: string) => void;
-  host: () => Promise<Host>;
-  workId: () => string;
-  inputs: WorkbenchInputLine;
-}
-export function createWorkbenchPorts(options: Options): Pick<
-  NativeDialoguePorts,
-  | 'archiveNativeWorkbenchLegacyReview'
-  | 'readNativeWorkbenchCheckpointHistory'
-  | 'listNativeWorkbenchMessages'
-  | 'browseNativeWorkbenchDrafts'
-  | 'readNativeWorkbenchPolicy'
-  | 'migrateNativeWorkbenchHistory'
-  | 'readNativeWorkbenchTarget'
-  | 'readNativeWorkbench'
-  | 'requestNativeWorkbenchExecution'
-  | 'answerNativeWorkbenchExecution'
-  | 'revokeNativeWorkbenchExecution'
-  | 'readNativeWorkbenchDiscussion'
-  | 'writeNativeWorkbenchDraft'
-  | 'readNativeWorkbenchDraft'
-  | 'discoverNativeWorkbenchDrafts'
-  | 'sendNativeWorkbenchMessage'
-  | 'readNativeWorkbenchMessage'
-  | 'cancelNativeWorkbenchMessage'
-  | 'controlNativeWorkbenchTask'
-  | 'assertNativeWorkbenchEffect'
-  | 'prepareNativeWorkbenchEffect'
-> & {
-  setNativeWorkbenchMode(input: {
-    projectPath: string;
-    sessionId: string;
-    state: 'discussion' | 'execution';
-  }): Promise<WorkbenchAuthority>;
-} {
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
+import type {
+  WorkbenchHost as Host,
+  WorkbenchHostOptions as Options,
+  WorkbenchHostPorts,
+} from './workbenchHostTypes';
+
+export function createWorkbenchPorts(options: Options): WorkbenchHostPorts {
   const cancellingMessages = new Set<string>();
   const readOwner = async (projectPath: string, sessionId: string) => {
     if (projectPath !== options.projectPath) throw new Error('workbench-wrong-project');
@@ -145,7 +103,7 @@ export function createWorkbenchPorts(options: Options): Pick<
     return { selected, allowAdult, store };
   };
   const assertTaskScope = (
-    tx: import('./sqliteAdapter').BetterSqliteTransactionContext,
+    tx: BetterSqliteTransactionContext,
     selected: { host: Host; conversationId: string },
     taskId: string,
   ): void => {
@@ -167,6 +125,12 @@ export function createWorkbenchPorts(options: Options): Pick<
       t.conversation.id,
       t.host.context,
       options.now(),
+    );
+  const abortSub = (selected: { host: Host; conversationId: string }, submissionId: SubmissionId) =>
+    selected.host.runtime.harness.abortSubmission(
+      submissionId,
+      selected.host.context,
+      Number(selected.conversationId) as ConversationId,
     );
   const passive = async (
     host: Host,
@@ -570,25 +534,23 @@ export function createWorkbenchPorts(options: Options): Pick<
         await options.bootstrapArchiveOwner(input.sessionId);
         selected = await owner(input.projectPath, input.sessionId);
       }
-      const assertNotReadonlySession = (
-        tx: import('./sqliteAdapter').BetterSqliteTransactionContext,
-      ) => {
+      const assertNotReadonlySession = (tx: BetterSqliteTransactionContext) => {
         const row = tx.getSync<{ permissions_json: string | null }>(
           "SELECT permissions_json FROM closure_pi_authority WHERE scope='conversation' AND scope_id=?",
           selected!.conversationId,
         );
         if (!row?.permissions_json) return;
-        let perms: unknown;
         try {
-          perms = JSON.parse(row.permissions_json);
-        } catch {
-          return;
-        }
-        if (Array.isArray(perms) && perms.includes('readonly')) {
-          throw new Error('workbench-readonly-session-cannot-escalate');
+          const perms = JSON.parse(row.permissions_json);
+          if (Array.isArray(perms) && perms.includes('readonly')) {
+            throw new Error('workbench-readonly-session-cannot-escalate');
+          }
+        } catch (err) {
+          if (err instanceof Error && err.message === 'workbench-readonly-session-cannot-escalate')
+            throw err;
         }
       };
-      const ensureAuthorityRow = (tx: import('./sqliteAdapter').BetterSqliteTransactionContext) => {
+      const ensureAuthorityRow = (tx: BetterSqliteTransactionContext) => {
         if (
           !tx.getSync(
             "SELECT 1 FROM closure_pi_authority WHERE scope='conversation' AND scope_id=?",
@@ -731,7 +693,9 @@ export function createWorkbenchPorts(options: Options): Pick<
     },
     async browseNativeWorkbenchDrafts(raw) {
       const input = workbenchRequestSchemas.browseDrafts.parse(raw);
-      const { selected, store } = await ownerDraft(input.projectPath, input.sessionId);
+      const selected = await readOwner(input.projectPath, input.sessionId);
+      if (!selected) return { drafts: [] };
+      const store = new WorkbenchDraftStore(selected.workId, options.now, options.projectPath);
       const page = await selected.host.runtime.adapter.transactionSyncQueued((tx) => {
         const historyMigration = !input.offset
           ? migrateWorkbenchHistory(
@@ -756,7 +720,10 @@ export function createWorkbenchPorts(options: Options): Pick<
     },
     async discoverNativeWorkbenchDrafts(raw) {
       const input = workbenchRequestSchemas.discoverDrafts.parse(raw);
-      const { selected, allowAdult, store } = await ownerDraft(input.projectPath, input.sessionId);
+      const selected = await readOwner(input.projectPath, input.sessionId);
+      if (!selected) return { drafts: [] };
+      const allowAdult = resolveWorkbenchDraftAllowAdult(options.projectPath, selected.sessionId);
+      const store = new WorkbenchDraftStore(selected.workId, options.now, options.projectPath);
       const page = await selected.host.runtime.adapter.transactionSyncQueued((tx) => {
         const historyMigration = !input.offset
           ? migrateWorkbenchHistory(
@@ -827,8 +794,32 @@ export function createWorkbenchPorts(options: Options): Pick<
           },
           selected.host.context,
         );
+        const dedupeKey = `wb:${input.id}`;
+        const steering = getDefaultRunSteeringManager();
+        const bridgedToChain =
+          !isShowcaseSandboxTarget({ projectPath: options.projectPath }) &&
+          steering.hasActiveChain(selected.sessionId, options.projectPath);
+        if (bridgedToChain) {
+          try {
+            steering.enqueue(selected.sessionId, {
+              text: input.text,
+              source: 'author',
+              projectPath: options.projectPath,
+              dedupeKey,
+              onConsumed: () => {
+                void abortSub(selected, submitted.id).catch(() => {});
+              },
+            });
+          } catch {}
+        }
         const settled = submitted.wait(selected.host.context);
-        void settled.then(() => receipt(input)).catch(() => {});
+        void settled
+          .then(() => {
+            if (bridgedToChain)
+              steering.cancelByDedupeKey(selected.sessionId, dedupeKey, options.projectPath);
+            return receipt(input);
+          })
+          .catch(() => {});
         return { result: await receipt(input), settled };
       });
     },
@@ -867,89 +858,60 @@ export function createWorkbenchPorts(options: Options): Pick<
     async cancelNativeWorkbenchMessage(raw) {
       const input = workbenchRequestSchemas.cancelMessage.parse(raw);
       if (input.projectPath !== options.projectPath) throw new Error('workbench-wrong-project');
-      if (isShowcaseSandboxTarget({ projectPath: input.projectPath })) {
+      if (isShowcaseSandboxTarget({ projectPath: input.projectPath }))
         throw new ShowcaseSandboxReadonlyError('write', input.projectPath);
-      }
       const selected = await readOwner(input.projectPath, input.sessionId);
-      if (!selected) {
-        return {
-          cancelled: false,
-          messageId: input.messageId,
-          ...(input.submissionId ? { submissionId: input.submissionId } : {}),
-          reason: 'not-found',
-        };
-      }
+      const failCancel = (
+        reason: 'not-found' | 'already-cancelled' | 'already-consumed',
+        submissionId?: string,
+      ) => ({
+        cancelled: false as const,
+        messageId: input.messageId,
+        ...(submissionId ? { submissionId } : {}),
+        reason,
+      });
+      if (!selected) return failCancel('not-found', input.submissionId);
       const lookup = await selected.host.runtime.adapter.transactionSyncQueued((tx) => {
         const row = tx.getSync<{ id: number; record: string }>(
           'SELECT id, record FROM submissions WHERE conversation_id=? AND request_id=?',
           Number(selected.conversationId),
           workbenchMessageRequestId(input.messageId),
         );
-        if (!row) return { kind: 'not-found' as const };
-        if (input.submissionId !== undefined && String(row.id) !== input.submissionId) {
-          return { kind: 'not-found' as const };
-        }
-        const record = JSON.parse(row.record) as {
-          type?: unknown;
-          status?: unknown;
-          entry?: unknown;
-        };
-        if (record.type !== 'input') return { kind: 'not-found' as const };
-        const alreadyCancelled = isWorkbenchMessageCancelled(
-          tx,
-          selected.conversationId,
-          input.messageId,
-        );
+        if (!row || (input.submissionId !== undefined && String(row.id) !== input.submissionId))
+          return undefined;
+        const rec = JSON.parse(row.record) as { type?: unknown; status?: unknown; entry?: unknown };
+        if (rec.type !== 'input') return undefined;
         return {
-          kind: 'found' as const,
           id: row.id,
-          status: record.status,
-          entry: record.entry,
-          alreadyCancelled,
+          status: rec.status,
+          entry: rec.entry,
+          alreadyCancelled: isWorkbenchMessageCancelled(
+            tx,
+            selected.conversationId,
+            input.messageId,
+          ),
         };
       });
-      if (lookup.kind === 'not-found') {
-        return {
-          cancelled: false,
-          messageId: input.messageId,
-          ...(input.submissionId ? { submissionId: input.submissionId } : {}),
-          reason: 'not-found',
-        };
-      }
+      if (!lookup) return failCancel('not-found', input.submissionId);
       const submissionId = String(lookup.id);
-      if (lookup.alreadyCancelled) {
-        return {
-          cancelled: false,
-          messageId: input.messageId,
+      if (lookup.alreadyCancelled) return failCancel('already-cancelled', submissionId);
+      if (lookup.status !== 'queued')
+        return failCancel(
+          lookup.status === 'unanswered' && lookup.entry === undefined
+            ? 'already-cancelled'
+            : 'already-consumed',
           submissionId,
-          reason: 'already-cancelled',
-        };
-      }
-      if (lookup.status !== 'queued') {
-        if (lookup.status === 'unanswered' && lookup.entry === undefined) {
-          return {
-            cancelled: false,
-            messageId: input.messageId,
-            submissionId,
-            reason: 'already-cancelled',
-          };
-        }
-        return {
-          cancelled: false,
-          messageId: input.messageId,
-          submissionId,
-          reason: 'already-consumed',
-        };
-      }
+        );
       const cancelKey = `${selected.conversationId}:${input.messageId}`;
       cancellingMessages.add(cancelKey);
       try {
-        const outcome = await selected.host.runtime.harness.abortSubmission(
-          lookup.id as SubmissionId,
-          selected.host.context,
-          Number(selected.conversationId) as ConversationId,
-        );
+        const outcome = await abortSub(selected, lookup.id as SubmissionId);
         if (outcome === 'aborted') {
+          getDefaultRunSteeringManager().cancelByDedupeKey(
+            input.sessionId,
+            `wb:${input.messageId}`,
+            options.projectPath,
+          );
           await selected.host.runtime.adapter.transactionSyncQueued((tx) => {
             recordWorkbenchMessageCancelled(
               tx,
@@ -961,22 +923,8 @@ export function createWorkbenchPorts(options: Options): Pick<
           });
           return { cancelled: true, messageId: input.messageId, submissionId };
         }
-        if (outcome === 'not_found') {
-          return {
-            cancelled: false,
-            messageId: input.messageId,
-            submissionId,
-            reason: 'not-found',
-          };
-        }
-        if (outcome === 'already_placed') {
-          return {
-            cancelled: false,
-            messageId: input.messageId,
-            submissionId,
-            reason: 'already-consumed',
-          };
-        }
+        if (outcome === 'not_found') return failCancel('not-found', submissionId);
+        if (outcome === 'already_placed') return failCancel('already-consumed', submissionId);
         const settledReason = await selected.host.runtime.adapter.transactionSyncQueued((tx) => {
           if (isWorkbenchMessageCancelled(tx, selected.conversationId, input.messageId))
             return 'already-cancelled' as const;
@@ -987,16 +935,11 @@ export function createWorkbenchPorts(options: Options): Pick<
           const rec = row
             ? (JSON.parse(row.record) as { status?: unknown; entry?: unknown })
             : undefined;
-          if (rec?.status === 'unanswered' && rec.entry === undefined)
-            return 'already-cancelled' as const;
-          return 'already-consumed' as const;
+          return rec?.status === 'unanswered' && rec.entry === undefined
+            ? ('already-cancelled' as const)
+            : ('already-consumed' as const);
         });
-        return {
-          cancelled: false,
-          messageId: input.messageId,
-          submissionId,
-          reason: settledReason,
-        };
+        return failCancel(settledReason, submissionId);
       } finally {
         cancellingMessages.delete(cancelKey);
       }

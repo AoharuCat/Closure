@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createEmptyProjectDocument, loadProject, saveProject } from '../main/sync';
+import { makeWorldSimPromoteSeedCards } from './helpers/characterGraphCommandFixtures';
 import {
   WORLD_SIM_V2_IPC_CHANNELS,
   buildNativeReadContext,
@@ -67,19 +68,19 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
   resolveSummaryModel: () => null,
 }));
 
-import { closeDb, getDb } from '../main/db/index';
-import { ensureProject, getProject } from '../main/db/projectRepository';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { ensureProject, getProject } from '@closure/storage-engine/db/projectRepository';
 import {
   readQualifiedEffectiveWorldView,
   readQualifiedWorld,
   readQualifiedWorldUndercurrentOverlay,
 } from '../main/db/qualifiedWorldRead';
-import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
+import { resetSqliteVecState } from '@closure/storage-engine/db/sqliteVecLoader';
 import {
   getCustomWorldTable,
   mutateCustomWorldTable,
   upsertCustomWorldTable,
-} from '../main/db/worldCustomTablesRepository';
+} from '@closure/storage-engine/db/worldCustomTablesRepository';
 import {
   WORLD_SIM_V2_TABLES,
   commitSimTick,
@@ -103,7 +104,7 @@ import {
   upsertWorldSubject,
 } from '../main/db/worldStateRepository';
 import { observeSourceLive } from '../main/fs/sourceObserver';
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
 import { registerWorldIpc } from '../main/ipc/worldIpc';
 import { registerWorldSimV2Ipc } from '../main/ipc/worldSimV2Ipc';
 import type { ToolHandlerContext } from '../main/ipc/toolHandlers/types';
@@ -900,58 +901,12 @@ describe('Wave 9A Batch 9A.2: SQLite 独立暗流表 × 三轨并读 × 双层�
   });
 
   it('全部 7 条 worldSimV2:* IPC + WorldClockEngine 端到端闭环 + AuthorLock 拦截晋升 + worldIpc 有效叠层兼容', async () => {
-    const unlockedBCard: CharacterAssetCard = {
-      id: 'char-b-unlocked',
-      type: 'character',
-      name: '陆小乙',
-      characterTier: 'B',
-      basics: { occupation: '驿站伙计' },
-      tags: [],
-      relationships: [],
-      sourceRefs: [],
-      status: 'active',
-    };
-    const lockedBCard: CharacterAssetCard = {
-      id: 'char-b-locked',
-      type: 'character',
-      name: '神秘老者',
-      characterTier: 'B',
-      locked: true,
-      lockScope: 'full_card',
-      basics: { occupation: '不可改动守墓人' },
-      tags: [],
-      relationships: [],
-      sourceRefs: [],
-      status: 'locked',
-    };
-    const sActorCard: CharacterAssetCard = {
-      id: 'char-s-villain',
-      type: 'character',
-      name: '严嵩',
-      characterTier: 'S',
-      basics: { occupation: '权臣' },
-      tags: [],
-      relationships: [],
-      sourceRefs: [],
-      status: 'active',
-      npcAutonomy: {
-        independentAgenda: '暗中控制北境军粮通道',
-        localSuperiority: '手握户部调拨大权',
-        resourceCeiling: '仅限北境三州调拨',
-        flipPrerequisites: '账册曝光或被剥夺兵权',
-      },
-      dramaticMisalignment: {
-        kind: 'identity_value_mismatch',
-        innerTraitOrSkill: '精于算计的冷酷权谋',
-        outerRoleOrContext: '慈眉善目的救灾老臣',
-        triggerSceneCues: ['赈灾粥棚', '御前议事'],
-        expectedIronyPayoff: '边施粥边默算军粮差价的反差寒意',
-      },
-    };
+    const { unlockedBCard, coreLockedBCard, lockedBCard, sActorCard } =
+      makeWorldSimPromoteSeedCards();
 
     const doc = projectDocumentSchema.parse({
       ...createEmptyProjectDocument('WorldSimIpcProj', 'novel'),
-      asset_cards: [sActorCard, unlockedBCard, lockedBCard],
+      asset_cards: [sActorCard, unlockedBCard, coreLockedBCard, lockedBCard],
       episode_outlines: [
         { id: 'ep-1', index: 1, title: '风起' },
         { id: 'ep-2', index: 2, title: '施粥' },
@@ -1125,14 +1080,16 @@ describe('Wave 9A Batch 9A.2: SQLite 独立暗流表 × 三轨并读 × 双层�
         500,
       );
 
-      // 8. promoteCharacterToActiveActor：严格尊重 AuthorLock / full_card 与 confirmedByAuthor
-      const unconfirmed = (await promoteActor(mainEvent, {
-        projectPath: projectDir,
-        characterId: 'char-b-unlocked',
-        confirmedByAuthor: false,
-      })) as WorldSimV2PromoteCharacterResult;
-      expect(unconfirmed.ok).toBe(false);
-
+      // 8. promoteCharacterToActiveActor：拦 full_card，放行 core_identity 与未锁角色
+      expect(
+        (
+          (await promoteActor(mainEvent, {
+            projectPath: projectDir,
+            characterId: 'char-b-unlocked',
+            confirmedByAuthor: false,
+          })) as WorldSimV2PromoteCharacterResult
+        ).ok,
+      ).toBe(false);
       const blocked = (await promoteActor(mainEvent, {
         projectPath: projectDir,
         characterId: 'char-b-locked',
@@ -1147,6 +1104,21 @@ describe('Wave 9A Batch 9A.2: SQLite 独立暗流表 × 三轨并读 × 双层�
             | undefined
         )?.characterTier,
       ).toBe('B');
+
+      const promotedCore = (await promoteActor(mainEvent, {
+        projectPath: projectDir,
+        characterId: 'char-b-core-locked',
+        confirmedByAuthor: true,
+      })) as WorldSimV2PromoteCharacterResult;
+      expect(promotedCore.ok).toBe(true);
+      expect(promotedCore.newTier).toBe('A');
+      expect(
+        (
+          loadProject(projectDir)?.asset_cards?.find((c) => c.id === 'char-b-core-locked') as
+            | CharacterAssetCard
+            | undefined
+        )?.characterTier,
+      ).toBe('A');
 
       const promoted = (await promoteActor(mainEvent, {
         projectPath: projectDir,

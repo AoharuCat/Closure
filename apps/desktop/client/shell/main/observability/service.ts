@@ -21,7 +21,7 @@ import {
   type SafeLogPackage,
   type SafeLogRecord,
 } from '@closure/shared-contracts';
-import { getLogger } from '../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import { ObservationFiles, ObservationFault, sha256 } from './files';
 import { ObservationRepository, type BasicDay, type QueuedObject } from './repository';
 import { ObservationTransport, TransportFault, type ObservationFetch } from './transport';

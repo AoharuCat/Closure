@@ -286,6 +286,8 @@ nav:
   setting: "Codex"
   character_graph: "Character relationships"
   world_map: "World atlas"
+  worldSandbox: World Sandbox
+  world_sandbox: World Sandbox
   # Materials page (Story 10.1 ingestion base): materials library management (project ↔ global).
   materials: "Materials"
   # Craft page (E10.2b distillation pipeline): craft-card review surface

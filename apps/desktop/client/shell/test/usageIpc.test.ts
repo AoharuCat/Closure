@@ -43,7 +43,9 @@ vi.mock('electron', () => ({
 
 // Keep real registry initialization/SQLite/usage SQL; only the unrelated GraphRAG
 // schema service is isolated. GraphRAG migration is not accepted by this suite.
-vi.mock('../main/graphRag/generationRepository', () => ({ initSdkNwmGenerationSchema: () => {} }));
+vi.mock('@closure/storage-engine/graphRag/generationRepository', () => ({
+  initSdkNwmGenerationSchema: () => {},
+}));
 vi.mock('../main/db/vectorIntegration', () => ({ initVectorProjection: () => {} }));
 vi.mock('../main/ipc/toolHandlers/materialIngest', () => ({
   materialIdFor: () => {
@@ -58,9 +60,11 @@ vi.mock('@closure/model-protocols', async () => ({
 vi.mock('@closure/desktop-agent', () => ({ setBridgeUsageSink: vi.fn() }));
 
 // configIpc 只 mock 本文件消费的两个读面（usageIpc 依赖面仅此二者）。
-vi.mock('../main/ipc/configIpc', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => configMocks.modelConfig,
   readRedactedModelConfigFromDisk: () => configMocks.modelConfig,
+}));
+vi.mock('../main/config/userPreferencesStore', () => ({
   readUserPreferencesFromDisk: () => {
     if (configMocks.prefsShouldThrow) throw new Error('prefs boom');
     return configMocks.preferences;
@@ -68,8 +72,9 @@ vi.mock('../main/ipc/configIpc', () => ({
 }));
 
 // repository 包装 clearLedger（失败注入——模式 A catch 分支）；其余真跑 throwaway db。
-vi.mock('../main/db/llmUsageLedgerRepository', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../main/db/llmUsageLedgerRepository')>();
+vi.mock('@closure/storage-engine/db/llmUsageLedgerRepository', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('@closure/storage-engine/db/llmUsageLedgerRepository')>();
   return {
     ...actual,
     clearLedger: () => {
@@ -79,13 +84,17 @@ vi.mock('../main/db/llmUsageLedgerRepository', async (importOriginal) => {
   };
 });
 
-import { closeDb, getDb } from '../main/db/index';
-import { clearLedger, insertUsageLog, recentUsageLogs } from '../main/db/llmUsageLedgerRepository';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import {
+  clearLedger,
+  insertUsageLog,
+  recentUsageLogs,
+} from '@closure/storage-engine/db/llmUsageLedgerRepository';
 import { installObservationEvents } from '../main/observability/events';
 import {
   clearRuntimeIncidentListenersForTests,
   registerRuntimeIncidentListener,
-} from '../main/observability/incidentSink';
+} from '@closure/shell-core/observability/incidentSink';
 import { getRuntimeIncidentInbox } from '../main/observability/runtimeIncidentInbox';
 import {
   USAGE_RECENT_LIMIT,

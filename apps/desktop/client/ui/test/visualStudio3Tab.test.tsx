@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VisualAssetRecord } from '@closure/shared-contracts';
 import { ImageStudioEditor } from '../src/features/editor/visualAssets/studio/ImageStudioEditor';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useVisualStudioStore } from '../src/shared/store/visualStudioStore';
 import { translate } from '../src/shared/i18n/useI18n';
 import { discardCloseSaveParticipants } from '../src/shared/hooks/closeSaveParticipants';
 
@@ -76,6 +77,13 @@ beforeEach(() => {
   useAppStore.setState({
     resolvedLocale: 'zh-CN',
     modelConfig: undefined as never,
+    creativeFields: {
+      asset_cards: [],
+      outline: { phases: [] },
+      scene_graph: { nodes: [] },
+    } as never,
+  });
+  useVisualStudioStore.setState({
     visualActiveStudioTab: 'composer',
     visualAssets: sampleAssets,
     visualProposals: [],
@@ -83,11 +91,6 @@ beforeEach(() => {
     visualStylePacks: [],
     visualDirectorPlan: null,
     visualCompiledResult: null,
-    creativeFields: {
-      asset_cards: [],
-      outline: { phases: [] },
-      scene_graph: { nodes: [] },
-    } as never,
   });
 });
 

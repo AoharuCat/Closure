@@ -38,20 +38,26 @@ vi.mock('@closure/desktop-agent', async (importOriginal) => ({
   aggregateFullReport: vi.fn(),
   writeLintChapterLedger: vi.fn(),
 }));
-vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: vi.fn(() => ({})) }));
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: mocks.resolveModel,
-  handleGenerateText: mocks.rawText,
-  handleGenerateTextStream: mocks.rawText,
-  ModelResolutionError: class ModelResolutionError extends Error {},
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: vi.fn(() => ({})),
 }));
-vi.mock('../../main/ipc/projectIpc', () => ({ getSenderWatchedProjectDir: () => undefined }));
-vi.mock('../../main/logger', () => ({
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: mocks.resolveModel,
+    handleGenerateText: mocks.rawText,
+    handleGenerateTextStream: mocks.rawText,
+    ModelResolutionError: class ModelResolutionError extends Error {},
+  })),
+);
+vi.mock('@closure/shell-core/core/watchedProjectRegistry', () => ({
+  getSenderWatchedProjectDir: () => undefined,
+}));
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: mocks.warn, info: vi.fn(), debug: vi.fn(), error: vi.fn() }),
 }));
 
 import { registerLintIpc } from '../../main/ipc/lintIpc';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
@@ -59,9 +65,9 @@ import {
 import {
   createGatewayModels,
   type GatewayDispatchCall,
-} from '../../main/runtime/piDurable/modelsGateway';
-import { __setNativeRoutingPortsForTest } from '../../main/runtime/piDurable/nativeOneShotRouting';
-import { createFileRunBudgetPlanStore } from '../../main/runtime/piDurable/runPlanStore';
+} from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { __setNativeRoutingPortsForTest } from '@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting';
+import { createFileRunBudgetPlanStore } from '@closure/pi-runtime-host/runtime/piDurable/runPlanStore';
 import * as registry from '../../main/runtime/piDurable/dialogueHostRegistry';
 import { rmBestEffort } from './piDurableFixture';
 

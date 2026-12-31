@@ -1,8 +1,8 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
+import { mergeTextCharLevelThreeWay } from '@closure/native-core';
 import {
-  mergeTextCharLevelThreeWay,
   withChapterAuthorProvenance,
   type ChapterAuthorProvenance,
   type CharThreeWayMergeResult,
@@ -15,13 +15,13 @@ import {
   computeChapterContentHash,
   type ChapterPostWriteDeps,
 } from '../fs/chapterCommitKernel';
-import { loadProject } from '../sync/localProjectRepository';
+import { loadProject } from '@closure/storage-engine/sync/localProjectRepository';
 import {
   assertNotInternalProjectMetadataPath,
   assertStrictlyInside,
   assertWithinProject,
   assertWritableSafePath,
-} from './pathGuard';
+} from '@closure/shell-core/core/pathGuard';
 import {
   createDomainActionRegistrar,
   type DomainActionRegistrar,

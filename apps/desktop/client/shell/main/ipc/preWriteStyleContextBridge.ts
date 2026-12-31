@@ -19,11 +19,12 @@ import {
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
 import { mergeDeconStyleCard } from '../decon/styleExport';
 import { registerSelfWrite } from '../fs/projectWatcher';
-import { isProjectLockHeld, withProjectLock } from '../fs/projectWriteLock';
-import { readRedactedModelConfigFromDisk, readTaskModelSlots } from './configIpc';
-import { assertWritableSafePath, isSafePath } from './pathGuard';
-import { isShowcaseSandboxTarget } from './showcaseExecutionPolicy';
-import { notifyUI } from './toolNotify';
+import { isProjectLockHeld, withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
+import { readRedactedModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
+import { readTaskModelSlots } from '@closure/shell-core/config/taskModelSlots';
+import { assertWritableSafePath, isSafePath } from '@closure/shell-core/core/pathGuard';
+import { isShowcaseSandboxTarget } from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { notifyUI } from '@closure/shell-core/core/toolNotify';
 
 export const STYLE_EXEMPLARS_REL_PATH = 'settings/style-exemplars.json';
 const STYLE_EXEMPLARS_NOTIFY_PATH = '/settings/style-exemplars.json';

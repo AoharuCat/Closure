@@ -15,7 +15,29 @@
       "@closure/story-sync": ["./packages/story-sync/src/index.ts"],
       "@closure/story-sync/*": ["./packages/story-sync/src/*"],
       "@closure/desktop-agent": ["./apps/desktop/agent/src/index.ts"],
-      "@closure/desktop-agent/*": ["./apps/desktop/agent/src/*"]
+      "@closure/desktop-agent/*": ["./apps/desktop/agent/src/*"],
+      "@closure/shell-core": ["./packages/shell-core/src/index.ts"],
+      "@closure/shell-core/platform/adapter": ["./packages/shell-core/src/platform/adapter/index.ts"],
+      "@closure/shell-core/*": ["./packages/shell-core/src/*"],
+      "@closure/storage-engine": ["./packages/storage-engine/src/index.ts"],
+      "@closure/storage-engine/db": ["./packages/storage-engine/src/db/index.ts"],
+      "@closure/storage-engine/runtime/hindsight": ["./packages/storage-engine/src/runtime/hindsight/index.ts"],
+      "@closure/storage-engine/*": ["./packages/storage-engine/src/*"],
+      "@closure/pi-runtime-host": ["./packages/pi-runtime-host/src/index.ts"],
+      "@closure/pi-runtime-host/mcp": ["./packages/pi-runtime-host/src/mcp/index.ts"],
+      "@closure/pi-runtime-host/runtime/chatgptPlan": ["./packages/pi-runtime-host/src/runtime/chatgptPlan/index.ts"],
+      "@closure/pi-runtime-host/runtime/codeMode": ["./packages/pi-runtime-host/src/runtime/codeMode/index.ts"],
+      "@closure/pi-runtime-host/runtime/lcm": ["./packages/pi-runtime-host/src/runtime/lcm/index.ts"],
+      "@closure/pi-runtime-host/*": ["./packages/pi-runtime-host/src/*"],
+      "@closure/media-research": ["./packages/media-research/src/index.ts"],
+      "@closure/media-research/*": ["./packages/media-research/src/*"],
+      "@closure/creative-domains": ["./packages/creative-domains/src/index.ts"],
+      "@closure/creative-domains/runtime/tavernCompat/l1": ["./packages/creative-domains/src/runtime/tavernCompat/l1/index.ts"],
+      "@closure/creative-domains/runtime/tavernCompat/compiler": ["./packages/creative-domains/src/runtime/tavernCompat/compiler/index.ts"],
+      "@closure/creative-domains/runtime/tavernCompat/sandbox": ["./packages/creative-domains/src/runtime/tavernCompat/sandbox/index.ts"],
+      "@closure/creative-domains/runtime/tavernCompat/carrier": ["./packages/creative-domains/src/runtime/tavernCompat/carrier/index.ts"],
+      "@closure/creative-domains/runtime/tavernCompat/store": ["./packages/creative-domains/src/runtime/tavernCompat/store/index.ts"],
+      "@closure/creative-domains/*": ["./packages/creative-domains/src/*"]
     }
   }
 }

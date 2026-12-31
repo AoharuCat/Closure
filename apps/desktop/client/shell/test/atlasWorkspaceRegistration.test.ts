@@ -59,18 +59,18 @@ vi.mock('electron', async () => {
   };
 });
 
-import { closeDb } from '../main/db';
-import { ensureProject } from '../main/db/projectRepository';
-import { allowPath } from '../main/ipc/pathGuard';
+import { closeDb } from '@closure/storage-engine/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
 import { registerProjectIpc } from '../main/ipc/projectIpc';
 import {
   closeDialogueHostsForProject,
   ensureDialogueHost,
 } from '../main/runtime/piDurable/dialogueHostRegistry';
-import { withNativeReadonlySnapshot } from '../main/runtime/piDurable/nativeReadonlySnapshot';
+import { withNativeReadonlySnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlySnapshot';
 import { registerAtlasWorkspaceIpc } from '../main/atlas/registration';
 import { registerFieldSyncIpc } from '../main/ipc/fieldSyncIpc';
-import { decodeAtlasZip } from '../main/atlas/archiveCodec';
+import { decodeAtlasZip } from '@closure/creative-domains/atlas/archiveCodec';
 import * as contextHostModule from '../main/atlas/contextHost';
 import { rmBestEffort } from './rmBestEffort';
 

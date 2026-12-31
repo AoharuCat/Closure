@@ -459,4 +459,33 @@ describe('WorkflowRuntime.reExtractChapter（链流程重排 W4 / R6 链外重�
       '# 第一章\n\n艾莉娜走进酒馆。BOM_BODY_MARKER\n'.replace(/\s+/g, '').length,
     );
   });
+
+  // ── 12. BUG-P0-10a：skipWorldExtraction: true 跳过五轴 world-extractor 与 world-merge ──
+  it('skipWorldExtraction: true 跳过 world-extractor/write_world_events，直跑 promise/arc/summary/story-sync', async () => {
+    const generate = makeReExtractGenerate(0);
+    const runtime = await makeRuntime(generate);
+    const parent = await makeParent(runtime);
+    const writeSpy = vi.fn().mockResolvedValue(undefined);
+    mockWriteWorld = { execute: writeSpy };
+    const materializeCalls: Array<{ episodeId: string }> = [];
+    mockMaterialize = {
+      execute: vi.fn().mockImplementation(async (params: { episodeId: string }) => {
+        materializeCalls.push(params);
+        return { title: 'm', output: 'ok', metadata: { ok: true } };
+      }),
+    };
+    writeProject();
+
+    const result = await runtime.reExtractChapter(parent.id, {
+      chapterId: 'ch1',
+      skipWorldExtraction: true,
+    });
+
+    expect(result.ok).toBe(true);
+    expect(result.episodeId).toBe('ep1');
+    expect(writeSpy).not.toHaveBeenCalled();
+    expect(result.stats?.worldWrites).toBe(0);
+    expect(result.stats?.worldWriteErrors).toBe(0);
+    expect(materializeCalls).toEqual([{ episodeId: 'ep1' }]);
+  });
 });

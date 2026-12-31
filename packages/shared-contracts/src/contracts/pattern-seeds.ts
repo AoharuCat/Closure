@@ -21,8 +21,8 @@ import type {
   SceneLine,
   SceneNode,
   SceneNodeRole,
-  StructurePattern,
-} from './creative-fields';
+} from './creativeFields/sceneGraph';
+import type { StructurePattern } from './creativeFields/fieldMetadata';
 
 // ── 骨架蓝图类型（PatternSeed.skeleton）──
 // skeleton 是结构占位蓝图，无具体场景内容（无 title/summary/storyTimeLabel）。

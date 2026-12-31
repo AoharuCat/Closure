@@ -5,6 +5,8 @@ import type { IndexStatus, SdkNwmSettingsStatus } from '@closure/shared-contract
 import { embeddingStatus } from './localEmbeddingFixtures';
 import { KbIndexSettingsPage } from '../src/features/kb-index/KbIndexSettingsPage';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useKbIndexStore } from '../src/shared/store/kbIndexStore';
+import { useLocalEmbeddingStore } from '../src/shared/store/localEmbeddingStore';
 import { translate } from '../src/shared/i18n/useI18n';
 
 const tFake = (key: string) => key;
@@ -26,6 +28,25 @@ const SAMPLE_STATUS: IndexStatus = {
   },
 };
 
+function seedKb(
+  indexStatus: IndexStatus | null,
+  over: Partial<ReturnType<typeof useKbIndexStore.getState>> = {},
+  project: { projectId: string; path?: string; name?: string; type?: string } | null = {
+    projectId: '00001',
+  },
+) {
+  useAppStore.setState({ currentProject: project } as any);
+  useKbIndexStore.setState({
+    indexStatus,
+    indexLoading: false,
+    indexRebuilding: null,
+    fetchIndexStatus: vi.fn(async () => undefined),
+    rebuildCraftIndex: vi.fn(),
+    rebuildStoryIndex: vi.fn(),
+    ...over,
+  });
+}
+
 describe('KbIndexSettingsPage', () => {
   afterEach(() => {
     cleanup();
@@ -42,17 +63,13 @@ describe('KbIndexSettingsPage', () => {
 
   it('renders craft + story sections with counts and fetches status on mount', async () => {
     const fetchIndexStatus = vi.fn(async () => {
-      useAppStore.setState({ indexStatus: SAMPLE_STATUS } as any);
+      useKbIndexStore.setState({ indexStatus: SAMPLE_STATUS });
     });
-    useAppStore.setState({
-      indexStatus: SAMPLE_STATUS,
-      indexLoading: false,
-      indexRebuilding: null,
+    seedKb(SAMPLE_STATUS, {
       fetchIndexStatus,
       rebuildCraftIndex: vi.fn(),
       rebuildStoryIndex: vi.fn(),
-      currentProject: { projectId: '00001' },
-    } as any);
+    });
 
     render(<KbIndexSettingsPage t={tFake} />);
 
@@ -65,15 +82,15 @@ describe('KbIndexSettingsPage', () => {
   });
 
   it('shows the no-project hint when no project is open', () => {
-    useAppStore.setState({
+    useAppStore.setState({ currentProject: null } as any);
+    useKbIndexStore.setState({
       indexStatus: null,
       indexLoading: false,
       indexRebuilding: null,
       fetchIndexStatus: vi.fn(async () => undefined),
       rebuildCraftIndex: vi.fn(),
       rebuildStoryIndex: vi.fn(),
-      currentProject: null,
-    } as any);
+    });
 
     render(<KbIndexSettingsPage t={tFake} />);
     expect(screen.getByText('kbIndex.noProjectHint')).toBeTruthy();
@@ -95,15 +112,15 @@ describe('KbIndexSettingsPage', () => {
         degraded: true,
       },
     };
-    useAppStore.setState({
+    useAppStore.setState({ currentProject: { projectId: '00001' } } as any);
+    useKbIndexStore.setState({
       indexStatus: status,
       indexLoading: false,
       indexRebuilding: null,
       fetchIndexStatus: vi.fn(async () => undefined),
       rebuildCraftIndex: vi.fn(),
       rebuildStoryIndex: vi.fn(),
-      currentProject: { projectId: '00001' },
-    } as any);
+    });
 
     render(<KbIndexSettingsPage t={tFake} />);
     expect(screen.getByText('kbIndex.modelPending')).toBeTruthy();
@@ -130,25 +147,27 @@ describe('KbIndexSettingsPage', () => {
     useAppStore.setState({
       currentProject: { projectId: '00001' },
     } as any);
-    useAppStore.setState({
+    useKbIndexStore.setState({
       indexStatus: status,
+      indexLoading: false,
+      indexRebuilding: null,
+      fetchIndexStatus: vi.fn(async () => undefined),
+      rebuildCraftIndex: vi.fn(),
+      rebuildStoryIndex: vi.fn(),
+    });
+    useLocalEmbeddingStore.setState({
       localEmbeddingStatus: embeddingStatus({
         backend: 'local',
         activeBackend: 'local',
         runtime: { phase: 'ready', errorCode: null },
         vectorAdmission: true,
       }),
-      indexLoading: false,
-      indexRebuilding: null,
-      fetchIndexStatus: vi.fn(async () => undefined),
-      rebuildCraftIndex: vi.fn(),
-      rebuildStoryIndex: vi.fn(),
-    } as any);
+    });
 
     render(<KbIndexSettingsPage t={tZh} />);
     expect(screen.getByText('EmbeddingGemma 2')).toBeTruthy();
     expect(screen.queryByText(/待首次建索引/)).toBeNull();
-    useAppStore.setState({ localEmbeddingStatus: null } as any);
+    useLocalEmbeddingStore.setState({ localEmbeddingStatus: null });
   });
 
   it('story degraded → 显示降级横幅（标题/明细/指引），craft 非降级不显示', () => {
@@ -168,16 +187,7 @@ describe('KbIndexSettingsPage', () => {
         storedModels: ['embed-old'],
       },
     };
-    useAppStore.setState({
-      indexStatus: status,
-      indexLoading: false,
-      indexRebuilding: null,
-      fetchIndexStatus: vi.fn(async () => undefined),
-      rebuildCraftIndex: vi.fn(),
-      rebuildStoryIndex: vi.fn(),
-      currentProject: { projectId: '00001' },
-    } as any);
-
+    seedKb(status);
     render(<KbIndexSettingsPage t={tFake} />);
     expect(screen.getByText('kbIndex.degradedTitle')).toBeTruthy();
     expect(screen.getByText('kbIndex.degradedModel')).toBeTruthy();
@@ -203,16 +213,7 @@ describe('KbIndexSettingsPage', () => {
         degraded: true,
       },
     };
-    useAppStore.setState({
-      indexStatus: status,
-      indexLoading: false,
-      indexRebuilding: 'story',
-      fetchIndexStatus: vi.fn(async () => undefined),
-      rebuildCraftIndex: vi.fn(),
-      rebuildStoryIndex: vi.fn(),
-      currentProject: { projectId: '00001' },
-    } as any);
-
+    seedKb(status, { indexRebuilding: 'story' });
     render(<KbIndexSettingsPage t={tFake} />);
     expect(screen.queryByText('kbIndex.degradedTitle')).toBeNull();
   });
@@ -233,16 +234,7 @@ describe('KbIndexSettingsPage', () => {
         degraded: false,
       },
     };
-    useAppStore.setState({
-      indexStatus: status,
-      indexLoading: false,
-      indexRebuilding: null,
-      fetchIndexStatus: vi.fn(async () => undefined),
-      rebuildCraftIndex: vi.fn(),
-      rebuildStoryIndex: vi.fn(),
-      currentProject: { projectId: '00001' },
-    } as any);
-
+    seedKb(status);
     render(<KbIndexSettingsPage t={tFake} />);
     expect(screen.queryByText('kbIndex.degradedTitle')).toBeNull();
   });
@@ -264,16 +256,7 @@ describe('KbIndexSettingsPage', () => {
         storedModels: ['embed-new', 'embed-old'],
       },
     };
-    useAppStore.setState({
-      indexStatus: status,
-      indexLoading: false,
-      indexRebuilding: null,
-      fetchIndexStatus: vi.fn(async () => undefined),
-      rebuildCraftIndex: vi.fn(),
-      rebuildStoryIndex: vi.fn(),
-      currentProject: { projectId: '00001' },
-    } as any);
-
+    seedKb(status);
     render(<KbIndexSettingsPage t={tFake} />);
     expect(screen.getByText('kbIndex.degradedTitle')).toBeTruthy();
     expect(screen.getByText('kbIndex.degradedMixed')).toBeTruthy();
@@ -299,16 +282,7 @@ describe('KbIndexSettingsPage', () => {
         storedModels: [],
       },
     };
-    useAppStore.setState({
-      indexStatus: status,
-      indexLoading: false,
-      indexRebuilding: null,
-      fetchIndexStatus: vi.fn(async () => undefined),
-      rebuildCraftIndex: vi.fn(),
-      rebuildStoryIndex: vi.fn(),
-      currentProject: { projectId: '00001' },
-    } as any);
-
+    seedKb(status);
     render(<KbIndexSettingsPage t={tFake} />);
     expect(screen.queryByText('kbIndex.degradedTitle')).toBeNull();
     expect(screen.getAllByText('kbIndex.rebuilding')).toHaveLength(2);
@@ -336,15 +310,15 @@ describe('KbIndexSettingsPage', () => {
         }
         return Promise.resolve();
       });
-      useAppStore.setState({
+      useAppStore.setState({ currentProject: { projectId: '00001' } } as any);
+      useKbIndexStore.setState({
         indexStatus: { ...SAMPLE_STATUS, sweepInflight: true },
         indexLoading: false,
         indexRebuilding: null,
         fetchIndexStatus,
         rebuildCraftIndex: vi.fn(),
         rebuildStoryIndex: vi.fn(),
-        currentProject: { projectId: '00001' },
-      } as any);
+      });
 
       render(<KbIndexSettingsPage t={tFake} />);
       await act(async () => {});
@@ -380,15 +354,15 @@ describe('KbIndexSettingsPage', () => {
     vi.useFakeTimers();
     try {
       const fetchIndexStatus = vi.fn(async () => undefined);
-      useAppStore.setState({
+      useAppStore.setState({ currentProject: { projectId: '00001' } } as any);
+      useKbIndexStore.setState({
         indexStatus: SAMPLE_STATUS,
         indexLoading: false,
         indexRebuilding: 'story',
         fetchIndexStatus,
         rebuildCraftIndex: vi.fn(),
         rebuildStoryIndex: vi.fn(),
-        currentProject: { projectId: '00001' },
-      } as any);
+      });
 
       render(<KbIndexSettingsPage t={tFake} />);
       await act(async () => {});
@@ -404,7 +378,7 @@ describe('KbIndexSettingsPage', () => {
       expect(fetchIndexStatus.mock.calls.length).toBeGreaterThanOrEqual(afterMount + 2);
 
       act(() => {
-        useAppStore.setState({ indexRebuilding: null } as any);
+        useKbIndexStore.setState({ indexRebuilding: null });
       });
       const stopped = fetchIndexStatus.mock.calls.length;
       await act(async () => {
@@ -419,15 +393,15 @@ describe('KbIndexSettingsPage', () => {
   it('fires rebuild actions when the rebuild buttons are clicked', async () => {
     const rebuildCraftIndex = vi.fn().mockResolvedValue(undefined);
     const rebuildStoryIndex = vi.fn().mockResolvedValue(undefined);
-    useAppStore.setState({
+    useAppStore.setState({ currentProject: { projectId: '00001' } } as any);
+    useKbIndexStore.setState({
       indexStatus: SAMPLE_STATUS,
       indexLoading: false,
       indexRebuilding: null,
       fetchIndexStatus: vi.fn(async () => undefined),
       rebuildCraftIndex,
       rebuildStoryIndex,
-      currentProject: { projectId: '00001' },
-    } as any);
+    });
 
     render(<KbIndexSettingsPage t={tFake} />);
 
@@ -455,14 +429,16 @@ describe('UI4-A index truth and original entry', () => {
   afterEach(() => cleanup());
   it('missing index status displays unknown rather than zero or configured', () => {
     useAppStore.setState({
+      currentProject: { projectId: 'a', path: 'C:/works/A', name: 'A', type: 'novel' },
+    });
+    useKbIndexStore.setState({
       indexStatus: null,
       indexError: null,
       indexLoading: false,
       indexRebuilding: null,
-      localEmbeddingStatus: undefined as any,
       fetchIndexStatus: vi.fn(async () => {}),
-      currentProject: { projectId: 'a', path: 'C:/works/A', name: 'A', type: 'novel' },
     });
+    useLocalEmbeddingStore.setState({ localEmbeddingStatus: undefined as any });
     render(<KbIndexSettingsPage t={tFake} />);
     expect(screen.getAllByText('embeddingSettings.unknown')).toHaveLength(7);
     expect(screen.queryByText('0')).toBeNull();
@@ -474,12 +450,14 @@ describe('UI4-A index truth and original entry', () => {
     const fetch = vi.fn(async () => {});
     const open = vi.fn();
     useAppStore.setState({
+      currentProject: { projectId: 'a', path: 'C:/works/A', name: 'A', type: 'novel' },
+    });
+    useKbIndexStore.setState({
       indexStatus: null,
       indexError: null,
       indexLoading: false,
       indexRebuilding: null,
       fetchIndexStatus: fetch,
-      currentProject: { projectId: 'a', path: 'C:/works/A', name: 'A', type: 'novel' },
     });
     render(<KbIndexSettingsPage t={tFake} onOpenModels={open} />);
     await waitFor(() => expect(fetch).toHaveBeenCalledOnce());
@@ -496,18 +474,20 @@ describe('UI4-A index truth and original entry', () => {
 
 it('shows target failure independently from the original indexed model', () => {
   useAppStore.setState({ currentProject: null });
-  useAppStore.setState({
+  useKbIndexStore.setState({
     indexStatus: SAMPLE_STATUS,
     indexError: null,
     indexLoading: false,
     indexRebuilding: null,
+    fetchIndexStatus: vi.fn(async () => {}),
+  });
+  useLocalEmbeddingStore.setState({
     localEmbeddingStatus: embeddingStatus({
       backend: 'local',
       activeBackend: 'remote',
       activeSelectionRevision: 'old-selection',
       activation: { phase: 'failed', errorCode: 'target-failed' },
     }),
-    fetchIndexStatus: vi.fn(async () => {}),
   });
   const view = render(<KbIndexSettingsPage t={tFake} />);
   expect(screen.getByText('embeddingSettings.activationPhase.failed')).toBeTruthy();
@@ -520,7 +500,7 @@ describe('Built-in Story World Graph Engine UI (minimal automatic mode, clean mo
   afterEach(() => {
     cleanup();
     delete (window as any).closureDesktop;
-    useAppStore.setState({ localEmbeddingStatus: null } as any);
+    useLocalEmbeddingStore.setState({ localEmbeddingStatus: null });
   });
 
   it('stays completely silent without a project: removes status pills, parenthetical suffix, and manual build forms while preserving anchor', async () => {
@@ -550,20 +530,22 @@ describe('Built-in Story World Graph Engine UI (minimal automatic mode, clean mo
       },
     };
 
-    useAppStore.setState({
-      currentProject: null,
+    useAppStore.setState({ currentProject: null } as any);
+    useKbIndexStore.setState({
       indexStatus: null,
+      indexError: null,
+      indexLoading: false,
+      indexRebuilding: null,
+      fetchIndexStatus: vi.fn(async () => {}),
+    });
+    useLocalEmbeddingStore.setState({
       localEmbeddingStatus: embeddingStatus({
         backend: 'local',
         activeBackend: 'local',
         runtime: { phase: 'ready', errorCode: null },
         vectorAdmission: true,
       }),
-      indexError: null,
-      indexLoading: false,
-      indexRebuilding: null,
-      fetchIndexStatus: vi.fn(async () => {}),
-    } as any);
+    });
 
     const { container } = render(<KbIndexSettingsPage t={tZh} />);
     await waitFor(() => expect(read).toHaveBeenCalledOnce());
@@ -681,6 +663,8 @@ describe('Built-in Story World Graph Engine UI (minimal automatic mode, clean mo
         name: 'Alpha',
         type: 'novel',
       },
+    } as any);
+    useKbIndexStore.setState({
       indexStatus: {
         embeddingConfiguredModelId: 'onnx-community/embeddinggemma-2-ONNX',
         craft: { count: 0, pending: 0, model: null, degraded: false },
@@ -696,17 +680,19 @@ describe('Built-in Story World Graph Engine UI (minimal automatic mode, clean mo
           degraded: false,
         },
       },
+      indexError: null,
+      indexLoading: false,
+      indexRebuilding: null,
+      fetchIndexStatus: vi.fn(async () => {}),
+    });
+    useLocalEmbeddingStore.setState({
       localEmbeddingStatus: embeddingStatus({
         backend: 'local',
         activeBackend: 'local',
         runtime: { phase: 'ready', errorCode: null },
         vectorAdmission: true,
       }),
-      indexError: null,
-      indexLoading: false,
-      indexRebuilding: null,
-      fetchIndexStatus: vi.fn(async () => {}),
-    } as any);
+    });
 
     const { container } = render(<KbIndexSettingsPage t={tZh} />);
     await waitFor(() => expect(read).toHaveBeenCalledOnce());
@@ -828,15 +814,11 @@ describe('Built-in Story World Graph Engine UI (minimal automatic mode, clean mo
   it('WP-9: places refreshIndex button inside SettingsPageHeader actions alongside openModels', async () => {
     const fetchIndexStatus = vi.fn(async () => undefined);
     const onOpenModels = vi.fn();
-    useAppStore.setState({
-      indexStatus: SAMPLE_STATUS,
-      indexLoading: false,
-      indexRebuilding: null,
+    seedKb(SAMPLE_STATUS, {
       fetchIndexStatus,
       rebuildCraftIndex: vi.fn(),
       rebuildStoryIndex: vi.fn(),
-      currentProject: { projectId: '00001' },
-    } as any);
+    });
 
     const { container } = render(<KbIndexSettingsPage t={tFake} onOpenModels={onOpenModels} />);
     const headerActions = container.querySelector(

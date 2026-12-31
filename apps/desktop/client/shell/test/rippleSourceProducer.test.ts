@@ -40,10 +40,10 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
 }));
 vi.mock('../../../agent/src/tool/registry', () => ({ registry: { get: fixture.get } }));
 
-import { closeDb, getDb } from '../main/db/index';
-import { ensureProject, getProject } from '../main/db/projectRepository';
-import { allowPath } from '../main/ipc/pathGuard';
-import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { ensureProject, getProject } from '@closure/storage-engine/db/projectRepository';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
+import { resetSqliteVecState } from '@closure/storage-engine/db/sqliteVecLoader';
 import {
   publishWorldGeneration,
   latestPublishedWorldGeneration,

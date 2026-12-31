@@ -45,6 +45,11 @@ vi.mock('../src/shared/i18n/useI18n', async (importOriginal) => {
 import { WritingPage } from '../src/features/writing/WritingPage';
 import { WorkspaceLayout } from '../src/widgets/layout/WorkspaceLayout';
 import { useAppStore } from '../src/shared/store/appStore';
+import {
+  useChapterReviewStore,
+  type ChapterReviewState,
+} from '../src/shared/store/chapterReviewStore';
+import { useSourceUpdatesStore } from '../src/shared/store/sourceUpdatesStore';
 import { useEnhancedGenerationRuntimeStore } from '../src/shared/store/enhancedGenerationRuntimeStore';
 
 const CHAPTERS = [
@@ -64,9 +69,25 @@ const CHAPTERS = [
   },
 ];
 
+const makeChainRun = (sessionId: string, overrides: Record<string, unknown> = {}) => ({
+  sessionId,
+  status: 'running',
+  completedNodes: [],
+  currentNodeId: null,
+  errorNodeId: null,
+  streamNodeId: null,
+  streamRole: null,
+  streamPhase: null,
+  streamText: '',
+  streaming: false,
+  updatedAt: 1,
+  ...overrides,
+});
+
 /** 两步落种：先 currentProject（null→path 触发 projectSubscription reset——同步清项目态，
  *  一步合落会被订阅 reset 把 novelChapters 当场抹掉），后落数据。 */
 function seedState(overrides: Record<string, unknown> = {}) {
+  const { pausedReviewBySession, ...rest } = overrides;
   useAppStore.setState({
     currentProject: { projectId: 'p1', name: 'P1', path: '/proj-1', type: 'novel' },
     resolvedLocale: 'zh-CN',
@@ -74,8 +95,13 @@ function seedState(overrides: Record<string, unknown> = {}) {
   useAppStore.setState({
     mainView: 'page',
     agentPanelOpen: false,
-    ...overrides,
+    ...rest,
   } as any);
+  if (pausedReviewBySession !== undefined) {
+    useChapterReviewStore.setState({
+      pausedReviewBySession: pausedReviewBySession as ChapterReviewState['pausedReviewBySession'],
+    });
+  }
 }
 
 beforeEach(() => {
@@ -114,7 +140,6 @@ afterEach(() => {
     chainTimelineBySession: {},
     chainRunAnchorByProject: {},
     selectedChainSessionId: null,
-    pausedReviewBySession: {},
     pendingPatchBySession: {},
     // W5：审阅相位面（相位态 + escalate findings 键）。
     escalateFindingsBySession: {},
@@ -126,6 +151,8 @@ afterEach(() => {
     chapterDerivationByChapter: {},
     chapterReExtracting: {},
   } as any);
+  useChapterReviewStore.setState({ pausedReviewBySession: {} });
+  useSourceUpdatesStore.setState({ sourceUpdatesMode: 'closed', sourceUpdatesChapterId: null });
   delete (window as any).closureDesktop;
 });
 
@@ -241,21 +268,7 @@ describe('章节列接线（openWriting 出口——W11a 页内打开）', () =>
   it('分段切换：稿件 / 写作运行；有观察链时「写作运行」带状态点；未选章的稿件视图 = 选章提示', () => {
     seedState({
       novelChapters: CHAPTERS,
-      chainRunBySession: {
-        'chain-1': {
-          sessionId: 'chain-1',
-          status: 'running',
-          completedNodes: [],
-          currentNodeId: null,
-          errorNodeId: null,
-          streamNodeId: null,
-          streamRole: null,
-          streamPhase: null,
-          streamText: '',
-          streaming: false,
-          updatedAt: 1,
-        },
-      },
+      chainRunBySession: { 'chain-1': makeChainRun('chain-1') },
       chainRunAnchorByProject: { '/proj-1': 'chain-1' },
       chainTimelineBySession: { 'chain-1': { sessionId: 'chain-1', entries: [], updatedAt: 1 } },
     });
@@ -283,19 +296,7 @@ describe('章节列接线（openWriting 出口——W11a 页内打开）', () =>
   });
 
   it('a legacy paused chain preserves raw history and never hijacks the selected manuscript', async () => {
-    const RUN = {
-      sessionId: 'chain-1',
-      status: 'running',
-      completedNodes: [],
-      currentNodeId: null,
-      errorNodeId: null,
-      streamNodeId: null,
-      streamRole: null,
-      streamPhase: null,
-      streamText: '',
-      streaming: false,
-      updatedAt: 1,
-    };
+    const RUN = makeChainRun('chain-1');
     seedState({
       novelChapters: CHAPTERS,
       chainRunBySession: { 'chain-1': RUN },
@@ -331,15 +332,17 @@ describe('章节列接线（openWriting 出口——W11a 页内打开）', () =>
     act(() => {
       useAppStore.setState({
         chainRunBySession: { 'chain-1': { ...RUN, status: 'paused' } },
-        pausedReviewBySession: raw,
         agentMessages: nativeMessages,
       } as any);
+      useChapterReviewStore.setState({
+        pausedReviewBySession: raw as unknown as ChapterReviewState['pausedReviewBySession'],
+      });
     });
     expect(useAppStore.getState().writingPhase).toBe('run');
     expect(useAppStore.getState().writingView).toBe('manuscript');
     expect(useAppStore.getState().writingChapterId).toBe('ch-9');
     expect(useAppStore.getState().openFiles).toBe(opened);
-    expect(useAppStore.getState().pausedReviewBySession).toBe(raw);
+    expect(useChapterReviewStore.getState().pausedReviewBySession).toBe(raw);
     expect(useAppStore.getState().agentMessages).toBe(nativeMessages);
     expect((window as any).closureDesktop.chapter.resumeChapterChain).not.toHaveBeenCalled();
     expect((window as any).closureDesktop.fs.writeFile).not.toHaveBeenCalled();
@@ -431,7 +434,7 @@ describe('F5（§7.5）空态上下文动作 + 章行待审徽标（D6）', () =
     });
     const { container } = render(<WritingPage />);
 
-    const retained = useAppStore.getState().pausedReviewBySession;
+    const retained = useChapterReviewStore.getState().pausedReviewBySession;
     expect(container.querySelectorAll('[data-writing-chapter-pending]')).toHaveLength(0);
     expect(container.querySelectorAll('[data-writing-chapter-id]')).toHaveLength(2);
     expect(retained['sess-paused-a']?.chapterId).toBe('ch-12');
@@ -484,19 +487,11 @@ describe('导航接线（design §1.1：types/navItems/SideNav/WorkspaceLayout �
 // ════════════════════════════════════════════════════════════════════════════
 
 describe('W3 观察链接线（runmeta + timeline 挂载门）', () => {
-  const RUN = {
-    sessionId: 'chain-1',
-    status: 'running',
+  const RUN = makeChainRun('chain-1', {
     completedNodes: ['brief-compiler-node'],
     currentNodeId: 'brief-reviewer-node',
-    errorNodeId: null,
-    streamNodeId: null,
-    streamRole: null,
-    streamPhase: null,
-    streamText: '',
-    streaming: false,
     updatedAt: 1_700_000_000_000,
-  };
+  });
 
   function seedChain(over: Record<string, unknown> = {}) {
     seedState({
@@ -613,12 +608,12 @@ describe('章行两行布局契约（10-02 真机验收修复 #1：196px 列内�
     await waitFor(() => expect(container.querySelector('[contenteditable="true"]')).not.toBeNull());
     const editor = container.querySelector('[contenteditable="true"]') as HTMLElement;
     editor.scrollTop = 97;
-    act(() => useAppStore.getState().showSourceUpdates('detail', 'ch-12'));
+    act(() => useSourceUpdatesStore.getState().showSourceUpdates('detail', 'ch-12'));
     expect(container.querySelector('[contenteditable="true"]')).toBe(editor);
-    act(() => useAppStore.getState().showSourceUpdates('batch', 'ch-12'));
+    act(() => useSourceUpdatesStore.getState().showSourceUpdates('batch', 'ch-12'));
     expect(editor.isConnected).toBe(true);
-    expect(editor.closest('.writing-preserved')).toHaveAttribute('hidden');
-    act(() => useAppStore.getState().closeSourceUpdates());
+    expect(editor.closest('.writing-workspace-stack')).toHaveAttribute('hidden');
+    act(() => useSourceUpdatesStore.getState().closeSourceUpdates());
     expect(container.querySelector('[contenteditable="true"]')).toBe(editor);
     expect(editor.scrollTop).toBe(97);
     expect(useAppStore.getState().openFiles.find((file) => file.path === path)).toMatchObject({
@@ -641,23 +636,10 @@ describe('章行两行布局契约（10-02 真机验收修复 #1：196px 列内�
     summaryPresent: false,
   };
   it('stale 章：活跃链状态点在开稿件钮内；来源详情与徽标在次行，旧的一键重提取入口已替换', () => {
-    const pausedRun = {
-      sessionId: 'chain-12',
-      status: 'paused',
-      completedNodes: [],
-      currentNodeId: null,
-      errorNodeId: null,
-      streamNodeId: null,
-      streamRole: null,
-      streamPhase: null,
-      streamText: '',
-      streaming: false,
-      updatedAt: 1,
-    };
     seedState({
       novelChapters: CHAPTERS,
       chapterDerivationByChapter: { 'ch-12': staleEntry },
-      chainRunBySession: { 'chain-12': pausedRun },
+      chainRunBySession: { 'chain-12': makeChainRun('chain-12', { status: 'paused' }) },
       chainRunAnchorByProject: { '/proj-1': 'chain-12' },
       pausedReviewBySession: {
         'chain-12': { type: 'chapter_review', stage: 'draft', chapterId: 'ch-12' },
@@ -666,23 +648,29 @@ describe('章行两行布局契约（10-02 真机验收修复 #1：196px 列内�
     const { container } = render(<WritingPage />);
 
     const row = container.querySelector('[data-writing-chapter-id="ch-12"]') as HTMLElement;
+    const mainRow = row.querySelector('.writing-chapter-main') as HTMLElement;
     const openBtn = row.querySelector('.writing-chapter-open') as HTMLElement;
     expect(openBtn).not.toBeNull();
-    // 章名 + 活跃链状态点（StatusIndicator）都在开稿件钮内（首行元素）。
+    // 章名在开稿件钮内，活跃链状态点作为同排独立按钮位于 .writing-chapter-main（避免按钮嵌套）。
     expect(openBtn.querySelector('.writing-chapter-title')?.textContent).toBe('雨夜追凶');
-    expect(openBtn.querySelector('.writing-chapter-dot')).not.toBeNull();
+    const dotBtn = row.querySelector(
+      '[data-testid="writing-chapter-dot-btn-ch-12"]',
+    ) as HTMLElement;
+    expect(dotBtn).not.toBeNull();
+    expect(dotBtn.querySelector('.writing-chapter-dot')).not.toBeNull();
+    expect(dotBtn.parentElement).toBe(mainRow);
     // 来源详情只切视图；补建必须在统一工作区核对来源后显式发起。
     const staleBadge = row.querySelector('.writing-chapter-stale');
     const reextract = row.querySelector('.writing-chapter-reextract');
     expect(staleBadge?.textContent).toBe('writing.chapters.staleBadge');
     expect(reextract).toBeNull();
-    expect(staleBadge?.parentElement).toBe(row);
-    const details = row.querySelector('button:not(.writing-chapter-open)') as HTMLElement;
+    expect(staleBadge?.parentElement).toBe(mainRow);
+    const details = row.querySelector('.writing-chapter-source-btn') as HTMLElement;
     expect(details.textContent).toBe('sourceUpdates.details');
     expect(details.parentElement).toBe(row);
     fireEvent.click(details);
-    expect(useAppStore.getState().sourceUpdatesMode).toBe('detail');
-    expect(useAppStore.getState().sourceUpdatesChapterId).toBe('ch-12');
+    expect(useSourceUpdatesStore.getState().sourceUpdatesMode).toBe('detail');
+    expect(useSourceUpdatesStore.getState().sourceUpdatesChapterId).toBe('ch-12');
   });
 
   it('非 stale 且无活跃链章：无徽标无重提取钮且静默隐藏空状态点', () => {
@@ -754,11 +742,23 @@ describe('章行两行布局契约（10-02 真机验收修复 #1：196px 列内�
   });
 
   it('keeps error banner + EmptyState (and active chain) in a single vertical .enhanced-writing-run-stack inside row-flex .writing-phase', async () => {
-    const prevScopes = useEnhancedGenerationRuntimeStore.getState().scopes;
-    (window as any).closureDesktop.chapter.resolveGoals = vi.fn(async () => {
-      throw new Error('runtime-read-failed');
-    });
-    useEnhancedGenerationRuntimeStore.setState({ scopes: {} });
+    const prevSnapshots = useEnhancedGenerationRuntimeStore.getState().snapshots;
+    const prevEntries = useEnhancedGenerationRuntimeStore.getState().entries;
+    Object.assign(
+      (window as unknown as { closureDesktop: { chapter: Record<string, unknown> } }).closureDesktop
+        .chapter,
+      {
+        resolveGoals: vi.fn(async () => {
+          throw new Error('runtime-read-failed');
+        }),
+        listGoals: vi.fn(async () => ({ status: 'available', goals: [] })),
+        readGoal: vi.fn(async () => null),
+        readContentRatings: vi.fn(async () => ({ status: 'unavailable', items: [] })),
+        continueGoal: vi.fn(async () => null),
+        cancelGoal: vi.fn(async () => null),
+      },
+    );
+    useEnhancedGenerationRuntimeStore.setState({ snapshots: {}, entries: {} });
     try {
       seedState({ novelChapters: CHAPTERS });
       const { container, rerender } = render(<WritingPage />);
@@ -781,21 +781,7 @@ describe('章行两行布局契约（10-02 真机验收修复 #1：196px 列内�
       // Same single-column invariant when an active chain coexists with the error banner.
       seedState({
         novelChapters: CHAPTERS,
-        chainRunBySession: {
-          'chain-err': {
-            sessionId: 'chain-err',
-            status: 'running',
-            completedNodes: [],
-            currentNodeId: null,
-            errorNodeId: null,
-            streamNodeId: null,
-            streamRole: null,
-            streamPhase: null,
-            streamText: '',
-            streaming: false,
-            updatedAt: 1,
-          },
-        },
+        chainRunBySession: { 'chain-err': makeChainRun('chain-err') },
         chainRunAnchorByProject: { '/proj-1': 'chain-err' },
         chainTimelineBySession: {
           'chain-err': { sessionId: 'chain-err', entries: [], updatedAt: 1 },
@@ -809,7 +795,10 @@ describe('章行两行布局契约（10-02 真机验收修复 #1：196px 列内�
       ).not.toBeNull();
       expect(runPhase.firstElementChild!.querySelector('.writing-empty')).toBeNull();
     } finally {
-      useEnhancedGenerationRuntimeStore.setState({ scopes: prevScopes });
+      useEnhancedGenerationRuntimeStore.setState({
+        snapshots: prevSnapshots,
+        entries: prevEntries,
+      });
     }
   });
 });

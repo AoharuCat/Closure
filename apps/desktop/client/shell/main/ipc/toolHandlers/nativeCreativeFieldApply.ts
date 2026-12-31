@@ -1,12 +1,13 @@
 import path from 'node:path';
 import {
   projectDocumentSchema,
+  requireProjectDocumentLenient,
   type CreativeFieldKey,
   type ProjectFieldPatch,
   type SourceRef,
 } from '@closure/shared-contracts';
 import type { FieldSkip, OnFieldEditedOptions } from '../../sync';
-import type { ProjectDocument } from '../../sync/projectMigrations';
+import type { ProjectDocument } from '@closure/storage-engine/sync/projectMigrations';
 import { effectApplied } from './effectEvidence';
 import type { ToolHandlerContext, ToolExecuteResponse } from './types';
 
@@ -146,7 +147,7 @@ const FIELDS = {
 } as const satisfies Record<string, CreativeFieldKey>;
 type FieldTool = keyof typeof FIELDS;
 export type NativeCreativeFieldProjection =
-  | { readonly ok: false; readonly output: string }
+  | { readonly ok: false; readonly output: string; readonly reason?: string }
   | {
       readonly ok: true;
       readonly data: unknown;
@@ -234,8 +235,10 @@ export async function applyNativeCreativeField(
     };
     await qualify();
     await ports.prepareNativeWorkbenchEffect(effectInput);
-    const { withWorkbenchWriteGuard } = await import('../../runtime/piDurable/workbenchWriteGuard');
-    const { withProjectLock } = await import('../../fs/projectWriteLock');
+    const { withWorkbenchWriteGuard } = await import(
+      '@closure/shell-core/core/workbenchWriteGuard'
+    );
+    const { withProjectLock } = await import('@closure/storage-engine/fs/projectWriteLock');
     const { resolveProjectWorkIdentity, observeSourceLive, reportSourceObservation } = await import(
       '../../fs/sourceObserver'
     );
@@ -247,7 +250,7 @@ export async function applyNativeCreativeField(
         const beforeDocument = readNativeChapterProjectDocumentWithSha(ctx.projectDir);
         const before = beforeDocument.doc;
         // Refuse malformed input before onFieldEdited's legacy quarantine/bootstrap lane.
-        const validated = projectDocumentSchema.parse(before);
+        const validated = requireProjectDocumentLenient(before, 'applyNativeCreativeField');
         // Its existing schema may normalize the field being edited (for example
         // a legacy growth-curve Record). It must not normalize unrelated content.
         const outsideEditedField = (doc: Record<string, unknown>) => {
@@ -276,7 +279,7 @@ export async function applyNativeCreativeField(
             metadata: {
               ok: false,
               applied: false,
-              reason: 'projection-refused',
+              reason: projection.reason ?? 'projection-refused',
               nativeLeafDisposition: { status: 'failed-no-effect' },
             },
           };

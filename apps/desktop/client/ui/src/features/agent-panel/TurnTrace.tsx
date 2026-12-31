@@ -11,7 +11,9 @@ import type { AgentMessage } from '../../shared/store/agentSlice';
 import { parseChildTag, type ChildGroupModel, type TurnStep } from './messageGrouping';
 import { ManuscriptOriginContext, ReasoningFold } from './AgentMessageItem';
 import { AgentToolCardBody, hasAgentToolCardDetail } from './AgentToolCard';
+import { isBrokenCheckpointToolResult } from './BrokenCheckpointResetAction';
 import { ChildExecutionGroup } from './ChildExecutionGroup';
+import { isCouncilMemberRole, mergeCouncilChildGroups } from './councilGroupMerge';
 import { BatchGroup } from './BatchGroup';
 import { BatchReportCard } from './BatchReportCard';
 import { DispatchDraftCard, dispatchDraftBadgeKey } from './DispatchDraftCard';
@@ -35,14 +37,7 @@ import {
   ToolResultStatusBadges,
 } from './toolNarrativePresentation';
 
-/**
- * 工作台 v2（01 卷轴）：一轮对话的过程调用行。
- *
- * 一步一行、按发生顺序纵向排列的浅色行（三级灰、12.5px）：状态点 + 动词 + 对象 + 行尾
- * 时长/状态。默认全部收起，点行原地展开该步的详情（详情渲染既有组件）。最多显示 5 行：
- * 超出时显示前 4 行 + 第 5 行「展开其余 N 项」；本轮仍在运行且最后一步在跑时，保留
- * 最后一行（运行中的圆点）——即前 3 行 + 展开行 + 运行中的最后一步。
- */
+/** 工作台 v2 过程调用行：状态点 + 动词 + 对象 + 行尾时长/状态，默认收起，最多显示 5 行。 */
 export type TraceStatus = 'done' | 'running' | 'warning' | 'error';
 
 export type TraceStep = {
@@ -66,10 +61,12 @@ export type TraceStep = {
   /** 受控展开（例如批量组的展开态由 store 持有，项目重置时一并清除）。 */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
-  /** 非受控初始展开态（例如受控浏览器 waiting_user 需作者处理时默认展开）。 */
+  /** 非受控初始展开态（例如受控浏览器 waiting_user 或异常检查点需重置时默认展开）。 */
   defaultOpen?: boolean;
-  /** 步骤需作者即时介入（例如 waiting_user 接管窗口），触发外层 TurnTrace 默认展开并在摘要头提示。 */
+  /** 步骤需作者即时介入（例如 waiting_user 接管窗口），触发外层展开并显示等待提示徽标。 */
   needsUserAction?: boolean;
+  /** 自动展开外层 TurnTrace 折叠区但不展示浏览器等待徽标（如异常检查点重置操作）。 */
+  autoExpandTrace?: boolean;
   /** 行被截断时的完整文字提示。 */
   title?: string;
   /** 独立展示的单步（如 ask_author 作者选择结果），不包外层「思考与执行 · 1 步」折叠头。 */
@@ -205,15 +202,15 @@ export function TurnTrace({
   const resolvedLocale = useAppStore((s) => s.resolvedLocale);
   const { t } = useI18n(resolvedLocale);
   const hasWaitingUser = steps.some((s) => !s.standalone && s.needsUserAction === true);
-  const [traceOpen, setTraceOpen] = useState(() => hasWaitingUser);
+  const shouldAutoExpand =
+    hasWaitingUser || steps.some((s) => !s.standalone && s.autoExpandTrace === true);
+  const [traceOpen, setTraceOpen] = useState(() => shouldAutoExpand);
   const listId = useId();
-  const prevWaitingRef = useRef(hasWaitingUser);
+  const prevAutoExpandRef = useRef(shouldAutoExpand);
   useEffect(() => {
-    if (!prevWaitingRef.current && hasWaitingUser) {
-      setTraceOpen(true);
-    }
-    prevWaitingRef.current = hasWaitingUser;
-  }, [hasWaitingUser]);
+    if (!prevAutoExpandRef.current && shouldAutoExpand) setTraceOpen(true);
+    prevAutoExpandRef.current = shouldAutoExpand;
+  }, [shouldAutoExpand]);
   if (steps.length === 0) return null;
 
   const regularSteps = steps.filter((s) => !s.standalone);
@@ -412,15 +409,14 @@ export function AssistantTurnTrace({
       }
     }
 
-    const effectiveTurnActive = Boolean(turnActive ?? showStreamTailToolRunActive);
-    const isInFlightStepActive = agentLoading || effectiveTurnActive;
+    const stepActive = Boolean(turnActive ?? (agentLoading || showStreamTailToolRunActive));
 
     const out: TraceStep[] = [];
     for (let si = 0; si < steps.length; si++) {
       const step = steps[si]!;
       if (step.type === 'reasoning') {
         const msg = step.message;
-        const isReasoningRunning = isInFlightStepActive && msg.streaming === true;
+        const isReasoningRunning = stepActive && msg.streaming === true;
         out.push({
           key: step.key,
           status: isReasoningRunning ? 'running' : 'done',
@@ -440,7 +436,7 @@ export function AssistantTurnTrace({
         const bridge = bridgeLaneActive && !childTag;
         out.push({
           key: step.key,
-          status: isInFlightStepActive ? 'running' : 'done',
+          status: stepActive ? 'running' : 'done',
           itemClassName: 'agent-tool-call-badge',
           verb: label,
           title: bridge ? `${label} · ${t('agent.bridgeToolBadgeTitle')}` : undefined,
@@ -454,7 +450,7 @@ export function AssistantTurnTrace({
         const callingText = t('agent.toolCalling', { name: label });
         out.push({
           key: step.key,
-          status: isInFlightStepActive ? 'running' : 'done',
+          status: stepActive ? 'running' : 'done',
           itemClassName: 'agent-tool-call-badge agent-tool-call-badge--live',
           verb: callingText,
           title: bridge ? `${callingText} · ${t('agent.bridgeToolBadgeTitle')}` : undefined,
@@ -536,37 +532,22 @@ export function AssistantTurnTrace({
         const label = mmHeader?.label ?? toolLabel(toolId, t);
         const summary =
           mmHeader?.summary ?? summarizeMultimodalAuxTool(mmAux, t) ?? toolSummary(r, t);
-        let isActiveWaitingUser = false;
-        if (!isError && mmExtract.kind === 'browser') {
-          if (mmExtract.session?.sessionId) {
-            const sid = mmExtract.session.sessionId;
-            const latest = latestBrowserBySession.get(sid);
-            const isLatestForSession =
-              !latest ||
-              latest.resultRef === r ||
-              (Boolean(r.toolCallId) && latest.toolCallId === r.toolCallId);
-            const effectiveState =
-              liveBrowserSessions[sid]?.state ?? latest?.state ?? mmExtract.session.state;
-            isActiveWaitingUser = isLatestForSession && effectiveState === 'waiting_user';
-          } else if (mmExtract.sessions && mmExtract.sessions.length > 0) {
-            isActiveWaitingUser = mmExtract.sessions.some((entry) => {
-              const sid = entry.session.sessionId;
-              const latest = latestBrowserBySession.get(sid);
-              const isLatestForSession =
-                !latest ||
-                latest.resultRef === r ||
-                (Boolean(r.toolCallId) && latest.toolCallId === r.toolCallId);
-              const effectiveState =
-                liveBrowserSessions[sid]?.state ?? latest?.state ?? entry.session.state;
-              return isLatestForSession && effectiveState === 'waiting_user';
-            });
-          }
-        }
-        const presentation = deriveToolNarrativePresentation(r, {
-          isError,
-          isWaitingUser: isActiveWaitingUser,
+        const browserSessions =
+          !isError && mmExtract.kind === 'browser'
+            ? mmExtract.session?.sessionId
+              ? [mmExtract.session]
+              : (mmExtract.sessions?.map((entry) => entry.session) ?? [])
+            : [];
+        const isActiveWaitingUser = browserSessions.some((session) => {
+          const latest = latestBrowserBySession.get(session.sessionId);
+          const isLatestForSession =
+            !latest ||
+            latest.resultRef === r ||
+            (Boolean(r.toolCallId) && latest.toolCallId === r.toolCallId);
+          const effectiveState =
+            liveBrowserSessions[session.sessionId]?.state ?? latest?.state ?? session.state;
+          return isLatestForSession && effectiveState === 'waiting_user';
         });
-        const { narrativeTone, isMetaRefused, cardToneClass } = presentation;
         const detailResult =
           typeof r.output === 'string'
             ? (() => {
@@ -574,10 +555,17 @@ export function AssistantTurnTrace({
                 return cleaned !== r.output ? { ...r, output: cleaned } : r;
               })()
             : r;
+        const isBrokenCheckpoint = isBrokenCheckpointToolResult(detailResult);
+        const isFailed = isError || isBrokenCheckpoint;
+        const presentation = deriveToolNarrativePresentation(r, {
+          isError: isFailed,
+          isWaitingUser: isActiveWaitingUser,
+        });
+        const { narrativeTone, isMetaRefused, cardToneClass } = presentation;
         const hasDetail = hasAgentToolCardDetail(detailResult);
         out.push({
           key: step.key,
-          status: isError
+          status: isFailed
             ? 'error'
             : isActiveWaitingUser || isMetaRefused
               ? 'warning'
@@ -587,8 +575,9 @@ export function AssistantTurnTrace({
           itemClassName: `agent-card agent-tool-card${cardToneClass}`,
           rowClassName: 'agent-tool-card-header',
           panelClassName: 'agent-tool-card-body',
-          defaultOpen: isActiveWaitingUser,
+          defaultOpen: isActiveWaitingUser || isBrokenCheckpoint,
           needsUserAction: isActiveWaitingUser,
+          autoExpandTrace: isBrokenCheckpoint,
           verb: (
             <>
               {childTagOnTool ? (
@@ -618,13 +607,15 @@ export function AssistantTurnTrace({
               presentation={presentation}
               mmExtract={mmExtract}
               mmAux={mmAux}
-              isError={isError}
+              isError={isFailed}
               isWaitingUser={isActiveWaitingUser}
               t={t}
             />
           ),
           action: <ChapterManuscriptLink result={r} context={mCtx} />,
-          detail: hasDetail ? () => <AgentToolCardBody result={detailResult} /> : undefined,
+          detail: hasDetail
+            ? () => <AgentToolCardBody result={detailResult} sessionId={originSessionId} />
+            : undefined,
           title: (() => {
             const base = summary ? `${label} · ${summary}` : label;
             return bridgeOnTool ? `${base} · ${t('agent.bridgeToolBadgeTitle')}` : base;
@@ -634,15 +625,18 @@ export function AssistantTurnTrace({
         continue;
       }
       if (step.type === 'children') {
-        for (let gi = 0; gi < step.groups.length; gi++) {
-          const g = step.groups[gi]!;
-          const isLive = isInFlightStepActive && g.messages.some((m) => m.streaming === true);
-          const isCouncilMember =
-            g.role === 'council-member-agent' || g.role.startsWith('council-member-agent·');
+        const merged = mergeCouncilChildGroups(step.groups);
+        for (let gi = 0; gi < merged.length; gi++) {
+          const g = merged[gi]!;
+          const isCouncil = isCouncilMemberRole(g.role);
+          const isLive = stepActive && g.messages.some((m) => m.streaming === true);
+          const stableKey = isCouncil
+            ? (g.messages[0]?.childSource?.childSessionId ?? `${gi}-${g.role}`)
+            : `${gi}-${g.role}`;
           out.push({
-            key: `${step.key}-${gi}-${g.source}-${g.role}`,
+            key: `${step.key}-${g.source}-${stableKey}`,
             status: isLive ? 'running' : 'done',
-            standalone: isCouncilMember,
+            standalone: isCouncil,
             custom: () => (
               <ChildExecutionGroup
                 source={g.source}
@@ -664,13 +658,13 @@ export function AssistantTurnTrace({
         const isLastOverall = g.messages[g.messages.length - 1] === lastMessage;
         out.push({
           key: step.key,
-          status: isLastOverall && isInFlightStepActive ? 'running' : 'done',
+          status: isLastOverall && stepActive ? 'running' : 'done',
           custom: () => (
             <BatchGroup
               batchId={g.batchId}
               messages={g.messages}
               isLastOverall={isLastOverall}
-              agentLoading={isInFlightStepActive}
+              agentLoading={stepActive}
             />
           ),
         });

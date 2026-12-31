@@ -329,98 +329,259 @@ it.each(['outline_update', 'scene_graph_update', 'genre_contract_update', 'rewri
   },
 );
 
-describe('CR-wave-b-6：record_arc_audit 不可覆盖 durable.settleEffect 失败产生的 unknown 处置', () => {
-  it('prepared native occurrence（durable=null）下合法发布仍返回 confirmed；durable.settleEffect 失败时严禁覆盖为 confirmed', async () => {
-    const arcParams = { arcRef: 'arc-1' };
-    const arcOccurrence: PiNativeOccurrenceContext = {
-      operation: {
-        projectPath: '/private/project',
-        sessionId: 'original',
-        originalRequestId: 'original#arc',
-      },
-      occurrenceKey: 'host-arc-key',
-      toolId: 'record_arc_audit',
-      paramsHash: createHash('sha256').update(canonicalJsonString(arcParams)).digest('hex'),
-      manifestRevision: 'host-frozen-manifest',
-      conversationId: '7',
-      requestId: 'original#arc',
-      assertCurrent: vi.fn(async () => {}),
-    };
-    const publication = {
-      kind: 'native-arc-audit',
-      witnessSha256: 'd'.repeat(64),
-      arcRef: 'arc-1',
-      auditKind: 'arc-close',
-    };
-    const expectedEvidence = {
-      kind: 'native-arc-audit-publication',
-      version: 1,
-      operation: arcOccurrence.operation,
-      occurrenceKey: arcOccurrence.occurrenceKey,
-      toolId: arcOccurrence.toolId,
-      paramsHash: arcOccurrence.paramsHash,
-      manifestRevision: arcOccurrence.manifestRevision,
-      publication,
-    };
-    const arcTool: ToolDefinition = {
-      id: 'record_arc_audit',
-      description: 'fixture record_arc_audit',
-      parameters: z.object({}).passthrough(),
-      execute: async () => ({
-        title: 'record_arc_audit',
-        output: 'ok',
-        metadata: {
-          ok: true,
-          recorded: true,
-          qualified: true,
-          nativeArcPublication: publication,
-          nativeLeafDisposition: { status: 'confirmed', evidence: expectedEvidence },
+describe('first-party idempotent no-op native disposition settlement', () => {
+  it.each([
+    ['dismiss_stale_fields', { fields: ['world_setting'] }, 'no_stale_fields'],
+    ['dismiss_stale_fields', { fields: ['creative_brief'] }, 'all_fields_locked'],
+    ['sync_chapter_state', { chapterId: 'ch-0001' }, 'no_source_mutation'],
+    ['screenwriting_blueprint_commit', { commit: true }, 'no_change'],
+  ] as const)(
+    'signs failed-no-effect evidence for %s (%s) instead of overwriting to unknown',
+    async (toolId, toolParams, noOpReason) => {
+      install();
+      const assertCurrent = vi.fn(async () => {});
+      const native: PiNativeOccurrenceContext = {
+        ...occurrence(assertCurrent),
+        toolId,
+        paramsHash: createHash('sha256').update(canonicalJsonString(toolParams)).digest('hex'),
+      };
+      const def: ToolDefinition = {
+        id: toolId,
+        description: 'first-party idempotent no-op fixture',
+        parameters: z.object({}).passthrough(),
+        execute: async () => ({
+          title: toolId,
+          output: `idempotent no-op: ${noOpReason}`,
+          metadata: {
+            ok: true,
+            applied: false,
+            reason: noOpReason,
+            nativeLeafDisposition: { status: 'failed-no-effect' },
+          },
+          effectEvidence: {
+            adapter: SHELL_EFFECT_EVIDENCE_ADAPTER,
+            applied: false,
+            noEffect: true,
+            verifiedBy: toolId,
+            reason: noOpReason,
+          },
+        }),
+      };
+
+      const result = await executeGrantedTool({
+        tool: def,
+        toolId,
+        params: toolParams,
+        ctx: context(native),
+        origin: 'model',
+        occurrenceKey: native.occurrenceKey,
+      });
+
+      expect(assertCurrent).toHaveBeenCalledTimes(3);
+      expect(result.metadata?.nativeLeafDisposition).toEqual({
+        status: 'failed-no-effect',
+        evidence: {
+          kind: 'native-tool-no-effect',
+          operation: native.operation,
+          occurrenceKey: native.occurrenceKey,
+          toolId,
+          paramsHash: native.paramsHash,
+          manifestRevision: native.manifestRevision,
         },
-      }),
-    };
+      });
+    },
+  );
 
-    // 1. 正常 prepared native occurrence：durable === null，effectSettled === true -> confirmed
-    install();
-    const confirmed = await executeGrantedTool({
-      tool: arcTool,
-      toolId: 'record_arc_audit',
-      params: arcParams,
-      ctx: context(arcOccurrence),
-      origin: 'workflow-node',
-      occurrenceKey: 'host-arc-key',
+  it('keeps dismiss_stale_fields strictly unknown when adapter is unregistered, evidence is forged, effect started, or metadata is contradictory', async () => {
+    const dismissParams = { fields: ['world_setting'] };
+    const makeDismissNative = (
+      assertCurrent = vi.fn(async () => {}),
+    ): PiNativeOccurrenceContext => ({
+      ...occurrence(assertCurrent),
+      toolId: 'dismiss_stale_fields',
+      paramsHash: createHash('sha256').update(canonicalJsonString(dismissParams)).digest('hex'),
     });
-    expect(confirmed.metadata?.nativeLeafDisposition).toEqual({
-      status: 'confirmed',
-      evidence: expectedEvidence,
+    const baseNoOp = (): ToolResult => ({
+      title: 'dismiss_stale_fields',
+      output: 'no stale fields',
+      metadata: {
+        ok: true,
+        applied: false,
+        reason: 'no_stale_fields',
+        nativeLeafDisposition: { status: 'failed-no-effect' },
+      },
+      effectEvidence: {
+        adapter: SHELL_EFFECT_EVIDENCE_ADAPTER,
+        applied: false,
+        noEffect: true,
+        verifiedBy: 'dismiss_stale_fields',
+        reason: 'no_stale_fields',
+      },
     });
 
-    // 2. durable.settleEffect 抛错（settled === false）：即使 result.metadata 带 confirmed 证据，也必须保持 unknown
-    __clearGatewayServicesForTest();
-    const ctxLateNative: ToolContext = {
-      projectPath: '/private/project',
-      sessionId: 'chain-child',
-      abort: new AbortController().signal,
-    };
+    // 1. Unregistered applicationEvidenceAdapters -> strictly unknown
     installGatewayServices({
       gatewayMode: 'enforce',
       durableMode: 'record',
-      applicationEvidenceAdapters: [SHELL_EFFECT_EVIDENCE_ADAPTER],
-      beginInvocation: async () => ({ status: 'started', invocationId: 'inv-arc-fail' }),
-      recordEffectIntent: async () => {
-        ctxLateNative.nativeOccurrence = arcOccurrence;
-      },
-      settleEffect: async () => {
-        throw new Error('durable-settle-failed');
-      },
+      applicationEvidenceAdapters: [],
+      beginInvocation: async () => ({ status: 'started', invocationId: 'mr1' }),
+      recordEffectIntent: async () => {},
+      settleEffect: async () => {},
     });
-    const unsettled = await executeGrantedTool({
-      tool: arcTool,
-      toolId: 'record_arc_audit',
-      params: arcParams,
-      ctx: ctxLateNative,
-      origin: 'workflow-node',
-      occurrenceKey: 'mr1-arc-unsettled',
+    const unregisteredRes = await executeGrantedTool({
+      tool: {
+        id: 'dismiss_stale_fields',
+        description: 'fixture',
+        parameters: z.object({}).passthrough(),
+        execute: async () => baseNoOp(),
+      },
+      toolId: 'dismiss_stale_fields',
+      params: dismissParams,
+      ctx: context(makeDismissNative()),
+      origin: 'model',
+      occurrenceKey: 'host-exact-key',
     });
-    expect(unsettled.metadata?.nativeLeafDisposition).toEqual({ status: 'unknown' });
+    expect(unregisteredRes.metadata?.nativeLeafDisposition).toEqual({ status: 'unknown' });
+
+    // 2. Host adapter registered, but each adversarial variant MUST remain unknown
+    __clearGatewayServicesForTest();
+    install();
+    const cases: Array<{
+      name: string;
+      native?: PiNativeOccurrenceContext;
+      reply: ToolResult;
+    }> = [
+      {
+        name: 'forged-foreign-adapter',
+        reply: {
+          ...baseNoOp(),
+          effectEvidence: {
+            adapter: 'untrusted-adapter@v1',
+            applied: false,
+            noEffect: true,
+            verifiedBy: 'dismiss_stale_fields',
+            reason: 'no_stale_fields',
+          },
+        },
+      },
+      {
+        name: 'forged-ok-true-without-evidence-or-disposition',
+        reply: {
+          title: 'dismiss_stale_fields',
+          output: 'claimed ok without evidence',
+          metadata: { ok: true, applied: false, reason: 'no_stale_fields' },
+        },
+      },
+      {
+        name: 'markEffectStarted-triggers-post-check-rejection',
+        native: makeDismissNative(
+          vi
+            .fn(async () => {})
+            .mockResolvedValueOnce(undefined)
+            .mockResolvedValueOnce(undefined)
+            .mockRejectedValueOnce(new Error('native-operation-tool-effect-unproved')),
+        ),
+        reply: baseNoOp(),
+      },
+      {
+        name: 'uncertain-flag-set',
+        reply: {
+          ...baseNoOp(),
+          metadata: { ...baseNoOp().metadata, nativeChapterSourceMutationUncertain: true },
+        },
+      },
+      {
+        name: 'possible-partial-effect',
+        reply: {
+          ...baseNoOp(),
+          metadata: { ...baseNoOp().metadata, possiblePartialEffect: true },
+        },
+      },
+      {
+        name: 'contradictory-applied-true',
+        reply: {
+          ...baseNoOp(),
+          metadata: { ...baseNoOp().metadata, applied: true },
+        },
+      },
+      {
+        name: 'contradictory-changed-true',
+        reply: {
+          ...baseNoOp(),
+          metadata: { ...baseNoOp().metadata, changed: true },
+        },
+      },
+      {
+        name: 'mismatched-no-effect-evidence',
+        reply: {
+          ...baseNoOp(),
+          metadata: {
+            ...baseNoOp().metadata,
+            nativeLeafDisposition: {
+              status: 'failed-no-effect',
+              evidence: { kind: 'native-tool-no-effect', toolId: 'forged_other_tool' },
+            },
+          },
+        },
+      },
+      {
+        name: 'effectApplied-without-mutation',
+        reply: {
+          title: 'dismiss_stale_fields',
+          output: 'claimed applied',
+          metadata: { ok: true, applied: true },
+          effectEvidence: {
+            adapter: SHELL_EFFECT_EVIDENCE_ADAPTER,
+            applied: true,
+            verifiedBy: 'dismiss_stale_fields',
+          },
+        },
+      },
+    ];
+
+    for (const tc of cases) {
+      const native = tc.native ?? makeDismissNative();
+      const res = await executeGrantedTool({
+        tool: {
+          id: 'dismiss_stale_fields',
+          description: tc.name,
+          parameters: z.object({}).passthrough(),
+          execute: async () => tc.reply,
+        },
+        toolId: 'dismiss_stale_fields',
+        params: dismissParams,
+        ctx: context(native),
+        origin: 'model',
+        occurrenceKey: native.occurrenceKey,
+      });
+      expect(res.metadata?.nativeLeafDisposition, tc.name).toEqual({ status: 'unknown' });
+    }
+
+    // 3. Zero-effect fallback never overwrites explicit unknown / profileEffect=unknown
+    const zeroParams = { autoApply: false, actions: [] };
+    for (const meta of [
+      { ok: false, nativeLeafDisposition: { status: 'unknown' } },
+      { ok: false, profileEffect: 'unknown' },
+    ] as const) {
+      const zeroNative: PiNativeOccurrenceContext = {
+        ...occurrence(),
+        toolId: 'outline_update',
+        paramsHash: createHash('sha256').update(canonicalJsonString(zeroParams)).digest('hex'),
+      };
+      const zeroRes = await executeGrantedTool({
+        tool: {
+          id: 'outline_update',
+          description: 'zero-effect unknown',
+          parameters: z.object({}).passthrough(),
+          execute: async () => ({ title: 'outline_update', output: 'uncertain', metadata: meta }),
+        },
+        toolId: 'outline_update',
+        params: zeroParams,
+        ctx: context(zeroNative),
+        origin: 'model',
+        occurrenceKey: zeroNative.occurrenceKey,
+      });
+      expect(zeroRes.metadata?.nativeLeafDisposition).toEqual({ status: 'unknown' });
+    }
   });
 });

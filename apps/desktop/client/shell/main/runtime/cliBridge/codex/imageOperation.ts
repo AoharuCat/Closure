@@ -22,11 +22,11 @@ import {
   type CliImageOperationResult,
   type NativeCliImageIdentity,
 } from '@closure/model-protocols/codex-cli/image-operation';
-import { assertWithinProject } from '../../../ipc/pathGuard';
-import { CODEX_ISOLATION_OVERRIDES, createCodexProfile, openCodexProfile } from './profile';
-import { codexVersion, resolveCodexCommand } from './process';
-import type { CodexManagedAuthService } from './managedAuth';
-import type { CodexDedicatedAuthResolver } from './dedicatedSource';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
+import { CODEX_ISOLATION_OVERRIDES, createCodexProfile, openCodexProfile } from '@closure/pi-runtime-host/runtime/cliBridge/codex/profile';
+import { codexVersion, resolveCodexCommand } from '@closure/pi-runtime-host/runtime/cliBridge/codex/process';
+import type { CodexManagedAuthService } from '@closure/pi-runtime-host/runtime/cliBridge/codex/managedAuth';
+import type { CodexDedicatedAuthResolver } from '@closure/pi-runtime-host/runtime/cliBridge/codex/dedicatedSource';
 import {
   getDesktopCodexDedicatedLogin,
   getDesktopCodexManagedAuth,

@@ -114,7 +114,6 @@ export interface BgTaskUpdateEventData {
 /** Observation of the native child terminal; never an admission or billing grant. */
 export interface ExplicitChildTerminal {
   nativeAtlasSyncReviewLocator?: import('@closure/shared-contracts').PiNativeCompletedAtlasSyncReviewLocator;
-  nativeArcLocator?: import('@closure/shared-contracts').PiNativeCompletedArcAuditLocator;
   status: 'completed' | 'stopped' | 'aborted' | 'error';
   reason?: 'max-rounds' | 'tool-error-limit' | 'output-limit' | 'provider-stop';
   content: string;
@@ -135,7 +134,6 @@ export interface ExplicitChildResult extends ExplicitChildExecution {
   content: string;
   terminal?: ExplicitChildTerminal;
   nativeAtlasSyncReviewLocator?: import('@closure/shared-contracts').PiNativeCompletedAtlasSyncReviewLocator;
-  nativeArcLocator?: import('@closure/shared-contracts').PiNativeCompletedArcAuditLocator;
 }
 
 export interface ExplicitChildInvokeOptions extends SkillExecutorInvokeOptions {
@@ -144,7 +142,6 @@ export interface ExplicitChildInvokeOptions extends SkillExecutorInvokeOptions {
     original: NativeTurnReference;
     selection: import('@closure/shared-contracts').AtlasSyncProposalSelection;
   };
-  arcAudit?: import('@closure/shared-contracts').PiNativeArcAuditRequest;
   discussionMember?: {
     plan: import('../../../../packages/shared-contracts/src/contracts/workbench-discussion').WorkbenchDiscussionPlanRef;
     memberId: string;
@@ -210,13 +207,6 @@ export interface SkillExecutorRef {
     original: NativeTurnReference,
     signal: AbortSignal,
   ): Promise<import('@closure/shared-contracts').Json>;
-  runChapterArcAuditAction?<T>(
-    sessionId: string,
-    params: import('@closure/shared-contracts').RecordArcAuditRequest,
-    execute: (
-      occurrence: import('@closure/shared-contracts').PiNativeOccurrenceContext,
-    ) => Promise<T>,
-  ): Promise<T>;
   publishReadContextQuestion?(
     sessionId: string,
     params: unknown,
@@ -350,16 +340,11 @@ export interface SkillExecutorRef {
         ctx: { nowISO: string },
       ) => import('@closure/shared-contracts').ChapterAcceptResult | undefined;
       nowISO?: string;
-      /** 4.3 Step 1 / CR-2：resume 读回 directive（additive optional，缺省 = 从头跑）。 */
+      /** Resume directive when continuing from a paused snapshot. */
       resume?: {
         fromSnapshot?: boolean;
-        /**
-         * 链流程重排 W2（R3 终稿手改通道）：人手改正文**全文**（resume-chapter-chain action='accept'
-         * 携带）。runChapterChain resume 读回处经 applyEditedDraft 单源覆写 draft.initial（text +
-         * wordCount 机械重算 + 申报类 stale 清理）——E 段续跑对改后正文提取。shell resume 入口 F1a
-         * 立即落正文也用同一 helper 组候选（两入口单源）。
-         */
         editedDraft?: string;
+        planOverrideAck?: import('./nodes/writerNodeAuthorialHelper').AuthorPlanOverrideAck;
       };
       /**
        * 4.3 Step 2：checkpoint 策略（CheckpointPolicy，additive optional）。pauseStages 决定链段在哪些 checkpoint
@@ -385,25 +370,18 @@ export interface SkillExecutorRef {
       };
       /** 链事件通道（chain-delta / chain-node-done，缺省不开零回归）。 */
       emitChainEvent?: (event: ChainStreamEvent) => void;
+      /** 子代理流通道（供写前/链内会诊子代理实时呈现在 UI 后台任务与流面板）。 */
+      emitChildEvent?: (event: ChildStreamEvent) => void;
     } & import('./runtime/workflow/creativePreferenceGuidance').ChapterChainPostWriteRunOptions,
   ): Promise<RunSnapshotSummary>;
-  /**
-   * dogfood R2 #105 缝①（R2.1）：write_chapter 自家租约重入分派所需的快照 seam。
-   *
-   * runtime（WorkflowRuntime）已实现两方法（resume IPC abort 入口 / RunStateStore 读回的既有
-   * 成员）；leader runLoop 的 tool ctx.skillExecutor 即 runtime，结构化类型天然满足。
-   *
-   * write_chapter busy 检测点解析 `chain_run_active|heldBy=<id>` 识别自家 paused 链时：
-   * - getChainSnapshot 读快照 chapter_brief_input.brief 与本次 chapterBrief 比对——有差异（①②改卡
-   *   语义）→ clearChainSnapshot 释放租约 + fresh 重跑（briefHash 变 → cardChanged=true → 全量重查）；
-   * - 无差异 / 无 brief / 拿不到快照（③维持原案默认语义）→ resume:{fromSnapshot:true} 裸 continue
-   *   重调（挂起 belt 自动转重查 + approvedDeviations 绑定）。
-   *
-   * optional——mock / 旧 runtime 不实现时 write_chapter 拿不到快照 → 按缺省语义保守走 resume。
-   */
+  /** R2.1 自家 paused 链重入分派与清理 seam（读快照比对 / 释放租约 / 取消原生章操作）。 */
   getChainSnapshot?(sessionId: string): import('./contracts/run').RunSnapshot | undefined;
-  /** R2.1 分派规则 fresh 车道用（mirror runtime.clearChainSnapshot：释放活动链守卫 + 清快照）。 */
   clearChainSnapshot?(sessionId: string): boolean;
+  cancelChapterOperation?(
+    sessionId: string,
+    projectPath?: string,
+    expectedRunId?: string,
+  ): Promise<void>;
   qualifyChapterLanding?(
     sessionId: string,
     original: ChapterAuthorReference | undefined,
@@ -614,16 +592,9 @@ export type ChildInnerEvent =
         id: string;
         content: string;
         toolCalls?: ToolCall[];
-        /**
-         * dogfood T1 Stage 5（#27② child 侧补齐）：child 终帧 reasoning 透传——child 占位
-         * 流式期折叠块在终帧后不丢（mirror leader assistant 事件 additive 字段）。
-         */
+        /** Preserves final reasoning across child terminal frames (additive). */
         reasoning?: string;
-        /**
-         * BMad CR-T1-017：child 终帧 kind 透传（mirror leader assistant 事件 additive 字段——
-         * S5 给 reasoning 修过同型缺口，kind 漏修）。aborted_partial 在子 agent 面可辨（UI 直出
-         * 跳过打字机，PRD AC「标记可辨」无车道限定）。
-         */
+        /** Preserves final message kind (e.g. aborted_partial) on child lanes. */
         kind?: SessionMessage['kind'];
       };
     }
@@ -633,7 +604,8 @@ export type ChildInnerEvent =
   | { type: 'model-fallback'; data: ModelFallbackEventData }
   | { type: 'model-selected'; data: ModelSelectedEventData }
   | { type: 'model_retry'; data: import('@closure/shared-contracts').ModelRetryStatusEvent }
-  | { type: 'run_phase'; data: import('@closure/shared-contracts').AgentRunPhaseEvent };
+  | { type: 'run_phase'; data: import('@closure/shared-contracts').AgentRunPhaseEvent }
+  | { type: 'child-done'; data: { status: 'completed' | 'aborted' | 'error'; error?: string } };
 
 /**
  * 9.8 创作模式 W3（design D9/§3）：'model-selected' 事件载荷（keyId/modelId = override
@@ -695,16 +667,12 @@ export interface ChainNodeDoneData {
   runId?: string;
   nodeId: string;
   status: string;
-  /**
-   * 09-13 子2 W4（design §4）：哨兵 paused 帧的暂停理由（additive——仅 `CHAIN_RUN_SENTINEL_NODE_ID`
-   * 终态帧携带，普通节点 done 帧不带）。时间线（子3）暂停瞬间可显理由——现有 metadata/summary
-   * 通道是 run 结束后的，不够即时（prd R4）。投影单源 = workflow `deriveSentinelPauseKind`
-   * （五暂停面；escalatePause 优先于 stage 解析——escalate-pause 的 currentNodeId 停在 through
-   * 节点，stage 会误报 'final'/'brief'）。边界声明（design §4）：escalate 的 findings/裁决理由
-   * **不入链事件面**（走 metadata/summary 通道——子3 暂停档从 chapter_review metadata / IPC
-   * summary 取）。非 paused 终态不携带。
-   */
+  /** 哨兵 paused 帧暂停理由（仅 CHAIN_RUN_SENTINEL_NODE_ID 携带；投影单源 deriveSentinelPauseKind）。 */
   pauseKind?: ChainNodeDonePauseKind;
+  /** Additive: optional terminal/node error summary (e.g. sentinel error before node 1). */
+  error?: string;
+  /** Additive: optional pre-DAG preparation stage label on sentinel running frame (e.g. 'prewrite-consultation'). */
+  phaseLabel?: string;
 }
 
 /**
@@ -857,8 +825,7 @@ export interface NativeTurnReference {
   readonly toolOccurrence?: PiNativeLiveToolOccurrence;
 }
 export type ChapterAuthorReference =
-  | NativeTurnReference
-  | import('@closure/shared-contracts').PiNativeManualChapterAuthorRef;
+  NativeTurnReference | import('@closure/shared-contracts').PiNativeManualChapterAuthorRef;
 
 export interface ToolContext {
   /** Native solver-only qualified skill/project reference reader. */
@@ -893,20 +860,14 @@ export interface ToolContext {
   skillExecutor?: SkillExecutorRef;
   spawnDepth?: number;
   emitChildEvent?: (event: ChildStreamEvent) => void;
-  /**
-   * dogfood T1 Stage 6（design §4）：写章链事件通道（chain-delta / chain-node-done）——
-   * 与 emitChildEvent 同模式由 streamMessage 装配处注入（sendEvent 包装）；write_chapter
-   * 等 leader 工具转发给 runChapterChain（options.emitChainEvent）。缺省不开（mock / 非
-   * 流式车道零事件）。
-   */
+  /** Optional chapter-chain event channel injected by `streamMessage` (`write_chapter` forwards to `runChapterChain`). */
   emitChainEvent?: (event: ChainStreamEvent) => void;
   /** Surface a tool's (e.g. skill's) pending confirmation to the UI. */
   emitConfirmation?: (pending: PendingConfirmationState) => void;
-  /**
-   * 9.3 强制选择（W2）：ask_author 提问通道——登记提问并挂起等作者提交（resolve/abort 经
-   * runtime 面）。缺省 undefined = 工具 graceful 降级（无通道环境零崩溃，mirror skillExecutor?
-   * optional 先例——测试 mock / 非 leader 车道不注入）。
-   */
+  /** Per-turn runtime overrides propagated from `agent:stream-message`. */
+  postWriteModeOverride?: import('@closure/shared-contracts').PostWriteModePreference;
+  checkpointProfileOverride?: import('@closure/shared-contracts').ChapterCheckpointProfile;
+  /** ask_author 提问通道——登记提问并挂起等作者提交（缺省 undefined 时工具 graceful 降级）。 */
   questionChannel?: QuestionChannelRef;
 }
 

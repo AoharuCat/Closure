@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Button, Field, Select } from '../../shared/components/fluent';
+import { InlineNotice } from '../../shared/components/feedback';
 import { PanelSection } from '../../shared/components/panel';
 import { findGraphPath } from './domain/selectors';
 import type { GraphDirection, QualifiedGraphResult } from './domain/types';
@@ -75,8 +76,12 @@ export function RelationshipPath({
         {t('findPath')}
       </Button>
       {path && (
-        <div role="status">
-          <p>
+        <div className="char-graph-path-result">
+          <InlineNotice
+            intent={path.status === 'found' ? 'success' : 'neutral'}
+            compact
+            animated={false}
+          >
             {t(
               path.status === 'found'
                 ? 'pathFound'
@@ -84,26 +89,28 @@ export function RelationshipPath({
                   ? 'pathMissing'
                   : 'pathIncomplete',
             )}
-          </p>
-          <ol>
-            {path.steps.map((step, index) => {
-              const edge = result.edges.find((item) => item.id === step.edgeId);
-              return edge ? (
-                <li key={`${step.edgeId}:${index}`}>
-                  <Button appearance="subtle" onClick={() => onSelectEdge(edge.id)}>
-                    {t('detailPair', {
-                      first: t('pathStep', { step: index + 1 }),
-                      second: t('detailPair', {
-                        first: t('endpoint', { from: name(edge.from), to: name(edge.to) }),
-                        second: edge.label || t(`relation.${edge.relationType}`),
-                      }),
-                    })}
-                    {step.traversed === 'reverse' ? ` · ${t('path.incoming')}` : ''}
-                  </Button>
-                </li>
-              ) : null;
-            })}
-          </ol>
+          </InlineNotice>
+          {path.steps.length > 0 && (
+            <ol>
+              {path.steps.map((step, index) => {
+                const edge = result.edges.find((item) => item.id === step.edgeId);
+                return edge ? (
+                  <li key={`${step.edgeId}:${index}`}>
+                    <Button appearance="subtle" onClick={() => onSelectEdge(edge.id)}>
+                      {t('detailPair', {
+                        first: t('pathStep', { step: index + 1 }),
+                        second: t('detailPair', {
+                          first: t('endpoint', { from: name(edge.from), to: name(edge.to) }),
+                          second: edge.label || t(`relation.${edge.relationType}`),
+                        }),
+                      })}
+                      {step.traversed === 'reverse' ? ` · ${t('path.incoming')}` : ''}
+                    </Button>
+                  </li>
+                ) : null;
+              })}
+            </ol>
+          )}
         </div>
       )}
     </PanelSection>

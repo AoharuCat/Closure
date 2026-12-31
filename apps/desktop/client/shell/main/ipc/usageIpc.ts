@@ -13,7 +13,7 @@ import { observeProviderCall } from '../observability/events';
 import {
   classifyProviderFailureCategory,
   emitRuntimeIncident,
-} from '../observability/incidentSink';
+} from '@closure/shell-core/observability/incidentSink';
 import { getRuntimeIncidentInbox } from '../observability/runtimeIncidentInbox';
 import { defineGuardedIpcDomain } from '../security/guardedIpc';
 import type {
@@ -37,7 +37,13 @@ import {
 } from '@closure/shared-contracts';
 import { setBridgeUsageSink } from '@closure/desktop-agent';
 import type { GenerationCallRecord } from '@closure/model-protocols';
-import { dispatchGenerationCallRecord, setGenerationUsageSink } from '@closure/model-protocols';
+import {
+  dispatchGenerationCallRecord,
+  setGenerationUsageProjectIdResolver,
+  setGenerationUsageSink,
+} from '@closure/model-protocols';
+import { isDbOpen } from '@closure/storage-engine/db';
+import { getProject } from '@closure/storage-engine/db/projectRepository';
 import {
   clearLedger,
   insertUsageLog,
@@ -46,10 +52,11 @@ import {
   usageByKeyModelSince,
   usageBillableByKeyModelSince,
   usageByTaskSince,
-} from '../db/llmUsageLedgerRepository';
-import type { UsageBillableGroup } from '../db/llmUsageLedgerRepository';
-import { readRedactedModelConfigFromDisk, readUserPreferencesFromDisk } from './configIpc';
-import { getLogger } from '../logger';
+} from '@closure/storage-engine/db/llmUsageLedgerRepository';
+import type { UsageBillableGroup } from '@closure/storage-engine/db/llmUsageLedgerRepository';
+import { readRedactedModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
+import { readUserPreferencesFromDisk } from '../config/userPreferencesStore';
+import { getLogger } from '@closure/shell-core/logger';
 
 /** 最近调用列表缺省条数（design §3：缺省 20；UI 后续要分页再扩参数面）。 */
 export const USAGE_RECENT_LIMIT = 20;
@@ -436,6 +443,10 @@ export function notifyProviderUsageOutcome(record: GenerationCallRecord): boolea
 }
 
 export function installUsageMeteringProduction(): void {
+  setGenerationUsageProjectIdResolver((projectPath) => {
+    if (!isDbOpen()) return undefined;
+    return getProject(projectPath)?.projectId;
+  });
   setGenerationUsageSink((record) => {
     insertUsageLog(record);
     const internalHandoff = isInternalOverflowCompactionHandoffRecord(record);

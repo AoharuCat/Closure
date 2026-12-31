@@ -11,12 +11,12 @@ import {
 import {
   applyClosurePiHostSchema,
   CLOSURE_PI_HOST_SCHEMA_VERSION,
-} from '../../main/runtime/piDurable/hostSchema';
-import { openClosurePiStorage } from '../../main/runtime/piDurable/storage';
-import { openClosurePiDurableRuntime } from '../../main/runtime/piDurable/factory';
-import { createDocumentParseNativeStore } from '../../main/research/documentParseNativeStore';
+} from '@closure/pi-runtime-host/runtime/piDurable/hostSchema';
+import { openClosurePiStorage } from '@closure/pi-runtime-host/runtime/piDurable/storage';
+import { openClosurePiDurableRuntime } from '@closure/pi-runtime-host/runtime/piDurable/factory';
+import { createDocumentParseNativeStore } from '@closure/media-research/research/documentParseNativeStore';
 import { inspectProjectWorkspace } from '../../main/fs/identityMigrationOwner';
-import { IdentityMigrationRefusal } from '../../main/fs/identityMigration';
+import { IdentityMigrationRefusal } from '@closure/storage-engine/fs/identityMigration';
 import { makeFauxModels, makeTempDir, rmBestEffort } from './piDurableFixture';
 
 const tempDirs: string[] = [];

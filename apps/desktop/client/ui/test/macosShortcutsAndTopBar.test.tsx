@@ -10,6 +10,7 @@ import {
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SceneGraph } from '@closure/shared-contracts';
+import { authorGraph } from '../../../../../packages/shared-contracts/tests/narrative-time/author-fixtures';
 import { commandForDeltas } from '../src/features/atlas/editorModel';
 import { AtlasEditor } from '../src/features/atlas/AtlasEditor';
 import { OutlineEditor } from '../src/features/editor/OutlineEditor';
@@ -50,6 +51,8 @@ import { CodeEditor } from '../src/features/editor/file-editor/CodeEditor';
 import { WritingPage } from '../src/features/writing/WritingPage';
 import { StructurePage } from '../src/features/structure/StructurePage';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useOutlineViewStore } from '../src/shared/store/outlineViewStore';
+import { useStructureStore } from '../src/shared/store/structureStore';
 import { useToastStore } from '../src/shared/store/toastStore';
 import { useModalStackStore } from '../src/shared/store/modalStackStore';
 import { useConfirmStore } from '../src/shared/store/confirmStore';
@@ -149,6 +152,14 @@ function installMockDesktop(
     },
   };
 }
+
+const seedMacProject = (
+  project: { projectId: string; name: string; path: string; type: 'novel' },
+  state: Record<string, unknown>,
+) => {
+  useAppStore.setState({ resolvedLocale: 'zh-CN', currentProject: project as never });
+  useAppStore.setState(state as never);
+};
 
 function makeTab(id: string, path: string, content: string): FileTab {
   return {
@@ -667,34 +678,27 @@ describe('macOS shortcut system, traffic-light chrome & 10-locale parameterizati
 
     const projectPath = '/tmp/mac-writing-book';
     const chapterPath = `${projectPath}/chapters/ch_1.md`;
-    // Two-step seeding: set currentProject first so projectSubscription resets, then populate project-scoped state.
-    useAppStore.setState({
-      resolvedLocale: 'zh-CN',
-      currentProject: {
-        projectId: 'p-writing-mac',
-        name: '测试小说',
-        path: projectPath,
-        type: 'novel',
-      } as never,
-    });
-    useAppStore.setState({
-      creativeFields: {
-        ...useAppStore.getState().creativeFields,
-        asset_cards: [{ id: 'loc-1', type: 'location', name: '古钟楼', summary: '城北高塔' }],
-      } as never,
-      novelChapters: [
-        {
-          id: 'ch-1',
-          title: '第一章 钟声',
-          sortOrder: 0,
-          status: 'draft',
-          sections: [{ id: 'sec-1', sortOrder: 0, contentFile: 'chapters/ch_1.md' }],
+    seedMacProject(
+      { projectId: 'p-writing-mac', name: '测试小说', path: projectPath, type: 'novel' },
+      {
+        creativeFields: {
+          ...useAppStore.getState().creativeFields,
+          asset_cards: [{ id: 'loc-1', type: 'location', name: '古钟楼', summary: '城北高塔' }],
         },
-      ] as never,
-      writingChapterId: 'ch-1',
-      writingView: 'manuscript',
-      openFiles: [makeTab('tab-ch-1', chapterPath, '# 第一章\n\n古钟楼在雾中矗立。')],
-    });
+        novelChapters: [
+          {
+            id: 'ch-1',
+            title: '第一章 钟声',
+            sortOrder: 0,
+            status: 'draft',
+            sections: [{ id: 'sec-1', sortOrder: 0, contentFile: 'chapters/ch_1.md' }],
+          },
+        ],
+        writingChapterId: 'ch-1',
+        writingView: 'manuscript',
+        openFiles: [makeTab('tab-ch-1', chapterPath, '# 第一章\n\n古钟楼在雾中矗立。')],
+      },
+    );
 
     const codeFile = makeTab('code-mac', `${projectPath}/notes.yaml`, 'hero: lin\n');
 
@@ -743,68 +747,80 @@ describe('macOS shortcut system, traffic-light chrome & 10-locale parameterizati
 
     cleanup();
 
-    // WritingPage: Option+R producing '®' with code 'KeyR' toggles reference drawer
+    // WritingPage: Option+R producing '®' with code 'KeyR' toggles Director workbench reference tab
     render(
       <ClosureFluentProvider>
         <WritingPage />
       </ClosureFluentProvider>,
     );
-    expect(screen.queryByTestId('writing-reference-drawer')).toBeNull();
+    expect(screen.getByTestId('toggle-reference-drawer-btn')).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
     fireEvent.keyDown(window, { key: '®', code: 'KeyR', altKey: true });
     await waitFor(() => {
-      expect(screen.getByTestId('writing-reference-drawer')).toBeInTheDocument();
+      expect(screen.getByTestId('director-tab-reference')).toHaveAttribute('aria-selected', 'true');
     });
   });
 
   it('zooms StructurePage canvas on both Cmd+wheel and trackpad Ctrl+wheel on darwin', () => {
     installMockDesktop('darwin');
-    const graph: SceneGraph = {
-      version: 2,
-      lines: [{ id: 'line-main', name: '主线', isMainThread: true }],
-      nodes: [
-        {
-          id: 'node-1',
-          title: '雨夜序幕',
-          lineTags: ['line-main'],
-          presentationOrder: { chapter: 0, slot: 0 },
-        } as SceneGraph['nodes'][number],
-      ],
-      edges: [],
-    };
-    useAppStore.setState({
-      resolvedLocale: 'zh-CN',
-      currentProject: {
-        projectId: 'p-struct-mac',
-        name: '结构测试',
-        path: '/tmp/struct-mac',
-        type: 'novel',
-      } as never,
+    const graph = authorGraph();
+    graph.nodes[1]!.title = 'Harbor';
+    graph.narrativeTime!.anchors.forEach((a) => {
+      a.original.precision =
+        a.value.kind === 'approximate'
+          ? 'approximate'
+          : a.value.kind === 'unknown'
+            ? 'unknown'
+            : 'day';
     });
-    useAppStore.setState({
-      creativeFields: {
-        ...useAppStore.getState().creativeFields,
-        scene_graph: graph,
-      } as never,
-      structureOrder: 'chapter',
-      canvasZoom: 1,
-    });
+    graph.narrativeTime!.plans[0]!.original.precision = 'subday';
+    graph.narrativeTime!.anchors[0]!.original.precision = 'subday';
+    graph.narrativeTime!.anchors[0]!.original.unit = 'hour';
+    graph.narrativeTime!.anchors[0]!.value = { kind: 'exact', tick: '0', quantum: '100' };
+    seedMacProject(
+      { projectId: 'p-struct-mac', name: '结构测试', path: '/tmp/struct-mac', type: 'novel' },
+      {
+        creativeFields: { ...useAppStore.getState().creativeFields, scene_graph: graph },
+        sceneGraphCommitted: {
+          graph: graph as unknown as SceneGraph,
+          source: {
+            work: { namespace: 'project', workId: 'p-struct-mac', registryId: '12345' },
+            domain: 'project-document',
+            sourceId: 'project.yaml',
+            clock: 'project-document-version',
+            revision: '1',
+            contentHash: '1'.repeat(64),
+          },
+        },
+      },
+    );
+    useStructureStore.setState({ activeTab: 'time', canvasZoom: 1 });
 
     const { container } = render(
       <ClosureFluentProvider>
         <StructurePage />
       </ClosureFluentProvider>,
     );
-    const scrollEl = container.querySelector('.structure-page') as HTMLElement;
-    expect(scrollEl).not.toBeNull();
+    expect(container.querySelector('.structure-v3-shell')).not.toBeNull();
+    const axisSwitch = screen.getByRole('switch', {
+      name: translate('zh-CN', 'structure.v3.toggleCalendarAxis'),
+    });
+    fireEvent.click(axisSwitch);
+    const domain = container.querySelector('[data-time-domain]') as HTMLElement;
+    expect(domain).not.toBeNull();
+    const ruler = domain.querySelector('.closure-story-time__ruler') as HTMLElement;
+    const before = ruler.textContent;
 
-    // External mouse Cmd+wheel zooms in
-    fireEvent.wheel(scrollEl, { deltaY: -100, metaKey: true });
-    const afterCmdZoom = useAppStore.getState().canvasZoom;
-    expect(afterCmdZoom).toBeGreaterThan(1);
+    // External mouse Cmd+wheel zooms in (narrows visible span on the ruler)
+    fireEvent.wheel(domain, { deltaY: -100, metaKey: true });
+    const afterCmdZoom = ruler.textContent;
+    expect(afterCmdZoom).not.toBe(before);
 
     // Trackpad pinch (ctrlKey+wheel) zooms back out
-    fireEvent.wheel(scrollEl, { deltaY: 100, ctrlKey: true });
-    expect(useAppStore.getState().canvasZoom).toBeLessThan(afterCmdZoom);
+    fireEvent.wheel(domain, { deltaY: 100, ctrlKey: true });
+    expect(ruler.textContent).toBe(before);
   });
 
   it('routes macOS native menu onMenuAction("undo" | "redo") to OutlineEditor (flush + OUTLINE_UNDO_SCOPE) while isolating modals, sandbox, native <textarea>, and nested TiptapEditor', async () => {
@@ -820,28 +836,28 @@ describe('macOS shortcut system, traffic-light chrome & 10-locale parameterizati
     });
 
     const projectPath = '/tmp/mac-outline-undo';
-    useAppStore.setState({
-      resolvedLocale: 'zh-CN',
-      currentProject: {
-        projectId: 'p-outline-mac',
-        name: '大纲撤销测试',
-        path: projectPath,
-        type: 'novel',
-      } as never,
-    });
-    useAppStore.setState({
-      projectDocumentHydrated: true,
-      creativeFields: {
-        outline: {
-          story_type: '悬疑',
-          phases: [{ id: 'p1', title: '第一卷' }],
-          characters: '主角初始草稿',
+    seedMacProject(
+      { projectId: 'p-outline-mac', name: '大纲撤销测试', path: projectPath, type: 'novel' },
+      {
+        projectDocumentHydrated: true,
+        creativeFields: {
+          outline: {
+            story_type: '悬疑',
+            phases: [{ id: 'p1', title: '第一卷' }],
+            characters: '主角初始草稿',
+          },
+          episode_outlines: [],
         },
-        episode_outlines: [],
+        fieldMetadata: {},
+        fieldUndoStack: [{ field: 'outline', data: { story_type: '旧类型', phases: [] } }],
+        fieldRedoStack: [{ field: 'outline', data: { story_type: '新类型', phases: [] } }],
+        outlineFocusTarget: null,
+        updateField: updateFieldMock,
+        undoField: undoFieldMock,
+        redoField: redoFieldMock,
       },
-      fieldMetadata: {},
-      fieldUndoStack: [{ field: 'outline', data: { story_type: '旧类型', phases: [] } }],
-      fieldRedoStack: [{ field: 'outline', data: { story_type: '新类型', phases: [] } }],
+    );
+    useOutlineViewStore.setState({
       outlineView: {
         selectedPhaseId: null,
         detailOpen: false,
@@ -851,12 +867,8 @@ describe('macOS shortcut system, traffic-light chrome & 10-locale parameterizati
       outlineViewHydratedPath: projectPath,
       viewMode: 'grid',
       inspectorTarget: null,
-      outlineFocusTarget: null,
       outlineJumpTarget: null,
-      updateField: updateFieldMock,
-      undoField: undoFieldMock,
-      redoField: redoFieldMock,
-    } as never);
+    });
 
     const { container } = render(
       <ClosureFluentProvider>
@@ -1014,21 +1026,15 @@ describe('macOS shortcut system, traffic-light chrome & 10-locale parameterizati
       const storeUndoSpy = vi.fn();
       const storeRedoSpy = vi.fn();
 
-      useAppStore.setState({
-        resolvedLocale: 'zh-CN',
-        currentProject: {
-          projectId,
-          name: '地图撤销测试',
-          path: '/tmp/mac-atlas-undo',
-          type: 'novel',
-        } as never,
-      });
-      useAppStore.setState({
-        fieldUndoStack: [{ field: 'characters', data: [] }],
-        fieldRedoStack: [{ field: 'characters', data: [] }],
-        undoField: storeUndoSpy,
-        redoField: storeRedoSpy,
-      } as never);
+      seedMacProject(
+        { projectId, name: '地图撤销测试', path: '/tmp/mac-atlas-undo', type: 'novel' },
+        {
+          fieldUndoStack: [{ field: 'characters', data: [] }],
+          fieldRedoStack: [{ field: 'characters', data: [] }],
+          undoField: storeUndoSpy,
+          redoField: storeRedoSpy,
+        },
+      );
 
       const { container, unmount } = render(
         <ClosureFluentProvider>
@@ -1047,37 +1053,31 @@ describe('macOS shortcut system, traffic-light chrome & 10-locale parameterizati
       });
 
       // 1. With modal open, native menu undo must NOT fire Atlas undo or global store undo
-      act(() => {
-        useModalStackStore.getState().pushModal({ id: 'mac-atlas-modal', priority: 'dialog' });
-      });
-      act(() => {
-        harness.emitMenuAction('undo');
-      });
+      const withModal = () => {
+        act(() =>
+          useModalStackStore.getState().pushModal({ id: 'mac-atlas-modal', priority: 'dialog' }),
+        );
+        act(() => harness.emitMenuAction('undo'));
+      };
+      withModal();
       expect(portUndoSpy).not.toHaveBeenCalled();
       expect(storeUndoSpy).not.toHaveBeenCalled();
-      act(() => {
-        useModalStackStore.getState().removeModal('mac-atlas-modal');
-      });
+      act(() => useModalStackStore.getState().removeModal('mac-atlas-modal'));
 
       // 2. Native <input> focused inside AtlasEditor yields to execCommand without triggering Atlas undo
+      const emit = (a: MenuAction) => act(() => harness.emitMenuAction(a));
       const atlasInput = document.createElement('input');
       container.querySelector('.atlas-editor')!.appendChild(atlasInput);
       atlasInput.focus();
-      act(() => {
-        harness.emitMenuAction('undo');
-      });
+      emit('undo');
       expect(execSpy).toHaveBeenCalledWith('undo');
       expect(portUndoSpy).not.toHaveBeenCalled();
       atlasInput.blur();
       atlasInput.remove();
 
       // 3. macOS native Cmd+Z invokes AtlasEditor port.undo with exact operationId (never touches unrelated store.undoField)
-      act(() => {
-        harness.emitMenuAction('undo');
-      });
-      await waitFor(() => {
-        expect(portUndoSpy).toHaveBeenCalledTimes(1);
-      });
+      emit('undo');
+      await waitFor(() => expect(portUndoSpy).toHaveBeenCalledTimes(1));
       expect(portUndoSpy.mock.calls[0]?.[0]).toBe('op-mac-atlas-move-1');
       expect(storeUndoSpy).not.toHaveBeenCalled();
 
@@ -1088,19 +1088,13 @@ describe('macOS shortcut system, traffic-light chrome & 10-locale parameterizati
       });
 
       // 4. With empty Atlas undo stack, native Cmd+Z must NOT leak into unrelated store.undoField()
-      act(() => {
-        harness.emitMenuAction('undo');
-      });
+      emit('undo');
       expect(portUndoSpy).toHaveBeenCalledTimes(1);
       expect(storeUndoSpy).not.toHaveBeenCalled();
 
       // 5. macOS native Shift+Cmd+Z invokes AtlasEditor port.redo (never touches store.redoField)
-      act(() => {
-        harness.emitMenuAction('redo');
-      });
-      await waitFor(() => {
-        expect(portRedoSpy).toHaveBeenCalledTimes(1);
-      });
+      emit('redo');
+      await waitFor(() => expect(portRedoSpy).toHaveBeenCalledTimes(1));
       expect(storeRedoSpy).not.toHaveBeenCalled();
 
       // 6. After AtlasEditor unmounts, handler is unregistered cleanly and global store undo resumes
@@ -1110,9 +1104,7 @@ describe('macOS shortcut system, traffic-light chrome & 10-locale parameterizati
           <div data-testid="post-atlas-host" />
         </ClosureFluentProvider>,
       );
-      act(() => {
-        harness.emitMenuAction('undo');
-      });
+      emit('undo');
       expect(storeUndoSpy).toHaveBeenCalledTimes(1);
     } finally {
       Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', canvasContextDescriptor);

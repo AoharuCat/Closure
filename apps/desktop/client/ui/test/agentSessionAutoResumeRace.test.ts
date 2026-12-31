@@ -56,6 +56,10 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
+async function flushMicrotasks(turns = 8) {
+  for (let i = 0; i < turns; i += 1) await Promise.resolve();
+}
+
 const CORRUPT_ERROR = new Error('JSONL corrupted (session unreadable)');
 
 describe('CR-37：自动接续三重竞态 + 双拉去重', () => {
@@ -93,7 +97,7 @@ describe('CR-37：自动接续三重竞态 + 双拉去重', () => {
     expect(useTestStore.getState().draftSession).toBe(true);
 
     list.resolve([{ id: 'latest', projectPath: 'I:/project-r2' }]);
-    await new Promise((r) => setTimeout(r, 0));
+    await flushMicrotasks();
 
     // 接管让位：不切换、草稿保留。
     expect(apiMocks.fetchAgentSession).not.toHaveBeenCalled();
@@ -124,7 +128,7 @@ describe('CR-37：自动接续三重竞态 + 双拉去重', () => {
       permissionMode: 'suggest',
       behaviorMode: 'normal',
     });
-    await new Promise((r) => setTimeout(r, 0));
+    await flushMicrotasks();
 
     // 旧切换完成帧弃权：草稿视图不被旧会话内容覆盖，切换视觉不残留。
     expect(useTestStore.getState().agentSessionId).toBeNull();
@@ -147,7 +151,7 @@ describe('CR-37：自动接续三重竞态 + 双拉去重', () => {
     expect(useTestStore.getState().agentSessionId).toBe('session-new');
 
     list.resolve([{ id: 'latest', projectPath: 'I:/project-r2' }]);
-    await new Promise((r) => setTimeout(r, 0));
+    await flushMicrotasks();
 
     expect(apiMocks.fetchAgentSession).not.toHaveBeenCalled();
     expect(useTestStore.getState().agentSessionId).toBe('session-new');
@@ -204,7 +208,7 @@ describe('CR-37：自动接续三重竞态 + 双拉去重', () => {
 
     list.resolve([{ id: 'latest', projectPath: 'I:/project-r2' }]);
     await panelLoad;
-    await new Promise((r) => setTimeout(r, 0));
+    await flushMicrotasks();
 
     expect(apiMocks.listAgentSessions).toHaveBeenCalledTimes(1);
     expect(useTestStore.getState().agentSessions.map((s) => s.id)).toEqual(['latest']);

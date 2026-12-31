@@ -49,6 +49,8 @@ export interface NoProgressRoundSignal {
   readonly hasNewToolOutcome?: boolean;
   readonly hasStateTransition?: boolean;
   readonly stateFingerprint?: string;
+  /** Optional turn/epoch grouping key so parallel calls in the same turn add at most +1 stall round. */
+  readonly epochKey?: string;
 }
 export interface NoProgressVerdict {
   readonly status: 'progressing' | 'idle' | 'stalled';
@@ -298,18 +300,28 @@ export class FinalizationReserve {
   reset(): void {
     this.lastPhase = 'normal';
   }
+
+  get currentPhase(): FinalizationReserveVerdict['phase'] {
+    return this.lastPhase;
+  }
 }
 
 export class NoProgressGuard {
   private readonly maxStallRounds: number;
   private stallRounds = 0;
   private lastFingerprint: string | null = null;
+  private lastStallEpochKey: string | null = null;
+  private lastProgressEpochKey: string | null = null;
 
   constructor(config?: NoProgressGuardConfig) {
     this.maxStallRounds = Math.max(1, Math.trunc(config?.maxStallRounds ?? 3));
   }
 
   recordRound(signal: NoProgressRoundSignal): NoProgressVerdict {
+    const epochKey =
+      typeof signal.epochKey === 'string' && signal.epochKey.trim().length > 0
+        ? signal.epochKey.trim()
+        : undefined;
     const fpChanged =
       signal.stateFingerprint !== undefined && signal.stateFingerprint !== this.lastFingerprint;
     if (signal.stateFingerprint !== undefined) this.lastFingerprint = signal.stateFingerprint;
@@ -320,9 +332,22 @@ export class NoProgressGuard {
       fpChanged
     ) {
       this.stallRounds = 0;
+      this.lastStallEpochKey = null;
+      this.lastProgressEpochKey = epochKey ?? null;
       return { status: 'progressing', stallRounds: 0, maxStallRounds: this.maxStallRounds };
     }
+    if (epochKey !== undefined && epochKey === this.lastProgressEpochKey) {
+      return { status: 'progressing', stallRounds: 0, maxStallRounds: this.maxStallRounds };
+    }
+    if (epochKey !== undefined && epochKey === this.lastStallEpochKey) {
+      return this.buildNoProgressVerdict();
+    }
     this.stallRounds += 1;
+    this.lastStallEpochKey = epochKey ?? null;
+    return this.buildNoProgressVerdict();
+  }
+
+  private buildNoProgressVerdict(): NoProgressVerdict {
     if (this.stallRounds >= this.maxStallRounds) {
       return {
         status: 'stalled',
@@ -337,6 +362,8 @@ export class NoProgressGuard {
   reset(): void {
     this.stallRounds = 0;
     this.lastFingerprint = null;
+    this.lastStallEpochKey = null;
+    this.lastProgressEpochKey = null;
   }
 }
 

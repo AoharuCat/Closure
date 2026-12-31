@@ -34,8 +34,8 @@ vi.mock('electron', async () => {
     },
   };
 });
-vi.mock('../main/runtime/modelGateway/modelResolution', async (original) => {
-  const actual = await original<typeof import('../main/runtime/modelGateway/modelResolution')>();
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (original) => {
+  const actual = await original<typeof import('@closure/pi-runtime-host/runtime/modelGateway/modelResolution')>();
   return {
     ...actual,
     resolveModel: () => ({

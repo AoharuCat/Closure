@@ -1,3 +1,4 @@
+import { getDesktopNamespace } from './callDesktop';
 /**
  * Renderer bridge & bounded LRU cache for on-demand Electron/Chromium open-source
  * license notice loading (Wave C1/C2: replaces the 20.57 MB renderer JSON bundle
@@ -89,7 +90,7 @@ export function loadElectronCreditNotice(id: string): Promise<CreditNotice[] | n
       if (manifest?.storage === 'main-ipc' || typeof window !== 'undefined') {
         const readNotice =
           typeof window !== 'undefined'
-            ? window.closureDesktop?.settings?.readElectronCreditNotice
+            ? getDesktopNamespace('settings')?.readElectronCreditNotice
             : undefined;
         if (typeof readNotice !== 'function') {
           return null;
@@ -133,7 +134,7 @@ export function loadOpenSourceCreditsInventory(): Promise<OpenSourceCreditsInven
     try {
       const readNotice =
         typeof window !== 'undefined'
-          ? window.closureDesktop?.settings?.readElectronCreditNotice
+          ? getDesktopNamespace('settings')?.readElectronCreditNotice
           : undefined;
       if (typeof readNotice !== 'function') {
         return null;

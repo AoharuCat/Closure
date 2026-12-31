@@ -37,11 +37,11 @@ vi.mock('../main/sync', () => ({
   loadProject: vi.fn(() => CARDS_DOC),
 }));
 
-import { closeDb, getDb } from '../main/db/index';
+import { closeDb, getDb } from '@closure/storage-engine/db';
 import {
   listRecentEpisodeMentionSignals,
   queryMentionLedger,
-} from '../main/db/mentionLedgerRepository';
+} from '@closure/storage-engine/db/mentionLedgerRepository';
 import { recordEpisodeMentionsCore } from '../main/db/mentionLedgerMaterialize';
 import { insertWorldSlice, upsertChapterSummary } from '../main/db/worldStateRepository';
 import { loadProject } from '../main/sync';

@@ -13,9 +13,13 @@ import {
 } from '../../shared/api/workbench';
 import { storage } from '../../shared/store/storage';
 import {
+  collectTerminalRecoveryIds,
   confirmed,
+  hasPendingDuplicateSend,
+  isTerminalRecoveryItem,
   latestReceipt,
   mergeHistory,
+  needsReceiptRefresh,
   qualifyReceipt,
   readDismissedIds,
   releaseInput,
@@ -27,9 +31,7 @@ import {
 export type { WorkbenchOutgoingMessage };
 
 export type WorkbenchMessageCancelOutcome =
-  | { status: 'cancelled' }
-  | { status: 'already-consumed' }
-  | { status: 'failed' };
+  { status: 'cancelled' } | { status: 'already-consumed' } | { status: 'failed' };
 
 /** Durable receipt projection. A queued message is never presented as model input. */
 export function useWorkbenchMessages(
@@ -47,7 +49,7 @@ export function useWorkbenchMessages(
   const sendFailureSeqRef = useRef(0);
   const submitting = useRef(false);
   const reading = useRef(false);
-  const refreshPending = useRef(false);
+  const refreshPending = useRef<'none' | 'auto' | 'manual'>('none');
   const nextBeforeEntryId = useRef<string | undefined>(undefined);
   const dismissedIds = useRef<Set<string>>(new Set());
   const cancellingRef = useRef<Set<string>>(new Set());
@@ -79,7 +81,7 @@ export function useWorkbenchMessages(
       .map((input) => ({ input, unconfirmed: true }));
     submitting.current = false;
     reading.current = false;
-    refreshPending.current = false;
+    refreshPending.current = 'none';
     nextBeforeEntryId.current = undefined;
     setCancellingIds(new Set());
     setProjection({
@@ -100,10 +102,11 @@ export function useWorkbenchMessages(
   }, [key, recoveryKey, dismissedKey, projectPath, sessionId, expectedParentSessionId]);
 
   const refresh = useCallback(
-    async (older = false): Promise<void> => {
+    async (older = false, autoRefresh = false): Promise<void> => {
       if (!projectPath || !sessionId || current.current !== key) return;
       if (reading.current) {
-        if (!older) refreshPending.current = true;
+        if (!older && (!autoRefresh || refreshPending.current === 'none'))
+          refreshPending.current = autoRefresh ? 'auto' : 'manual';
         return;
       }
       if (older && !nextBeforeEntryId.current) return;
@@ -169,15 +172,7 @@ export function useWorkbenchMessages(
           setProjection((previous) => ({ ...previous, historyError: true }));
         }
         if (older) return;
-        const pending = items.current.filter(
-          (item) =>
-            item.unconfirmed ||
-            item.recoveryReason ||
-            item.receipt?.state === 'queued' ||
-            item.receipt?.state === 'admitted' ||
-            item.receipt?.state === 'recovery' ||
-            item.receipt?.parentNotification === 'recovery',
-        );
+        const pending = items.current.filter((item) => needsReceiptRefresh(item, autoRefresh));
         const readingItems = new Map(pending.map((item) => [item.input.id, item]));
         const results = await Promise.all(
           pending.map(async (item) => {
@@ -239,9 +234,10 @@ export function useWorkbenchMessages(
         if (current.current === key && epoch.current === capturedEpoch) {
           reading.current = false;
           setProjection((previous) => ({ ...previous, historyBusy: false }));
-          if (refreshPending.current) {
-            refreshPending.current = false;
-            void refresh();
+          if (refreshPending.current !== 'none') {
+            const pendingAuto = refreshPending.current === 'auto';
+            refreshPending.current = 'none';
+            void refresh(false, pendingAuto);
           }
         }
       }
@@ -249,9 +245,7 @@ export function useWorkbenchMessages(
     [key, recoveryKey, projectPath, sessionId, expectedParentSessionId],
   );
 
-  useEffect(() => {
-    void refresh();
-  }, [boundaryHint, running, refresh]);
+  useEffect(() => void refresh(false, true), [boundaryHint, running, refresh]);
 
   const send = useCallback(
     async (text: string, onPrepared?: (input: WorkbenchMessageInput) => void): Promise<boolean> => {
@@ -264,17 +258,7 @@ export function useWorkbenchMessages(
       )
         return false;
       // An ambiguous previous send is reconciled by its original id, never duplicated.
-      if (
-        items.current.some(
-          (item) =>
-            item.input.text === text.trim() &&
-            (item.unconfirmed ||
-              item.recoveryReason ||
-              item.receipt?.state === 'recovery' ||
-              item.receipt?.parentNotification === 'recovery'),
-        )
-      )
-        return false;
+      if (hasPendingDuplicateSend(items.current, text.trim())) return false;
       const capturedEpoch = epoch.current;
       submitting.current = true;
       setProjection((previous) => ({
@@ -388,14 +372,11 @@ export function useWorkbenchMessages(
 
   const cancel = useCallback(
     async (item: WorkbenchOutgoingMessage): Promise<WorkbenchMessageCancelOutcome> => {
-      if (!projectPath || !sessionId || current.current !== key) return { status: 'failed' };
-      if (submitting.current) return { status: 'failed' };
-      if (item.receipt?.state === 'admitted' || item.receipt?.state === 'responded') {
+      if (!projectPath || !sessionId || current.current !== key || submitting.current)
+        return { status: 'failed' };
+      if (item.receipt?.state === 'admitted' || item.receipt?.state === 'responded')
         return { status: 'already-consumed' };
-      }
-      const isConfirmedRecoveryTerminal =
-        !item.unconfirmed && !item.recoveryReason && item.receipt?.state === 'recovery';
-      if (isConfirmedRecoveryTerminal) {
+      if (isTerminalRecoveryItem(item)) {
         dismiss(item);
         return { status: 'cancelled' };
       }
@@ -475,7 +456,11 @@ export function useWorkbenchMessages(
     const wasRunning = prevRunningRef.current;
     prevRunningRef.current = running;
     if (wasRunning && !running) clearTransientError();
-  }, [running, clearTransientError]);
+    else if (!wasRunning && running) {
+      const ids = new Set(collectTerminalRecoveryIds(items.current));
+      for (const entry of [...items.current]) if (ids.has(entry.input.id)) dismiss(entry);
+    }
+  }, [running, clearTransientError, dismiss]);
 
   const dismissTargetUnavailable = useCallback(() => {
     setProjection((previous) =>

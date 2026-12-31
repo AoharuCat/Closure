@@ -1,0 +1,40 @@
+{
+  "name": "@closure/native-core",
+  "version": "0.1.0",
+  "private": true,
+  "main": "./index.js",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./index.js",
+      "require": "./index.js",
+      "default": "./index.js"
+    }
+  },
+  "napi": {
+    "binaryName": "closure-native-core",
+    "targets": [
+      "x86_64-pc-windows-msvc",
+      "aarch64-pc-windows-msvc",
+      "aarch64-apple-darwin",
+      "x86_64-apple-darwin",
+      "x86_64-unknown-linux-gnu",
+      "aarch64-unknown-linux-gnu"
+    ]
+  },
+  "scripts": {
+    "build": "node scripts/build-native.mjs --release && tsc -p tsconfig.build.json",
+    "build:debug": "node scripts/build-native.mjs --debug",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest --run"
+  },
+  "optionalDependencies": {
+    "@closure/native-core-win32-x64-msvc": "workspace:*",
+    "@closure/native-core-win32-arm64-msvc": "workspace:*",
+    "@closure/native-core-darwin-arm64": "workspace:*",
+    "@closure/native-core-darwin-x64": "workspace:*",
+    "@closure/native-core-linux-x64-gnu": "workspace:*",
+    "@closure/native-core-linux-arm64-gnu": "workspace:*"
+  }
+}

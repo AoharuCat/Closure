@@ -47,17 +47,24 @@ export function ChapterTitlePolicySection({
   const policy = config.chapterTitlePolicy;
   const r18Unlocked = isR18UnlockedProfile(config.bookDistributionProfile);
   const globalAntiClone: TitleAntiCloneMode = policy.defaultRule?.antiCloneMode ?? 'diverse_hooks';
-  const globalPresetId = policy.defaultRule?.presetCardId ?? 'reversal_slap';
+  const globalPresetId =
+    policy.defaultRule?.presetCardId ?? BUILTIN_TITLE_PRESETS[0]?.presetId ?? 'minimal_punch';
 
-  const patchPolicy = (partial: Partial<ChapterTitlePolicy>) => {
-    onChange({
-      ...config,
-      chapterTitlePolicy: {
-        ...policy,
+  const patchPolicy = (partial: Partial<ChapterTitlePolicy>) =>
+    onChange({ ...config, chapterTitlePolicy: { ...policy, ...partial } });
+  const patchGeneral = (partial: Partial<ChapterTitlePolicy['generalChecks']>) =>
+    patchPolicy({ generalChecks: { ...policy.generalChecks, ...partial } });
+  const patchDefaultRule = (partial: Partial<VolumeChapterTitleRule>) =>
+    patchPolicy({
+      defaultRule: {
+        ...(policy.defaultRule ?? {
+          enabled: true,
+          exampleTitles: [],
+          antiCloneMode: globalAntiClone,
+        }),
         ...partial,
       },
     });
-  };
 
   // Merge outline.phases[] with configured volumeOverrides so every outline volume has a card
   const mergedVolumes: Array<{ phaseId: string; rule: VolumeChapterTitleRule }> = [];
@@ -231,16 +238,7 @@ export function ChapterTitlePolicySection({
               data-testid="global-title-anti-clone"
               value={globalAntiClone}
               onChange={(_, data) =>
-                patchPolicy({
-                  defaultRule: {
-                    ...(policy.defaultRule ?? {
-                      enabled: true,
-                      exampleTitles: [],
-                      antiCloneMode: 'diverse_hooks',
-                    }),
-                    antiCloneMode: data.value as TitleAntiCloneMode,
-                  },
-                })
+                patchDefaultRule({ antiCloneMode: data.value as TitleAntiCloneMode })
               }
             >
               <option value="diverse_hooks">
@@ -260,18 +258,7 @@ export function ChapterTitlePolicySection({
               size="small"
               aria-label={t('writingRulesStudio.titles.presetStyleLabel')}
               value={globalPresetId}
-              onChange={(_, data) =>
-                patchPolicy({
-                  defaultRule: {
-                    ...(policy.defaultRule ?? {
-                      enabled: true,
-                      exampleTitles: [],
-                      antiCloneMode: globalAntiClone,
-                    }),
-                    presetCardId: data.value,
-                  },
-                })
-              }
+              onChange={(_, data) => patchDefaultRule({ presetCardId: data.value })}
             >
               {allowedTitlePresets.map((p) => (
                 <option key={p.presetId} value={p.presetId}>
@@ -290,57 +277,28 @@ export function ChapterTitlePolicySection({
             label={t('writingRulesStudio.titles.banEmDash')}
             data-testid="switch-ban-em-dash"
             checked={policy.generalChecks.banEmDash}
-            onChange={(_, data) =>
-              patchPolicy({
-                generalChecks: { ...policy.generalChecks, banEmDash: data.checked },
-              })
-            }
+            onChange={(_, data) => patchGeneral({ banEmDash: data.checked })}
           />
           <Switch
             label={t('writingRulesStudio.titles.banColon')}
             data-testid="switch-ban-colon"
             checked={policy.generalChecks.banColon}
-            onChange={(_, data) =>
-              patchPolicy({
-                generalChecks: { ...policy.generalChecks, banColon: data.checked },
-              })
-            }
+            onChange={(_, data) => patchGeneral({ banColon: data.checked })}
           />
           <Switch
             label={t('writingRulesStudio.titles.banSubtitles')}
             checked={policy.generalChecks.banEmDashAndColonSubtitles}
-            onChange={(_, data) =>
-              patchPolicy({
-                generalChecks: {
-                  ...policy.generalChecks,
-                  banEmDashAndColonSubtitles: data.checked,
-                },
-              })
-            }
+            onChange={(_, data) => patchGeneral({ banEmDashAndColonSubtitles: data.checked })}
           />
           <Switch
             label={t('writingRulesStudio.titles.requireConcrete')}
             checked={policy.generalChecks.requireConcreteAnchor}
-            onChange={(_, data) =>
-              patchPolicy({
-                generalChecks: {
-                  ...policy.generalChecks,
-                  requireConcreteAnchor: data.checked,
-                },
-              })
-            }
+            onChange={(_, data) => patchGeneral({ requireConcreteAnchor: data.checked })}
           />
           <Switch
             label={t('writingRulesStudio.titles.antiSpoiler')}
             checked={policy.generalChecks.antiSpoilerLock}
-            onChange={(_, data) =>
-              patchPolicy({
-                generalChecks: {
-                  ...policy.generalChecks,
-                  antiSpoilerLock: data.checked,
-                },
-              })
-            }
+            onChange={(_, data) => patchGeneral({ antiSpoilerLock: data.checked })}
           />
         </div>
 

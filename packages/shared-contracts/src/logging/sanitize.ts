@@ -18,6 +18,13 @@ const LIMIT = '[size limit]';
 const encoder = new TextEncoder();
 const nativeStackGetter = Object.getOwnPropertyDescriptor(new Error(), 'stack')?.get;
 const DEFAULT_EVENTS = ['uncaughtException', 'unhandledRejection'];
+const SQLITE_ERROR_RE =
+  /^(SQLITE_[A-Z0-9_]{1,48})(?::\s*(no such column|no such table|database is locked|disk I\/O error|constraint failed|unique constraint failed|foreign key constraint failed|not null constraint failed|check constraint failed|database disk image is malformed|file is not a database|readonly database|syntax error|malformed|corrupt))?(?:\b|$)/i;
+const SAFE_SYSTEM_ERROR_CODE_RE =
+  /^(?:E(?:ACCES|ADDRINUSE|ADDRNOTAVAIL|AGAIN|BADF|BUSY|CANCELED|CHILD|CONNABORTED|CONNREFUSED|CONNRESET|EXIST|FAULT|HOSTUNREACH|INVAL|IO|ISDIR|LOOP|MFILE|NAMETOOLONG|NETDOWN|NETUNREACH|NFILE|NOENT|NOMEM|NOSPC|NOTDIR|NOTEMPTY|NOTFOUND|PERM|PIPE|ROFS|TIMEDOUT)|ERR_[A-Z0-9_]{1,48}|CUSTOM_DETAILS_SCHEMA_INVALID|ABORT_ERR|TIMEOUT|NETWORK_ERROR)$/;
+const SAFE_STRUCTURED_ERROR_PREFIX_RE =
+  /^(?:core-port-unregistered|native-chapter-source|native-source|native-decision|native-model-budget|native-http-fallback|native-enhanced-decision|native-preparation|cli-acp|cli-native|cli-observed|closure-private-profile|zod-invalid|schema-invalid|embedding-provider|vector-store|asset-cards|setting-md|research-precheck|methodology-judge|ipc-denied|frame-guard|path-guard|vault-|sqlite-|db-)[A-Za-z0-9_.:-]{0,104}$/;
+const SAFE_EXACT_ERROR_PHRASES = new Set(['fetch failed', 'terminated', 'Request aborted']);
 const sensitiveKey =
   /(?:api.?key|access.?key|secret|token$|password|passwd|authorization|credential|cookie|private.?key)/i;
 const contentKey =
@@ -91,6 +98,32 @@ export function sanitizeLogMessage(message: unknown, options: LogSanitizerOption
   return cleanString(message, options, 256);
 }
 
+function sanitizeStructuredErrorMessage(message: unknown, options: LogSanitizerOptions): string {
+  if (typeof message !== 'string') return OMITTED;
+  const trimmed = message.trim();
+  if (!trimmed || trimmed.length > 160) return OMITTED;
+  for (const secret of options.knownSecrets ?? []) {
+    if (secret && (trimmed.includes(secret) || trimmed.includes(encodeURIComponent(secret)))) {
+      return OMITTED;
+    }
+  }
+  const sqliteMatch = trimmed.match(SQLITE_ERROR_RE);
+  if (sqliteMatch) {
+    const code = sqliteMatch[1]!.toUpperCase();
+    const detail = sqliteMatch[2]?.toLowerCase();
+    const candidate = detail ? `${code}: ${detail}` : code;
+    return cleanString(candidate, options, 160) === candidate ? candidate : OMITTED;
+  }
+  if (
+    SAFE_EXACT_ERROR_PHRASES.has(trimmed) ||
+    SAFE_SYSTEM_ERROR_CODE_RE.test(trimmed) ||
+    SAFE_STRUCTURED_ERROR_PREFIX_RE.test(trimmed)
+  ) {
+    return cleanString(trimmed, options, 160) === trimmed ? trimmed : OMITTED;
+  }
+  return OMITTED;
+}
+
 function asciiLower(input: string): string {
   return input.replace(/[A-Z]/g, (ch) => ch.toLowerCase());
 }
@@ -158,8 +191,9 @@ export function sanitizeLogValue(value: unknown, options: LogSanitizerOptions = 
   function visit(input: unknown, depth: number, key = ''): unknown {
     if (++nodes > maxNodes || depth > maxDepth) return LIMIT;
     if (sensitiveKey.test(key)) return REDACTED;
-    if (typeof input === 'string' && (key === 'err' || key === 'error' || key === 'line'))
-      return OMITTED;
+    if (typeof input === 'string' && (key === 'err' || key === 'error'))
+      return sanitizeStructuredErrorMessage(input, options);
+    if (typeof input === 'string' && key === 'line') return OMITTED;
     if (typeof input === 'string' && pathKey.test(key)) return '[path]';
     if (
       contentKey.test(key) &&
@@ -208,7 +242,10 @@ export function sanitizeLogValue(value: unknown, options: LogSanitizerOptions = 
         ...(typeof code === 'string' && /^[A-Z][A-Z0-9_]{1,63}$/.test(code)
           ? { code: cleanString(code, options, 64) }
           : {}),
-        message: OMITTED,
+        message: sanitizeStructuredErrorMessage(
+          fields.message && 'value' in fields.message ? fields.message.value : undefined,
+          options,
+        ),
         stack: stackFrames(stack, options),
         ...(fields.cause && 'value' in fields.cause
           ? { cause: visit(fields.cause.value, depth + 1, 'err') }

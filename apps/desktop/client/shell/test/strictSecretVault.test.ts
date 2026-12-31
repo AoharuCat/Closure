@@ -48,9 +48,9 @@ import {
   readVaultFileSync,
   registerSecretRevealObserver,
   writeVaultFileSync,
-} from '../main/security/strictSecretVault';
-import { FileBackedCredentialStore, createStrictMcpSecretCodec } from '../main/mcp/oauthStore';
-import { OpenRouterStore } from '../main/auth/openrouter/openrouterStore';
+} from '@closure/shell-core/security/strictSecretVault';
+import { FileBackedCredentialStore, createStrictMcpSecretCodec } from '@closure/pi-runtime-host/mcp/oauthStore';
+import { OpenRouterStore } from '@closure/pi-runtime-host/auth/openrouter/openrouterStore';
 
 describe('Wave A1 · Unified StrictSecretVault', () => {
   let tmpDir: string;

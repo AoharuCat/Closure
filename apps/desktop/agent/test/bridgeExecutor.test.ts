@@ -1216,12 +1216,12 @@ describe('native stream integration (legacy bridge seams cannot select a second 
       addMessage(sessionId, {
         id: 't-ask',
         role: 'tool',
-        content: '作者选择了候选 0',
+        content: '作者选择了候选 1',
         toolResults: [
           {
             toolCallId: 'tc-ask',
             toolName: 'ask_author',
-            output: '作者选择了候选 0：「开局即揭」',
+            output: '作者选择了候选 1：「开局即揭」',
             metadata: { authorAnswer: { kind: 'candidate', index: 0, text: '开局即揭' } },
           },
         ],

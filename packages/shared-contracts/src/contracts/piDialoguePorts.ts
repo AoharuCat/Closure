@@ -12,7 +12,6 @@ import type { CliModelAttribution, CliProtocol } from './cliBridge';
 import type { ModelRetryStatusEvent } from './modelRetry';
 import type { AgentRunPhaseEvent } from './runPhase';
 // Native dialogue/child/card injected port DTOs (shell -> agent in-process seam).
-// Shell owns pi-durable Harness/Storage/DB/credentials; agent consumes NativeDialoguePorts.
 import type {
   GenerateFallbackEntry,
   GenerationFinishReason,
@@ -23,9 +22,24 @@ import type {
 import type { ModelRef } from '../ipc';
 import type { TaskModelSlot } from './model';
 import type { PiNativeOwnerScope } from './piDurablePorts';
+import type {
+  PiNativeChapterCheckpoint,
+  PiNativeChapterCheckpointAuthorInput,
+  PiNativeChapterCheckpointClaim,
+  PiNativeChapterCheckpointClaimReleaseInput,
+  PiNativeChapterCheckpointRef,
+  PiNativeChapterResumeCheckpointFinishInput,
+} from './piChapterCheckpointPorts';
+export type {
+  PiNativeChapterCheckpoint,
+  PiNativeChapterCheckpointAuthorInput,
+  PiNativeChapterCheckpointClaim,
+  PiNativeChapterCheckpointClaimReleaseInput,
+  PiNativeChapterCheckpointRef,
+  PiNativeChapterResumeCheckpointFinishInput,
+};
 import { z } from 'zod';
 import { generationPartSchema, modelRefSchema } from './model-ref';
-
 export const PI_NATIVE_IMAGE_REFERENCE_MIME = 'application/x.closure-native-image-reference+json';
 export const piNativeImageReferenceSchema = z
   .object({
@@ -412,23 +426,9 @@ export type PiNativeTurnResult =
 
 // ── child（per-dispatch conversation；同项目 Harness/Storage）──
 
-/** Main reopens this locator; it carries no authority or supplied result. */
-export interface PiNativeCompletedArcAuditLocator {
-  readonly operation: PiNativeOperationRef;
-  readonly conversationId: string;
-  readonly requestId: string;
-  readonly answerEntryId: string;
-}
-export interface PiNativeArcAuditRequest {
-  readonly auditKind: 'closure' | 'stagnation';
-  readonly arcRef: string;
-  readonly arcKind: 'volume' | 'line' | 'growth' | 'unit';
-  readonly span: { readonly fromEpisodeIndex: number; readonly toEpisodeIndex: number };
-}
 export interface PiNativeChildInput {
   readonly prepareSolverTools?: PiNativeEnhancedGoalConsumer['prepareSolverTools'];
   readonly atlasSyncReview?: import('./atlas-sync-review').PiNativeAtlasSyncReviewRequest;
-  readonly arcAudit?: PiNativeArcAuditRequest;
   readonly discussionClaim?: import('./workbench-discussion').PiNativeDiscussionClaim;
   /** Host resolves the exact completed predecessor's native answer cutoff; no caller history seed. */
   readonly contextContinuation?: { readonly sessionId: string; readonly requestId: string };
@@ -491,7 +491,6 @@ export type PiNativeChildResult =
       readonly nativeConversationId: string;
       readonly enhancedGoal?: PiNativeEnhancedGoalRef;
       readonly atlasSyncReviewLocator?: import('./atlas-sync-review').PiNativeCompletedAtlasSyncReviewLocator;
-      readonly arcAuditLocator?: PiNativeCompletedArcAuditLocator;
       readonly operation?: PiNativeOperationRef;
       readonly stopReason?: string;
       readonly committedRounds?: number;
@@ -742,26 +741,6 @@ export interface NativeMentionByteAssemblyReceipt {
   readonly rowsSha256: string;
   readonly signalsSha256: string;
 }
-/** Exact persisted control-state locator. It supplies no execution authority. */
-export interface PiNativeChapterCheckpointRef {
-  readonly projectPath: string;
-  readonly parentSessionId: string;
-  readonly runId: string;
-  readonly revision: number;
-  readonly snapshotHash: string;
-}
-export interface PiNativeChapterCheckpoint {
-  readonly ref: PiNativeChapterCheckpointRef;
-  readonly operation: PiNativeOperationRef;
-  /** Main validates the complete JSON RunSnapshot; agent owns its domain type. */
-  readonly snapshot: unknown;
-}
-/** Host-issued, process-local single-consumption token; never serialized. */
-export interface PiNativeChapterCheckpointClaim {
-  readonly kind: 'native-chapter-checkpoint-claim';
-  /** Same captured absolute CLI deadline, never a fresh timeout. Main/agent only. */
-  readonly abort: AbortSignal;
-}
 export interface PiNativeApiDefaults {
   readonly maxOutputTokens?: number;
   readonly generation?: Omit<PiNativeGenerationControls, 'thinking'>;
@@ -902,7 +881,6 @@ export interface PiNativeChapterSourceValidator {
   readonly validateSource: () => Promise<void>;
   readonly bindOperation: (operation: PiNativeOperationRef) => void;
 }
-/** Qualified producer writer face; consumers must use source-mutation evidence for every member. */
 export const PI_NATIVE_CHAPTER_SOURCE_WRITE_TOOL_IDS = Object.freeze([
   'write_world_events',
   'amend_world_state',
@@ -930,8 +908,12 @@ export const PI_NATIVE_CHAPTER_SOURCE_WRITE_TOOL_IDS = Object.freeze([
   'relationship_graph_apply',
   'relationship_graph_undo',
   'relationship_graph_layout',
+  'screenwriting_blueprint_commit',
+  'dismiss_stale_fields',
+  'deep_inquiry_apply',
+  'sync_chapter_state',
+  'safe_entity_rename',
 ] as const);
-
 export interface GatewayBlockedClaimDto {
   resourceId: string;
   toolId: string;
@@ -940,7 +922,6 @@ export interface GatewayBlockedClaimDto {
   detail: string;
   effects: string[];
 }
-
 export interface GatewayClaimsDesktopApi {
   listGatewayClaims(): Promise<GatewayBlockedClaimDto[]>;
   releaseGatewayClaim(input: {
@@ -1049,8 +1030,7 @@ export interface PiNativeChapterSourceReadReceipt {
   readonly delivered: { readonly sha256: string; readonly bytes: number };
 }
 export type PiNativeChapterSourceReceipt =
-  | PiNativeChapterSourceMutationReceipt
-  | PiNativeChapterSourceReadReceipt;
+  PiNativeChapterSourceMutationReceipt | PiNativeChapterSourceReadReceipt;
 /** Opaque, main-created synchronous intake capture; objects fabricated by callers refuse. */
 export interface PiNativeOperationCapture {
   readonly kind: 'native-operation-capture';
@@ -1132,6 +1112,7 @@ export interface PiNativeOperationUsageAttempt {
   readonly tokens?: number;
   readonly observedTokens?: number;
   readonly budgetMode?: 'cli-observed';
+  readonly cliObservedRetired?: true;
   readonly reservedTokens: number;
   readonly heldTokens: number;
   readonly violation?: Readonly<Record<string, unknown>>;
@@ -1141,7 +1122,6 @@ export interface PiNativeOperationUsage {
   readonly budgetUnits?: import('./piDurablePorts').PiBudgetUsageSummary;
   readonly operations: readonly PiNativeOperationRef[];
   readonly complete: true;
-  /** Known native tokens, including reported partial CLI counters. Unknown remainder stays held. */
   readonly totalTokens: number;
   /** Distinct native attempt rows, including admitted/unknown intents; status is retained. */
   readonly calls: number;
@@ -1872,6 +1852,9 @@ export interface NativeDialoguePorts {
     originalRequestId: string;
     effect: import('./workbench').WorkbenchEffect;
   }): Promise<void>;
+  finishNativeChapterResumeCheckpoint?(
+    input: PiNativeChapterResumeCheckpointFinishInput,
+  ): Promise<void>;
   assertNativeWorkbenchEffect?(input: {
     projectPath: string;
     sessionId: string;
@@ -1970,20 +1953,15 @@ export interface NativeDialoguePorts {
     readonly expectedRunId?: string;
     readonly forCancellation?: true;
     /** Exact current live author tool locator; main must independently qualify it. */
-    readonly author?: {
-      readonly originalRequestId: string;
-      readonly toolOccurrence: PiNativeLiveToolOccurrence;
-      readonly params: unknown;
-    };
+    readonly author?: PiNativeChapterCheckpointAuthorInput;
   }): Promise<PiNativeChapterCheckpoint | undefined>;
   consumeNativeChapterCheckpoint?(input: {
     readonly checkpoint: PiNativeChapterCheckpointRef;
-    readonly author?: {
-      readonly originalRequestId: string;
-      readonly toolOccurrence: PiNativeLiveToolOccurrence;
-      readonly params: unknown;
-    };
+    readonly author?: PiNativeChapterCheckpointAuthorInput;
   }): Promise<PiNativeChapterCheckpointClaim>;
+  releaseNativeChapterCheckpointClaim?(
+    input: PiNativeChapterCheckpointClaimReleaseInput,
+  ): Promise<boolean>;
   cancelNativeOperation?(input: {
     readonly operation: PiNativeOperationRef;
     readonly reason?: string;

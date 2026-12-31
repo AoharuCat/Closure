@@ -1,7 +1,24 @@
 import type { IpcMainInvokeEvent } from 'electron';
-import { emitChapterChainFailureIncident as emitChainFail } from '../observability/incidentSink';
-import { resolveShellPreWriteMetaFlags } from './closurePrewriteMetaHelper';
-import type { CapturedNativeProjectAuthorization } from './nativeProjectAuthority';
+import {
+  buildFinalResumeAcceptCandidate,
+  executeFinalResumeAcceptLanding,
+  isVerifiedFinalReviewPauseSnapshot,
+  resolveResumeChapterAutoCreatePlan,
+} from './chapterResumeFinalAcceptHelper';
+import {
+  resolvePausedStageForNodeId,
+  resolveResumeEffectivePermissionMode,
+} from './chapterResumeAuthorityHelper';
+import { dispatchRevisionOptimizerForIpc } from '../runtime/closureChain/revisionOptimizerDispatch';
+import { emitChapterChainFailureIncident as emitChainFail } from '@closure/shell-core/observability/incidentSink';
+import {
+  collectPriorDraftedChapters,
+  extractChapterSectionFiles,
+  extractDocEpisodesAndChapters,
+  isEpisodeWorldExtractionFresh,
+  resolveShellPreWriteMetaFlags,
+} from './closurePrewriteMetaHelper';
+import type { CapturedNativeProjectAuthorization } from '../core/nativeProjectAuthority';
 import {
   assertNotShowcaseSandboxBilling,
   assertSenderBoundToProject,
@@ -10,19 +27,18 @@ import {
   isShowcaseSandboxTarget,
   readProjectChapterTrackMetadata,
   resolveProjectEffectiveRatingTrack,
-} from './showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { manualChapterOperation } from '../runtime/piDurable/nativeManualChapterAction';
 import {
   readNativeManualChapterDetached,
   readNativeManualChapterLandingDetached,
 } from '../runtime/piDurable/nativeManualChapterRead';
-import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '../runtime/piDurable/nativeSessionPresentationWitness';
-import { nativeSourceJson } from '../runtime/piDurable/nativeOperationTool';
+import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '@closure/pi-runtime-host/runtime/piDurable/nativeSessionPresentationWitness';
+import { nativeSourceJson } from '@closure/shell-core/core/storeRuntimeCore';
 import {
   autoCreatedChapterFileContent,
   buildAcceptStoryDecisions,
-  buildChapterAccept,
-  buildSelectionAnchor,
+  chapterCheckpointProfileSchema,
   chapterDerivationStatusInputSchema,
   compileRevisionIntentInputSchema,
   creativeFieldKeys,
@@ -31,6 +47,7 @@ import {
   extractProjectPostWriteDepth,
   isWritingStyleEstablished,
   normalizeChapterIdParam,
+  normalizeRevisionScope,
   outlineDepthAxisSchema,
   parseAdjudication,
   planAutoCreateChapter,
@@ -41,8 +58,6 @@ import {
   runChapterChainInputSchema,
   shouldExcludeChapterFromTrack,
   staleChapterNoticeItemSchema,
-  stripChapterFrontmatter,
-  UNIFIED_RETRIEVAL_TOOL_IDS,
   WORKBENCH_EXECUTION_QUESTION_PREFIX,
   workbenchAuthoritySchema,
   type AdjudicationSuggestion,
@@ -55,6 +70,7 @@ import {
   type CompileRevisionIntentResult,
   type EffectiveRatingTrack,
   type NovelStorySyncPayload,
+  type PiNativeChapterSourceBasis,
   type PostWriteDepthAxis,
   type PreWriteCheckResult,
   type PreWriteFailedCheck,
@@ -66,51 +82,74 @@ import {
   type ResumeChapterChainInput,
   type RevisionIntent,
   type RevisionScope,
+  type RevisionScopeInput,
   type RunChapterChainInput,
   type RunChapterChainSummary,
   type StaleChapterNoticeItem,
+  type WorkbenchDraftRef,
 } from '@closure/shared-contracts';
-import { decodeFileToUtf8 } from '@closure/shared-contracts/fs/decodeText';
 import {
-  hasRestrictedFrontmatterDocument,
   hasRestrictedFrontmatterFileSync,
   isRestrictedAdultRelativePath,
   isRestrictedJsonRecord,
-  stripRestrictedTextBlocks,
-} from './toolHandlers/restrictedBlockSanitizer';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
 import { collectAdultProjectEpisodeIds } from '../db/worldStateRepository';
 import { acceptNativeChapterCandidateHandler } from './nativeChapterCandidateApply';
-import { registerGuardedIpc } from '../security/guardedIpc';
-import { runWithModelRetryObserver } from '../model/modelRetryContext';
+import { createDomainActionRegistrar } from '../security/domainAction';
+import { runWithModelRetryObserver } from '@closure/shell-core/model/modelRetryContext';
 import type { SessionPermissionMode } from '@closure/desktop-agent';
 import type { BrowserWindow } from 'electron';
-import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import path from 'node:path';
-import { readNativeConsumedFile } from '../runtime/nativeConsumedFiles';
+import { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import {
   chapterBriefSchema,
   evaluatePreWriteReadinessValve,
-  parseRevisionIntent,
 } from '@closure/shared-contracts/agent-tools';
-import { readAtlasDocument } from '@closure/shared-contracts/atlas';
+import { readAtlasWorkspaceForProjectFile } from './toolHandlers/coldStartStaticRead';
 import { readWritingRulesSync } from './toolHandlers/cardSchemaAndGraphHandlers';
 import {
   checkConfiguredTextModelForProject,
   loadActiveProjectStyleExemplarState,
   readStyleMdBodySync,
 } from './preWriteStyleContextBridge';
-import {
-  captureAbortedPartialSwipeBestEffort,
-  consumeEphemeralRevisionNoteForChapter,
-} from '../fs/chapterSwipeCaptureHelper';
-import {
-  captureStorySyncBaselinesFromDisk,
-  recordStorySyncProjectDocBaseline,
-} from './toolHandlers/storySyncAuthorPreserve';
+import { captureAbortedPartialSwipeBestEffort } from '../fs/chapterSwipeCaptureHelper';
+import { recordStorySyncProjectDocBaseline } from './toolHandlers/storySyncAuthorPreserve';
 import { installTemporalFactsChainArtifactInjector } from './toolHandlers/storySyncSurgicalBridge';
 import { settleStorySyncSettingMdPatches } from './toolHandlers/settingMdSurgicalGuardBridge';
+import {
+  backfillSkipWorldExtractionStats,
+  ensureEpisodeSummaryMaterializedBestEffort,
+  finalizeReExtractedChapterPostWriteHelper,
+  runScopedReExtractChapter,
+} from './reExtractHostBridge';
+import {
+  isMentionReconciledByCleanSync,
+  isStaleSummaryDegradedNote,
+  parseSqliteOrIsoTimestampMs,
+} from '../runtime/sourceUpdates/mentionReconcileState';
+import {
+  hasNonEmptyChapterProse,
+  inspectAndCleanChapterSummaryForClear,
+} from './chapterStaleSummaryHelper';
+import {
+  emitTerminalChainSentinel,
+  isIpcAbortError,
+  makeChainEventSender,
+} from './closureChainSentinelHelper';
+import {
+  resolveChainErrorSentinelMetadata,
+  wrapChainErrorSentinelSender,
+  type ChainErrorSentinelSnapshotLike,
+} from '@closure/pi-runtime-host/runtime/piDurable/chainErrorSentinelMetadata';
+import {
+  executeAuthorAbortChapterChainWithRecovery,
+  isTerminalUnrecoverableChapterErrorSnapshot,
+  refuseTerminalErrorSnapshotResume,
+  tryHandleTerminalCheckpointResumeError,
+} from '../runtime/piDurable/dialogueHost/ports/chapterCheckpointErrorPolicy';
 import {
   SHELL_EFFECT_EVIDENCE_ADAPTER,
   deriveCheckpointPolicy,
@@ -120,17 +159,7 @@ import {
   summarizeRunSnapshot,
   prepareChapterChainSession,
   isAuthorizedDirectWriteMode,
-  getLintEngine,
-  projectLintReportForL2,
-  writeLintChapterLedger,
-  scanPlatformAuditRedlines,
-  runStandaloneChapterReview,
-  settleChapterProseAndEvolution,
   registerPostWriteSelfEvolutionCallback,
-  type WorkflowRuntime,
-  type StandaloneChapterReviewInput,
-  type StandaloneChapterReviewMode,
-  type StandaloneChapterReviewResult,
   type PostWriteSelfEvolutionCallbackResult,
   type PostWriteSelfEvolutionRecordInput,
   type ChainCompletedEventPayload,
@@ -138,34 +167,33 @@ import {
   type CheckpointPolicy,
   type PrepareChapterChainSessionInput,
   type PrepareChapterChainSessionResult,
+  type ToolResult,
 } from '@closure/desktop-agent';
 import {
   getAgentRuntime,
   acquireProjectRun,
   CHAIN_RUN_LEASE_ID,
+  clearSessionUserStopped,
   registerStreamAbortController,
   unregisterStreamAbortController,
   setChainRunStubSession,
-} from './agentIpc';
+} from './agentIpc/runLeaseRegistry';
 import { installWorldSimV2ChainArtifactInjector } from './worldSimV2Ipc';
 import { installStyleRevisionPairsChainArtifactInjector } from '../runtime/cocreationRuntimeHooks';
 import {
   installTavernSovereigntyChainArtifactInjector,
   resolveTavernSovereigntyForChapterChain,
-} from '../runtime/tavernCompat/carrier/chapterChainSovereigntyBridge';
+} from '@closure/creative-domains/runtime/tavernCompat/carrier/chapterChainSovereigntyBridge';
 export { installTavernSovereigntyChainArtifactInjector, resolveTavernSovereigntyForChapterChain };
 import {
-  assertNotInternalProjectMetadataPath,
   assertSafePath,
-  assertStrictlyInside,
   assertWithinProject,
   assertWritableSafePath,
   normalizeProjectKey,
-} from './pathGuard';
-import { getLogger } from '../logger';
-import { isProjectLockHeld, withProjectLock } from '../fs/projectWriteLock';
-import { saveProjectWithLockGuard } from './toolHandlers/projectHandlers';
-import { recordVerifiedChapterSelfEvolution as recordHindsightVerifiedChapterSelfEvolution } from '../runtime/hindsight/authorFeedbackAutoRetain';
+} from '@closure/shell-core/core/pathGuard';
+import { getLogger } from '@closure/shell-core/logger';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
+import { recordVerifiedChapterSelfEvolution as recordHindsightVerifiedChapterSelfEvolution } from '@closure/storage-engine/runtime/hindsight/authorFeedbackAutoRetain';
 
 /** Shell Hindsight self-evolution callback registered on `@closure/desktop-agent`. */
 export function recordVerifiedChapterSelfEvolution(
@@ -211,68 +239,44 @@ export function recordVerifiedChapterSelfEvolution(
   };
 }
 
-const normalizeCandidateTitles = (raw: unknown): string[] =>
-  Array.isArray(raw)
-    ? [
-        ...new Set(
-          raw
-            .filter((x): x is string => typeof x === 'string')
-            .map((x) => x.trim())
-            .filter(Boolean),
-        ),
-      ]
-    : [];
-export async function persistCandidateTitlesForChapter(
+export function persistCandidateTitlesForChapter(
   projectPath: string,
   chapterId: string | undefined,
   candidateTitles: readonly string[] | undefined,
 ): Promise<void> {
-  const cleanId = typeof chapterId === 'string' ? chapterId.trim() : '';
-  const cleanCandidates = normalizeCandidateTitles(candidateTitles);
-  if (!cleanId || cleanCandidates.length === 0) return;
-  try {
-    await withProjectLock(projectPath, async () => {
-      const { loadProject, saveProject } = await import('../sync');
-      const doc = loadProject(projectPath) as Record<string, unknown> | null;
-      const novel = doc?.novel as Record<string, unknown> | undefined;
-      if (!doc || !novel || !Array.isArray(novel.chapters)) return;
-      const matched = novel.chapters.find(
-        (ch) => ch && typeof ch === 'object' && (ch as Record<string, unknown>).id === cleanId,
-      ) as Record<string, unknown> | undefined;
-      if (!matched) return;
-      matched.candidate_titles = cleanCandidates;
-      const meta = (
-        doc.meta && typeof doc.meta === 'object' && !Array.isArray(doc.meta)
-          ? doc.meta
-          : (doc.meta = {})
-      ) as Record<string, unknown>;
-      meta.version =
-        (typeof meta.version === 'number' && Number.isFinite(meta.version) ? meta.version : 0) + 1;
-      meta.updated_at = new Date().toISOString();
-      saveProject(projectPath, doc as never);
-    });
-  } catch (err) {
-    getLogger().warn(
-      { err: err instanceof Error ? err.message : String(err), projectPath, chapterId: cleanId },
-      '[closureChainIpc] best-effort candidate_titles sync skipped',
-    );
-  }
+  return persistCandidateTitlesForChapterFile({
+    projectPath,
+    chapterId,
+    candidateTitles,
+    withLock: withProjectLock,
+    loadSyncModule: () => import('../sync'),
+    logWarn: (meta, msg) => getLogger().warn(meta, msg),
+  });
 }
+import {
+  resolveResumeLeaderOriginalRequestId,
+  settleChapterResumeExit,
+} from '../runtime/piDurable/dialogueHost/ports/chapterResumeCheckpointHelper';
+import {
+  normalizeCandidateTitles,
+  persistCandidateTitlesForChapterFile,
+} from '../runtime/piDurable/dialogueHost/ports/workbenchRegistryForwarders';
 import { nativeDialoguePorts } from '../runtime/piDurable/dialogueHostRegistry';
 import { chapterWriteHandler } from './toolHandlers/chapterHandlers';
-import { getProject } from '../db/projectRepository';
+import { getProject } from '@closure/storage-engine/db/projectRepository';
+import { isDbOpen } from '@closure/storage-engine/db';
+import { listCustomWorldTables } from '@closure/storage-engine/db/worldCustomTablesRepository';
 import { listChapterSummaries } from '../db/worldStateRepository';
+import { collectAdultAssetCardIds } from './worldIpc';
 import {
   nativeChapterCandidateMutation,
   nativeChapterSourceMutationSchema,
   readNativeChapterProjectDocumentWithSha,
 } from '../runtime/nativeChapterSourceReceipt';
-import { MENTION_SYNOPSIS_STALE_NOTE } from '../db/mentionLedgerRepository';
-import { captureRoutedNativeOperation } from '../runtime/piDurable/nativeOneShotRouting';
-import {
-  currentNativeToolOccurrence,
-  nativeSourceHash,
-} from '../runtime/piDurable/nativeOperationTool';
+import { MENTION_SYNOPSIS_STALE_NOTE } from '@closure/storage-engine/db/mentionLedgerRepository';
+import { captureRoutedNativeOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting';
+import { currentNativeToolOccurrence } from '../runtime/piDurable/nativeOperationTool';
+import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 
 export async function clearChapterStaleAfterReExtractBestEffort(
   projectPath: string,
@@ -303,79 +307,20 @@ export async function clearChapterStaleAfterReExtractBestEffort(
     );
   }
 
-  try {
-    const projectId = getProject(path.resolve(projectPath))?.projectId;
-    if (projectId) {
-      const { loadProject } = await import('../sync');
-      const doc = loadProject(projectPath) as Record<string, unknown> | null;
-      const rawEpisodes = doc?.episode_outlines;
-      const rawChapters = (doc?.novel as { chapters?: unknown } | undefined)?.chapters;
-      const episodes = Array.isArray(rawEpisodes)
-        ? rawEpisodes
-            .map((ep) => ep as { id?: unknown; index?: unknown })
-            .filter(
-              (ep): ep is ResolvableEpisode =>
-                typeof ep.id === 'string' && typeof ep.index === 'number',
-            )
-        : [];
-      const chapters = Array.isArray(rawChapters)
-        ? rawChapters
-            .map((ch) => ch as { id?: unknown; sort_order?: unknown })
-            .filter((ch): ch is ResolvableChapter => typeof ch.id === 'string')
-        : [];
-      const episodeId = resolveEpisodeIdForChapter(episodes, chapters, chapterId);
-      if (episodeId) {
-        const { getDb } = await import('../db/index');
-        const db = getDb();
-        const row = db
-          .prepare(
-            'SELECT summary FROM closure_chapter_summary WHERE project_id = ? AND episode_id = ?',
-          )
-          .get(projectId, episodeId) as { summary?: string | null } | undefined;
-        if (row?.summary) {
-          const summaryObj = JSON.parse(row.summary) as Record<string, unknown>;
-          if (
-            typeof summaryObj.degradedNote === 'string' &&
-            summaryObj.degradedNote.includes(MENTION_SYNOPSIS_STALE_NOTE)
-          ) {
-            const cleaned = summaryObj.degradedNote
-              .split('；')
-              .filter(
-                (part) => part.trim().length > 0 && !part.includes(MENTION_SYNOPSIS_STALE_NOTE),
-              )
-              .join('；');
-            if (cleaned.length > 0) summaryObj.degradedNote = cleaned;
-            else delete summaryObj.degradedNote;
-            db.prepare(
-              'UPDATE closure_chapter_summary SET summary = ? WHERE project_id = ? AND episode_id = ?',
-            ).run(JSON.stringify(summaryObj), projectId, episodeId);
-          }
-        }
-      }
-    }
-  } catch {
-    // Isolated tests without SQLite instance ignore DB cleanup.
-  }
+  if (isShowcaseSandboxTarget(projectPath)) return;
 
-  // 3A-3: Clear `derivationStale` in `project.sqlite:chapter_derivation_state` (`stale = 0`)
-  // without dirtying Git-tracked `project.yaml` (supersedes legacy YAML flags cleanly).
+  const summaryCheck = await inspectAndCleanChapterSummaryForClear(projectPath, chapterId);
+
+  // Only clear `derivationStale` when summary verification succeeds; keep written chapters stale
+  // with an explicit reason when their `closure_chapter_summary` row is missing or degraded.
   try {
-    if (!isShowcaseSandboxTarget(projectPath)) {
-      let hasLegacyYamlStale = false;
-      try {
-        const { loadProject } = await import('../sync');
-        const doc = loadProject(projectPath) as Record<string, any> | null;
-        const chapters = Array.isArray(doc?.novel?.chapters)
-          ? (doc!.novel.chapters as Array<Record<string, unknown>>)
-          : [];
-        hasLegacyYamlStale = chapters.some(
-          (ch) => ch && ch.id === chapterId && ch.derivationStale === true,
-        );
-      } catch {
-        // Ignore read error when checking legacy YAML flag.
-      }
-      const { clearChapterDerivationStale } = await import('../db/chapterDerivationState');
-      clearChapterDerivationStale(projectPath, chapterId, { forceRecordClear: hasLegacyYamlStale });
+    const { clearChapterDerivationStale, markChapterDerivationStale } = await import(
+      '@closure/storage-engine/db/chapterDerivationState'
+    );
+    if (summaryCheck.blockReason) {
+      markChapterDerivationStale(projectPath, chapterId, { reason: summaryCheck.blockReason });
+    } else if (!summaryCheck.checkFailed) {
+      clearChapterDerivationStale(projectPath, chapterId, { forceRecordClear: true });
     }
   } catch (err) {
     getLogger().warn(
@@ -385,7 +330,7 @@ export async function clearChapterStaleAfterReExtractBestEffort(
   }
 
   try {
-    const { notifyUI } = await import('./toolNotify');
+    const { notifyUI } = await import('@closure/shell-core/core/toolNotify');
     notifyUI({ type: 'chapter:changed', projectPath, chapterId });
   } catch {
     // Headless unit test without BrowserWindow ignores notification.
@@ -439,69 +384,9 @@ async function dispatchAdjudicatorForIpc(
   } catch (err) {
     getLogger().warn(
       { err: err instanceof Error ? err.message : String(err) },
-      'closure-chain-ipc: adjudicator dispatch failed → graceful skip adjudication',
+      'closure-chain-ipc: adjudicator dispatch failed',
     );
     return null;
-  }
-}
-
-/** Compile selection revision intent via revision-optimizer-agent with code-built anchor. */
-type RevisionOptimizerOutcome =
-  | { status: 'ok'; intent: RevisionIntent }
-  | { status: 'optimizer-unavailable' }
-  | { status: 'dispatch-failed'; message: string }
-  | { status: 'parse-failed'; contentLength: number };
-
-const OPTIMIZER_RAW_LOG_CAP = 2000;
-
-async function dispatchRevisionOptimizerForIpc(
-  runtime: ReturnType<typeof getAgentRuntime>,
-  input: CompileRevisionIntentInput,
-): Promise<RevisionOptimizerOutcome> {
-  if (typeof runtime.runAgentWithExplicitSystem !== 'function') {
-    return { status: 'optimizer-unavailable' };
-  }
-
-  const vars: Record<string, string> = {
-    selectedPassage: input.selectedPassage,
-    userInstruction: input.userInstruction,
-    chapterContext: input.chapterContext ?? '',
-    auditFindings: input.auditFindings ?? '',
-  };
-  try {
-    const result = await runtime.runAgentWithExplicitSystem(
-      input.sessionId,
-      'revision-optimizer-agent',
-      vars,
-      { allowedTools: [...UNIFIED_RETRIEVAL_TOOL_IDS, 'query_story'] },
-    );
-    const intent = parseRevisionIntent(result.content);
-    if (!intent) {
-      getLogger().warn(
-        {
-          sessionId: input.sessionId,
-          contentLength: result.content.length,
-          raw: result.content.slice(0, OPTIMIZER_RAW_LOG_CAP),
-        },
-        'closure:compile-revision-intent: revision-optimizer output failed RevisionIntent parse (raw truncated in log)',
-      );
-      return { status: 'parse-failed', contentLength: result.content.length };
-    }
-    const anchor = buildSelectionAnchor(
-      input.draftText,
-      input.selectedPassage,
-      input.selectionFrom,
-      input.selectionTo,
-      input.anchorContextChars,
-    );
-    return { status: 'ok', intent: { ...intent, scope: { anchor } } };
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    getLogger().warn(
-      { sessionId: input.sessionId, err: message },
-      'closure:compile-revision-intent: revision-optimizer dispatch failed → graceful null',
-    );
-    return { status: 'dispatch-failed', message };
   }
 }
 
@@ -628,7 +513,7 @@ async function stageStorySyncFeedback(args: {
   projectPath: string;
   sessionId: string;
   permissionMode: SessionPermissionMode;
-}): Promise<{ kind: 'draft'; draft: import('@closure/shared-contracts').WorkbenchDraftRef }> {
+}): Promise<{ kind: 'draft'; draft: WorkbenchDraftRef }> {
   // Legacy output becomes immutable native history, with no projection/application.
   // This main-only ingress establishes a real archive conversation before stub cleanup.
   if (!nativeDialoguePorts.archiveNativeWorkbenchLegacyReview)
@@ -705,31 +590,28 @@ async function acceptNativeChapterCandidate(
   sessionId: string,
   candidate: ChapterAcceptArtifact,
   createPlan?: NonNullable<ReturnType<typeof planAutoCreateChapter>>,
-): Promise<void> {
+  episodeId?: string,
+): Promise<ToolResult> {
   // Historical IPC/checkpoint data is not an ordinary live author occurrence.
-  // The internal sink requires the exact active original and therefore refuses it.
-  await getAgentRuntime().runChapterAuthorAction(
+  // Verified claimed final-review pauses use the native author action sink with exact createPlan/episodeId.
+  const params = {
+    chapterId: candidate.chapterId,
+    runId: candidate.runId,
+    candidate: candidate.candidate,
+    ...(candidate.storyDecisions ? { storyDecisions: candidate.storyDecisions } : {}),
+    ...(createPlan ? { createPlan, ...(episodeId ? { episodeId } : {}) } : {}),
+  };
+  const landed = await getAgentRuntime().runChapterAuthorAction(
     sessionId,
-    {
-      chapterId: candidate.chapterId,
-      runId: candidate.runId,
-      candidate: candidate.candidate,
-      ...(candidate.storyDecisions ? { storyDecisions: candidate.storyDecisions } : {}),
-      ...(createPlan ? { createPlan } : {}),
-    },
+    params,
     async () =>
       acceptNativeChapterCandidateHandler({
         projectDir: projectPath,
         sessionId,
         abort: new AbortController().signal,
-        params: {
-          chapterId: candidate.chapterId,
-          runId: candidate.runId,
-          candidate: candidate.candidate,
-          ...(candidate.storyDecisions ? { storyDecisions: candidate.storyDecisions } : {}),
-          ...(createPlan ? { createPlan } : {}),
-        },
+        params,
       }),
+    'ordinary-land',
   );
   void import('../graphRag/applicationProduction')
     .then((m) =>
@@ -739,6 +621,7 @@ async function acceptNativeChapterCandidate(
       }),
     )
     .catch(() => undefined);
+  return landed;
 }
 
 /** Persist chapter_accept (direct write or review envelope) and auto-create missing chapter file if configured. */
@@ -751,9 +634,7 @@ async function persistChapterAcceptIfNeeded(
   mode: 'direct' | 'review' = 'direct',
   autoCreate?: ChapterAutoCreateContext,
 ): Promise<void> {
-  // ── #107 R1.1 前置：no-chapter 自动建章（判定 + 建文件 + envelope 补产）──
-  // skipReason 兜底 'no-chapter'（mirror describeAcceptSkip 调用点兜底：mock / paused-resume continue
-  // 路径闭包未跑但 chapter_accept 缺 + accept/escalate 终态，现实就是章未注册）。no-draft 明确排除。
+  // Handle no-chapter auto-creation fallback when chapter_accept is missing.
   let autoCreated = false;
   if (
     !summary.chapter_accept &&
@@ -882,8 +763,6 @@ async function persistChapterAcceptIfNeeded(
           'create',
         );
         autoCreated = true;
-        // envelope 补产（onAccept 已在链内同步调用过不可重入，入口层组装——directChapterId=stem 语义）。
-        // storyDecisions 补产（R1.1c 不降级）：summary.routeDecision.deviation 投影 + 单源构造器。
         const autoStoryDecisions = buildAcceptStoryDecisions({
           routeDecision: summary.routeDecision,
           episodeId: autoCreate.episodeId,
@@ -894,8 +773,6 @@ async function persistChapterAcceptIfNeeded(
           chapterId: plan.stem,
           candidate: {
             title: plan.title,
-            // 完整文件形态（frontmatter+标题+正文）：review 档人审 accept 落盘整体覆盖写——body-only
-            // 候选会把 frontmatter 连 order 抹掉 → 派生重排错位（#107 最高风险事故）。
             content: autoCreatedChapterFileContent(plan, summary.draftText),
             ...(summary.draftWordCount !== undefined ? { wordCount: summary.draftWordCount } : {}),
           },
@@ -913,23 +790,22 @@ async function persistChapterAcceptIfNeeded(
             episodeIndex: plan.episodeIndex,
             mode,
           },
-          `${logTag}: #107 auto-created chapter file（no-chapter 救场；frontmatter order = 登记载体，磁盘派生注册自动闭环）`,
+          `${logTag}: auto-created chapter file`,
         );
       } catch (autoErr) {
-        // graceful：建文件失败不 fail resume/run——维持现状告警（describeAcceptSkip 文案指路手建）。
         getLogger().warn(
           {
             err: autoErr instanceof Error ? autoErr.message : String(autoErr),
             projectPath,
             episodeId: autoCreate.episodeId,
           },
-          `${logTag}: #107 auto-create chapter file failed → graceful（维持现状告警，不建）`,
+          `${logTag}: auto-create chapter file failed`,
         );
       }
     } else if (plan) {
       getLogger().info(
         { projectPath, episodeId: autoCreate.episodeId, stem: plan.stem },
-        `${logTag}: #107 auto-create skipped — summary 无 draftText（候选无法组装）`,
+        `${logTag}: auto-create skipped (missing draftText)`,
       );
     }
   }
@@ -944,9 +820,6 @@ async function persistChapterAcceptIfNeeded(
   if (summary.chapter_accept && (!isEscalate || autoTrustAccept)) {
     const ca = summary.chapter_accept;
     if (mode === 'review') {
-      // #93 P0-2：review 档不落盘——envelope 随 summary 返 UI 进 pendingPatch（PatchReview accept 后经
-      // applyAgentFieldPatch → acceptChapterCandidateCore 落 chapters/，与 leader 路径同一收口）。
-      // P1-9：suggest/review 返回包完整保留 candidateTitles，并在章已登记时同步元数据供胶囊栏消费。
       if (normalizedSummaryCandidates.length > 0) {
         await persistCandidateTitlesForChapter(
           projectPath,
@@ -955,21 +828,12 @@ async function persistChapterAcceptIfNeeded(
         );
       }
       getLogger().info(
-        {
-          projectPath,
-          chapterId: ca.chapterId,
-          runId: ca.runId,
-          autoCreated,
-          candidateTitlesCount: normalizedSummaryCandidates.length,
-        },
-        `${logTag}: chapter_accept envelope 返 UI 人审（review 档不直落——mirror write_chapter metadata 路径）`,
+        { projectPath, chapterId: ca.chapterId, runId: ca.runId, autoCreated },
+        `${logTag}: chapter_accept envelope returned for UI review`,
       );
       return;
     }
     try {
-      // CR-4.1-03：acceptChapterCandidate 经 withProjectLock 串行化（mirror fieldSyncIpc field:apply-agent-patch）。
-      // **return promise**：async 落盘异常经 withProjectLock 的 await 传到本 try/catch——块体语句形态
-      // 会弃 promise 致 rejection 漂浮 unhandled（下方 catch 的 autoCreated 容忍分支永不触发）。
       if (!autoCreate) throw new Error('native-chapter-operation:author-session-unavailable');
       const createPlan = autoCreated
         ? planAutoCreateChapter({
@@ -984,13 +848,13 @@ async function persistChapterAcceptIfNeeded(
         autoCreate.sessionId,
         ca,
         createPlan ?? undefined,
+        autoCreate.episodeId,
       );
       await persistCandidateTitlesForChapter(
         projectPath,
         ca.chapterId,
         (summary as { candidateTitles?: string[] }).candidateTitles,
       );
-      // #93 P0-2：落盘去向标记（UI 据此免二次 stage——envelope 在但已落，stage 会双写）。
       summary.chapterPersisted = true;
       getLogger().info(
         { projectPath, chapterId: ca.chapterId, runId: ca.runId, autoTrustAccept },
@@ -999,12 +863,11 @@ async function persistChapterAcceptIfNeeded(
     } catch (persistErr) {
       const pmsg = persistErr instanceof Error ? persistErr.message : String(persistErr);
       if (autoCreated) {
-        // #107 R1.1: direct-lane auto-created file is already persisted on disk.
         summary.chapterPersisted = true;
         summary.errors = [...summary.errors, `chapter acceptance incomplete: ${pmsg}`];
         getLogger().info(
           { projectPath, chapterId: ca.chapterId, err: pmsg },
-          `${logTag}: chapter meta persist tolerated — #107 auto-created file is the landing point（注册滞后，派生后补）`,
+          `${logTag}: chapter meta persist tolerated for auto-created file`,
         );
       } else {
         getLogger().error(
@@ -1016,8 +879,6 @@ async function persistChapterAcceptIfNeeded(
     }
   } else if (isEscalate && !autoTrustAccept) {
     if (mode === 'review') {
-      // #93 P0-2：review 档 escalate——有候选则随 summary 返 UI（PatchReview accept=接受为真相 / reject=改稿，
-      // mirror write_chapter 4.6 呈现语义）；无候选才 errors 告知（UI 终态 toast 消费，不静默）。
       if (summary.chapter_accept && normalizedSummaryCandidates.length > 0) {
         await persistCandidateTitlesForChapter(
           projectPath,
@@ -1054,21 +915,6 @@ async function persistChapterAcceptIfNeeded(
       `accept 未持久化——${describeAcceptSkip(acceptSkipReason ?? 'no-chapter')}`,
     ];
   }
-}
-
-function makeChainEventSender(
-  getWin: (() => BrowserWindow | null) | undefined,
-  sessionId: string,
-  projectPath: string,
-): ((event: ChainStreamEvent) => void) | undefined {
-  if (!getWin) return undefined;
-  return (event) => {
-    try {
-      getWin()?.webContents.send('agent:stream-event', { ...event, sessionId, projectPath });
-    } catch {
-      // Window may have been closed（mirror agentIpc sendEvent 守卫）
-    }
-  };
 }
 
 /** A later derived/checkpoint failure cannot erase a confirmed body write. The
@@ -1267,22 +1113,6 @@ export async function evaluateProjectPreWriteReadiness(
     };
   }
 
-  const writingRulesInitialized = existsSync(
-    path.join(projectPath, 'settings', 'writing-rules.json'),
-  );
-  const writingRules = readWritingRulesSync(projectPath) ?? undefined;
-  const styleMdText = readStyleMdBodySync(projectPath);
-  const exemplarState = loadActiveProjectStyleExemplarState(
-    projectPath,
-    resolveProjectEffectiveRatingTrack(projectPath).allowAdult,
-  );
-  const textModelStatus = checkConfiguredTextModelForProject(projectPath);
-  const writingStyleEstablished = isWritingStyleEstablished(
-    writingRules,
-    styleMdText,
-    exemplarState.hasActiveStyleExemplars,
-  );
-
   const novelObj = (rawDoc.novel && typeof rawDoc.novel === 'object' ? rawDoc.novel : undefined) as
     | { chapters?: unknown[]; story_decisions?: unknown[] }
     | undefined;
@@ -1300,23 +1130,23 @@ export async function evaluateProjectPreWriteReadiness(
           options.chapterId,
         ) ?? options.episodeId)
       : options.episodeId;
+  const chapterTrack = resolveProjectEffectiveRatingTrack(projectPath, {
+    ...(options.chapterId ? { targetChapterId: options.chapterId } : {}),
+    ...(resolvedEpId ? { targetEpisodeId: resolvedEpId } : {}),
+  });
 
-  const worldSetting = rawDoc.world_setting as Record<string, unknown> | undefined;
-  const atlasPath = path.join(projectPath, 'maps', 'atlas.json');
-  let atlasWorkspace: PreWriteValveInput['atlasWorkspace'];
-  const atlasFilePresent = existsSync(atlasPath);
-  if (atlasFilePresent) {
-    try {
-      const metaId = (rawDoc.meta as { id?: string } | undefined)?.id ?? 'project';
-      const parsedAtlas = readAtlasDocument(readFileSync(atlasPath, 'utf-8'), metaId);
-      if (parsedAtlas.status === 'ok') {
-        atlasWorkspace = parsedAtlas.workspace;
-      }
-    } catch {
-      // Unreadable atlas leaves atlasWorkspace undefined so validator catches uninitialized state.
-    }
-  }
-  const atlasEnabled = atlasFilePresent || worldSetting?.atlas_enabled === true;
+  const writingRulesInitialized = existsSync(
+    path.join(projectPath, 'settings', 'writing-rules.json'),
+  );
+  const writingRules = readWritingRulesSync(projectPath) ?? undefined;
+  const styleMdText = readStyleMdBodySync(projectPath);
+  const exemplarState = loadActiveProjectStyleExemplarState(projectPath, chapterTrack.allowAdult);
+  const textModelStatus = checkConfiguredTextModelForProject(projectPath);
+  const writingStyleEstablished = isWritingStyleEstablished(
+    writingRules,
+    styleMdText,
+    exemplarState.hasActiveStyleExemplars,
+  );
 
   let projectId: string | undefined;
   try {
@@ -1324,7 +1154,42 @@ export async function evaluateProjectPreWriteReadiness(
   } catch {
     projectId = undefined;
   }
+  let atlasFilePresent = false;
+  let atlasWorkspace: PreWriteValveInput['atlasWorkspace'];
+  try {
+    const meta = rawDoc.meta as { id?: string; project_id?: string } | undefined;
+    const atlasRead = readAtlasWorkspaceForProjectFile(
+      projectPath,
+      projectId ?? meta?.project_id ?? meta?.id ?? 'project',
+      meta?.id,
+    );
+    atlasFilePresent = atlasRead.atlasFilePresent;
+    atlasWorkspace = atlasRead.atlasWorkspace;
+  } catch {
+    /* ignore unreadable atlas */
+  }
+  const worldSetting = rawDoc.world_setting as Record<string, unknown> | undefined;
+  const atlasEnabled = atlasFilePresent || worldSetting?.atlas_enabled === true;
   const summaries = projectId ? listChapterSummaries(projectId) : [];
+  let customSystemTables: PreWriteValveInput['customSystemTables'];
+  if (projectId && isDbOpen()) {
+    try {
+      const allowAdult =
+        !isShowcaseSandboxTarget({ projectId, projectDir: projectPath }) && chapterTrack.allowAdult;
+      const trackOpts = allowAdult
+        ? { allowAdult: true }
+        : { allowAdult: false, adultSubjectIds: collectAdultAssetCardIds(projectPath) };
+      customSystemTables = listCustomWorldTables(projectId, trackOpts).map((s) => ({
+        def: s.def,
+        rowCount: s.rowCount,
+      }));
+    } catch (err) {
+      getLogger().warn(
+        { err: err instanceof Error ? err.message : String(err), projectId, projectPath },
+        'closure-chain-ipc: listCustomWorldTables failed during pre-write readiness check',
+      );
+    }
+  }
   const summaryByEpisode = new Map(summaries.map((row) => [row.episodeId, row]));
   const staleSummaryEpisodeIds: string[] = [];
   for (const row of summaries) {
@@ -1336,46 +1201,13 @@ export async function evaluateProjectPreWriteReadiness(
     }
   }
 
-  const priorDraftedChapters: Array<{
-    chapterNumber: number;
-    episodeId?: string;
-    hasProse: boolean;
-    hasFreshSummary: boolean;
-    hasFreshWorldExtraction: boolean;
-  }> = [];
-  for (let i = 0; i < rawChapters.length; i++) {
-    const ch = rawChapters[i];
-    const chId = typeof ch.id === 'string' ? ch.id : '';
-    const chapterNumber = typeof ch.sort_order === 'number' ? ch.sort_order + 1 : i + 1;
-    const epId = chId
-      ? resolveEpisodeIdForChapter(rawEpisodes as never, rawChapters as never, chId)
-      : undefined;
-    const sections = Array.isArray(ch.sections)
-      ? (ch.sections as Array<{ content_file?: unknown }>)
-      : [];
-    const hasProse = sections.some((sec) => {
-      if (typeof sec?.content_file !== 'string' || !sec.content_file.trim()) return false;
-      const abs = path.resolve(projectPath, sec.content_file);
-      if (!existsSync(abs)) return false;
-      try {
-        return readFileSync(abs, 'utf-8').trim().length > 0;
-      } catch {
-        return false;
-      }
-    });
-    const summaryRow = epId ? summaryByEpisode.get(epId) : undefined;
-    const isStale = Boolean(
-      typeof summaryRow?.summary.degradedNote === 'string' &&
-        summaryRow.summary.degradedNote.includes(MENTION_SYNOPSIS_STALE_NOTE),
-    );
-    priorDraftedChapters.push({
-      chapterNumber,
-      ...(epId ? { episodeId: epId } : {}),
-      hasProse,
-      hasFreshSummary: Boolean(summaryRow) && !isStale,
-      hasFreshWorldExtraction: Boolean(summaryRow) && !isStale,
-    });
-  }
+  const priorDraftedChapters = await collectPriorDraftedChapters({
+    projectPath,
+    projectId,
+    rawChapters,
+    rawEpisodes,
+    summaryByEpisode,
+  });
 
   const {
     outlineMirrorStale,
@@ -1388,61 +1220,36 @@ export async function evaluateProjectPreWriteReadiness(
     optionOutlineDepth: options.outlineDepth,
     priorDraftedChapters,
   });
-  const valve = evaluatePreWriteReadinessValve({
+  const raw = {
+    ...options,
+    outlineDepth,
+    creativeBrief,
+    worldSetting,
+    outlineV2: rawDoc.outline_v2,
+    episodeOutlines: rawEpisodes.length ? rawEpisodes : undefined,
+    sceneGraph: rawDoc.scene_graph,
+    assetCards: Array.isArray(rawDoc.asset_cards) ? rawDoc.asset_cards : undefined,
+    writingRules,
+    configuredTextModelReason: textModelStatus.reason,
+    atlasEnabled: atlasEnabled || undefined,
+    atlasWorkspace,
+    customSystemTables,
+    priorDraftedChapters: priorDraftedChapters.length ? priorDraftedChapters : undefined,
+    staleSummaryEpisodeIds: staleSummaryEpisodeIds.length ? staleSummaryEpisodeIds : undefined,
+    storyDecisions: novelObj?.story_decisions,
     targetEpisodeId: resolvedEpId,
-    ...(options.targetChapterNumber !== undefined
-      ? { targetChapterNumber: options.targetChapterNumber }
-      : {}),
-    ...(outlineDepth ? { outlineDepth } : {}),
-    ...(options.skipReadinessValve !== undefined
-      ? { skipReadinessValve: options.skipReadinessValve }
-      : {}),
-    ...(creativeBrief ? { creativeBrief } : {}),
-    ...(worldSetting ? { worldSetting: worldSetting as PreWriteValveInput['worldSetting'] } : {}),
-    ...(rawDoc.outline_v2
-      ? { outlineV2: rawDoc.outline_v2 as PreWriteValveInput['outlineV2'] }
-      : {}),
-    ...(rawEpisodes.length
-      ? { episodeOutlines: rawEpisodes as unknown as PreWriteValveInput['episodeOutlines'] }
-      : {}),
-    ...(rawDoc.scene_graph
-      ? { sceneGraph: rawDoc.scene_graph as PreWriteValveInput['sceneGraph'] }
-      : {}),
-    ...(Array.isArray(rawDoc.asset_cards)
-      ? { assetCards: rawDoc.asset_cards as PreWriteValveInput['assetCards'] }
-      : {}),
-    ...(options.chapterBrief ? { chapterBrief: options.chapterBrief } : {}),
-    ...(options.protagonistCardId ? { protagonistCardId: options.protagonistCardId } : {}),
-    ...(options.povCharacterIds ? { povCharacterIds: options.povCharacterIds } : {}),
     writingRulesInitialized,
-    ...(writingRules ? { writingRules } : {}),
     writingStyleEstablished,
     characterDesignSchoolEstablished,
     hasActiveStyleExemplars: exemplarState.hasActiveStyleExemplars,
     hasConfiguredTextModel: textModelStatus.configured,
-    ...(textModelStatus.reason ? { configuredTextModelReason: textModelStatus.reason } : {}),
     hasExistingChapters,
     outlineMirrorStale,
-    ...(atlasEnabled ? { atlasEnabled: true } : {}),
-    ...(atlasWorkspace ? { atlasWorkspace } : {}),
-    ...(options.usesSystemPanel !== undefined ? { usesSystemPanel: options.usesSystemPanel } : {}),
-    ...(options.previousChapterProseLanded !== undefined
-      ? { previousChapterProseLanded: options.previousChapterProseLanded }
-      : {}),
-    ...(options.previousChapterSkipped !== undefined
-      ? { previousChapterSkipped: options.previousChapterSkipped }
-      : {}),
-    ...(options.explicitSkippedChapters
-      ? { explicitSkippedChapters: options.explicitSkippedChapters }
-      : {}),
-    ...(priorDraftedChapters.length ? { priorDraftedChapters } : {}),
-    ...(staleSummaryEpisodeIds.length ? { staleSummaryEpisodeIds } : {}),
-    ...(Array.isArray(novelObj?.story_decisions)
-      ? { storyDecisions: novelObj!.story_decisions as PreWriteValveInput['storyDecisions'] }
-      : {}),
-  });
-
-  return toPreWriteReadinessResult(valve);
+  };
+  const v = Object.fromEntries(Object.entries(raw).filter(([, val]) => val !== undefined));
+  return toPreWriteReadinessResult(
+    evaluatePreWriteReadinessValve(v as unknown as PreWriteValveInput),
+  );
 }
 
 export function registerClosureChainIpc(
@@ -1452,9 +1259,15 @@ export function registerClosureChainIpc(
     project: unknown,
   ) => CapturedNativeProjectAuthorization,
 ) {
-  registerGuardedIpc<[unknown], PreWriteReadinessIpcResult>('closure:check-prewrite-readiness', {
-    frame: 'main',
-    handler: async (event, rawInput: unknown): Promise<PreWriteReadinessIpcResult> => {
+  const reg = createDomainActionRegistrar({ frame: 'main', auth: 'optional-project-bound' });
+  const resolveChainTarget = (input: unknown) => {
+    const p = (input as { projectPath?: unknown } | null | undefined)?.projectPath;
+    return typeof p === 'string' && p.trim() ? { projectPath: p } : undefined;
+  };
+  reg.action<[unknown], PreWriteReadinessIpcResult>({
+    channel: 'closure:check-prewrite-readiness',
+    sandboxWrite: 'allow',
+    handler: async ({ event }, rawInput: unknown): Promise<PreWriteReadinessIpcResult> => {
       const parsed = checkPreWriteReadinessInputSchema.safeParse(rawInput);
       if (!parsed.success) {
         const invalidItem: PreWriteFailedCheck = {
@@ -1509,16 +1322,11 @@ export function registerClosureChainIpc(
     },
   });
 
-  registerGuardedIpc<[RunChapterChainInput], RunChapterChainSummary>('closure:run-chapter-chain', {
-    frame: 'main',
-    extractSandboxTarget: (input) => ({
-      projectPath: (input as { projectPath?: unknown } | null | undefined)?.projectPath,
-    }),
-    handler: async (event, input: RunChapterChainInput): Promise<RunChapterChainSummary> => {
-      assertNotShowcaseSandboxBilling({
-        projectPath: (input as { projectPath?: unknown } | null | undefined)?.projectPath,
-        event,
-      });
+  reg.action<[RunChapterChainInput], RunChapterChainSummary>({
+    channel: 'closure:run-chapter-chain',
+    sandboxWrite: 'billing',
+    resolveProjectTarget: resolveChainTarget,
+    handler: async ({ event }, input: RunChapterChainInput): Promise<RunChapterChainSummary> => {
       const parsed = runChapterChainExtendedInputSchema.safeParse(input);
       if (!parsed.success)
         return {
@@ -1578,6 +1386,10 @@ export function registerClosureChainIpc(
         ...(parsed.data.chapterId ? { chapterId: parsed.data.chapterId } : {}),
         ...(parsed.data.sceneIds ? { sceneIds: parsed.data.sceneIds } : {}),
         ...(parsed.data.readContext ? { readContext: parsed.data.readContext } : {}),
+        ...(parsed.data.postWriteMode ? { postWriteMode: parsed.data.postWriteMode } : {}),
+        ...(parsed.data.checkpointProfile
+          ? { checkpointProfile: parsed.data.checkpointProfile }
+          : {}),
       };
       const operation = manualChapterOperation(request.projectPath, request.actionId);
       const prior = readNativeManualChapterDetached(operation, DEFAULT_NATIVE_DIALOGUE_ACTOR);
@@ -1591,7 +1403,7 @@ export function registerClosureChainIpc(
         return {
           ...(snapshot
             ? summarizeRunSnapshot(snapshot, {
-                pausedStage: isDraftPauseNodeId(snapshot.currentNodeId) ? 'draft' : undefined,
+                pausedStage: resolvePausedStageForNodeId(snapshot.currentNodeId),
               })
             : {}),
           ...savedFact,
@@ -1685,8 +1497,13 @@ export function registerClosureChainIpc(
                 mode: 'discussion',
               });
             setChainRunStubSession(request.projectPath, leaseId, parent.id);
+            clearSessionUserStopped?.(parent.id);
             registerStreamAbortController(parent.id, abort);
-            emit = makeChainEventSender(getWin, parent.id, request.projectPath);
+            emit = wrapChainErrorSentinelSender(
+              makeChainEventSender(getWin, parent.id, request.projectPath),
+              () => runtime.getChainSnapshot(parent.id),
+              isTerminalUnrecoverableChapterErrorSnapshot,
+            );
             association.assertCurrent();
             if (!nativeDialoguePorts.prepareNativeManualChapter)
               throw new Error('native-manual-chapter-port-unavailable');
@@ -1829,7 +1646,7 @@ export function registerClosureChainIpc(
             const savedFact = await manualChapterSavedFact(author);
             const savedSummary = saved
               ? summarizeRunSnapshot(saved, {
-                  pausedStage: isDraftPauseNodeId(saved.currentNodeId) ? 'draft' : undefined,
+                  pausedStage: resolvePausedStageForNodeId(saved.currentNodeId),
                 })
               : undefined;
             if (savedFact.chapterPersisted && savedSummary?.candidateTitles?.length)
@@ -1870,21 +1687,22 @@ export function registerClosureChainIpc(
               errors: runErrors,
             };
           } catch (error) {
+            const abortReason =
+              abort.signal.reason !== undefined ? String(abort.signal.reason) : undefined;
             getLogger().error(
-              { err: error, operation },
+              {
+                err: error,
+                operation,
+                signalAborted: abort.signal.aborted,
+                ...(abortReason ? { abortReason } : {}),
+              },
               'manual chapter intake or execution failed',
             );
             const reason = error instanceof Error ? error.message : String(error);
             const rid = runtime.getChainSnapshot(operation.sessionId)?.runId;
-            if (!abort.signal.aborted)
-              emitChainFail(request.projectPath, operation.sessionId, reason, rid);
-            emit?.({
-              type: 'chain-node-done',
-              data: {
-                nodeId: CHAIN_RUN_SENTINEL_NODE_ID,
-                status: abort.signal.aborted ? 'aborted' : 'error',
-              },
-            });
+            const isAborted = isIpcAbortError(error, abort.signal);
+            if (!isAborted) emitChainFail(request.projectPath, operation.sessionId, reason, rid);
+            emitTerminalChainSentinel(emit, isAborted, reason);
             if (author) {
               const recovery = {
                 title: 'manual chapter recovery',
@@ -1917,7 +1735,7 @@ export function registerClosureChainIpc(
             }
             return {
               ...savedFact,
-              status: abort.signal.aborted ? 'aborted' : 'recovery',
+              status: isAborted ? 'aborted' : 'recovery',
               ...(author ? { manualAuthor: author } : {}),
               errors: [reason, ...savedFact.errors],
             };
@@ -2011,6 +1829,7 @@ export function registerClosureChainIpc(
               )
                 throw new Error('native-manual-chapter-resume-execution-required');
               setChainRunStubSession(current.projectPath, leaseId, parent.id);
+              clearSessionUserStopped?.(parent.id);
               registerStreamAbortController(parent.id, abort);
               current.assertCurrent();
               await runtime.claimChapterSnapshotForResume(
@@ -2041,7 +1860,11 @@ export function registerClosureChainIpc(
                     manual,
                     abort.signal,
                     current.assertCurrent,
-                    makeChainEventSender(getWin, parent.id, current.projectPath),
+                    wrapChainErrorSentinelSender(
+                      makeChainEventSender(getWin, parent.id, current.projectPath),
+                      () => runtime.getChainSnapshot(parent.id),
+                      isTerminalUnrecoverableChapterErrorSnapshot,
+                    ),
                     true,
                   ),
                 resumeRerankIdentity,
@@ -2051,7 +1874,7 @@ export function registerClosureChainIpc(
               const fact = await manualChapterSavedFact(manual.author);
               const snapshotSummary = snapshot
                 ? summarizeRunSnapshot(snapshot, {
-                    pausedStage: isDraftPauseNodeId(snapshot.currentNodeId) ? 'draft' : undefined,
+                    pausedStage: resolvePausedStageForNodeId(snapshot.currentNodeId),
                   })
                 : undefined;
               if (fact.chapterPersisted && snapshotSummary?.candidateTitles?.length)
@@ -2077,7 +1900,7 @@ export function registerClosureChainIpc(
                 errors: [...(snapshot?.errors ?? []), ...fact.errors],
               };
             } finally {
-              getAgentRuntime().releaseChapterSnapshotResume(sessionId);
+              await getAgentRuntime().releaseChapterSnapshotResume(sessionId);
               unregisterStreamAbortController(sessionId, abort);
               gate.release();
             }
@@ -2118,7 +1941,6 @@ export function registerClosureChainIpc(
       projectDir: projectPath,
       channel: 'closure:resume-chapter-chain',
     });
-    // CR-13：whitespace-only editedDraft 拒收（防覆写为空白正文或静默丢编辑）。
     if (editedDraft !== undefined && editedDraft.trim().length === 0) {
       return {
         status: 'error',
@@ -2127,44 +1949,42 @@ export function registerClosureChainIpc(
         ],
       };
     }
-
-    // CR-10 mirror：路径守卫（升级为写级守卫 + 00000 示范书拒绝）。
     try {
       assertWritableSafePath(projectPath);
     } catch (err) {
       if (isShowcaseSandboxReadonlyError(err)) throw err;
-      const msg = err instanceof Error ? err.message : String(err);
-      return { status: 'error', errors: [`projectPath rejected: ${msg}`] };
+      return {
+        status: 'error',
+        errors: [`projectPath rejected: ${err instanceof Error ? err.message : String(err)}`],
+      };
     }
 
     const runtime = getAgentRuntime();
-
     if (action === 'abort') {
       captureAbortedPartialSwipeBestEffort({
         projectPath,
         chapterId,
         artifacts: runtime.getChainSnapshot(sessionId)?.artifacts,
       });
-      await runtime.cancelChapterOperation(sessionId, projectPath, expectedRunId);
-      const cleared = runtime.clearChainSnapshot(sessionId);
-      getLogger().info(
-        { projectPath, sessionId, hadSnapshot: cleared },
-        'closure:resume-chapter-chain: abort → chainSnapshot cleared',
-      );
-      if (cleared) {
-        makeChainEventSender(
-          getWin,
-          sessionId,
-          projectPath,
-        )?.({
-          type: 'chain-node-done',
-          data: { nodeId: CHAIN_RUN_SENTINEL_NODE_ID, status: 'aborted' },
-        });
-      }
-      return {
-        status: 'aborted',
-        errors: cleared ? [] : ['no paused chain to abort (chainSnapshot absent)'],
-      };
+      return executeAuthorAbortChapterChainWithRecovery({
+        projectPath,
+        sessionId,
+        ...(expectedRunId !== undefined ? { expectedRunId } : {}),
+        cancelChapterOperation: (sid, dir, runId) =>
+          runtime.cancelChapterOperation(sid, dir, runId),
+        clearChainSnapshot: (sid) => runtime.clearChainSnapshot(sid),
+        recoverCheckpoint: nativeDialoguePorts.recoverChapterCheckpointOnAuthorAbort,
+        emitAbortedSentinel: () =>
+          makeChainEventSender(
+            getWin,
+            sessionId,
+            projectPath,
+          )?.({
+            type: 'chain-node-done',
+            data: { nodeId: CHAIN_RUN_SENTINEL_NODE_ID, status: 'aborted' },
+          }),
+        logger: getLogger(),
+      });
     }
 
     // Dormant compatibility resume is not an author grant. Historical checkpoints
@@ -2201,30 +2021,18 @@ export function registerClosureChainIpc(
       projectPath,
       async (): Promise<RunChapterChainSummary> => {
         const resumeFlightKey = `${normalizeProjectKey(path.resolve(projectPath))}\0${sessionId}`;
-        if (inFlightChainResumes.has(resumeFlightKey)) {
-          getLogger().info(
-            { projectPath, sessionId },
-            'closure:resume-chapter-chain rejected: resume already in-flight for this session',
-          );
-          return {
-            status: 'error',
-            errors: [`chain_run_active|heldBy=${sessionId}`],
-          };
-        }
+        if (inFlightChainResumes.has(resumeFlightKey))
+          return { status: 'error', errors: [`chain_run_active|heldBy=${sessionId}`] };
         const resumeGate = acquireProjectRun(projectPath, sessionId);
-        if (!resumeGate.ok) {
-          getLogger().info(
-            { projectPath, sessionId, heldBy: resumeGate.held.sessionId },
-            'closure:resume-chapter-chain rejected: another run active in this project',
-          );
+        if (!resumeGate.ok)
           return {
             status: 'error',
             errors: [
               `project_run_active|heldBy=${resumeGate.held.sessionId}|project=${resumeGate.held.projectPath}`,
             ],
           };
-        }
         inFlightChainResumes.add(resumeFlightKey);
+        clearSessionUserStopped?.(sessionId);
         const resumeAbortController = new AbortController();
         registerStreamAbortController(sessionId, resumeAbortController);
         resumeAbortController.signal.addEventListener(
@@ -2238,63 +2046,62 @@ export function registerClosureChainIpc(
           },
           { once: true },
         );
+        let loadedSnapForSentinel: ChainErrorSentinelSnapshotLike | undefined;
+        const emitSentinel = (status: 'error' | 'aborted') => {
+          const snapForMeta = loadedSnapForSentinel ?? runtime.getChainSnapshot(sessionId);
+          const metadata =
+            status === 'error'
+              ? resolveChainErrorSentinelMetadata(
+                  snapForMeta,
+                  isTerminalUnrecoverableChapterErrorSnapshot,
+                  { forceUnresumable: true },
+                )
+              : undefined;
+          makeChainEventSender(
+            getWin,
+            sessionId,
+            projectPath,
+          )?.({
+            type: 'chain-node-done',
+            data: { nodeId: CHAIN_RUN_SENTINEL_NODE_ID, status, ...(metadata ? { metadata } : {}) },
+          } as ChainStreamEvent);
+        };
+        let finalAcceptLanded = false;
+        let finalAcceptArtifact: ChapterAcceptArtifact | undefined;
+        let finalAcceptLandedChapterId: string | undefined;
+        let resumeLeaderRequestId: string | undefined;
+        let resumeCheckpointStatus: 'completed' | 'aborted' | 'error' = 'error';
         try {
-          // Load snapshot for continue/redo; missing or malformed snapshot returns structured error.
-          const snap = await runtime.loadChainSnapshotForResume(
+          // Load snapshot for continue/redo; missing, terminal error, or retired snapshot returns structured error.
+          const loadedSnap = await runtime.loadChainSnapshotForResume(
             sessionId,
             projectPath,
             expectedRunId,
           );
-          if (
-            !snap ||
-            !Array.isArray(snap.completedNodes) ||
-            !snap.artifacts ||
-            typeof snap.artifacts !== 'object' ||
-            Array.isArray(snap.artifacts)
-          ) {
-            getLogger().warn(
-              { projectPath, sessionId, action },
-              'closure:resume-chapter-chain: no paused chain to resume (chainSnapshot absent) → error',
-            );
-            return {
-              status: 'error',
-              errors: ['no paused chain to resume (chainSnapshot absent)'],
-            };
-          }
-          const briefInput = snap?.artifacts?.['chapter_brief_input'] as
+          loadedSnapForSentinel = loadedSnap;
+          const unresumableRefusal = await refuseTerminalErrorSnapshotResume({
+            projectPath,
+            sessionId,
+            action,
+            snap: loadedSnap,
+            ports: nativeDialoguePorts,
+            clearChainSnapshot: () => runtime.clearChainSnapshot(sessionId),
+            emitSentinel,
+            logger: getLogger(),
+          });
+          if (unresumableRefusal) return unresumableRefusal;
+          const snap = loadedSnap!;
+          resumeLeaderRequestId = await resolveResumeLeaderOriginalRequestId(
+            sessionId,
+            snap,
+            nativeDialoguePorts.readNativeOperationSourceRevisions,
+          );
+          const briefInput = snap.artifacts['chapter_brief_input'] as
             | { episodeId?: string; brief?: ChapterBrief }
             | undefined;
           const episodeId = briefInput?.episodeId ?? '';
           const chapterBrief = briefInput?.brief;
-          const isLegacyVerdictPause =
-            snap.status === 'paused' &&
-            snap.escalatePause !== true &&
-            snap.currentNodeId === 'route-agent' &&
-            Object.prototype.hasOwnProperty.call(snap.artifacts ?? {}, 'chapter_accept');
-          if (isLegacyVerdictPause) {
-            runtime.clearChainSnapshot(sessionId);
-            getLogger().info(
-              { projectPath, sessionId, action, currentNodeId: snap.currentNodeId },
-              'closure:resume-chapter-chain: legacy verdict pause → snapshot discarded + rerun prompt（旧停点废弃拦截）',
-            );
-            // 链卡僵尸态防线（mirror abort 分支哨兵）：paused 链被清 → 补 aborted 终态帧。
-            makeChainEventSender(
-              getWin,
-              sessionId,
-              projectPath,
-            )?.({
-              type: 'chain-node-done',
-              data: { nodeId: CHAIN_RUN_SENTINEL_NODE_ID, status: 'aborted' },
-            });
-            return {
-              status: 'error',
-              errors: [
-                '该暂停链停在旧 verdict 停点（链流程重排后已退役）——快照已废弃，请重新发起写章（write_chapter / run-chapter-chain）生成新链。',
-              ],
-            };
-          }
 
-          // loadProject（onAccept 闭包需 episode_outlines + novel.chapters 做 chapterId 映射；directChapterId 优先）。
           let doc: Record<string, unknown> | null = null;
           try {
             const { loadProject } = await import('../sync');
@@ -2307,31 +2114,39 @@ export function registerClosureChainIpc(
             );
             return { status: 'error', errors: [`loadProject failed: ${msg}`] };
           }
-          if (!doc) {
+          if (!doc)
             return {
               status: 'error',
               errors: [`project.yaml at ${projectPath} could not be loaded (corrupt or missing)`],
             };
-          }
 
           const episodeOutlines = (doc as { episode_outlines?: ResolvableEpisode[] })
             .episode_outlines;
           const novelChapters = (doc as { novel?: { chapters?: ResolvableChapter[] } }).novel
             ?.chapters;
           const projectPostWriteDepth = extractProjectPostWriteDepth(doc.creative_preferences);
-          // CR-4.1-08 + #107 R1.1c mirror run 入口：skipReason / no-chapter runId 闭包捕获。
           let acceptSkipReason: ChapterAcceptSkipReason | undefined;
           let acceptSkipRunId: string | undefined;
+          const { effectiveDirectChapterId, createPlan: resumeCreatePlan } =
+            resolveResumeChapterAutoCreatePlan({
+              episodeId,
+              episodeOutlines,
+              novelChapters,
+              requestedChapterId: chapterId,
+              snapshotArtifacts: snap.artifacts,
+            });
           const onAccept = (
             snapshot: { runId: string; artifacts: Record<string, unknown> },
             ctx: { nowISO: string },
           ): ChapterAcceptResult => {
-            const result = buildChapterAccept(snapshot, {
+            const result = buildFinalResumeAcceptCandidate({
+              snapshot,
               nowISO: ctx.nowISO,
               episodeId,
-              ...(episodeOutlines ? { episodeOutlines } : {}),
-              ...(novelChapters ? { novelChapters } : {}),
-              ...(chapterId ? { directChapterId: chapterId } : {}),
+              episodeOutlines,
+              novelChapters,
+              effectiveDirectChapterId,
+              createPlan: resumeCreatePlan,
             });
             if ('skipReason' in result) {
               acceptSkipReason = result.skipReason;
@@ -2340,23 +2155,29 @@ export function registerClosureChainIpc(
             return result;
           };
 
-          // mode 从 sessionId 会话 permissionMode 推（中途切模式反映到续跑 checkpoint 密度）。session 不在内存
-          // （异常 / stub 已逐出）→ 兜底 'suggest'。redo：nodeId 固定 draft-writer-agent（最常见用例，design §3.4
-          // 最小实现；feedback optional）。
-          const session = runtime.getSession(sessionId, projectPath);
-          const mode = deriveCheckpointPolicy(session?.permissionMode ?? 'suggest');
+          const { session, permissionMode: effectivePermissionMode } =
+            resolveResumeEffectivePermissionMode(projectPath, sessionId, runtime);
+          const savedProfile = chapterCheckpointProfileSchema.safeParse(
+            snap.artifacts['checkpoint_profile'],
+          );
+          const mode = deriveCheckpointPolicy(
+            effectivePermissionMode,
+            savedProfile.success ? savedProfile.data : undefined,
+          );
+          const isFinalStagePause = isVerifiedFinalReviewPauseSnapshot(snap);
+          if (action === 'accept' && !isFinalStagePause) {
+            return {
+              status: 'error',
+              errors: [
+                'chapter chain accept refused: checkpoint is not a verified final-review pause',
+              ],
+            };
+          }
           // Consume the exact native pause before either F1a effects or model continuation.
-          // Display metadata and a cached RunSnapshot are not a resume grant.
           await runtime.claimChapterSnapshotForResume(sessionId, projectPath, expectedRunId);
+          snap.artifacts['session_permission_mode'] = effectivePermissionMode;
 
-          // W2 终稿 accept 的 F1a 立即落正文（人审成果先于 E 段持久；失败 graceful 降级 post-persist）。
-          const isFinalStagePause =
-            snap.escalatePause !== true &&
-            (snap.currentNodeId === 'route-agent' || snap.currentNodeId === 'route-decide');
           const isFinalAccept = action === 'accept' || (action === 'continue' && isFinalStagePause);
-          let finalAcceptLanded = false;
-          let finalAcceptArtifact: ChapterAcceptArtifact | undefined;
-          let finalAcceptLandedChapterId: string | undefined;
           const retryDerived =
             action === 'continue' &&
             !isFinalStagePause &&
@@ -2375,9 +2196,7 @@ export function registerClosureChainIpc(
             )
               throw new Error('native-chapter-derived-candidate-mismatch');
             const createPlan = snap.artifacts.chapter_creation_plan;
-            const landed = await runtime.runChapterAuthorAction<
-              import('@closure/desktop-agent').ToolResult
-            >(
+            const landed = await runtime.runChapterAuthorAction<ToolResult>(
               sessionId,
               {
                 chapterId: candidate.chapterId,
@@ -2403,79 +2222,43 @@ export function registerClosureChainIpc(
             finalAcceptLandedChapterId = candidate.chapterId;
           }
           if (isFinalAccept) {
-            const acceptSnap = editedDraft
-              ? { runId: snap.runId, artifacts: applyEditedDraft(snap.artifacts, editedDraft) }
-              : { runId: snap.runId, artifacts: snap.artifacts };
-            const nowISO = new Date().toISOString();
-            let acceptResult = onAccept(acceptSnap, { nowISO });
-            const createPlan = planAutoCreateChapter({
-              episodeId,
-              ...(episodeOutlines ? { episodeOutlines } : {}),
-              ...(novelChapters ? { novelChapters } : {}),
-              ...(chapterId ? { directChapterId: chapterId } : {}),
-            });
-            if (
-              'skipReason' in acceptResult &&
-              acceptResult.skipReason === 'no-chapter' &&
-              createPlan
-            ) {
-              acceptResult = buildChapterAccept(acceptSnap, {
-                nowISO,
-                episodeId,
-                directChapterId: createPlan.stem,
-                ...(episodeOutlines ? { episodeOutlines } : {}),
-                ...(novelChapters ? { novelChapters } : {}),
-              });
-              if ('chapterId' in acceptResult)
-                acceptResult = {
-                  ...acceptResult,
-                  candidate: {
-                    ...acceptResult.candidate,
-                    content: autoCreatedChapterFileContent(
-                      createPlan,
-                      acceptResult.candidate.content,
-                    ),
-                  },
-                };
-            }
-            if ('chapterId' in acceptResult) {
-              try {
-                await acceptNativeChapterCandidate(
+            const { acceptResult } = await executeFinalResumeAcceptLanding({
+              projectPath,
+              sessionId,
+              snap,
+              ...(editedDraft !== undefined ? { editedDraft } : {}),
+              applyEditedDraft,
+              onAccept,
+              acceptCandidate: (candidate) =>
+                acceptNativeChapterCandidate(
                   projectPath,
                   sessionId,
-                  acceptResult,
-                  createPlan ?? undefined,
-                );
+                  candidate,
+                  resumeCreatePlan,
+                  episodeId,
+                ),
+              onLanded: ({ acceptResult: landed, landedChapterId }) => {
                 finalAcceptLanded = true;
-                finalAcceptArtifact = acceptResult;
-                finalAcceptLandedChapterId = acceptResult.chapterId;
-                getLogger().info(
-                  {
-                    projectPath,
-                    sessionId,
-                    chapterId: acceptResult.chapterId,
-                    hasEditedDraft: editedDraft !== undefined,
-                  },
-                  'closure:resume-chapter-chain: final accept F1a 立即落正文（人审成果先于 E 段持久）',
-                );
-              } catch (f1aErr) {
-                // graceful：F1a 失败（章注册竞态 / 落盘异常）→ 跳过，post-persist 兜底（review 语义降级可接受）。
-                const msg = f1aErr instanceof Error ? f1aErr.message : String(f1aErr);
-                getLogger().warn(
-                  { err: msg, projectPath, sessionId },
-                  'closure:resume-chapter-chain: final accept F1a landing failed → fall through to post-persist',
-                );
-              }
-            }
+                finalAcceptArtifact = landed;
+                finalAcceptLandedChapterId = landedChapterId;
+              },
+              persistRunning: () => runtime.persistClaimedChapterSnapshotRunning(sessionId, snap),
+            });
+            getLogger().info(
+              {
+                projectPath,
+                sessionId,
+                chapterId: acceptResult.chapterId,
+                hasEditedDraft: editedDraft !== undefined,
+              },
+              'closure:resume-chapter-chain: final accept F1a 立即落正文并持久化 running 检查点',
+            );
           }
 
-          // Redo target dispatch by pauseKind (compact 8-step & legacy 23-step compatible).
           const isCompactSnap =
-            snap.currentNodeId === 'brief-plan' ||
-            snap.currentNodeId === 'draft-write' ||
-            snap.currentNodeId === 'revision-guard' ||
-            snap.currentNodeId === 'route-decide' ||
-            snap.completedNodes.includes('brief-plan');
+            ['brief-plan', 'draft-write', 'revision-guard', 'route-decide'].includes(
+              snap.currentNodeId ?? '',
+            ) || snap.completedNodes.includes('brief-plan');
           const isPlanLoopPause =
             snap.currentNodeId === 'brief-reviewer-node' || snap.currentNodeId === 'brief-plan';
           const redoNodeId = guardOverride
@@ -2490,25 +2273,35 @@ export function registerClosureChainIpc(
                 ? 'draft-write'
                 : 'draft-writer-agent';
           const resumeRedoFrom = action === 'redo' && !guardOverride ? redoNodeId : undefined;
+          const existingArtifactIntent = readArtifactRevisionIntent(
+            snap.artifacts['revision_intent'],
+          );
+          const effectiveRevisionIntent = resolveResumeRedoRevisionIntent({
+            action,
+            ...(revisionIntent ? { revisionIntent } : {}),
+            ...(parsed.data.revisionScope ? { revisionScope: parsed.data.revisionScope } : {}),
+            ...(feedback ? { feedback } : {}),
+            ...(guardOverride ? { guardOverride } : {}),
+            ...(existingArtifactIntent ? { existingRevisionIntent: existingArtifactIntent } : {}),
+          });
           const redoOpts =
             action === 'redo'
               ? {
                   redo: {
                     nodeId: redoNodeId,
                     ...(feedback ? { feedback } : {}),
-                    ...(revisionIntent ? { revisionIntent } : {}),
+                    ...(effectiveRevisionIntent ? { revisionIntent: effectiveRevisionIntent } : {}),
                     ...(guardOverride ? { guardOverride } : {}),
                   },
                 }
               : {};
 
-          // dogfood T1 Stage 6：resume/redo 重跑同样流链事件（sessionId = 原 parent 会话——seq 计数
-          // 跨 run 递增，redo 重跑的 delta 不与旧流混淆）。声明在 try 外——catch 也要发 error 哨兵
-          //（硬 throw 路径链卡/run 态不得永久挂 running）。
-          const emitChainEvent = makeChainEventSender(getWin, sessionId, projectPath);
+          const emitChainEvent = wrapChainErrorSentinelSender(
+            makeChainEventSender(getWin, sessionId, projectPath),
+            () => runtime.getChainSnapshot(sessionId),
+            isTerminalUnrecoverableChapterErrorSnapshot,
+          );
           try {
-            // Story 2.2 WP-E（CR-08-16-201）：显式 ipc 类型——runtime 返 agent RunSnapshotSummary（结构
-            // 兼容），下方 applyStorySyncOnResume 要挂 storySyncReview/storySyncLanded（ipc type 字段）。
             const chainProj = (() => {
               try {
                 return getProject(path.resolve(projectPath));
@@ -2542,19 +2335,16 @@ export function registerClosureChainIpc(
                         nativeOperation: {
                           basis: snap.artifacts[
                             'native_chapter_source_basis'
-                          ] as import('@closure/shared-contracts').PiNativeChapterSourceBasis,
+                          ] as PiNativeChapterSourceBasis,
                         },
                         ...(retryDerived ? { retryDerived: true as const } : {}),
                         requirement: episodeId,
-                        // W2：final accept 携 editedDraft（resume 读回 applyEditedDraft 覆写 → E 段对改后正文提取）。
-                        // CR-2c：resumeRedoFrom（redo 按 pauseKind 分派的目标——plan pause 回 A1 / audit pause 回
-                        // draft-writer；簇 1 workflow 消费 redo 边界移除）。
                         resume: {
                           fromSnapshot: true,
                           ...(editedDraft !== undefined ? { editedDraft } : {}),
                           ...(resumeRedoFrom !== undefined ? { redoFrom: resumeRedoFrom } : {}),
                         },
-                        ...(retryDerived ? {} : { onAccept }),
+                        ...(retryDerived || finalAcceptLanded ? {} : { onAccept }),
                         mode,
                         ...(projectPostWriteDepth ? { projectPostWriteDepth } : {}),
                         ...redoOpts,
@@ -2565,9 +2355,6 @@ export function registerClosureChainIpc(
                 ),
             );
 
-            // Story 4.3 Step 6（design §3.8）：escalate mode-gating（两入口一致，mirror write_chapter agent +
-            // run-chapter-chain）。resume 续跑后若 route=escalate_user，按 mode.escalateMode 分派。
-            // auto-trust accept → 复用 4.6 accept 路径真落盘；revise → redo 重跑；parse 失败 → degrade（不假 pass）。
             let autoTrustAccept = false;
             if (summary.routeDecision?.decision === 'escalate_user') {
               const result = await handleEscalateAutoTrust(
@@ -2589,8 +2376,7 @@ export function registerClosureChainIpc(
             // Resume 终态落盘语义：execution/auto 对等直落（WS-2 五态权限契约），suggest/readonly 进审核面。
             const isStubChainSession = session?.agentName === 'chapter-chain-dogfood';
             const persistMode: 'direct' | 'review' =
-              (session?.permissionMode !== undefined &&
-                isAuthorizedDirectWriteMode(session.permissionMode)) ||
+              isAuthorizedDirectWriteMode(effectivePermissionMode) ||
               autoTrustAccept ||
               isStubChainSession ||
               isFinalAccept
@@ -2600,7 +2386,7 @@ export function registerClosureChainIpc(
               summary.chapterPersisted = true;
               await persistCandidateTitlesForChapter(
                 projectPath,
-                summary.chapter_accept?.chapterId ?? chapterId,
+                finalAcceptLandedChapterId ?? summary.chapter_accept?.chapterId ?? chapterId,
                 (summary as { candidateTitles?: string[] }).candidateTitles,
               );
             } else {
@@ -2616,20 +2402,19 @@ export function registerClosureChainIpc(
                   episodeId,
                   ...(episodeOutlines ? { episodeOutlines } : {}),
                   ...(novelChapters ? { novelChapters } : {}),
-                  ...(chapterId ? { directChapterId: chapterId } : {}),
+                  ...(effectiveDirectChapterId
+                    ? { directChapterId: effectiveDirectChapterId }
+                    : {}),
                   ...(acceptSkipRunId !== undefined ? { runId: acceptSkipRunId } : {}),
                 },
               );
             }
 
-            // Story 2.2 WP-E（CR-08-16-201）：resume 终态 story-sync 反哺消费（详 applyStorySyncOnResume
-            // 块注释——缺省档链段必 pause，终态提取只经此回到落盘点）。mutates summary（storySyncReview /
-            // storySyncLanded 供 UI 路由），失败 graceful 不 fail resume。
             await applyStorySyncOnResume({
               summary,
               projectPath,
               sessionId,
-              permissionMode: session?.permissionMode ?? 'suggest',
+              permissionMode: effectivePermissionMode,
               chapterId,
               autoTrustAccepted: autoTrustAccept,
             });
@@ -2641,12 +2426,10 @@ export function registerClosureChainIpc(
                 action,
                 status: summary.status,
                 routeDecision: summary.routeDecision?.decision,
-                // #93 P0-2：落盘诊断三元组——envelope 在不在（chapter_accept）、落没落（chapterPersisted）、
-                // 为何没落（acceptSkipReason——no-draft/no-chapter/no-nowiso，此前日志不暴露致 persisted:false 无从归因）。
                 envelope: !!summary.chapter_accept,
                 persisted: summary.chapterPersisted === true,
                 acceptSkipReason: acceptSkipReason ?? null,
-                sessionMode: session?.permissionMode ?? 'suggest(fallback)',
+                sessionMode: effectivePermissionMode,
                 autoTrustAccept,
               },
               'closure:resume-chapter-chain: action completed',
@@ -2731,145 +2514,179 @@ export function registerClosureChainIpc(
               const errMsg = summary.errors.filter(Boolean).join('；') || '写章链续跑失败';
               emitChainFail(projectPath, sessionId, errMsg, rid, ro);
             }
+            resumeCheckpointStatus =
+              summary.status === 'completed' || summary.status === 'paused'
+                ? 'completed'
+                : summary.status === 'aborted'
+                  ? 'aborted'
+                  : 'error';
             return summary;
           } catch (err) {
             const msg = err instanceof Error ? err.message : String(err);
+            const abortReason =
+              resumeAbortController.signal.reason !== undefined
+                ? String(resumeAbortController.signal.reason)
+                : undefined;
             getLogger().error(
-              { err: msg, projectPath, sessionId, action },
+              {
+                err: msg,
+                projectPath,
+                sessionId,
+                action,
+                signalAborted: resumeAbortController.signal.aborted,
+                ...(abortReason ? { abortReason } : {}),
+              },
               'closure:resume-chapter-chain: failed',
             );
             const rid = expectedRunId ?? runtime.getChainSnapshot(sessionId)?.runId;
-            if (!resumeAbortController.signal.aborted)
+            const isAborted = isIpcAbortError(err, resumeAbortController.signal);
+            resumeCheckpointStatus = isAborted ? 'aborted' : 'error';
+            if (!isAborted)
               emitChainFail(projectPath, sessionId, msg, rid, {
                 resume: true,
                 persisted: finalAcceptLanded,
               });
-            emitChainEvent?.({
-              type: 'chain-node-done',
-              data: { nodeId: CHAIN_RUN_SENTINEL_NODE_ID, status: 'error' },
-            });
+            emitTerminalChainSentinel(emitChainEvent, isAborted, msg);
             if (finalAcceptLanded) {
-              const persistedErr: RunChapterChainSummary & { chapterId?: string } = {
+              return {
                 status: 'error',
                 errors: [`chapter chain resume failed: ${msg}`],
                 chapterPersisted: true,
                 derivationStale: true,
                 ...(finalAcceptArtifact ? { chapter_accept: finalAcceptArtifact } : {}),
                 ...(finalAcceptLandedChapterId ? { chapterId: finalAcceptLandedChapterId } : {}),
-              };
-              return persistedErr;
+              } as RunChapterChainSummary & { chapterId?: string };
             }
             captureAbortedPartialSwipeBestEffort({
               projectPath,
               chapterId,
               artifacts: runtime.getChainSnapshot(sessionId)?.artifacts,
             });
-            return { status: 'error', errors: [`chapter chain resume failed: ${msg}`] };
+            return {
+              status: isAborted ? 'aborted' : 'error',
+              errors: isAborted ? [] : [`chapter chain resume failed: ${msg}`],
+            };
           }
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error);
+          if (finalAcceptLanded) {
+            getLogger().error(
+              { err: message, projectPath, sessionId, action, persisted: true },
+              'closure:resume-chapter-chain: post-land checkpoint persist failed',
+            );
+            emitSentinel('error');
+            return {
+              status: 'error',
+              errors: [`chapter chain resume failed: ${message}`],
+              chapterPersisted: true,
+              derivationStale: true,
+              ...(finalAcceptArtifact ? { chapter_accept: finalAcceptArtifact } : {}),
+              ...(finalAcceptLandedChapterId ? { chapterId: finalAcceptLandedChapterId } : {}),
+            } as RunChapterChainSummary & { chapterId?: string };
+          }
           getLogger().error(
             { err: message, projectPath, sessionId, action },
             'closure:resume-chapter-chain: admission refused',
           );
+          const terminalCatchRefusal = await tryHandleTerminalCheckpointResumeError({
+            message,
+            projectPath,
+            sessionId,
+            expectedRunId,
+            ports: nativeDialoguePorts,
+            clearChainSnapshot: () => runtime.clearChainSnapshot(sessionId),
+            emitErrorSentinel: () => emitSentinel('error'),
+          });
+          if (terminalCatchRefusal) return terminalCatchRefusal;
           return { status: 'error', errors: [`chapter chain resume refused: ${message}`] };
         } finally {
-          inFlightChainResumes.delete(resumeFlightKey);
-          runtime.releaseChapterSnapshotResume(sessionId);
-          resumeGate.release();
-          unregisterStreamAbortController(sessionId, resumeAbortController);
+          try {
+            await settleChapterResumeExit({
+              projectPath,
+              sessionId,
+              leaderRequestId: resumeLeaderRequestId,
+              checkpointStatus: resumeCheckpointStatus,
+              finalAcceptLanded,
+              finishCheckpoint: nativeDialoguePorts.finishNativeChapterResumeCheckpoint,
+              releaseResume: (sid, opts) => runtime.releaseChapterSnapshotResume(sid, opts),
+              logWarn: (meta, msg) => getLogger().warn(meta, msg),
+              logError: (meta, msg) => getLogger().error(meta, msg),
+            });
+          } finally {
+            inFlightChainResumes.delete(resumeFlightKey);
+            resumeGate.release();
+            unregisterStreamAbortController(sessionId, resumeAbortController);
+          }
         }
       },
     );
   };
   registeredResumeChapterChainHandler = handleResumeChapterChain;
-  registerGuardedIpc<[ResumeChapterChainInput], RunChapterChainSummary>(
-    'closure:resume-chapter-chain',
-    {
-      frame: 'main',
-      extractSandboxTarget: (input) => ({
-        projectPath: (input as { projectPath?: unknown } | null | undefined)?.projectPath,
-      }),
-      handler: handleResumeChapterChain,
-    },
-  );
+  reg.action<[ResumeChapterChainInput], RunChapterChainSummary>({
+    channel: 'closure:resume-chapter-chain',
+    sandboxWrite: 'billing',
+    resolveProjectTarget: resolveChainTarget,
+    handler: ({ event }, input) => handleResumeChapterChain(event, input),
+  });
 
-  // Story 7.1 Route 1：B trigger 选区指挥精修——编译改稿意图（design §1[2] / §4.2）。
-  // UI 在 draft checkpoint pause 后用户选段 + 粗指令 → 本 IPC 派 revision-optimizer → 返 RevisionIntent
-  // （用户确认关用）OR null（编译失败 graceful）。确认后 UI 调 resumeChapterChain(action=redo, revisionIntent)。
-  registerGuardedIpc<[CompileRevisionIntentInput], CompileRevisionIntentResult>(
-    'closure:compile-revision-intent',
-    {
-      frame: 'main',
-      extractSandboxTarget: (input) => ({
-        projectPath: (input as { projectPath?: unknown } | null | undefined)?.projectPath,
-      }),
-      handler: async (
-        event,
-        input: CompileRevisionIntentInput,
-      ): Promise<CompileRevisionIntentResult> => {
-        assertNotShowcaseSandboxBilling({
-          projectPath: (input as { projectPath?: unknown } | null | undefined)?.projectPath,
-          event,
-        });
-        const parsed = compileRevisionIntentInputSchema.safeParse(input);
-        if (!parsed.success) {
-          return {
-            intent: null,
-            error: parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '),
-          };
-        }
-        const { projectPath } = parsed.data;
-        assertSenderBoundToProject(event, {
-          projectDir: projectPath,
-          channel: 'closure:compile-revision-intent',
-        });
-        try {
-          assertWritableSafePath(projectPath);
-        } catch (err) {
-          if (isShowcaseSandboxReadonlyError(err)) throw err;
-          const msg = err instanceof Error ? err.message : String(err);
-          return { intent: null, error: `projectPath rejected: ${msg}` };
-        }
-        const runtime = getAgentRuntime();
-        const outcome = await dispatchRevisionOptimizerForIpc(runtime, parsed.data);
-        // dogfood R2 #90：error 文本按实际失败因分三类（此前「optimizer 不可用 / dispatch 失败 / parse 失败」
-        // 三因混一句，用户实碰后无法自诊）。UI 侧 intentCompileError 直显本字符串（i18n 模板透传，零 UI 改动）。
-        if (outcome.status === 'optimizer-unavailable') {
-          return {
-            intent: null,
-            error:
-              '意图编译失败：revision-optimizer 不可用（运行时未接线或版本过旧），请重启应用或手改',
-          };
-        }
-        if (outcome.status === 'dispatch-failed') {
-          // err.message 摘要（截 300 字防超长堆栈文本糊死提示行；全文已在 dispatch warn 日志）。
-          const brief =
-            outcome.message.length > 300 ? `${outcome.message.slice(0, 300)}…` : outcome.message;
-          return { intent: null, error: `意图编译失败：优化器派发失败（${brief}），请重试或手改` };
-        }
-        if (outcome.status === 'parse-failed') {
-          return {
-            intent: null,
-            error: `意图编译失败：优化器输出不符合 RevisionIntent 结构（原文 ${outcome.contentLength} 字已截断记入主进程日志，可查日志归因），请重述或手改`,
-          };
-        }
-        return { intent: outcome.intent };
-      },
+  reg.action<[CompileRevisionIntentInput], CompileRevisionIntentResult>({
+    channel: 'closure:compile-revision-intent',
+    sandboxWrite: 'billing',
+    resolveProjectTarget: resolveChainTarget,
+    handler: async (
+      { event },
+      input: CompileRevisionIntentInput,
+    ): Promise<CompileRevisionIntentResult> => {
+      const parsed = compileRevisionIntentInputSchema.safeParse(input);
+      if (!parsed.success) {
+        return {
+          intent: null,
+          error: parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '),
+        };
+      }
+      const { projectPath } = parsed.data;
+      assertSenderBoundToProject(event, {
+        projectDir: projectPath,
+        channel: 'closure:compile-revision-intent',
+      });
+      try {
+        assertWritableSafePath(projectPath);
+      } catch (err) {
+        if (isShowcaseSandboxReadonlyError(err)) throw err;
+        return {
+          intent: null,
+          error: `projectPath rejected: ${err instanceof Error ? err.message : String(err)}`,
+        };
+      }
+      const outcome = await dispatchRevisionOptimizerForIpc(getAgentRuntime(), parsed.data);
+      if (outcome.status === 'optimizer-unavailable') {
+        return {
+          intent: null,
+          error:
+            '意图编译失败：revision-optimizer 不可用（运行时未接线或版本过旧），请重启应用或手改',
+        };
+      }
+      if (outcome.status === 'dispatch-failed') {
+        const brief =
+          outcome.message.length > 300 ? `${outcome.message.slice(0, 300)}…` : outcome.message;
+        return { intent: null, error: `意图编译失败：优化器派发失败（${brief}），请重试或手改` };
+      }
+      if (outcome.status === 'parse-failed') {
+        return {
+          intent: null,
+          error: `意图编译失败：优化器输出不符合 RevisionIntent 结构（原文 ${outcome.contentLength} 字已截断记入主进程日志，可查日志归因），请重述或手改`,
+        };
+      }
+      return { intent: outcome.intent };
     },
-  );
+  });
 
   // ── 链流程重排 W4（R6）：closure:re-extract-chapter（链外重提取，D4 同项目单 run 闸）──
-  registerGuardedIpc<[unknown], ReExtractChapterResult>('closure:re-extract-chapter', {
-    frame: 'main',
-    extractSandboxTarget: (input) => ({
-      projectPath: (input as { projectPath?: unknown } | null | undefined)?.projectPath,
-    }),
-    handler: async (event, input): Promise<ReExtractChapterResult> => {
-      assertNotShowcaseSandboxBilling({
-        projectPath: (input as { projectPath?: unknown } | null | undefined)?.projectPath,
-        event,
-      });
+  reg.action<[unknown], ReExtractChapterResult>({
+    channel: 'closure:re-extract-chapter',
+    sandboxWrite: 'billing',
+    resolveProjectTarget: resolveChainTarget,
+    handler: async ({ event }, input): Promise<ReExtractChapterResult> => {
       const parsed = reExtractChapterInputSchema.safeParse(input);
       if (!parsed.success) {
         return {
@@ -2921,11 +2738,9 @@ export function registerClosureChainIpc(
             registerStreamAbortController(parent.id, abortController);
             let archivePending = false;
             try {
-              captureStorySyncBaselinesFromDisk(projectPath);
-              const result = await runtime.reExtractChapter(parent.id, {
-                chapterId,
-                abort: abortController.signal,
-              });
+              const result = await runScopedReExtractChapter(projectPath, parent.id, () =>
+                runtime.reExtractChapter(parent.id, { chapterId, abort: abortController.signal }),
+              );
 
               // Retain the actual legacy producer output before deleting its transient runtime stub.
               if (result.ok && result.storySync && result.storySync.patches.length > 0) {
@@ -3007,94 +2822,93 @@ export function registerClosureChainIpc(
   });
 
   // Chapter derivation freshness status query (`synopsisStale` + `summaryPresent`).
-  registerGuardedIpc<[unknown], ChapterDerivationStatusResult>(
-    'closure:chapter-derivation-status',
-    {
-      frame: 'main',
-      handler: async (event, input): Promise<ChapterDerivationStatusResult> => {
-        const parsed = chapterDerivationStatusInputSchema.safeParse(input);
-        if (!parsed.success) {
-          return { chapters: [] };
-        }
-        const { projectPath, chapterId } = parsed.data;
-        assertSenderBoundToProject(event, {
-          projectDir: projectPath,
-          channel: 'closure:chapter-derivation-status',
-        });
-        try {
-          assertSafePath(projectPath);
-        } catch {
-          return { chapters: [] };
-        }
-        try {
-          const { loadProject } = await import('../sync');
-          const doc = loadProject(projectPath) as Record<string, unknown> | null;
-          if (doc === null) return { chapters: [] };
+  reg.action<[unknown], ChapterDerivationStatusResult>({
+    channel: 'closure:chapter-derivation-status',
+    sandboxWrite: 'allow',
+    handler: async ({ event }, input): Promise<ChapterDerivationStatusResult> => {
+      const parsed = chapterDerivationStatusInputSchema.safeParse(input);
+      if (!parsed.success) {
+        return { chapters: [] };
+      }
+      const { projectPath, chapterId } = parsed.data;
+      assertSenderBoundToProject(event, {
+        projectDir: projectPath,
+        channel: 'closure:chapter-derivation-status',
+      });
+      try {
+        assertSafePath(projectPath);
+      } catch {
+        return { chapters: [] };
+      }
+      try {
+        const { loadProject } = await import('../sync');
+        const doc = loadProject(projectPath) as Record<string, unknown> | null;
+        if (doc === null) return { chapters: [] };
 
-          // episodes/chapters defensive 抽取（mirror mentionLedgerDegrade 抽取形态）。
-          const rawEpisodes = doc.episode_outlines;
-          const rawChapters = (doc.novel as { chapters?: unknown } | undefined)?.chapters;
-          if (!Array.isArray(rawChapters)) return { chapters: [] };
-          const episodes = Array.isArray(rawEpisodes)
-            ? rawEpisodes
-                .map((ep) => ep as { id?: unknown; index?: unknown })
-                .filter(
-                  (ep): ep is { id: string; index: number } =>
-                    typeof ep.id === 'string' && typeof ep.index === 'number',
-                )
-            : [];
-          const chapters = rawChapters
-            .map((ch) => ch as { id?: unknown; derivationStale?: unknown })
-            .filter(
-              (ch): ch is { id: string; derivationStale?: unknown } => typeof ch.id === 'string',
-            );
-
-          // db 章摘要行（projectId 未注册 → 空 = 全章未提取，如实）。
-          const projectId = getProject(path.resolve(projectPath))?.projectId;
-          const summaries = projectId ? listChapterSummaries(projectId) : [];
-          const summaryByEpisode = new Map(summaries.map((row) => [row.episodeId, row]));
-          const { readChapterDerivationStateMapReadOnly } = await import(
-            '../db/chapterDerivationState'
+        // episodes/chapters defensive 抽取（mirror mentionLedgerDegrade 抽取形态）。
+        const rawEpisodes = doc.episode_outlines;
+        const rawChapters = (doc.novel as { chapters?: unknown } | undefined)?.chapters;
+        if (!Array.isArray(rawChapters)) return { chapters: [] };
+        const episodes = Array.isArray(rawEpisodes)
+          ? rawEpisodes
+              .map((ep) => ep as { id?: unknown; index?: unknown })
+              .filter(
+                (ep): ep is { id: string; index: number } =>
+                  typeof ep.id === 'string' && typeof ep.index === 'number',
+              )
+          : [];
+        const chapters = rawChapters
+          .map((ch) => ch as { id?: unknown; derivationStale?: unknown })
+          .filter(
+            (ch): ch is { id: string; derivationStale?: unknown } => typeof ch.id === 'string',
           );
-          const derivationStateMap = readChapterDerivationStateMapReadOnly(projectPath);
 
-          const entries = chapters
-            .filter((ch) => chapterId === undefined || ch.id === chapterId)
-            .map((ch) => {
-              const episodeId = resolveEpisodeIdForChapter(episodes, chapters, ch.id);
-              const row = episodeId !== undefined ? summaryByEpisode.get(episodeId) : undefined;
-              const synopsisStale =
-                typeof row?.summary.degradedNote === 'string' &&
-                row.summary.degradedNote.includes(MENTION_SYNOPSIS_STALE_NOTE);
-              const summaryPresent = row !== undefined;
-              const sqliteState = derivationStateMap.get(ch.id);
-              const derivationStaleFlag =
-                sqliteState !== undefined ? sqliteState.stale : ch.derivationStale === true;
-              return {
-                chapterId: ch.id,
-                ...(episodeId !== undefined ? { episodeId } : {}),
-                summaryPresent,
-                synopsisStale,
-                stale: synopsisStale || !summaryPresent || derivationStaleFlag,
-              };
-            });
-          return { chapters: entries };
-        } catch (err) {
-          const msg = err instanceof Error ? err.message : String(err);
-          getLogger().warn(
-            { err: msg, projectPath },
-            'closure:chapter-derivation-status failed → empty (best-effort query)',
-          );
-          return { chapters: [] };
-        }
-      },
+        // db 章摘要行（projectId 未注册 → 空 = 全章未提取，如实）。
+        const projectId = getProject(path.resolve(projectPath))?.projectId;
+        const summaries = projectId ? listChapterSummaries(projectId) : [];
+        const summaryByEpisode = new Map(summaries.map((row) => [row.episodeId, row]));
+        const { readChapterDerivationStateMapReadOnly } = await import(
+          '@closure/storage-engine/db/chapterDerivationState'
+        );
+        const derivationStateMap = readChapterDerivationStateMapReadOnly(projectPath);
+
+        const entries = chapters
+          .filter((ch) => chapterId === undefined || ch.id === chapterId)
+          .map((ch) => {
+            const episodeId = resolveEpisodeIdForChapter(episodes, chapters, ch.id);
+            const row = episodeId !== undefined ? summaryByEpisode.get(episodeId) : undefined;
+            const synopsisStale =
+              typeof row?.summary.degradedNote === 'string' &&
+              row.summary.degradedNote.includes(MENTION_SYNOPSIS_STALE_NOTE);
+            const summaryPresent = row !== undefined;
+            const sqliteState = derivationStateMap.get(ch.id);
+            const derivationStaleFlag =
+              sqliteState !== undefined ? sqliteState.stale : ch.derivationStale === true;
+            return {
+              chapterId: ch.id,
+              ...(episodeId !== undefined ? { episodeId } : {}),
+              summaryPresent,
+              synopsisStale,
+              stale: synopsisStale || !summaryPresent || derivationStaleFlag,
+            };
+          });
+        return { chapters: entries };
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        getLogger().warn(
+          { err: msg, projectPath },
+          'closure:chapter-derivation-status failed → empty (best-effort query)',
+        );
+        return { chapters: [] };
+      }
     },
-  );
+  });
 
   // 2A 写后改稿三层防遗忘闭环：持久化 stale 章节清单只读 IPC（冷重启不丢失，供 UI Toast 与写作页提示）。
-  registerGuardedIpc<[string], StaleChapterNoticeItem[]>('closure:list-stale-chapters', {
-    frame: 'main',
-    handler: async (event, projectPath: string): Promise<StaleChapterNoticeItem[]> => {
+  reg.action<[string], StaleChapterNoticeItem[]>({
+    channel: 'closure:list-stale-chapters',
+    sandboxWrite: 'allow',
+    handler: async ({ event }, projectPath: string): Promise<StaleChapterNoticeItem[]> => {
       if (typeof projectPath !== 'string' || projectPath.trim().length === 0) return [];
       assertSenderBoundToProject(event, {
         projectDir: projectPath,
@@ -3136,15 +2950,6 @@ export async function prepareChapterChainSessionForIpc(
   return prepareChapterChainSession(
     resolvedTavern ? { ...input, tavernSovereignty: resolvedTavern.sovereignty } : input,
   );
-}
-
-function parseTimestampMs(raw: unknown): number {
-  if (typeof raw === 'number' && Number.isSafeInteger(raw) && raw >= 0) return raw;
-  if (typeof raw === 'string' && raw.trim().length > 0) {
-    const parsed = Date.parse(raw);
-    if (Number.isFinite(parsed) && parsed >= 0) return Math.floor(parsed);
-  }
-  return 0;
 }
 
 const STALE_ADULT_ONLY_OPTS = { stripAdultOnly: true, stripAuthorOnly: false } as const;
@@ -3266,19 +3071,23 @@ export async function listStaleChaptersForProject(
     const projectId = getProject(path.resolve(projectPath))?.projectId;
     const summaries = projectId ? listChapterSummaries(projectId) : [];
     const summaryByEpisode = new Map(summaries.map((row) => [row.episodeId, row]));
-    const { readChapterDerivationStateMapReadOnly } = await import('../db/chapterDerivationState');
+    const { readChapterDerivationStateMapReadOnly } = await import(
+      '@closure/storage-engine/db/chapterDerivationState'
+    );
     const derivationStateMap = readChapterDerivationStateMapReadOnly(projectPath);
 
     const conservativeMentionByEpisode = new Map<string, number>();
     if (projectId) {
       try {
-        const { queryMentionLedger } = await import('../db/mentionLedgerRepository');
+        const { queryMentionLedger } = await import(
+          '@closure/storage-engine/db/mentionLedgerRepository'
+        );
         const mentions = queryMentionLedger(projectId);
         for (const row of mentions) {
-          if (row.source === 'conservative') {
-            const ts = parseTimestampMs(row.updatedAt);
-            const prev = conservativeMentionByEpisode.get(row.episodeId) ?? 0;
-            if (ts >= prev) conservativeMentionByEpisode.set(row.episodeId, ts);
+          if (row.source !== 'conservative') continue;
+          const ts = parseSqliteOrIsoTimestampMs(row.updatedAt);
+          if (ts >= (conservativeMentionByEpisode.get(row.episodeId) ?? 0)) {
+            conservativeMentionByEpisode.set(row.episodeId, ts);
           }
         }
       } catch {
@@ -3289,13 +3098,7 @@ export async function listStaleChaptersForProject(
     const items: StaleChapterNoticeItem[] = [];
     for (const ch of chapters) {
       const episodeId = resolveEpisodeIdForChapter(episodes, chapters, ch.id);
-      const sections = Array.isArray(ch.sections)
-        ? (ch.sections as Array<{ content_file?: unknown }>)
-        : [];
-      const relFile =
-        typeof sections[0]?.content_file === 'string' && sections[0].content_file.trim().length > 0
-          ? sections[0].content_file.trim()
-          : `chapters/${ch.id}.md`;
+      const { sectionFiles, relFile } = extractChapterSectionFiles(ch, ch.id);
       if (
         !allowAdult &&
         isChapterExcludedForStaleTrack(
@@ -3322,15 +3125,19 @@ export async function listStaleChaptersForProject(
           : '';
       if (degradedNote.includes(MENTION_SYNOPSIS_STALE_NOTE)) {
         staleReasons.push('summary-stale');
-        updatedAt = Math.max(updatedAt, parseTimestampMs(summaryRow?.updatedAt));
-      } else if (degradedNote.length > 0 && /stale|修改|过期|降档|失败/i.test(degradedNote)) {
+        updatedAt = Math.max(updatedAt, parseSqliteOrIsoTimestampMs(summaryRow?.updatedAt));
+      } else if (isStaleSummaryDegradedNote(degradedNote)) {
         staleReasons.push('derivation-degraded');
-        updatedAt = Math.max(updatedAt, parseTimestampMs(summaryRow?.updatedAt));
-      }
-
-      if (episodeId !== undefined && conservativeMentionByEpisode.has(episodeId)) {
-        staleReasons.push('mention-degraded');
-        updatedAt = Math.max(updatedAt, conservativeMentionByEpisode.get(episodeId) ?? 0);
+        updatedAt = Math.max(updatedAt, parseSqliteOrIsoTimestampMs(summaryRow?.updatedAt));
+      } else if (
+        summaryRow === undefined &&
+        episodeId !== undefined &&
+        (await hasNonEmptyChapterProse(
+          projectPath,
+          sectionFiles.length > 0 ? sectionFiles : [relFile],
+        ))
+      ) {
+        staleReasons.push('summary-missing');
       }
 
       const sqliteDerivationState = derivationStateMap.get(ch.id);
@@ -3338,6 +3145,16 @@ export async function listStaleChaptersForProject(
         sqliteDerivationState !== undefined
           ? sqliteDerivationState.stale
           : ch.derivationStale === true;
+      const conservativeMentionTs =
+        episodeId !== undefined ? conservativeMentionByEpisode.get(episodeId) : undefined;
+      const mentionReconciledByCleanSync = isMentionReconciledByCleanSync(
+        sqliteDerivationState,
+        conservativeMentionTs,
+      );
+      if (conservativeMentionTs !== undefined && !mentionReconciledByCleanSync) {
+        staleReasons.push('mention-degraded');
+        updatedAt = Math.max(updatedAt, conservativeMentionTs);
+      }
       if (isDerivationStale) {
         staleReasons.push('derivation-stale');
         if (sqliteDerivationState && sqliteDerivationState.updatedAtMs > updatedAt) {
@@ -3387,7 +3204,7 @@ export async function listStaleChaptersForProject(
   }
 }
 
-async function finalizeReExtractedChapterPostWrite(input: {
+const finalizeReExtractedChapterPostWrite = (input: {
   projectPath: string;
   chapterId: string;
   episodeId?: string;
@@ -3395,52 +3212,12 @@ async function finalizeReExtractedChapterPostWrite(input: {
   result: ReExtractChapterResult;
   refreshPrefix: 're_extract' | 'sync_chapter_state';
   logLabel?: string;
-}): Promise<void> {
-  const { projectPath, chapterId, episodeId, autonomy, result, refreshPrefix, logLabel } = input;
-  const resolvedChapterId = result.chapterId ?? chapterId;
-  const resolvedEpisodeId = result.episodeId ?? episodeId;
-  try {
-    const chapterPath = path.join(projectPath, 'chapters', `${resolvedChapterId}.md`);
-    assertWithinProject(projectPath, chapterPath);
-    if (existsSync(chapterPath)) {
-      const bodyText = stripChapterFrontmatter(readFileSync(chapterPath, 'utf-8'));
-      if (bodyText.trim().length > 0) {
-        await writeLintChapterLedger({ projectPath, chapterId: resolvedChapterId, text: bodyText });
-        await settleChapterProseAndEvolution({
-          projectPath,
-          chapterId: resolvedChapterId,
-          ...(resolvedEpisodeId ? { episodeId: resolvedEpisodeId } : {}),
-          text: bodyText,
-          permissionMode: autonomy,
-          onRecordSelfEvolution: recordVerifiedChapterSelfEvolution,
-        });
-      }
-    }
-  } catch (lintErr) {
-    if (logLabel) {
-      getLogger().warn(
-        {
-          err: lintErr instanceof Error ? lintErr.message : String(lintErr),
-          projectPath,
-          chapterId: resolvedChapterId,
-        },
-        `${logLabel}: lint/evolution settlement skipped (best-effort)`,
-      );
-    }
-  }
-  const settled = await settleStorySyncSettingMdPatches(projectPath, resolvedChapterId, result);
-  if (!settled.blocked) {
-    await clearChapterStaleAfterReExtractBestEffort(projectPath, resolvedChapterId);
-  }
-  void import('../graphRag/applicationProduction')
-    .then((m) =>
-      m.scheduleBestEffortSdkNwmPostWriteRefresh({
-        projectPath,
-        reason: `${refreshPrefix}:${resolvedChapterId}`,
-      }),
-    )
-    .catch(() => undefined);
-}
+}): Promise<void> =>
+  finalizeReExtractedChapterPostWriteHelper({
+    ...input,
+    onRecordSelfEvolution: recordVerifiedChapterSelfEvolution,
+    clearChapterStale: clearChapterStaleAfterReExtractBestEffort,
+  });
 
 /**
  * 供 `sync_chapter_state` 工具复用的单源章节状态同步引擎（与 `closure:re-extract-chapter` 等价）。
@@ -3452,6 +3229,7 @@ export async function executeSyncChapterStateForTool(input: {
   chapterId?: string;
   episodeId?: string;
   autoApply?: boolean;
+  forceWorldExtraction?: boolean;
   permissionMode?: SessionPermissionMode;
   signal?: AbortSignal;
   readContext?: unknown;
@@ -3477,23 +3255,9 @@ export async function executeSyncChapterStateForTool(input: {
   let episodeId = input.episodeId?.trim() || undefined;
 
   const { loadProject } = await import('../sync');
-  const doc = loadProject(projectPath) as Record<string, unknown> | null;
-  const rawEpisodes = Array.isArray(doc?.episode_outlines)
-    ? (doc!.episode_outlines as Array<{ id?: unknown; index?: unknown }>).filter(
-        (ep): ep is { id: string; index: number } =>
-          typeof ep.id === 'string' && typeof ep.index === 'number',
-      )
-    : [];
-  const rawChapters = Array.isArray((doc?.novel as { chapters?: unknown } | undefined)?.chapters)
-    ? (
-        doc!.novel as {
-          chapters: Array<{ id?: unknown; sort_order?: unknown; sections?: unknown }>;
-        }
-      ).chapters.filter(
-        (ch): ch is { id: string; sort_order?: number; sections?: unknown } =>
-          typeof ch.id === 'string',
-      )
-    : [];
+  const { rawEpisodes, rawChapters } = extractDocEpisodesAndChapters(
+    loadProject(projectPath) as Record<string, unknown> | null,
+  );
 
   if (!chapterId && episodeId) {
     chapterId = resolveChapterIdForEpisode(rawEpisodes, rawChapters, episodeId) ?? undefined;
@@ -3523,21 +3287,14 @@ export async function executeSyncChapterStateForTool(input: {
     }
   }
 
+  const matchedChapter = rawChapters.find(
+    (c) => normalizeChapterIdParam(c.id) === chapterId || c.id === chapterId,
+  );
+  const resolvedEpId = episodeId ?? resolveEpisodeIdForChapter(rawEpisodes, rawChapters, chapterId);
+  const { sectionFiles, relFile } = extractChapterSectionFiles(matchedChapter, chapterId);
   if (!allowAdult && chapterId) {
     const adultIds = collectAdultProjectEpisodeIds(projectPath);
     const chapterTrackMap = buildProjectChapterTrackMap(path.resolve(projectPath));
-    const matchedChapter = rawChapters.find(
-      (c) => normalizeChapterIdParam(c.id) === chapterId || c.id === chapterId,
-    );
-    const resolvedEpId =
-      episodeId ?? resolveEpisodeIdForChapter(rawEpisodes, rawChapters, chapterId);
-    const sections = Array.isArray(matchedChapter?.sections)
-      ? (matchedChapter!.sections as Array<{ content_file?: unknown }>)
-      : [];
-    const relFile =
-      typeof sections[0]?.content_file === 'string' && sections[0].content_file.trim().length > 0
-        ? sections[0].content_file.trim()
-        : `chapters/${chapterId}.md`;
     if (
       isChapterExcludedForStaleTrack(
         projectPath,
@@ -3592,11 +3349,32 @@ export async function executeSyncChapterStateForTool(input: {
     registerStreamAbortController(parent.id, abortController);
     let archivePending = false;
     try {
-      captureStorySyncBaselinesFromDisk(projectPath);
-      const result = await runtime.reExtractChapter(parent.id, {
-        chapterId,
-        abort: abortController.signal,
-      });
+      const skipWorldExtraction =
+        input.forceWorldExtraction !== true &&
+        (await isEpisodeWorldExtractionFresh({
+          projectPath,
+          projectId: getProject(path.resolve(projectPath))?.projectId,
+          episodeId: resolvedEpId,
+          sectionContentFiles: sectionFiles.length > 0 ? sectionFiles : [relFile],
+        }));
+      const result = await runScopedReExtractChapter(projectPath, parent.id, () =>
+        runtime.reExtractChapter(parent.id, {
+          chapterId,
+          abort: abortController.signal,
+          ...(skipWorldExtraction ? { skipWorldExtraction: true } : {}),
+        }),
+      );
+      if (skipWorldExtraction) {
+        backfillSkipWorldExtractionStats(projectPath, chapterId, resolvedEpId, result);
+      }
+      if (result.ok) {
+        await ensureEpisodeSummaryMaterializedBestEffort({
+          projectPath,
+          chapterId: result.chapterId ?? chapterId,
+          episodeId: result.episodeId ?? resolvedEpId,
+          logLabel: 'sync_chapter_state',
+        });
+      }
       if (result.ok && result.storySync && result.storySync.patches.length > 0) {
         archivePending = true;
         try {
@@ -3616,7 +3394,7 @@ export async function executeSyncChapterStateForTool(input: {
           return {
             ok: false,
             chapterId: result.chapterId ?? chapterId,
-            episodeId: result.episodeId ?? episodeId,
+            episodeId: result.episodeId ?? resolvedEpId,
             reason: `workbench-legacy-archive-failed: ${reason}`,
             result,
           };
@@ -3626,7 +3404,7 @@ export async function executeSyncChapterStateForTool(input: {
         await finalizeReExtractedChapterPostWrite({
           projectPath,
           chapterId,
-          episodeId,
+          episodeId: resolvedEpId,
           autonomy,
           result,
           refreshPrefix: 'sync_chapter_state',
@@ -3653,8 +3431,58 @@ export async function executeSyncChapterStateForTool(input: {
   });
 }
 
+function readArtifactRevisionIntent(raw: unknown): RevisionIntent | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const r = resumeChapterChainInputSchema.safeParse({
+    projectPath: 'x',
+    sessionId: 'x',
+    action: 'redo',
+    revisionIntent: raw,
+  });
+  return r.success ? r.data.revisionIntent : undefined;
+}
+
+export function resolveResumeRedoRevisionIntent(input: {
+  readonly action: 'continue' | 'accept' | 'redo' | 'abort';
+  readonly revisionIntent?: RevisionIntent;
+  readonly revisionScope?: RevisionScopeInput;
+  readonly feedback?: string;
+  readonly guardOverride?: 'force-accept';
+  readonly existingRevisionIntent?: RevisionIntent;
+}): RevisionIntent | undefined {
+  if (input.action !== 'redo') return undefined;
+  const scope: RevisionScope | undefined = input.revisionScope
+    ? normalizeRevisionScope(input.revisionScope)
+    : undefined;
+  if (input.revisionIntent)
+    return scope ? { ...input.revisionIntent, revisionScope: scope } : input.revisionIntent;
+  if (!scope) return undefined;
+  if (input.guardOverride)
+    return input.existingRevisionIntent
+      ? { ...input.existingRevisionIntent, revisionScope: scope }
+      : undefined;
+  const trimmed = input.feedback?.trim() ?? '';
+  const isReshape = scope === 'whole_chapter_reshape';
+  const directive = isReshape
+    ? '按受护栏整章重塑档位（whole_chapter_reshape）重构本章场景节奏、结构与叙事张力（严格保持已确立事实、时间线、角色认知边界与分级双轨守恒）'
+    : '按局部精修档位（surgical）执行最小必要修订（保持未涉及情节与设定原文不变）';
+  return {
+    change: { summary: trimmed || directive, ...(trimmed ? { details: [directive] } : {}) },
+    lockedItems: [],
+    rationale: {
+      source: 'redo-feedback',
+      note: isReshape ? '用户显式选择整章重塑档位重做' : '用户显式选择局部精修档位重做',
+    },
+    provenance: {
+      rawUserInstruction: trimmed || directive,
+      compilerNote: `由 redo 显式 revisionScope=${scope} 生成的最小修订意图（整章范围，无选区锚点）`,
+    },
+    revisionScope: scope,
+  };
+}
+
 export {
   reviewExistingChapterForProject,
   type ReviewExistingChapterResult,
 } from '../runtime/closureChain/standaloneChapterReviewRunner';
-import { withRetrievalQuerySession } from '../db/retrievalQuerySession';
+import { withRetrievalQuerySession } from '@closure/storage-engine/db/retrievalQuerySession';

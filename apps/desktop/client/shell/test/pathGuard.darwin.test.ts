@@ -33,7 +33,7 @@ import {
   isCaseInsensitiveVolumeSync,
   isMacosSystemRootSymlinkAlias,
   normalizeScopePathForCompare,
-} from '../main/platform/macosPath';
+} from '@closure/shell-core/platform/macosPath';
 import {
   allowPath,
   assertNotDangerousExecutableFile,
@@ -46,18 +46,18 @@ import {
   issueTransientFileGrant,
   normalizeProjectKey,
   revokePath,
-} from '../main/ipc/pathGuard';
+} from '@closure/shell-core/core/pathGuard';
 import { validatePrivateProfileRoot } from '../main/bootstrap/privateProfile';
-import { projectWriteKey } from '../main/fs/projectWriteLock';
+import { projectWriteKey } from '@closure/storage-engine/fs/projectWriteLock';
 import { registerSelfWrite, unwatchProject, watchProject } from '../main/fs/projectWatcher';
-import * as watchFactory from '../main/fs/watchFactory';
-import * as toolNotify from '../main/ipc/toolNotify';
+import * as watchFactory from '@closure/storage-engine/fs/watchFactory';
+import * as toolNotify from '@closure/shell-core/core/toolNotify';
 import {
   isRestrictedAdultRelativePath,
   normalizeComparableRelPath,
-} from '../main/ipc/toolHandlers/restrictedBlockSanitizer';
-import { assertValidProjectAssetRelativePath } from '../main/imageStudio/visualDiskScanAuthority';
-import { captureManuscriptExportSnapshot } from '../main/fs/manuscriptExportSnapshot';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
+import { assertValidProjectAssetRelativePath } from '@closure/media-research/imageStudio/visualDiskScanAuthority';
+import { captureManuscriptExportSnapshot } from '@closure/media-research/fs/manuscriptExportSnapshot';
 import { fetchClosureFile, relativeIfInside } from '../main/orisonFileProtocol';
 
 const tempDirs: string[] = [];

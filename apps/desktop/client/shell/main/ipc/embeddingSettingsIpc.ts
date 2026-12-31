@@ -6,10 +6,10 @@ import {
   globalMaterialRunBudgetUpdateSchema,
 } from '@closure/shared-contracts/server';
 import type { EmbeddingGlobalIndexCapture, EmbeddingSettings } from '../model/embeddingSettings';
-import type { GlobalMaterialRunBudget } from '../model/globalMaterialRunBudget';
+import type { GlobalMaterialRunBudget } from '@closure/pi-runtime-host/model/globalMaterialRunBudget';
 import { defineGuardedIpcDomain } from '../security/guardedIpc';
 import { canonicalDocumentUrl as documentUrl } from './rendererDocumentUrl';
-import { resolveSenderWatchedProjectDirSafe } from './showcaseExecutionPolicy';
+import { resolveSenderWatchedProjectDirSafe } from '@closure/shell-core/core/showcaseExecutionPolicy';
 
 export function registerEmbeddingSettingsIpc(
   service: EmbeddingSettings,

@@ -1,17 +1,22 @@
-import { useCallback, type Dispatch, type SetStateAction } from 'react';
+import { useCallback, useRef, type Dispatch, type SetStateAction } from 'react';
 import {
   patchTavernBindingForTrack,
   resolveTavernTrackConfig,
   type EnhancedPolicyTrack,
   type TavernDetectedExtension,
-  type TavernOverlapAssessment,
   type TavernPresetAsset,
   type TavernPresetPromptEntry,
   type TavernProjectBinding,
   type TavernPromptOrderGroup,
+  type TavernPromptSmartAnnotation,
   type TavernSamplingParams,
+  type TavernSmartRecommendationItem,
 } from '@closure/shared-contracts';
-import { tavernMutateAsset, tavernQueryPresetDetail } from '../../shared/api/tavernCompatApi';
+import {
+  tavernCancelSmartCompile,
+  tavernMutateAsset,
+  tavernQueryPresetDetail,
+} from '../../shared/api/tavernCompatApi';
 import { requestConfirm, showAppToast } from '../../shared/components/shells';
 import type { TranslateVars } from '../../shared/i18n/useI18n';
 import { useTavernCompatStore } from '../../shared/store/tavernCompatStore';
@@ -19,28 +24,27 @@ import { TAVERN_DISCLAIMER_VERSION } from './tavernCompatConstants';
 import { getTavernErrorMessage } from './tavernCompatI18n';
 import { arrayMove } from './useTavernListDragReorder';
 import type { ResolvedPromptRow } from './TavernPresetPromptRow';
-import type { PromptModuleGroup } from './tavernPresetGrouping';
 import {
-  buildGroupPromptToggleOverrides,
   buildSinglePromptToggleOverrides,
   persistTavernProjectBindingPatch,
   type TavernSaveResult,
 } from './tavernBindingOverrides';
 import {
+  applyTavernSmartRecommendationsFlow,
+  buildAttachDetachedPromptPatch,
   buildDeletedPromptPatch,
   buildSavedPromptPatch,
   downloadJsonBlob,
   pickDefaultOrderGroupIndex,
+  resolveSmartCompileToastKey,
+  shouldAutoEvaluateOnEnable,
+  type PendingPresetImport,
 } from './tavernPresetOrderHelpers';
 
-export interface PendingPresetImport {
-  rawJson: string;
-  originalFilename: string;
-  assessment: TavernOverlapAssessment | null;
-  step: 'overlap' | 'disclaimer';
-}
+export type { PendingPresetImport };
 
 interface UseTavernPresetOrderActionsParams {
+  scope: 'global' | 'project';
   projectPath: string | null;
   track?: EnhancedPolicyTrack;
   isSandboxShowcase: boolean;
@@ -48,9 +52,10 @@ interface UseTavernPresetOrderActionsParams {
   effectiveGroups: TavernPromptOrderGroup[];
   safeGroupIdx: number;
   baseRows: ResolvedPromptRow[];
-  groupedAllRows: PromptModuleGroup[];
-  isFiltered: boolean;
+  visibleRows: readonly ResolvedPromptRow[];
+  dragDisabled: boolean;
   editingEntry: TavernPresetPromptEntry | null;
+  annotationById?: ReadonlyMap<string, TavernPromptSmartAnnotation>;
   setPreset: Dispatch<SetStateAction<TavernPresetAsset | null>>;
   setSaving: Dispatch<SetStateAction<boolean>>;
   setGroupIdx: Dispatch<SetStateAction<number>>;
@@ -58,6 +63,7 @@ interface UseTavernPresetOrderActionsParams {
   setExtensionsDismissed: Dispatch<SetStateAction<boolean>>;
   setPendingImport: Dispatch<SetStateAction<PendingPresetImport | null>>;
   loadOverview: (projectPath: string | null) => Promise<void>;
+  saveGlobalBinding: (binding: TavernProjectBinding) => Promise<TavernSaveResult>;
   saveProjectBinding: (
     projectPath: string,
     binding: TavernProjectBinding,
@@ -66,8 +72,9 @@ interface UseTavernPresetOrderActionsParams {
   t: (key: string, vars?: TranslateVars) => string;
 }
 
-/** Encapsulates preset order CRUD, project-level prompt overrides, and import/export handlers. */
+/** Encapsulates ST 1:1 prompt_order CRUD, project overrides, smart-adapt actions, and import/export. */
 export function useTavernPresetOrderActions({
+  scope,
   projectPath,
   track = 'all_ages',
   isSandboxShowcase,
@@ -75,9 +82,10 @@ export function useTavernPresetOrderActions({
   effectiveGroups,
   safeGroupIdx,
   baseRows,
-  groupedAllRows,
-  isFiltered,
+  visibleRows,
+  dragDisabled,
   editingEntry,
+  annotationById,
   setPreset,
   setSaving,
   setGroupIdx,
@@ -85,10 +93,16 @@ export function useTavernPresetOrderActions({
   setExtensionsDismissed,
   setPendingImport,
   loadOverview,
+  saveGlobalBinding,
   saveProjectBinding,
   onActivePresetChange,
   t,
 }: UseTavernPresetOrderActionsParams) {
+  const compileRoutingMatrix = useTavernCompatStore((s) => s.compileRoutingMatrix);
+  const evaluateSingleEntry = useTavernCompatStore((s) => s.evaluateSingleEntry);
+  const compileLockRef = useRef(false);
+  const lastCompileToastRef = useRef<{ key: string; at: number } | null>(null);
+
   const persistPresetUpdate = useCallback(
     async (patch: {
       prompts?: TavernPresetPromptEntry[];
@@ -117,16 +131,18 @@ export function useTavernPresetOrderActions({
   );
 
   const commitOrderChange = useCallback(
-    async (nextOrder: TavernPromptOrderGroup['order']) => {
-      if (!preset || !activeGroupFor(effectiveGroups, safeGroupIdx)) return;
+    async (nextOrder: TavernPromptOrderGroup['order']): Promise<boolean> => {
+      if (!preset || !effectiveGroups[safeGroupIdx]) return false;
       const nextGroups = effectiveGroups.map((grp, idx) =>
         idx === safeGroupIdx ? { ...grp, order: nextOrder } : grp,
       );
       setPreset((prev) => (prev ? { ...prev, prompt_order: nextGroups } : prev));
-      if (!(await persistPresetUpdate({ prompt_order: nextGroups }))) {
+      const ok = await persistPresetUpdate({ prompt_order: nextGroups });
+      if (!ok) {
         const refreshed = await tavernQueryPresetDetail(preset.id);
         if (refreshed) setPreset(refreshed);
       }
+      return ok;
     },
     [effectiveGroups, persistPresetUpdate, preset, safeGroupIdx, setPreset],
   );
@@ -149,112 +165,97 @@ export function useTavernPresetOrderActions({
   );
 
   const handleReorder = useCallback(
-    (fromIndex: number, toIndex: number) => {
-      if (isFiltered || isSandboxShowcase) return;
+    (fromVisibleIndex: number, toVisibleIndex: number) => {
+      if (dragDisabled || isSandboxShowcase) return;
+      const fromRow = visibleRows[fromVisibleIndex];
+      const toRow = visibleRows[toVisibleIndex];
+      if (!fromRow || !toRow || fromRow.orderIndex === toRow.orderIndex) return;
       void commitOrderChange(
         arrayMove(
           baseRows.map((r) => ({ identifier: r.identifier, enabled: r.enabled })),
-          fromIndex,
-          toIndex,
+          fromRow.orderIndex,
+          toRow.orderIndex,
         ),
       );
     },
-    [baseRows, commitOrderChange, isFiltered, isSandboxShowcase],
+    [baseRows, commitOrderChange, dragDisabled, isSandboxShowcase, visibleRows],
+  );
+
+  const handleEvaluateSingleEntry = useCallback(
+    (identifier: string) => {
+      if (!preset || isSandboxShowcase) return;
+      if (useTavernCompatStore.getState().decisionModelAvailable !== true) return;
+      void evaluateSingleEntry(
+        preset.id,
+        identifier,
+        scope === 'project' && projectPath ? projectPath : undefined,
+      );
+    },
+    [evaluateSingleEntry, isSandboxShowcase, preset, projectPath, scope],
   );
 
   const handleToggleEnabled = useCallback(
-    (identifier: string, checked: boolean, explicitGroup?: PromptModuleGroup) => {
+    (identifier: string, checked: boolean) => {
       if (isSandboxShowcase) return;
-      const targetGroup =
-        groupedAllRows.find((g) => g.rows.some((r) => r.identifier === identifier)) ??
-        explicitGroup;
-
-      if (projectPath) {
-        const current =
-          resolveTavernTrackConfig(useTavernCompatStore.getState().projectBinding, track)
-            .promptEnabledOverrides ?? {};
-        void persistPromptOverrides(
-          buildSinglePromptToggleOverrides(current, identifier, checked, targetGroup),
-        );
-        return;
-      }
-
-      const exclusiveSiblingIds =
-        checked && targetGroup?.isExclusive
-          ? new Set(
-              targetGroup.rows
-                .filter((r) => r.identifier !== identifier && !r.entry.marker)
-                .map((r) => r.identifier),
-            )
-          : null;
-      void commitOrderChange(
-        baseRows.map((row) => ({
-          identifier: row.identifier,
-          enabled:
-            row.identifier === identifier
-              ? checked
-              : exclusiveSiblingIds?.has(row.identifier)
-                ? false
-                : row.enabled,
-        })),
-      );
+      const runToggle = async () => {
+        const ok =
+          scope === 'project' && projectPath
+            ? await persistPromptOverrides(
+                buildSinglePromptToggleOverrides(
+                  resolveTavernTrackConfig(useTavernCompatStore.getState().projectBinding, track)
+                    .promptEnabledOverrides ?? {},
+                  identifier,
+                  checked,
+                ),
+              )
+            : await commitOrderChange(
+                baseRows.map((row) => ({
+                  identifier: row.identifier,
+                  enabled: row.identifier === identifier ? checked : row.enabled,
+                })),
+              );
+        // Wait for global update_preset (sha256) or project override save before auto-evaluating.
+        if (!ok || !checked || !preset) return;
+        const store = useTavernCompatStore.getState();
+        if (store.decisionModelAvailable !== true) return;
+        const ann =
+          annotationById?.get(identifier) ?? store.activeMatrix?.smartAnnotations?.[identifier];
+        if (shouldAutoEvaluateOnEnable(preset, identifier, ann)) {
+          void evaluateSingleEntry(
+            preset.id,
+            identifier,
+            scope === 'project' && projectPath ? projectPath : undefined,
+          );
+        }
+      };
+      void runToggle();
     },
     [
+      annotationById,
       baseRows,
       commitOrderChange,
-      groupedAllRows,
+      evaluateSingleEntry,
       isSandboxShowcase,
       persistPromptOverrides,
+      preset,
       projectPath,
+      scope,
       track,
     ],
   );
 
-  const handleToggleGroupEnabled = useCallback(
-    (group: PromptModuleGroup, checked: boolean) => {
-      if (isSandboxShowcase) return;
-      const fullGroup =
-        groupedAllRows.find((g) => g.id === group.id) ??
-        (group.headerRow
-          ? groupedAllRows.find((g) => g.headerRow?.identifier === group.headerRow?.identifier)
-          : undefined) ??
-        group;
-
-      if (projectPath) {
-        const current =
-          resolveTavernTrackConfig(useTavernCompatStore.getState().projectBinding, track)
-            .promptEnabledOverrides ?? {};
-        void persistPromptOverrides(buildGroupPromptToggleOverrides(current, fullGroup, checked));
-        return;
+  const handleAttachDetachedPrompt = useCallback(
+    async (identifier: string) => {
+      if (!preset || isSandboxShowcase) return;
+      const nextGroups = buildAttachDetachedPromptPatch(effectiveGroups, safeGroupIdx, identifier);
+      if (await persistPresetUpdate({ prompt_order: nextGroups })) {
+        showAppToast({
+          level: 'success',
+          message: t('tavernCompat.presets.detachedAttachedToast', { id: identifier }),
+        });
       }
-
-      const firstPick =
-        checked && fullGroup.isExclusive
-          ? (fullGroup.rows.find((r) => !r.entry.marker) ?? fullGroup.rows[0])
-          : undefined;
-      const groupRowSet = new Set(fullGroup.rows.map((r) => r.identifier));
-      void commitOrderChange(
-        baseRows.map((row) => {
-          if (!groupRowSet.has(row.identifier)) {
-            return { identifier: row.identifier, enabled: row.enabled };
-          }
-          return {
-            identifier: row.identifier,
-            enabled:
-              checked && fullGroup.isExclusive ? row.identifier === firstPick?.identifier : checked,
-          };
-        }),
-      );
     },
-    [
-      baseRows,
-      commitOrderChange,
-      groupedAllRows,
-      isSandboxShowcase,
-      persistPromptOverrides,
-      projectPath,
-      track,
-    ],
+    [effectiveGroups, isSandboxShowcase, persistPresetUpdate, preset, safeGroupIdx, t],
   );
 
   const handleResetPromptOverrides = useCallback(() => {
@@ -264,6 +265,87 @@ export function useTavernPresetOrderActions({
       }
     });
   }, [persistPromptOverrides, t]);
+
+  const handleApplySmartRecommendations = useCallback(
+    async (items: readonly TavernSmartRecommendationItem[]): Promise<boolean> => {
+      if (!preset || isSandboxShowcase || items.length === 0) return false;
+      setSaving(true);
+      try {
+        return await applyTavernSmartRecommendationsFlow({
+          scope,
+          projectPath,
+          presetId: preset.id,
+          track,
+          isSandboxShowcase,
+          items,
+          saveGlobalBinding,
+          saveProjectBinding,
+          t,
+        });
+      } finally {
+        setSaving(false);
+      }
+    },
+    [
+      isSandboxShowcase,
+      preset,
+      projectPath,
+      saveGlobalBinding,
+      saveProjectBinding,
+      scope,
+      setSaving,
+      t,
+      track,
+    ],
+  );
+
+  const handleRunSmartCompile = useCallback(async () => {
+    if (!preset || isSandboxShowcase || compileLockRef.current) return false;
+    compileLockRef.current = true;
+    try {
+      const res = await compileRoutingMatrix({
+        ...(scope === 'project' && projectPath ? { projectPath } : {}),
+        presetId: preset.id,
+        forceRecompile: true,
+        preferHeuristicOnly: false,
+      });
+      if (!res.ok) {
+        if (res.stale || res.cancelled) return false;
+        showAppToast({ level: 'error', message: getTavernErrorMessage(t, res.code, res.error) });
+        return false;
+      }
+      const { compileStatus, compilerBackend, fallbackEntryCount = 0 } = res.matrix;
+      const toastKey = resolveSmartCompileToastKey(
+        compileStatus,
+        compilerBackend,
+        fallbackEntryCount,
+      );
+      const now = Date.now();
+      const signature = `${preset.id}:${toastKey}:${fallbackEntryCount}`;
+      if (
+        !lastCompileToastRef.current ||
+        lastCompileToastRef.current.key !== signature ||
+        now - lastCompileToastRef.current.at > 1500
+      ) {
+        lastCompileToastRef.current = { key: signature, at: now };
+        showAppToast({
+          level: compileStatus === 'decision_partial' ? 'warning' : 'success',
+          message:
+            toastKey === 'tavernCompat.smartAdapt.compileDonePartialToast'
+              ? t(toastKey, { count: fallbackEntryCount })
+              : t(toastKey),
+        });
+      }
+      return true;
+    } finally {
+      compileLockRef.current = false;
+    }
+  }, [compileRoutingMatrix, isSandboxShowcase, preset, projectPath, scope, t]);
+
+  const handleCancelSmartCompile = useCallback(async () => {
+    if (!preset) return;
+    await tavernCancelSmartCompile({ presetId: preset.id, presetSha256: preset.sha256 });
+  }, [preset]);
 
   const handleSaveEntry = useCallback(
     async (nextEntry: TavernPresetPromptEntry, isNew: boolean) => {
@@ -400,8 +482,12 @@ export function useTavernPresetOrderActions({
   return {
     handleReorder,
     handleToggleEnabled,
-    handleToggleGroupEnabled,
+    handleEvaluateSingleEntry,
+    handleAttachDetachedPrompt,
     handleResetPromptOverrides,
+    handleApplySmartRecommendations,
+    handleRunSmartCompile,
+    handleCancelSmartCompile,
     handleSaveEntry,
     handleDeleteEntry,
     finalizePresetImport,
@@ -409,8 +495,4 @@ export function useTavernPresetOrderActions({
     handleDeletePreset,
     handleSaveSampling,
   };
-}
-
-function activeGroupFor(groups: TavernPromptOrderGroup[], idx: number) {
-  return groups[idx] ?? null;
 }

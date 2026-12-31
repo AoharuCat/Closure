@@ -2,11 +2,11 @@ import { createHash } from 'node:crypto';
 import JSZip from 'jszip';
 import { describe, expect, it, vi } from 'vitest';
 import { ARCHIVE_LIMITS, createEmptyAtlas } from '@closure/shared-contracts/atlas';
-import { decodeAtlasZip, encodeAtlasZip } from '../main/atlas/archiveCodec';
+import { decodeAtlasZip, encodeAtlasZip } from '@closure/creative-domains/atlas/archiveCodec';
 
 // The codec never opens the registry DB. Keep the stock cleanup hook on an explicit
 // no-database unit boundary rather than importing the Main application at teardown.
-vi.mock('../main/db/index', () => ({ closeDb: () => {} }));
+vi.mock('@closure/storage-engine/db', () => ({ closeDb: () => {} }));
 
 const sha = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 const png = Buffer.from(

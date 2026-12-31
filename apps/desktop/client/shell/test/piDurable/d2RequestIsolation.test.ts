@@ -4,26 +4,26 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
-
 // dialogueHost → modelsGateway → modelGatewayIpc 会拉起 electron/db 单例；本文件
 // 恒经 createGatewayModels({ gatewayDispatch }) 注入脚本响应，真 gateway 派发在
 // D2 fixture 中不可达——mock 掉整模块（先例：d2DialogueLanes.test.ts 同形 mock）。
 // 注：注入缝下 stub 即网关——payload.fallbacks + onFallback 是 GatewayDispatchFn
 // 的合同面（mirror handleGenerateTextStream 的链回退环；modelGatewayIpc.ts:826-846
 // 的 eligible-failure 推进语义由 stub 忠实模拟）。
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  handleGenerateText: async (): Promise<never> => {
-    throw new Error(
-      'd2-iso fixture: raw gateway dispatch reached — gatewayDispatch injection missing',
-    );
-  },
-  handleGenerateTextStream: async (): Promise<never> => {
-    throw new Error(
-      'd2-iso fixture: raw gateway dispatch reached — gatewayDispatch injection missing',
-    );
-  },
-}));
-
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    handleGenerateText: async (): Promise<never> => {
+      throw new Error(
+        'd2-iso fixture: raw gateway dispatch reached — gatewayDispatch injection missing',
+      );
+    },
+    handleGenerateTextStream: async (): Promise<never> => {
+      throw new Error(
+        'd2-iso fixture: raw gateway dispatch reached — gatewayDispatch injection missing',
+      );
+    },
+  })),
+);
 import type {
   GenerateFallbackEntry,
   GenerateTextPayload,
@@ -36,12 +36,12 @@ import type {
 } from '@closure/shared-contracts';
 import { openClosureDialogueHost } from '../../main/runtime/piDurable/dialogueHost';
 import type { ClosureDialogueHost } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import type {
   GatewayDispatchCall,
   GatewayDispatchFn,
-} from '../../main/runtime/piDurable/modelsGateway';
-import { _setModelConfigDirForTest } from '../../main/ipc/configIpc';
+} from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
 
 // ── MR-3 D2 fixture leaf：request isolation（I02 admission-before-mutation +
 //    per-turn executor/model/fallback/abort 隔离）──

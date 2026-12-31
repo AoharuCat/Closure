@@ -12,7 +12,9 @@ vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn() },
   BrowserWindow: { getAllWindows: () => [] },
 }));
-vi.mock('../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({ keys: [] }) }));
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: () => ({ keys: [] }),
+}));
 vi.mock('../main/ipc/modelGatewayIpc', () => ({
   resolveEmbeddingModel: () => null,
   resolveRerankModel: () => null,
@@ -26,17 +28,17 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
     return transport.generate();
   },
 }));
-import { allowPath } from '../main/ipc/pathGuard';
-import { closeDb } from '../main/db';
-import { ensureProject, getProject } from '../main/db/projectRepository';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
+import { closeDb } from '@closure/storage-engine/db';
+import { ensureProject, getProject } from '@closure/storage-engine/db/projectRepository';
 import { reindexChapter } from '../main/db/chapterChunkIndexer';
 import {
   ensureDialogueHost,
   captureNativeOriginalRequestBookendForProject,
   closeDialogueHostsForProject,
 } from '../main/runtime/piDurable/dialogueHostRegistry';
-import * as factory from '../main/runtime/piDurable/factory';
-import { captureNativeAuthorOperation } from '../main/runtime/piDurable/nativeOperation';
+import * as factory from '@closure/pi-runtime-host/runtime/piDurable/factory';
+import { captureNativeAuthorOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { captureNativeOrdinarySource } from '../main/runtime/piDurable/nativeOrdinarySource';
 import { queryStoryHandler } from '../main/ipc/toolHandlers/closureHandlers';
 import { queryCraftHandler } from '../main/ipc/toolHandlers/closureCraftHandlers';

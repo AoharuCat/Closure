@@ -2,11 +2,18 @@
 
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
+import {
+  atomicWriteFileAsync,
+  ensureDirAsync,
+  existsAsync,
+  readBufferOrNullAsync,
+  statOrNullAsync,
+} from '@closure/storage-engine/fs/asyncAtomicFs';
 import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { app, dialog, shell } from 'electron';
-import { expandLinuxCaseInsensitiveFilters } from './linuxDialogFilters';
+import { expandLinuxCaseInsensitiveFilters } from '@closure/shell-core/ipc/linuxDialogFilters';
 import { showOpenDialogForEvent } from '../platform/macosDialog';
 import { z } from 'zod';
 import {
@@ -60,10 +67,10 @@ import {
   buildManuscriptVisualExport,
   type BuildExportVisualPreflightInput,
   type BuildManuscriptVisualExportInput,
-} from '../fs/manuscriptExportVisuals';
+} from '@closure/media-research/fs/manuscriptExportVisuals';
 import { registerSelfWrite } from '../fs/projectWatcher';
-import { isProjectLockHeld, withProjectLock } from '../fs/projectWriteLock';
-import { getDb } from '../db/index';
+import { isProjectLockHeld, withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
+import { getDb } from '@closure/storage-engine/db';
 import {
   bindVisualAssetUse,
   findVisualAssetBySha256,
@@ -80,7 +87,7 @@ import {
   type BindVisualAssetUseInput,
   type ListVisualAssetsOptions,
   type UpsertVisualAssetInput,
-} from '../db/visualRegistryRepository';
+} from '@closure/storage-engine/db/visualRegistryRepository';
 import {
   authorizeCommunityPackLocalArchive,
   getScopePrefs,
@@ -88,13 +95,13 @@ import {
   listCommunityPacks,
   removeCommunityPack,
   setScopePrefs,
-} from '../imageStudio/communityDictionaryDownloader';
+} from '@closure/media-research/imageStudio/communityDictionaryDownloader';
 import {
   compileHybridVisualPrompt,
   evaluateOpusZeroAnlas,
   groundSingleToken,
   type HybridCompilerOptions,
-} from '../imageStudio/hybridPromptCompiler';
+} from '@closure/media-research/imageStudio/hybridPromptCompiler';
 import {
   authorizeLocalCodexPath,
   importLocalCodex,
@@ -102,7 +109,7 @@ import {
   listCodexSources,
   removeCodexSource,
   toggleCodexSource,
-} from '../imageStudio/personalCodexImporter';
+} from '@closure/media-research/imageStudio/personalCodexImporter';
 import {
   evolvePromptCardGeneration,
   exportPromptCardPackJson,
@@ -110,16 +117,16 @@ import {
   importPromptCardPackJson,
   parsePromptCardsFromXlsxBuffer,
   type PromptCardItem,
-} from '../imageStudio/promptCardEngine';
+} from '@closure/media-research/imageStudio/promptCardEngine';
 import {
   VisualDictionaryService,
   type VisualDictionaryQueryScope,
-} from '../imageStudio/visualDictionaryService';
+} from '@closure/media-research/imageStudio/visualDictionaryService';
 import {
   proposeCoverCompositionSchemes,
   VisualDirectorEngine,
   type VisualDirectorAssessmentInput,
-} from '../imageStudio/visualDirectorEngine';
+} from '@closure/media-research/imageStudio/visualDirectorEngine';
 import {
   configureSharedVisualPipelineService,
   createControlledVisualPipelineExecutor,
@@ -130,12 +137,12 @@ import {
   type VisualPipelineControlAction,
   type VisualPipelineItemExecutor,
   VisualPipelineService,
-} from '../imageStudio/visualPipelineService';
+} from '@closure/media-research/imageStudio/visualPipelineService';
 import {
   buildVisualPosterPackMetadata,
   runVisualPublishPipeline,
   type RunVisualPublishPipelineDependencies,
-} from '../imageStudio/visualPublishService';
+} from '@closure/media-research/imageStudio/visualPublishService';
 import {
   createLocalVisualUpscalerRunner,
   deriveCoverCleanBaseOutputPath,
@@ -151,13 +158,13 @@ export type {
   CoverCompositeRenderRequest,
   RenderCoverCompositePngFn,
 } from '../imageStudio/visualCoverAndPosterRenderer';
-import { assertVisualProviderEngineImplementedIn050 } from '../imageStudio/visualPipelineExecutionHelpers';
+import { assertVisualProviderEngineImplementedIn050 } from '@closure/media-research/imageStudio/visualPipelineExecutionHelpers';
 import {
   applyLockedStylePackToCanonicalIr,
   applyLockedStylePackToRawPrompt,
   resolveLockedVisualStylePack,
-} from '../imageStudio/lockedStylePackHelper';
-import { resolveVisualAssetMetadata } from '../imageStudio/visualEvolutionAndToolsService';
+} from '@closure/media-research/imageStudio/lockedStylePackHelper';
+import { resolveVisualAssetMetadata } from '@closure/media-research/imageStudio/visualEvolutionAndToolsService';
 import {
   assertValidProjectAssetRelativePath,
   buildCharacterGraphPosterRenderSlots,
@@ -166,29 +173,33 @@ import {
   resolveAuthoritativeManuscriptExportContext,
   resolveRealPathWithAncestors,
   sanitizePosterExportInputs,
-  scanAuthoritativeUnregisteredDiskVisuals,
-} from '../imageStudio/visualDiskScanAuthority';
-import { SHOWCASE_SANDBOX_PROJECT_ID } from '../db/projectRepository';
+} from '@closure/media-research/imageStudio/visualDiskScanAuthority';
+import {
+  attachVisualSessionCacheHooks,
+  createOncePerSessionVisualMigrationGate,
+  mergeUnregisteredDiskVisualsAsync,
+} from './visualDiskScanAsync';
+import { SHOWCASE_SANDBOX_PROJECT_ID } from '@closure/storage-engine/db/projectRepository';
 import {
   assertNotInternalProjectMetadataPath,
   assertSafePath,
   assertStrictlyInside,
   assertWithinProject,
   assertWritableSafePath,
-} from './pathGuard';
+} from '@closure/shell-core/core/pathGuard';
 import {
   assertNotDangerousExecutableFile,
   isSensitiveImportSource,
   type PickedImportFile,
 } from './projectFileIpc';
 import { registerProjectLifecycleTeardownHook } from './projectLifecycle';
-import { registerGuardedIpc } from '../security/guardedIpc';
+import { createDomainActionRegistrar } from '../security/domainAction';
 import { registerVisualPublishToolPickIpc } from './visualPublishToolPickIpc';
 import {
   assertVisualUseBindingAllowed,
   checkProposalAdultRestriction,
   resolveVisualScopeAdultEnabled,
-} from '../imageStudio/visualDualTrackGuard';
+} from '@closure/media-research/imageStudio/visualDualTrackGuard';
 import { registerVisualStudioEvolutionIpc } from '../imageStudio/visualStudioEvolutionIpc';
 import {
   assertNotShowcaseSandboxBilling,
@@ -196,7 +207,7 @@ import {
   resolveExecutionPolicy,
   resolveProjectEffectiveRatingTrack,
   resolveSenderWatchedProjectDirSafe,
-} from './showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   MAX_VPACK_IMPORT_BYTES,
   asRecord,
@@ -213,22 +224,22 @@ import {
   extractVisualShowcaseTarget,
   isJobAdultOnly,
   isProposalAdultOnly,
-  isVisualStylePackAdultOnly,
-  lookupProjectIdByDir,
   lookupRegisteredProjectDir,
-  normalizeVisualPathKey,
   readAuthorizedVpackFileBuffer,
   resolveAuthoritativeProjectAllowAdult,
   resolveAuthoritativeStylePackAllowAdult,
   resolveVisualProjectDir,
 } from './visualDirectorAuthHelpers';
+import {
+  isVisualStylePackAdultOnly,
+  lookupProjectIdByDir,
+  normalizeVisualPathKey,
+} from '@closure/media-research/imageStudio/visualDualTrackGuard';
 import { resolveDirectorPlanView } from './showcaseVisualDirectorSeed';
-
 const MAX_PNG_TEXT_INFLATE_BYTES = 4 * 1024 * 1024;
 const ALLOWED_COMMUNITY_PACK_PICK_EXTS = new Set(['.csv', '.json', '.zip', '.txt']);
 const ALLOWED_CODEX_PICK_EXTS = new Set<string>(PERSONAL_CODEX_SUPPORTED_EXTENSIONS);
 const MAX_CODEX_PICK_BATCH = 256;
-
 function validatePickedLocalImportDirectory(
   picked: string,
   label: string,
@@ -412,7 +423,7 @@ function resolveStylePackStorePath(
   return path.join(profileDir, 'visual-style-packs.json');
 }
 
-function extractImageMetadataFromPayload(
+async function extractImageMetadataFromPayload(
   payload: Record<string, unknown>,
   event?: Electron.IpcMainInvokeEvent,
 ) {
@@ -509,10 +520,11 @@ function extractImageMetadataFromPayload(
     assertSafePath(resolved);
     assertStrictlyInside(anchoredDir, resolved);
     assertNotInternalProjectMetadataPath(resolved, anchoredDir);
-    if (!fs.existsSync(resolved) || !fs.statSync(resolved).isFile()) {
-      throw new Error(`Image file not found: ${payload.filePath}`);
-    }
-    bytes = fs.readFileSync(resolved);
+    const st = await statOrNullAsync(resolved);
+    if (!st || !st.isFile()) throw new Error(`Image file not found: ${payload.filePath}`);
+    const readBuf = await readBufferOrNullAsync(resolved);
+    if (!readBuf) throw new Error(`Image file not found: ${payload.filePath}`);
+    bytes = readBuf;
     if (resolvedProjectId && !resolveAllowAdultForAnchored()) {
       const { byRelPath } = loadProjectVisualPathAuthorityMap(resolvedProjectId);
       const lexicalRel = path.relative(anchoredDir, resolved).replace(/\\/g, '/').toLowerCase();
@@ -674,30 +686,25 @@ export function registerVisualDirectorIpc(
   options: RegisterVisualDirectorIpcOptions = {},
 ): () => void {
   const disposers: Array<() => void> = [];
+  const reg = createDomainActionRegistrar({ frame: 'main', auth: 'optional-project-bound' });
   const handle = (
     channel: string,
     listener: (event: Electron.IpcMainInvokeEvent, payload?: unknown) => Promise<unknown> | unknown,
   ) => {
     disposers.push(
-      registerGuardedIpc<[unknown?], unknown>(channel, {
-        frame: 'main',
-        extractSandboxTarget: (raw) => {
-          const target = extractVisualShowcaseTarget(raw);
-          if (
-            target.projectId === undefined &&
-            target.projectDir === undefined &&
-            target.projectPath === undefined &&
-            target.targetPath === undefined
-          ) {
-            return undefined;
-          }
-          return {
-            projectId: target.projectId,
-            projectDir: target.projectDir ?? target.targetPath,
-            projectPath: target.projectPath,
-          };
+      reg.action<[unknown?], unknown>({
+        channel,
+        sandboxWrite: 'allow',
+        resolveProjectTarget: (raw) => {
+          const t = extractVisualShowcaseTarget(raw);
+          const s = (v: unknown) => (typeof v === 'string' ? v : undefined);
+          const dir = s(t.projectDir) ?? s(t.targetPath);
+          const p = s(t.projectPath);
+          return t.projectId === undefined && dir === undefined && p === undefined
+            ? undefined
+            : { projectId: t.projectId, projectDir: dir, projectPath: p };
         },
-        handler: (event, payload) => listener(event, payload),
+        handler: ({ event }, payload) => listener(event, payload),
       }),
     );
   };
@@ -723,6 +730,9 @@ export function registerVisualDirectorIpc(
   const directorEngines = new Map<string, VisualDirectorEngine>();
   const cachedPlans = new Map<string, VisualProductionPlan>();
   const exploreRounds = new Map<string, ExploreRoundRecord>();
+  const legacyMigrationGate =
+    createOncePerSessionVisualMigrationGate<ReturnType<typeof migrateLegacyProjectVisualAssets>>();
+  disposers.push(attachVisualSessionCacheHooks(legacyMigrationGate, lookupProjectIdByDir));
 
   disposers.push(
     registerProjectLifecycleTeardownHook(async (projectPath, mode) => {
@@ -808,7 +818,7 @@ export function registerVisualDirectorIpc(
 
   // ── 1. Asset Registry & Legacy Migration & PNG Metadata Extraction ──
 
-  handle(VISUAL_STUDIO_IPC_CHANNELS.assetsList, (event, raw) => {
+  handle(VISUAL_STUDIO_IPC_CHANNELS.assetsList, async (event, raw) => {
     const req = asRecord(raw);
     const projectId = String(req.projectId ?? '').trim();
     if (!projectId) throw new Error('visual-studio:assets-list requires projectId');
@@ -828,12 +838,11 @@ export function registerVisualDirectorIpc(
     if (projectId !== SHOWCASE_SANDBOX_PROJECT_ID && req.migrateLegacy === true && rawDir) {
       const safeDir = path.resolve(rawDir);
       assertWritableSafePath(safeDir);
-      migration = migrateLegacyProjectVisualAssets({ projectId, projectPath: safeDir });
+      migration = legacyMigrationGate.runOnce(projectId, safeDir, () =>
+        migrateLegacyProjectVisualAssets({ projectId, projectPath: safeDir }),
+      );
     }
-
-    // 路径 D：主进程单源判定项目成人轨权限，严禁信任渲染端传入的 projectAdultRailEnabled
     const authoritativeAllowAdult = resolveAuthoritativeProjectAllowAdult(event, req, projectId);
-
     const extraMetaMap = readVisualAssetExtraMetaMap(projectId);
     const dbAssets = listVisualAssets(projectId, {
       allowedRail: (req.allowedRail ?? req.requestedRail) as VisualContentRail | undefined,
@@ -845,20 +854,14 @@ export function registerVisualDirectorIpc(
       includeDeleted: req.includeDeleted === true,
       limit: typeof req.limit === 'number' ? req.limit : undefined,
     }).map((asset) => hydrateVisualAssetWithExtra(asset, extraMetaMap.get(asset.assetId)));
-
-    // P0-5: Authoritative main-process disk scan (strictly filters out soft-deleted & adult_only SQLite records)
-    let assets = dbAssets;
-    if (req.includeUnregisteredDisk === true) {
-      const scanDir = resolveVisualProjectDir(event, req);
-      if (scanDir) {
-        const diskOnly = scanAuthoritativeUnregisteredDiskVisuals({
-          projectId,
-          projectPath: scanDir,
-          allowAdult: authoritativeAllowAdult,
-        });
-        if (diskOnly.length > 0) assets = [...dbAssets, ...diskOnly];
-      }
-    }
+    const assets = await mergeUnregisteredDiskVisualsAsync({
+      includeUnregisteredDisk: req.includeUnregisteredDisk === true,
+      scanDir:
+        req.includeUnregisteredDisk === true ? resolveVisualProjectDir(event, req) : undefined,
+      projectId,
+      allowAdult: authoritativeAllowAdult,
+      dbAssets,
+    });
     return { assets, authoritativeAllowAdult, ...(migration ? { migration } : {}) };
   });
 
@@ -1060,8 +1063,8 @@ export function registerVisualDirectorIpc(
     return upsertResult;
   });
 
-  handle(VISUAL_STUDIO_IPC_CHANNELS.assetExtractMetadata, (event, raw) => {
-    return extractImageMetadataFromPayload(asRecord(raw), event);
+  handle(VISUAL_STUDIO_IPC_CHANNELS.assetExtractMetadata, async (event, raw) => {
+    return await extractImageMetadataFromPayload(asRecord(raw), event);
   });
 
   handle(
@@ -1100,7 +1103,7 @@ export function registerVisualDirectorIpc(
           assertWritableSafePath(safeProjectDir);
           const absFile = path.resolve(safeProjectDir, existing.relativePath);
           assertStrictlyInside(safeProjectDir, absFile);
-          if (fs.existsSync(absFile)) {
+          if (await existsAsync(absFile)) {
             if (!shell || typeof shell.trashItem !== 'function') {
               return failDel(
                 'System trash is unavailable; refusing silent permanent file deletion.',
@@ -1676,7 +1679,11 @@ export function registerVisualDirectorIpc(
     }
 
     const storePath = resolveStylePackStorePath(getProfileDir(), projectDir, 'write');
-    const persistStylePack = (): { saved: true; pack: VisualStylePack; storePath: string } => {
+    const persistStylePack = async (): Promise<{
+      saved: true;
+      pack: VisualStylePack;
+      storePath: string;
+    }> => {
       const currentPacks = readStylePacksFile(storePath);
       const existingSameId = currentPacks.find((p) => p.packId === pack.packId);
       const existingIsAdult = existingSameId ? isVisualStylePackAdultOnly(existingSameId) : false;
@@ -1695,18 +1702,16 @@ export function registerVisualDirectorIpc(
       };
       const nextPacks = currentPacks.filter((p) => p.packId !== normalizedPack.packId);
       nextPacks.unshift(normalizedPack);
-      fs.mkdirSync(path.dirname(storePath), { recursive: true });
-      if (projectDir) {
-        registerSelfWrite(storePath);
-      }
-      atomicWriteFileSync(storePath, JSON.stringify(nextPacks, null, 2));
+      await ensureDirAsync(path.dirname(storePath));
+      if (projectDir) registerSelfWrite(storePath);
+      await atomicWriteFileAsync(storePath, JSON.stringify(nextPacks, null, 2));
       return { saved: true, pack: normalizedPack, storePath };
     };
 
     if (projectDir) {
       return isProjectLockHeld(projectDir)
-        ? persistStylePack()
-        : await withProjectLock(projectDir, async () => persistStylePack());
+        ? await persistStylePack()
+        : await withProjectLock(projectDir, async () => await persistStylePack());
     }
     return persistStylePack();
   });
@@ -1963,9 +1968,9 @@ export function registerVisualDirectorIpc(
     };
   });
 
-  handle(VISUAL_STUDIO_IPC_CHANNELS.reverseExtractDna, (event, raw) => {
+  handle(VISUAL_STUDIO_IPC_CHANNELS.reverseExtractDna, async (event, raw) => {
     const req = asRecord(raw);
-    const extracted = extractImageMetadataFromPayload(req, event);
+    const extracted = await extractImageMetadataFromPayload(req, event);
     const rawPrompt =
       extracted.normalized?.prompt ??
       extracted.normalized?.v4Prompt?.baseCaption ??
@@ -2110,36 +2115,35 @@ export function registerVisualDirectorIpc(
   );
 
   disposers.push(
-    registerGuardedIpc<[], PickedImportFile | null>(
-      VISUAL_STUDIO_IPC_CHANNELS.pickCommunityPackArchive,
-      {
-        frame: 'main',
-        handler: async (event) => {
-          const dialogPromise = openNativeDialog(event, {
-            properties: ['openFile'],
-            filters: expandLinuxCaseInsensitiveFilters([
-              { name: 'Community Dictionary Archives', extensions: ['zip', 'csv', 'json', 'txt'] },
-            ]),
-          });
-          if (!dialogPromise) return null;
-          const result = await dialogPromise;
-          if (result.canceled || !Array.isArray(result.filePaths) || !result.filePaths[0])
-            return null;
-          const real = validatePickedLocalImportFile(
-            result.filePaths[0],
-            ALLOWED_COMMUNITY_PACK_PICK_EXTS,
-            'community pack archive',
-            resolveVisualProjectDir(event, {}),
-          );
-          const grant = authorizeCommunityPackLocalArchive(real, { senderId: event.sender.id });
-          return {
-            grantId: grant.grantId,
-            filePath: grant.filePath,
-            name: path.basename(grant.filePath),
-          };
-        },
+    reg.action<[], PickedImportFile | null>({
+      channel: VISUAL_STUDIO_IPC_CHANNELS.pickCommunityPackArchive,
+      auth: 'frame-only',
+      sandboxWrite: 'allow',
+      handler: async ({ event }) => {
+        const dialogPromise = openNativeDialog(event, {
+          properties: ['openFile'],
+          filters: expandLinuxCaseInsensitiveFilters([
+            { name: 'Community Dictionary Archives', extensions: ['zip', 'csv', 'json', 'txt'] },
+          ]),
+        });
+        if (!dialogPromise) return null;
+        const result = await dialogPromise;
+        if (result.canceled || !Array.isArray(result.filePaths) || !result.filePaths[0])
+          return null;
+        const real = validatePickedLocalImportFile(
+          result.filePaths[0],
+          ALLOWED_COMMUNITY_PACK_PICK_EXTS,
+          'community pack archive',
+          resolveVisualProjectDir(event, {}),
+        );
+        const grant = authorizeCommunityPackLocalArchive(real, { senderId: event.sender.id });
+        return {
+          grantId: grant.grantId,
+          filePath: grant.filePath,
+          name: path.basename(grant.filePath),
+        };
       },
-    ),
+    }),
   );
 
   handle(VISUAL_STUDIO_IPC_CHANNELS.installCommunityPack, async (event, raw) => {
@@ -2195,65 +2199,64 @@ export function registerVisualDirectorIpc(
   });
 
   disposers.push(
-    registerGuardedIpc<[unknown?], PickedImportFile[]>(
-      VISUAL_STUDIO_IPC_CHANNELS.codexPickLocalFiles,
-      {
-        frame: 'main',
-        handler: async (event, raw) => {
-          const req = asRecord(raw);
-          const pickMode = req.mode === 'directory' ? 'directory' : 'files';
-          const dialogPromise = openNativeDialog(
-            event,
-            pickMode === 'directory'
-              ? { properties: ['openDirectory'] }
-              : {
-                  properties: ['openFile', 'multiSelections'],
-                  filters: expandLinuxCaseInsensitiveFilters([
-                    {
-                      name: 'Personal Prompt Codex',
-                      extensions: PERSONAL_CODEX_SUPPORTED_EXTENSIONS.map((e) =>
-                        e.replace(/^\./, ''),
-                      ),
-                    },
-                  ]),
-                },
-          );
-          if (!dialogPromise) return [];
-          const result = await dialogPromise;
-          if (result.canceled || !Array.isArray(result.filePaths) || result.filePaths.length === 0)
-            return [];
-          const allowedDir = resolveVisualProjectDir(event, req);
-          const senderId = event.sender.id;
-          const validatedRealPaths =
-            pickMode === 'directory'
-              ? [
-                  validatePickedLocalImportDirectory(
-                    result.filePaths[0]!,
-                    'personal codex directory',
+    reg.action<[unknown?], PickedImportFile[]>({
+      channel: VISUAL_STUDIO_IPC_CHANNELS.codexPickLocalFiles,
+      auth: 'frame-only',
+      sandboxWrite: 'allow',
+      handler: async ({ event }, raw) => {
+        const req = asRecord(raw);
+        const pickMode = req.mode === 'directory' ? 'directory' : 'files';
+        const dialogPromise = openNativeDialog(
+          event,
+          pickMode === 'directory'
+            ? { properties: ['openDirectory'] }
+            : {
+                properties: ['openFile', 'multiSelections'],
+                filters: expandLinuxCaseInsensitiveFilters([
+                  {
+                    name: 'Personal Prompt Codex',
+                    extensions: PERSONAL_CODEX_SUPPORTED_EXTENSIONS.map((e) =>
+                      e.replace(/^\./, ''),
+                    ),
+                  },
+                ]),
+              },
+        );
+        if (!dialogPromise) return [];
+        const result = await dialogPromise;
+        if (result.canceled || !Array.isArray(result.filePaths) || result.filePaths.length === 0)
+          return [];
+        const allowedDir = resolveVisualProjectDir(event, req);
+        const senderId = event.sender.id;
+        const validatedRealPaths =
+          pickMode === 'directory'
+            ? [
+                validatePickedLocalImportDirectory(
+                  result.filePaths[0]!,
+                  'personal codex directory',
+                  allowedDir,
+                ),
+              ]
+            : result.filePaths
+                .slice(0, MAX_CODEX_PICK_BATCH)
+                .map((picked) =>
+                  validatePickedLocalImportFile(
+                    picked,
+                    ALLOWED_CODEX_PICK_EXTS,
+                    'personal codex',
                     allowedDir,
                   ),
-                ]
-              : result.filePaths
-                  .slice(0, MAX_CODEX_PICK_BATCH)
-                  .map((picked) =>
-                    validatePickedLocalImportFile(
-                      picked,
-                      ALLOWED_CODEX_PICK_EXTS,
-                      'personal codex',
-                      allowedDir,
-                    ),
-                  );
-          return validatedRealPaths.map((realPath) => {
-            const grant = authorizeLocalCodexPath(realPath, { senderId });
-            return {
-              grantId: grant.grantId,
-              filePath: grant.filePath,
-              name: path.basename(grant.filePath),
-            };
-          });
-        },
+                );
+        return validatedRealPaths.map((realPath) => {
+          const grant = authorizeLocalCodexPath(realPath, { senderId });
+          return {
+            grantId: grant.grantId,
+            filePath: grant.filePath,
+            name: path.basename(grant.filePath),
+          };
+        });
       },
-    ),
+    }),
   );
 
   handle(VISUAL_STUDIO_IPC_CHANNELS.codexImportLocal, async (event, raw) => {
@@ -2527,8 +2530,9 @@ export function registerVisualDirectorIpc(
           inheritedRail = bgAsset.rail ?? 'general';
           const bgAbs = path.resolve(projectPath, bgAsset.relativePath);
           assertWithinProject(projectPath, bgAbs);
-          if (!fs.existsSync(bgAbs)) return failCover(`封面底图文件缺失：${bgAsset.relativePath}`);
-          backgroundBytes = fs.readFileSync(bgAbs);
+          const bgBuf = await readBufferOrNullAsync(bgAbs);
+          if (!bgBuf) return failCover(`封面底图文件缺失：${bgAsset.relativePath}`);
+          backgroundBytes = bgBuf;
           backgroundMimeType = bgAsset.mimeType;
         }
 
@@ -2572,16 +2576,16 @@ export function registerVisualDirectorIpc(
           cleanBaseOutputPath = candidateBasePath;
         }
 
-        fs.mkdirSync(path.dirname(targetOutputPath), { recursive: true });
-        atomicWriteFileSync(targetOutputPath, pngBytes);
-        if (!fs.existsSync(targetOutputPath) || fs.statSync(targetOutputPath).size === 0) {
+        await ensureDirAsync(path.dirname(targetOutputPath));
+        await atomicWriteFileAsync(targetOutputPath, pngBytes);
+        const writtenCoverStat = await statOrNullAsync(targetOutputPath);
+        if (!writtenCoverStat || writtenCoverStat.size === 0)
           return failCover('封面文件落盘核验失败（文件缺失或为空）。');
-        }
         if (cleanBaseOutputPath && cleanBaseBytes) {
-          atomicWriteFileSync(cleanBaseOutputPath, cleanBaseBytes);
-          if (!fs.existsSync(cleanBaseOutputPath) || fs.statSync(cleanBaseOutputPath).size === 0) {
+          await atomicWriteFileAsync(cleanBaseOutputPath, cleanBaseBytes);
+          const writtenBaseStat = await statOrNullAsync(cleanBaseOutputPath);
+          if (!writtenBaseStat || writtenBaseStat.size === 0)
             return failCover('纯底图封面文件落盘核验失败（文件缺失或为空）。');
-          }
         }
 
         let registeredAssetId: string | undefined;
@@ -2969,8 +2973,8 @@ export function registerVisualDirectorIpc(
         slots: renderSlots,
         projectPath: resolvedProjectDir,
       });
-      fs.mkdirSync(path.dirname(targetOutputPath), { recursive: true });
-      atomicWriteFileSync(targetOutputPath, rendered.bytes);
+      await ensureDirAsync(path.dirname(targetOutputPath));
+      await atomicWriteFileAsync(targetOutputPath, rendered.bytes);
       const relativePath =
         resolvedProjectDir && insideProject
           ? path.relative(resolvedProjectDir, targetOutputPath).replace(/\\/g, '/')

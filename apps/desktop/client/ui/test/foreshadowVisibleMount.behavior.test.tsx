@@ -15,8 +15,12 @@ import type {
   PromiseWorkspaceReadResult,
   PromiseWorkspaceSnapshot,
 } from '@closure/shared-contracts/contracts/promise-author-workspace';
-import { StructurePage } from '../src/features/structure/StructurePage';
+import {
+  ForeshadowAuthorPanel,
+  useForeshadowStructureBridge,
+} from '../src/features/foreshadow/ForeshadowAuthorPanel';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useStructureStore } from '../src/shared/store/structureStore';
 import { promiseMessageKeys, promiseText } from '../src/features/foreshadow/promiseMessages';
 
 const A = 'C:/synthetic/promise-ui/A',
@@ -153,18 +157,68 @@ function boundary(initial = fixture()) {
 function selectProject(path: string) {
   useAppStore.setState({ currentProject: { path, name: 'UI boundary', type: 'novel' } });
 }
+function ForeshadowTestHost() {
+  const bridge = useForeshadowStructureBridge()!;
+  return (
+    <div>
+      <div role="tablist">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={!bridge.open}
+          onClick={() => bridge.setOpen(false)}
+        >
+          Chapter order
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={bridge.open}
+          onClick={() => bridge.setOpen(true)}
+        >
+          {bridge.t('title')}
+        </button>
+      </div>
+      <div>
+        {bridge.canCreate && (
+          <button type="button" onClick={bridge.openCreatePromise}>
+            {bridge.t('addSubject')}
+          </button>
+        )}
+        {bridge.showToolbarRetry && (
+          <button type="button" disabled={!bridge.canRetry} onClick={bridge.onRetry}>
+            {bridge.t('retry')}
+          </button>
+        )}
+        <button
+          type="button"
+          disabled={!bridge.canCommit || bridge.committing}
+          onClick={bridge.onCommit}
+        >
+          {bridge.committing ? bridge.t('saving') : bridge.t('commit')}
+        </button>
+      </div>
+      <div data-structure-canvas="" hidden={bridge.open} />
+      {bridge.renderAuthorView()}
+    </div>
+  );
+}
 function mount(initial = fixture()) {
   selectProject(A);
   useAppStore.setState({
     resolvedLocale: 'en-US',
     refreshSceneGraph,
     creativeFields: { scene_graph: initial.graph, episode_outlines: initial.episodeOutlines },
+  });
+  useStructureStore.setState({
     structureOrder: 'chapter',
     selectedNodeId: null,
   });
   return render(
     <FluentProvider theme={webLightTheme}>
-      <StructurePage />
+      <ForeshadowAuthorPanel>
+        <ForeshadowTestHost />
+      </ForeshadowAuthorPanel>
     </FluentProvider>,
   );
 }

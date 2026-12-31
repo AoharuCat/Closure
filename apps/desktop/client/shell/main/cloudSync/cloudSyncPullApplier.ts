@@ -13,7 +13,7 @@ import {
   stopChapterChunkWatcherForPath,
 } from '../db/chapterChunkWatcher';
 import { cancelAndDrainProject } from '../db/derivedIndexBus';
-import { getDb, isDbOpen } from '../db/index';
+import { getDb, isDbOpen } from '@closure/storage-engine/db';
 import {
   startProjectMaterialWatcher,
   stopProjectMaterialWatcherForPath,
@@ -21,15 +21,15 @@ import {
 import {
   closeProjectSqliteDatabase,
   invalidateProjectSqliteDerivedTables,
-} from '../db/projectDatabase';
+} from '@closure/storage-engine/db/projectDatabase';
 import { startSettingMdWatcher, stopSettingMdWatcherForPath } from '../db/settingMdWatcher';
 import {
   bindVisualAssetUse,
   recordVisualDerivation,
   upsertVisualAsset,
-} from '../db/visualRegistryRepository';
+} from '@closure/storage-engine/db/visualRegistryRepository';
 import { unwatchProjectForPath, watchProject } from '../fs/projectWatcher';
-import { withProjectLock } from '../fs/projectWriteLock';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import { sealBackupSchedulerForRestore } from '../ipc/backupScheduler';
 import { createNodeUnlocked, isGitRepo } from '../ipc/gitIpc';
 import {
@@ -38,25 +38,25 @@ import {
   reconcileDerivedIndexesAfterGitTransition,
   sealAtlasForGitTransition,
 } from '../ipc/gitRestoreCoordinator';
-import { assertWritableSafePath } from '../ipc/pathGuard';
-import { notifyUI } from '../ipc/toolNotify';
+import { assertWritableSafePath } from '@closure/shell-core/core/pathGuard';
+import { notifyUI } from '@closure/shell-core/core/toolNotify';
 import { stopAndDrainAllInquiryRunsForProject } from '../runtime/deepInquiry/inquiryGraphV20';
 import { stopAndDrainAllReadingSessionsForProject } from '../runtime/deepInquiry/readingEngine';
-import { closeDeepInquiryStoreForProject } from '../runtime/deepInquiry/sqliteStore';
-import { openProjectHindsightDb } from '../runtime/hindsight/store';
+import { closeDeepInquiryStoreForProject } from '@closure/creative-domains/runtime/deepInquiry/sqliteStore';
+import { openProjectHindsightDb } from '@closure/storage-engine/runtime/hindsight/store';
 import type {
   NativeRestoreResourceHold,
   NativeRestoreResourceKind,
   NativeRestoreWriteOwner,
-} from '../runtime/piDurable/nativeRestoreAuthorWrite';
-import { invalidateCanonShardSerializationCache } from '../sync/projectCanonShards';
-import { invalidateParsedProjectDocumentCache } from '../sync/projectDocumentCache';
-import { assertNotShowcaseSync, resolveProjectHindsightAllowAdult } from './cloudSyncPolicyGuard';
-import { importHindsightFromJsonl } from './hindsightJsonlCodec';
-import { assertNoSymlinkPath, assertPortablePathSafe } from './portablePathRules';
-import * as Tree from './portableSyncTree';
-import { mergeAndWriteChapterSwipesJson } from './swipesSyncCodec';
-import * as T from './types';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeRestoreAuthorWrite';
+import { invalidateCanonShardSerializationCache } from '@closure/storage-engine/sync/projectCanonShards';
+import { invalidateParsedProjectDocumentCache } from '@closure/storage-engine/sync/projectDocumentCache';
+import { assertNotShowcaseSync, resolveProjectHindsightAllowAdult } from '@closure/creative-domains/cloudSync/cloudSyncPolicyGuard';
+import { importHindsightFromJsonl } from '@closure/creative-domains/cloudSync/hindsightJsonlCodec';
+import { assertNoSymlinkPath, assertPortablePathSafe } from '@closure/creative-domains/cloudSync/portablePathRules';
+import * as Tree from '@closure/creative-domains/cloudSync/portableSyncTree';
+import { mergeAndWriteChapterSwipesJson } from '@closure/creative-domains/cloudSync/swipesSyncCodec';
+import * as T from '@closure/creative-domains/cloudSync/types';
 
 export interface SyncGateOwner {
   readonly owner: NativeRestoreWriteOwner;
@@ -366,7 +366,7 @@ export async function applyCloudSyncPull(
       await stopWatchers();
       await (d.cancelDerivedBus ?? cancelAndDrainProject)(root); // Step 5
       await drainDeepInquiry();
-      (d.closeProjectSqlite ?? closeProjectSqliteDatabase)(root); // Step 6
+      (d.closeProjectSqlite ?? closeProjectSqliteDatabase)(root); // Step 6: single unified workspace.sqlite handle close
       if (await (d.isGitRepo ?? isGitRepo)(root)) {
         // Step 7
         emit('pre-pull-snapshot');

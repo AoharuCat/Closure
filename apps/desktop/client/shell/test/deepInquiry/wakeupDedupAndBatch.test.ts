@@ -32,14 +32,14 @@ const notifyLeaderEventSpy = vi.fn(
   },
 );
 
-vi.mock('../../main/ipc/agentIpc', () => ({
+vi.mock('../../main/ipc/agentIpc/runLeaseRegistry', () => ({
   getAgentRuntime: () => ({
     notifyLeaderEvent: notifyLeaderEventSpy,
     resetAwaitingAuthorWakeGate: resetGateSpy,
   }),
 }));
 
-vi.mock('../../main/ipc/configIpc', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [], defaultModel: undefined }),
 }));
 
@@ -49,13 +49,13 @@ vi.mock('../../main/ipc/modelGatewayIpc', () => ({
   handleGenerateTextStream: vi.fn(),
 }));
 
-vi.mock('../../main/db/projectRepository', () => ({
+vi.mock('@closure/storage-engine/db/projectRepository', () => ({
   SHOWCASE_SANDBOX_PROJECT_ID: '00000',
   getProject: () => null,
   listProjects: () => [],
 }));
 
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { createEmptyProjectDocument, saveProject } from '../../main/sync';
 import {
   DynamicRequestLeaseTracker,
@@ -63,7 +63,7 @@ import {
   type InquiryModelCallInput,
   type InquiryModelCallResult,
   type InquiryModelDriver,
-} from '../../main/runtime/deepInquiry/modelDriver';
+} from '@closure/creative-domains/runtime/deepInquiry/modelDriver';
 import {
   executeRecursiveInquiryDagLoop,
   resetAwaitingAuthorWakeGateViaRuntime,
@@ -72,12 +72,15 @@ import {
   submitLeaderDecision,
   waitForInquiryRunIdle,
 } from '../../main/runtime/deepInquiry/inquiryGraphV20';
-import { currentRunPhaseObserver, runWithRunPhaseObserver } from '../../main/model/runPhaseContext';
-import { shouldDowngradeContradictionCriticalToDigest } from '../../main/runtime/deepInquiry/awaitingAuthorNotifyHelpers';
+import {
+  currentRunPhaseObserver,
+  runWithRunPhaseObserver,
+} from '@closure/shell-core/model/runPhaseContext';
+import { shouldDowngradeContradictionCriticalToDigest } from '@closure/creative-domains/runtime/deepInquiry/awaitingAuthorNotifyHelpers';
 import {
   closeAllDeepInquiryStores,
   getDeepInquiryStore,
-} from '../../main/runtime/deepInquiry/sqliteStore';
+} from '@closure/creative-domains/runtime/deepInquiry/sqliteStore';
 
 const tempDirs: string[] = [];
 

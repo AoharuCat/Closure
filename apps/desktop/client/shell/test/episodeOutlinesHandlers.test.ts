@@ -9,8 +9,9 @@
  * scene_graph / promise_registry / growth_curve 三源引用双通道警告）。
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-vi.mock('../main/db/index', () => ({
+vi.mock('@closure/storage-engine/db', () => ({
   closeDb: () => undefined,
+  isDbOpen: () => false,
   getDb: () => {
     throw new Error('pure projection test has no DB');
   },
@@ -21,7 +22,7 @@ vi.mock('../main/sync', () => ({
   onFieldEdited: vi.fn(() => ({ syncEvent: { id: 'evt' }, staleFields: [] })),
 }));
 
-vi.mock('../main/logger', () => ({ getLogger: () => ({ warn: vi.fn() }) }));
+vi.mock('@closure/shell-core/logger', () => ({ getLogger: () => ({ warn: vi.fn() }) }));
 
 import { loadProject, onFieldEdited } from '../main/sync';
 import { episodeOutlinesUpdateHandler } from '../main/ipc/toolHandlers/episodeOutlinesHandlers';

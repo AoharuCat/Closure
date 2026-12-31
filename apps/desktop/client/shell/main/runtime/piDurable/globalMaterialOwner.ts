@@ -14,17 +14,26 @@ import {
   type PiNativeGlobalMaterialParserOriginal,
   type PiRunBudgetBindingBlock,
 } from '@closure/shared-contracts';
-import { openClosurePiDurableRuntime, type ClosurePiDurableRuntime } from './factory';
-import { openingStoreKey } from './storage';
-import { CLOSURE_PI_HOST_SCHEMA_VERSION, applyClosurePiHostSchema } from './hostSchema';
-import { BetterSqliteAdapter, type BetterSqliteTransactionContext } from './sqliteAdapter';
+import {
+  openClosurePiDurableRuntime,
+  type ClosurePiDurableRuntime,
+} from '@closure/pi-runtime-host/runtime/piDurable/factory';
+import { openingStoreKey } from '@closure/pi-runtime-host/runtime/piDurable/storage';
+import {
+  CLOSURE_PI_HOST_SCHEMA_VERSION,
+  applyClosurePiHostSchema,
+} from '@closure/pi-runtime-host/runtime/piDurable/hostSchema';
+import {
+  BetterSqliteAdapter,
+  type BetterSqliteTransactionContext,
+} from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import { SqliteStorage } from '@earendil-works/pi-durable/storage/sqlite';
-import type { NativeRestoreResourceHold } from './nativeRestoreAuthorWrite';
+import type { NativeRestoreResourceHold } from '@closure/pi-runtime-host/runtime/piDurable/nativeRestoreAuthorWrite';
 import { createNativeAuthorActionWriter } from './nativeAuthorActionWrite';
-import { nativeSourceHash, nativeSourceJson } from './nativeOperationTool';
-import { requireCurrentMainFrame } from '../../ipc/nativeMainFrame';
-import { openManagedSqliteDatabase } from '../../db';
-import { resolveRegistryStateRoot } from '../../db/registryStateRoot';
+import { nativeSourceHash, nativeSourceJson } from '@closure/shell-core/core/storeRuntimeCore';
+import { captureCurrentMainFrame } from '../../security/guardedIpc';
+import { openManagedSqliteDatabase } from '@closure/storage-engine/db';
+import { resolveRegistryStateRoot } from '@closure/storage-engine/db/registryStateRoot';
 import {
   canonicalDirectory,
   noLinks,
@@ -32,8 +41,8 @@ import {
   resolveQualifiedGlobalMaterialRoots,
 } from './globalMaterialRelocation';
 import { nativeConsumedFileStateSchema } from '../nativeChapterSourceReceipt';
-import { BYTE_LIMIT } from '../nativeConsumedFiles';
-import { isPlainObject } from './runBudget';
+import { BYTE_LIMIT } from '@closure/storage-engine/fs/nativeConsumedFiles';
+import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
 import {
   assertLocalFailureProjection,
   localFailureProjection,
@@ -59,7 +68,7 @@ import type {
   NativeCueArtifactReceipt,
 } from '@closure/shared-contracts/contracts/native-cue-artifact';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
-import { materialIdFor, materialSourcePath } from '../../ipc/toolHandlers/materialIngest';
+import { materialIdFor, materialSourcePath } from '@closure/shell-core/core/materialPaths';
 import type {
   DocumentParseNativeOwnerRegistration,
   DocumentParseIndexWrite,
@@ -608,20 +617,17 @@ export function captureGlobalMaterialLegacyAdoptionQualification(
   event: IpcMainInvokeEvent,
   options: GlobalMaterialOwnerOptions = {},
 ): GlobalMaterialLegacyAdoptionQualification {
-  requireCurrentMainFrame(event);
+  const capturedFrame = captureCurrentMainFrame(event);
   const roots = { ...resolveGlobalMaterialRoots(options.roots) };
   preflight(roots);
   const registryWitness = physicalWitness(roots.registryStateRoot, true);
   const journalWitness = physicalWitness(globalMaterialOwnerDbPath(roots), false),
     materialWitness = physicalWitness(roots.materialsRoot, true);
-  const sender = event.sender,
-    frame = event.senderFrame;
   const qualification: GlobalMaterialLegacyAdoptionQualification = Object.freeze({
     kind: 'qualified-legacy-adoption',
     assertCurrent() {
-      requireCurrentMainFrame(event);
-      if (sender !== event.sender || frame !== event.senderFrame)
-        throw new Error('native IPC: untrusted-frame');
+      capturedFrame.assertCurrent();
+      if (capturedFrame.sender !== event.sender) throw new Error('native IPC: untrusted-frame');
       if (!same(registryWitness, physicalWitness(roots.registryStateRoot, true)))
         throw new Error('global-material-adoption-drift');
       if (
@@ -659,16 +665,13 @@ export function captureGlobalMaterialAuthorInitializationQualification(
   event: IpcMainInvokeEvent,
   options: GlobalMaterialOwnerOptions = {},
 ): GlobalMaterialAuthorInitializationQualification {
-  requireCurrentMainFrame(event);
-  const roots = { ...resolveGlobalMaterialRoots(options.roots) },
-    sender = event.sender,
-    frame = event.senderFrame;
+  const capturedFrame = captureCurrentMainFrame(event);
+  const roots = { ...resolveGlobalMaterialRoots(options.roots) };
   const registry = physicalWitness(roots.registryStateRoot, true),
     materials = physicalWitness(roots.materialsRoot, true);
   const assertContextCurrent = () => {
-    requireCurrentMainFrame(event);
-    if (event.sender !== sender || event.senderFrame !== frame)
-      throw new Error('native IPC: untrusted-frame');
+    capturedFrame.assertCurrent();
+    if (event.sender !== capturedFrame.sender) throw new Error('native IPC: untrusted-frame');
     if (
       !same(registry, physicalWitness(roots.registryStateRoot, true)) ||
       !same(materials, physicalWitness(roots.materialsRoot, true))
@@ -2597,17 +2600,15 @@ function makeOwner(
         return accepted.capture;
       }
       assertCurrent();
-      requireCurrentMainFrame(event);
-      const sender = event.sender,
-        frame = event.senderFrame;
+      if (!event) throw new Error('native IPC: untrusted-frame');
+      const capturedFrame = captureCurrentMainFrame(event);
       const capture = Object.freeze({
         kind: 'native-global-material-capture' as const,
         scope: binding.scope,
         binding,
         assertCurrent() {
-          requireCurrentMainFrame(event);
-          if (event.sender !== sender || event.senderFrame !== frame)
-            throw new Error('native IPC: untrusted-frame');
+          capturedFrame.assertCurrent();
+          if (event.sender !== capturedFrame.sender) throw new Error('native IPC: untrusted-frame');
           const token = intake.getStore();
           assertCurrent(token?.active === true && token.capture === capture);
         },
@@ -3117,9 +3118,7 @@ function makeOwner(
       if (sealed || closing !== undefined || rebinding !== undefined || owners.get(key) !== owner)
         return Promise.reject(new Error('global-material-maintenance-in-progress'));
       const work = (async () => {
-        requireCurrentMainFrame(event);
-        const sender = event.sender,
-          frame = event.senderFrame;
+        const capturedFrame = captureCurrentMainFrame(event);
         const next = deepFreeze(
           nativeGlobalMaterialBindingSchema.parse({
             ...binding,
@@ -3134,9 +3133,8 @@ function makeOwner(
         if (errors.length)
           throw new AggregateError(errors, 'global-material-maintenance-drain-failed');
         const qualify = () => {
-          requireCurrentMainFrame(event);
-          if (event.sender !== sender || event.senderFrame !== frame)
-            throw new Error('native IPC: untrusted-frame');
+          capturedFrame.assertCurrent();
+          if (event.sender !== capturedFrame.sender) throw new Error('native IPC: untrusted-frame');
           physicalBinding(next, { ...roots, materialsRoot: next.canonicalMaterialsRoot });
           const pending = readRaw(roots, pendingCounts);
           if (

@@ -1,3 +1,4 @@
+import { getDesktopNamespace } from '../api/callDesktop';
 /**
  * Cross-platform macOS (`Cmd` / `⌘`) & Windows/Linux (`Ctrl`) shortcut utilities.
  *
@@ -26,7 +27,7 @@ export interface ShortcutSpec {
 export function isMacPlatform(platformOverride?: string): boolean {
   const explicit =
     platformOverride ??
-    (typeof window !== 'undefined' ? window.closureDesktop?.system?.platform : undefined);
+    (typeof window !== 'undefined' ? getDesktopNamespace('system')?.platform : undefined);
   if (typeof explicit === 'string' && explicit.length > 0) {
     return explicit.toLowerCase() === 'darwin';
   }

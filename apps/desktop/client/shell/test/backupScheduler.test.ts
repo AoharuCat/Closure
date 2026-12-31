@@ -39,9 +39,13 @@ import {
   initRepo,
   isGitRepo as realIsGitRepo,
 } from '../main/ipc/gitIpc';
-import { withProjectLock } from '../main/fs/projectWriteLock';
-import { normalizeProjectKey } from '../main/ipc/pathGuard';
-import { notifyUI, subscribeToolEventsInternal, type ToolEvent } from '../main/ipc/toolNotify';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
+import { normalizeProjectKey } from '@closure/shell-core/core/pathGuard';
+import {
+  notifyUI,
+  subscribeToolEventsInternal,
+  type ToolEvent,
+} from '@closure/shell-core/core/toolNotify';
 import {
   AUTO_BACKUP_DEBOUNCE_MS,
   AUTO_BACKUP_MAX_WAIT_MS,

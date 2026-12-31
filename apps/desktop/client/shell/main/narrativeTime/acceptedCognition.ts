@@ -19,13 +19,13 @@ import {
   type NarrativeReadScope,
 } from '../db/narrativeReadQualification';
 import { getWorldSubject } from '../db/worldStateRepository';
-import { decodeOptionalEpistemicMeta } from '../db/worldPatchEpistemicCodec';
+import { decodeOptionalEpistemicMeta } from '@closure/storage-engine/db/worldPatchEpistemicCodec';
 import { qualifySource } from '../fs/sourceObserver';
-import { readNativeChapterProjectDocumentWithSha } from '../runtime/nativeChapterSourceReceipt';
-import { readQualifiedReadContextFacts } from '../runtime/piDurable/readQualifiedReadContextFacts';
-import { nativeSourceHash } from '../runtime/piDurable/nativeOperationTool';
+import { readNativeChapterProjectDocumentWithShaReadonly } from '../runtime/nativeChapterSourceReceipt';
+import { readQualifiedReadContextFacts } from '@closure/pi-runtime-host/runtime/piDurable/readQualifiedReadContextFacts';
+import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import type { ActualTimeRead, AcceptedPatchTimeWork } from './acceptedPatchTimes';
-import { atlasSourceRef } from '../atlas/qualification';
+import { atlasSourceRef } from '@closure/creative-domains/atlas/sourceRefLeaf';
 
 export interface AcceptedCognitionFact {
   episodeId: string;
@@ -266,7 +266,8 @@ export async function readAcceptedCognition(input: {
       if (pov.kind !== 'character' || workspace.projectId !== scope.projectId) return [];
       const cards = work.read(() =>
         assetCardsSchema.parse(
-          readNativeChapterProjectDocumentWithSha(scope.host.projectDir).doc.asset_cards ?? [],
+          readNativeChapterProjectDocumentWithShaReadonly(scope.host.projectDir).doc.asset_cards ??
+            [],
         ),
       );
       const fields: AcceptedAtlasBeliefField[] = [];

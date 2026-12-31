@@ -1,3 +1,4 @@
+import type Database from 'better-sqlite3';
 import {
   bindGlobalMaterialDerivedIndexModelOwner,
   captureVectorSource,
@@ -18,7 +19,7 @@ import {
   readGlobalMaterialChunkHash,
   refreshGlobalMaterialChunkMetadata,
   replaceGlobalMaterialChunks,
-} from './globalMaterialChunkStore';
+} from '@closure/storage-engine/db/globalMaterialChunkStore';
 import {
   LARGE_MATERIAL_DEFER_VECTOR_CHUNK_THRESHOLD,
   enqueueMaterialVectorBackfill,
@@ -26,26 +27,61 @@ import {
 } from './materialVectorBackfillQueue';
 import { resolveProjectWorkIdentity } from '../fs/sourceObserver';
 import {
-  assertLocalFailureSource,
-  isKnownLocalFailureReason,
-  localFailureProjection,
-  observeLocalMaterialSource,
-  type NativeGlobalMaterialLocalFailure,
+  assertLocalFailureSourceViaPort as assertLocalFailureSource,
+  createLocalMediaRuntimeViaPort,
+  createMaterialNativeOperationViaPort as createMaterialNativeOperationRaw,
+  ingestMaterialViaPort as ingestMaterialRaw,
+  isKnownLocalFailureReasonViaPort,
+  localFailureProjectionViaPort,
+  materialMaintenanceKeyViaPort as materialMaintenanceKey,
+  materialMaintenanceMatchesViaPort as materialMaintenanceMatches,
+  materialMaintenanceRowKeyViaPort as materialMaintenanceRowKey,
+  materialProjectionMatchesViaPort as materialProjectionMatches,
+  observeLocalMaterialSourceViaPort,
+  parseLocalMaterialToMarkdownViaPort,
+  publicationRowIsAfterViaPort as publicationRowIsAfter,
+  readGlobalMaterialPublicationViaPort,
+} from '@closure/shell-core/core/dbRuntimePorts';
+import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
+import type {
+  LocalMaterialSourceObservation,
+  NativeGlobalMaterialLocalFailure,
 } from '../runtime/piDurable/globalMaterialLocalOutcome';
-import {
-  materialMaintenanceKey,
-  materialMaintenanceRowKey,
-  materialMaintenanceMatches,
-  materialProjectionMatches,
-} from '../runtime/piDurable/globalMaterialPublication';
-import { nativeSourceHash } from '../runtime/piDurable/nativeOperationTool';
-import {
-  publicationRowIsAfter,
-  readGlobalMaterialPublication,
-} from '../runtime/piDurable/globalMaterialPublication';
+import type { GlobalMaterialPublicationObservation } from '../runtime/piDurable/globalMaterialPublication';
+import type { ingestMaterial as IngestMaterialFn } from '../ipc/toolHandlers/materialIngest';
+import type { createMaterialNativeOperation as CreateMaterialNativeOperationFn } from '../ipc/toolHandlers/materialIngest';
+const isKnownLocalFailureReason = (
+  reason: string,
+): reason is NativeGlobalMaterialLocalFailure['reason'] => isKnownLocalFailureReasonViaPort(reason);
+
+const localFailureProjection = (root: string, outcome: NativeGlobalMaterialLocalFailure) =>
+  localFailureProjectionViaPort<GlobalMaterialPublicationObservation>(root, outcome);
+const observeLocalMaterialSource = (root: string, rel: string) =>
+  observeLocalMaterialSourceViaPort<LocalMaterialSourceObservation>(root, rel);
+const readGlobalMaterialPublication = (
+  materialId: string,
+  derivedFile: string,
+  materialsRoot: string,
+) =>
+  readGlobalMaterialPublicationViaPort<GlobalMaterialPublicationObservation>(
+    materialId,
+    derivedFile,
+    materialsRoot,
+  );
+const parseLocalMaterialToMarkdown: NonNullable<MaterialIngestDeps['parse']> = (
+  ...args: unknown[]
+) =>
+  parseLocalMaterialToMarkdownViaPort<
+    Awaited<ReturnType<NonNullable<MaterialIngestDeps['parse']>>>
+  >(...args);
+const ingestMaterial = (...args: Parameters<typeof IngestMaterialFn>) =>
+  ingestMaterialViaPortTyped(...args);
+const ingestMaterialViaPortTyped = ingestMaterialRaw as unknown as typeof IngestMaterialFn;
+const createMaterialNativeOperation =
+  createMaterialNativeOperationRaw as unknown as typeof CreateMaterialNativeOperationFn;
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { projectWriteKey } from './projectWriteKey';
-import type { NativeRestoreWriteOwner } from '../runtime/piDurable/nativeRestoreAuthorWrite';
+import { projectWriteKey } from '@closure/storage-engine/db/projectWriteKey';
+import type { NativeRestoreWriteOwner } from '@closure/pi-runtime-host/runtime/piDurable/nativeRestoreAuthorWrite';
 import type {
   GlobalMaterialDerivedIndexInput,
   GlobalMaterialDerivedIndexAction,
@@ -72,12 +108,10 @@ import {
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises';
 import path from 'node:path';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
-import { parseLocalMaterialToMarkdown } from '../ipc/toolHandlers/parseDocumentHandlers';
-import { resolveClosureDataDir } from '../bootstrap/closureUserDirs';
+import { resolveClosureDataDir } from '@closure/shell-core/bootstrap/closureUserDirs';
 import type { ResolvedModel } from '@closure/shared-contracts';
 import {
   nativeGlobalMaterialBindingSchema,
-  MATERIAL_CHUNK_STRATEGIES,
   MATERIAL_FORMATS,
   MATERIAL_STATUSES,
   chapterChunkSchema,
@@ -88,6 +122,7 @@ import {
   foldPathForDenyOrKey,
   isMacosSystemJunkName,
 } from '@closure/shared-contracts';
+import { MATERIAL_CHUNK_STRATEGIES } from '@closure/storage-engine/db/materialChunkStrategies';
 import {
   buildChunkIndexText,
   parseChapterMarkers,
@@ -113,28 +148,33 @@ import {
   buildChapterHeadings,
   chapterShortLabel,
   type ChapterHeadingInfo,
-} from './chapterHeadings';
+} from '@closure/storage-engine/db/chapterHeadings';
 
-import { getProject, getProjectById } from './projectRepository';
-import { deleteDeconProductsByMaterial, failDeconJobsByMaterialForCleanup } from './closure-decon';
-import { markCraftTeachingsStaleByMaterial } from './closureCraftCardRepository';
-import { getCraftDistillLedger, upsertCraftDistillLedger } from './closureCraftDistillRepository';
+import { getProject, getProjectById } from '@closure/storage-engine/db/projectRepository';
+import {
+  deleteDeconProductsByMaterial,
+  failDeconJobsByMaterialForCleanup,
+} from '@closure/storage-engine/db/closure-decon';
+import { markCraftTeachingsStaleByMaterial } from '@closure/storage-engine/db/craftCardRead';
+import { decodeMaterialChunkCraftId } from '@closure/storage-engine/db/globalMaterialChunkStore';
+export { decodeMaterialChunkCraftId };
+import {
+  getCraftDistillLedger,
+  upsertCraftDistillLedger,
+} from '@closure/storage-engine/db/closureCraftDistillRepository';
 
 import {
   MATERIAL_ALLOWED_EXTENSIONS,
   MATERIAL_MAX_FILE_BYTES,
   derivedRelPathFor,
-  ingestMaterial,
-  createMaterialNativeOperation,
   isSubtitleFormat,
   mapParagraphRanges,
   materialIdFor,
   materialSourcePath,
   normalizeMaterialRelPath,
   rebuildChaptersFromMarkers,
-  type MaterialIngestDeps,
-  type MaterialIngestScope,
-} from '../ipc/toolHandlers/materialIngest';
+} from '@closure/shell-core/core/materialPaths';
+import type { MaterialIngestDeps, MaterialIngestScope } from '../ipc/toolHandlers/materialIngest';
 import {
   assertGlobalMaterialOwnerBinding,
   captureGlobalMaterialOwnerReadWitness,
@@ -153,15 +193,15 @@ export {
   materialDerivedContentHash,
 };
 
-import { getLogger } from '../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import {
   DEFAULT_MEDIA_LIMITS,
   LOCAL_VIDEO_FORMATS,
   type MediaLimits,
 } from '@closure/shared-contracts/contracts/media-evidence';
-import { LocalMediaRuntime } from '../research/media/localMediaRuntime';
-import { defaultMediaExecutables } from '../research/media/mediaDependencies';
-import type { MediaExecutables } from '../research/media/mediaProcess';
+import type { LocalMediaRuntime as LocalMediaRuntimeType } from '@closure/media-research/research/media/localMediaRuntime';
+import { defaultMediaExecutables } from '@closure/media-research/research/media/mediaDependencies';
+import type { MediaExecutables } from '@closure/media-research/research/media/mediaProcess';
 import type { IpcMainInvokeEvent } from 'electron';
 
 // Material registration layer and dual-lane chunk indexer.
@@ -360,22 +400,6 @@ export function materialChunkCraftId(
 }
 
 /**
- * craft_id 解码（F-02 回查缝解码侧，materialChunkCraftId 的逆）：`mat:<materialId>.ch<i>#c<n>`
- * → 组成三元组；非材料行（无 `mat:` 前缀）/ 形态不符 → null。供命中渲染器与测试复用。
- */
-export function decodeMaterialChunkCraftId(
-  craftId: string,
-): { materialId: string; chapterIndex: number; chunkIndex: number } | null {
-  const m = /^mat:(mat-[0-9a-f]{12})\.ch(\d+)#c(\d+)$/.exec(craftId);
-  if (m === null) return null;
-  return {
-    materialId: m[1]!,
-    chapterIndex: Number.parseInt(m[2]!, 10),
-    chunkIndex: Number.parseInt(m[3]!, 10),
-  };
-}
-
-/**
  * F-02 全局车道消费缝（design §3.2「命中渲染器按 craft_id 前缀 `mat:` 识别材料行,附 span
  * 脚注」）：craft_id 集 → `craftId → chunk span` 映射。每 materialId **一次** SELECT（整材料
  * chunk_spans 一次读出在内存对拍，非每命中全文读）；非材料行 / 登记行缺失 → 该行缺席
@@ -407,7 +431,7 @@ const migratedMaterialRatingScopeDbs = new WeakSet<object>();
  * Wave A1 · 根治 M-P0-06 路径 C：为 `closure_material` 幂等补齐物理 `rating_scope` 列与索引
  * （向后兼容旧库，不触碰 `db/index.ts`）。默认 `'general'`，导入/重索引按来源与内容标签保守判定。
  */
-export function ensureClosureMaterialRatingScopeColumn(db = getDb()): void {
+export function ensureClosureMaterialRatingScopeColumn(db: Database.Database = getDb()): void {
   if (migratedMaterialRatingScopeDbs.has(db)) return;
   try {
     const cols = db.prepare('PRAGMA table_info("closure_material")').all() as Array<{
@@ -948,25 +972,8 @@ function deleteChunkRows(
  * 流式哈希（1MB 窗）：材料源可达数百 MB，整文件 readFileSync 会把全文驻留内存
  * （CR-10-17-source-lifecycle-integrity-24）；流式语义不变、内存有界。
  */
-export function hashSourceFileBytes(absPath: string): string | undefined {
-  try {
-    const hash = createHash('sha256');
-    const fd = openSync(absPath, 'r');
-    try {
-      const window = Buffer.allocUnsafe(1024 * 1024);
-      for (;;) {
-        const read = readSync(fd, window, 0, window.length, null);
-        if (read === 0) break;
-        hash.update(window.subarray(0, read));
-      }
-    } finally {
-      closeSync(fd);
-    }
-    return `sha256:${hash.digest('hex')}`;
-  } catch {
-    return undefined;
-  }
-}
+import { hashSourceFileBytes } from '@closure/shell-core/core/materialPaths';
+export { hashSourceFileBytes };
 
 /**
  * 受理删除边界捕获的**接受文件证明**（closure_material.delete_proof_json 行形状，version 1）。
@@ -1652,7 +1659,7 @@ export function captureGlobalMaterialIndexLineage(ref: SourceRef) {
 }
 // assertGlobalMaterialOwnerBinding is re-exported from ./globalMaterialOwnerRef.
 /** Synchronous seal plus existing accepted resource promises, not a second execution queue. */
-export function sealGlobalMaterialResourcesForMaintenance(): import('../runtime/piDurable/nativeRestoreAuthorWrite').NativeRestoreResourceHold {
+export function sealGlobalMaterialResourcesForMaintenance(): import('@closure/pi-runtime-host/runtime/piDurable/nativeRestoreAuthorWrite').NativeRestoreResourceHold {
   globalMaintenanceSealed = true;
   const key = boundGlobalLaneKey,
     entry = laneEntry(key);
@@ -2342,7 +2349,7 @@ async function runRegisterMaterial(
       return { outcome: 'orphaned', materialId };
     }
     const previous = getMaterialRow(materialId);
-    const media = new LocalMediaRuntime({
+    const media = createLocalMediaRuntimeViaPort<LocalMediaRuntimeType>({
       projectPath: path.dirname(lane.materialsRoot),
       projectId: lane.projectId,
       parentId: 'material-intake:' + materialId,
@@ -2351,7 +2358,7 @@ async function runRegisterMaterial(
         deps.mediaSignal?.throwIfAborted();
         deps.assertSourceCurrent?.();
       },
-      onRegistered: async (material) => {
+      onRegistered: async (material: Material) => {
         deps.assertSourceCurrent?.();
         upsertMaterialRow(material);
       },

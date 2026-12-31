@@ -17,13 +17,13 @@ import type {
 const transport = vi.hoisted(() => ({
   dispatch: undefined as
     | ((
-        call: import('../../client/shell/main/runtime/piDurable/modelsGateway').GatewayDispatchCall,
+        call: import('@closure/pi-runtime-host/runtime/piDurable/modelsGateway').GatewayDispatchCall,
       ) => Promise<TextGenerationResponse>)
     | undefined,
 }));
-vi.mock('../../client/shell/main/runtime/piDurable/modelsGateway', async (original) => {
+vi.mock('@closure/pi-runtime-host/runtime/piDurable/modelsGateway', async (original) => {
   const actual =
-    await original<typeof import('../../client/shell/main/runtime/piDurable/modelsGateway')>();
+    await original<typeof import('@closure/pi-runtime-host/runtime/piDurable/modelsGateway')>();
   return {
     ...actual,
     createGatewayModels: (options: Parameters<typeof actual.createGatewayModels>[0]) =>
@@ -34,22 +34,21 @@ vi.mock('../../client/shell/main/runtime/piDurable/modelsGateway', async (origin
   };
 });
 const model = { keyId: 'TEST-output-continuation', modelId: 'TEST-offline-native' };
-vi.mock('../../client/shell/main/ipc/modelGatewayIpc', () => ({
-  resolveModel: (ref: ModelRef) => ({
-    ...ref,
-    protocol: 'openai-compatible',
-    capability: 'text',
-    baseUrl: 'https://offline.invalid/v1',
-    apiKey: 'TEST-never-used',
-  }),
-  handleGenerateText: () => {
-    throw new Error('unowned physical executor');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('unowned physical executor');
-  },
-}));
-vi.mock('../../client/shell/main/ipc/configIpc', () => ({
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (original) => {
+  const actual =
+    await original<typeof import('@closure/pi-runtime-host/runtime/modelGateway/modelResolution')>();
+  return {
+    ...actual,
+    resolveModel: (ref: ModelRef) => ({
+      ...ref,
+      protocol: 'openai-compatible',
+      capability: 'text',
+      baseUrl: 'https://offline.invalid/v1',
+      apiKey: 'TEST-never-used',
+    }),
+  };
+});
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
 }));
 vi.mock('../../client/shell/main/ipc/projectIpc', () => ({
@@ -83,9 +82,9 @@ import {
   readNativeChapterProjectDocument,
   readNativeChapterWorldSource,
 } from '../../client/shell/main/runtime/nativeChapterSourceReceipt';
-import { ensureProject, getProject } from '../../client/shell/main/db/projectRepository';
-import { closeDb as closeShellDb } from '../../client/shell/main/db';
-import { allowPath, revokePath } from '../../client/shell/main/ipc/pathGuard';
+import { ensureProject, getProject } from '@closure/storage-engine/db/projectRepository';
+import { closeDb as closeShellDb } from '@closure/storage-engine/db';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { rmBestEffort } from './rmBestEffort';
 
 const roots: string[] = [],

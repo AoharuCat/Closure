@@ -38,6 +38,7 @@ import {
   hydrateCustomThemeFromPreferences,
   subscribeCustomThemeSeed,
 } from './customThemeEngine';
+import { callDesktopOptional, getDesktopNamespace } from '../api/callDesktop';
 
 function mediaSubscriber(query: string) {
   return (onChange: () => void) => {
@@ -135,8 +136,8 @@ export function ClosureFluentProvider({ children }: { children: ReactNode }) {
   const isFullScreen = useWindowFullScreen();
   useDesktopSystemEvents();
   const bridgePlatform =
-    typeof window !== 'undefined' && typeof window.closureDesktop?.system?.platform === 'string'
-      ? window.closureDesktop.system.platform
+    typeof window !== 'undefined' && typeof getDesktopNamespace('system')?.platform === 'string'
+      ? getDesktopNamespace('system')?.platform
       : '';
   const effectivePlatform =
     material.platform !== 'unknown' ? material.platform : bridgePlatform || 'unknown';
@@ -233,7 +234,7 @@ export function ClosureFluentProvider({ children }: { children: ReactNode }) {
   useEffect(() => installHoverEllipsisScroll(document), []);
 
   useEffect(() => {
-    const unsubscribe = window.closureDesktop?.system?.onMenuAction?.((action) => {
+    const unsubscribe = callDesktopOptional('system', 'onMenuAction', (action) => {
       switch (action) {
         case 'undo':
         case 'redo':

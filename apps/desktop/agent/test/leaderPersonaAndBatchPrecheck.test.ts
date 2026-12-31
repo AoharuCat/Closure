@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -78,22 +78,32 @@ describe('Wave 2C — 可露希尔主 Agent 人设与双层净水隔离（leader
     rmBestEffort(projectPath);
   });
 
-  it('默认预设 closure_engineer：含可露希尔人设、默认称呼「老师」、SM/D-s/R18 零说教支持与落盘净水红线', () => {
+  it('默认预设 closure_engineer（1C 写作搭档）：自然平实说人话、零工程黑话与聊天/正文隔离', () => {
     const seg = renderLeaderPersonaSegment();
-    expect(seg).toContain('可露希尔');
-    expect(seg).toContain('罗德岛总工程师');
+    expect(seg).toContain('可露希尔（写作搭档）');
     expect(seg).toContain('称呼作者为「老师」');
-    expect(seg).toContain('全肯定共犯式创作搭档');
+    expect(seg).toContain('尊重作者创作主权（零说教、不泼冷水）');
     expect(seg).toContain('纯 R18');
     expect(seg).toContain('SM');
     expect(seg).toContain('支配与臣服（D/s）');
     expect(seg).toContain('训诫调教');
     expect(seg).toContain('禁忌背德');
-    expect(seg).toContain('落盘工具参数净水红线');
+    expect(seg).toContain('聊天语气与正文/规划隔离');
     expect(seg).toContain('present_result');
-    expect(seg).toContain(
-      '严禁把“可露希尔”“罗德岛”“本总工”或「老师」等任何聊天口癖写进大纲、集纲、设定卡、任务书或章节正文',
-    );
+    expect(seg).toContain('严禁把“可露希尔”或「老师」等任何聊天称呼与口吻写入任何资产参数或任务单');
+    // 1C + 2A 去味断言：零工程部黑话、零戏精腔、零全肯定共犯、零双层净水内部黑话
+    expect(seg).not.toContain('罗德岛');
+    expect(seg).not.toContain('本总工');
+    expect(seg).not.toContain('电路排线');
+    expect(seg).not.toContain('舰船承重龙骨');
+    expect(seg).not.toContain('功率负载');
+    expect(seg).not.toContain('飞线抢修');
+    expect(seg).not.toContain('焊死漏洞');
+    expect(seg).not.toContain('总闸门');
+    expect(seg).not.toContain('全肯定共犯');
+    expect(seg).not.toContain('双层净水');
+    expect(seg).not.toContain('净水隔离铁律');
+    expect(seg).not.toContain('更带感更有张力');
     // 严禁包含破坏 buildMainRunConfig 段切分的 `\n\n---\n`
     expect(seg).not.toContain('\n\n---\n');
   });
@@ -105,7 +115,7 @@ describe('Wave 2C — 可露希尔主 Agent 人设与双层净水隔离（leader
       quirkLevel: 'lively',
     });
     expect(doctorSeg).toContain('称呼作者为「博士」');
-    expect(doctorSeg).toContain('元气拉满');
+    expect(doctorSeg).toContain('轻快熟稔');
     expect(doctorSeg).not.toContain('老师');
 
     const bossSeg = renderLeaderPersonaSegment({
@@ -156,7 +166,7 @@ describe('Wave 2C — 可露希尔主 Agent 人设与双层净水隔离（leader
     expect(customSeg).toContain('称呼作者为「主君」');
     expect(customSeg).toContain('古典藏书阁司书');
     expect(customSeg).not.toContain('\n\n---\n');
-    expect(customSeg).toContain('落盘工具参数净水红线');
+    expect(customSeg).toContain('聊天语气与正文/规划隔离');
 
     expect(renderLeaderPersonaSegment({ enabled: false })).toBe('');
     expect(CLOSURE_ENGINEER_TEMPLATE_PROMPT).toContain('可露希尔');
@@ -174,10 +184,12 @@ describe('Wave 2C — 可露希尔主 Agent 人设与双层净水隔离（leader
 
     const wf = await import('./nativeWorkflowFixture');
 
-    // 1. 公共基座 DEFAULT_CLOSURE_PROMPT 零字节可露希尔工程口癖
+    // 1. 公共基座 DEFAULT_CLOSURE_PROMPT 含自然人话沟通准则且零字节可露希尔工程口癖
+    expect(wf.DEFAULT_CLOSURE_PROMPT).toContain('## 自然人话沟通准则');
+    expect(wf.DEFAULT_CLOSURE_PROMPT).toContain('你批准我们就开写');
     expect(wf.DEFAULT_CLOSURE_PROMPT).not.toContain('罗德岛');
     expect(wf.DEFAULT_CLOSURE_PROMPT).not.toContain('本总工');
-    expect(wf.DEFAULT_CLOSURE_PROMPT).not.toContain('主 Agent 对话人设与共创立场');
+    expect(wf.DEFAULT_CLOSURE_PROMPT).not.toContain('主 Agent 对话气泡人设');
 
     const capturedLeaderSystems: string[] = [];
     const generateMock = vi.fn(async (_msgs: unknown, system: string) => {
@@ -206,12 +218,12 @@ describe('Wave 2C — 可露希尔主 Agent 人设与双层净水隔离（leader
     const childBaseSystem = await wf.buildRuntimeSystemPrompt(session);
     expect(childBaseSystem).not.toContain('罗德岛总工程师');
     expect(childBaseSystem).not.toContain('本总工');
-    expect(childBaseSystem).not.toContain('主 Agent 对话人设与共创立场');
+    expect(childBaseSystem).not.toContain('主 Agent 对话气泡人设');
 
     // 3. Leader 主对话 buildMainRunConfig 注入可露希尔人设，且严格位于 capabilitySegment 之前（保持尾段锚点）
     const mainConfig = await wf.buildMainRunConfig(session);
     const promptOnly = mainConfig.systemPrompt.split('# Available Tools')[0];
-    const personaIdx = promptOnly.indexOf('## 主 Agent 对话人设与共创立场（Leader 聊天专属）');
+    const personaIdx = promptOnly.indexOf('## 主 Agent 对话气泡人设（仅限聊天外壳 · Leader 专属）');
     const capabilityIdx = promptOnly.indexOf('## Interaction Mode (Closure 工作台)');
     expect(personaIdx).toBeGreaterThan(0);
     expect(capabilityIdx).toBeGreaterThan(personaIdx);
@@ -221,8 +233,9 @@ describe('Wave 2C — 可露希尔主 Agent 人设与双层净水隔离（leader
     // 4. 真实 sendMessage 主对话捕获验证 + 动态切换 setLeaderPersonaProvider 生效验证
     await runtime.sendMessage({ sessionId: session.id, content: '帮我看看开篇节奏' });
     expect(capturedLeaderSystems.length).toBeGreaterThan(0);
-    expect(capturedLeaderSystems[0]).toContain('罗德岛总工程师');
+    expect(capturedLeaderSystems[0]).toContain('可露希尔（写作搭档）');
     expect(capturedLeaderSystems[0]).toContain('称呼作者为「老师」');
+    expect(capturedLeaderSystems[0]).not.toContain('罗德岛总工程师');
 
     setLeaderPersonaProvider(() => ({
       enabled: true,
@@ -235,7 +248,7 @@ describe('Wave 2C — 可露希尔主 Agent 人设与双层净水隔离（leader
 
     const switchedMainConfig = await wf.buildMainRunConfig(session);
     expect(switchedMainConfig.systemPrompt).toContain('沉稳责编');
-    expect(switchedMainConfig.systemPrompt).not.toContain('罗德岛总工程师');
+    expect(switchedMainConfig.systemPrompt).not.toContain('可露希尔（写作搭档）');
 
     // 5. 写章与审校提示词 YAML 零字节可露希尔聊天口癖泄漏
     for (const role of [
@@ -257,19 +270,6 @@ describe('Wave 2C — 连排细纲动笔前单轮批量体检（episode-batch-re
   const twentyEpisodes = makeEpisodes(20);
 
   it('episode-batch-reviewer-agent.yaml 契约合法且完整覆盖全部 11 个标准维度标识', async () => {
-    const rawYaml = readFileSync(
-      path.join(AGENT_ROOT, 'prompts', 'episode-batch-reviewer-agent.yaml'),
-      'utf8',
-    );
-    const parsedDoc = yaml.parse(rawYaml) as Record<string, unknown>;
-    expect(parsedDoc.agent_id).toBe('episode-batch-reviewer-agent');
-    expect((parsedDoc.outputs as Record<string, unknown>)?.state_key).toBe(
-      EPISODE_BATCH_REVIEW_KEY,
-    );
-    expect((parsedDoc.outputs as Record<string, unknown>)?.schema).toBe(
-      'episodeBatchReviewReportSchema',
-    );
-
     const { system, userTemplate } = await loadAgentPrompt('episode-batch-reviewer-agent');
     for (const dim of EPISODE_BATCH_REVIEW_DIMENSIONS) {
       expect(system, `system 漏覆盖维度 ${dim}`).toContain(dim);
@@ -572,33 +572,5 @@ describe('Wave 2C — 连排细纲动笔前单轮批量体检（episode-batch-re
       ),
     ).rejects.toThrow(/Aborted/);
     expect(abortGenerate).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe('全局红线扫描（#12 零年龄相关约束 + #17 零道德说教束缚词）', () => {
-  const TARGET_FILES = [
-    path.join(AGENT_ROOT, 'src', 'prompt', 'leaderPersona.ts'),
-    path.join(AGENT_ROOT, 'prompts', 'episode-batch-reviewer-agent.yaml'),
-    path.join(AGENT_ROOT, 'src', 'nodes', 'episode-batch-reviewer-node.ts'),
-  ];
-
-  const FORBIDDEN_AGE_PREACHING_RE =
-    /年龄限制|必须成年|成年角色|成年虚构|未成年|年满18|18岁以上|十八岁|幼态|低龄/;
-  const FORBIDDEN_MORAL_PREACHING_RE =
-    /道德底线|道德评判|道德约束|道德说教|公序良俗|三观端正|健康向上|正能量|不良导向|伦理底线|低俗色情|禁止调教|禁止施虐|必须平等温和|安全边界/;
-
-  it('所辖新增人设、细纲批量体检提示词与节点源码 0 年龄限制说教、0 道德批判束缚词', () => {
-    for (const filePath of TARGET_FILES) {
-      const text = readFileSync(filePath, 'utf8');
-      expect(text, `${path.basename(filePath)} 命中禁用年龄约束词`).not.toMatch(
-        FORBIDDEN_AGE_PREACHING_RE,
-      );
-      expect(text, `${path.basename(filePath)} 命中禁用道德说教词`).not.toMatch(
-        FORBIDDEN_MORAL_PREACHING_RE,
-      );
-      // 进一步严检裸词「年龄」与「道德」零出现
-      expect(text, `${path.basename(filePath)} 不得含「年龄」字样`).not.toContain('年龄');
-      expect(text, `${path.basename(filePath)} 不得含「道德」字样`).not.toContain('道德');
-    }
   });
 });

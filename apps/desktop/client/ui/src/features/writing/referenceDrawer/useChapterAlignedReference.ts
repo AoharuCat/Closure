@@ -13,6 +13,7 @@ import { getChapterSubtextPacket, hasWorldSimV2Bridge } from '../../../shared/ap
 import { CHAPTER_SETTINGS_CHANGED_EVENT } from '../../../shared/hooks/useToolEvents';
 import { translate } from '../../../shared/i18n/useI18n';
 import { useAppStore } from '../../../shared/store/appStore';
+import { useWorldStateStore } from '../../../shared/store/worldStateStore';
 import {
   canonicalProjectPath,
   isSameCanonicalProjectPath,
@@ -35,7 +36,6 @@ export {
   scanEntitiesInManuscript,
 } from './referenceDrawerProjections';
 export type * from './referenceDrawerProjections';
-
 export function isChapterEffectiveInternalUnlocked(
   bookDistributionProfile: WritingRulesConfig['bookDistributionProfile'] | string | undefined,
   chapterDistributionMode: string | undefined,
@@ -44,7 +44,6 @@ export function isChapterEffectiveInternalUnlocked(
   if (bookDistributionProfile === 'public_serialized') return false;
   return chapterDistributionMode === 'internal_unlocked';
 }
-
 export function resolveReferenceDualTrackFlags(params: {
   chapterInfo: Pick<P.ChapterPositionInfo, 'distributionMode'> | null | undefined;
   bookDistributionProfile: WritingRulesConfig['bookDistributionProfile'];
@@ -62,7 +61,6 @@ export function resolveReferenceDualTrackFlags(params: {
       Array.from(positionMap.values()).some((p) => p.distributionMode === 'internal_unlocked'));
   return { dualTrackSanitizedActive, fullCanonMergeActive: isTargetUnlocked };
 }
-
 const VALID_CANON_POLICIES = new Set([
   'facts_only_sanitized',
   'isolated_if_branch',
@@ -75,17 +73,17 @@ export function resolveEffectiveAuditChapterInfo(
   bookDistributionProfile: WritingRulesConfig['bookDistributionProfile'] | string | undefined,
 ): P.ChapterPositionInfo | null {
   if (!chapter) return null;
-  const allowChapterUnlock = bookDistributionProfile !== 'public_serialized';
+  const allowUnlock = bookDistributionProfile !== 'public_serialized';
   if (referenceChapterInfo) {
-    return !allowChapterUnlock && referenceChapterInfo.distributionMode === 'internal_unlocked'
+    return !allowUnlock && referenceChapterInfo.distributionMode === 'internal_unlocked'
       ? { ...referenceChapterInfo, distributionMode: 'public_platform' }
       : referenceChapterInfo;
   }
   const baseOrd = Math.max(1, chapter.sortOrder + 1);
-  const isUnlockedChapter = allowChapterUnlock && chapter.distributionMode === 'internal_unlocked';
+  const unlocked = allowUnlock && chapter.distributionMode === 'internal_unlocked';
   const canonMemoryPolicy = VALID_CANON_POLICIES.has(chapter.canonMemoryPolicy ?? '')
     ? (chapter.canonMemoryPolicy as P.ChapterPositionInfo['canonMemoryPolicy'])
-    : isUnlockedChapter
+    : unlocked
       ? 'facts_only_sanitized'
       : 'full_canon_merge';
   return {
@@ -94,11 +92,10 @@ export function resolveEffectiveAuditChapterInfo(
     timelinePosition: baseOrd,
     displayNumber: `${baseOrd}`,
     chapterKind: chapter.chapterKind ?? 'mainline',
-    distributionMode: isUnlockedChapter ? 'internal_unlocked' : 'public_platform',
+    distributionMode: unlocked ? 'internal_unlocked' : 'public_platform',
     canonMemoryPolicy,
   };
 }
-
 export interface ChapterAlignedReferenceResult {
   hasActiveChapter: boolean;
   chapterInfo: P.ChapterPositionInfo | null;
@@ -128,24 +125,25 @@ export interface ChapterAlignedReferenceResult {
 
 function normalizePinList(raw: unknown): string[] | undefined {
   if (!Array.isArray(raw)) return undefined;
-  const deduped = Array.from(
-    new Set(
+  const deduped = [
+    ...new Set(
       raw
-        .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
-        .map((v) => v.trim()),
+        .filter((v): v is string => typeof v === 'string')
+        .map((v) => v.trim())
+        .filter(Boolean),
     ),
-  );
+  ];
   return deduped.length > 0 ? deduped : undefined;
 }
 
 function togglePinId(current: readonly string[], id: string): string[] | undefined {
   const trimmed = id.trim();
   if (!trimmed) return current.length > 0 ? [...current] : undefined;
-  const exists = current.includes(trimmed);
-  const next = exists ? current.filter((item) => item !== trimmed) : [...current, trimmed];
+  const next = current.includes(trimmed)
+    ? current.filter((item) => item !== trimmed)
+    : [...current, trimmed];
   return next.length > 0 ? next : undefined;
 }
-
 function sanitizeOverridesEntry(raw: Record<string, unknown>): ChapterRuleOverrides {
   const cleaned: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(raw)) {
@@ -157,7 +155,6 @@ function sanitizeOverridesEntry(raw: Record<string, unknown>): ChapterRuleOverri
   }
   return cleaned as ChapterRuleOverrides;
 }
-
 function patchSingleChapterOverridesInStore(
   store: ReturnType<typeof useAppStore.getState>,
   chapterId: string,
@@ -170,14 +167,10 @@ function patchSingleChapterOverridesInStore(
     { persist: false },
   );
 }
-
 const CHAPTER_OVERRIDES_REL_PATH = 'settings/chapter-rule-overrides.json';
-
 function joinProjectPath(projectPath: string, relPath: string): string {
   const sep = projectPath.includes('\\') ? '\\' : '/';
-  const cleanRoot = projectPath.replace(/[\\/]+$/, '');
-  const cleanRel = relPath.replace(/^[\\/]+/, '').replace(/[\\/]+/g, sep);
-  return `${cleanRoot}${sep}${cleanRel}`;
+  return `${projectPath.replace(/[\\/]+$/, '')}${sep}${relPath.replace(/^[\\/]+/, '').replace(/[\\/]+/g, sep)}`;
 }
 
 function parseDiskOverridesMap(raw: string): Record<string, ChapterRuleOverrides> | null {
@@ -191,14 +184,12 @@ function parseDiskOverridesMap(raw: string): Record<string, ChapterRuleOverrides
   }
   return validMap;
 }
-
 function parseCreativeWritingRules(
-  creativeFields: Record<string, unknown> | undefined,
+  cf: Record<string, unknown> | undefined,
 ): WritingRulesConfig | null {
-  const parsed = writingRulesConfigSchema.safeParse(creativeFields?.writing_rules);
+  const parsed = writingRulesConfigSchema.safeParse(cf?.writing_rules);
   return parsed.success ? parsed.data : null;
 }
-
 function readLocalOverridesMap(projectPath: string | null): Record<string, ChapterRuleOverrides> {
   if (!projectPath) return {};
   try {
@@ -208,25 +199,31 @@ function readLocalOverridesMap(projectPath: string | null): Record<string, Chapt
     return {};
   }
 }
-
 function writeLocalOverridesMap(
   projectPath: string | null,
   map: Record<string, ChapterRuleOverrides>,
-): void {
-  if (!projectPath) return;
-  writeTypedStorage(STORAGE_KEYS.writingChapterOverrides(projectPath), JSON.stringify(map));
+) {
+  if (projectPath)
+    writeTypedStorage(STORAGE_KEYS.writingChapterOverrides(projectPath), JSON.stringify(map));
 }
 
 const EMPTY_MEMORY_ENTRIES: Array<Record<string, unknown>> = [];
 const ON_STAGE_CHARACTER_TYPES = new Set(['character', 'persona', 'npc']);
 
-export function useChapterAlignedReference(input: {
+export function useChapterAlignedReference({
+  activeChapter,
+  manuscriptPath,
+  manuscriptTextOverride,
+  enabled = true,
+  heavyIpcEnabled = enabled,
+}: {
   activeChapter: P.ExtendedNovelChapterMeta | null;
   manuscriptPath: string | null;
   manuscriptTextOverride?: string;
   enabled?: boolean;
+  heavyIpcEnabled?: boolean;
 }): ChapterAlignedReferenceResult {
-  const { activeChapter, manuscriptPath, manuscriptTextOverride, enabled = true } = input;
+  const runHeavyIpc = enabled && heavyIpcEnabled;
   const activeProjectId = useAppStore((s) => s.currentProject?.projectId ?? null);
   const activeProjectPath = useAppStore((s) => s.currentProject?.path ?? null);
   const canonicalProjectKey = activeProjectPath ? canonicalProjectPath(activeProjectPath) : '';
@@ -242,7 +239,7 @@ export function useChapterAlignedReference(input: {
       Record<string, unknown>
     >;
   });
-  const worldSimDashboard = useAppStore((s) => s.worldSimDashboard);
+  const worldSimDashboard = useWorldStateStore((s) => s.worldSimDashboard);
 
   const [horizonMode, setHorizonMode] = useState<P.ReferenceHorizonMode>('pre_chapter_baseline');
   const [subtextPacket, setSubtextPacket] = useState<ChapterSubtextPacket | null>(null);
@@ -255,11 +252,9 @@ export function useChapterAlignedReference(input: {
   const prevRulesRef = useRef({ cached: cachedWritingRules, store: storeWritingRules });
   useEffect(() => {
     const prev = prevRulesRef.current;
-    const cacheChanged = cachedWritingRules !== prev.cached;
-    const storeChanged = storeWritingRules !== prev.store;
     prevRulesRef.current = { cached: cachedWritingRules, store: storeWritingRules };
-    if (cacheChanged) setPreferStoreRules(false);
-    else if (storeChanged) setPreferStoreRules(Boolean(storeWritingRules));
+    if (cachedWritingRules !== prev.cached) setPreferStoreRules(false);
+    else if (storeWritingRules !== prev.store) setPreferStoreRules(Boolean(storeWritingRules));
   }, [cachedWritingRules, storeWritingRules]);
   const writingRules = useMemo<WritingRulesConfig>(
     () =>
@@ -277,7 +272,6 @@ export function useChapterAlignedReference(input: {
   const [ipcStateByCardName, setIpcStateByCardName] = useState<
     Record<string, { state: string; chapterLabel?: string }>
   >({});
-
   const overridesReqSeqRef = useRef(0);
   const overridesWriteInFlightRef = useRef(0);
   const graphReqSeqRef = useRef(0);
@@ -326,12 +320,11 @@ export function useChapterAlignedReference(input: {
     setPreferStoreRules(false);
     if (!activeProjectPath || typeof window === 'undefined') return;
     const onSettingsChanged = (event: Event) => {
-      const { projectPath: evPath, kind } =
-        (event as CustomEvent<{ projectPath?: string; kind?: string }>).detail ?? {};
+      const d = (event as CustomEvent<{ projectPath?: string; kind?: string }>).detail ?? {};
       if (
-        evPath &&
-        isSameCanonicalProjectPath(evPath, activeProjectPath) &&
-        (kind === 'rule-overrides' || kind === 'all')
+        d.projectPath &&
+        isSameCanonicalProjectPath(d.projectPath, activeProjectPath) &&
+        (d.kind === 'rule-overrides' || d.kind === 'all')
       ) {
         void reloadChapterOverridesFromDisk();
       }
@@ -426,7 +419,6 @@ export function useChapterAlignedReference(input: {
     () => P.unwrapCollection<P.RawAssetCard>(creativeFields?.asset_cards, ['cards']),
     [creativeFields?.asset_cards],
   );
-
   useEffect(() => {
     const seq = ++graphReqSeqRef.current;
     const resetGraph = () => {
@@ -437,12 +429,12 @@ export function useChapterAlignedReference(input: {
     const readOptions = cg?.readCharacterGraphSelectionOptions;
     const selectContext = cg?.selectCharacterGraphContext;
     if (
-      !enabled ||
+      !runHeavyIpc ||
       !activeProjectId ||
       !activeProjectPath ||
       !chapterInfo ||
-      typeof readOptions !== 'function' ||
-      typeof selectContext !== 'function'
+      !readOptions ||
+      !selectContext
     ) {
       resetGraph();
       return;
@@ -557,8 +549,8 @@ export function useChapterAlignedReference(input: {
                 if (typeof v === 'string' && v.trim()) parts.push(v.trim());
                 else if (typeof v === 'number' || typeof v === 'boolean') parts.push(String(v));
                 else if (v && typeof v === 'object') {
-                  for (const sub of Object.values(v as Record<string, unknown>))
-                    if (typeof sub === 'string' && sub.trim()) parts.push(sub.trim());
+                  for (const s of Object.values(v as Record<string, unknown>))
+                    if (typeof s === 'string' && s.trim()) parts.push(s.trim());
                 }
               }
               if (parts.length > 0) {
@@ -575,7 +567,14 @@ export function useChapterAlignedReference(input: {
         if (seq === graphReqSeqRef.current) resetGraph();
       }
     })();
-  }, [activeProjectId, activeProjectPath, chapterInfo, maxTimelinePosition, rawAssetCards]);
+  }, [
+    runHeavyIpc,
+    activeProjectId,
+    activeProjectPath,
+    chapterInfo,
+    maxTimelinePosition,
+    rawAssetCards,
+  ]);
 
   const rawEpisodes = useMemo(
     () =>
@@ -597,7 +596,7 @@ export function useChapterAlignedReference(input: {
 
   useEffect(() => {
     const seq = ++subtextReqSeqRef.current;
-    if (!enabled || !activeProjectPath || !chapterInfo || !hasWorldSimV2Bridge()) {
+    if (!runHeavyIpc || !activeProjectPath || !chapterInfo || !hasWorldSimV2Bridge()) {
       setSubtextPacket(null);
       return;
     }
@@ -609,18 +608,19 @@ export function useChapterAlignedReference(input: {
         : undefined);
     let targetEpisodeId = activeEpisodeId ?? chapterInfo.chapterId;
     if (horizonMode === 'pre_chapter_baseline' && maxChapterOrdinal > 0) {
-      const prevEp = rawEpisodes.find(
-        (ep, idx) =>
-          (typeof ep.episode_number === 'number'
+      const prevEp = rawEpisodes.find((ep, idx) => {
+        const ord =
+          typeof ep.episode_number === 'number'
             ? ep.episode_number
             : typeof ep.ordinal === 'number'
               ? ep.ordinal
               : typeof ep.index === 'number'
                 ? ep.index + 1
-                : idx + 1) === maxChapterOrdinal,
-      );
-      const prevId = prevEp && typeof prevEp.id === 'string' ? prevEp.id.trim() : '';
-      if (prevId) targetEpisodeId = prevId;
+                : idx + 1;
+        return ord === maxChapterOrdinal;
+      });
+      if (prevEp && typeof prevEp.id === 'string' && prevEp.id.trim())
+        targetEpisodeId = prevEp.id.trim();
     }
 
     const onStageIds = Array.from(textEntityHits.keys()).filter((id) =>
@@ -643,7 +643,7 @@ export function useChapterAlignedReference(input: {
       setSubtextPacket(res.ok && res.packet ? res.packet : null);
     })();
   }, [
-    enabled,
+    runHeavyIpc,
     activeProjectPath,
     activeChapter?.episodeId,
     activeEpisode,
@@ -664,7 +664,6 @@ export function useChapterAlignedReference(input: {
       }),
     [chapterInfo, writingRules.bookDistributionProfile, positionMap],
   );
-
   const characterNameById = useMemo(
     () => P.buildCharacterNameByIdMap(rawAssetCards),
     [rawAssetCards],
@@ -740,7 +739,6 @@ export function useChapterAlignedReference(input: {
       P.projectActiveGuardrails(creativeFields?.world_setting, creativeFields?.world_guardrails),
     [creativeFields?.world_setting, creativeFields?.world_guardrails],
   );
-
   const chapterOverrides = useMemo<ChapterRuleOverrides>(
     () =>
       activeChapter
@@ -789,42 +787,44 @@ export function useChapterAlignedReference(input: {
           patch === null
             ? {}
             : sanitizeOverridesEntry({ ...diskForChapter, ...chapterOverrides, ...patch });
-        const nextMap: Record<string, ChapterRuleOverrides> = diskMap
-          ? { ...diskMap }
-          : { ...overridesByChapterId };
-        if (Object.keys(nextForChapter).length === 0) delete nextMap[activeChapter.id];
+        const nextMap: Record<string, ChapterRuleOverrides> = {
+          ...(diskMap ?? overridesByChapterId),
+        };
+        const hasOverrides = Object.keys(nextForChapter).length > 0;
+        if (!hasOverrides) delete nextMap[activeChapter.id];
         else nextMap[activeChapter.id] = nextForChapter;
 
         const prevOverridesMap = overridesByChapterId;
         const store = useAppStore.getState();
         const prevOv = (store.novelChapters as P.ExtendedNovelChapterMeta[]).find(
-          (ch) => ch.id === activeChapter.id,
+          (c) => c.id === activeChapter.id,
         )?.ruleOverrides;
         setOverridesByChapterId(nextMap);
         writeLocalOverridesMap(activeProjectPath, nextMap);
         patchSingleChapterOverridesInStore(
           store,
           activeChapter.id,
-          Object.keys(nextForChapter).length > 0 ? nextForChapter : undefined,
+          hasOverrides ? nextForChapter : undefined,
         );
         if (ovPath && fsApi?.writeFile) {
           try {
-            if (typeof fsApi.createEntry === 'function') {
+            if (typeof fsApi.createEntry === 'function')
               await fsApi.createEntry(joinProjectPath(activeProjectPath!, 'settings'), true);
-            }
-            const writeOk = await fsApi.writeFile(ovPath, JSON.stringify(nextMap, null, 2));
-            if (writeOk === false) throw new Error('chapter-rule-overrides-write-failed');
+            if ((await fsApi.writeFile(ovPath, JSON.stringify(nextMap, null, 2))) === false)
+              throw new Error('chapter-rule-overrides-write-failed');
           } catch {
             writeLocalOverridesMap(activeProjectPath, prevOverridesMap);
             const latest = useAppStore.getState();
             if (latest.currentProject?.path === activeProjectPath) {
               setOverridesByChapterId(prevOverridesMap);
               patchSingleChapterOverridesInStore(latest, activeChapter.id, prevOv);
-              const msg = translate(
-                latest.resolvedLocale ?? 'zh-CN',
-                'modelRoles.saveFailedRestored',
-              );
-              useToastStore.getState().showToast(msg, 'error', 5000);
+              useToastStore
+                .getState()
+                .showToast(
+                  translate(latest.resolvedLocale ?? 'zh-CN', 'modelRoles.saveFailedRestored'),
+                  'error',
+                  5000,
+                );
             }
           }
         }
@@ -843,11 +843,6 @@ export function useChapterAlignedReference(input: {
     (id: string) => updateChapterOverrides({ pinnedPromiseIds: togglePinId(pinnedPromiseIds, id) }),
     [pinnedPromiseIds, updateChapterOverrides],
   );
-
-  const inSceneCount =
-    alignedCharacters.filter((c) => c.inText || c.inOutline).length +
-    alignedPropsAndLocations.length;
-
   return {
     hasActiveChapter: Boolean(activeChapter),
     chapterInfo,
@@ -857,7 +852,9 @@ export function useChapterAlignedReference(input: {
     maxTimelinePosition,
     dualTrackSanitizedActive,
     fullCanonMergeActive,
-    inSceneCount,
+    inSceneCount:
+      alignedCharacters.filter((c) => c.inText || c.inOutline).length +
+      alignedPropsAndLocations.length,
     alignedCharacters,
     alignedRelationships,
     activeSuppressions,

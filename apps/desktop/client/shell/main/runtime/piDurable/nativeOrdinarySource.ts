@@ -6,16 +6,17 @@ import { createHash } from 'node:crypto';
 import { isUtf8 } from 'node:buffer';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
-import { resolveClosureUserDirs } from '../../bootstrap/closureUserDirs';
-import { getProject } from '../../db/projectRepository';
-import { assertWithinProject } from '../../ipc/pathGuard';
+import { resolveClosureUserDirs } from '@closure/shell-core/bootstrap/closureUserDirs';
+import { getProject } from '@closure/storage-engine/db/projectRepository';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
 import {
   readNativeChapterProjectDocumentWithSha,
   readNativeChapterWorldSource,
 } from '../nativeChapterSourceReceipt';
-import { captureNativeSettingSources, readNativeConsumedFile } from '../nativeConsumedFiles';
-import { captureAuthorProfileTarget } from '../researchAuthor/authorProfileScope';
-import { readNativeOperationCapture } from './nativeOperation';
+import { captureNativeSettingSources } from '@closure/storage-engine/db/settingMdConsumedSources';
+import { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
+import { getPiDurableHostPorts } from '@closure/shell-core/core/piDurableHostPorts';
+import { readNativeOperationCapture } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 
 // This is an opaque main-process intake attachment, not another source ledger.
 // The native binding later stores the canonical projection and its original hash.
@@ -107,7 +108,13 @@ export function captureNativeSourceBasis(projectPath: string): PiNativeChapterSo
     existsSync(path.join(userDirs.dataDir, 'data', 'projects.db')) ||
     existsSync(path.join(userDirs.configDir, 'author_profile.md'))
   ) {
-    const target = captureAuthorProfileTarget();
+    const captureProfile = getPiDurableHostPorts().authorProfileScope?.captureAuthorProfileTarget;
+    if (typeof captureProfile !== 'function')
+      throw new Error(
+        'core-port-unregistered:piDurableHostPorts.authorProfileScope.captureAuthorProfileTarget',
+      );
+    const target =
+      captureProfile() as import('@closure/shared-contracts').AuthorProfileTargetWitness;
     profile = { target, source: readNativeConsumedFile(target.profilePath).source };
   }
   return structuredClone({

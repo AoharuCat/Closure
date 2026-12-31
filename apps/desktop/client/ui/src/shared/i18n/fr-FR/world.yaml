@@ -1,81 +1,19 @@
 # ── worldState ──
 worldState:
-  title: "État du monde"
-  noProject: "Ouvrez un projet pour consulter son état du monde."
-  segmentLabel: "Vue du monde"
-  segmentTime: "Instants"
-  segmentSubject: "Sujets"
-  searchPlaceholder: "Rechercher des sujets…"
-  searchTimePlaceholder: "Rechercher des instants…"
-  noMatch: "Aucun sujet correspondant"
-  noMatchQuery: "Aucun sujet correspondant à « {query} »"
-  noMatchTimeQuery: "Aucun instant correspondant à « {query} »"
-  subjectsEmpty: "Aucun sujet pour l'instant"
-  activeStripLabel: "Récemment présents / actifs"
+  title: Bac à sable du monde
+  noProject: Ouvrez un projet pour afficher le bac à sable du monde.
   timePoint: "Instant {t}"
   timePointNamed: "{label} · Instant {t}"
-  anchorActivity: "{subjects} sujets · {patches} changements"
-  anchorSceneTitle: "« {title} »"
-  lastChangeAt: "Dernier changement : Instant {t}"
-  neverWritten: "enregistré, aucun changement"
-  totalCounts: "{subjects} sujets · {patches} changements · {anchors} instants"
-  emptyTitle: "Aucun état du monde extrait"
-  emptyDescription: "L'état du monde s'affiche ici automatiquement après la rédaction d'un chapitre."
   loading: "Chargement de l'état du monde…"
   errorTitle: "Échec de chargement de l'état du monde"
   retry: "Réessayer"
-  extracting: "Extraction du monde…"
-  refresh: "Actualiser"
   back: "Retour"
-  backToTime: "Retour aux instants"
-  backToSubject: "Retour aux sujets"
-  rawHint: "Brut : {raw}"
-  axesFilterLabel: "Filtrer par axe"
-  sceneTitle: "scène « {title} »"
-  sliceSummary: "{subjects} sujets · {patches} changements"
   sliceNoChanges: "Aucun changement à cet instant."
-  axisFilteredEmpty: "Aucun changement visible sous les filtres d'axes actuels."
-  groupPatchesCount: "{count} changements"
-  enterSubject: "Voir tous les changements de ce sujet"
-  replayTargetNow: "Relecture : présent"
-  replayTargetAt: "Relecture : {target}"
-  replayTargetLabel: "{label} · Instant {t}"
-  replayTargetBare: "Instant {t}"
-  replayHint: "cliquez sur un point ou les ciseaux d'un instant pour rejouer depuis ce point"
-  replayBackHint: "cliquer pour revenir au présent"
-  cutHere: "Rejouer depuis cet instant"
-  cutHereAt: "rejouer depuis l'Instant {t}"
-  snapshotTitle: "Instantané"
-  snapshotScopeLatest: "dernier état"
-  snapshotScopeAt: "état à l'Instant {t}"
-  snapshotCount: "{count} entrées"
-  snapshotDrillHint: "cliquez sur une clé pour suivre tous ses changements"
   snapshotEmpty: "Aucun état à cet instant (antérieur à tout changement)."
-  pathDrillLabel: "Uniquement :"
-  pathDrillHint: "tous les changements de cette entrée"
-  clearPathFilter: "Effacer"
-  laterFolded: "{count} changements ultérieurs masqués après le point de relecture — cliquer pour revenir au présent"
-  subjectNoChanges: "Aucun changement enregistré pour ce sujet."
   jumpToScene: "Aller à la scène"
-  jumpToSceneNoChapter: "aucun chapitre trouvé pour cette scène"
   clearSearch: "Effacer recherche"
-  resetFilters: "Réinitialiser filtres"
   openSettingCard: "Ouvrir la fiche"
-  openSettingCardMissing: "La fiche liée n'existe plus"
   locateOnAtlas: "Localiser dans l'Atlas"
-  spatialSync:
-    cardTitle: "Alerte de synchro spatiale Atlas"
-    syncAction: "Synchroniser sur l'Atlas"
-    targetsCount: "{count} élément(s) de carte touchés"
-    disposition:
-      impact: "À vérifier"
-      locked: "Verrouillé auteur"
-      stale: "Base obsolète"
-      unknown: "À contrôler"
-  issueLabels:
-    broken-relative: "base manquante"
-    invalid-op: "op. invalide"
-    spatial-sync: "synchro spatiale"
   valueLayers:
     objective: "objectif"
     reader_perceived: "perçu par le lecteur"
@@ -89,6 +27,10 @@ worldState:
     location: "Lieu"
     organization: "Organisation"
     entity: "Non enregistré"
+    golden_finger: Capacité spéciale
+    rule: Règle
+    lore: Univers
+    concept: Concept
   axisLabels:
     physical: "Physique"
     cognitive: "Cognitif"
@@ -131,113 +73,88 @@ worldState:
     military_strength: "Force militaire"
     faction: "Faction"
     group: "Groupe"
-  modeLabel: "Onglets d'état du monde"
-  modeStateStream: "Flux d'états"
-  modeSystemTables: "Tables système"
-  modeUndercurrent: "Horloge des courants"
-  origins:
-    amendment: "Révision auteur"
-    undercurrent: "Courant sous-jacent"
+    injury: Blessure
+    health: Santé
+    goal: Objectif
+    secret: Secret
+    affiliation: Affiliation
+    weapon: Arme
+    defense: Défense
+    effect: Effet
+    power: Pouvoir
+    state: État
   sim:
-    subtitle: "{actors} joueurs actifs · {ripples} à venir"
-    loading: "Chargement de l'horloge des courants…"
-    errorTitle: "Échec de chargement de l'horloge des courants"
-    bridgeUnavailableTitle: "Horloge des courants indisponible"
-    bridgeUnavailableDesc: "Le service de simulation du monde n'est pas connecté. Réessayez bientôt ou redémarrez l'app."
-    autonomyLabel: "Autonomie du monde"
-    modePassive: "Registre seul"
+    loading: Chargement de l’activité en coulisses…
+    errorTitle: Échec du chargement des coulisses
+    autonomyLabel: Mode de simulation
+    modePassive: Faits uniquement
     modePassiveTip: "Enregistre uniquement les faits du texte et met en pause la simulation automatique en coulisses."
-    modeAuto: "Courant auto"
-    modeAutoTip: "Défaut recommandé : fait avancer joueurs actifs et horloges aux bornes d'unités avec contrôle auto et ancre de sûreté."
-    modeEmergent: "Haute émergence"
+    modeAuto: Avance automatique
+    modeAutoTip: "Recommandé : fait progresser les plans des personnages clés et des factions en fin d’unité ou après une ellipse, avec sauvegarde d’un point sûr."
+    modeEmergent: Émergence libre
     modeEmergentTip: "Autorise alliances occultes, rivalités et luttes de ressources plus vives tout en respectant les verrous auteur."
-    passivePausedHint: "Mode Registre seul actif ; la progression auto en coulisses est en pause."
-    legacySilentHint: "Ce projet est en mode silencieux hérité ; passez sur Courant auto pour activer les coulisses."
-    runUnitBtn: "Avancer les courants d'unité"
+    passivePausedHint: "Mode faits uniquement : aucune avance automatique après l’écriture. Vous pouvez lancer un pas manuel."
+    runUnitBtn: Avancer manuellement
     runningUnitBtn: "Simulation…"
-    runningStatusBar: "Simulation des courants en coulisses et ondes causales…"
-    rollbackBtn: "Annuler dernier"
-    rollbackTipAvailable: "Restaure l'état à l'ancre de sûreté avant la dernière simulation sans toucher aux brouillons."
-    rollbackTipAnchor: "Restaure l'état avant l'ancre #{anchor} sans toucher aux brouillons."
+    rollbackBtn: Annuler le dernier tour
+    rollbackTipAvailable: Annule le dernier tour en coulisses sans toucher aux chapitres rédigés.
     rollbackTipEmpty: "Aucun instantané de simulation à annuler"
-    rollbackConfirmTitle: "Annuler la dernière simulation ?"
-    rollbackConfirmDesc: "Annule coups d'acteurs, ondes causales, relations occultes et écarts de tables du dernier tour. Vos chapitres restent intacts."
-    rollbackConfirmOk: "Confirmer l'annulation"
-    rollbackSuccess: "Dernière simulation annulée"
-    rollbackFailed: "Échec d'annulation : {reason}"
-    runSuccess: "Courants d'unité simulés et sauvés avec ancre de sûreté"
-    runFailed: "Échec de simulation : {reason}"
-    modeSaved: "Autonomie du monde basculée sur « {mode} »"
-    modeFailed: "Échec de mise à jour : {reason}"
-    overrideSuccess: "Statut du courant mis à jour"
-    overrideFailed: "Échec de mise à jour du courant : {reason}"
-    sectionActorsTitle: "Agendas des joueurs actifs"
-    sectionActorsInfo: "Suit uniquement les joueurs clés actifs (figurants silencieux), en respectant angles morts et verrous auteur."
-    actorsEmpty: "Aucun agenda de joueur clé actif."
-    showMoreActors: "Afficher {count} joueurs de plus"
-    collapseMoreActors: "Afficher moins"
-    actorLockedTip: "Protégé par verrou auteur : la simulation ne modifiera pas les traits clés"
-    actorStatusNearFlip: "Proche du revirement"
+    rollbackConfirmTitle: Annuler le dernier tour en coulisses ?
+    rollbackConfirmDesc: Annule uniquement les enregistrements en coulisses (plans, réactions en chaîne, relations et tables). Vos chapitres restent intacts.
+    rollbackConfirmOk: Confirmer
+    rollbackSuccess: Dernier tour annulé
+    rollbackFailed: "Échec de l’annulation : {reason}"
+    runSuccess: Tour terminé et point sûr enregistré
+    runFailed: "Échec de la simulation : {reason}"
+    modeFailed: "Impossible de changer de mode : {reason}"
+    overrideSuccess: Statut mis à jour
+    overrideFailed: "Échec de la mise à jour : {reason}"
+    sectionActorsTitle: Plans des personnages clés
+    actorsEmpty: Aucun plan actif pour les personnages clés.
+    actorLockedTip: "Protégé par verrou : les traits essentiels ne sont pas modifiés"
+    actorStatusNearFlip: Rupture imminente
     actorStatusFlipped: "Seuil atteint"
-    actorStatusAdvancing: "En progression"
-    actorProgressAria: "Agenda et pression de revirement de {name} : {pct}%"
-    flipThreshold: "Seuil de revirement {pct}%"
+    actorProgressAria: "Risque de revirement de {name} : {pct}%"
+    flipThreshold: Risque de revirement {pct}%
     actorStepProgress: "{done}/{total} étapes"
-    nextCollisionAt: "Prochaine collision : ~{episode}"
-    nextCollisionUnknown: "Aucun chapitre de collision prévu"
-    focusOnGraph: "Centrer sur le plateau"
-    openActorCard: "Ouvrir la fiche"
-    sectionMacroTitle: "Factions & comptes à rebours"
-    macroEmpty: "Aucun compte à rebours ni alerte de faction actif."
+    nextCollisionAt: "Affrontement prévu : vers {episode}"
+    nextCollisionUnknown: Chapitre d’affrontement non défini
+    focusOnGraph: Voir sur le graphe
+    openActorCard: Modifier la fiche
+    sectionMacroTitle: Factions et comptes à rebours
+    macroEmpty: Aucun compte à rebours actif.
     clockRemaining: "{remaining} restants"
     clockTriggered: "Déclenché"
-    openSystemTable: "Voir table"
-    openAtlas: "Voir Atlas"
-    macroTableAlertTitle: "Alerte table système"
+    openSystemTable: Voir la table
+    openAtlas: Voir sur la carte
+    macroTableAlertTitle: Alerte de seuil
     macroAtlasPressureTitle: "Pression territoriale Atlas"
-    macroPressureBadge: "Pression {pct}%"
-    sectionFeedTitle: "Courants et ondes récents"
-    feedEmpty: "Aucune onde causale ni mouvement en coulisses récent."
-    auditBlockedBanner: "{count} courant(s) en pause à cause des verrous ou contraintes auteur"
-    ripplesSubheading: "Ondes causales à venir"
-    recentMovesSubheading: "Mouvements récents en coulisses"
+    sectionFeedTitle: Réactions en chaîne
+    feedEmpty: Aucune réaction en attente ni activité récente.
+    auditBlockedBanner: "{count} changement(s) en pause à cause de verrous ou contraintes"
     rippleEtaEpisode: "Prévu {episode}"
     rippleArrived: "Arrivé"
-    rippleManifested: "Dans le texte"
+    rippleManifested: Intégré au texte
     rippleChannelLabel: "Canal : {channel}"
     rippleChannels:
       instant_magical: "Signal arcanique"
       express_courier: "Courrier express"
       merchant_rumor: "Rumeur marchande"
       heavy_logistics: "Logistique lourde"
-    showReason: "Voir le raisonnement"
-    hideReason: "Masquer le raisonnement"
-    showMoreFeed: "Afficher {count} mises à jour de plus"
-    collapseMoreFeed: "Réduire"
-    deferOrIgnore: "Différer / ignorer"
-    deferNextUnit: "Différer à l'unité suivante"
-    deferCustomEpisode: "Différer au chapitre…"
-    deferCustomPlaceholder: "ex. Ch. 26"
-    deferCustomApply: "Appliquer"
-    ignoreItem: "Ignorer silencieusement"
+    deferNextUnit: Reporter au chapitre suivant
+    ignoreItem: Ignorer cette réaction
     restoreItem: "Rétablir le suivi"
-    mutedGroupTitle: "Ignorés / différés ({count})"
-    undercurrentOverlayTitle: "Surcouches de courants en coulisses"
     episodeFallback: "Ch. {id}"
-    starterPackBtn: "Pack de genre"
-    starterPackTitle: "Charger un pack de démarrage WorldSim"
-    starterPackDesc: "Aligne le mode d'autonomie conseillé et précharge horloges de factions et agendas types du genre."
+    starterPackBtn: Appliquer un modèle de genre
+    starterPackTitle: Appliquer un modèle selon le genre
+    starterPackDesc: Règle le mode recommandé et précharge des comptes à rebours et plans types.
     starterPackRecommendedBadge: "Adapté"
-    starterPackMeta: "{clocks} horloge(s) · {actors} agenda(s)"
-    actionFailed: "Échec de l’opération"
-    starterPackAppliedToast: "Pack de démarrage « {name} » appliqué : {clocks} horloge(s) de faction et {actors} horloge(s) d’acteur créées."
-    starterPackAlreadyAppliedToast: "Le pack de démarrage « {name} » est déjà appliqué ({skipped} doublon(s) ignoré(s))."
-    starterPackFailedToast: "Échec de l’application du pack de démarrage : {error}"
+    starterPackMeta: "{clocks} événements · {actors} modèles de personnages"
+    starterPackAppliedToast: "Modèle « {name} » appliqué : {clocks} factions et {actors} plans créés."
+    starterPackAlreadyAppliedToast: Le modèle « {name} » existe déjà ({skipped} doublons ignorés).
+    starterPackFailedToast: "Échec d’application du modèle : {error}"
   systemTables:
-    tablesSubtitle: "{tables} tables · {rows} lignes"
     createTable: "Nouvelle table"
-    openWideEditor: "Éditer en pleine largeur"
-    openWideEditorHint: "Modifier les tables système personnalisées, colonnes et instantanés dans la vue large Paramètres"
     editTableSchema: "Éditer le schéma"
     deleteTable: "Supprimer la table"
     deleteTableConfirmTitle: "Supprimer cette table système ?"
@@ -340,7 +257,7 @@ worldState:
       timeScrubNow: "Présent en direct"
       timeScrubPoint: "Instant {t}"
       timeScrubCustomPlaceholder: "T#"
-      timeScrubApply: "Aller"
+      timeScrubApply: Voir par chapitre
       timeScrubBanner: "État historique à l'Instant {t} ({applied} deltas appliqués, {future} ultérieurs masqués)"
       returnToLive: "Revenir au présent"
       dataSection: "Éditeur de données"
@@ -368,7 +285,7 @@ worldState:
       resetDraftBtn: "Écarter"
       dryRunBtn: "Simuler à blanc"
       commitBtn: "Valider"
-      mutationCommitted: "Modifications de table enregistrées"
+      mutationCommitted: "Modifications de la table système enregistrées"
       dryRunPassedTitle: "Simulation réussie (non encore validée)"
       dryRunFailedTitle: "Simulation bloquée : {count} violation(s) d'invariant"
       dryRunNoChanges: "Aucune modification de cellule produite."
@@ -400,14 +317,158 @@ worldState:
       noMetricColumn: "Aucune colonne métrique projetable"
       configureHint: "Association par clé de ligne ; configurez une colonne lieu dédiée dans Éditer le schéma."
       emptyRows: "Aucune ligne à regrouper par lieu."
-  sandboxReadonlyBanner: "Mode démo lecture seule : consultation libre ; les modifications et ticks manuels sont verrouillés."
   tables:
-    sandboxReadonlyBanner: "Mode démo lecture seule : consultez les tables système, l'historique temporel, les aperçus HUD et journaux d'audit ; la création, l'édition et la suppression sont désactivées."
-  undercurrent:
-    sandboxReadonlyBanner: "Mode démo lecture seule : parcourez acteurs, horloges de faction et répercussions ; les ticks manuels, retours arrière et réglages d'autonomie sont désactivés."
-  deepInquiryGap: Explorer les lacunes causales
-  deepInquirySlicePrompt: Autour du jalon temporel « {anchor} », explore la chaîne causale en amont et en aval, l’évolution des asymétries d’information et les lacunes non résolues.
-  deepInquirySubjectPrompt: "Autour du sujet « {name} » (type : {category}), explore les ruptures causales, lacunes de motivation et répercussions en amont et en aval au fil des jalons."
+    sandboxReadonlyBanner: "Livre d’exemple (lecture seule) : consultez librement tables, historique, repères et changements ; la création, l’édition et la suppression sont verrouillées."
+  epistemic:
+    tier:
+      actor: Vécu direct
+      witness: Témoin direct
+      inferred: Déduit
+      hearsay: Ouï-dire
+      rumorFalse: Fausse rumeur
+    tierTooltip: "Source de connaissance : {tier}"
+    defaultTierNote: Aucun niveau indiqué ; classé provisoirement dans le niveau par défaut
+    conflictCountNote: "{count} rumeur(s) contradictoire(s)"
+    bannerTitle: Rumeurs contradictoires {conflicts} · Croyances dépassées {outdated}
+    collapse: Réduire
+    expandDetails: Afficher les détails
+    conflictGroupTitle: Rumeurs contradictoires ({count})
+    outdatedGroupTitle: Croyances dépassées ({count})
+    knownTruthPrefix: "Vérité connue : "
+    rumorClaimPrefix: "Version de la rumeur : "
+    staleBeliefPrefix: "Ancienne croyance du personnage : "
+    currentWorldPrefix: "Fait actuel : "
+    stripAria: Filtrer par niveau de fiabilité
+# ── worldSandbox ──
+# 世界沙盘整页（Wave A1）
+worldSandbox:
+  tabsLabel: Onglets du bac à sable
+  tabUndercurrent: Coulisses
+  tabEpistemic: Écarts de savoir
+  tabTables: Règles et tables
+  tabHistory: Historique
+  readonlyPill: Livre d’exemple (lecture seule)
+  feedFilterAll: Tout
+  feedFilterInFlight: En cours
+  feedFilterArrived: Actif
+  promoteActor: Suivre un personnage
+  promoteActorTitle: Ajouter aux plans en coulisses
+  promoteActorEmpty: Aucun autre personnage disponible
+  promoteActorSearch: Rechercher un personnage…
+  actorSafe: Stable (contrôlé)
+  actorSurfacePrefix: "Façade : "
+  actorHiddenPrefix: "Caché : "
+  actorDeferBtn: Mettre en pause
+  epistemic:
+    filterAll: Tout
+    searchPlaceholder: Rechercher personnages ou faits…
+    onlyGapSwitch: Écarts uniquement
+    alertsFalseTitle: Croit à une fausse rumeur
+    alertsOutdatedTitle: Information dépassée
+    alertsEmptyTitle: Savoirs alignés
+    alertsEmptyDesc: Les connaissances des personnages correspondent aux derniers faits.
+    believedWrongPrefix: "Pense que : "
+    truthPrefix: "Vérité : "
+    stalePrefix: "Ancienne idée : "
+    latestPrefix: "Actuel : "
+    compareOnGraph: Comparer sur le graphe
+    matrixCorner: Fait \ Personnage
+    matrixEmptyTitle: Aucun écart de savoir enregistré
+    matrixEmptyDesc: Après rédaction et extraction, cette matrice compare ce que sait chaque personnage.
+    badgeFalse: Faux
+    badgeOutdated: Ancien
+    inspectorPlaceholder: Cliquez sur une cellule pour voir la source et la preuve.
+    inspectorSource: "Source : {tier}"
+    inspectorFocusGraph: Vérifier la source
+    highlightInMatrix: Localiser dans la matrice
+    factTitles:
+      identity_blue_rose_vigil: Identité du veilleur Rose Bleue
+      world_echo_canal_retreat: Canal de l’Écho scellé (il y a 19 ans)
+      event_greenhouse_silver_glow: Lueur argentée dans la serre 3
+      rumor_belltower_13th_chime: Rumeur du 13e coup de cloche
+      event_greenhouse_light_cause: Vraie cause de la lueur de la serre
+  tables:
+    quickShorthandBtn: Création rapide
+    detailDesignerBtn: Éditeur complet
+    spatialLinked: Liée à la carte
+    chipNum: Nombre num
+    chipStr: Texte str
+    chipBool: Option bool
+    chipEnum: Choix enum
+    chipList: Mots-clés list
+    chipProg: Niveau prog
+    presetCultivationSpec: realm:enum(Qi|Base|Noyau|Naissant)=Qi Rang | level:num>=1=1 Niveau | hp:num(0..100)[pt]=100 Santé | exp:prog(lv->level;100,300,800) EXP | tags:list États
+    presetFactionSpec: name:str Faction | treasury:num>=0[k] Trésor | morale:num(0..100)[%] Moral | stance:enum(Allié|Neutre|Hostile)=Neutre Posture | active:bool=true Active
+    presetCluesSpec: clue:str Indice | progress:num(0..100)[%] Résolution | verified:bool=false Vérifié | holder:str Détenteur | tags:list Mots-clés
+    shorthandErr:
+      empty: La définition des colonnes ne peut pas être vide
+      missing_colon: "Colonne {col} : séparateur « : » manquant"
+      duplicate_key: "Colonne {col} : clé « {key} » en double"
+      invalid_key: "Colonne {col} : clé « {key} » invalide"
+      enum_empty: "Colonne {col} : les choix enum() ne peuvent pas être vides"
+      calc_empty: "Colonne {col} : la formule calc() ne peut pas être vide"
+      invalid_level_ref: "Colonne {col} : levelColRef « {key} » invalide"
+      invalid_prog_thresholds: "Colonne {col} : seuils prog invalides"
+      invalid_max_ref: "Colonne {col} : maxColRef invalide"
+      invalid_range: "Colonne {col} : plage numérique invalide"
+      unknown_spec: "Colonne {col} : type « {raw} » non reconnu"
+      invalid_default: "Colonne {col} : valeur par défaut « {raw} » invalide pour « {key} »"
+    shorthandSectionCopy: Copier la ligne
+    shorthandCopied: Définition rapide copiée
+    shorthandDialogTitle: Création rapide en 6 types
+    shorthandDialogDesc: Créez une fiche ou une table en une ligne avec aperçu en direct.
+    shorthandTableName: Nom de la table
+    shorthandTableNamePlaceholder: ex. État du héros
+    shorthandTableId: ID de table
+    shorthandTableIdPlaceholder: ex. hero_vitals
+    shorthandModeLabel: Format
+    typeShortText: Texte
+    typeShortNum: Nombre
+    typeShortCurrency: Monnaie
+    typeShortBool: Option
+    typeShortEnum: Choix
+    typeShortList: Étiquettes
+    typeShortCooldown: Recharge
+    typeShortProg: Niveau
+    typeShortFormula: Formule
+    shorthandModeCard: Fiche
+    shorthandModeTable: Multi-lignes
+    shorthandChipsLabel: Insérer un type
+    shorthandPresetsLabel: Exemples classiques
+    shorthandPresetCultivation: Fiche de progression
+    shorthandPresetFaction: Ressources de faction
+    shorthandPresetClues: Suivi des indices
+    shorthandInputLabel: Colonnes (séparées par | ou saut de ligne)
+    shorthandPreviewTitle: Aperçu des colonnes ({count})
+    shorthandPreviewEmpty: Saisissez ou cliquez un type ci-dessus pour voir l’aperçu.
+    shorthandPreviewColKey: Clé
+    shorthandPreviewColLabel: Libellé
+    shorthandPreviewColType: Type
+    shorthandPreviewColExtra: Plage / Options / Unité
+    shorthandSubmit: Créer la table
+    shorthandReadonlyHint: "Livre d’exemple (lecture seule) : aperçu libre, création verrouillée."
+    listSearchPlaceholder: Filtrer les tables…
+    groupRuleTracker: Règles
+    groupAttributeSheet: Fiches personnage
+    groupFaction: Factions et ressources
+    groupOther: Autres registres
+  history:
+    viewBySubject: Par entité
+    viewByTime: Par chronologie
+    searchPlaceholder: Rechercher personnages, lieux, objets…
+    searchTimePlaceholder: Rechercher chapitres ou moments…
+    rewindLabel: "Revenir à :"
+    rewindNow: État actuel
+    rewindAt: "Point #{t}"
+    snapshotTitle: État à ce moment
+    changesTitle: Détail des changements
+    selectHintTitle: Sélectionnez une entrée à gauche
+    selectHintDesc: Choisissez un personnage, un lieu ou un moment pour voir son état et ses évolutions.
+    axisAll: Tout
+    originUndercurrent: En coulisses
+    changesCount: "{count} changement(s)"
+    sliceEntitiesCount: "{subjects} objets · {patches} changement(s)"
+    emptyTimeline: Aucun changement enregistré. Écrivez un chapitre pour les extraire.
 
 # ── characterGraph ──
 "characterGraph":
@@ -687,8 +748,8 @@ worldState:
     "amendmentOrigin": "Révision auteur"
     "deferRelated": "Différer / ignorer la coulisse"
   "chessDetail":
-    "paneLabel": "Détails du joueur actif"
-    "tierBadge": "Joueur rang {tier}"
+    "paneLabel": "Détails d'action du personnage"
+    "tierBadge": "Personnage clé rang {tier}"
     "tabMoves": "Coups"
     "tabRelations": "Relations"
     "agendaSection": "Agenda autonome"
@@ -724,6 +785,34 @@ worldState:
     exportFailed: "Exportation du pack d'affiches indisponible : {error}"
     exportingBtn: Exportation en cours...
     exportBtn: Exporter le pack d'affiches
+  v2:
+    timelineToggle: Chronologie
+    searchPlaceholder: Rechercher personnages ou relations…
+    savedDot: Enregistré
+    tableView: Tableau
+    exportJson: Exporter les relations (JSON)
+    historyBtn: Historique
+    historyTitle: Historique des actions
+    historyEmpty: Aucune modification enregistrée
+    zoomOut: Zoom arrière
+    zoomIn: Zoom avant
+    isolatedShown: "Isolés : Oui ({count})"
+    isolatedHidden: "Isolés : Non ({count})"
+    legendBtn: Légende
+    legendBaseline: Base auteur (continue)
+    legendEvolved: Polarité évoluée (continue)
+    tierGroupS: Têtes d’affiche · S
+    tierGroupA: Rôles majeurs · A
+    tierGroupOther: Secondaires et non liés
+    relationFilterLabel: Filtrer les relations
+    filterAll: Toutes ({count})
+    filterDiscrepancy: Écarts
+    filterUndercurrent: Coulisses
+    colEndpoints: Personnages
+    colRelation: Relation
+    colTrack: Statut
+    noActiveAgenda: Aucun plan actif
+    relationCountShort: "{count} relations"
 
 # ── timeline ──
 timeline:
@@ -826,6 +915,13 @@ timeline:
   createAndSwitchConfirmMsg: "Créer la branche IF « {to} » depuis {oid} et y basculer ? Les modifications en cours sur « {from} » seront mises en sûreté."
   branchSwitched: "Basculé sur « {branch} »"
   branchSwitchedAutoSaved: "Branche précédente sauvegardée ; basculé sur « {branch} »"
+  commitStatus:
+    aiTaskEnded: "Tâche IA terminée"
+    completed: "Terminé"
+    error: "Erreur"
+    aborted: "Interrompu"
+    interrupted: "Coupé"
+    paused: "En pause"
   milestoneCategories:
     chapter-settle: "Validation chapitre"
     safety-anchor: "Ancre de sûreté"

@@ -24,7 +24,7 @@ import type {
 } from '../../../../../../packages/shared-contracts/src/contracts/workbench-discussion';
 import { setExecuteToolFn } from '../../../../agent/src/tool/remote';
 import { __clearGatewayServicesForTest } from '../../../../agent/src/gateway/seam';
-import { resolveClosureConfigDir } from '../../main/bootstrap/closureUserDirs';
+import { resolveClosureConfigDir } from '@closure/shell-core/bootstrap/closureUserDirs';
 const route = vi.hoisted(() => ({
   home: '',
   ports: {} as NativeDialoguePorts,
@@ -35,19 +35,19 @@ const route = vi.hoisted(() => ({
 const observed = vi.hoisted(() => ({
   plans: undefined as
     | ReturnType<
-        typeof import('../../main/runtime/piDurable/workbenchDiscussionPlans').createWorkbenchDiscussionPlans
+        typeof import('@closure/pi-runtime-host/runtime/piDurable/workbenchDiscussionPlans').createWorkbenchDiscussionPlans
       >
     | undefined,
   ports: undefined as
     | Parameters<
-        typeof import('../../main/runtime/piDurable/workbenchDiscussionPlans').createWorkbenchDiscussionPlans
+        typeof import('@closure/pi-runtime-host/runtime/piDurable/workbenchDiscussionPlans').createWorkbenchDiscussionPlans
       >[0]
     | undefined,
   validationFailures: [] as string[],
 }));
-vi.mock('../../main/runtime/piDurable/workbenchDiscussionPlans', async (original) => {
+vi.mock('@closure/pi-runtime-host/runtime/piDurable/workbenchDiscussionPlans', async (original) => {
   const actual =
-    await original<typeof import('../../main/runtime/piDurable/workbenchDiscussionPlans')>();
+    await original<typeof import('@closure/pi-runtime-host/runtime/piDurable/workbenchDiscussionPlans')>();
   return {
     ...actual,
     createWorkbenchDiscussionPlans: (
@@ -99,41 +99,44 @@ vi.mock('../../main/runtime/piDurable/dialogueHostRegistry', async (original) =>
     { get: (_, key) => route.ports[key as keyof NativeDialoguePorts] },
   ),
 }));
-vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({ keys: [] }) }));
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveEmbeddingModel: () => null,
-  resolveRerankModel: () => null,
-  resolveSummaryModel: () => null,
-  resolveModel: (ref: ModelRef) => ({
-    ...ref,
-    protocol: 'openai-compatible',
-    baseUrl: route.baseUrl,
-    apiKey: 'offline',
-    capability: 'text',
-  }),
-  handleGenerateText: () => {
-    throw new Error('No real provider');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('No real provider');
-  },
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: () => ({ keys: [] }),
 }));
-import { ensureProject } from '../../main/db/projectRepository';
-import { closeDb } from '../../main/db';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveEmbeddingModel: () => null,
+    resolveRerankModel: () => null,
+    resolveSummaryModel: () => null,
+    resolveModel: (ref: ModelRef) => ({
+      ...ref,
+      protocol: 'openai-compatible',
+      baseUrl: route.baseUrl,
+      apiKey: 'offline',
+      capability: 'text',
+    }),
+    handleGenerateText: () => {
+      throw new Error('No real provider');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('No real provider');
+    },
+  })),
+);
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { closeDb } from '@closure/storage-engine/db';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { handleToolExecute } from '../../main/ipc/toolExecution';
-import { captureNativeAuthorOperation } from '../../main/runtime/piDurable/nativeOperation';
+import { captureNativeAuthorOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { captureNativeOrdinarySource } from '../../main/runtime/piDurable/nativeOrdinarySource';
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import { nativeSourceHash } from '../../main/runtime/piDurable/nativeOperationTool';
-import { resolveTurnControlsToolManifest } from '../../main/runtime/piDurable/piBlobStore';
-import type { DiscussionClaimOrigin } from '../../main/runtime/piDurable/workbenchDiscussionPlans';
+import { resolveTurnControlsToolManifest } from '@closure/pi-runtime-host/runtime/piDurable/piBlobStore';
+import type { DiscussionClaimOrigin } from '@closure/pi-runtime-host/runtime/piDurable/workbenchDiscussionPlans';
 import { WORKBENCH_DISCUSSION_READ_TOOLS } from '../../../../../../packages/shared-contracts/src/contracts/workbench-discussion';
-
 const hosts: ClosureDialogueHost[] = [],
   roots: string[] = [],
   aborts: AbortController[] = [];
@@ -243,7 +246,6 @@ it.each(scenarios)(
       durableMode: 'off',
       applicationEvidenceAdapters: [SHELL_EFFECT_EVIDENCE_ADAPTER],
     });
-
     let phase = 1,
       rootStep = 0,
       rootCalls = 0,

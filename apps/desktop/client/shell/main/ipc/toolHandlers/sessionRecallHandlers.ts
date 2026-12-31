@@ -21,17 +21,17 @@ import {
   sessionHistoryReadInputSchema,
   type NativeReadContext,
 } from '@closure/shared-contracts';
-import { openManagedSqliteDatabase } from '../../db';
-import { sanitizeLcmFtsTerm, summarySuppressionState } from '../../runtime/lcm';
-import type { BetterSqliteTransactionContext } from '../../runtime/piDurable/sqliteAdapter';
+import { openManagedSqliteDatabase } from '@closure/storage-engine/db';
+import { sanitizeLcmFtsTerm, summarySuppressionState } from '@closure/pi-runtime-host/runtime/lcm';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import { previewWorkbenchDraftsForSessions } from '../../runtime/piDurable/workbenchDrafts';
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { isAdultScopedSessionMeta, resolveSessionTrackScope } from '../dualTrackShellHelpers';
-import { assertSafePath, assertWithinProject } from '../pathGuard';
-import { stripRestrictedTextBlocks } from './restrictedBlockSanitizer';
+import { assertSafePath, assertWithinProject } from '@closure/shell-core/core/pathGuard';
+import { stripRestrictedTextBlocks } from '@closure/shell-core/core/restrictedBlockSanitizer';
 import type { ToolExecuteResponse, ToolHandler } from './types';
 
 const STUB_CHAIN_AGENT_NAMES = new Set(['chapter-chain-dogfood', 'chapter-reextract']);
@@ -591,9 +591,8 @@ function queryLcmFtsSearchReadonly(
           .all(...chunk) as RawRow[];
         rawRows.push(...rows);
       }
-      rawRows.sort(
-        (a, b) => (rankOrder.get(a.item_id) ?? 999999) - (rankOrder.get(b.item_id) ?? 999999),
-      );
+      const rankOf = (id: string) => rankOrder.get(id) ?? Number.MAX_SAFE_INTEGER;
+      rawRows.sort((a, b) => rankOf(a.item_id) - rankOf(b.item_id));
     } else if (hasShortTerm && rawTerms.length > 0) {
       const targetConversationIds = [
         ...new Set<string>([...convToSession.keys(), ...allowedSessionIds]),

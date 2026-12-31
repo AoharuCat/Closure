@@ -19,20 +19,19 @@ import {
   type EnhancedRequirementIR,
 } from '@closure/desktop-agent';
 import { ENHANCED_TVD_BOOT_PROTOCOL } from '../../../../agent/src/runtime/enhancedGeneration/workspace';
-
 const physical = vi.hoisted(() => ({
   config: { keys: [] } as Pick<ModelConfig, 'keys' | 'enhancedGeneration'>,
   generate: undefined as
     | ((
-        call: import('../../main/runtime/piDurable/modelsGateway').GatewayDispatchCall,
+        call: import('@closure/pi-runtime-host/runtime/piDurable/modelsGateway').GatewayDispatchCall,
       ) => Promise<TextGenerationResponse>)
     | undefined,
   decide: undefined as
-    | typeof import('../../main/runtime/piDurable/nativeDecisionHttp').dispatchNativeDecisionHttp
+    | typeof import('@closure/pi-runtime-host/runtime/piDurable/nativeDecisionHttp').dispatchNativeDecisionHttp
     | undefined,
 }));
-vi.mock('../../main/runtime/piDurable/modelsGateway', async (original) => {
-  const actual = await original<typeof import('../../main/runtime/piDurable/modelsGateway')>();
+vi.mock('@closure/pi-runtime-host/runtime/piDurable/modelsGateway', async (original) => {
+  const actual = await original<typeof import('@closure/pi-runtime-host/runtime/piDurable/modelsGateway')>();
   return {
     ...actual,
     createGatewayModels: (options: Parameters<typeof actual.createGatewayModels>[0]) =>
@@ -45,8 +44,8 @@ vi.mock('../../main/runtime/piDurable/modelsGateway', async (original) => {
       }),
   };
 });
-vi.mock('../../main/runtime/piDurable/nativeDecisionHttp', async (original) => {
-  const actual = await original<typeof import('../../main/runtime/piDurable/nativeDecisionHttp')>();
+vi.mock('@closure/pi-runtime-host/runtime/piDurable/nativeDecisionHttp', async (original) => {
+  const actual = await original<typeof import('@closure/pi-runtime-host/runtime/piDurable/nativeDecisionHttp')>();
   return {
     ...actual,
     dispatchNativeDecisionHttp: (...args: Parameters<typeof actual.dispatchNativeDecisionHttp>) => {
@@ -61,51 +60,56 @@ vi.mock('../../main/runtime/piDurable/nativeDecisionHttp', async (original) => {
 // Actual captureNativeOperation still freezes the summary role; the real registry
 // and host qualify the held owner, committed producer, authority and binding, then
 // routeNativeDocSummary compares the input model with that frozen role.
-vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => physical.config }));
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: (ref: ModelRef) => ({
-    ...(ref.keyId === 'default' ? { keyId: 'TEST-summary', modelId: 'TEST-summary-model' } : ref),
-    protocol: 'openai-compatible',
-    capability: 'text',
-    baseUrl: 'https://offline.invalid/v1',
-    apiKey: 'TEST-no-account',
-  }),
-  resolveSummaryModel: () => ({
-    keyId: 'TEST-summary',
-    modelId: 'TEST-summary-model',
-    protocol: 'openai-compatible',
-    capability: 'text',
-    baseUrl: 'https://offline.invalid/v1',
-    apiKey: 'TEST-no-account',
-  }),
-  resolveEmbeddingModel: () => null,
-  resolveRerankModel: () => null,
-  handleGenerateText: () => {
-    throw new Error('unexpected second physical executor');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('unexpected second physical executor');
-  },
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: () => physical.config,
 }));
-vi.mock('../../main/ipc/projectIpc', () => ({ getSenderWatchedProjectDir: () => undefined }));
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: (ref: ModelRef) => ({
+      ...(ref.keyId === 'default' ? { keyId: 'TEST-summary', modelId: 'TEST-summary-model' } : ref),
+      protocol: 'openai-compatible',
+      capability: 'text',
+      baseUrl: 'https://offline.invalid/v1',
+      apiKey: 'TEST-no-account',
+    }),
+    resolveSummaryModel: () => ({
+      keyId: 'TEST-summary',
+      modelId: 'TEST-summary-model',
+      protocol: 'openai-compatible',
+      capability: 'text',
+      baseUrl: 'https://offline.invalid/v1',
+      apiKey: 'TEST-no-account',
+    }),
+    resolveEmbeddingModel: () => null,
+    resolveRerankModel: () => null,
+    handleGenerateText: () => {
+      throw new Error('unexpected second physical executor');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('unexpected second physical executor');
+    },
+  })),
+);
+vi.mock('@closure/shell-core/core/watchedProjectRegistry', () => ({
+  getSenderWatchedProjectDir: () => undefined,
+}));
 vi.mock('electron', () => ({
   app: { getPath: () => process.env.APPDATA!, isPackaged: false },
   BrowserWindow: { getAllWindows: () => [] },
   ipcMain: { handle: vi.fn() },
 }));
-
 import { __clearGatewayServicesForTest } from '../../../../agent/src/gateway/seam';
 import { closeDb as closeAgentDb } from '../../../../agent/src/agent/persistence';
 import { evictSession } from '../../../../agent/src/agent/session';
 import { _setAuthorProfilePathForTest } from '../../../../agent/src/runtime/workflow';
 import { registry } from '../../../../agent/src/tool/registry';
 import { setExecuteToolFn } from '../../../../agent/src/tool/remote';
-import { closeDb, getDb } from '../../main/db';
-import { DOC_SUMMARY_PROMPT } from '../../main/db/docSummary';
-import { setDocSummaryNativeRouter } from '../../main/db/docSummaryNativeRoute';
-import { ensureProject } from '../../main/db/projectRepository';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { DOC_SUMMARY_PROMPT } from '@closure/storage-engine/db/docSummary';
+import { setDocSummaryNativeRouter } from '@closure/storage-engine/db/docSummaryNativeRoute';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
 import { settingEntryId } from '../../main/db/settingMdIndexer';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { handleToolExecute } from '../../main/ipc/toolExecution';
 import { createNativeChapterSourceValidator } from '../../main/runtime/nativeChapterSourceReceipt';
 import {
@@ -115,9 +119,8 @@ import {
   prepareOrdinaryAuthorRunPlan,
   routeNativeDocSummaryForProject,
 } from '../../main/runtime/piDurable/dialogueHostRegistry';
-import type { NativeEnhancedGoalState } from '../../main/runtime/piDurable/nativeEnhancedGoalStore';
+import type { NativeEnhancedGoalState } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedGoalStore';
 import { rmBestEffort } from '../rmBestEffort';
-
 const roots: string[] = [],
   sessions: string[] = [],
   controllers: AbortController[] = [];
@@ -144,7 +147,6 @@ afterEach(async () => {
     rmBestEffort(root);
   }
 });
-
 const hash = (text: string) => createHash('sha256').update(text).digest('hex');
 const model = { keyId: 'TEST-summary', modelId: 'TEST-summary-model' };
 const summary = '港口城的写作参考说明潮汐钟如何指引船队，以及守钟人维护航路的职责。';

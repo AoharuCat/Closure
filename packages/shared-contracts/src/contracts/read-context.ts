@@ -100,7 +100,7 @@ export const readContextSelectionSchema = z
     hBoundary: z.enum(['target-chapter', 'whole-book-author-plan']),
     pov: narrativePovSchema,
     /** Explicit Graph/Atlas published-target coverage, never author pre-edit privilege. */
-    includeTargetPublished: z.literal(true).optional(),
+    includeTargetPublished: z.boolean().optional(),
     /** 稳定角色主体 id（asset card id 精确匹配；别名/名字消歧是作者的结构化选择，不是本层推断）。 */
     characterSubjectId: z.string().trim().min(1).max(256).optional(),
     /** Explicit author-selected story-time bound; absence stays unknown. */
@@ -122,7 +122,7 @@ export const readContextSelectionSchema = z
       });
     }
     if (
-      value.includeTargetPublished &&
+      value.includeTargetPublished === true &&
       (value.hBoundary !== 'target-chapter' || value.pov === 'author')
     ) {
       ctx.addIssue({
@@ -416,10 +416,7 @@ export type ReadContextUnavailableReason = (typeof READ_CONTEXT_UNAVAILABLE_REAS
 
 /** 纯构建失败（closed vocabulary；unknown-episode 含集纲畸形无法建立 canonical 顺序）。 */
 export type BuildReadContextFailure =
-  | 'unknown-episode'
-  | 'chapter-unresolved'
-  | 'character-subject-unstable'
-  | 'invalid-selection';
+  'unknown-episode' | 'chapter-unresolved' | 'character-subject-unstable' | 'invalid-selection';
 
 /** host 解析结果（qualified 冻结上下文 / closed-vocab 不可得）；agent 缝（SkillExecutorRef/transport）共享同一形状。 */
 export type NativeReadContextResolution =
@@ -492,7 +489,7 @@ export function buildNativeReadContext(
   if (!selection.success) return { ok: false, reason: 'invalid-selection' };
   // Main must qualify the genuine Graph/Atlas original and accepted publication.
   if (
-    selection.data.includeTargetPublished &&
+    selection.data.includeTargetPublished === true &&
     !['character-graph', 'atlas', 'sdk-nwm-index'].includes(input.provenance.source)
   )
     return { ok: false, reason: 'invalid-selection' };
@@ -570,7 +567,9 @@ function finalize(
           kind: 'chapter-bounded',
           targetOrdinal: target.targetOrdinal,
           includeTargetPreEdit: selection.pov === 'author',
-          ...(selection.includeTargetPublished ? { includeTargetPublished: true as const } : {}),
+          ...(selection.includeTargetPublished === true
+            ? { includeTargetPublished: true as const }
+            : {}),
         }
       : input.selection.hBoundary === 'whole-book-author-plan'
         ? { kind: 'whole-book-author-plan' }
@@ -668,10 +667,7 @@ export function storyTimeCeiling(t: ReadContextT): number | undefined {
 }
 
 export type NarrowReadContextFailure =
-  | 'parent-unavailable'
-  | 'h-widened'
-  | 'pov-widened'
-  | 't-widened';
+  'parent-unavailable' | 'h-widened' | 'pov-widened' | 't-widened';
 
 /**
  * 子上下文只能收窄祖先（children intersect ancestors；持续 write grant 不携带无关 read scope）：

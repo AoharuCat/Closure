@@ -1,14 +1,8 @@
 import type { HTMLAttributes, ReactNode } from 'react';
-import {
-  Button,
-  FluentIcon,
-  MessageBar,
-  MessageBarActions,
-  MessageBarBody,
-  MessageBarTitle,
-} from '../fluent';
+import { Button, FluentIcon } from '../fluent';
 import { EmptyState, type EmptyStateProps } from '../EmptyState';
 import { usePanelI18n } from './usePanelI18n';
+import { AlertBanner } from '../feedback';
 
 function cx(...parts: Array<string | false | null | undefined>): string {
   return parts.filter(Boolean).join(' ');
@@ -90,30 +84,34 @@ export function PanelError({
   onRetry,
   retryLabel,
   retryDisabled,
+  role,
   className,
   ...rest
 }: PanelErrorProps) {
   const t = usePanelI18n();
+  const resolvedRetryLabel = retryLabel?.trim() || t('panel.retry');
   return (
     <div {...rest} className={cx('closure-panel-error', className)}>
-      <MessageBar intent="error" layout="multiline">
-        <MessageBarBody>
-          <MessageBarTitle>{title ?? t('panel.errorTitle')}</MessageBarTitle>
-          {message}
-        </MessageBarBody>
-        {onRetry && (
-          <MessageBarActions>
+      <AlertBanner
+        intent="error"
+        role={role}
+        title={title ?? t('panel.errorTitle')}
+        extraActions={
+          onRetry ? (
             <Button
               size="small"
               icon={<FluentIcon name="refresh" />}
+              aria-label={resolvedRetryLabel}
               disabled={retryDisabled}
               onClick={onRetry}
             >
-              {retryLabel ?? t('panel.retry')}
+              {resolvedRetryLabel}
             </Button>
-          </MessageBarActions>
-        )}
-      </MessageBar>
+          ) : undefined
+        }
+      >
+        {message}
+      </AlertBanner>
     </div>
   );
 }

@@ -220,7 +220,7 @@ describe('C-A real chapter chain: local anchors and explicit whole chapter', () 
           {
             severity: 'block',
             quote: '已经被作者改掉的原句',
-            location: '第2段',
+            location: '未知段落',
             explanation: '需局部修订',
           },
         ],
@@ -475,7 +475,7 @@ describe('revision-optimizer 节点：编译路径', () => {
     expect(generate).toHaveBeenCalledTimes(1);
   });
 
-  it('auditFindings 批处理投影控量：单轮最多 3 条不重叠缺陷点', async () => {
+  it('auditFindings 超单选区 3 点上限时升级整稿定向精修（控量 8 条且不吞 block）', async () => {
     const findings = Array.from({ length: 9 }, (_, i) => ({
       severity: 'block',
       quote: `cap-quote-${i + 1}`,
@@ -483,11 +483,9 @@ describe('revision-optimizer 节点：编译路径', () => {
       explanation: `问题${i + 1}`,
     }));
     const generate = vi.fn<GenerateFn>(async () => makeOkResult(LLM_INTENT_OUTPUT));
-    const node = createRevisionOptimizerNode({ generate });
-
-    await node.run({
+    const out = await createRevisionOptimizerNode({ generate }).run({
       run: makeRun({
-        'draft.initial': { ...DRAFT, text: findings.map((finding) => finding.quote).join('\n') },
+        'draft.initial': { ...DRAFT, text: findings.map((f) => f.quote).join('\n') },
         'review.latest': {
           verdict: 'revise',
           dimensions: [{ name: 'consistency', findings }],
@@ -496,12 +494,12 @@ describe('revision-optimizer 节点：编译路径', () => {
       }),
       requirement: '',
     });
-
-    const [messages] = generate.mock.calls[0];
-    const userContent = messages[0]?.content ?? '';
-    expect(userContent).toContain('cap-quote-1');
-    expect(userContent).toContain('cap-quote-3');
-    expect(userContent).not.toContain('cap-quote-4');
+    const userContent = generate.mock.calls[0][0][0]?.content ?? '';
+    const findingsBlock = userContent.slice(userContent.indexOf('审核发现'));
+    expect(findingsBlock).toContain('cap-quote-1');
+    expect(findingsBlock).toContain('cap-quote-8');
+    expect(findingsBlock).not.toContain('cap-quote-9');
+    expect((out.artifact as { scope?: unknown })?.scope).toBeUndefined();
   });
 
   it('fuzzy quote alignment ignores whitespace & full/half-width punctuation diffs + injects D8/R18/world_simulation_sheet', async () => {
@@ -658,7 +656,7 @@ describe('revision-optimizer 节点：CR-4 scope 机械构造（anchored 主路�
     expect(artifact.rationale.source).toBe('audit-finding');
   });
 
-  it('首个 finding quote 不可定位 → 取次个可定位 finding（首个「可定位的」actionable finding）', async () => {
+  it('首个 finding 转述引文带 第1段 + 次个在 第3段 → [P#]/第N段回退双定位并切为整稿定向修订（不静默丢弃首条 BLOCK）', async () => {
     const review = {
       verdict: 'revise',
       summary: '多发现',
@@ -666,7 +664,6 @@ describe('revision-optimizer 节点：CR-4 scope 机械构造（anchored 主路�
         {
           name: 'consistency',
           findings: [
-            // 第一条 quote 非逐字（LLM 转述）→ 跳过；第二条可定位。
             {
               severity: 'block',
               quote: '他轻声说出了那个秘密（转述非原文）',
@@ -686,14 +683,16 @@ describe('revision-optimizer 节点：CR-4 scope 机械构造（anchored 主路�
       run: makeRun({ 'draft.initial': MULTI_PARA_DRAFT, 'review.latest': review }),
       requirement: '',
     });
-
     const artifact = result.artifact as RevisionIntent;
-    expect(artifact.scope?.anchor.quote).toBe('第三段：雨还在下。');
+    expect(artifact.scope).toBeUndefined();
+    const userContent = generate.mock.calls[0]?.[0][0]?.content ?? '';
+    expect(userContent).toContain('他轻声说出了那个秘密（转述非原文）');
+    expect(userContent).toContain('雨还在下');
   });
 });
 
 describe('revision-optimizer 节点：失锚安全降级整章范围', () => {
-  it('全部 findings quote 不可定位 → 安全降级为整章修订范围（不再 optimizer_failed 炸停）', async () => {
+  it('全部 findings quote 不可定位且无段号标记 → 安全降级为整章修订范围（不再 optimizer_failed 炸停）', async () => {
     const review = {
       verdict: 'revise',
       summary: '引文非逐字',
@@ -704,7 +703,7 @@ describe('revision-optimizer 节点：失锚安全降级整章范围', () => {
             {
               severity: 'block',
               quote: '正文里不存在的一句转述',
-              location: '第1段',
+              location: '未知段落',
               explanation: 'x',
             },
           ],

@@ -23,18 +23,18 @@ import {
   type WorldPatchInput,
 } from '@closure/shared-contracts';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
-import { isDbOpen } from '../../db/index';
-import { upsertFeedbackLedger } from '../../db/feedbackLedgerRepository';
-import { resolveAuthoritativeProjectId } from '../../db/projectDatabase';
+import { isDbOpen } from '@closure/storage-engine/db';
+import { upsertFeedbackLedger } from '@closure/storage-engine/db/feedbackLedgerRepository';
+import { resolveAuthoritativeProjectId } from '@closure/storage-engine/db/projectDatabase';
 import {
   mutateCustomWorldTable,
   upsertCustomWorldTable,
-} from '../../db/worldCustomTablesRepository';
+} from '@closure/storage-engine/db/worldCustomTablesRepository';
 import { insertWorldSlice, resolveWorldSubjectIdentity } from '../../db/worldStateRepository';
-import { assertNotShowcaseSandboxWrite } from '../../ipc/showcaseExecutionPolicy';
-import { valueContainsAdultSignal } from '../../ipc/toolHandlers/creativeFieldDualTrackGuard';
-import { retainHindsightMemory } from '../hindsight/retain';
-import { acquireProjectHindsightDbForRead } from '../hindsight/store';
+import { assertNotShowcaseSandboxWrite } from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { valueContainsAdultSignal } from '@closure/shell-core/core/restrictedBlockSanitizer';
+import { retainHindsightMemory } from '@closure/storage-engine/runtime/hindsight/retain';
+import { acquireProjectHindsightDbForRead } from '@closure/storage-engine/runtime/hindsight/store';
 
 // ── Types ──
 

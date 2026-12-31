@@ -16,7 +16,7 @@ import { createModels } from '@earendil-works/pi-ai';
 import { SqliteStorage } from '@earendil-works/pi-durable/storage/sqlite';
 import type { IpcMainInvokeEvent } from 'electron';
 import { afterEach, expect, it, vi } from 'vitest';
-import { resolveClosureDataDir } from '../../main/bootstrap/closureUserDirs';
+import { resolveClosureDataDir } from '@closure/shell-core/bootstrap/closureUserDirs';
 
 const state = vi.hoisted(() => ({
   home: process.env.HOME ?? '',
@@ -45,17 +45,17 @@ vi.mock('electron', () => ({
 import {
   openClosurePiDurableRuntime,
   type ClosurePiDurableRuntime,
-} from '../../main/runtime/piDurable/factory';
-import * as factory from '../../main/runtime/piDurable/factory';
-import { BetterSqliteAdapter } from '../../main/runtime/piDurable/sqliteAdapter';
-import { FenceViolationError, OwnerFence } from '../../main/runtime/piDurable/ownerFence';
+} from '@closure/pi-runtime-host/runtime/piDurable/factory';
+import * as factory from '@closure/pi-runtime-host/runtime/piDurable/factory';
+import { BetterSqliteAdapter } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
+import { FenceViolationError, OwnerFence } from '@closure/pi-runtime-host/runtime/piDurable/ownerFence';
 import { captureGlobalMaterialStartup } from '../../main/bootstrap/globalMaterialFirstRelease';
 import * as readers from '../../main/bootstrap/globalMaterialLegacyState';
 import * as native from '../../main/runtime/piDurable/globalMaterialOwner';
-import { closeDb } from '../../main/db';
+import { closeDb } from '@closure/storage-engine/db';
 import { bindGlobalMaterialOwner } from '../../main/db/materialIndexer';
 import { createMaterialIpcHandlers } from '../../main/ipc/materialIpc';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { materialIdFor } from '../../main/ipc/toolHandlers/materialIngest';
 import { prepareLegacyAuthorFixture, legacyAuthorPreimages } from './legacyAuthorFixture';
 import { initializeSupportedPreBindingNativeJournal } from './supportedNativeExistingFixture';

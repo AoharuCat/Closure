@@ -17,6 +17,11 @@
   padding: var(--space-2xs) var(--space-2xs) 0;
 }
 
+.file-tab-bar.has-overflow-end {
+  -webkit-mask-image: linear-gradient(to right, var(--on-surface) calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to right, var(--on-surface) calc(100% - 28px), transparent);
+}
+
 .file-tab-bar::-webkit-scrollbar {
   height: 2px;
 }
@@ -128,13 +133,13 @@
   align-items: flex-start;
   gap: var(--space-sm);
   padding: var(--space-sm) var(--space-md);
-  background: var(--surface-warning, rgba(220, 160, 40, 0.12));
-  border-bottom: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.25));
+  background: var(--warning-bg);
+  border-bottom: 1px solid var(--border-subtle);
   font-size: var(--text-sm);
 }
 
 .file-conflict-icon {
-  color: var(--accent-warning, #d8a23c);
+  color: var(--warning);
   font-size: 20px;
   flex-shrink: 0;
 }
@@ -156,7 +161,7 @@
 .file-conflict-btn {
   padding: 4px 10px;
   border-radius: var(--radius-md);
-  border: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.3));
+  border: 1px solid var(--border-subtle);
   background: transparent;
   color: inherit;
   cursor: pointer;
@@ -164,13 +169,13 @@
 }
 
 .file-conflict-btn:hover {
-  background: var(--surface-hover, rgba(128, 128, 128, 0.12));
+  background: var(--hover-overlay);
 }
 
 .file-conflict-btn--primary {
-  background: var(--accent, #4a78d0);
-  border-color: var(--accent, #4a78d0);
-  color: #fff;
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
 }
 
 .file-conflict-btn--primary:hover {
@@ -235,8 +240,8 @@
   align-items: center;
   gap: var(--space-2xs);
   min-width: 0;
-  font-size: var(--fontSizeBase400, 1rem);
-  line-height: var(--lineHeightBase400, 1.375rem);
+  font-size: var(--fontSizeBase400);
+  line-height: var(--lineHeightBase400);
   font-weight: 600;
   color: var(--on-surface);
   overflow: hidden;

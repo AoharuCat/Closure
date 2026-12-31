@@ -20,7 +20,7 @@ vi.mock('electron', () => ({
   BrowserWindow: { getAllWindows: () => [] },
   app: { getPath: () => process.env.USERPROFILE, isPackaged: false },
 }));
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() }),
 }));
 vi.mock('../main/ipc/modelGatewayIpc', () => ({
@@ -38,16 +38,16 @@ import {
   createNode,
 } from '../main/ipc/gitIpc';
 import { createGitRestoreCoordinator } from '../main/ipc/gitRestoreCoordinator';
-import { allowPath } from '../main/ipc/pathGuard';
-import { getDb, closeDb } from '../main/db';
-import { ensureProject, getProject } from '../main/db/projectRepository';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
+import { getDb, closeDb } from '@closure/storage-engine/db';
+import { ensureProject, getProject } from '@closure/storage-engine/db/projectRepository';
 import {
   reconcileProjectSources,
   captureWorkSourceManifest,
   observeSourceLive,
   validateExpectedSources,
 } from '../main/fs/sourceObserver';
-import * as restoreProtection from '../main/fs/restoreProtection';
+import * as restoreProtection from '@closure/storage-engine/fs/restoreProtection';
 import {
   publishWorldGeneration,
   readChapterSummaryGeneration,
@@ -57,17 +57,17 @@ import {
   waitForSummaryIndexQueue,
 } from '../main/db/worldStateMaterialize';
 import { recordEpisodeMentionsCore } from '../main/db/mentionLedgerMaterialize';
-import { isProjectLockHeld, withProjectLock } from '../main/fs/projectWriteLock';
-import { openClosurePiDurableRuntime } from '../main/runtime/piDurable/factory';
+import { isProjectLockHeld, withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
+import { openClosurePiDurableRuntime } from '@closure/pi-runtime-host/runtime/piDurable/factory';
 import { WorkbenchDraftStore } from '../main/runtime/piDurable/workbenchDrafts';
 import {
   recordWorkbenchQuestion,
   recordWorkbenchAnswer,
   WORKBENCH_QUESTION_KIND,
   WORKBENCH_ANSWER_KIND,
-} from '../main/runtime/piDurable/workbenchAuthority';
-import { readNativeRestoreCheckpoint } from '../main/runtime/piDurable/nativeRestoreReceipt';
-import type { NativeRestoreWriteOwner } from '../main/runtime/piDurable/nativeRestoreAuthorWrite';
+} from '@closure/pi-runtime-host/runtime/piDurable/workbenchAuthority';
+import { readNativeRestoreCheckpoint } from '@closure/pi-runtime-host/runtime/piDurable/nativeRestoreReceipt';
+import type { NativeRestoreWriteOwner } from '@closure/pi-runtime-host/runtime/piDurable/nativeRestoreAuthorWrite';
 
 const TEMP_ROOT = fs.realpathSync.native(path.resolve(process.env.TEMP!));
 function assertFixture(dir: string): void {
@@ -94,7 +94,7 @@ function sealFixtureResources(owner: NativeRestoreWriteOwner): void {
 }
 const execute = createGitRestoreCoordinator({ sealResources: sealFixtureResources });
 async function assembleRealRestore() {
-  const { sealAgentRunsForRestore } = await import('../main/ipc/agentIpc');
+  const { sealAgentRunsForRestore } = await import('../main/ipc/agentIpc/runLeaseRegistry');
   const { sealNativeDialogueForRestore } = await import(
     '../main/runtime/piDurable/dialogueHostRegistry'
   );

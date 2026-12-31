@@ -5,6 +5,7 @@ import {
   PopoverSurface,
   PopoverTrigger,
   makeStyles,
+  Button,
 } from '../../shared/components/fluent';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { isAuthorUserMessage, isHiddenSystemUserMessage } from './messageGrouping';
@@ -193,10 +194,7 @@ export function AgentTurnScrubber({
   };
 
   return (
-    <nav
-      className="agent-turn-scrubber wb-turn-rail closure-glass"
-      aria-label={t('workbench.turnRail.label')}
-    >
+    <nav className="agent-turn-scrubber wb-turn-rail" aria-label={t('workbench.turnRail.label')}>
       {turns.map((turn, idx) => {
         const isActive = turn.id === activeId || (activeId === null && idx === turns.length - 1);
         const isHovered = hoveredIndex === idx;
@@ -216,7 +214,9 @@ export function AgentTurnScrubber({
               positioning={{ position: 'before', align: 'center', offset: 10 }}
             >
               <PopoverTrigger disableButtonEnhancement>
-                <button
+                <Button
+                  appearance="transparent"
+                  size="small"
                   type="button"
                   className="agent-turn-scrubber-btn"
                   aria-label={t('workbench.turnRail.turnOf', {
@@ -229,7 +229,7 @@ export function AgentTurnScrubber({
                   onClick={() => handleJump(turn.id)}
                 >
                   <span className="agent-turn-scrubber-dot" />
-                </button>
+                </Button>
               </PopoverTrigger>
               <PopoverSurface className={styles.previewCard} role="tooltip">
                 <div className="agent-turn-scrubber-q">{turn.userText}</div>

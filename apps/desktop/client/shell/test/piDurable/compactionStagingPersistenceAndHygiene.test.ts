@@ -12,49 +12,49 @@ import type {
   TextGenerationResponse,
 } from '@closure/shared-contracts';
 import { finiteHttpModelResolver } from './finiteModelResolver';
-
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  handleGenerateText: async (): Promise<never> => {
-    throw new Error('compaction fixture: raw gateway dispatch reached');
-  },
-  handleGenerateTextStream: async (): Promise<never> => {
-    throw new Error('compaction fixture: raw gateway dispatch reached');
-  },
-  resolveModel: () => ({
-    keyId: 'compact-fixture-key',
-    modelId: 'compact-fixture-model',
-    protocol: 'openai-compatible',
-    capability: 'text',
-  }),
-  resolveSummaryModel: () => ({
-    keyId: 'compact-fixture-key',
-    modelId: 'compact-fixture-model',
-    protocol: 'openai-compatible',
-    capability: 'text',
-  }),
-}));
-
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    handleGenerateText: async (): Promise<never> => {
+      throw new Error('compaction fixture: raw gateway dispatch reached');
+    },
+    handleGenerateTextStream: async (): Promise<never> => {
+      throw new Error('compaction fixture: raw gateway dispatch reached');
+    },
+    resolveModel: () => ({
+      keyId: 'compact-fixture-key',
+      modelId: 'compact-fixture-model',
+      protocol: 'openai-compatible',
+      capability: 'text',
+    }),
+    resolveSummaryModel: () => ({
+      keyId: 'compact-fixture-key',
+      modelId: 'compact-fixture-model',
+      protocol: 'openai-compatible',
+      capability: 'text',
+    }),
+  })),
+);
 import {
   CLOSURE_PI_HOST_SCHEMA_VERSION,
   PiStalePlacementError,
   openClosurePiDurableRuntime,
   type ClosurePiDurableRuntime,
 } from '../../main/runtime/piDurable';
-import { withdrawStaleQueuedCompactions } from '../../main/runtime/piDurable/compactionInboxHygiene';
+import { withdrawStaleQueuedCompactions } from '@closure/pi-runtime-host/runtime/piDurable/compactionInboxHygiene';
 import { createWorkbenchPorts } from '../../main/runtime/piDurable/workbenchHost';
-import { WorkbenchInputLine } from '../../main/runtime/piDurable/workbenchInputLine';
-import { workbenchMessageRequestId } from '../../main/runtime/piDurable/workbenchMessages';
-import { canonicalJsonHash } from '../../main/runtime/storeRuntimeCore';
+import { WorkbenchInputLine } from '@closure/pi-runtime-host/runtime/piDurable/workbenchInputLine';
+import { workbenchMessageRequestId } from '@closure/pi-runtime-host/runtime/piDurable/workbenchMessages';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import type { Json } from '@closure/shared-contracts';
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
-import { _setModelConfigDirForTest } from '../../main/ipc/configIpc';
+import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
 import {
   createGatewayModels,
   type GatewayDispatchCall,
-} from '../../main/runtime/piDurable/modelsGateway';
+} from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import {
   carrierMetadata,
   dbPathIn,

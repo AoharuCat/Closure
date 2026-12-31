@@ -442,4 +442,16 @@ test('CLI --dry-run (full & lite) and --manifest-hash execute cleanly with zero 
   assert.equal(parsed.mode, 'lite');
   assert.equal(parsed.dryRun, true);
   assert.equal(parsed.concurrency, 3);
+  assert.equal(parsed.targetKey, 'win32-x64');
+
+  const parsedMac = parseCliArgs(['--target', 'darwin-arm64', '--dry-run']);
+  assert.equal(parsedMac.targetKey, 'darwin-arm64');
+  assert.throws(() => parseCliArgs(['--target', 'freebsd-x64']), /Unsupported --target/);
+
+  for (const uncalibrated of ['darwin-arm64', 'darwin-x64', 'linux-x64']) {
+    assert.throws(
+      () => loadFullRuntimeManifest(DEFAULT_REPO_ROOT, { mode: 'lite', targetKey: uncalibrated }),
+      /not calibrated/,
+    );
+  }
 });

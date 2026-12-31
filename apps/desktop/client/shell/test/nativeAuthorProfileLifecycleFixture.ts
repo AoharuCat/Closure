@@ -27,7 +27,9 @@ import type {
 import Database from 'better-sqlite3';
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
 
-vi.mock('../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({ keys: [] }) }));
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: () => ({ keys: [] }),
+}));
 vi.mock('../main/ipc/modelGatewayIpc', async (original) => {
   const actual = await original<typeof import('../main/ipc/modelGatewayIpc')>();
   return {
@@ -142,19 +144,19 @@ import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../main/runtime/piDurable/modelsGateway';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import { handleToolExecute } from '../main/ipc/toolExecution';
-import { allowPath } from '../main/ipc/pathGuard';
-import { resolveClosureConfigDir } from '../main/bootstrap/closureUserDirs';
-import { closeDb } from '../main/db';
-import { ensureProject } from '../main/db/projectRepository';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
+import { resolveClosureConfigDir } from '@closure/shell-core/bootstrap/closureUserDirs';
+import { closeDb } from '@closure/storage-engine/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
 import {
   _setAuthorProfilePathForTest,
   authorProfileUpdateHandler,
   getAuthorProfilePath,
 } from '../main/ipc/toolHandlers/authorProfileHandlers';
 export { getAuthorProfilePath };
-import { captureNativeAuthorOperation } from '../main/runtime/piDurable/nativeOperation';
+import { captureNativeAuthorOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { captureNativeOrdinarySource } from '../main/runtime/piDurable/nativeOrdinarySource';
 import { resolveProjectWorkIdentity } from '../main/fs/sourceObserver';
 

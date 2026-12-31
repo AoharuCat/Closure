@@ -306,7 +306,7 @@ describe('detached child inspector ownership', () => {
     const onClose = vi.fn();
     render(inspector('child-a', PROJECT, PARENT, onSelect, onClose));
     await screen.findByText('Detached child output');
-    fireEvent.click(screen.getByRole('button', { name: 'outline_update' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Update outline' }));
     expect(screen.getByText(/Read-only tool result/)).toBeInTheDocument();
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
     expect(

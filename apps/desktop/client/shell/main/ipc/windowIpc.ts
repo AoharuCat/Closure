@@ -12,9 +12,9 @@ import {
   type WindowTrayState,
 } from '@closure/shared-contracts';
 import { defineGuardedIpcDomain, registerGuardedIpcOn } from '../security/guardedIpc';
-import { assertRevealablePath } from './pathGuard';
-import { readUserPreferencesFromDisk } from './configIpc';
-import { getLogger } from '../logger';
+import { assertRevealablePath } from '@closure/shell-core/core/pathGuard';
+import { readUserPreferencesFromDisk } from '../config/userPreferencesStore';
+import { getLogger } from '@closure/shell-core/logger';
 import {
   computeWindowMaterialState,
   installReducedTransparencyWatcher,

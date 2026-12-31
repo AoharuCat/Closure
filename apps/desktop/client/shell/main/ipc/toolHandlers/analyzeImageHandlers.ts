@@ -53,27 +53,30 @@ import {
   type DocParserConfig,
   type SearchConfig,
 } from '@closure/shared-contracts';
-import { assertNotInternalProjectMetadataPath, assertWithinProject } from '../pathGuard';
+import {
+  assertNotInternalProjectMetadataPath,
+  assertWithinProject,
+} from '@closure/shell-core/core/pathGuard';
 import {
   assertNotShowcaseSandboxBilling,
   isShowcaseSandboxReadonlyError,
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../showcaseExecutionPolicy';
-import { getDb } from '../../db/index';
-import * as projectRepositoryMod from '../../db/projectRepository';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { getDb } from '@closure/storage-engine/db';
+import * as projectRepositoryMod from '@closure/storage-engine/db/projectRepository';
 import {
   loadProjectVisualPathAuthorityMap,
   resolveRealPathWithAncestors,
-} from '../../imageStudio/visualDiskScanAuthority';
-import { getLogger } from '../../logger';
-import { netFetch, readBodyWithCap } from '../../research/netFetch';
-import { assertPublicHttpUrl } from '../../research/netGuard';
-import { runVisionAnalysis, type VisionAnalysisResult } from '../../research/visionAnalysis';
-import { readSearchConfig } from '../../research/searchConfig';
-import { readDocParserConfig } from '../../research/docParserConfigV2';
+} from '@closure/media-research/imageStudio/visualDiskScanAuthority';
+import { getLogger } from '@closure/shell-core/logger';
+import { netFetch, readBodyWithCap } from '@closure/media-research/research/netFetch';
+import { assertPublicHttpUrl } from '@closure/shell-core/research/netGuard';
+import { runVisionAnalysis, type VisionAnalysisResult } from '@closure/media-research/research/visionAnalysis';
+import { readSearchConfig } from '@closure/media-research/research/searchConfig';
+import { readDocParserConfig } from '@closure/media-research/research/docParserConfigV2';
 import { researchFetchAllowlist } from './fetchHandlers';
-import { isRestrictedAdultRelativePath } from './restrictedBlockSanitizer';
+import { isRestrictedAdultRelativePath } from '@closure/shell-core/core/restrictedBlockSanitizer';
 import type { ToolHandler, ToolExecuteResponse } from './types';
 
 // ── Constants ──

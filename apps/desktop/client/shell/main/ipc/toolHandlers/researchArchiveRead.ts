@@ -1,6 +1,6 @@
 import { currentNativeChapterOperation } from '@closure/desktop-agent';
-import { canonicalJsonHash } from '../../runtime/storeRuntimeCore';
-import { bindNativeResearchQueryResult } from '../../runtime/piDurable/nativeResearchManifest';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
+import { bindNativeResearchQueryResult } from '@closure/pi-runtime-host/runtime/piDurable/nativeResearchManifest';
 import type { ToolHandlerContext, ToolExecuteResponse } from './types';
 
 /** Called only by the actual qualified read producer, with its real synchronous

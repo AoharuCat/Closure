@@ -23,7 +23,7 @@ vi.mock('../main/ipc/gitIpc', async (importOriginal) => ({
 }));
 
 import { registerProjectMetaIpc } from '../main/ipc/projectMetaIpc';
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
 
 type Handler = (
   event: unknown,

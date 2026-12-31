@@ -373,6 +373,8 @@ export function draftToKey(draft: KeyDraft, fallbackId: string): ApiKeyEntry {
         return entry;
       }),
   };
+  const timeoutSeconds = draftNum(draft.timeoutSeconds);
+  const customHeaders = draftCustomHeadersRecord(draft);
   if (draft.decision) {
     const decision = decisionConnectionSchema.parse(draft.decision);
     return {
@@ -380,24 +382,15 @@ export function draftToKey(draft: KeyDraft, fallbackId: string): ApiKeyEntry {
       protocol: 'openai-compatible',
       decision,
       ...(decision.backend === 'semif' ? {} : { apiKey: draft.apiKey }),
-      ...(draftCustomHeadersRecord(draft)
-        ? { customHeaders: draftCustomHeadersRecord(draft) }
-        : {}),
+      ...(customHeaders ? { customHeaders } : {}),
       ...(draft.clientIdentity !== '' ? { clientIdentity: draft.clientIdentity } : {}),
-      ...(draftNum(draft.timeoutSeconds) !== undefined
-        ? { timeoutSeconds: draftNum(draft.timeoutSeconds) }
-        : {}),
+      ...(timeoutSeconds !== undefined ? { timeoutSeconds } : {}),
       ...(draft.verifySsl ? { verifySsl: true } : {}),
       localService: Boolean(draft.localService),
     };
   }
-  // CLI 形态：路径留空 = 自动选择当前安装；只有作者明确填写才持久化覆盖路径。baseUrl 不进载荷
-  //（save face 形态互斥——CLI 键携带 baseUrl 即拒收）；apiKey 走 save face 的
-  // '' 哨兵（该面 apiKey 必填 string，CLI 分支容忍 ''——写侧不落盘 HTTP 凭据）。
-  // 子3：CLI 键的传输面三件套（headers/超时/流式禁用）不进载荷（refine 拒）；
-  // verifySsl CLI 容忍（refine 放行，无消费面）。
   if (draft.protocol === 'openai-chatgpt') {
-    return { ...base };
+    return timeoutSeconds !== undefined ? { ...base, timeoutSeconds } : { ...base };
   }
   if (isCli) {
     return {
@@ -414,18 +407,12 @@ export function draftToKey(draft: KeyDraft, fallbackId: string): ApiKeyEntry {
       ...(draft.google ? { google: draft.google } : {}),
       ...(draft.protocol === 'google-vertex' ? {} : { apiKey: draft.apiKey }),
       ...(draft.protocol === 'google-studio' ? { baseUrl: draft.baseUrl.replace(/\/+$/, '') } : {}),
-      ...(draftCustomHeadersRecord(draft)
-        ? { customHeaders: draftCustomHeadersRecord(draft) }
-        : {}),
+      ...(customHeaders ? { customHeaders } : {}),
       ...(draft.clientIdentity !== '' ? { clientIdentity: draft.clientIdentity } : {}),
-      ...(draftNum(draft.timeoutSeconds) !== undefined
-        ? { timeoutSeconds: draftNum(draft.timeoutSeconds) }
-        : {}),
+      ...(timeoutSeconds !== undefined ? { timeoutSeconds } : {}),
       ...(draft.streamingDisabled ? { streamingDisabled: true } : {}),
       ...(draft.verifySsl ? { verifySsl: true } : {}),
     };
-  const customHeaders = draftCustomHeadersRecord(draft);
-  const timeoutSeconds = draftNum(draft.timeoutSeconds);
   return {
     ...base,
     apiKey: draft.apiKey,

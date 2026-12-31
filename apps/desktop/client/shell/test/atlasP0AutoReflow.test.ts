@@ -117,8 +117,8 @@ import {
 } from '../main/atlas/atlasEcosystemIpc';
 import { inspectLocationCardChangesForAtlas } from '../main/atlas/locationLifecycle';
 import { insertWorldSlice, upsertWorldSubject } from '../main/db/worldStateRepository';
-import { upsertCustomWorldTable } from '../main/db/worldCustomTablesRepository';
-import { projectAtlasStory } from '../main/atlas/storyProjection';
+import { upsertCustomWorldTable } from '@closure/storage-engine/db/worldCustomTablesRepository';
+import { projectAtlasStory } from '@closure/creative-domains/atlas/storyProjection';
 import {
   inspectAtlasCommandAuthorLocks,
   runAtlasPostWriteAutoReflow,
@@ -129,18 +129,18 @@ import {
   clearAtlasSyncConflicts,
   readAtlasSyncConflictInbox,
   resolveAtlasSyncConflict,
-} from '../main/atlas/syncConflictInbox';
+} from '@closure/creative-domains/atlas/syncConflictInbox';
 import { getPostAcceptAtlasAutoReflowHandler } from '../../../agent/src/tool/atlas-sync';
-import { closeDb } from '../main/db';
-import { ensureProject } from '../main/db/projectRepository';
-import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { closeDb } from '@closure/storage-engine/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { resetSqliteVecState } from '@closure/storage-engine/db/sqliteVecLoader';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import {
   clearAtlasSafetyAnchorMarkers,
   getLatestAtlasSafetyAnchorMarker,
 } from '../main/ipc/milestoneCheckpointService';
 import { sealAtlasForGitTransition } from '../main/ipc/gitRestoreCoordinator';
-import { createNativeRestoreWriteOwner } from '../main/runtime/piDurable/nativeRestoreAuthorWrite';
+import { createNativeRestoreWriteOwner } from '@closure/pi-runtime-host/runtime/piDurable/nativeRestoreAuthorWrite';
 import { handleToolExecute } from '../main/ipc/toolExecution';
 import { nativeDialoguePorts } from '../main/runtime/piDurable/dialogueHostRegistry';
 import { nativeSourceHash } from '../main/runtime/piDurable/nativeOperationTool';

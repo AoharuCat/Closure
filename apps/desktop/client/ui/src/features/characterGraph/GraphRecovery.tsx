@@ -1,42 +1,47 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { Button, MessageBar, MessageBarBody } from '../../shared/components/fluent';
+import {
+  Button,
+  FluentIcon,
+  Popover,
+  PopoverSurface,
+  PopoverTrigger,
+  Tooltip,
+} from '../../shared/components/fluent';
+import { AlertBanner, InlineNotice } from '../../shared/components/feedback';
 import type { GraphCommandController } from './domain/types';
-import type { GraphTranslator } from './uiTypes';
+import { tOr, type GraphTranslator } from './uiTypes';
 
-/** Captured request metadata identifies actions without disclosing source labels. */
-export function GraphRecovery({
-  commands,
-  projectId,
-  t,
-}: {
-  commands: GraphCommandController;
-  projectId: string;
-  t: GraphTranslator;
-}) {
+export interface RecoveryRowItem {
+  operationId: string;
+  status: string;
+  layout: boolean;
+  identity: string;
+}
+
+export function useGraphRecoveryState(
+  commands: GraphCommandController | undefined,
+  projectId: string,
+  t: GraphTranslator,
+) {
+  const emptyRef = useRef({ operations: [], layouts: [] } as ReturnType<
+    GraphCommandController['getSnapshot']
+  >);
   const snapshot = useSyncExternalStore(
-    commands.subscribe,
-    commands.getSnapshot,
-    commands.getSnapshot,
+    commands?.subscribe ?? (() => () => {}),
+    commands?.getSnapshot ?? (() => emptyRef.current),
+    () => emptyRef.current,
   );
-  const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
-  const alive = useRef(true);
-  useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-    };
-  }, []);
   const semantic = snapshot.operations.filter((item) => item.projectId === projectId);
   const layouts = snapshot.layouts.filter((item) => item.projectId === projectId);
   const settled = [...semantic, ...layouts].filter(
     (item) => !['unknown', 'pending'].includes(item.status),
   );
-  const rows = [
+  const rows: RecoveryRowItem[] = [
     ...semantic
       .filter((item) => item.status !== 'applied')
       .map((item) => ({
-        ...item,
+        operationId: item.operationId,
+        status: item.status,
         layout: false,
         identity: t('operationIdentity', {
           kind: t(`operationKind.${item.operationKind}`),
@@ -47,7 +52,8 @@ export function GraphRecovery({
     ...layouts
       .filter((item) => item.status !== 'saved')
       .map((item) => ({
-        ...item,
+        operationId: item.operationId,
+        status: item.status,
         layout: true,
         identity: t('operationIdentity', {
           kind: t('operationKind.layout'),
@@ -56,6 +62,36 @@ export function GraphRecovery({
         }),
       })),
   ];
+  const unresolvedCount = rows.filter((r) =>
+    ['pending', 'unknown', 'not-found'].includes(r.status),
+  ).length;
+  return { semantic, layouts, settled, rows, unresolvedCount };
+}
+
+/**
+ * Only renders a warning banner when there are real unrecovered/failed operations.
+ * Normal healthy state (even when settled history exists) returns `null`.
+ */
+export function GraphRecovery({
+  commands,
+  projectId,
+  t,
+}: {
+  commands: GraphCommandController;
+  projectId: string;
+  t: GraphTranslator;
+}) {
+  const { rows } = useGraphRecoveryState(commands, projectId, t);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+
   const resolve = async (operationId: string, layout: boolean, retry: boolean) => {
     if (busy) return;
     setBusy(true);
@@ -70,89 +106,175 @@ export function GraphRecovery({
       if (alive.current) setBusy(false);
     }
   };
-  if (!rows.length && !settled.length && !notice) return null;
+
+  if (rows.length === 0 && !notice) return null;
+
   return (
-    <MessageBar intent={rows.length ? 'warning' : 'info'} layout="multiline">
-      <MessageBarBody>
-        {notice && <p role="status">{t(notice)}</p>}
-        <div className="closure-character-graph__recovery-rows">
-          {rows.map((item) => {
-            const action = item.status === 'not-found' ? 'retrySameOperation' : 'reconcile';
-            const recoverable = ['unknown', 'not-found'].includes(item.status);
-            const status =
-              item.status === 'pending'
-                ? 'saving'
-                : item.status === 'not-found'
-                  ? 'notApplied'
-                  : item.layout
-                    ? item.status === 'unknown'
-                      ? 'unknownLayout'
-                      : 'layoutFailed'
-                    : item.status === 'unknown'
-                      ? 'unknownResult'
-                      : item.status;
-            return (
-              <div
-                key={`${item.layout ? 'layout' : 'semantic'}:${item.operationId}`}
-                className="closure-character-graph__recovery-row"
-              >
-                <p>{item.identity}</p>
-                <p role="status">{t(status)}</p>
-                {recoverable && (
-                  <Button
-                    size="small"
-                    disabled={busy}
-                    aria-label={t('actionForOperation', {
-                      action: t(action),
-                      operation: item.identity,
-                    })}
-                    onClick={() => {
-                      void resolve(item.operationId, item.layout, item.status === 'not-found');
-                    }}
-                  >
-                    {t(action)}
-                  </Button>
-                )}
-                {!['unknown', 'pending'].includes(item.status) && (
-                  <Button
-                    size="small"
-                    disabled={busy}
-                    aria-label={t('actionForOperation', {
-                      action: t('forgetOperation'),
-                      operation: item.identity,
-                    })}
-                    onClick={() => {
-                      if (!commands.forget(item.operationId)) setNotice('forgetBlocked');
-                    }}
-                  >
-                    {t('forgetOperation')}
-                  </Button>
-                )}
-              </div>
-            );
-          })}
-        </div>
-        {settled.length > 0 && (
+    <AlertBanner intent={rows.length ? 'warning' : 'info'}>
+      {notice && (
+        <InlineNotice intent="neutral" compact animated={false}>
+          {t(notice)}
+        </InlineNotice>
+      )}
+      <div className="closure-character-graph__recovery-rows">
+        {rows.map((item) => {
+          const action = item.status === 'not-found' ? 'retrySameOperation' : 'reconcile';
+          const recoverable = ['unknown', 'not-found'].includes(item.status);
+          const status =
+            item.status === 'pending'
+              ? 'saving'
+              : item.status === 'not-found'
+                ? 'notApplied'
+                : item.layout
+                  ? item.status === 'unknown'
+                    ? 'unknownLayout'
+                    : 'layoutFailed'
+                  : item.status === 'unknown'
+                    ? 'unknownResult'
+                    : item.status;
+          return (
+            <div
+              key={`${item.layout ? 'layout' : 'semantic'}:${item.operationId}`}
+              className="closure-character-graph__recovery-row"
+            >
+              <p>{item.identity}</p>
+              <InlineNotice intent="neutral" compact animated={false}>
+                {t(status)}
+              </InlineNotice>
+              {recoverable && (
+                <Button
+                  size="small"
+                  disabled={busy}
+                  aria-label={t('actionForOperation', {
+                    action: t(action),
+                    operation: item.identity,
+                  })}
+                  onClick={() => {
+                    void resolve(item.operationId, item.layout, item.status === 'not-found');
+                  }}
+                >
+                  {t(action)}
+                </Button>
+              )}
+              {!['unknown', 'pending'].includes(item.status) && (
+                <Button
+                  size="small"
+                  disabled={busy}
+                  aria-label={t('actionForOperation', {
+                    action: t('forgetOperation'),
+                    operation: item.identity,
+                  })}
+                  onClick={() => {
+                    if (!commands.forget(item.operationId)) setNotice('forgetBlocked');
+                  }}
+                >
+                  {t('forgetOperation')}
+                </Button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </AlertBanner>
+  );
+}
+
+/**
+ * Topbar Popover housing settled operation records & clear-history control
+ * (replaces the always-visible bottom/top waste banner).
+ */
+export function GraphHistoryPopover({
+  commands,
+  projectId,
+  t,
+}: {
+  commands: GraphCommandController;
+  projectId: string;
+  t: GraphTranslator;
+}) {
+  const { settled, rows } = useGraphRecoveryState(commands, projectId, t);
+  const [notice, setNotice] = useState<string | null>(null);
+  const clearSettled = () => {
+    const originals = settled.filter(
+      (item) => !('originalOperationId' in item && item.originalOperationId),
+    );
+    const inverses = settled.filter(
+      (item) => 'originalOperationId' in item && item.originalOperationId,
+    );
+    let blocked = false;
+    for (const item of [...originals, ...inverses]) {
+      if (!commands.forget(item.operationId)) blocked = true;
+    }
+    setNotice(blocked ? 'forgetBlocked' : null);
+  };
+
+  return (
+    <Popover positioning="below-end">
+      <Tooltip label={tOr(t, 'v2.historyBtn', '操作记录')}>
+        <PopoverTrigger disableButtonEnhancement>
           <Button
+            type="button"
             size="small"
-            disabled={busy}
-            onClick={() => {
-              const originals = settled.filter(
-                (item) => !('originalOperationId' in item && item.originalOperationId),
-              );
-              const inverses = settled.filter(
-                (item) => 'originalOperationId' in item && item.originalOperationId,
-              );
-              let blocked = false;
-              for (const item of [...originals, ...inverses])
-                if (!commands.forget(item.operationId)) blocked = true;
-              setNotice(blocked ? 'forgetBlocked' : null);
-            }}
+            appearance="subtle"
+            icon={<FluentIcon name="history" />}
+            aria-label={tOr(t, 'v2.historyBtn', '操作记录')}
+            data-cg-history-trigger="true"
           >
-            {t('forgetSettled')}
+            {rows.length > 0 ? String(rows.length) : undefined}
           </Button>
-        )}
-      </MessageBarBody>
-    </MessageBar>
+        </PopoverTrigger>
+      </Tooltip>
+      <PopoverSurface className="closure-character-graph__diag-popover">
+        <div className="char-graph-history-popover">
+          <div className="closure-character-graph__diag-title">
+            {tOr(t, 'v2.historyTitle', '操作与撤销记录')}
+          </div>
+          {notice && (
+            <InlineNotice intent="warning" compact animated={false}>
+              {t(notice)}
+            </InlineNotice>
+          )}
+          {settled.length === 0 && rows.length === 0 ? (
+            <p className="closure-character-graph__hint">
+              {tOr(t, 'v2.historyEmpty', '暂无已记录的编辑操作')}
+            </p>
+          ) : (
+            <>
+              <ul className="char-graph-history-list">
+                {settled
+                  .slice(-8)
+                  .reverse()
+                  .map((item) => {
+                    const isLayout = !('operationKind' in item);
+                    const label = isLayout
+                      ? t('operationKind.layout')
+                      : t(`operationKind.${item.operationKind}`);
+                    return (
+                      <li
+                        key={`${isLayout ? 'l' : 's'}:${item.operationId}`}
+                        className="char-graph-history-item"
+                      >
+                        <span>{label}</span>
+                        <span className="char-graph-history-status">
+                          {t(
+                            item.status === 'applied' || item.status === 'saved'
+                              ? 'saved'
+                              : item.status,
+                          )}
+                        </span>
+                      </li>
+                    );
+                  })}
+              </ul>
+              {settled.length > 0 && (
+                <Button size="small" onClick={clearSettled}>
+                  {t('forgetSettled')}
+                </Button>
+              )}
+            </>
+          )}
+        </div>
+      </PopoverSurface>
+    </Popover>
   );
 }

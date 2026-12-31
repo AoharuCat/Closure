@@ -6,14 +6,20 @@ import { join } from 'node:path';
 
 // dialogueHost → modelsGateway → modelGatewayIpc 会拉起 electron/db 单例——mock 掉整
 // 模块保持 piDurable 测试族零 electron 依赖（先例：d2DialogueLanes.test.ts 同形 mock）。
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  handleGenerateText: async (): Promise<never> => {
-    throw new Error('d2 fixture: raw gateway dispatch reached — gatewayDispatch injection missing');
-  },
-  handleGenerateTextStream: async (): Promise<never> => {
-    throw new Error('d2 fixture: raw gateway dispatch reached — gatewayDispatch injection missing');
-  },
-}));
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    handleGenerateText: async (): Promise<never> => {
+      throw new Error(
+        'd2 fixture: raw gateway dispatch reached — gatewayDispatch injection missing',
+      );
+    },
+    handleGenerateTextStream: async (): Promise<never> => {
+      throw new Error(
+        'd2 fixture: raw gateway dispatch reached — gatewayDispatch injection missing',
+      );
+    },
+  })),
+);
 
 import type {
   PiAuthoritySpec,
@@ -35,9 +41,9 @@ import {
   type AdmittedTurnFacts,
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
-import type { GatewayDispatchCall } from '../../main/runtime/piDurable/modelsGateway';
-import { _setModelConfigDirForTest } from '../../main/ipc/configIpc';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import type { GatewayDispatchCall } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
 
 // ── MR-3 D2-I01 fixture：host 侧 admitted facts 守门裁决（guard verdict 面）──
 //

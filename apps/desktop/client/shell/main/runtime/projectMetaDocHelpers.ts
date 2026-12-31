@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { creativePreferencesSchema } from '@closure/shared-contracts';
-import { assertWithinProject } from '../ipc/pathGuard';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
 
 export const DUAL_TRACK_CHAPTER_FIELD_PAIRS: ReadonlyArray<
   readonly [snake: string, camel: string]

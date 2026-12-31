@@ -1,14 +1,14 @@
 import type { ModelConfig, ModelRef } from '@closure/shared-contracts';
 import type { ImageOperationPreparation, ImageOperationTarget } from '@closure/shared-contracts';
-import { readModelConfigFromDisk } from '../ipc/configIpc';
-import { resolveModel } from '../ipc/modelGatewayIpc';
-import { assertRefLocalForProject } from '../runtime/modelGateway/localOnlyPolicy';
-import { nativeSourceHash } from '../runtime/piDurable/nativeOperationTool';
+import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
+import { resolveModel } from '@closure/pi-runtime-host/runtime/modelGateway/modelResolution';
+import { assertRefLocalForProject } from '@closure/pi-runtime-host/runtime/modelGateway/localOnlyPolicy';
+import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import type { ImageHttpTarget } from './imageOperation';
-import { StudioError } from './store';
+import { StudioError } from '@closure/media-research/imageStudio/store';
 import { MODEL_CAPS } from '@closure/novelai-core/params';
 import { INPAINT_MODELS } from '@closure/novelai-core/inpaint';
-import { generationModel } from './novelAiUpstream/generation.js';
+import { generationModel } from '@closure/media-research/imageStudio/novelAiUpstream/generation';
 
 function captureTarget(ref: ModelRef, config: ModelConfig, projectPath?: string) {
   if (!ref.keyId || ref.keyId === 'default' || !ref.modelId || ref.modelId === 'default') {

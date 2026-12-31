@@ -2,9 +2,9 @@ import './atlasNativeCoherentArchiveAgent.transport';
 import { beforeAll, afterAll, expect, it } from 'vitest';
 // Enter through Proof first to cover its Records/nativeOperationTool import cycle.
 import { atlasAgentOperationProofSchema } from '../main/atlas/agentOperationProof';
-import { decodeAtlasZip, encodeAtlasZip } from '../main/atlas/archiveCodec';
+import { decodeAtlasZip, encodeAtlasZip } from '@closure/creative-domains/atlas/archiveCodec';
 import { actionSchema, readAtlasInnerTerminalInTx } from '../main/atlas/agentOperationRecords';
-import { withNativeReadonlySnapshot } from '../main/runtime/piDurable/nativeReadonlySnapshot';
+import { withNativeReadonlySnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlySnapshot';
 import { nativeSourceHash } from '../main/runtime/piDurable/nativeOperationTool';
 import {
   runOperation,

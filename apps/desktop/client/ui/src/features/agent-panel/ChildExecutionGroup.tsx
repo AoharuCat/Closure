@@ -1,3 +1,4 @@
+import './agent-methodology.css';
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../../shared/store/appStore';
@@ -8,18 +9,21 @@ import {
   childGroupGraceRemainingMs,
   isChildGroupDispatchActive,
 } from '../../shared/store/agentEvents';
-import { FluentIcon, Tree, TreeItem, TreeItemLayout } from '../../shared/components/fluent';
+import { FluentIcon, Tree, TreeItem, TreeItemLayout, Button } from '../../shared/components/fluent';
 import { StatusIndicator } from '../../shared/components/feedback';
 import { AgentMessageItem } from './AgentMessageItem';
 import { Collapsible } from '../../shared/components/Collapsible';
 import { childGroupAction, hasLivePlaceholder } from './messageGrouping';
-import { toolLabel, roleLabel, parseCouncilMemberRole } from './toolMeta';
+import { toolLabel, parseCouncilMemberRole } from './toolMeta';
+import { formatChildHeaderRole } from '../../shared/store/agentRoleLabel';
 import {
   useCouncilMemberStates,
   findCouncilMemberState,
   type CouncilMemberState,
 } from './councilMemberState';
 // F4（fluent2 §5）：Material 字形 → Fluent SVG 的域内翻译层（图标单源）。
+import { modelDisplayName } from '../../shared/model/modelDisplay';
+import { renderAgentErrorMessage } from '../../shared/utils/agentErrorDisplay';
 import { AgentFluentIcon } from './fluentAgentIcons';
 
 function councilSeatStatusClass(status: CouncilMemberState['status']): string {
@@ -87,10 +91,11 @@ export function ChildExecutionGroup({
   isForemost = true,
   onInspectChild,
 }: Props) {
-  const { resolvedLocale, activeSessionRunning } = useAppStore(
+  const { resolvedLocale, activeSessionRunning, modelConfig } = useAppStore(
     useShallow((s) => ({
       resolvedLocale: s.resolvedLocale,
       activeSessionRunning: s.activeSessionRunning,
+      modelConfig: s.modelConfig,
     })),
   );
   const { t } = useI18n(resolvedLocale);
@@ -140,13 +145,30 @@ export function ChildExecutionGroup({
   }, [isCouncilMember, councilMemberState?.perspective, councilMeta?.perspective, messages, t]);
   const resolvedCouncilModel = useMemo(() => {
     if (!isCouncilMember) return undefined;
-    if (councilMemberState?.modelId) return councilMemberState.modelId;
-    if (councilMeta?.modelId) return councilMeta.modelId;
-    for (const m of messages) {
-      if (m.generatedBy?.modelId) return m.generatedBy.modelId;
-    }
-    return t('workbench.council.defaultModel');
-  }, [isCouncilMember, councilMemberState?.modelId, councilMeta?.modelId, messages, t]);
+    const rawModelId =
+      councilMemberState?.modelId ||
+      councilMeta?.modelId ||
+      messages.find((m) => m.generatedBy?.modelId)?.generatedBy?.modelId;
+    if (!rawModelId) return t('workbench.council.defaultModel');
+    const exactGeneratedBy = messages.find(
+      (m) => m.generatedBy?.keyId && m.generatedBy?.modelId === rawModelId,
+    )?.generatedBy;
+    const matchedKey = exactGeneratedBy
+      ? undefined
+      : modelConfig?.keys.find((k) => k.models.some((m) => m.id === rawModelId));
+    const display = modelDisplayName(
+      modelConfig,
+      exactGeneratedBy ?? (matchedKey ? { keyId: matchedKey.id, modelId: rawModelId } : undefined),
+    );
+    return display || rawModelId;
+  }, [
+    isCouncilMember,
+    councilMemberState?.modelId,
+    councilMeta?.modelId,
+    messages,
+    modelConfig,
+    t,
+  ]);
 
   // 受控开合 + 自动展开所有权跟踪（见组件 docstring）。
   const [open, setOpen] = useState(() => isCouncilMember);
@@ -222,9 +244,15 @@ export function ChildExecutionGroup({
   // auto expand/collapse lifecycle above (default-collapsed zero regression
   // for history groups — mount inactive takes no transition).
   const councilReason = councilMemberState?.reason?.trim();
+  const formattedHeaderRole = formatChildHeaderRole(role, () => '', t);
+  const councilBaseRole = t('agent.councilMemberDefaultRole');
+  const displayRoleLabel =
+    isCouncilMember && formattedHeaderRole && formattedHeaderRole !== councilBaseRole
+      ? `${councilBaseRole} · ${formattedHeaderRole}`
+      : formattedHeaderRole;
   const councilStatusText = councilStatus ? t(`agent.councilStatus.${councilStatus}`) : '';
   const councilReasonText = councilReason
-    ? t('agent.councilStatusReason', { reason: councilReason })
+    ? t('agent.councilStatusReason', { reason: renderAgentErrorMessage(councilReason, t) })
     : '';
 
   return (
@@ -266,12 +294,12 @@ export function ChildExecutionGroup({
                 })}
               </span>
               <span className="agent-child-group-label sr-only">
-                {sourceLabel} · {roleLabel(role, t)}
+                {sourceLabel} · {displayRoleLabel}
               </span>
             </>
           ) : (
             <span className="agent-child-group-label">
-              {sourceLabel} · {roleLabel(role, t)}
+              {sourceLabel} · {displayRoleLabel}
             </span>
           )}
           {/* 「当前动作」chip（design §7.3）：活跃且展开时显示——dogfood 第二轮 findings #3 起
@@ -305,10 +333,11 @@ export function ChildExecutionGroup({
               )}
             </span>
           )}
-          {depth > 1 && <span className="agent-child-group-depth">d{depth}</span>}
           {/* Open readonly records beside the parent; legacy groups without identity keep inline reading. */}
           {childSessionId && onInspectChild && (
-            <button
+            <Button
+              appearance="transparent"
+              size="small"
               type="button"
               className="agent-child-group-inspect"
               onClick={(e) => {
@@ -319,7 +348,7 @@ export function ChildExecutionGroup({
               aria-label={t('agent.childInspect')}
             >
               <AgentFluentIcon name="open_in_new" />
-            </button>
+            </Button>
           )}
           {/* 活动状态指示（design §7.3）：收起态活跃时留在头部右侧；完成时转 success 一闪。 */}
           {active && !open && (
@@ -335,10 +364,7 @@ export function ChildExecutionGroup({
         </>
       }
     >
-      <Tree
-        className="agent-child-group-tree"
-        aria-label={`${sourceLabel} · ${roleLabel(role, t)}`}
-      >
+      <Tree className="agent-child-group-tree" aria-label={`${sourceLabel} · ${displayRoleLabel}`}>
         {messages.map((msg, i) => (
           <TreeItem key={msg.id} itemType="leaf" value={msg.id} className="agent-child-tree-item">
             <TreeItemLayout className="agent-child-tree-layout">

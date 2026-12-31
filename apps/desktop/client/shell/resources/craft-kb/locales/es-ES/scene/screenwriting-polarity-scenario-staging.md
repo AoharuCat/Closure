@@ -63,7 +63,7 @@ Deja de encerrar tus escenas capitales en «una tetería / el salón / una sala 
 
 ### 2. Pivote de Tres Escenarios (scenario pivot · Prohibido Conformarse con el Primer Decorado Mediocre)
 
-En escenas heavy dramatize, diseña tres encarnaciones espaciales según tres paradigmas profesionales (combinables con selección ciega en draw variants):
+En escenas de alto peso dramático, diseña tres encarnaciones espaciales según tres paradigmas profesionales (combinables mediante selección ciega entre varias variantes):
 - **Paradigma A · Ritmo de Actuación (Arquetipo: Barco de Flores)**:
   - Compases: `Acumulación de presagio → clímax disruptivo diferenciado (convicción escénica por encima del detallismo pedante) → eco doble (estallido coral del público + eco íntimo y quieto del protagonista)`.
   - Movimiento firma: Inserta entre clímax y eco un **fotograma congelado dual próximo-lejano (quietud dentro del movimiento)**: primer plano bullente de gentío u oleaje, centro inmóvil en un microgesto o mirada contenida.
@@ -122,7 +122,7 @@ Elevar los clásicos «Ambiente / Trama / Personaje» a tres pilares escénicos 
 | **5** | **Acotaciones entre paréntesis** *(con ira) / (culpable)* | Convierte en **fricción con objetos, vacilación motriz, discordancia tonal y un juicio frío e irreprimible del POV limitado**. | ❌ *«Haz lo que quieras»*, dijo él culpable y furioso.<br>✅ La tapa de porcelana repiqueteó dos veces contra el borde antes de encajar. *«Haz lo que quieras.»* Hasta en sus propios oídos sonó hueca. |
 
 - **Dos Reglas Extra de Respiración Novelística**:
-  1. **Evita pronombres y nombres que alejan la cámara**: Dentro de un POV cercano, deja de abrir frases seguidas con *«Lin Mo vio… Lin Mo pensó… Él sintió…»*; usa **seguimiento subjetivo sin sujeto explícito** pegado a los sentidos.
+  1. **Evita pronombres y nombres que alejan la cámara**: Dentro de un POV cercano, deja de abrir frases seguidas con *«Song Chuan vio… Song Chuan pensó… Él sintió…»*; usa **seguimiento subjetivo sin sujeto explícito** pegado a los sentidos.
   2. **Alternancia respiratoria de cuatro fases**: Evita tanto las 20 líneas de ping-pong dialógico en el vacío como el serrucho de 1 línea de diálogo cada 3 de paisaje; alterna orgánicamente **ráfagas concentradas de diálogo** con **acción–sensación–juicio frío del POV**.
 
 ---

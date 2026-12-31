@@ -31,11 +31,11 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
   resolveSummaryModel: () => null,
 }));
 
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { rmBestEffort } from './rmBestEffort';
-import { closeDb } from '../main/db/index';
-import { ensureProject } from '../main/db/projectRepository';
-import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
+import { closeDb } from '@closure/storage-engine/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { resetSqliteVecState } from '@closure/storage-engine/db/sqliteVecLoader';
 import { observeSourceLive } from '../main/fs/sourceObserver';
 import { reindexChapter } from '../main/db/chapterChunkIndexer';
 import {

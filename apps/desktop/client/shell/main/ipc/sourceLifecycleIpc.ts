@@ -14,7 +14,7 @@ import {
   type SourceRecoveryInventory,
 } from '@closure/shared-contracts';
 import { defineGuardedIpcDomain } from '../security/guardedIpc';
-import { authorizedNativeProject } from './nativeProjectAuthority';
+import { authorizedNativeProject } from '../core/nativeProjectAuthority';
 
 export interface SourceLifecycleUiServices {
   sources: Pick<SourceLifecycleReadPort, 'qualifySource' | 'qualifyDerived'>;
@@ -32,7 +32,7 @@ function requireMainFrame(event: IpcMainInvokeEvent): void {
 async function defaultServices(): Promise<SourceLifecycleUiServices> {
   const [producer, locking] = await Promise.all([
     import('../fs/sourceObserver'),
-    import('../fs/projectWriteLock'),
+    import('@closure/storage-engine/fs/projectWriteLock'),
   ]);
   return {
     sources: producer.sourceLifecycleReadPort,

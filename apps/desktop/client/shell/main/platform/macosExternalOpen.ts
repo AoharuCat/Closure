@@ -16,7 +16,7 @@ import {
   normalizeUnicodePath,
   type ExternalOpenPayload,
 } from '@closure/shared-contracts';
-import { isUnixSensitiveSystemDirPath } from './macosPath';
+import { isUnixSensitiveSystemDirPath } from '@closure/shell-core/platform/macosPath';
 
 export const APP_EXTERNAL_OPEN_CHANNEL = 'app:external-open';
 

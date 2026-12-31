@@ -8,7 +8,7 @@ import {
   createTranscriptRevision,
   mediaDigest,
   transcriptArtifactPath,
-} from '../../main/research/media/transcriptEvidence';
+} from '@closure/shell-core/research/media/transcriptEvidence';
 import { materialIdFor } from '../../main/ipc/toolHandlers/materialIngest';
 
 function caption() {

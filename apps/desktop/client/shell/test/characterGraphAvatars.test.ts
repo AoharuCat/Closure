@@ -1,16 +1,30 @@
 // Consumer-only tests: real bounded managed-file reads and readonly Studio metadata, not native context issuance or an installed usage capability.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  unlinkSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import type {
   GraphNode,
   GraphNodeAvatar,
 } from '@closure/shared-contracts/contracts/character-graph';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
-import { readNativeConsumedFile } from '../main/runtime/nativeConsumedFiles';
-import { loadStudioState, STUDIO_STATE_RELATIVE } from '../main/imageStudio/store';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
+import {
+  getVerifiedImageAssetCacheStats,
+  invalidateVerifiedImageAssetCache,
+  resetVerifiedImageAssetCacheStats,
+} from '@closure/shell-core/core/verifiedImageAssetCache';
+import * as imageAssetSource from '../main/fs/imageAssetSource';
+import { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
+import { loadStudioState, STUDIO_STATE_RELATIVE } from '@closure/media-research/imageStudio/store';
 import {
   readCharacterGraphAvatars,
   type CharacterGraphAvatarSource,
@@ -29,6 +43,9 @@ beforeEach(() => {
   allowPath(root);
 });
 afterEach(() => {
+  vi.restoreAllMocks();
+  invalidateVerifiedImageAssetCache();
+  resetVerifiedImageAssetCacheStats();
   revokePath(root);
   if (!path.resolve(root).startsWith(path.resolve(tmpdir()) + path.sep))
     throw new Error('fixture cleanup outside private temp');
@@ -135,6 +152,7 @@ describe('readonly qualified graph avatar helper', () => {
     const f = fixture(),
       work = meter(),
       before = readFileSync(path.join(root, STUDIO_STATE_RELATIVE));
+    const imageReadSpy = vi.spyOn(imageAssetSource, 'readImageAssetFile');
     const result = readCharacterGraphAvatars(f.source, [f.node], f.studio, work);
     const expected: GraphNodeAvatar = {
       assetId: 'asset-a',
@@ -147,10 +165,30 @@ describe('readonly qualified graph avatar helper', () => {
     expect(result.diagnostics).toStrictEqual([]);
     expect(f.node.avatar).toBeUndefined();
     expect(readFileSync(path.join(root, STUDIO_STATE_RELATIVE))).toEqual(before);
-    expect(work.reads).toBe(5);
+    expect(imageReadSpy).not.toHaveBeenCalled();
+    expect(work.reads).toBe(3);
     result.assertCurrent();
-    expect(work.reads).toBe(6);
+    expect(work.reads).toBe(4);
+    expect(f.studio.decodeImage).toHaveBeenCalledTimes(1);
     expect(f.studio.decodeImage).toHaveBeenCalledWith(pixels);
+
+    // Steady-state aged avatar skips repeat sync pixel decode while re-verifying file stat.
+    const past = new Date(Date.now() - 5_000);
+    utimesSync(path.join(root, relativePath), past, past);
+    resetVerifiedImageAssetCacheStats();
+    const warm1 = readCharacterGraphAvatars(f.source, [f.node], f.studio, meter());
+    expect(warm1.nodes[0]?.avatar).toStrictEqual(expected);
+    expect(f.studio.decodeImage).toHaveBeenCalledTimes(2);
+    const warm2 = readCharacterGraphAvatars(f.source, [f.node], f.studio, meter());
+    expect(warm2.nodes[0]?.avatar).toStrictEqual(expected);
+    expect(f.studio.decodeImage).toHaveBeenCalledTimes(2);
+    expect(getVerifiedImageAssetCacheStats()).toEqual({ hits: 1, misses: 1 });
+
+    // Tampering image bytes immediately invalidates cache Fail-Closed.
+    writeFileSync(path.join(root, relativePath), Buffer.from('tampered bytes'));
+    const tampered = readCharacterGraphAvatars(f.source, [f.node], f.studio, meter());
+    expect(tampered.nodes[0]?.avatar).toBeUndefined();
+    expect(tampered.diagnostics[0]?.code).toBe('avatar-media-changed');
   });
 
   it('does no current Studio access in history or belief and strips any supplied current avatar', () => {

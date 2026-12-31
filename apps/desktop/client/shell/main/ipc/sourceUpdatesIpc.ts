@@ -15,12 +15,13 @@ import {
   type SourceWorkIdentity,
   type SourceUpdateAxisUsageDiagnostic,
 } from '@closure/shared-contracts';
+import { getLogger } from '@closure/shell-core/logger';
 import { SOURCE_UPDATE_UI_CHANNELS } from '@closure/shared-contracts/contracts/channels';
 import { defineGuardedIpcDomain } from '../security/guardedIpc';
 import {
   captureAuthorizedNativeProject,
   type CapturedNativeProjectAuthorization,
-} from './nativeProjectAuthority';
+} from '../core/nativeProjectAuthority';
 import { registerSourceUpdateCatalogIpc } from './sourceUpdateCatalogIpc';
 import type { DerivedAxisUsageNativePorts, readDerivedAxisUsage } from '../db/derivedAxisUsage';
 
@@ -53,6 +54,17 @@ const defaults: SourceUpdateUiServices = {
 function required<T>(port: T | undefined): T {
   if (typeof port !== 'function') throw new Error('source-update:host-unavailable');
   return port;
+}
+function isAxisAuthorityError(message: string): boolean {
+  return (
+    message.includes('axis-usage-work-mismatch') ||
+    message.includes('axis-usage-native-work-mismatch') ||
+    message.includes('source-update:work-changed') ||
+    message.includes('source-update:untrusted-frame') ||
+    message.includes('source-update:response-project-mismatch') ||
+    message.includes('source-update:response-operation-mismatch') ||
+    message.includes('source-update:response-work-mismatch')
+  );
 }
 
 /** Registration is inert. Only a synchronously captured genuine main-frame
@@ -160,27 +172,61 @@ export function registerSourceUpdatesIpc(services: SourceUpdateUiServices = defa
     parseSourceUpdateView,
     viewWork,
     async (view, input, ports, work, scope) => {
-      const chapterId = input.axisChapterId ?? view.packet.selections[0].chapterId;
-      if (!view.packet.selections.some((item) => item.chapterId === chapterId))
+      const chapterId = input.axisChapterId ?? view.packet.selections[0]?.chapterId;
+      if (!chapterId || !view.packet.selections.some((item) => item.chapterId === chapterId))
         throw new Error('source-update:axis-chapter-not-selected');
       let finalize: (() => SourceUpdateAxisUsageDiagnostic) | undefined;
-      await (services.readAxisUsage ?? defaultAxisUsage)(
-        {
-          projectId: work.registryId,
-          operation: input.operation,
-          chapterId,
-          expectedWork: work,
-          expectedNativeView: view,
-          assertReadScope: () => scope.assertCurrent(),
-        },
-        ports,
-        (read) => {
-          finalize = read;
-        },
-      );
-      if (!finalize) throw new Error('source-update:axis-finalizer-unavailable');
+      try {
+        await (services.readAxisUsage ?? defaultAxisUsage)(
+          {
+            projectId: work.registryId,
+            operation: input.operation,
+            chapterId,
+            expectedWork: work,
+            expectedNativeView: view,
+            assertReadScope: () => scope.assertCurrent(),
+          },
+          ports,
+          (read) => {
+            finalize = read;
+          },
+        );
+      } catch (err) {
+        scope.assertCurrent();
+        const freshWork = sourceProjectIdentitySchema.parse(
+          await services.resolveWork(input.operation.projectPath),
+        );
+        if (!sameWorkIdentity(work, freshWork)) throw new Error('source-update:work-changed');
+        const msg = err instanceof Error ? err.message : String(err);
+        if (isAxisAuthorityError(msg)) throw err;
+        getLogger().warn(
+          { chapterId, err: msg },
+          'source-update:read optional axisUsage decoration failed; returning core view',
+        );
+        return () => view;
+      }
+      if (!finalize) {
+        getLogger().warn(
+          { chapterId },
+          'source-update:read optional axisUsage finalizer unavailable; returning core view',
+        );
+        return () => view;
+      }
       const finish = finalize;
-      return () => parseSourceUpdateView(input, { ...view, axisUsage: finish() });
+      return () => {
+        try {
+          return parseSourceUpdateView(input, { ...view, axisUsage: finish() });
+        } catch (err) {
+          scope.assertCurrent();
+          const msg = err instanceof Error ? err.message : String(err);
+          if (isAxisAuthorityError(msg)) throw err;
+          getLogger().warn(
+            { chapterId, err: msg },
+            'source-update:read optional axisUsage parse failed; returning core view',
+          );
+          return view;
+        }
+      };
     },
   );
   register(

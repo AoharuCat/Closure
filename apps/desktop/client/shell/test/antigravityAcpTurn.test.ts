@@ -18,9 +18,9 @@ import type { CliAssistantBatch, CliTurnCallbacks, CliTurnInput } from '@closure
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { nativeAgySegments } from '../../../../../packages/model-protocols/src/antigravityCli/nativeProtocol';
-import { AntigravityAcpConnectionRouter } from '../main/runtime/cliBridge/antigravityAcpClient';
-import { extractSafeCliErrorInfo } from '../main/runtime/cliBridge/antigravityAcpDiagnostics';
-import { createAntigravityAcpMcpHttp } from '../main/runtime/cliBridge/antigravityAcpMcpHttp';
+import { AntigravityAcpConnectionRouter } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpClient';
+import { extractSafeCliErrorInfo } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpDiagnostics';
+import { createAntigravityAcpMcpHttp } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpMcpHttp';
 import {
   ACP_MAX_TEXT_BLOCK_BYTES,
   ACP_TERMINAL_TOOL_ACK_TEXT,
@@ -29,12 +29,13 @@ import {
   createAntigravityAcpTurn,
   QUALIFIED_INPUT_TRANSFER_BYTES,
   readCommittedAcpTerminalReplies,
-} from '../main/runtime/cliBridge/antigravityAcpTurn';
-import { SLASH_DEFUSE_MARKER } from '../main/runtime/cliBridge/antigravityAcpOutputFilter';
+} from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpTurn';
+import { SLASH_DEFUSE_MARKER } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpOutputFilter';
 import { createAgyBridgeRegistry } from '../main/ipc/agyBridge';
+import { resolvePostReasoningIdleTimeoutMs } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpTimeoutPolicy';
 import { acpAgent, acpInput, acpMemoryWire, deferred } from './antigravityAcpFixture';
 
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() }),
 }));
 vi.mock('../main/ipc/toolExecution', () => ({
@@ -3482,5 +3483,42 @@ describe('unregistered ACP turn spike', () => {
       over600Turn.close();
       over600Wire.connection.close();
     }
+  });
+
+  it('disables ACP stream idle watchdog on unlimited policy while keeping manual abort responsive', async () => {
+    vi.useFakeTimers();
+    try {
+      const hang = deferred<{ stopReason: 'end_turn' }>();
+      const wire = acpMemoryWire(acpAgent(async () => hang.promise));
+      const controller = new AbortController();
+      const turn = createAntigravityAcpTurn({
+        streams: wire.streams,
+        requestTimeoutPolicy: 'unlimited',
+        input: acpInput({
+          mode: 'text-only',
+          tools: [],
+          signal: controller.signal,
+          messages: [{ role: 'user', content: 'long wait' }],
+        }),
+        callbacks: callbacks(),
+        assertCurrent: async () => {},
+      });
+      const outcome = turn.run().catch((err) => err);
+      await vi.advanceTimersByTimeAsync(3_600_000);
+      controller.abort(new DOMException('cancelled', 'AbortError'));
+      const err = await outcome;
+      expect(err?.code).not.toBe('cli-acp-stream-idle-timeout');
+      hang.resolve({ stopReason: 'end_turn' });
+      turn.close();
+      wire.connection.close();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('prefers explicit preTextIdleTimeoutMs over policy post-reasoning default', () => {
+    expect(resolvePostReasoningIdleTimeoutMs(undefined, 90_000, true, 360_000)).toBe(90_000);
+    expect(resolvePostReasoningIdleTimeoutMs(undefined, 180_000, false, 360_000)).toBe(360_000);
+    expect(resolvePostReasoningIdleTimeoutMs(undefined, 0, false, 0)).toBe(0);
   });
 });

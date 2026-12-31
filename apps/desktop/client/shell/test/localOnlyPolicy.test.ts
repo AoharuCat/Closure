@@ -20,8 +20,8 @@ vi.mock('electron', () => ({
   app: { getPath: () => `${process.cwd()}/test-tmp-user-data-local-only` },
 }));
 
-import { createEmptyProjectDocument } from '../main/sync/projectMigrations';
-import { saveProject } from '../main/sync/localProjectRepository';
+import { createEmptyProjectDocument } from '@closure/storage-engine/sync/projectMigrations';
+import { saveProject } from '@closure/storage-engine/sync/localProjectRepository';
 import {
   LocalOnlyModelBlockedError,
   assertRefLocalForProject,
@@ -29,15 +29,15 @@ import {
   isProjectLocalOnly,
   resolveModelForProject,
   scopeConfigForLocalOnly,
-} from '../main/runtime/modelGateway/localOnlyPolicy';
+} from '@closure/pi-runtime-host/runtime/modelGateway/localOnlyPolicy';
 import {
   resolveDefaultNativeModelRef,
   resolveEmbeddingModel,
   resolveRerankModel,
   resolveSummaryModel,
-} from '../main/runtime/modelGateway/modelResolution';
-import { resolveEnhancedSafetyFallbackModelRef } from '../main/runtime/piDurable/nativeEnhancedSafetyFallback';
-import { createOptionalDecisionRunner } from '../main/model/optionalDecisionRunner';
+} from '@closure/pi-runtime-host/runtime/modelGateway/modelResolution';
+import { resolveEnhancedSafetyFallbackModelRef } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedSafetyFallback';
+import { createOptionalDecisionRunner } from '@closure/pi-runtime-host/model/optionalDecisionRunner';
 
 const root = mkdtempSync(join(tmpdir(), 'closure-local-only-policy-'));
 

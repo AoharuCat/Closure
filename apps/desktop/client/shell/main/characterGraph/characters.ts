@@ -9,7 +9,7 @@ import {
 } from './context';
 import type { CharacterGraphNativeHost } from './producer';
 import type { GraphActualTimeRead } from './actualTime';
-import { getDb } from '../db';
+import { getDb } from '@closure/storage-engine/db';
 
 /** Exact current identity controls, requalified under the native selection.
  * Reading never invents/adopts a relationship node or grants fact disclosure.
@@ -85,13 +85,7 @@ export async function readCharacterGraphCharacters(
   const unmappedCharacters: CharacterGraphCharacterChoices['unmappedCharacters'][number][] = [];
   for (const card of cards.values()) {
     work.charge('sourceReads');
-    if (
-      card.type === 'character' &&
-      card.status !== 'deprecated' &&
-      card.status !== 'locked' &&
-      !card.locked &&
-      !mappedCards.has(card.id)
-    ) {
+    if (card.type === 'character' && card.status !== 'deprecated' && !mappedCards.has(card.id)) {
       unmappedCharacters.push({ id: card.id, name: card.name, type: card.type });
     }
   }

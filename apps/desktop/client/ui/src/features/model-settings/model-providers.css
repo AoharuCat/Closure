@@ -78,7 +78,7 @@
 
 .provider-cli-consent p[role="status"] {
   margin: 0 0 var(--space-2xs);
-  font-size: var(--fontSizeBase200, 13px);
+  font-size: var(--fontSizeBase200);
   font-weight: 500;
   color: var(--on-surface);
 }
@@ -131,7 +131,7 @@
   border: 1px solid var(--settings-card-stroke);
   border-radius: var(--radius-2xs);
   background: var(--settings-surface);
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
   color: var(--on-surface-variant);
 }
 
@@ -235,8 +235,8 @@
 }
 
 .provider-headers__title {
-  font-size: var(--fontSizeBase300, 14px);
-  line-height: var(--lineHeightBase300, 20px);
+  font-size: var(--fontSizeBase300);
+  line-height: var(--lineHeightBase300);
   color: var(--on-surface);
 }
 
@@ -244,8 +244,8 @@
 .provider-param-label,
 .provider-param-hint,
 .openrouter-bind-judges__desc {
-  font-size: var(--fontSizeBase200, 12px);
-  line-height: var(--lineHeightBase200, 16px);
+  font-size: var(--fontSizeBase200);
+  line-height: var(--lineHeightBase200);
   color: var(--on-surface-variant);
 }
 
@@ -295,7 +295,7 @@
 .provider-model-id {
   min-width: 0;
   overflow-wrap: anywhere;
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
 }
 .provider-cap-badge.provider-cap-badge {
   flex: 0 0 auto;
@@ -304,7 +304,7 @@
 .provider-models-no-match {
   margin: 0;
   padding: var(--space-md) var(--space-xs);
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
   color: var(--on-surface-variant);
 }
 
@@ -342,6 +342,14 @@
   width: 100%;
 }
 
+.provider-manual-model-grid {
+  display: grid;
+  grid-template-columns: minmax(160px, 1.3fr) minmax(140px, 1fr) minmax(120px, 0.8fr) auto;
+  gap: var(--space-sm) var(--space-md);
+  align-items: end;
+  width: 100%;
+}
+
 .provider-decision-manual-error {
   margin: var(--space-xs) 0 0;
   color: var(--danger);
@@ -363,7 +371,7 @@
 .provider-currency-input.provider-currency-input {
   width: 112px;
   max-width: 100%;
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
   letter-spacing: 0.04em;
 }
 
@@ -391,6 +399,7 @@
 
 @container (max-width: 560px) {
   .provider-decision-manual-grid,
+  .provider-manual-model-grid,
   .provider-pricing-row {
     grid-template-columns: 1fr;
   }
@@ -413,7 +422,7 @@
 }
 
 .provider-param-textarea textarea {
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
 }
 
 .model-defaults-panel > .provider-param-advanced {
@@ -477,7 +486,7 @@
   gap: var(--space-xs);
   margin-right: auto;
   min-height: 20px;
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
   color: var(--on-surface-variant);
 }
 
@@ -543,13 +552,13 @@
 }
 
 .openrouter-model-row.is-selected {
-  border-color: var(--colorBrandStroke1, var(--accent));
+  border-color: var(--colorBrandStroke1);
   background: var(--settings-card-fill-hover);
 }
 
 .openrouter-model-row__id {
-  font-family: var(--font-mono, monospace);
-  font-size: var(--fontSizeBase200, 12px);
+  font-family: var(--font-mono);
+  font-size: var(--fontSizeBase200);
   color: var(--on-surface-variant);
   overflow-wrap: anywhere;
 }
@@ -565,13 +574,13 @@
 .openrouter-model-row__ctx,
 .openrouter-sync-bar__label,
 .local-model-card__detail-label {
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
   color: var(--on-surface-variant);
 }
 
 .openrouter-models-empty {
   margin: 0;
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
   color: var(--on-surface-variant);
 }
 
@@ -617,8 +626,8 @@
   align-items: center;
   gap: var(--space-xs) var(--space-md);
   min-width: 0;
-  font-size: var(--fontSizeBase200, 12px);
-  line-height: var(--lineHeightBase200, 16px);
+  font-size: var(--fontSizeBase200);
+  line-height: var(--lineHeightBase200);
   color: var(--on-surface-variant);
 }
 
@@ -627,7 +636,7 @@
 }
 
 .local-model-progress__speed {
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   color: var(--on-surface);
 }
@@ -712,16 +721,16 @@
 }
 
 .local-model-card__name {
-  font-size: var(--fontSizeBase300, 14px);
-  line-height: var(--lineHeightBase300, 20px);
+  font-size: var(--fontSizeBase300);
+  line-height: var(--lineHeightBase300);
   font-weight: 600;
   color: var(--on-surface);
   overflow-wrap: anywhere;
 }
 
 .local-model-card__role {
-  font-size: var(--fontSizeBase200, 12px);
-  line-height: var(--lineHeightBase200, 16px);
+  font-size: var(--fontSizeBase200);
+  line-height: var(--lineHeightBase200);
   font-weight: 500;
   color: var(--on-surface-variant);
   white-space: nowrap;
@@ -735,8 +744,8 @@
 }
 
 .local-model-card__status-text {
-  font-size: var(--fontSizeBase200, 12px);
-  line-height: var(--lineHeightBase200, 16px);
+  font-size: var(--fontSizeBase200);
+  line-height: var(--lineHeightBase200);
   color: var(--on-surface-variant);
   white-space: nowrap;
 }
@@ -763,8 +772,8 @@
 
 .local-model-card__line {
   margin: 0;
-  font-size: var(--fontSizeBase200, 12px);
-  line-height: var(--lineHeightBase200, 18px);
+  font-size: var(--fontSizeBase200);
+  line-height: var(--lineHeightBase200);
   color: var(--on-surface-variant);
   overflow-wrap: anywhere;
 }
@@ -815,8 +824,8 @@
   background: transparent;
   color: var(--on-surface-variant);
   font: inherit;
-  font-size: var(--fontSizeBase200, 12px);
-  line-height: var(--lineHeightBase200, 16px);
+  font-size: var(--fontSizeBase200);
+  line-height: var(--lineHeightBase200);
   cursor: pointer;
   transition:
     color var(--duration-faster) var(--curve-easy-ease),
@@ -846,8 +855,8 @@
     calc(var(--settings-card-pad-x, 16px) + var(--settings-card-indent, 36px));
   border-top: 1px solid var(--settings-card-stroke);
   background: var(--settings-surface);
-  font-size: var(--fontSizeBase200, 12px);
-  line-height: var(--lineHeightBase200, 18px);
+  font-size: var(--fontSizeBase200);
+  line-height: var(--lineHeightBase200);
   color: var(--on-surface-variant);
 }
 
@@ -866,15 +875,15 @@
 }
 
 .local-model-card__detail-value {
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
   color: var(--on-surface);
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
   overflow-wrap: anywhere;
 }
 
 .local-model-card__details-note {
   margin: 0;
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
   color: var(--on-surface-variant);
   overflow-wrap: anywhere;
 }

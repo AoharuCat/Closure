@@ -280,8 +280,8 @@ craft:
         custom: 作品ノウハウ＆カスタムスキル
       displayNames:
         screenwritingCraft: 脚本式シーン構想と3案展開
-        openingThreeChaptersOptimizer: 冒頭3章 商業連載診断
-        writersRoomRevisionCoach: ライターズルーム読み合わせ改稿コーチ
+        openingThreeChaptersOptimizer: 冒頭3章チェック
+        writersRoomRevisionCoach: 多視点改稿コーチ
         antiCollapseGuardrailsMethod: 長編破綻防止ガードレール設計
         characterArchitect: キャラクター造形と立体設計
         desireEmotionMethod: 欲望駆動と感情テンション法
@@ -301,15 +301,15 @@ craft:
         coldStartBackbone: コールドスタート：骨格高速構築
         coldStartLightweight: コールドスタート：軽量最速執筆
       descriptions:
-        screenwritingCraft: 極性反転・サブテキスト演出・同一テーマ3シーン比較で緊張感の高い場面を構想します。
+        screenwritingCraft: 状況反転・サブテキスト・多視点テストで緊張感のあるシーンを作ります。
         openingThreeChaptersOptimizer: 商業連載基準に基づき、第1〜3章のフック・葛藤の回収・舞台転換ノードを章ごとに診断します。
-        writersRoomRevisionCoach: ライターズルームの多視点読み合わせを模擬し、行き詰まった草稿や平坦な場面の構造診断と部分書き直しを行います。
+        writersRoomRevisionCoach: 複数の読者・編集者視点で伸び悩む下書きを診断し、構成と部分改稿を提案します。
         antiCollapseGuardrailsMethod: 長編連載向けに境界設定・敵役の合理性・力量上限・破綻防止ガードレールを設計します。
         characterArchitect: 主人公と群像の欲望チェーン・内面の欠落・独自のアジェンダ・相関図の緊張感を構築します。
         desireEmotionMethod: 登場人物の表層目標・深層渇望・感情の起伏カーブを分解して設計します。
         fourCausesMethod: 質料因・形相因・動力因・目的因の4つの因果から本筋と転換点の必然性を検証します。
         informationGapMethod: 読者と登場人物の間の情報格差を設計し、サスペンスとどんでん返しを精密に仕掛けます。
-        sixStepMethod: 6段階構成でメインストーリーの段階的エスカレーション・危機・カタルシス回収を推進します。
+        sixStepMethod: 6段階構成で主線の進行・節目危機・見どころ回収を組み立てます。
         worldSystemArchitect: 論理的に破綻しない世界の土台・勢力駆け引き・追跡可能な数値／システム表を構築します。
         characterNaming: 時代背景・階層の気品・音の響きに合わせて、被りがなく印象に残るキャラクター名を生成します。
         narrativeDepthArchitect: 単一シーンのサブテキスト密度・モチーフの照応・重層的な劇的余韻を高めます。
@@ -442,6 +442,14 @@ craft:
       preWriteReadiness: 執筆前レディネスチェック
       cognitionGraph: キャラクター認知視点
       independentAgenda: 独立行動アジェンダ
+      voiceAnchorFields: "役割タグ・口癖・一行アンカー"
+      roleTag: "役割タグ"
+      speechTic: "口癖"
+      oneLineAnchor: "一行アンカー"
+      npcAutonomy: "脇役の自律性"
+      dramaticMisalignment: "ドラマ上のすれ違い"
+      antiDeusExMachinaAndSanderson: "ご都合主義の回避と能力の代償原則"
+      cadenceChapters: "展開リズム章数"
       syncIntoStoryFiles: 作品の設定・プロットファイルへ自動反映
       storyUnits: ストーリーユニット
       settingArchive: 対応設定アーカイブ
@@ -496,7 +504,7 @@ craft:
       fieldProduces: 出力タイプ（任意）
       fieldProducesPlaceholder: 例：scene-drama、information-gap
       fieldSourceSummary: 経験の出典メモ（任意）
-      fieldSourceSummaryPlaceholder: 例：第12章の改稿振り返りとギャップ深掘り第3ラウンドの結論
+      fieldSourceSummaryPlaceholder: 例：第12章改稿の振り返りと設定見直し第3回の結論
       fieldOverwrite: 同名のプロジェクトスキルが存在する場合は上書きする
       createAnother: もう1件結晶化
       cancelBtn: キャンセル
@@ -871,6 +879,19 @@ materials:
     mappingAbsent: "段落からタイムラインへの校正済み対応表はまだ生成されていません"
     transcriptDigest: "字幕チェックサム：{hash}"
     modalityBoundaryNote: "コンタクトシートは簡易一覧表示のみで、フレーム抽出解析もサンプリングされた区間のみを対象とします。音声認識を有効化するまで BGM・環境音・声のトーンは解析されません。"
+  transcribe:
+    action: 音声を文字起こし（Whisper）
+    running: 文字起こし中…
+    hint: ローカルまたは設定済みの Whisper で音声・動画をテキスト字幕に変換します
+    noProject: 音声・動画ファイルを文字起こしする前にプロジェクトを開いてください
+    successToast: 文字起こしが完了しました：{chars} 文字（字幕 {cues} 件）
+    summaryTitle: 文字起こし完了（{chars} 文字・字幕 {cues} 件）
+    provider: エンジン：{provider}
+    srtPath: 字幕ファイル：{path}
+    truncated: 結果が長いため、冒頭部分のみ表示しています
+    envMissingHint: Whisper の文字起こし環境が未設定か、現在利用できません。設定を確認してからもう一度お試しください。
+    failed: 文字起こしに失敗しました：{message}
+    emptyOutput: 文字起こしは完了しましたが、有効な発話が検出されませんでした。
 
 # ── kbIndex ──
 kbIndex:
@@ -889,7 +910,7 @@ kbIndex:
   count: "エントリ数"
   projectAssets: "アセット（画像など）"
   assetCards: "設定カード"
-  settingMd: "設定散文（settings/*.md）"
+  settingMd: "設定散文ドキュメント"
   chapterChunks: "章の本文チャンク"
   chapterSummaries: "章の要約"
   pending: "計算待ちベクトル"
@@ -902,10 +923,10 @@ kbIndex:
   degradedModel: "既存のベクトルは「{stored}」で作成されており、現在設定中の「{configured}」と一致しません。反映するには再構築してください。"
   degradedMixed: "既存のベクトルが {n} 種類の異なるモデルバージョンから混在しています。全体を統一するにはフル再構築が必要です。"
   degradedAction: "現在の検索バックエンドを確認してから再構築してください。必要に応じて先にモデルを読み込むかクラウドへ接続してください。"
-  rebuildCraft: "Craft KB を再構築"
+  rebuildCraft: "技法ナレッジベースを再構築"
   rebuildStory: "設定インデックスを再構築"
   rebuilding: "再構築中…"
-  rebuildCraftSuccess: "Craft ナレッジベースを再構築しました（全 {n} 件）。"
+  rebuildCraftSuccess: "技法ナレッジベースを再構築しました（全 {n} 件）。"
   rebuildStorySuccess: "設定インデックスを再構築しました（全 {n} 件）。"
   indexedSuccess: "設定カードインデックスの準備が完了しました（全 {n} 枚）。"
   indexedError: "設定カードのインデックス作成に失敗：{reason}"
@@ -958,7 +979,7 @@ sourceUpdates:
   selectSource: "詳細を確認する出典を選択"
   sourceUnavailable: "現在の本文を検証できないため、資料更新を開始しません。"
   diagnosticsReadOnly: "診断記録は独立して閲覧でき、今回の資料更新には関与しません。"
-  actionIdentity: "元の操作：{id}"
+  actionIdentity: "タスク ID：{id}"
   scopeCount: "出典 {n} 件"
   scopeLabelsNote: "現在の章番号とタイトルは位置特定用の表示であり、タスク本来の出典は不変です。"
   unmappedChapter: "元の章（現在の対応付けなし）"
@@ -978,9 +999,33 @@ sourceUpdates:
   absentReceipt: "記録された段階のみを一覧表示しています。記載がない段階が未実行とは限りません。"
   noStageReceipt: "表示できる段階レシートがまだないため、実行結果は未確定です。"
   resultDetail: "段階の詳細を見る"
+  technicalDetails: "技術詳細"
+  rawReference: "完全な ID：{id}"
+  detailCodes:
+    materialBytesChanged: "更新中にプロジェクトのソースファイルが変更されました。「未完了の段階を続行」をクリックして再同期してください。"
+    materialStale: "実行中にプロジェクトのソースファイルまたは設定が変更されたため、結果が古くなっています。更新して確認後、「未完了の段階を続行」をクリックしてください。"
+    materialUnavailable: "必要な章本文または資料ファイルを読み取りまたは確認できませんでした。ファイルが存在し、使用中でないことを確認して再試行してください。"
+    temperatureUnsupported: "選択中のモデルはカスタムの temperature パラメータに対応していません。モデル設定を調整するか、別のモデルに切り替えて再試行してください。"
+    runtimeBusy: "モデルチャネルが混雑しています。しばらく待ってから「未完了の段階を続行」で再試行してください。"
+    providerUnavailable: "ローカルまたは外部モデルサービスが現在利用できません。モデル設定と接続状態を確認して再試行してください。"
+    capabilityUnsupported: "現在のモデルチャネルはこの更新に必要なパラメータまたは機能に対応していません。モデル設定を調整するか互換モデルに切り替えてください。"
+    runtimeError: "モデル実行チャネルでエラーが発生しました。モデル設定を確認し、「結果を確認」または「未完了の段階を続行」をクリックしてください。"
+    hostPortUnavailable: "バックグラウンドサービスがまだ準備できていないため、この段階を開始できませんでした。しばらく待つかアプリを再起動してください。"
+    checkpointMismatch: "章タスクの記録が現在のプロジェクト状態と一致しません。先に「結果を確認」をクリックしてから更新をやり直してください。"
+    stageCheckFailed: "この段階はソース確認を通過できませんでした。「結果を確認」または「未完了の段階を続行」で再同期してください。"
+    timeout: "この段階の処理がタイムアウトしました。しばらく待ってから「結果を確認」または「未完了の段階を続行」で再試行してください。"
+    aborted: "この段階は中断されました。続行するには「結果を確認」または「未完了の段階を続行」をクリックしてください。"
+    genericCode: "この段階の実行中に問題が発生しました。「結果を確認」または「未完了の段階を続行」で再試行してください。"
+    sourceDrift: "開始前に章の本文や設定が変更されたため、このタスクは開始されませんでした。更新して確認後、もう一度お試しください。"
+    axisOutcomesIncomplete: "一部の項目で確認または抽出が完了しませんでした。「未完了の段階を続行」で再試行してください。"
+    noPublishedGeneration: "今回の補完は完了せず、まだ利用可能な公開版がありません。モデル設定を確認して再試行してください。"
+    stalePublishedGeneration: "今回の整理は完了しなかったため、前回の公開版を引き続き保持しています（内容が古い可能性があります）。再試行して更新できます。"
+  workbenchDraftFallbackNotice: "右側のワークベンチから直接送信できなかったため、指示を入力欄の下書きに保存しました。確認して送信してください。"
+  capsuleAriaWithRecentFailures: "{base}、ほか履歴の異常 {count} 件"
   axisUsage:
-    title: "5 軸の出典適格性と履歴使用量"
-    readOnly: "現在の出典適格性と元の実行精算は分けて表示されます。出典が変わっても過去の精算済み使用量は保持されます。更新は既存記録を読むだけです。"
+    title: "各項目の資料状態と記録"
+    readOnly: "この章の各項目が最新かどうかと処理記録の整合性を表示します。更新は既存記録の読み込みのみ行います。"
+    detailsToggle: "各項目の詳細を表示"
     chapterScope: "この軸診断は元の章のみを対象としています：{id}"
     rows: "各軸の診断"
     qualification: "現在の出典適格性"
@@ -1009,7 +1054,7 @@ sourceUpdates:
       native-usage-unavailable: "ネイティブ使用量を読み取れませんでした"
       native-usage-owner-mismatch: "ネイティブ使用量が元の操作と一致しません"
       native-completed-axis-proof-unavailable: "軸完了証明を取得できません"
-      native-completed-axis-proof-rejected: "軸完了証明が承認されませんでした"
+      native-completed-axis-proof-rejected: "この項目の完了記録は確認を通りませんでした"
       native-completed-axis-proof-mismatch: "軸完了証明が一致しません"
       native-facts-changed: "確認中にネイティブ事実が変化しました"
       operation-not-completed: "元の操作がまだ完了していません"
@@ -1018,8 +1063,8 @@ sourceUpdates:
       recipe-not-current: "レシピが変更されました"
       recipe-unavailable: "レシピを検証できませんでした"
       axis-usage-not-recorded: "軸の使用量が記録されていません"
-      axis-usage-unsettled: "軸の使用量が未精算です"
-      unattributed-native-calls: "未帰属のネイティブ呼び出しがあります"
+      axis-usage-unsettled: "この項目の使用量記録は未精算です"
+      unattributed-native-calls: "このタスクに紐づけられない呼び出し記録があります"
   outcomes:
     current-reused: "既存結果を再利用"
     rebuilt: "再構築を実行"
@@ -1067,6 +1112,7 @@ sourceUpdates:
     unknown: "リクエスト結果が未確定です。先に元の操作を確認してください。"
     scopeChanged: "作品 ID が変更されたため、古い資料と選択状態をクリアしました。画面を開き直してください。"
     selectionLimit: "一度に選択できる出典は 128 件までです。範囲を狭めてください。"
+    reconcileInProgress: "更新タスクはバックグラウンドで進行中です。重複確認せず自動更新をお待ちください。"
   focusedRepair:
     title: "この章の世界状態のみ微調整"
     subtitle: "章全体を再抽出せず、一言の指示だけで抽出済みの世界状態を部分修正します。反映前に差分をプレビューでき、反映後もワンクリックで取り消せます。"

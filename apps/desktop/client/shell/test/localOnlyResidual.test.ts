@@ -9,22 +9,22 @@ import {
 } from '@closure/shared-contracts';
 
 const hoisted = vi.hoisted(() => ({ config: { keys: [] } as unknown as ModelConfig }));
-vi.mock('../main/ipc/configIpc', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../main/ipc/configIpc')>()),
+vi.mock('@closure/shell-core/config/modelConfigReaders', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@closure/shell-core/config/modelConfigReaders')>()),
   readModelConfigFromDisk: () => hoisted.config,
 }));
 
-import { createEmptyProjectDocument } from '../main/sync/projectMigrations';
-import { saveProject } from '../main/sync/localProjectRepository';
+import { createEmptyProjectDocument } from '@closure/storage-engine/sync/projectMigrations';
+import { saveProject } from '@closure/storage-engine/sync/localProjectRepository';
 import {
   nativeInputForProject,
   resolveUnifiedLocalOnlyTarget,
-} from '../main/runtime/modelGateway/localOnlyAdapters';
-import { LocalOnlyModelBlockedError } from '../main/runtime/modelGateway/localOnlyPolicy';
+} from '@closure/pi-runtime-host/runtime/modelGateway/localOnlyAdapters';
+import { LocalOnlyModelBlockedError } from '@closure/pi-runtime-host/runtime/modelGateway/localOnlyPolicy';
 import {
   createDefaultTavernNovelizeTextRunner,
   selectTavernNovelizeModelRef,
-} from '../main/runtime/tavernCompat/store/novelizerModelBridge';
+} from '@closure/creative-domains/runtime/tavernCompat/store/novelizerModelBridge';
 import { wrapWorldSimLlmWithEnhancedFallback } from '../main/ipc/worldSimV2Ipc';
 
 const root = mkdtempSync(join(tmpdir(), 'closure-local-only-residual-'));

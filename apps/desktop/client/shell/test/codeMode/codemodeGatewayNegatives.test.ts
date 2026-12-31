@@ -1,8 +1,8 @@
 import { afterAll, describe, expect, it } from 'vitest';
-import { runCodeModeScript } from '../../main/runtime/codeMode';
-import { CodeModeLeafRouter } from '../../main/runtime/codeMode';
-import { codeModeOccurrenceKey, resolveCodeModeBudgets } from '../../main/runtime/codeMode';
-import type { CodeModeLocalTool, CodeModeRunResult } from '../../main/runtime/codeMode';
+import { runCodeModeScript } from '@closure/pi-runtime-host/runtime/codeMode';
+import { CodeModeLeafRouter } from '@closure/pi-runtime-host/runtime/codeMode';
+import { codeModeOccurrenceKey, resolveCodeModeBudgets } from '@closure/pi-runtime-host/runtime/codeMode';
+import type { CodeModeLocalTool, CodeModeRunResult } from '@closure/pi-runtime-host/runtime/codeMode';
 import {
   CODEMODE_TEST_ACTOR,
   CODEMODE_TEST_PROJECT,

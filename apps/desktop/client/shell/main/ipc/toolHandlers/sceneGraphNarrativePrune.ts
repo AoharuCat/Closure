@@ -1,5 +1,5 @@
 import type { SceneGraph } from '@closure/shared-contracts';
-import { isRestrictedJsonRecord } from './restrictedBlockSanitizer';
+import { isRestrictedJsonRecord } from '@closure/shell-core/core/restrictedBlockSanitizer';
 
 const ADULT_PRUNE_OPTS = { stripAuthorOnly: false, stripAdultOnly: true } as const;
 

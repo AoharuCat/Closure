@@ -12,10 +12,10 @@ import type { GenerationCallRecord } from '@closure/model-protocols';
 import {
   classifyPiTextFailure,
   generatePiTextAttempt,
-} from '../../main/runtime/piDurable/piTextCarrier';
+} from '@closure/pi-runtime-host/runtime/piDurable/piTextCarrier';
 
 // Physical provider cases do not open Storage. Do not import the unrelated database graph during package teardown.
-vi.mock('../../main/db/index', () => ({ closeDb: vi.fn() }));
+vi.mock('@closure/storage-engine/db', () => ({ closeDb: vi.fn() }));
 
 const model: ResolvedModel = {
   keyId: 'fixture-key',
@@ -649,6 +649,7 @@ describe('installed Pi physical text carrier', () => {
         {
           fetch: fixture.fetch,
           responseMode: 'stream',
+          tavern: { bypass: true },
           native: {
             context: { messages: [{ role: 'user', content: 'fixture question', timestamp: 0 }] },
             onUsage,
@@ -1295,5 +1296,26 @@ describe('installed Pi physical text carrier', () => {
       accumulatedText: 'useful output',
     });
     expect(fixture.calls).toHaveLength(1);
+  });
+
+  it('disables carrier timers on unlimited policy while honoring manual AbortSignal', async () => {
+    vi.useFakeTimers();
+    try {
+      const controller = new AbortController();
+      const fixture = scripted((_body, init) => idleResponse(init));
+      const pending = generatePiTextAttempt(
+        { ...model, requestTimeoutPolicy: 'unlimited', timeoutSeconds: 1 },
+        request,
+        { fetch: fixture.fetch, lane: 'background', signal: controller.signal },
+      ).catch((error) => error);
+      await vi.advanceTimersByTimeAsync(3_600_000);
+      expect(fixture.calls).toHaveLength(1);
+      controller.abort(new DOMException('manual cancel', 'AbortError'));
+      const err = await pending;
+      expect(err).not.toBeInstanceOf(ProtocolTimeoutError);
+      expect((err as Error).name).toBe('AbortError');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

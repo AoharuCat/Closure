@@ -44,6 +44,10 @@ import {
   type CraftDistillBadge,
 } from '../craft/craftView';
 import { deconEligibleMaterials } from '../decon/deconView';
+import {
+  MaterialRowTranscribeButton,
+  isTranscribableMediaMaterial,
+} from './MaterialTranscribeControl';
 
 /** medium 受控词表（V1 六值 + R1 五值预留——i18n 全呈现；未知值在 ProvenanceForm 原样补 option）。 */
 export const MATERIAL_MEDIUM_OPTIONS = [
@@ -96,6 +100,7 @@ export interface MaterialRowProps {
   onDecon?: () => void;
   /** Wave 18D：一键送入共读 DAG 工作区深读。 */
   onDeepRead?: () => void;
+  onTranscribed?: () => void;
 }
 
 export function MaterialRow({
@@ -117,6 +122,7 @@ export function MaterialRow({
   onOpenCraft,
   onDecon,
   onDeepRead,
+  onTranscribed,
 }: MaterialRowProps) {
   const resolvedLocale = useAppStore((s) => s.resolvedLocale);
   const { t } = useI18n(resolvedLocale);
@@ -388,6 +394,13 @@ export function MaterialRow({
               data-deep-read-run="true"
             />
           </Tooltip>
+        )}
+        {isTranscribableMediaMaterial(row) && (
+          <MaterialRowTranscribeButton
+            materialId={row.materialId}
+            disabled={busy || writesDisabled || deletePending}
+            onTranscribed={onTranscribed}
+          />
         )}
         <Menu positioning="below-end">
           <MenuTrigger disableButtonEnhancement>

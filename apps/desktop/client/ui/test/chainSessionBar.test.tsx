@@ -21,6 +21,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../src/shared/i18n/useI18n', () => ({
   useI18n: (locale: string) => ({
     t: (key: string) => key,
+    tOr: (key: string) => key,
     tArray: () => [],
     ready: true,
   }),
@@ -30,7 +31,12 @@ vi.mock('../src/shared/i18n/useI18n', () => ({
 }));
 
 import { ChainSessionBar } from '../src/features/writing/ChainSessionBar';
+import {
+  formatObservedChainChapterTitle,
+  resolveChainChapterInfo,
+} from '../src/features/writing/writingDirectorTypes';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useChapterReviewStore } from '../src/shared/store/chapterReviewStore';
 import { __clearAgentEventTracks, rememberSessionProject } from '../src/shared/store/agentEvents';
 
 const RUN_BASE = {
@@ -51,27 +57,42 @@ const CHAPTERS = [
 
 /** 两步落种（projectSubscription reset 先行——writingPage.test.tsx 同谱）。 */
 function seedState(overrides: Record<string, unknown> = {}) {
+  const { pausedReviewBySession, ...appOverrides } = overrides;
   useAppStore.setState({
     currentProject: { projectId: 'p1', name: 'P1', path: '/proj-1', type: 'novel' },
     resolvedLocale: 'zh-CN',
   } as any);
-  useAppStore.setState({ mainView: 'page', ...overrides } as any);
+  useAppStore.setState({ mainView: 'page', ...appOverrides } as any);
+  if (pausedReviewBySession !== undefined) {
+    useChapterReviewStore.setState({
+      pausedReviewBySession: pausedReviewBySession as any,
+    });
+  }
 }
 
 beforeEach(() => {
   localStorage.clear();
   __clearAgentEventTracks();
+  useChapterReviewStore.setState({
+    pausedReviewBySession: {},
+    reviewResumingBySession: {},
+    reviewResumeErrorBySession: {},
+  });
 });
 
 afterEach(() => {
   cleanup();
+  useChapterReviewStore.setState({
+    pausedReviewBySession: {},
+    reviewResumingBySession: {},
+    reviewResumeErrorBySession: {},
+  });
   useAppStore.setState({
     currentProject: null,
     novelChapters: [],
     chainRunBySession: {},
     chainRunAnchorByProject: {},
     selectedChainSessionId: null,
-    pausedReviewBySession: {},
   } as any);
   __clearAgentEventTracks();
 });
@@ -154,7 +175,7 @@ describe('badge 判据 = status paused（非 pausedReview 存在——escalate/s
     const pausedChip = chips[1]; // updatedAt 2 的 completed 在前
     const doneChip = chips[0];
     expect(pausedChip.querySelector('.writing-chain-chip-label')?.textContent).toBe(
-      'writing.chip.chapter',
+      'writing.run.chapter',
     );
     expect(doneChip.querySelector('.writing-chain-chip-badge')).toBeNull();
     expect(doneChip.querySelector('.writing-chain-chip-state')?.textContent).toBe(
@@ -206,5 +227,208 @@ describe('观察切换（点 chip = setSelectedChainSessionId）', () => {
 
     fireEvent.click(chips[1]);
     expect(useAppStore.getState().selectedChainSessionId).toBe('c-b');
+  });
+
+  it('Fix Wave #14：多个无章号终结会话（error + aborted）收敛去重，避免顶部并排出现双「写章链」矛盾徽章', () => {
+    rememberSessionProject('c-err', '/proj-1');
+    rememberSessionProject('c-abt', '/proj-1');
+    seedState({
+      chainRunBySession: {
+        'c-err': { ...RUN_BASE, sessionId: 'c-err', status: 'error', updatedAt: 100 },
+        'c-abt': { ...RUN_BASE, sessionId: 'c-abt', status: 'aborted', updatedAt: 200 },
+      },
+    });
+
+    const observed = render(<ChainSessionBar observedChainId="c-err" />);
+    const observedChips = observed.container.querySelectorAll('.writing-chain-chip');
+    expect(observedChips).toHaveLength(1);
+    expect(observedChips[0].getAttribute('data-chain-status')).toBe('error');
+    expect(
+      observed.container.querySelector('[data-writing-chainbar]')?.getAttribute('data-chain-count'),
+    ).toBe('1');
+    observed.unmount();
+
+    const unobserved = render(<ChainSessionBar observedChainId={null} />);
+    const unobservedChips = unobserved.container.querySelectorAll('.writing-chain-chip');
+    expect(unobservedChips).toHaveLength(1);
+    expect(unobservedChips[0].getAttribute('data-chain-status')).toBe('aborted');
+  });
+
+  it('uses fixed startedAt instead of drifting updatedAt when disambiguating chain chips', () => {
+    rememberSessionProject('c-1', '/proj-1');
+    rememberSessionProject('c-2', '/proj-1');
+    const started = new Date(2026, 11, 28, 2, 58, 0).getTime();
+    const drifted = new Date(2026, 11, 28, 3, 20, 0).getTime();
+    seedState({
+      chainRunBySession: {
+        'c-1': {
+          ...RUN_BASE,
+          sessionId: 'c-1',
+          status: 'running',
+          startedAt: started,
+          updatedAt: drifted,
+        },
+        'c-2': {
+          ...RUN_BASE,
+          sessionId: 'c-2',
+          status: 'completed',
+          startedAt: started - 600_000,
+          updatedAt: drifted - 600_000,
+        },
+      },
+    });
+    const { container } = render(<ChainSessionBar observedChainId="c-1" />);
+    const text = container.textContent ?? '';
+    expect(text).toContain('02:58');
+    expect(text).not.toContain('03:20');
+  });
+
+  it('shows neutral preparing status on active chip when suppressStaleRun is true', () => {
+    rememberSessionProject('c-abt', '/proj-1');
+    seedState({
+      chainRunBySession: {
+        'c-abt': { ...RUN_BASE, sessionId: 'c-abt', status: 'aborted', updatedAt: 200 },
+      },
+    });
+    const { container } = render(<ChainSessionBar observedChainId="c-abt" suppressStaleRun />);
+    const chip = container.querySelector('.writing-chain-chip');
+    expect(chip?.getAttribute('data-chain-status')).toBe('preparing');
+    expect(chip?.textContent).toContain('agent.chainPreparing');
+    expect(chip?.textContent).not.toContain('writing.run.status.aborted');
+  });
+
+  it('Run 30: resolves running/error/completed chapter info from timeline brief-card and deduplicates redundant chapter titles', () => {
+    rememberSessionProject('c-run', '/proj-1');
+    rememberSessionProject('c-err', '/proj-1');
+    seedState({
+      novelChapters: [
+        { id: 'ch-10', title: '第10章', sortOrder: 9, status: 'draft', sections: [] },
+        {
+          id: 'ch-11',
+          title: '不疼的手指',
+          sortOrder: 10,
+          status: 'draft',
+          episodeRefs: ['ep-11'],
+          sections: [],
+        },
+      ],
+      creativeFields: {
+        episode_outlines: [{ id: 'ep-11', index: 10, title: '不疼的手指' }],
+      },
+      chainRunBySession: {
+        'c-run': { ...RUN_BASE, sessionId: 'c-run', status: 'running', updatedAt: 200 },
+        'c-err': {
+          ...RUN_BASE,
+          sessionId: 'c-err',
+          status: 'error',
+          chapterId: 'ch-10',
+          updatedAt: 100,
+        },
+      },
+      chainTimelineBySession: {
+        'c-run': {
+          sessionId: 'c-run',
+          entries: [
+            {
+              nodeId: 'brief-compiler-node',
+              seq: 0,
+              status: 'done',
+              tools: [],
+              reasoning: [],
+              at: 100,
+              summary: { kind: 'brief-card', brief: { episodeId: 'ep-11' } },
+            },
+          ],
+          runEnded: false,
+          updatedAt: 200,
+        },
+      },
+    });
+    const { container } = render(<ChainSessionBar observedChainId="c-run" />);
+    const chips = container.querySelectorAll('.writing-chain-chip');
+    expect(chips).toHaveLength(2);
+    // c-run matched ep-11 -> 第 11 章 · 不疼的手指
+    expect(chips[0].querySelector('.writing-chain-chip-label')?.textContent).toBe(
+      'writing.run.chapter',
+    );
+    // c-err matched ch-10 whose title is literally "第10章" -> deduplicated to writing.chip.chapter
+    expect(chips[1].querySelector('.writing-chain-chip-label')?.textContent).toBe(
+      'writing.chip.chapter',
+    );
+
+    const fmtT = (key: string, vars?: Record<string, string | number>) =>
+      key === 'writing.chip.chapter'
+        ? `第 ${vars?.n} 章`
+        : key === 'writing.run.chapter'
+          ? `第 ${vars?.n} 章 · ${vars?.title}`
+          : key;
+    expect(
+      formatObservedChainChapterTitle({
+        observedChainId: 'c-err',
+        chapterNumber: 10,
+        chapterTitle: '第10章',
+        t: fmtT,
+      }),
+    ).toBe('第 10 章');
+    expect(
+      formatObservedChainChapterTitle({
+        observedChainId: 'c-err',
+        chapterNumber: 10,
+        chapterTitle: '第 10 章',
+        t: fmtT,
+      }),
+    ).toBe('第 10 章');
+    expect(
+      formatObservedChainChapterTitle({
+        observedChainId: 'c-run',
+        chapterNumber: 11,
+        chapterTitle: '第11章 不疼的手指',
+        t: fmtT,
+      }),
+    ).toBe('第 11 章 · 不疼的手指');
+    expect(
+      formatObservedChainChapterTitle({
+        observedChainId: 'c-1',
+        chapterNumber: 1,
+        chapterTitle: '第01章',
+        t: fmtT,
+      }),
+    ).toBe('第 1 章');
+    expect(
+      formatObservedChainChapterTitle({
+        observedChainId: 'c-1',
+        chapterNumber: 1,
+        chapterTitle: '第01章 寒鸦落云',
+        t: fmtT,
+      }),
+    ).toBe('第 1 章 · 寒鸦落云');
+    expect(
+      formatObservedChainChapterTitle({
+        observedChainId: 'c-1',
+        chapterNumber: 1,
+        chapterTitle: 'Ch. 01',
+        t: fmtT,
+      }),
+    ).toBe('第 1 章');
+    expect(
+      resolveChainChapterInfo({
+        run: { episodeId: 'ep-gap' },
+        novelChapters: [],
+        episodeOutlines: [
+          { id: 'ep-first', index: 1, title: '第01章 寒鸦落云' },
+          { id: 'ep-gap', index: 5, title: '第02章 雨幕' },
+        ],
+      }),
+    ).toEqual({ chapterNumber: 2, chapterTitle: '第02章 雨幕' });
+    expect(
+      resolveChainChapterInfo({
+        run: { episodeId: 'ep-first' },
+        novelChapters: [],
+        episodeOutlines: [
+          { id: 'ep-first', index: 1, title: '第01章 寒鸦落云' },
+          { id: 'ep-gap', index: 5, title: '第02章 雨幕' },
+        ],
+      }),
+    ).toEqual({ chapterNumber: 1, chapterTitle: '第01章 寒鸦落云' });
   });
 });

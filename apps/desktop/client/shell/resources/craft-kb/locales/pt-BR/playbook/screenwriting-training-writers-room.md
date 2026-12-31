@@ -68,7 +68,7 @@ Ao escrever uma cena heavy dramatize, tentar dominar ao mesmo tempo enredo, movi
 
 ## 4. Writers' Room (Sala de Roteiristas): Leitura de Mesa e Cirurgia Direcionada
 
-> Regra de Ferro: **Jamais gaste três dias lustrando frases antes de a espinha estrutural parar em pé.** Opere na ordem certa, rodando só as 1–2 passadas onde o texto realmente sangra.
+> Princípio chave: **Jamais gaste três dias lustrando frases antes de a espinha estrutural parar em pé.** Opere na ordem certa, rodando só as 1–2 passadas onde o texto realmente sangra.
 
 ### 1. Leitura de Mesa às Cegas × Teste da Voz Sem Nome × *Punch-Up* de Diálogo
 - **Caçar três zonas mortas de ouvido**: Leia em voz alta para marcar ① falas longas demais para um fôlego natural; ② frases duras com cara de tradução literal; ③ dois parágrafos seguidos sem ganho de informação nem tensão.

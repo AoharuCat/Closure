@@ -34,12 +34,12 @@ vi.mock('electron', () => ({
   dialog: { showOpenDialog: async () => ({ canceled: true, filePaths: [] }) },
 }));
 
-import { allowPath } from '../main/ipc/pathGuard';
-import { closeDb, getDb } from '../main/db/index';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
+import { closeDb, getDb } from '@closure/storage-engine/db';
 import { reindexRelationGraph } from '../main/db/relationIndexer';
-import { ensureProject, getProject } from '../main/db/projectRepository';
-import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
-import { withProjectLock } from '../main/fs/projectWriteLock';
+import { ensureProject, getProject } from '@closure/storage-engine/db/projectRepository';
+import { resetSqliteVecState } from '@closure/storage-engine/db/sqliteVecLoader';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import { nativeChapterCreativeMutations } from '../main/runtime/nativeChapterSourceReceipt';
 import {
   executeCharacterGraphCommand,
@@ -55,6 +55,12 @@ import {
   readCharacterGraphWriteState,
   type NativeCharacterGraphOwner,
 } from '../main/characterGraph/commands';
+import {
+  createGraphCommandsTestDoc,
+  makeGraphCommandContext,
+  makeSampleGraphCommand,
+  makeSampleLayoutCommand,
+} from './helpers/characterGraphCommandFixtures';
 import { rmBestEffort } from './rmBestEffort';
 
 let projectDir: string, projectId: string;
@@ -71,103 +77,15 @@ function register(directory: string, document = doc) {
   });
   return getProject(path.resolve(directory))!.projectId;
 }
-const context = (): GraphContext => ({
-  projectId,
-  mode: 'authored',
-  horizonRef: 'unissued-H',
-  storyTimeRef: 'unissued-T',
-  povRef: 'unissued-POV',
-  sourceRevision: 'unissued-source',
-  projectionRevision: 'unissued-projection',
-  semanticRevision: 4,
-});
-const command = (): GraphSemanticCommand => ({
-  operationId: 'change-one',
-  context: context(),
-  expectedSemanticRevision: 4,
-  authority: { kind: 'user', actionId: 'renderer-claim' },
-  delta: { op: 'update-edge', edgeId: 'one', patch: { label: null, strength: 0 } },
-});
-const layoutCommand = (): GraphLayoutCommand => ({
-  projectId,
-  operationId: 'layout-one',
-  expectedLayoutRevision: 0,
-  delta: { positions: { a: { x: 1, y: 2 } }, hiddenNodeIds: { add: ['b'], remove: [] } },
-});
+const context = () => makeGraphCommandContext(projectId);
+const command = () => makeSampleGraphCommand(projectId);
+const layoutCommand = () => makeSampleLayoutCommand(projectId);
 
 beforeEach(() => {
   fixture.home = mkdtempSync(path.join(tmpdir(), 'graph-commands-'));
   mkdirSync(path.join(fixture.home, '.orison/data'), { recursive: true });
   projectDir = path.join(fixture.home, 'work');
-  doc = projectDocumentSchema.parse({
-    ...createEmptyProjectDocument('Graph writes'),
-    asset_cards: ['a', 'b', 'hidden'].map((id) => ({
-      id,
-      name: 'Same name',
-      type: 'character',
-      summary: '',
-      relationships: [],
-      sourceRefs: [],
-      tags: [],
-      status: 'active',
-    })),
-    field_metadata: {
-      relationship_graph: {
-        version: 4,
-        source: 'user',
-        locked: false,
-        stale: false,
-        dependsOn: [],
-      },
-    },
-    relationship_graph: {
-      version: 33,
-      updatedBy: 'user',
-      layout: { otherSurface: { preserved: true } },
-      nodes: ['a', 'b', 'hidden'].map((id) => ({
-        id,
-        assetCardId: id,
-        label: id,
-        type: 'character',
-        locked: false,
-      })),
-      edges: [
-        {
-          id: 'one',
-          from: 'a',
-          to: 'b',
-          relationType: 'mentor',
-          label: 'before',
-          locked: false,
-          sourceRefs: [],
-        },
-        {
-          id: 'reverse',
-          from: 'b',
-          to: 'a',
-          relationType: 'rivalry',
-          locked: false,
-          sourceRefs: ['old-reference'],
-        },
-        {
-          id: 'parallel',
-          from: 'a',
-          to: 'b',
-          relationType: 'alliance',
-          locked: false,
-          sourceRefs: [],
-        },
-        {
-          id: 'unshown',
-          from: 'hidden',
-          to: 'b',
-          relationType: 'debt',
-          locked: false,
-          sourceRefs: [],
-        },
-      ],
-    },
-  });
+  doc = createGraphCommandsTestDoc();
   projectId = register(projectDir);
 });
 afterEach(() => {
@@ -254,21 +172,27 @@ it('restores only touched fields through an inverse and preserves unrelated late
   });
 });
 
-it('refuses inverse after the exact touched field changed, and honors hidden endpoint locks', () => {
+it('refuses inverse after the exact touched field changed, enforces AI locks, and allows author overrides', () => {
   const state = readCharacterGraphWriteState(projectId),
     planned = planCharacterGraphDelta(state, command().delta);
   const changed = { ...state, graph: planned.graph };
   changed.graph.edges[0].strength = 8;
   expect(() => planCharacterGraphInverse(changed, planned.inverse)).toThrow('undo-fields-changed');
   state.graph.nodes[2].locked = true;
-  expect(() => planCharacterGraphDelta(state, { op: 'remove-edge', edgeId: 'unshown' })).toThrow(
-    'endpoint-locked',
-  );
+  expect(() =>
+    planCharacterGraphDelta(state, { op: 'remove-edge', edgeId: 'unshown' }, 'ai-execution'),
+  ).toThrow('endpoint-locked');
+  expect(
+    planCharacterGraphDelta(state, { op: 'remove-edge', edgeId: 'unshown' }, 'user').graph.edges,
+  ).toHaveLength(3);
   state.graph.nodes[2].locked = false;
   state.graph.edges[3].locked = true;
-  expect(() => planCharacterGraphDelta(state, { op: 'remove-edge', edgeId: 'unshown' })).toThrow(
-    'edge-locked',
-  );
+  expect(() =>
+    planCharacterGraphDelta(state, { op: 'remove-edge', edgeId: 'unshown' }, 'ai-execution'),
+  ).toThrow('edge-locked');
+  expect(
+    planCharacterGraphDelta(state, { op: 'remove-edge', edgeId: 'unshown' }, 'user').graph.edges,
+  ).toHaveLength(3);
 });
 
 it('retains adopted optional actuality and restores its absence through the inverse', () => {
@@ -356,7 +280,7 @@ it('admits two real cards with no relation nodes using explicit new node identit
   });
 });
 
-it('rejects duplicate/missing/locked cards, ambiguous mappings and no-change admissions', () => {
+it('rejects duplicate/missing/deprecated cards, ambiguous mappings and no-change admissions, while admitting locked cards for author', () => {
   const state = readCharacterGraphWriteState(projectId),
     request = {
       operationId: 'admit',
@@ -374,10 +298,20 @@ it('rejects duplicate/missing/locked cards, ambiguous mappings and no-change adm
   expect(() =>
     planCharacterGraphCharacterAdmission(state, { ...request, assetCardIds: ['absent'] }),
   ).toThrow('endpoint-card-unavailable');
+  state.document.asset_cards![0].status = 'deprecated';
+  expect(() => planCharacterGraphCharacterAdmission(state, request)).toThrow(
+    'endpoint-card-unavailable',
+  );
   state.document.asset_cards![0].status = 'locked';
-  expect(() => planCharacterGraphCharacterAdmission(state, request)).toThrow('endpoint-locked');
+  state.graph.nodes = state.graph.nodes.filter((n) => n.assetCardId !== 'a');
+  expect(
+    planCharacterGraphCharacterAdmission(state, request).nodes.some((n) => n.assetCardId === 'a'),
+  ).toBe(true);
   state.document.asset_cards![0].status = 'active';
-  state.graph.nodes.push({ ...state.graph.nodes[0], id: 'other-real-node' });
+  state.graph.nodes.push(
+    { id: 'n-dup-1', assetCardId: 'a', label: 'a', type: 'character', locked: false },
+    { id: 'n-dup-2', assetCardId: 'a', label: 'a', type: 'character', locked: false },
+  );
   expect(() => planCharacterGraphCharacterAdmission(state, request)).toThrow(
     'character-node-mapping-ambiguous',
   );
@@ -576,37 +510,45 @@ it.each([
   'cards-field',
   'node',
   'edge',
-  'card-status',
-  'card-locked',
-  'perspective',
-] as const)('generic relations respect %s locks', (lock) => {
-  const state = readCharacterGraphWriteState(projectId);
-  state.document.narrative_domain = { version: 1, cardNodes: [], issues: [] };
-  if (lock === 'relation-field') state.document.field_metadata!.relationship_graph!.locked = true;
-  if (lock === 'cards-field')
-    state.document.field_metadata!.asset_cards = {
-      version: 1,
-      source: 'user',
-      locked: true,
-      dependsOn: [],
-      stale: false,
-    };
-  if (lock === 'node') state.graph.nodes[0]!.locked = true;
-  if (lock === 'edge') state.graph.edges[0]!.locked = true;
-  if (lock === 'card-status') state.document.asset_cards![0]!.status = 'locked';
-  if (lock === 'card-locked') state.document.asset_cards![0]!.locked = true;
-  if (lock === 'perspective') state.document.asset_cards![2]!.locked = true;
-  expect(() =>
-    planCardRelationDelta(state, {
-      op: 'update-relation',
+  'card-full-lock',
+  'perspective-full-lock',
+] as const)(
+  'generic relations enforce %s lock for AI and keep author non-deadlocked (except relation-field)',
+  (lock) => {
+    const state = readCharacterGraphWriteState(projectId);
+    state.document.narrative_domain = { version: 1, cardNodes: [], issues: [] };
+    if (lock === 'relation-field') state.document.field_metadata!.relationship_graph!.locked = true;
+    if (lock === 'cards-field')
+      state.document.field_metadata!.asset_cards = {
+        version: 1,
+        source: 'user',
+        locked: true,
+        dependsOn: [],
+        stale: false,
+      };
+    if (lock === 'node') state.graph.nodes[0]!.locked = true;
+    if (lock === 'edge') state.graph.edges[0]!.locked = true;
+    if (lock === 'card-full-lock')
+      Object.assign(state.document.asset_cards![0]!, { locked: true, lockScope: 'full_card' });
+    if (lock === 'perspective-full-lock')
+      Object.assign(state.document.asset_cards![2]!, { locked: true, lockScope: 'full_card' });
+    const delta = {
+      op: 'update-relation' as const,
       edgeId: 'one',
       patch: {
-        label: 'blocked',
-        ...(lock === 'perspective' ? { perspectiveCardId: 'hidden' } : {}),
+        label: 'blocked-for-ai',
+        ...(lock === 'perspective-full-lock' ? { perspectiveCardId: 'hidden' } : {}),
       },
-    }),
-  ).toThrow(/locked/);
-});
+    };
+    expect(() => planCardRelationDelta(state, delta, 'ai-execution')).toThrow(/locked/);
+    if (lock === 'relation-field')
+      expect(() => planCardRelationDelta(state, delta, 'user')).toThrow(/field-locked/);
+    else
+      expect(
+        planCardRelationDelta(state, delta, 'user').graph.edges.find((e) => e.id === 'one')?.label,
+      ).toBe('blocked-for-ai');
+  },
+);
 
 it('generic relations never guess a duplicate card mapping or accept an AI authority locator', () => {
   const state = readCharacterGraphWriteState(projectId);

@@ -16,12 +16,19 @@ workbench:
     sessionAbortedTitle: "原会话已中止"
     sessionAborted: "该会话已中止，无法恢复原运行。请发起新会话或重新启动写作。"
     briefPaused: "章节规划卡已生成并暂停等待确认，可直接继续写作或补充修改规划意见。"
+    finalReviewPaused: "本章终稿已准备就绪，请审阅下方正文，确认无误后点击「接受终稿」保存为正式章节，或划选段落提出修改意见。"
+    reviewPaused: "写作链已在此停靠等待确认，请查看下方内容后选择继续或修改。"
     briefRevisePlaceholder: "输入规划修改意见（可选）…"
     revisePlan: "修改规划"
+    researchSuspensionTitle: "等待写前核查确认"
+    researchSuspensionHint: "写前核查已暂停并等待你的回复，请前往右侧对话面板确认后再继续。"
+    openDialogue: "打开对话面板"
+    handoffPending: "写章链已到达停靠点，正在整理审阅卡片…"
+    pausedShownInWritingRun: "当前章节的审阅操作已在左侧「写作运行」展开，请直接在主区处理。"
   discussionPlanTitle: 讨论方案
   discussionPlanChoice: 请选择是否开始这份讨论方案；参与模型或任务有变化时，需要重新确认。
   discussionPlanUnavailable: 暂时无法核对这份讨论方案，请刷新会话后再选择。
-  stateMenu: 工作状态
+  stateMenu: "协作模式"
   stateUnknown: 正在读取状态
   stateNew: 准备讨论
   stateUnavailable: 状态暂不可用
@@ -40,7 +47,7 @@ workbench:
   allowSessionHint: "允许本次操作并切换为执行模式，本会话后续写入不再反复弹窗"
   allowSessionAnswer: "同意，并在本会话切换为执行模式：{goal}"
   declineAnswer: 先不要动手，继续讨论。
-  requestInChat: 请在对话中告诉助手要写入的内容（例如「按草案正式落盘」），助手发起许可确认后点击「允许开始」即可进入执行态。
+  requestInChat: 请在对话中告诉助手要写入的内容（例如「按草案正式保存」），助手发起许可确认后点击「允许开始」即可进入执行态。
   confirmPendingQuestion: "当前已有待确认的「开始前确认」卡片，请在下方卡片中点击「允许开始」即可进入执行态。"
   dismissHint: "关闭提示"
   readFailed: 暂时无法读取工作状态，请重试。
@@ -54,20 +61,20 @@ workbench:
   legacyApprovalStopped: 旧补丁审核已停用。请在对话中重新说明目标和许可范围；原始记录仍保留在历史中。
   storySyncDraftSaved: 故事更新已保存为排除检索、未经核实的草稿。
   storySyncDraftUnavailable: 故事更新没有原生归档回执，目前仅保留在内存中；请保留此窗口。
-  childrenNeedSession: 新建草稿或发送消息开始会话后，即可查看子代理。
+  childrenNeedSession: 新建草案或发送消息开始会话后，即可查看子代理。
   drafts:
     title: 草案
     openConversation: 查看原会话记录
-    openSaved: 查看更新草稿
-    preparing: 正在准备草稿…
-    prepareFailed: 草稿准备失败，请重试。
-    new: 新建草稿
-    untitled: 未命名草稿
-    objectTitle: 草稿标题
-    body: 草稿正文
+    openSaved: 查看更新草案
+    preparing: 正在准备草案…
+    prepareFailed: 草案准备失败，请重试。
+    new: 新建草案
+    untitled: 未命名草案
+    objectTitle: 草案标题
+    body: 草案正文
     sources: 来源与召回
     refreshSources: 重新核对来源
-    qualificationFailed: 来源暂时无法核对，草稿编辑内容仍保留。
+    qualificationFailed: 来源暂时无法核对，草案编辑内容仍保留。
     lastChecked: 核对于 {time}
     qualification:
       current: 来源有效
@@ -88,13 +95,13 @@ workbench:
       generation-cancelled: 此次提取已取消。
       observation-failed: 暂时无法读取来源。
       no-qualified-observation: 尚未核实此来源。
-    boundary: 草稿与正文、设定相互独立。确认草稿状态不会修改正式内容。
-    search: 搜索本作品的会话草稿
+    boundary: 草案与正文、设定相互独立。确认草案状态不会修改正式内容。
+    search: 搜索本作品的会话草案
     searchPlaceholder: "搜索草案…"
     searchAction: 搜索
     newShort: 新建
-    switch: 切换草稿
-    more: 加载更多草稿
+    switch: 切换草案
+    more: 加载更多草案
     otherSession: 来自同作品的其他会话，可复制到当前会话后编辑。
     expandOriginal: 展开压缩前的原讨论
     readDiscussion: 阅读原讨论
@@ -107,16 +114,16 @@ workbench:
     emptyPreviewMarkdown: "*暂无草案正文内容*"
     bodyPlaceholder: "在此记录讨论中的草案想法、设定细节或大纲片段…（支持 {shortcut} 保存）"
     currentSessionEmpty: 当前会话暂无草案
-    listFailed: 草稿列表暂时无法读取。
-    readFailed: 这个草稿版本暂时无法读取，原输入仍保留。
+    listFailed: 草案列表暂时无法读取。
+    readFailed: 这个草案版本暂时无法读取，原输入仍保留。
     saveFailed: 保存未能确认，编辑内容仍保留。请核对最新版本后重试。
     unsaved: 未保存
     version: 第 {version} 版
-    markStatus: 草稿状态
+    markStatus: 草案状态
     exclude: 不作为后续召回依据
     excluded: 不召回
-    save: 保存草稿
-    delete: 删除草稿
+    save: 保存草案
+    delete: 删除草案
     deleteShort: 删除
     deleteConfirmTitle: 删除草案
     deleteConfirmMessage: "确定要删除草案「{title}」吗？删除后将从当前作品的草案列表中移除。"
@@ -127,6 +134,8 @@ workbench:
     copyHere: 复制到本会话
     today: 今天
     sessionPrefix: "会话 {id}"
+    legacySession: "历史同步记录"
+    roundLabel: "第 {n} 轮"
     ownerOwn: "当前会话 · 可编辑"
     ownerShared: "来自「{session}」 · 只读"
     ownerSharedWithTime: "来自「{session}」 · {time} · 只读"
@@ -158,7 +167,7 @@ workbench:
       btnGeneral: 采纳并应用…
       dialogTitle: 确认应用草案到作品
       dialogSubtitle: 应用前请核对目标与内容对比，确认后再写盘，绝不静默覆盖原稿。
-      targetKindLabel: 目标落盘位置
+      targetKindLabel: 目标保存位置
       kindChapter: 写入章节正文
       kindOutline: 更新集纲摘要
       kindSettingCard: 写入设定卡片
@@ -172,7 +181,7 @@ workbench:
       categoryCharacter: 人物卡
       categoryProp: 道具/器物
       categoryOrganization: 势力/组织
-      categoryRule: 世界铁律/规则
+      categoryRule: 世界规则
       previewCurrentLabel: 目标现有内容参考
       previewCurrentEmpty: （新建目标，或目标暂无摘要/正文）
       previewIncomingLabel: 即将应用的草案内容
@@ -434,11 +443,12 @@ workbench:
     back: 返回原对话
     reread: 重新读取
     reading: 正在读取…
-    retained: "运行 {run} 的保留稿件"
-    paused: "运行 {run} 的暂停稿件"
-    boundary: 仅供阅读；不代表当前来源有效、正文已保存、全章完成或可以继续执行。
+    retained: "历史只读稿件"
+    paused: "暂停审核中的只读草稿"
+    boundary: "此视图仅供核对阅读，尚未保存为正式章节；如需保存或修改，请返回原对话操作。"
     provenance: 稿件来源
     session: 会话
+    run: "运行记录"
     chapter: 章节
     entry: 原始结果记录
     call: 工具调用
@@ -615,7 +625,7 @@ overview:
   snapshotSuccess: "版本快照已保存"
   snapshotFailed: "快照失败：{reason}"
   healthOk: "项目状态良好"
-  healthNoRepo: "无版本历史 — 请初始化时间线"
+  healthNoRepo: "尚未建立版本备份 — 开启版本记录"
   healthUnsaved: "{count} 个未提交的更改"
   healthError: "健康检查失败"
   setCover: "设置封面"
@@ -624,8 +634,8 @@ overview:
   noActivity: "暂无动态"
   # ── Story 2.5 GenreContract 承诺区 ──
   contractSection: "题材承诺"
-  contractSubtitle: "管理作品的世界铁律与核心承诺，供大纲规划、写章与审稿统一遵循。"
-  contractRulesCount: "世界铁律 {count}"
+  contractSubtitle: "管理作品的世界规则与核心承诺，供大纲规划、写章与审稿统一遵循。"
+  contractRulesCount: "世界规则 {count}"
   contractCommitmentsCount: "核心承诺 {count}"
   contractGenreTags: "题材标签"
   contractGenreTagsHint: "如：仙侠/都市/悬疑/爽文/HE…"
@@ -635,7 +645,7 @@ overview:
   contractCommitments: "核心承诺"
   contractCommitmentsEmpty: "暂无核心承诺——在工作台与 AI 深化"
   contractWorldConstitution: "世界规则（绝不）"
-  contractRulesEmpty: "暂无世界规则——点击右上角添加作品绝不可违背的铁律"
+  contractRulesEmpty: "暂无世界规则——点击右上角添加作品绝不可违背的核心规则"
   contractWorldConstitutionHint: "如：不出现现代科技/CP不可背叛…"
   contractWorldConstitutionAdd: "添加规则"
   contractWorldConstitutionRemove: "移除"
@@ -664,6 +674,25 @@ overview:
   contractType_canon: "正史"
   contractType_world: "世界"
   contractType_cp: "CP"
+  contractRevisionsTitle: "承诺修订记录"
+  contractRevisionsCount: "修订 {count}"
+  contractRevisionsEmpty: "暂无修订记录——调整方向时可在此留存理由"
+  contractRevisionAddBtn: "记一次修订"
+  contractRevisionSupersedesLabel: "关联原承诺（可选）"
+  contractRevisionSupersedesNone: "不关联特定承诺"
+  contractRevisionChapterLabel: "生效章节（可选）"
+  contractRevisionChapterNone: "不指定章节"
+  contractRevisionContentLabel: "修订内容"
+  contractRevisionContentPlaceholder: "写清新的承诺方向或调整后的口径…"
+  contractRevisionReasonLabel: "修订理由"
+  contractRevisionReasonPlaceholder: "说明为何调整（如：人物走向变化、节奏重排）…"
+  contractRevisionSaveBtn: "记录修订"
+  contractRevisionSupersedesTag: "替代：{target}"
+  contractRevisionChapterTag: "自 {chapter} 起生效"
+  contractRevisionReasonPrefix: "理由：{reason}"
+  contractRevisionScopeLabel: "适用轨道"
+  contractRevisionScopeGeneral: "公开轨"
+  contractRevisionScopeAdult: "仅成人轨"
   # ── dogfood R2 #22：工作方式卡（creative_preferences 四轴显示与直改，prd R3 不搞总档）──
   workingStyleSection: "工作方式"
   workingStyleUnset: "未设定（按标准档引导）"
@@ -707,12 +736,12 @@ overview:
   contractCommitmentAdd: "添加承诺"
   contractCommitmentRemove: "移除承诺"
   untitledBook: 当前作品
-  deepInquiryLeaderBtn: 让可露希尔带我逐个填坑
-  livingGapTreeBtn: "设定缺口全景"
-  deepInquiryLeaderPrompt: 请围绕《{book}》当前的大纲、设定与世界观状态，带我逐个排查并深化活体缺口树里的关键设定漏洞与未闭环问题。
+  deepInquiryLeaderBtn: 让可露希尔帮我查漏补缺
+  livingGapTreeBtn: "待补设定清单"
+  deepInquiryLeaderPrompt: 请帮我检查《{book}》目前的大纲和设定，看看有哪些还没圆上的地方。
   philosophy:
     title: "构思哲学与开局锚点"
-    subtitle: "锁定构思主轴、开局策略、主导命题、高潮靶心与情绪红线，供全书规划与写章统一对齐。"
+    subtitle: "锁定构思主轴、开局策略、主导命题、高潮靶心与情绪底线，供全书规划与写章统一对齐。"
     expand: "展开"
     collapse: "收起"
     clearSelection: "清除"
@@ -724,8 +753,8 @@ overview:
     archetype_plot_drive_desc: "以信息不对等、差异优势到行动收获的逻辑因果链驱动看点。"
     archetype_plot_drive_ops: "剧情流：用信息差、筹码置换与局势改写兑现看点，不靠空洞独白硬煽情。"
     archetype_emotion_drive: "情绪流"
-    archetype_emotion_drive_desc: "先定压抑到释放的情绪弧线与红线，再反推差异优势与冲突。"
-    archetype_emotion_drive_ops: "情绪流：先蓄压再释放并严守情绪红线，设定与信息差服从燃点与泪点。"
+    archetype_emotion_drive_desc: "先定压抑到释放的情绪弧线与底线，再反推差异优势与冲突。"
+    archetype_emotion_drive_ops: "情绪流：先蓄压再释放并严守情绪底线，设定与信息差服从燃点与泪点。"
     archetype_target_climax: "画靶流"
     archetype_target_climax_desc: "先锁定震撼名场面靶心，再按就近原则倒推前后一刻与前戏。"
     archetype_target_climax_ops: "画靶流：紧贴靶心前后一刻逐圈外扩，道具与角色零单一用途整合。"
@@ -755,7 +784,7 @@ overview:
     controllingIdeaPlaceholder: "全书归根结底想验证或追问的一句话因果命题…"
     targetClimaxAnchorLabel: "目标高潮靶心"
     targetClimaxAnchorPlaceholder: "最想写出的终极名场面、身份揭晓或宿命对决…"
-    emotionalRedlineLabel: "情绪红线"
+    emotionalRedlineLabel: "情绪底线"
     emotionalRedlinePlaceholder: "绝不触碰的雷区或读者情绪底线（如不喂屎、不降智背刺）…"
     expressionLightSourceLabel: "表达光源取向"
     volumeMixNotesLabel: "分卷混配说明"
@@ -789,30 +818,117 @@ overview:
       secondaryBadge: "副学派"
       opsLabel: "当前角色学派写前要点"
       refPrefix: "参考原型：{ref}"
-      daily_bond_charm_name: "日常微光·喜剧蓄水派"
-      daily_bond_charm_ref: "《蔚蓝档案》"
-      daily_bond_charm_focus: "用固定喜剧循环、极简记忆符号与细微兜底蓄满情感水位。"
-      daily_bond_charm_ops: "日常微光·喜剧蓄水派：先攒足具体日常与小毛病，再推进高烈度转折，禁零铺垫发刀或工业糖精。"
-      mythic_curse_bond_name: "命运愿望·史诗诅咒派"
-      mythic_curse_bond_ref: "型月 / FGO"
+      daily_bond_charm_name: "日常轻喜·羁绊铺垫派"
+      daily_bond_charm_ref: "轻喜日常与群像轻小说"
+      daily_bond_charm_focus: "用鲜活的日常互动、好记的习惯细节和细微关怀慢慢攒足感情。"
+      daily_bond_charm_ops: "日常轻喜·羁绊铺垫派：先攒足具体日常与小毛病，再推进高烈度转折，禁零铺垫发刀或工业糖精。"
+      mythic_curse_bond_name: "命运誓约·悲壮史诗派"
+      mythic_curse_bond_ref: "史诗幻想与英雄传记"
       mythic_curse_bond_focus: "把英雄未竟之愿与永久诅咒绑成一体两面，用凡人裂缝照见神性。"
-      mythic_curse_bond_ops: "命运愿望·史诗诅咒派：践行信念必伴代价，保留一处凡人脆弱裂缝，重场退场留出余韵句号。"
-      structural_wound_dossier_name: "社会伤疤·克制侧写派"
-      structural_wound_dossier_ref: "《明日方舟》"
+      mythic_curse_bond_ops: "命运誓约·悲壮史诗派：践行信念必伴代价，保留一处凡人脆弱裂缝，重场退场留出余韵句号。"
+      structural_wound_dossier_name: "社会处境·克制侧写派"
+      structural_wound_dossier_ref: "群像悬疑与写实档案"
       structural_wound_dossier_focus: "让能力代价与制度伤疤同构，借他者目光与物件痕迹克制留白。"
-      structural_wound_dossier_ops: "社会伤疤·克制侧写派：扎根社会位置与独立议程，优先侧面留白，禁全知旁白说透创伤。"
-      catharsis_contrast_stage_name: "反差落差·个人高光派"
-      catharsis_contrast_stage_ref: "米哈游 / 烧鸡"
+      structural_wound_dossier_ops: "社会处境·克制侧写派：扎根社会位置与独立议程，优先侧面留白，禁全知旁白说透创伤。"
+      catharsis_contrast_stage_name: "表里反差·个人高光派"
+      catharsis_contrast_stage_ref: "强情绪反转与角色弧光"
       catharsis_contrast_stage_focus: "按层释放表里反差，以具体行动与代价引爆个人高光名场面。"
-      catharsis_contrast_stage_ops: "反差落差·个人高光派：严守信息滴灌蓄足铺垫，用行动兑现标签，禁空心吹捧与罪罚错位洗白。"
-      toxic_defense_surgery_name: "心理防御·暗黑手术派"
-      toxic_defense_surgery_ref: "Limbus Company"
+      catharsis_contrast_stage_ops: "表里反差·个人高光派：严守信息滴灌蓄足铺垫，用行动兑现标签，禁空心吹捧与罪罚错位洗白。"
+      toxic_defense_surgery_name: "心理防线·暗黑写实派"
+      toxic_defense_surgery_ref: "心理写实与暗黑剧情"
       toxic_defense_surgery_focus: "如实剖开「优点即牢笼」的有毒防御，允许不讨喜与反复退行。"
-      toxic_defense_surgery_ops: "心理防御·暗黑手术派：保护前期刺猬感与退行挣扎，突破须靠极端情境撕开自欺，禁廉价嘴遁治愈。"
-      classic_dramatic_web_name: "经典编剧·王道群像派"
-      classic_dramatic_web_ref: "Sanderson / Truby / Weiland / 日漫"
+      toxic_defense_surgery_ops: "心理防线·暗黑写实派：保护前期刺猬感与退行挣扎，突破须靠极端情境撕开自欺，禁廉价嘴遁治愈。"
+      classic_dramatic_web_name: "经典编剧·群像对照派"
+      classic_dramatic_web_ref: "经典叙事编剧理论"
       classic_dramatic_web_focus: "以三滑块代偿、可改缺陷与永久限制分离驱动主角与群像张力网。"
-      classic_dramatic_web_ops: "经典编剧·王道群像派：缺陷与永久限制分列，配角须有独立于主角的关系张力，杜绝全员向日葵。"
+      classic_dramatic_web_ops: "经典编剧·群像对照派：缺陷与永久限制分列，配角须有独立于主角的关系张力，避免配角只围着主角转。"
+    taste:
+      title: "创作偏好与雷区"
+      subtitle: "记录本书最想写过瘾的偏爱、过门取舍与创作雷区；不填也默认按平衡写感推进。"
+      countBadge: "已设 {count} 项"
+      pendingConfirmBadge: "{count} 项待确认"
+      orientationLabel: "本书写作取向"
+      orientation_commercial: "商业连载"
+      orientation_living_human_default: "活人偏爱（默认）"
+      orientation_expressive: "强表达"
+      originDriveLabel: "核心出发点"
+      originDrivePlaceholder: "哪一个元素或画面删掉后，你就不想写这本书了？"
+      bridgeLabel: "过门章节偏好"
+      bridge_crisp_skip: "利落略过"
+      bridge_balanced: "适度均衡"
+      bridge_atmospheric_slow: "留出氛围"
+      dualClimaxLabel: "关键双重点默认处理"
+      dualClimaxHint: "新手默认遇到时再定；老手也可以提前选好偏好方式。"
+      dualClimax_undecided: "遇到时再定（默认）"
+      dualClimax_split_beats: "章内分拍"
+      dualClimax_two_chapter_relay: "拆两章连发"
+      dualClimax_intertwined: "交织推进"
+      obsessionsLabel: "核心偏爱"
+      cadence_signature_constant: "贯穿招牌"
+      cadence_opportunistic_treat: "顺手夹带"
+      cadence_pinned_climax: "留给高潮"
+      inferredBadge: "待确认"
+      confirmBtn: "确认"
+      dismissAria: "划掉偏爱「{title}」"
+      obsessionTitlePlaceholder: "想反复写好的偏爱或趣味…"
+      obsessionMotivePlaceholder: "为何打动你（可选）…"
+      addObsessionBtn: "添加偏爱"
+      taboosLabel: "创作雷区"
+      removeTabooAria: "移除雷区「{title}」"
+      tabooTitlePlaceholder: "绝不认同或不想写进正文的雷区…"
+      tabooDescPlaceholder: "具体边界说明（可选）…"
+      addTabooBtn: "添加雷区"
+      expandDetails: "展开细调"
+      collapseDetails: "收起细调"
+      kindLabel: "归属类型"
+      kind_custom: "自定义"
+      kindCustomPlaceholder: "短标签，如：雨夜对话 / 器物特写"
+      kind_sensory_object_gaze: "器物与细节描写"
+      kind_character_favoritism_comedy: "角色偏爱与喜剧"
+      kind_philosophical_digression: "思辨与余韵段"
+      kind_relationship_afterglow: "关系余温与互动"
+      kind_formal_stylistic_quirk: "行文句式偏好"
+      kind_contrast_catharsis: "反差爆发与释然"
+      targetEntitiesLabel: "关联角色或设定"
+      targetEntitiesEmpty: "暂无可选角色或设定卡"
+      targetEntitiesPlaceholder: "选择要关联的角色或设定…"
+      removeEntityAria: "移除关联「{name}」"
+      anchorKeywordsLabel: "触发关键词"
+      anchorKeywordsPlaceholder: "输入词条，回车或逗号添加"
+      anchorKeywordsAddBtn: "添加"
+      removeKeywordAria: "移除关键词「{keyword}」"
+      relaxHintsLabel: "放宽重复提示"
+      relaxHintsPlaceholder: "例：允许反复提及旧怀表"
+      relaxHintsAddBtn: "添加"
+      removeRelaxHintAria: "移除提示「{hint}」"
+      ratingScopeLabel: "适用轨道"
+      ratingScope_general: "公开轨"
+      ratingScope_adult_only: "仅成人轨"
+      enforcementLabel: "处理方式"
+      enforcement_hard_on_endorsement: "若正文流露认同或赞赏该雷区则拦截改写，仅作反派台词或铺垫则放行"
+  societyEcology:
+    title: 社会结构与生态
+    subtitle: 设定世界的政体秩序、社会阶层、常见职业与流通货币资源
+    expand: 展开
+    collapse: 收起
+    addBtn: 添加
+    removeBtn: 移除
+    empty: 暂未填写
+    hierarchyBadge: 阶层 {count}
+    professionsBadge: 职业 {count}
+    currenciesBadge: 货币 {count}
+    powerRegimeLabel: 政体与权力秩序
+    powerRegimeHint: 说明核心统治方式，例如宗门割据、中央集权帝国、城邦议会或财阀自治
+    powerRegimePlaceholder: 例如：皇权郡县制 · 地方世家共治
+    hierarchyLabel: 社会阶层
+    hierarchyHint: 按上下秩序逐项添加主要阶层或身份梯队
+    hierarchyPlaceholder: 例如：宗门核心长老、内门弟子、外门杂役
+    professionsLabel: 职业与行当体系
+    professionsHint: 列出支撑世界运转的常见职业、副业或特殊行当
+    professionsPlaceholder: 例如：炼丹师、符文匠、黑市掮客
+    currenciesLabel: 货币与硬通货资源
+    currenciesHint: 填写日常交易货币、稀缺硬通货或战略资源
+    currenciesPlaceholder: 例如：下品灵石、银票、贡献点
 outline:
   characters: "人物小传"
   charactersPlaceholder: "描述主要角色的背景、性格、动机..."
@@ -854,7 +970,7 @@ outline:
   auxiliaryHint: "此处是速记草稿位（跟大纲走，不进检索与写手供给）。人物、地点等正式设定请建设定卡——卡片会进知识库检索并喂给写作 AI。"
   # ── dogfood R2 批次 C（大纲面板升级：OE-1 状态条 / OE-2 集纲挂载 / OE-3 卷锚点导航 / 语义建议入口） ──
   aiPolish: "让 AI 打磨"
-  polishFieldMessage: "请打磨大纲的{field}：当前值是「{value}」，请给出更准确有力的表述并按 outline_update 落盘。"
+  polishFieldMessage: "请打磨大纲的{field}：当前值是「{value}」，请给出更准确有力的表述并保存。"
   actualScenes: "实际 {count} 场"
   phaseEpisodes: "本卷集纲"
   episodeCount: "{count} 集"
@@ -934,7 +1050,7 @@ creative:
     unlock: "解锁字段"
     lastModified: "上次修改：{source}"
     sourceUser: "用户编辑"
-    sourceAgent: "AI 落盘"
+    sourceAgent: "AI 保存"
     sourceImported: "导入"
     sourceSync: "同步"
     syncFailed: "保存「{field}」失败：{reason}"
@@ -1015,6 +1131,16 @@ editor:
   unsaved: "未保存的更改"
   closeTab: "关闭 {name}"
   openFiles: "已打开的文件"
+  mdLock:
+    toolbarAriaLabel: 段落锁定工具栏
+    lockSelection: 锁定选区
+    unlockSelection: 解除锁定
+    lockHint: 用锁定标记保护选中段落，避免 AI 改写
+    unlockHint: 移除当前段落的锁定标记
+    lockedCount: 已锁定 {count} 段
+    emptySelectionHint: 请先选中一段要锁定的正文内容
+    lockedToast: 已锁定所选段落，AI 改写时将跳过此处
+    unlockedToast: 已解除当前段落锁定
 
 # ── deepCreative ──
 # MR-6 R2 深度创作（工作台活动视图 + Last Order/Sister 对话；task m6-r2-activity）。
@@ -1081,7 +1207,7 @@ deepCreative:
     applyResultTitle: "本次应用结果"
     applyAgg:
       applied: "全部目标已应用（逐目标回执见下）。"
-      partially_applied: "部分应用——成功目标的 canon 回执已保留，仅未决目标需要新提案/新批准。"
+      partially_applied: "部分应用——成功目标的设定回执已保留，仅未决目标需要新提案/新批准。"
       waiting: "存在未决 occurrence：{reason}"
       rejected: "整体拒绝：{reason}"
     replayedNote: "（幂等重放已提交结果，零新效果）"
@@ -1121,7 +1247,7 @@ deepCreative:
       newTabBtn: "新建"
       shadowSlots: "分支 {used}/{max}"
       shadowSlotsTooltip: "当前活跃影子分支槽位 {used}/{max}；达上限时请先合并或丢弃已完成分支，或改用只读研究模式。"
-    lampAwaitingAuthor: "待你拍板"
+    lampAwaitingAuthor: "待你确认"
     lampRunning: "专家协同推进中"
     lampRunningPartialError: "推进中 · {failed}/{total} 路异常"
     lampRetrying: "波动重试中（{count} 路）"
@@ -1140,9 +1266,9 @@ deepCreative:
     retryErrorCardsFailed: "重试异常专家失败：{reason}"
     leaseUnhealthyBanner: "推演连接已中断或长时间无响应，你可以点击继续推进以恢复未完成专家。"
     awaitingBanner:
-      disposeBody: "推演暂停在第 ⑤ 步：有 {count} 项核心分歧待你拍板，拍板后将继续生成路线与定稿报告。"
-      disposeAction: "立即前往拍板"
-      disposeLocateAction: "定位待拍板项"
+      disposeBody: "推演暂停在第 ⑤ 步：有 {count} 项核心分歧待你确认，确认后将继续生成路线与定稿报告。"
+      disposeAction: "立即前往确认"
+      disposeLocateAction: "定位待确认项"
       divergenceBody: "推演暂停在第 ⑥ 步：已生成 {count} 套落地路线，请选择方向后产出定稿报告。"
       divergenceAction: "前往选择路线"
       planBody: "推演规划已就绪，待你确认后派出专家并行分析。"
@@ -1172,11 +1298,11 @@ deepCreative:
       dag: "推演脉络"
       sisters: "专家卡片流"
       contradictions: "矛盾裁决"
-      divergence: "路线拍板"
-      report: "双文体报告与落盘"
-      pendingRulingBadge: "待拍板 {count}"
+      divergence: "路线选择"
+      report: "双文体报告与保存"
+      pendingRulingBadge: "待确认 {count}"
       pendingRouteBadge: "待选路线"
-      ruledRouteBadge: "已拍板"
+      ruledRouteBadge: "已确认"
     scenarios:
       sectionTitle: "选择创作场景，即刻组建专家推演编队"
       sectionSubtitle: "点选贴合当前卡点的场景，自动匹配专家组、引导问题与动态租约护栏"
@@ -1190,9 +1316,9 @@ deepCreative:
       plotForkTitle: "剧情分岔与蝴蝶效应推演"
       plotForkDesc: "对比多条剧情走向的戏剧张力、伏笔成本与后续连锁反应"
       branchALabel: "分支 A 设想"
-      branchAPlaceholder: "例如：林雪当场揭穿伪装，提前引爆宗门决裂…"
+      branchAPlaceholder: "例如：许昭当场揭穿伪装，提前引爆宗门决裂…"
       branchBLabel: "分支 B 设想"
-      branchBPlaceholder: "例如：林雪暗中留证隐忍，留待大比高潮反杀…"
+      branchBPlaceholder: "例如：许昭暗中留证隐忍，留待大比高潮反杀…"
       deepReadTitle: "深度共读拆书"
       deepReadDesc: "对参考书籍/设定集做八步页码锚定精读并迁移创作手法"
       deepReadPickerHint: "选择材料库文档即可进入左文右思八步精读台"
@@ -1200,13 +1326,13 @@ deepCreative:
       continuityTitle: "全书连续性与防吃书体检"
       continuityDesc: "按章节与角色视角扫描真笔误，智能保护戏剧冲突与留白"
       worldSandboxTitle: "世界沙盘多方博弈推演"
-      worldSandboxDesc: "3–5 名活棋手严格按各自知情盲区多轮暗流推演，产出可采纳的破局分支"
+      worldSandboxDesc: "3–5 名重要角色严格按各自知情盲区多轮推演，产出可采纳的破局分支"
       continuityWholeBook: "全书通检"
       continuityScoped: "截至指定章 · 角色视角防穿帮"
       asOfEpisodeLabel: "截至章节 ID"
       asOfEpisodePlaceholder: "例如：ep-12"
       povCharacterLabel: "视角角色"
-      povCharacterPlaceholder: "例如：林雪（仅核查该角色已知信息）"
+      povCharacterPlaceholder: "例如：许昭（仅核查该角色已知信息）"
       charALabel: "主剖析角色 A"
       charAPlaceholder: "选择或输入角色 A…"
       charBLabel: "对手戏角色 B"
@@ -1231,11 +1357,11 @@ deepCreative:
       scaleLabel: "推演规模"
       scaleLightDesc: "深度 1 · 2 位专家并行 · 动态租约无硬锁"
       scaleStandardDesc: "深度 2 · 3 位专家并行 + 独立红队挑刺 · 动态租约"
-      scaleDeepDesc: "深度 3 · 4 位专家并行 + 双闭环复核 · 规划前请作者拍板"
+      scaleDeepDesc: "深度 3 · 4 位专家并行 + 双轮核对复核 · 规划前请作者确认"
       advancedTitle: "高级专家编排与预算护栏"
       depthLabel: "推演图谱深度 (1–3)"
       sisterParallelLabel: "并行专家卡上限 (1–6)"
-      planApprovalLabel: "规划完成后先暂停请我拍板再派卡"
+      planApprovalLabel: "规划完成后先暂停请我确认再派卡"
       unlimitedLeaseLabel: "启用动态按需租约（无硬上限阻断，告别 240k 死锁）"
       unlimitedLeaseHint: "按真实完成的请求结算用量，不会因预留窗口过大提前报错中断"
       softCeilingTokensLabel: "柔性护栏阈值 (Tokens)"
@@ -1252,7 +1378,7 @@ deepCreative:
     scaleLight: "轻量速查"
     scaleStandard: "标准深研（推荐）"
     scaleDeep: "长卷全检"
-    leaseBarUsage: "已结算 {tokens} Tokens · 第 {round} 轮闭环 · {sisters} 位专家在线"
+    leaseBarUsage: "已结算 {tokens} Tokens · 第 {round} 轮核对 · {sisters} 位专家在线"
     leaseHotTuneBtn: "调整限额 / 无上限续跑"
     leaseHealthy: "推进顺畅"
     leaseDeepReading: "长文献精读思考中"
@@ -1277,7 +1403,7 @@ deepCreative:
       phaseRedTeam: "④ 独立复核"
       phaseDispose: "⑤ 异议处置"
       phaseDivergence: "⑥ 路线分歧"
-      phaseDecision: "⑥ 作者拍板"
+      phaseDecision: "⑥ 作者确认"
       phaseReport: "⑦ 定稿报告"
       edgeDependsOn: "前置依赖"
       edgeFork: "分叉推演"
@@ -1288,7 +1414,7 @@ deepCreative:
       coverageGap: "证据缺口待补"
       emptyNodes: "专家编队正在构建推演脉络图…"
       nodeDepthBadge: "L{depth}"
-      nodeBlockedBadge: "待你拍板 · 点击处理"
+      nodeBlockedBadge: "待你确认 · 点击处理"
       nodeClickJumpHint: "点击前往：{target}"
       nodeErrorBadge: "异常 · {reason}"
       nodePartialErrorBadge: "{failed} 路异常 · {reason}"
@@ -1302,7 +1428,7 @@ deepCreative:
       nodeNoCardsFallback: "该节点无独立专家卡，已展示全部专家成果"
       selectSecondCard: "对比专家卡"
       sealBadge: "已封存 · {sha}"
-      sealTooltip: "校验摘要：{sha} · 落盘路径：{path}"
+      sealTooltip: "校验摘要：{sha} · 保存路径：{path}"
       locateInTree: "定位源文件"
       toolTraceTitle: "文献检索与核验轨迹"
       readonlyBanner: "定稿快照受保护（只读不可篡改）"
@@ -1370,12 +1496,12 @@ deepCreative:
     consultTitle: "向此卡专家继续追问求证（只读分叉，不篡改原定稿）"
     consultPromoteFork: "将此发现升级为图谱分叉节点 (Fork)"
     contradiction:
-      sectionTitle: "红队矛盾四分法筛查与拍板"
+      sectionTitle: "红队矛盾四分法筛查与确认"
       emptyHint: "本轮红队审查未发现需人工裁决的设定冲突。"
       filterAll: "全部 ({count})"
       claimALabel: "前文 / 设定集陈述 A"
       claimBLabel: "新推演 / 章节陈述 B"
-      rulingRecorded: "已拍板：{disposition}"
+      rulingRecorded: "已确认：{disposition}"
       rulingNotePlaceholder: "补充裁决批注（可选）…"
       factError: "事实性误吃书·待修"
       dramaticTension: "结构性戏剧张力源·保护"
@@ -1393,25 +1519,25 @@ deepCreative:
       actionKeepBlankDesc: "刻意不解释透，留作后续多重解读与伏笔空间"
       actionEscalate: "暂不定性，先继续推演"
       actionEscalateDesc: "放行后续步骤，留待全卷统稿阶段再由你决定"
-      blockingGroupTitle: "需要你拍板（{count} 项）"
+      blockingGroupTitle: "需要你确认（{count} 项）"
       blockingGroupGuide: "以下 {count} 项存在核心取舍，推演已在此暂停；为每项选好处理方式后确认即可继续推进。"
-      blockingBadge: "阻断推进 · 待拍板"
+      blockingBadge: "阻断推进 · 待确认"
       autoGroupHeader: "系统已按常规处理（{count} 项）· 无异议可直接跳过，展开可逐条改判"
       autoProposedBadge: "AI 拟采用：{disposition}"
       stagedOverrideBadge: "待改判：{disposition}"
       expandOrOverrideBtn: "展开详情 / 改判"
       collapseDetailBtn: "收起"
       cancelOverrideBtn: "恢复默认"
-      ruledGroupHeader: "已拍板（{count} 项）"
+      ruledGroupHeader: "已确认（{count} 项）"
       editRulingBtn: "修改"
       commonChoiceTag: "常见选择"
       aiProposedTag: "AI 拟采用"
       secondaryActionsLabel: "其他按需选项"
-      confirmBarProgress: "已定 {resolved}/{total} 项待拍板"
-      confirmBarProgressWithOverrides: "已定 {resolved}/{total} 项待拍板 · 另改判 {overrides} 项"
+      confirmBarProgress: "已定 {resolved}/{total} 项待确认"
+      confirmBarProgressWithOverrides: "已定 {resolved}/{total} 项待确认 · 另改判 {overrides} 项"
       confirmBarStagedOverrides: "已暂存 {count} 项裁决修改"
-      confirmAndContinueBtn: "确认拍板并继续推演"
-      confirmingAndContinuingBtn: "正在提交拍板并继续推演…"
+      confirmAndContinueBtn: "确认并继续推演"
+      confirmingAndContinuingBtn: "正在提交并继续推演…"
       saveAndRefreshReportBtn: "保存裁决修改并刷新报告"
       saveRulingChangesBtn: "保存裁决修改"
       savingRulingsBtn: "正在保存裁决…"
@@ -1421,47 +1547,47 @@ deepCreative:
       domainUnspokenSubtext: "言不由衷潜台词"
       domainAuthorHiddenTruth: "作者隐藏底牌"
     divergence:
-      sectionTitle: "剧情与设定分岔路线拍板"
+      sectionTitle: "剧情与设定分岔路线确认"
       emptyTitle: "暂无待选路线"
       emptyHint: "当前推演路线清晰，暂无待二选一的分岔方案。"
-      blockedByContradictionsTitle: "需先完成前置矛盾拍板"
+      blockedByContradictionsTitle: "需先完成前置矛盾确认"
       blockedByContradictionsDesc: "完成第 ⑤ 步 {count} 项分歧裁决后，系统将自动生成可选路线。"
       goToContradictionsBtn: "前往矛盾裁决"
       runningEmptyTitle: "路线方案尚未生成"
       runningEmptyDesc: "推演仍在推进中，完成前置分析与矛盾核查后将在此展示可选落地路线。"
       recommendedBadge: "推荐路线"
       affectedChapters: "波及范围：{hint}"
-      notePlaceholder: "写下你的融合设想或拍板批注（可选）…"
-      submitDecisionBtn: "确认拍板所选路线 ({count})"
-      submittingDecisionBtn: "正在提交拍板…"
-      ruledBadge: "已拍板"
+      notePlaceholder: "写下你的融合设想或备注（可选）…"
+      submitDecisionBtn: "确认所选路线 ({count})"
+      submittingDecisionBtn: "正在提交确认…"
+      ruledBadge: "已确认"
       selectAtLeastOneHint: "请至少勾选一条路线，或写下你的融合设想后再确认"
-      submitNoteOnlyBtn: "按批注设想拍板"
-      updateDecisionBtn: "更新拍板路线 ({count})"
-      updateNoteOnlyBtn: "更新拍板批注"
-      updatingDecisionBtn: "正在更新拍板…"
-      alreadyRuledBtn: "当前路线已拍板"
-      resetDraftBtn: "恢复已拍板选择"
-      editHintAfterRuled: "如需调整，直接修改上方勾选或批注即可重新拍板"
-      ruledSummaryTitle: "已拍板路线"
+      submitNoteOnlyBtn: "按备注设想确认"
+      updateDecisionBtn: "更新所选路线 ({count})"
+      updateNoteOnlyBtn: "更新路线备注"
+      updatingDecisionBtn: "正在更新选择…"
+      alreadyRuledBtn: "当前路线已确认"
+      resetDraftBtn: "恢复已确认选择"
+      editHintAfterRuled: "如需调整，直接修改上方勾选或备注即可重新确认"
+      ruledSummaryTitle: "已确认路线"
       ruledSummaryRoutes: "当前已采用：{routes}"
-      ruledSummaryNoteOnly: "已按你的融合设想与批注推进"
-      savedResumedTitle: "已拍板，推演已继续推进"
+      ruledSummaryNoteOnly: "已按你的融合设想与备注推进"
+      savedResumedTitle: "已确认，推演已继续推进"
       savedResumedBody: "所选路线已生效，专家团队正在按此方向继续推演并整理报告。"
-      savedRunningTitle: "路线拍板已生效"
+      savedRunningTitle: "路线选择已生效"
       savedRunningBody: "已将你的路线决定注入进行中的推演，后续分析与报告将按此方向展开。"
       savedCompletedTitle: "已按所选路线更新结果"
-      savedCompletedBody: "已根据你的拍板刷新报告与改动方案，可前往查看并核对应用。"
+      savedCompletedBody: "已根据你的选择刷新报告与改动方案，可前往查看并核对应用。"
       savedBlockedByContradictionsBody: "路线决定已保存，但还有待处理的矛盾裁决，完成后即可继续推进。"
-      savedGenericTitle: "路线拍板已保存"
-      savedGenericBody: "你的路线选择与批注已记录，可前往推演脉络查看最新进度。"
+      savedGenericTitle: "路线选择已保存"
+      savedGenericBody: "你的路线选择与备注已记录，可前往推演脉络查看最新进度。"
       goToProgressBtn: "查看推演进度"
       goToReportBtn: "查看双文体报告"
-      submitFailedError: "提交拍板失败：{reason}"
+      submitFailedError: "提交确认失败：{reason}"
     report:
       styleStoryBible: "故事圣经体（创作直用）"
       styleAuditDossier: "严谨考据体（证据台账）"
-      emptyReport: "定稿报告将在双闭环核验收敛后自动生成。"
+      emptyReport: "定稿报告将在双轮核验收敛后自动生成。"
       sourcesTableTitle: "SOURCES.md 机械页码反幻觉核验台账"
       stageApplyBtn: "提取改动候选并准备应用到作品"
       stagingApplyBtn: "正在提取作品变更候选…"
@@ -1484,15 +1610,15 @@ deepCreative:
       stageErrorsHeading: "失败与拦截明细 ({count})"
       stageEmptyOutcome: "未检出可应用或可暂存的改动目标（0 项写入）。"
       stageUnknownFailure: "未收到有效的后端执行回执。"
-      approvedAppliedBadge: "已审定落盘 · 执行报告"
+      approvedAppliedBadge: "已审定保存 · 执行报告"
       landingReportToggleShow: "展开执行报告明细"
       landingReportToggleHide: "收起执行报告明细"
       landingReportSnapshotLabel: "快照 ID"
-      landingReportAppliedAtLabel: "落盘时间"
+      landingReportAppliedAtLabel: "保存时间"
       landingReportLockPolicyLabel: "锁策略"
       landingReportFilePathLabel: "留档设定路径"
       landingReportDecisionIdLabel: "关联决议 ID"
-      landingReportDomainsHeading: "已落盘权威域 ({count})"
+      landingReportDomainsHeading: "已保存权威域 ({count})"
       landingReportDiffHeading: "变更摘要"
       landingReportSkippedHeading: "跳过锁定项 ({count})"
       landingReportErrorsHeading: "异常记录 ({count})"
@@ -1512,11 +1638,33 @@ deepCreative:
     readWorkspace:
       sessionListTitle: "共读会话"
       newSessionTitle: "新建深度共读"
-      selectDocsLabel: "选择要精读的材料文档"
-      noMaterialsHint: "项目 materials/ 目录暂无文档，也可直接输入文档标识启动共读测试。"
-      focusPromptPlaceholder: "输入你想重点拆解的叙事手法、人物塑造或设定问题（可选）…"
-      startReadingBtn: "开始左文右思共读"
+      selectDocsLabel: "选择要精读的文档"
+      dropzoneTitle: "拖入任意文档到此，或从电脑选择文件"
+      dropzoneCompactTitle: "拖入文档或从电脑添加"
+      dropzoneActive: "松开即可导入并选中"
+      dropzoneHint: "支持 PDF / DOCX / TXT / MD / EPUB / 字幕等"
+      pickFilesBtn: "从电脑选择文件"
+      importingFiles: "正在导入文件…"
+      importPartialWarning: "部分文件未导入（{count} 个）：{names}"
+      importFailed: "导入失败：{message}"
+      emptyDocsHint: "还没有可共读的文档，先从电脑选择或拖入一份文件即可开始。"
+      focusPromptLabel: "精读关注点（可选）"
+      focusPromptPlaceholder: "输入你想重点拆解的叙事手法、人物塑造或设定问题…"
+      startReadingBtn: "开始深度共读"
       startingReadingBtn: "正在载入原典与页码索引…"
+      autoSyncHint: "首轮共读完成后结果会自动同步回当前对话；也可直接把文件拖入聊天框。"
+      autoSessionTitle: "共读《{title}》"
+      sourceProjectMaterial: "项目材料"
+      sourceGlobalMaterial: "全局材料"
+      sourceInbox: "对话附件"
+      sourceResearch: "考据文档"
+      sourceReference: "参考资料"
+      sourceMineru: "解析文档"
+      pageCountLabel: "{count} 页"
+      syncToChatBtn: "同步到对话"
+      syncingToChatBtn: "正在同步…"
+      syncedToChatBtn: "已同步"
+      syncToChatFailed: "同步到对话失败：{message}"
       deleteSessionTitle: "删除深度共读会话"
       deleteSessionMessage: "确定删除共读会话「{title}」及其笔记产物？删除后将移入回收站，不会影响原资料文件。"
       deleteSessionAria: "删除共读会话「{title}」"
@@ -1526,6 +1674,7 @@ deepCreative:
       physicalPageLabel: "物理页：{page}"
       printedPageLabel: "书印页：{page}"
       jumpBtn: "跳页"
+      moreActionsBtn: "更多视角"
       compareDocPlaceholder: "选择对读的第二份文档（可选）…"
       emptyPageText: "选择左侧会话或跳至对应页码以浏览原典分段文本。"
       emptyTurnsHint: "点选上方八步精读琴键，生成带精确页码锚点的拆书札记。"
@@ -1555,12 +1704,12 @@ deepCreative:
       reportIncomingHandoff: "收到来自世界图册的新路线推演请求，返回场景台即可一键套用。"
       reportReturnToLauncher: "返回场景台新建推演"
     sandbox:
-      sectionTitle: "参与博弈的活棋手与硬约束"
-      actorPickerLabel: "选择 3–5 名 S/A 级活棋手（已选 {count}/5）"
-      quickPickBtn: "一键选入现有 S/A 活棋手"
+      sectionTitle: "参与博弈的重要角色与硬约束"
+      actorPickerLabel: "选择 3–5 名 S/A 级重要角色（已选 {count}/5）"
+      quickPickBtn: "一键选入现有 S/A 核心角色"
       includeBTierToggle: "允许临时纳入 B 级配角"
-      noActorsHint: "当前项目尚未设置 S/A 级活棋手，可先在设定页将关键角色升为 A 级，或开启上方临时纳入 B 级配角。"
-      needMoreActorsHint: "建议至少选择 3 名活棋手（上限 5 名），才能推演出多方牵制与暗度陈仓的博弈张力。"
+      noActorsHint: "当前项目尚未设置 S/A 级核心角色，可先在设定页将关键角色升为 A 级，或开启上方临时纳入 B 级配角。"
+      needMoreActorsHint: "建议至少选择 3 名重要角色（上限 5 名），才能推演出多方牵制与暗度陈仓的博弈张力。"
       needThreeActorsError: "世界沙盘多方博弈需选择 3–5 名参与棋手。"
       constraintsLabel: "推演硬约束挂载"
       cognitiveIsolationToggle: "严格按人物认知盲区隔离博弈（只基于各自已知情报出招）"

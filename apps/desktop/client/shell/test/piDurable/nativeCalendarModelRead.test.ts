@@ -40,7 +40,9 @@ vi.mock('electron', () => ({
   BrowserWindow: { getAllWindows: () => [] },
   ipcMain: { handle: vi.fn() },
 }));
-vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => fixture.config }));
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: () => fixture.config,
+}));
 vi.mock('../../main/ipc/clientIdentity', () => ({
   computeClientUserAgent: () => 'TEST-calendar-model-read/1',
 }));
@@ -60,12 +62,12 @@ import {
   installGatewayServices,
   __clearGatewayServicesForTest,
 } from '../../../../agent/src/gateway/seam';
-import { closeDb } from '../../main/db';
-import { ensureProject } from '../../main/db/projectRepository';
+import { closeDb } from '@closure/storage-engine/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
 import { resolveProjectWorkIdentity, sourceLifecycleReadPort } from '../../main/fs/sourceObserver';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { handleToolExecute } from '../../main/ipc/toolExecution';
-import { workbenchEffectTargets } from '../../main/ipc/workbenchEffects';
+import { workbenchEffectTargets } from '@closure/shell-core/core/workbenchEffects';
 import { readNativeChapterProjectDocumentWithSha } from '../../main/runtime/nativeChapterSourceReceipt';
 import {
   closeAllDialogueHosts,
@@ -75,8 +77,8 @@ import {
   prepareOrdinaryAuthorRunPlan,
 } from '../../main/runtime/piDurable/dialogueHostRegistry';
 import type { ClosureDialogueHost } from '../../main/runtime/piDurable/dialogueHost';
-import { currentNativePreparationWitness } from '../../main/runtime/piDurable/nativePreparationWitness';
-import { readSessionPresentationHistory } from '../../main/runtime/piDurable/sessionPresentationHistory';
+import { currentNativePreparationWitness } from '@closure/pi-runtime-host/runtime/piDurable/nativePreparationWitness';
+import { readSessionPresentationHistory } from '@closure/pi-runtime-host/runtime/piDurable/sessionPresentationHistory';
 import { authorCalendarRollbackSchema } from '../../../../../../packages/shared-contracts/src/contracts/narrative-time/scene-plan-operations';
 import { authorGraph } from '../../../../../../packages/shared-contracts/tests/narrative-time/author-fixtures';
 import { exactLoopbackFetch, listenLoopback, terminalTurn } from './ownerScopeBindingFixture';

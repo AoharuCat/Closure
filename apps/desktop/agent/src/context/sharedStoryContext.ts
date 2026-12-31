@@ -4,11 +4,19 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import * as yaml from 'yaml';
 import {
+  getProjectYamlMaxMtimeMsSync,
+  getProjectYamlStatSignatureSync,
+  readProjectDocumentAssembledSync,
+} from '../tool/readShardedProjectYaml';
+import {
   LEGACY_WORKSPACE_DIRECTORY_NAME,
   WORKSPACE_DIRECTORY_NAME,
   buildCustomTableEvalSnapshot,
   cardSchemaSpecSchema,
   compileSettingPrefix,
+  resolveSceneEpisodeIds,
+  resolveSceneLocationIds,
+  type SceneNodeAccessorInput,
   doesCustomFieldApplyToCard,
   episodeOutlinesSchema,
   evaluateCardActivationGates,
@@ -21,6 +29,7 @@ import {
   resolveChapterIdForEpisode,
   resolveEffectiveRatingTrack,
   sceneGraphSchema,
+  summarizeWorldGuardrails,
   type CardSchemaSpec,
   type CustomTableEvalSnapshotMap,
   type EpisodeOutline,
@@ -32,6 +41,7 @@ import {
   type SceneGraph,
   type SettingPrefixInput,
   type SettingPrefixOptions,
+  type WorldGuardrails,
 } from '@closure/shared-contracts';
 import { extractAtlasBindingTargetId } from '@closure/shared-contracts/server';
 import {
@@ -44,6 +54,10 @@ import {
   type SpatialObject,
 } from '@closure/shared-contracts/atlas';
 import { projectAtlasHistoryAsOfT } from '../nodes/world-sim-precheck';
+import {
+  formatActiveCommitmentRevisions,
+  formatCreativeBriefCommitments,
+} from '../nodes/phaseBridgePromptHelper';
 import { buildStyleBrief } from '../tool/style-card';
 import {
   compileDialogueAndInquiryRulesSummary,
@@ -185,21 +199,13 @@ export const SHARED_STORY_DOMAINS_17 = [
 export type SharedStoryDomainId = (typeof SHARED_STORY_DOMAINS_17)[number];
 
 export interface SharedStoryReadScope {
-  /** Author/omniscient vs reader vs character:<id> POV restriction. */
   pov?: 'author' | 'reader' | string;
-  /** Maximum readable chapter ordinal (H horizon). */
   maxChapterOrdinal?: number;
-  /** Narrative story cut / episode anchor (as-of-T). */
   asOfEpisodeId?: string;
-  /** Adult content dual-track gate. Fail-closed: true only when target chapter/book allows adult track. */
   allowAdult?: boolean;
-  /** Optional canonical NativeReadContext from host. */
   readContext?: NativeReadContext;
-  /** Optional target chapter id for dual-track chapter-level rating resolution. */
   targetChapterId?: string;
-  /** Optional target episode id for dual-track chapter-level rating resolution. */
   targetEpisodeId?: string;
-  /** Optional project root path so settings/writing-rules.json & chapter overrides can be consulted. */
   projectPath?: string;
 }
 
@@ -313,7 +319,7 @@ export function loadProjectYamlDocSync(projectPath: string): Record<string, unkn
     const yamlPath = path.join(dir, 'project.yaml');
     try {
       if (!existsSync(yamlPath)) return undefined;
-      const parsed = yaml.parse(readFileSync(yamlPath, 'utf8'));
+      const parsed = readProjectDocumentAssembledSync(dir);
       return isRecord(parsed) ? parsed : undefined;
     } catch {
       return undefined;
@@ -1279,7 +1285,7 @@ function probeProjectSqliteForRadar(
   };
   if (!projectPath) return empty;
   const wsDir = path.join(projectPath, WORKSPACE_DIRECTORY_NAME);
-  const primaryDbPath = ['project.sqlite', 'closure.db', 'project.db']
+  const primaryDbPath = ['workspace.sqlite', 'project.sqlite', 'closure.db', 'project.db']
     .map((f) => path.join(wsDir, f))
     .find((p) => existsSync(p));
   const recordLoc = (subj: string, field: string, val: string) => {
@@ -1604,7 +1610,7 @@ export async function getLiveStoryWatermark(
   const gitSnap = timeline ?? readTimelineGitStatusSync(projectPath);
 
   const wsDir = projectPath ? path.join(projectPath, WORKSPACE_DIRECTORY_NAME) : '';
-  const yamlSig = projectPath ? safeStatSignature(path.join(projectPath, 'project.yaml')) : '0:0';
+  const yamlSig = projectPath ? getProjectYamlStatSignatureSync(projectPath) : '0:0';
   const schemaSig = wsDir
     ? safeStatSignature(path.join(wsDir, 'setting', 'card-schema.yaml'))
     : '0:0';
@@ -1618,15 +1624,12 @@ export async function getLiveStoryWatermark(
   const atlasSig = atlasPaths.length > 0 ? atlasPaths.map(safeStatSignature).join('|') : '0:0';
   const dbWatermarkPaths = wsDir
     ? [
-        path.join(wsDir, 'project.sqlite'),
-        path.join(wsDir, 'project.sqlite-wal'),
-        path.join(wsDir, 'inquiry', 'inquiry.sqlite'),
-        path.join(wsDir, 'inquiry', 'inquiry.sqlite-wal'),
-        path.join(wsDir, 'closure.db'),
-        path.join(wsDir, 'closure.db-wal'),
-        path.join(wsDir, 'project.db'),
-        path.join(wsDir, 'project.db-wal'),
-      ]
+        'workspace.sqlite',
+        'project.sqlite',
+        path.join('inquiry', 'inquiry.sqlite'),
+        'closure.db',
+        'project.db',
+      ].flatMap((f) => [path.join(wsDir, f), path.join(wsDir, `${f}-wal`)])
     : [];
   const dbSig =
     dbWatermarkPaths.length > 0 ? dbWatermarkPaths.map(safeStatSignature).join('|') : '0:0';
@@ -1657,10 +1660,9 @@ export async function getLiveStoryWatermark(
   ].join(';');
 
   const digest = createHash('sha256').update(rawDigestInput).digest('hex').slice(0, 16);
-  let maxMtimeMs = 0;
+  let maxMtimeMs = projectPath ? getProjectYamlMaxMtimeMsSync(projectPath) : 0;
   if (projectPath) {
     for (const candidatePath of [
-      path.join(projectPath, 'project.yaml'),
       ...dbWatermarkPaths,
       ...atlasPaths,
       path.join(projectPath, '.git', 'HEAD'),
@@ -2346,10 +2348,14 @@ function buildL1LiveSpatialRadar(params: {
     }
   }
   const eligibleScenes = rawSceneNodes.filter((n) => {
-    const epId = asString(n.episodeId ?? n.episodeRef ?? n.episode_ref);
-    if (epId && scope.maxChapterOrdinal !== undefined) {
-      const ord = orderMeta.chapterOrdinalById[epId];
-      if (ord !== undefined && ord > scope.maxChapterOrdinal) return false;
+    const epIds = resolveSceneEpisodeIds({
+      ...(n as SceneNodeAccessorInput),
+      episodeId: asString(n.episodeId ?? n.episodeRef ?? n.episode_ref),
+    });
+    if (epIds.length > 0 && scope.maxChapterOrdinal !== undefined) {
+      return epIds.every(
+        (epId) => (orderMeta.chapterOrdinalById[epId] ?? -1) <= scope.maxChapterOrdinal!,
+      );
     }
     return true;
   });
@@ -2358,7 +2364,7 @@ function buildL1LiveSpatialRadar(params: {
     const scId = asString(sc.id);
     const locCandidates = [
       ...(scId && sceneBindingObjBySceneId.has(scId) ? [sceneBindingObjBySceneId.get(scId)!] : []),
-      ...asStringArray(sc.location_refs),
+      ...resolveSceneLocationIds(sc as SceneNodeAccessorInput, { locationCardIds: new Set() }),
       ...(asString(sc.locationRef) ? [asString(sc.locationRef)] : []),
       ...asStringArray(sc.assetRefs),
     ];
@@ -2552,8 +2558,6 @@ export async function compileSharedStoryContext(
     : [];
   const parsedGraph = sceneGraphSchema.safeParse(doc.scene_graph);
   const sceneGraph: SceneGraph | undefined = parsedGraph.success ? parsedGraph.data : undefined;
-
-  // 1. Overview
   const overviewBits: string[] = [];
   const pushOv = (label: string, val: string) => {
     if (val) overviewBits.push(`${label}${val}`);
@@ -2581,7 +2585,11 @@ export async function compileSharedStoryContext(
   pushOv('读者代入爽点：', asString(brief.reader_desire_substitute));
   pushOv('主情节模式：', asStringArray(brief.primary_plot_modes).join('、'));
   pushOv('叙事视角：', asString(brief.narrative_perspective ?? meta.perspective));
-  pushOv('题材核心承诺：', asStringArray(brief.commitments).slice(0, 6).join('；'));
+  pushOv('题材核心承诺：', formatCreativeBriefCommitments(brief.commitments));
+  pushOv(
+    '承诺修订（生效）：',
+    formatActiveCommitmentRevisions(brief.commitment_revisions, effectiveScope.allowAdult),
+  );
   pushOv(
     '红线与硬约束：',
     [...asStringArray(brief.taboos), ...asStringArray(brief.userConstraints)]
@@ -2593,24 +2601,17 @@ export async function compileSharedStoryContext(
   );
   const overviewSummary = stripAdultOnlyText(overviewBits.join('\n'), effectiveScope.allowAdult);
 
-  // 2. Writing rules & Style (STRICTLY NO leaderPersona!)
   const styleParts: string[] = [];
   if (projectPath) {
     try {
       const rulesText = compileDialogueAndInquiryRulesSummary(projectPath);
       if (rulesText) styleParts.push(rulesText);
-    } catch {
-      // ignore
-    }
+    } catch {}
     try {
       const styleMd = readProjectStyleMarkdownSync(projectPath);
-      if (styleMd) {
-        const briefStyle = buildStyleBrief(styleMd);
-        if (briefStyle) styleParts.push(`风格卡摘要：\n${briefStyle}`);
-      }
-    } catch {
-      // ignore
-    }
+      const briefStyle = styleMd ? buildStyleBrief(styleMd) : '';
+      if (briefStyle) styleParts.push(`风格卡摘要：\n${briefStyle}`);
+    } catch {}
   }
   const writingRulesAndStyleSummary = stripAdultOnlyText(
     styleParts.join('\n\n'),
@@ -2746,10 +2747,8 @@ export async function compileSharedStoryContext(
   );
   if (rulesList.length) axiomParts.push(`铁律公理：${rulesList.slice(0, 8).join('；')}`);
   if (isRecord(worldSetting.world_guardrails)) {
-    const activeGuards = Object.entries(worldSetting.world_guardrails)
-      .filter(([, v]) => isRecord(v) && v.enabled === true)
-      .map(([k]) => k);
-    if (activeGuards.length) axiomParts.push(`防崩护栏开启：${activeGuards.join(', ')}`);
+    const guardrails = summarizeWorldGuardrails(worldSetting.world_guardrails as WorldGuardrails);
+    if (guardrails.length) axiomParts.push(`防崩护栏：\n${guardrails.join('\n')}`);
   }
   const worldAxiomsSummary = stripAdultOnlyText(axiomParts.join('\n'), effectiveScope.allowAdult);
   const atlasWorkspace = loadAtlasWorkspaceForContextSync(projectPath);

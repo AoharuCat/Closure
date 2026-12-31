@@ -52,16 +52,16 @@ vi.mock('@closure/model-protocols', async (importOriginal) => ({
   generateEmbeddings: vi.fn(),
 }));
 
-import { closeDb, getDb } from '../main/db/index';
-import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
-import { upsertDeconProduct } from '../main/db/closure-decon';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { resetSqliteVecState } from '@closure/storage-engine/db/sqliteVecLoader';
+import { upsertDeconProduct } from '@closure/storage-engine/db/closure-decon';
 import { upsertMaterialRow } from '../main/db/materialIndexer';
-import { ensureProject } from '../main/db/projectRepository';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
 import { createDeconJob, type DeconJobDeps } from '../main/decon/deconJob';
 import { mergeDeconStyleCard } from '../main/decon/styleExport';
 import { createDeconIpcHandlers, type DeconIpcHandlers } from '../main/ipc/deconIpc';
-import { allowPath } from '../main/ipc/pathGuard';
-import { withProjectLock } from '../main/fs/projectWriteLock';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import { composeDerivedText } from '../main/ipc/toolHandlers/materialIngest';
 
 let sqliteUsable = true;

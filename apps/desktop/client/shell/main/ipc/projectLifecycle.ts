@@ -12,15 +12,21 @@ import {
 } from '@closure/shared-contracts';
 import { readAtlasDocument, serializeAtlasDocument } from '@closure/shared-contracts/atlas';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
-import { allowPath, assertSafePath, getProjectsRoot, isSafePath, revokePath } from './pathGuard';
-import { withProjectLock } from '../fs/projectWriteLock';
+import {
+  allowPath,
+  assertSafePath,
+  getProjectsRoot,
+  isSafePath,
+  revokePath,
+} from '@closure/shell-core/core/pathGuard';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import { unwatchProjectForPath } from '../fs/projectWatcher';
 import { stopAssetCardsWatcherForPath } from '../db/assetCardsWatcher';
 import { stopSettingMdWatcherForPath } from '../db/settingMdWatcher';
 import { stopChapterChunkWatcherForPath } from '../db/chapterChunkWatcher';
 import { stopProjectMaterialWatcherForPath } from '../db/materialWatcher';
-import { getLogger } from '../logger';
-import * as projectRepository from '../db/projectRepository';
+import { getLogger } from '@closure/shell-core/logger';
+import * as projectRepository from '@closure/storage-engine/db/projectRepository';
 import {
   archiveProject,
   ensureProject,
@@ -28,18 +34,19 @@ import {
   purgeProject,
   renameProject as renameProjectRegistration,
   type ProjectRecord,
-} from '../db/projectRepository';
+} from '@closure/storage-engine/db/projectRepository';
 import { loadVerifiedProjectDocument } from './projectIdentity';
-import { notifyProjectQuarantined } from './toolNotify';
+import { notifyProjectQuarantined } from '@closure/shell-core/core/toolNotify';
 import { admitRegisteredProjectIdentity } from '../bootstrap/identityMigrationStartup';
 import {
   cancelBgTasksForProject,
   closeProjectSessionDb,
   getBgTaskRegistry,
 } from '@closure/desktop-agent';
-import { closeDeepInquiryStoreForProject } from '../runtime/deepInquiry/sqliteStore';
+import { closeDeepInquiryStoreForProject } from '@closure/creative-domains/runtime/deepInquiry/sqliteStore';
 import { closeDialogueHostsForProject } from '../runtime/piDurable/dialogueHostRegistry';
-import { pendingClosurePiStorageOpen } from '../runtime/piDurable/storage';
+import { pendingClosurePiStorageOpen } from '@closure/pi-runtime-host/runtime/piDurable/storage';
+import { invalidateNativeDurableCachesForProject } from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlyCacheState';
 import { COPY_EXCLUDED_PATHS } from './projectCopyExclusions';
 
 export { COPY_EXCLUDED_PATHS };
@@ -132,11 +139,7 @@ export async function runLifecycleTeardownHooks(
   }
 }
 
-/**
- * Releases all per-project OS handles (5 `fs.watch` directory watchers + in-flight
- * indexers + per-project SQLite databases: unified `.closure/project.sqlite`,
- * DeepInquiry `inquiry.sqlite`, PiDurable `pi-durable.sqlite`, and agent `sessions/index.db`).
- */
+/** Releases per-project OS handles (5 fs watchers, indexers, workspace/pi-durable/session SQLite DBs). */
 export async function releaseProjectHandles(
   projectPathInput: string,
   mode: ProjectLifecycleTeardownMode,
@@ -144,8 +147,7 @@ export async function releaseProjectHandles(
 ): Promise<void> {
   const projectPath = path.resolve(projectPathInput);
 
-  // 1. Stop all 5 recursive directory watchers immediately so Windows releases
-  //    CreateFile(FILE_LIST_DIRECTORY) handles and no new debounced work starts.
+  // 1. Stop all 5 recursive directory watchers so Windows releases directory handles immediately.
   unwatchProjectForPath(projectPath);
   const watcherDrains = Promise.allSettled([
     stopAssetCardsWatcherForPath(projectPath),
@@ -206,22 +208,26 @@ export async function releaseProjectHandles(
     );
   }
   try {
-    const { closeProjectSqliteDatabase } = await import('../db/projectDatabase');
+    closeDeepInquiryStoreForProject(projectPath);
+    const { closeProjectSqliteDatabase } = await import(
+      '@closure/storage-engine/db/projectDatabase'
+    );
     closeProjectSqliteDatabase(projectPath);
   } catch (error) {
-    getLogger().warn({ projectPath, err: error }, 'failed to close project sqlite database');
-  }
-  try {
-    closeDeepInquiryStoreForProject(projectPath);
-  } catch (error) {
-    getLogger().warn({ projectPath, err: error }, 'failed to close deep inquiry store');
+    getLogger().warn(
+      { projectPath, err: error },
+      'failed to close project workspace sqlite database',
+    );
   }
   await withBoundedWait(closeDialogueHostsForProject(projectPath), BG_TASK_SETTLE_BUDGET_MS);
+  invalidateNativeDurableCachesForProject(projectPath);
   try {
     const browserDrainBudget = options?.insideLock
       ? BG_TASK_INSIDE_LOCK_BUDGET_MS
       : BG_TASK_SETTLE_BUDGET_MS;
-    const { stopProjectBrowserResearchSessions } = await import('../research/browser/runtime');
+    const { stopProjectBrowserResearchSessions } = await import(
+      '@closure/media-research/research/browser/runtime'
+    );
     await withBoundedWait(stopProjectBrowserResearchSessions(projectPath), browserDrainBudget);
   } catch (error) {
     getLogger().warn(
@@ -503,8 +509,7 @@ export async function duplicateProject(
     }
     await admitRegisteredProjectIdentity(sourcePath);
     return await withProjectLock(sourcePath, async () => {
-      const { createEmptyProjectDocument, loadProject, migrateLegacyProjectJson, saveProject } =
-        await import('../sync');
+      const { createEmptyProjectDocument, loadProject, saveProject } = await import('../sync');
       const sourceVerified = await loadVerifiedProjectDocument(sourcePath, registration);
       // quarantine-notify：生命周期操作前的加载判腐隔离也推通知（renderer 按工程去重）。
       if (sourceVerified.quarantined)
@@ -522,9 +527,7 @@ export async function duplicateProject(
       allowPath(targetPath);
 
       const document =
-        migrateLegacyProjectJson(targetPath) ??
-        loadProject(targetPath) ??
-        createEmptyProjectDocument(name, registration.type);
+        loadProject(targetPath) ?? createEmptyProjectDocument(name, registration.type);
       const next = structuredClone(document);
       const now = new Date().toISOString();
       const coverImage = remapProjectFile(document.meta.cover_image, sourcePath, targetPath);
@@ -734,6 +737,7 @@ async function shouldCopyPath(projectPath: string, source: string): Promise<bool
   const relative = relativeRaw.toLowerCase();
   if (relative.split('/')[0].startsWith('.closure-migration-')) return false;
   if (
+    relative.startsWith('.closure/workspace.sqlite') ||
     relative.startsWith('.closure/project.sqlite') ||
     relative.startsWith('.orison/project.sqlite')
   ) {

@@ -9,9 +9,9 @@ import { readFileSync, writeFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import * as hostRegistry from '../../main/runtime/piDurable/dialogueHostRegistry';
 import { openClosureDialogueHost } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import { resolveProjectWorkIdentity } from '../../main/fs/sourceObserver';
-import { withNativeReadonlySnapshot } from '../../main/runtime/piDurable/nativeReadonlySnapshot';
+import { withNativeReadonlySnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlySnapshot';
 import {
   readPromiseWorkspace,
   openPromiseOccurrenceSource,

@@ -1,5 +1,6 @@
 import type { StateCreator } from 'zustand';
 import type { UpdateCheckResult, UpdateEvent } from '@closure/shared-contracts';
+import { callDesktop, callDesktopOptional, getDesktopNamespace } from '../api/callDesktop';
 
 export type UpdatePhase =
   | 'idle'
@@ -34,14 +35,14 @@ export const createUpdateSlice: StateCreator<UpdateSlice, [], [], UpdateSlice> =
   updateSubscribed: false,
 
   async checkForUpdate() {
-    if (!window.closureDesktop?.system?.checkForUpdate) {
+    if (!getDesktopNamespace('system')?.checkForUpdate) {
       const result: UpdateCheckResult = { status: 'not-configured' };
       set({ updateLastResult: result, updateDialogOpen: true });
       return result;
     }
     set({ updateChecking: true, updatePhase: 'checking' });
     try {
-      const result = await window.closureDesktop.system.checkForUpdate();
+      const result = await callDesktop('system', 'checkForUpdate');
       set({
         updateLastResult: result,
         updateChecking: false,
@@ -65,10 +66,10 @@ export const createUpdateSlice: StateCreator<UpdateSlice, [], [], UpdateSlice> =
   },
 
   async downloadUpdate() {
-    if (!window.closureDesktop?.system?.downloadUpdate) return;
+    if (!getDesktopNamespace('system')?.downloadUpdate) return;
     set({ updatePhase: 'downloading', downloadPercent: 0 });
     try {
-      await window.closureDesktop.system.downloadUpdate();
+      await callDesktop('system', 'downloadUpdate');
     } catch (err) {
       set({
         updatePhase: 'error',
@@ -81,7 +82,7 @@ export const createUpdateSlice: StateCreator<UpdateSlice, [], [], UpdateSlice> =
   },
 
   async installUpdate() {
-    await window.closureDesktop?.system?.installUpdate?.();
+    await callDesktopOptional('system', 'installUpdate');
   },
 
   dismissUpdateDialog() {
@@ -89,9 +90,9 @@ export const createUpdateSlice: StateCreator<UpdateSlice, [], [], UpdateSlice> =
   },
 
   subscribeUpdateEvents() {
-    if (get().updateSubscribed || !window.closureDesktop?.system?.onUpdateEvent) return;
+    if (get().updateSubscribed || !getDesktopNamespace('system')?.onUpdateEvent) return;
     set({ updateSubscribed: true });
-    window.closureDesktop.system.onUpdateEvent((event: UpdateEvent) => {
+    callDesktop('system', 'onUpdateEvent', (event: UpdateEvent) => {
       switch (event.type) {
         case 'checking':
           set({ updatePhase: 'checking' });

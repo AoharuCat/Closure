@@ -5,6 +5,13 @@ import {
   type CharacterNamingProfile,
   type CharacterNamingTier,
 } from '@closure/shared-contracts';
+import {
+  extractDerivedShortNameTerms,
+  finalizeCharacterLoreIndex,
+  type PreparedCharacterLoreCard,
+} from './characterLoreIndex';
+
+export { extractDerivedShortNameTerms };
 
 /** Hover dwell before opening character lore card (prevents accidental popups while sweeping cursor). */
 export const CHARACTER_LORE_HOVER_DELAY_MS = 260;
@@ -19,6 +26,12 @@ export interface CharacterLoreHiddenMasquerade {
   publicMask?: string;
 }
 
+export interface CharacterLoreCognitionOverlay {
+  knownFacts?: string[];
+  blindspots?: string[];
+  subtextTension?: string;
+}
+
 export interface CharacterLoreEntry {
   cardId: string;
   name: string;
@@ -30,6 +43,7 @@ export interface CharacterLoreEntry {
   occupation?: string;
   faction?: string;
   hiddenMasquerades: CharacterLoreHiddenMasquerade[];
+  cognition?: CharacterLoreCognitionOverlay;
 }
 
 export interface CharacterLoreTermBinding {
@@ -51,7 +65,6 @@ export interface CharacterLoreHit {
   matchedHiddenMasquerade: boolean;
 }
 
-const ASCII_WORD_RE = /^[A-Za-z0-9][A-Za-z0-9'_-]*$/;
 const ASCII_WORD_CHAR_RE = /[A-Za-z0-9_]/;
 const VALID_TIERS = new Set<string>(['S', 'A', 'B', 'C']);
 
@@ -178,6 +191,8 @@ export interface BuildCharacterLoreIndexOptions {
   allowAdult?: boolean;
   /** Optional project custom card schema for adult custom category checks. */
   cardSchema?: CardSchemaSpec | null;
+  /** Optional chapter-scoped character cognition blindspots and subtext tension. */
+  cognitionByCardId?: Readonly<Record<string, CharacterLoreCognitionOverlay>>;
 }
 
 /**
@@ -187,7 +202,10 @@ export interface BuildCharacterLoreIndexOptions {
  * - Called strictly inside `useMemo([rawAssetCards, allowAdult])` (never per keystroke).
  * - Fail-Closed dual-track gate: excludes adult-only character cards unless `allowAdult === true`.
  * - Hidden masquerade codenames strictly take precedence over `basics.aliases` / `identity.aliases`
- *   (only excluding the public primary `name`), preventing anti-spoiler suppression or fallback leaks.
+ *   and derived short terms (only excluding the public primary `name`), preventing anti-spoiler
+ *   suppression or fallback leaks.
+ * - Derived short terms colliding across >= 2 cards or matching another card's explicit name /
+ *   alias / hidden masquerade are dropped inside `finalizeCharacterLoreIndex`.
  * - Excludes single-character names/aliases (`term.length < 2`) to avoid false triggers.
  * - Sorts bindings globally by term length descending so longer names always win.
  */
@@ -201,8 +219,7 @@ export function buildCharacterLoreIndex(
 
   const allowAdult = options?.allowAdult === true;
   const cardSchema = options?.cardSchema ?? null;
-  const entries: CharacterLoreEntry[] = [];
-  const bindings: CharacterLoreTermBinding[] = [];
+  const prepared: PreparedCharacterLoreCard[] = [];
 
   for (const rawCard of rawAssetCards) {
     if (!rawCard || typeof rawCard !== 'object' || Array.isArray(rawCard)) continue;
@@ -254,52 +271,56 @@ export function buildCharacterLoreIndex(
       (a) => a !== name && !hiddenCodenameLowerSet.has(a.toLocaleLowerCase()),
     );
 
-    const publicCandidateTerms = Array.from(
+    const publicExplicitTerms = Array.from(
       new Set(
         [name, ...aliases, ...publicTerms].filter(
           (t) => t.length >= 2 && !hiddenTermLowerSet.has(t.toLocaleLowerCase()),
         ),
       ),
     );
-    const allTerms = Array.from(new Set([...publicCandidateTerms, ...hiddenTermSet])).sort(
-      (a, b) => b.length - a.length,
+    const derivedTerms = extractDerivedShortNameTerms(name, namingProfile).filter(
+      (t) => !hiddenTermLowerSet.has(t.toLocaleLowerCase()),
     );
-
-    if (allTerms.length === 0) continue;
 
     const summary = cleanStr(card.summary);
     const occupation = cleanStr(basics?.occupation);
     const faction = cleanStr(basics?.faction);
 
-    const entry: CharacterLoreEntry = {
+    const rawCognition =
+      options?.cognitionByCardId && Object.hasOwn(options.cognitionByCardId, cardId)
+        ? options.cognitionByCardId[cardId]
+        : undefined;
+    const knownFacts = rawCognition ? cleanStringArray(rawCognition.knownFacts) : [];
+    const blindspots = rawCognition ? cleanStringArray(rawCognition.blindspots) : [];
+    const subtextTension = rawCognition ? cleanStr(rawCognition.subtextTension) : undefined;
+    const cognition: CharacterLoreCognitionOverlay | undefined =
+      knownFacts.length > 0 || blindspots.length > 0 || subtextTension
+        ? {
+            ...(knownFacts.length > 0 ? { knownFacts } : {}),
+            ...(blindspots.length > 0 ? { blindspots } : {}),
+            ...(subtextTension ? { subtextTension } : {}),
+          }
+        : undefined;
+
+    prepared.push({
       cardId,
       name,
       aliases,
-      terms: allTerms,
-      ...(tier ? { tier } : {}),
-      ...(namingProfile ? { namingProfile } : {}),
-      ...(summary ? { summary } : {}),
-      ...(occupation ? { occupation } : {}),
-      ...(faction ? { faction } : {}),
+      publicExplicitTerms,
+      hiddenTermSet,
+      hiddenTermLowerSet,
+      derivedTerms,
+      tier,
+      namingProfile,
+      summary,
+      occupation,
+      faction,
       hiddenMasquerades,
-    };
-
-    entries.push(entry);
-
-    for (const term of allTerms) {
-      const lowerTerm = term.toLocaleLowerCase();
-      bindings.push({
-        term,
-        lowerTerm,
-        isAsciiWord: ASCII_WORD_RE.test(term),
-        isHiddenMasqueradeTerm: hiddenTermLowerSet.has(lowerTerm),
-        entry,
-      });
-    }
+      cognition,
+    });
   }
 
-  bindings.sort((a, b) => b.term.length - a.term.length);
-  return { entries, bindings };
+  return finalizeCharacterLoreIndex(prepared);
 }
 
 function hasAsciiWordBoundaries(text: string, start: number, end: number): boolean {
@@ -374,7 +395,8 @@ export function findCharacterLoreAtPointer(
       text = pos.offsetNode.textContent ?? '';
       offset = pos.offset;
     }
-  } else if (typeof docAny.caretRangeFromPoint === 'function') {
+  }
+  if (text === null && typeof docAny.caretRangeFromPoint === 'function') {
     const range = docAny.caretRangeFromPoint(clientX, clientY);
     if (range?.startContainer && range.startContainer.nodeType === Node.TEXT_NODE) {
       text = range.startContainer.textContent ?? '';

@@ -10,8 +10,8 @@ import { describe, expect, test, beforeAll, afterAll } from 'vitest';
 import path from 'node:path';
 import { auth } from '@modelcontextprotocol/client';
 import type { OAuthClientMetadata } from '@modelcontextprotocol/client';
-import { HostOAuthProvider } from '../../main/mcp/oauthProvider';
-import { McpServiceError } from '../../main/mcp/service';
+import { HostOAuthProvider } from '@closure/pi-runtime-host/mcp/oauthProvider';
+import { McpServiceError } from '@closure/pi-runtime-host/mcp/service';
 import {
   MapCredentialStore,
   dbPathIn,
@@ -24,7 +24,7 @@ import {
 } from './bindingFixture';
 import { startFakeHttpServer } from './httpFixtureServer';
 import type { ClosurePiDurableRuntime } from '../../main/runtime/piDurable';
-import type { McpProjectService } from '../../main/mcp/service';
+import type { McpProjectService } from '@closure/pi-runtime-host/mcp/service';
 
 /** 回调端口 9（discard）：浏览器模拟只截 302 Location，从不连接。 */
 const REDIRECT_URL = 'http://127.0.0.1:9/callback';

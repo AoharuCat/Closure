@@ -17,31 +17,31 @@ import {
 } from '@closure/shared-contracts';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
 import { chapterIdOfChapterFilePath } from '../db/mentionLedgerDegrade';
-import { snapshotToLocalHistory } from '../fs/localHistory';
+import { snapshotToLocalHistory } from '@closure/storage-engine/fs/localHistory';
 import { registerSelfWrite } from '../fs/projectWatcher';
-import { ModelResolutionError } from '../ipc/modelGatewayIpc';
+import { ModelResolutionError } from '@closure/shell-core/core/modelResolutionPort';
 import {
   assertNotDangerousExecutableFile,
   assertNotInternalProjectMetadataPath,
   assertStrictlyInside,
   assertWithinProject,
-} from '../ipc/pathGuard';
-import { isShowcaseSandboxTarget } from '../ipc/showcaseExecutionPolicy';
-import { isRestrictedJsonRecord } from '../ipc/toolHandlers/restrictedBlockSanitizer';
-import { notifyUI } from '../ipc/toolNotify';
+} from '@closure/shell-core/core/pathGuard';
+import { isShowcaseSandboxTarget } from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { isRestrictedJsonRecord } from '@closure/shell-core/core/restrictedBlockSanitizer';
+import { notifyUI } from '@closure/shell-core/core/toolNotify';
 import { loadProject } from '../sync';
 import {
   buildDrawVariantKvMessages,
   computeGroundedDrawContextCacheKey,
   getCachedGroundedDrawContext,
   setCachedGroundedDrawContext,
-} from './cocreationDrawContextCache';
+} from '@closure/creative-domains/runtime/cocreationDrawContextCache';
 import {
   buildCompactSceneAnchorsBundle,
   clampMarkdownToTokenBudget,
 } from './cocreationSceneAnchorsHelper';
-import { compileEffectiveAuthorOpinionsBlock } from './hindsight';
-import { runUnifiedSlotOneShot } from './piDurable/nativeOneShotRouting';
+import { compileEffectiveAuthorOpinionsBlock } from '@closure/storage-engine/runtime/hindsight';
+import { runUnifiedSlotOneShot } from '@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting';
 
 export {
   ensureChapterRegisteredWithBindingsUnlocked,

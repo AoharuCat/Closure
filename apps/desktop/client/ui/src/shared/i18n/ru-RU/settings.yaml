@@ -324,9 +324,9 @@ settings:
   studioUsageOverviewLabel: "Локальная статистика генерации"
   studioUsageOverviewMetrics: "Сегодня: {today} изобр. · За 7 дней: {week} изобр. · Оценка всего: {anlas} Anlas"
   studioUsageResetBtn: "Сбросить статистику"
-  studioPreferences: "Генерация и защитник Agent"
+  studioPreferences: "Генерация и помощник изображений"
   studioPreferencesSubtitle: "Параметры новой работы в мастерской, защитные рамки Closure Agent и встроенная маршрутизация ИИ-помощников."
-  studioPreferencesSavedNotice: "Предпочтения генерации и защитные рамки Agent сохранены."
+  studioPreferencesSavedNotice: "Настройки генерации и ограничения помощника сохранены."
   studioDefaultParamsGroup: "Параметры мастерской по умолчанию"
   studioDefaultParamsGroupDesc: "Модель по умолчанию для пустых работ и поведение непрерывной генерации."
   studioBlankModelLabel: "Модель для новых пустых работ"
@@ -350,7 +350,7 @@ settings:
   studioAiModelSelectLabel: "Модель текста для помощников мастерской"
   studioAiModelSelectDesc: "Выберите текстовую модель для причёсывания промптов, перевода и именования."
   studioAiModelAuto: "Автоматически как модель диалога/письма"
-  studioDictionary: "Словарь и размытие NSFW"
+  studioDictionary: "Словарь и защита приватности"
   studioDictionarySubtitle: "Словарь Danbooru (10 семантических категорий), размытие холста от посторонних взглядов, шрифты промптов и корзина."
   studioDictGroup: "Словарь Danbooru и пользовательские переводы"
   studioDictGroupDesc: "Настройте сопоставление английских тегов и переводов с 10 семантическими категориями и пакетным автодополнением ИИ."
@@ -505,7 +505,7 @@ settings:
   contextRedline: "Порог сжатия"
   contextRedlineHint: "Ниже порога ничего не сжимается (ход мыслей хранится дословно); на пороге история сжимается автоматически; при нехватке окна сжатие принудительно."
   defaultWorkbenchModeGroup: "Режим выполнения новых бесед"
-  defaultWorkbenchModeGroupDesc: "Выберите режим разрешений по умолчанию для новых пустых бесед (демо-проект только для чтения всегда остаётся в режиме обсуждения)."
+  defaultWorkbenchModeGroupDesc: "Выберите режим разрешений по умолчанию для новых пустых бесед."
   defaultWorkbenchMode: "Режим работы по умолчанию"
   defaultWorkbenchModeDesc: "Выберите режим разрешений для новых бесед. В режиме выполнения или при выборе последнего режима (если ранее был выбран режим выполнения) запись настроек, плана и текста не будет постоянно запрашивать подтверждение перед началом (демо-проект остаётся только для чтения; необратимые действия вроде удаления или отката по-прежнему требуют подтверждения)."
   defaultWorkbenchModeRemember: "Запоминать последний выбор"
@@ -681,6 +681,14 @@ settings:
   clientIdentityPi: "Стандартный Pi"
   clientIdentityClosure: "Идентификатор Closure"
   keyTimeoutSeconds: "Тайм-аут (сек)"
+  keyTimeoutSecondsDesc: "Задаёт время ожидания первого токена / соединения. Оставьте пустым, чтобы использовать значение активной глобальной политики по умолчанию ({seconds} с)."
+  keyTimeoutSecondsOverriddenHint: "Глобальное ограничение тайм-аута отключено; этот параметр для отдельного провайдера временно не действует (сохранённое значение сохранено)."
+  requestTimeoutPolicyTitle: "Политика тайм-аута запросов"
+  requestTimeoutPolicyDesc: "Управляет ожиданием первого токена, простоем потока и предельным временем фоновых задач для всех запросов к моделям. Изменения вступают в силу сразу."
+  requestTimeoutPolicyStandard: "Стандартный расширенный (рекомендуется · 180 с 1-й токен / 360 с фон)"
+  requestTimeoutPolicyExtended: "Повышенный допуск (300 с 1-й токен / 600 с фон)"
+  requestTimeoutPolicyUnlimited: "Отключить ограничение тайм-аута (без лимита)"
+  requestTimeoutPolicyUnlimitedHint: "Автоматическое прерывание по тайм-ауту для запросов и потоков отключено для всех провайдеров (HTTP, Google, план ChatGPT и CLI) и перекрывает индивидуальные значения. Если сервер не отвечает, нажмите «Остановить» вручную."
   keyStreamingDisabled: "Отключить потоковый вывод"
   keyStreamingDisabledHint: "Без посимвольного вывода — полный ответ приходит сразу (для шлюзов со сломанным стримингом)."
   keyVerifySsl: "Пропустить проверку сертификата"
@@ -906,6 +914,14 @@ settings:
   decisionAddModelAction: "Добавить модель"
   decisionDuplicateModel: "Модель «{id}» уже существует"
   decisionNoModelsHint: "Моделей Decision пока нет — введите ID модели выше и добавьте хотя бы одну перед сохранением."
+  manualAddModelAction: "Добавить модель вручную"
+  manualModelTitle: "Добавить свою модель"
+  manualModelDesc: "Укажите пользовательский ID модели вручную, если эндпоинт не поддерживает получение списка моделей; добавленные модели включаются по умолчанию."
+  manualModelIdPlaceholder: "напр.: deepseek-chat / qwen-max"
+  manualModelCapabilityLabel: "Тип возможности"
+  manualModelSubmitAction: "Добавить модель"
+  manualModelCloseAction: "Свернуть"
+  refreshFailedManualHint: "Если этот эндпоинт не поддерживает список моделей, можно добавить ID модели вручную."
   decisionVisionHint: "Указывает, принимает ли эта модель Decision статичные изображения; иначе передаётся только текст."
   decisionConfigInvalid: "Неверные настройки подключения Decision: проверьте URL (https:// для облака, loopback для llama.cpp, без query/hash) или путь к SemIf."
   decisionModelInvalid: "Модели Decision относятся исключительно к выделенным подключениям Decision и не поддерживают extraBody или настройки Image API."
@@ -986,6 +1002,12 @@ settings:
     modelsCount: "Найдено моделей: {count}"
     latencyMs: "{ms} мс"
     prefillAction: Заполнить
+  postWriteMode:
+    groupTitle: Обновление после главы
+    label: Режим по умолчанию после главы
+    hint: Определяет глубину архивации и обновления заметок после каждой главы. Можно временно переопределить на один запуск.
+    full5Axis: Полное обновление по 5 осям (14 шагов)
+    compactBudgeted: Экономный режим (2 шага, меньше времени и расхода)
 welcome:
   brand: "Closure"
 update:

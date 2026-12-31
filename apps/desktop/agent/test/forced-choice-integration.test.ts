@@ -371,11 +371,11 @@ describe('six-step-method 候选模式全链集成（9.3 W4 强制选择）', ()
 
     // B. 累积连贯机械面：Q2 上下文含 Q1 答案（tool result 形态回对话），且不含未答的 Q2 答案。
     expect(generateCalls[1]!.messages).toContain(
-      '作者选择了候选 0：「宗门大比前夜功法秘籍被调包」',
+      '作者选择了候选 1：「宗门大比前夜功法秘籍被调包」',
     );
-    expect(generateCalls[1]!.messages).not.toContain('作者选择了候选 1');
+    expect(generateCalls[1]!.messages).not.toContain('作者选择了候选 2');
     expect(generateCalls[3]!.messages).toContain('作者自己写道');
-    expect(generateCalls[4]!.messages).toContain('作者选择了候选 1'); // 终章含全部前答
+    expect(generateCalls[4]!.messages).toContain('作者选择了候选 2'); // 终章含全部前答
 
     // 规则 A（Q1 同批抢跑写工具）/ 规则 B（终章路由外写工具）的门消息落会话历史——
     // JSONL 断言段一并覆盖（零 seam 执行断言见上方 write_file 不在 seamCalls）。
@@ -428,7 +428,12 @@ describe('six-step-method 候选模式全链集成（9.3 W4 强制选择）', ()
         name: 'six-step-method',
         kind: 'methodology',
         produces: 'scene-design',
-        allowedTools: ['scene_graph_update', 'creative_brief_update'],
+        allowedTools: [
+          'scene_graph_update',
+          'creative_brief_update',
+          'dispatch_story_planner',
+          'dispatch_episode_planner',
+        ],
       },
     });
     expect(

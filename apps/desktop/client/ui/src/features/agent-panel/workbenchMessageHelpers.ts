@@ -6,6 +6,8 @@ import {
   type WorkbenchMessageTarget,
 } from '@closure/shared-contracts';
 import { storage } from '../../shared/store/storage';
+import type { BridgeNotice } from '../../shared/store/agentEvents';
+import type { AssistantTurnBlock } from './messageGrouping';
 
 export interface WorkbenchOutgoingMessage {
   input: WorkbenchMessageInput;
@@ -79,6 +81,39 @@ export function retainedInputs(
 
 export function confirmed(receipt?: WorkbenchMessageReceipt): boolean {
   return !!receipt && receipt.state !== 'recovery' && receipt.parentNotification !== 'recovery';
+}
+
+export function isTerminalRecoveryItem(item: WorkbenchOutgoingMessage): boolean {
+  return !item.unconfirmed && !item.recoveryReason && item.receipt?.state === 'recovery';
+}
+
+export function collectTerminalRecoveryIds(items: readonly WorkbenchOutgoingMessage[]): string[] {
+  return items.filter(isTerminalRecoveryItem).map((item) => item.input.id);
+}
+
+export function needsReceiptRefresh(item: WorkbenchOutgoingMessage, autoRefresh: boolean): boolean {
+  return Boolean(
+    item.unconfirmed ||
+      item.recoveryReason ||
+      item.receipt?.state === 'queued' ||
+      item.receipt?.state === 'admitted' ||
+      (!autoRefresh && isTerminalRecoveryItem(item)) ||
+      item.receipt?.parentNotification === 'recovery',
+  );
+}
+
+export function hasPendingDuplicateSend(
+  items: readonly WorkbenchOutgoingMessage[],
+  trimmedText: string,
+): boolean {
+  return items.some(
+    (item) =>
+      item.input.text === trimmedText &&
+      (item.unconfirmed ||
+        item.recoveryReason ||
+        item.receipt?.state === 'recovery' ||
+        item.receipt?.parentNotification === 'recovery'),
+  );
 }
 
 export function readDismissedIds(key: string): Set<string> {
@@ -201,4 +236,78 @@ export function mergeHistory(
     if (!b.intakeEntryId) return -1;
     return BigInt(a.intakeEntryId) < BigInt(b.intakeEntryId) ? -1 : 1;
   });
+}
+
+export function outlineFieldsOf(fields: unknown): Record<string, unknown> | undefined {
+  if (typeof fields !== 'object' || fields === null || Array.isArray(fields)) return undefined;
+  const outline = (fields as Record<string, unknown>).outline;
+  return typeof outline === 'object' && outline !== null && !Array.isArray(outline)
+    ? (outline as Record<string, unknown>)
+    : undefined;
+}
+
+export function hasOutlineContent(outline: Record<string, unknown>): boolean {
+  return Object.values(outline).some((value) => {
+    if (Array.isArray(value)) return value.length > 0;
+    if (typeof value === 'string') return value.trim().length > 0;
+    if (typeof value === 'number') return Number.isFinite(value) && value !== 0;
+    if (typeof value === 'boolean') return value;
+    if (typeof value === 'object' && value !== null) return Object.keys(value).length > 0;
+    return false;
+  });
+}
+
+export function isTurnSettledProseBlock(block: AssistantTurnBlock): boolean {
+  return (
+    block.prose.length > 0 &&
+    !block.prose.some((m) => m.streaming === true) &&
+    !block.steps.some(
+      (step) =>
+        step.type === 'tool-call' ||
+        step.type === 'tool-calling' ||
+        (step.type === 'reasoning' && step.message.streaming === true) ||
+        (step.type === 'children' &&
+          step.groups.some((g) => g.messages.some((m) => m.streaming === true))) ||
+        (step.type === 'batch' && step.group.messages.some((m) => m.streaming === true)),
+    )
+  );
+}
+
+export type BridgeNoticePresentation = { icon: string; key: string; tone: 'neutral' | 'warn' };
+
+const BRIDGE_NOTICE_PRESENTATION: Record<BridgeNotice['notice'], BridgeNoticePresentation> = {
+  sendback: { icon: 'replay', key: 'agent.bridgeNoticeSendback', tone: 'neutral' },
+  'sendback-missed': { icon: 'warning', key: 'agent.bridgeNoticeSendbackMissed', tone: 'warn' },
+  'soft-denied': { icon: 'gpp_maybe', key: 'agent.bridgeNoticeSoftDenied', tone: 'warn' },
+  'builtin-tool-started': {
+    icon: 'open_in_new',
+    key: 'agent.bridgeNoticeBuiltinTool',
+    tone: 'warn',
+  },
+  'builtin-tool-denied': {
+    icon: 'block',
+    key: 'agent.bridgeNoticeBuiltinToolDenied',
+    tone: 'warn',
+  },
+  'skill-narrow-denied': {
+    icon: 'filter_alt',
+    key: 'agent.bridgeNoticeSkillNarrowDenied',
+    tone: 'warn',
+  },
+  'stall-nudged': { icon: 'fast_forward', key: 'agent.bridgeNoticeStallNudged', tone: 'neutral' },
+};
+
+/** 未知 wire kind 兜底：避免未登记字符串导致崩溃，仍以中性人话文案呈现。 */
+const UNKNOWN_BRIDGE_NOTICE_PRESENTATION: BridgeNoticePresentation = {
+  icon: 'info',
+  key: 'agent.bridgeNoticeUnknown',
+  tone: 'neutral',
+};
+
+/** kind → 呈现条目；未登记 kind 落兜底（`kind` 按 wire 字符串处理，非封闭枚举假设）。 */
+export function bridgeNoticePresentationOf(kind: string): BridgeNoticePresentation {
+  return (
+    (BRIDGE_NOTICE_PRESENTATION as Record<string, BridgeNoticePresentation | undefined>)[kind] ??
+    UNKNOWN_BRIDGE_NOTICE_PRESENTATION
+  );
 }

@@ -71,20 +71,13 @@ import {
   normalizeCanonicalVisualEvidence,
   resolveModelSupportsVision,
 } from './visual-canon-evidence';
-import {
-  QUALITY_REVIEW_PROMPT_VERSION,
-  qualityReviewAnchors,
-  sha256Canonical,
-  verifySixGramEvidenceSupport,
-  type QualityReviewAnchor,
-  type QualityReviewArtifact,
-  type QualityReviewDimension,
-  type QualityReviewIssue,
-} from './anchorQualityReview';
+import type { QualityReviewArtifact } from './anchorQualityReview';
+import { buildAnchorQualityReviewArtifact } from './multiReviewAuthorialHelper';
 import { generate as defaultGenerate } from '../provider/ipc-provider';
 import * as taskRouting from '../runtime/taskModelRouting';
+import * as authorialReview from './authorialReviewAdjudication';
 import * as standaloneRev from './standaloneChapterReview';
-import type { AgentNode, NodeResult, NodeRunInput, RunSnapshot } from '../contracts/run';
+import type { AgentNode, NodeResult, NodeRunInput } from '../contracts/run';
 import type { SessionInlineImage, ToolContext } from '../types';
 
 export const MULTI_REVIEW_ALLOWED_TOOLS: readonly string[] = [...ALL_CORE_READONLY_TOOL_IDS];
@@ -978,162 +971,6 @@ export function buildVisualCanonAuditContext(
   };
 }
 
-function normCompact(s: string): string {
-  return s.replace(/\s+/g, '');
-}
-
-function findBestReviewAnchor(
-  anchors: readonly QualityReviewAnchor[],
-  explicitId: string,
-  quote: string,
-  detail: string,
-): QualityReviewAnchor | null {
-  const idCand = (explicitId || detail.match(/\[?(p\d+(?:-\d+)?)\]?/i)?.[1] || '').toLowerCase();
-  if (idCand) {
-    const exact = anchors.find(
-      (a) =>
-        a.anchorId.toLowerCase() === idCand || a.anchorId.toLowerCase().startsWith(`${idCand}-`),
-    );
-    if (exact) return exact;
-  }
-  const needles = [
-    quote,
-    ...Array.from(detail.matchAll(/[「“"『]([^」”"』]{2,120})[」”"』]/g), (m) => m[1] ?? ''),
-  ]
-    .map(normCompact)
-    .filter((n) => n.length >= 2);
-  for (const needle of needles) {
-    const hit = anchors.find((a) => {
-      const aq = normCompact(a.quote);
-      return aq.includes(needle) || (aq.length >= 4 && needle.includes(aq));
-    });
-    if (hit) return hit;
-  }
-  const query = normCompact(quote || detail);
-  if (query.length < 2) return null;
-  const qGrams = new Set<string>();
-  for (let i = 0; i <= query.length - 2; i++) qGrams.add(query.slice(i, i + 2));
-  let best: QualityReviewAnchor | null = null;
-  let bestScore = 0;
-  for (const a of anchors) {
-    const aq = normCompact(a.quote);
-    let hits = 0;
-    for (let i = 0; i <= aq.length - 2; i++) if (qGrams.has(aq.slice(i, i + 2))) hits += 1;
-    if (hits > bestScore) {
-      bestScore = hits;
-      best = a;
-    }
-  }
-  return bestScore > 0 ? best : null;
-}
-
-function buildAnchorQualityReviewArtifact(
-  chapterText: string,
-  reviewRec: Record<string, unknown> | undefined,
-  modelId: string,
-): QualityReviewArtifact {
-  const anchors = qualityReviewAnchors(chapterText);
-  const items: Array<{
-    anchorId: string;
-    quote: string;
-    reason: string;
-    suggestion: string;
-    dimension: QualityReviewDimension;
-  }> = [];
-  if (Array.isArray(reviewRec?.dimensions)) {
-    for (const dim of reviewRec.dimensions) {
-      const findings = asRecord(dim)?.findings;
-      if (!Array.isArray(findings)) continue;
-      for (const f of findings) {
-        const rec = asRecord(f);
-        const reason = strOf(rec?.explanation) ?? strOf(rec?.detail) ?? '';
-        if (!reason) continue;
-        items.push({
-          anchorId: strOf(rec?.anchorId) ?? '',
-          quote: strOf(rec?.quote) ?? '',
-          reason,
-          suggestion: strOf(rec?.suggestion) || reason,
-          dimension: 'continuity',
-        });
-      }
-    }
-  }
-  if (items.length === 0 && Array.isArray(reviewRec?.reasons)) {
-    for (const r of reviewRec.reasons) {
-      const rec = asRecord(r);
-      const reason =
-        typeof r === 'string' ? r : (strOf(rec?.detail) ?? strOf(rec?.explanation) ?? '');
-      if (!reason) continue;
-      items.push({
-        anchorId: strOf(rec?.anchorId) ?? '',
-        quote: strOf(rec?.quote) ?? '',
-        reason,
-        suggestion: strOf(rec?.suggestion) || reason,
-        dimension: 'voice',
-      });
-    }
-  }
-  const issues: QualityReviewIssue[] = [];
-  let filteredUnsupportedCount = 0;
-  for (let idx = 0; idx < items.length; idx++) {
-    const it = items[idx]!;
-    const matched = findBestReviewAnchor(anchors, it.anchorId, it.quote, it.reason);
-    const verify = matched
-      ? verifySixGramEvidenceSupport(
-          matched.quote,
-          it.quote ? `${it.reason}「${it.quote}」` : it.reason,
-          chapterText,
-        )
-      : undefined;
-    if (!matched || !verify?.evidenceSupported) {
-      filteredUnsupportedCount += 1;
-      continue;
-    }
-    issues.push({
-      id: `mr_${idx + 1}`,
-      anchorId: matched.anchorId,
-      dimension: it.dimension,
-      confidence: 'suggestion',
-      quote: matched.quote,
-      start: matched.start,
-      end: matched.end,
-      paragraph: matched.paragraph,
-      reason: it.reason,
-      suggestion: it.suggestion,
-      evidenceSupported: true,
-      evidenceSupportRatio: verify.supportRatio,
-      evidenceClaims: verify.checkedClaims,
-    });
-  }
-  const body: Omit<QualityReviewArtifact, 'artifactHash'> = {
-    version: 1,
-    type: 'whole-chapter-quality-review',
-    mode: 'quality',
-    targetTextHash: sha256Canonical(chapterText),
-    coverage: {
-      kind: 'whole-input',
-      start: 0,
-      end: chapterText.length,
-      utf16Length: chapterText.length,
-      paragraphs: chapterText.split(/\n+/).filter((l) => l.trim()).length,
-      requestHash: sha256Canonical({ chapterText, summary: reviewRec?.summary ?? '' }),
-    },
-    reviewer: {
-      provider: 'closure',
-      model: modelId,
-      promptVersion: QUALITY_REVIEW_PROMPT_VERSION,
-      correlatedJudge: true,
-      generatorIdentity: null,
-    },
-    issues,
-    filteredUnsupportedCount,
-    summary: strOf(reviewRec?.summary) || 'Reader-Audit anchored review',
-    strengths: [],
-    createdAt: Date.now(),
-  };
-  return { ...body, artifactHash: sha256Canonical(body) };
-}
-
 function collectAuthorLockedSceneIds(sceneGraph: SceneGraph | undefined): Set<string> {
   const locked = new Set<string>();
   for (const node of sceneGraph?.nodes ?? []) {
@@ -1162,46 +999,60 @@ function collectAuthorLockedSceneIds(sceneGraph: SceneGraph | undefined): Set<st
 export function createMultiReviewNode(
   deps: ChapterLlmNodeDeps & { disableTools?: boolean },
 ): AgentNode {
-  let activeRun: RunSnapshot | undefined;
-  const wrappedGenerate: GenerateFn = async (messages, system, _tools, abortSignal, opts) => {
-    const out = await runBoundedInChainReadonlyToolLoop({
-      nodeId: 'multi-review-agent',
-      childRole: 'multi-review',
-      projectPath: activeRun?.projectPath ?? '',
-      artifacts: activeRun?.artifacts ?? {},
-      allowedToolIds: MULTI_REVIEW_ALLOWED_TOOLS,
-      messages: [...messages],
-      system,
-      generate: deps.generate,
-      abortSignal,
-      genOpts: opts,
-    });
-    return { content: out.content, finishReason: 'stop' };
-  };
-  const baseNode = createBaseReaderAuditNode(
-    deps.disableTools ? deps : { ...deps, generate: wrappedGenerate },
-  );
+  const staticBaseNode = createBaseReaderAuditNode(deps);
   return {
-    contract: baseNode.contract,
+    contract: staticBaseNode.contract,
     async run(input: NodeRunInput): Promise<NodeResult> {
-      activeRun = input.run;
       const draftBefore = (input.run.artifacts['draft.initial'] ??
         input.run.artifacts['draft.final'] ??
         input.run.artifacts['draft.revised']) as { text?: unknown } | undefined;
       const chapterTextBefore = typeof draftBefore?.text === 'string' ? draftBefore.text : '';
-      const prevRound =
-        typeof input.run.artifacts['dual_review_round'] === 'number'
-          ? input.run.artifacts['dual_review_round']
-          : 0;
-      const currentRound = prevRound + 1;
-      const previousDraftText =
-        typeof input.run.artifacts['dual_review_previous_draft'] === 'string'
-          ? input.run.artifacts['dual_review_previous_draft']
-          : undefined;
+      const rawPrevRound = input.run.artifacts['dual_review_round'];
+      const currentRound = (typeof rawPrevRound === 'number' ? rawPrevRound : 0) + 1;
+      const activeRound = Math.max(currentRound, (input.run.revisionCount ?? 0) + 1);
+      const rawPrevDraft = input.run.artifacts['dual_review_previous_draft'];
+      const previousDraftText = typeof rawPrevDraft === 'string' ? rawPrevDraft : undefined;
+      const baseNode = deps.disableTools
+        ? staticBaseNode
+        : createBaseReaderAuditNode({
+            ...deps,
+            generate: async (messages, system, _tools, abortSignal, opts) => {
+              const out = await runBoundedInChainReadonlyToolLoop({
+                nodeId: 'multi-review-agent',
+                childRole: 'multi-review',
+                projectPath: input.run.projectPath,
+                artifacts: input.run.artifacts,
+                allowedToolIds: MULTI_REVIEW_ALLOWED_TOOLS,
+                messages: [...messages],
+                system,
+                generate: deps.generate,
+                abortSignal,
+                genOpts: opts,
+                maxToolRounds: activeRound >= 2 ? 2 : 3,
+              });
+              return { content: out.content, finishReason: 'stop' };
+            },
+          });
 
-      const relaxedAuditDimensions = resolveRelaxedAuditDimensionsFromArtifacts(
+      const epId = strOf(asRecord(input.run.artifacts['chapter_brief_input'])?.episodeId);
+      const allowAdultForReview = resolveChapterAllowAdult(
         input.run.artifacts,
+        epId,
+        input.run.projectPath,
       );
+      const authorialPrep = await authorialReview.prepareAuthorialReviewArtifacts({
+        run: input.run,
+        draftText: chapterTextBefore,
+        allowAdult: allowAdultForReview,
+        modelRef: deps.modelRef,
+        signal: deps.signal,
+      });
+      const relaxedAuditDimensions = [
+        ...new Set([
+          ...resolveRelaxedAuditDimensionsFromArtifacts(input.run.artifacts),
+          ...authorialPrep.governance.relaxedAuditDimensions,
+        ]),
+      ];
       const primaryPromise = baseNode.run(input);
       const auditorPromise: Promise<ScreenwritingProseAuditResult | null> =
         chapterTextBefore.trim().length > 0
@@ -1217,19 +1068,14 @@ export function createMultiReviewNode(
               ...(relaxedAuditDimensions.length > 0 ? { relaxedAuditDimensions } : {}),
             })
           : Promise.resolve(null);
-
       const [primarySettled, auditorSettled] = await Promise.allSettled([
         primaryPromise,
         auditorPromise,
       ]);
-      if (primarySettled.status === 'rejected') {
-        throw primarySettled.reason;
-      }
-
+      if (primarySettled.status === 'rejected') throw primarySettled.reason;
       let finalResult: NodeResult = primarySettled.value;
-      const auditorResult: ScreenwritingProseAuditResult | null =
-        auditorSettled.status === 'fulfilled' ? auditorSettled.value : null;
-      if (auditorSettled.status === 'rejected') {
+      const auditorResult = auditorSettled.status === 'fulfilled' ? auditorSettled.value : null;
+      if (auditorSettled.status === 'rejected')
         logger.warn(
           {
             err:
@@ -1237,38 +1083,49 @@ export function createMultiReviewNode(
                 ? auditorSettled.reason.message
                 : String(auditorSettled.reason),
           },
-          'createMultiReviewNode: parallel screenwritingProseAuditor rejected → degrading gracefully to primary review',
+          'createMultiReviewNode: parallel screenwritingProseAuditor rejected',
         );
-      }
-
       if (auditorResult) {
         input.run.artifacts[SCREENWRITING_PROSE_AUDITOR_ARTIFACT_KEY] = auditorResult;
         if (auditorResult.lessonCandidates.length > 0) {
-          const existingLessons = Array.isArray(
-            input.run.artifacts[SELF_REVISION_LESSONS_ARTIFACT_KEY],
-          )
+          const prevLessons = Array.isArray(input.run.artifacts[SELF_REVISION_LESSONS_ARTIFACT_KEY])
             ? (input.run.artifacts[SELF_REVISION_LESSONS_ARTIFACT_KEY] as unknown[])
             : [];
           input.run.artifacts[SELF_REVISION_LESSONS_ARTIFACT_KEY] = [
-            ...existingLessons,
+            ...prevLessons,
             ...auditorResult.lessonCandidates,
           ];
         }
         const primaryRec = asRecord(finalResult.artifact);
         if (primaryRec && primaryRec.error !== true && typeof primaryRec.verdict === 'string') {
-          const authorLockedSceneIds = collectAuthorLockedSceneIds(
-            input.run.artifacts['scene_graph'] as SceneGraph | undefined,
-          );
-          const mergedReview = mergeDualReviewResults(
-            primaryRec as unknown as ReviewArtifact,
-            auditorResult,
-            {
-              authorLockedSceneIds,
-              ...(relaxedAuditDimensions.length > 0 ? { relaxedAuditDimensions } : {}),
-            },
-          );
-          finalResult = { ...finalResult, artifact: mergedReview };
+          finalResult = {
+            ...finalResult,
+            artifact: mergeDualReviewResults(
+              primaryRec as unknown as ReviewArtifact,
+              auditorResult,
+              {
+                authorLockedSceneIds: collectAuthorLockedSceneIds(
+                  input.run.artifacts['scene_graph'] as SceneGraph | undefined,
+                ),
+                ...(relaxedAuditDimensions.length > 0 ? { relaxedAuditDimensions } : {}),
+              },
+            ),
+          };
         }
+      }
+      const postRec = asRecord(finalResult.artifact);
+      if (postRec && postRec.error !== true && typeof postRec.verdict === 'string') {
+        finalResult = {
+          ...finalResult,
+          artifact: authorialReview.postProcessReviewWithAuthorialAdjudication({
+            run: input.run,
+            review: postRec as unknown as ReviewArtifact,
+            auditorResult,
+            allowAdult: allowAdultForReview,
+            draftText: chapterTextBefore,
+            ...authorialPrep,
+          }),
+        };
       }
 
       if (chapterTextBefore.trim().length > 0) {
@@ -1303,6 +1160,7 @@ export async function runStandaloneChapterReview(
   const runExplicit = async (errMsg?: string) => {
     if (!input.runExplicitAgent)
       return make({ degraded: true, error: errMsg ?? 'review-runner-unavailable' });
+    await standaloneRev.enrichStandaloneExplicitVarsWithMemoryWindow(input, ctx);
     const res = await input.runExplicitAgent(ctx.explicitVars, {
       allowedTools: [],
       ...(input.signal ? { abort: input.signal } : {}),

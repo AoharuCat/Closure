@@ -10,7 +10,7 @@ import {
   resolveClosureLogsDir,
   resolveClosureStateDir,
   resolveClosureUserDirs,
-} from '../main/bootstrap/closureUserDirs';
+} from '@closure/shell-core/bootstrap/closureUserDirs';
 import { rmBestEffort } from './rmBestEffort';
 
 describe('Closure single-source Linux XDG user directories contract', () => {

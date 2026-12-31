@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { craftTeachingAnchorSchema } from './closure-craft-card';
 import {
   STYLE_EXEMPLAR_DENSITY_TIERS,
+  STYLE_EXEMPLAR_ORIGINS,
   STYLE_EXEMPLAR_SCENE_TYPES,
   type StyleExemplarDensityTier,
   type StyleExemplarSceneType,
@@ -17,12 +18,7 @@ export const styleExemplarDensityTierSchema = z.enum(STYLE_EXEMPLAR_DENSITY_TIER
 export const styleExemplarRatingScopeSchema = z.enum(['general', 'adult_only']);
 export type StyleExemplarRatingScope = z.infer<typeof styleExemplarRatingScopeSchema>;
 
-export const styleExemplarOriginSchema = z.enum([
-  'decon_auto',
-  'decon_manual_pick',
-  'author_paste',
-]);
-export type StyleExemplarOrigin = z.infer<typeof styleExemplarOriginSchema>;
+export const styleExemplarOriginSchema = z.enum(STYLE_EXEMPLAR_ORIGINS);
 
 export const styleExemplarItemSchema = z.object({
   id: z.string().min(1).max(64),
@@ -37,12 +33,15 @@ export const styleExemplarItemSchema = z.object({
   pinned: z.boolean().default(false),
   excluded: z.boolean().default(false),
   origin: styleExemplarOriginSchema.default('decon_auto'),
+  tasteItemIds: z.array(z.string().min(1).max(64)).max(16).optional(),
+  authorNote: z.string().max(400).optional(),
   chapterLabel: z.string().max(80).optional(),
   // Reuse craftTeachingAnchorSchema directly (= deconSpanSchema) to avoid a circular import with closure-decon.ts.
   sourceAnchor: craftTeachingAnchorSchema.optional(),
   ratingScope: styleExemplarRatingScopeSchema.default('general'),
 });
 export type StyleExemplarItem = z.infer<typeof styleExemplarItemSchema>;
+export type StyleExemplarEntry = StyleExemplarItem;
 
 export const deconStyleProperNounSchema = z.object({
   term: z.string().min(2).max(40),

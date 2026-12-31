@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { extractSafeCliErrorInfo } from '../main/runtime/cliBridge/antigravityAcpDiagnostics';
-import { isRetryableAcpSilentError } from '../main/runtime/cliBridge/antigravityAcpHangGuards';
-import { isUpstreamRiskControlError } from '../main/runtime/cliBridge/antigravityAcpQuotaPolicy';
-import { AntigravityAcpStreamIdleTimeoutError } from '../main/runtime/cliBridge/antigravityAcpTurnHelpers';
+import { extractSafeCliErrorInfo } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpDiagnostics';
+import { isRetryableAcpSilentError } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpHangGuards';
+import { isUpstreamRiskControlError } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpQuotaPolicy';
+import { AntigravityAcpStreamIdleTimeoutError } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpTurnHelpers';
 import {
   AntigravityAcpExecutorError,
   AntigravityAcpOutputFilter,
@@ -12,7 +12,7 @@ import {
   defuseSlashCommands,
   extractSafeResetDuration,
   restoreSlashCommands,
-} from '../main/runtime/cliBridge/antigravityAcpOutputFilter';
+} from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpOutputFilter';
 
 function runFilter(
   chunks: readonly string[],

@@ -30,11 +30,13 @@ vi.mock('node:os', async (original) => {
   return { ...actual, homedir, default: { ...actual, homedir } };
 });
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }));
-vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => fixture.config }));
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: () => fixture.config,
+}));
 vi.mock('../../main/ipc/clientIdentity', () => ({
   computeClientUserAgent: () => 'TEST-ordinary-authority/1',
 }));
-vi.mock('../../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: vi.fn(), info: vi.fn(), debug: vi.fn(), error: vi.fn() }),
 }));
 vi.mock('../../../../agent/src/skill/discovery', () => ({ discoverSkills: vi.fn(async () => []) }));
@@ -60,14 +62,14 @@ import {
   extractSubstantiveRecentUserMessages,
   lookupResearchRecommendation,
 } from '../../../../agent/src/runtime/researchRecommendation';
-import { ensureProject } from '../../main/db/projectRepository';
-import { closeDb } from '../../main/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { closeDb } from '@closure/storage-engine/db';
 import { resolveProjectWorkIdentity } from '../../main/fs/sourceObserver';
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import { resolveModel } from '../../main/ipc/modelGatewayIpc';
 import { listenLoopback, exactLoopbackFetch } from './ownerScopeBindingFixture';
 import { finishAuthorityFixture } from './ordinaryAuthorityFixture';

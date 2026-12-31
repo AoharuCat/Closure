@@ -22,23 +22,24 @@ import {
   readChapterSwipes,
   sanitizeChapterIdForSwipeFile,
   setActiveChapterSwipe,
-} from '../fs/chapterSwipesStore';
+} from '@closure/storage-engine/fs/chapterSwipesStore';
 import { registerSelfWrite } from '../fs/projectWatcher';
 import { emitChapterDiskWrittenEffects } from '../fs/chapterCommitKernel';
-import { loadProject } from '../sync/localProjectRepository';
+import { loadProject } from '@closure/storage-engine/sync/localProjectRepository';
 import {
   assertNotInternalProjectMetadataPath,
   assertStrictlyInside,
   assertWithinProject,
   assertWritableSafePath,
-} from './pathGuard';
-import type { notifyUI } from './toolNotify';
-import { hasRestrictedFrontmatterDocument } from './toolHandlers/restrictedBlockSanitizer';
+} from '@closure/shell-core/core/pathGuard';
+import type { notifyUI } from '@closure/shell-core/core/toolNotify';
+import { hasRestrictedFrontmatterDocument } from '@closure/shell-core/core/restrictedBlockSanitizer';
 import {
   createDomainActionRegistrar,
   type DomainActionRegistrar,
   type DomainActionRegistrarDefaults,
 } from '../security/domainAction';
+import { resolveShowcaseChapterSwipes } from './showcaseAuthorialSeed';
 
 const ADULT_FM = { stripAuthorOnly: false, stripAdultOnly: true } as const;
 
@@ -173,8 +174,20 @@ export function registerChapterSwipesIpc(
     pathScope: 'read',
     dualTrack: (_e, _p, input) => ({ targetChapterId: input.chapterId }),
     projectLock: false,
-    handler: (ctx, input) =>
-      readChapterSwipes(ctx.projectPath ?? input.projectPath, input.chapterId, ctx),
+    handler: (ctx, input) => {
+      const projectPath = ctx.projectPath ?? input.projectPath;
+      if (ctx.isShowcaseSandbox) {
+        return (
+          resolveShowcaseChapterSwipes(projectPath, input.chapterId) ?? {
+            chapterId: sanitizeChapterIdForSwipeFile(input.chapterId),
+            activeSwipeId: null,
+            maxSwipes: 6,
+            swipes: [],
+          }
+        );
+      }
+      return readChapterSwipes(projectPath, input.chapterId, ctx);
+    },
   });
   registrar.action<[SwitchChapterSwipeInput], SwitchChapterSwipeResult>({
     channel: CHAPTER_SWIPE_CHANNELS.switch,

@@ -52,7 +52,9 @@ vi.mock('electron', async () => {
     },
   };
 });
-vi.mock('../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({ keys: [] }) }));
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: () => ({ keys: [] }),
+}));
 vi.mock('../main/ipc/modelGatewayIpc', () => ({
   resolveEmbeddingModel: () => null,
   resolveRerankModel: () => null,
@@ -82,15 +84,15 @@ import {
   setPromptsBaseDir,
 } from '@closure/desktop-agent';
 import { setExecuteToolFn } from '../../../agent/src/tool/remote';
-import { closeDb } from '../main/db';
-import { ensureProject } from '../main/db/projectRepository';
+import { closeDb } from '@closure/storage-engine/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
 import {
   latestPublishedWorldGeneration,
   upsertWorldSubject,
 } from '../main/db/worldStateRepository';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { registerProjectIpc } from '../main/ipc/projectIpc';
-import { captureAuthorizedNativeProject } from '../main/ipc/nativeProjectAuthority';
+import { captureAuthorizedNativeProject } from '../main/core/nativeProjectAuthority';
 import { handleToolExecute } from '../main/ipc/toolExecution';
 import {
   closeAllDialogueHosts,
@@ -100,14 +102,14 @@ import {
 import {
   captureNativeAuthorOperation,
   captureNativeOperation,
-} from '../main/runtime/piDurable/nativeOperation';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { captureNativeOrdinarySource } from '../main/runtime/piDurable/nativeOrdinarySource';
 import { captureNativeSourceUpdateAction } from '../main/runtime/piDurable/sourceUpdateActions';
 import {
   createFileRunBudgetPlanStore,
   prepareNativeAuthorRunPlan,
-} from '../main/runtime/piDurable/runPlanStore';
-import { withNativeReadonlySnapshot } from '../main/runtime/piDurable/nativeReadonlySnapshot';
+} from '@closure/pi-runtime-host/runtime/piDurable/runPlanStore';
+import { withNativeReadonlySnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlySnapshot';
 import { readPackageBOrdinalDomainRegistrations } from '../main/narrativeTime/packageBOrdinalDomains';
 import { AtlasReadWork } from '../main/atlas/nativeRead';
 import { atlasSourceRef } from '../main/atlas/qualification';

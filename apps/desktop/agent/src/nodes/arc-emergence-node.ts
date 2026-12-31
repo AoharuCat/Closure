@@ -55,10 +55,8 @@ import { logger } from '../logger';
 // 链段节点（非 CONTRACTS[] 子 agent）：mirror promise-emergence-node / chapter-summary-node 先例——
 // 经 createChapterChainNodes 装配，不进 agentContracts.ts CONTRACTS[]（orchestration-pattern.md 约定）。
 // expected_downstream_consumers:
-// - Story 8.2 Step 4（write_chapter post-settle）：summarizeRunSnapshot 透传本章 beats
-//   （summary.arcEmergenceBeats）→ detectVolumeClosure 关口判定（卷弧 close → 派 arc-audit-agent 大审）
-//   + detectArcStagnation 停滞触发（全量 beats 经 query_arc）。
-// - Story 8.2：arc_registry creative field 消费（query_arc / 弧审 span 派生）。
+// - write_chapter post-settle：summarizeRunSnapshot 透传本章 beats（summary.arcEmergenceBeats）。
+// - arc_registry creative field 消费（query_arc / MacroReviewEngine 宏审）。
 
 /** 节点产出 artifact key（本章 beats + 计数，链段 summary 透传 arcEmergenceBeats 消费）。 */
 const ARC_EMERGENCE_KEY = 'arc_emergence';
@@ -389,13 +387,7 @@ export async function fetchExistingArcBeats(projectPath: string): Promise<ArcBea
   }
 }
 
-/**
- * 经 arc_ledger_update builtin 写入弧节拍（**autoApply=true**，mirror promise A1 critical）：emergence 是
- * 自动链段节点（写手侧 LLM 写时声明，非人决策）→ handler 直接 onFieldEdited(source:'agent') 落盘
- * arc_registry creative field（绕开 PatchReview）。graceful：工具未注册/失败 → 记 writeError，不破 chain。
- *
- * @returns { applied, fieldPatch } 成功 / { error } 失败 / undefined = 工具未注册。
- */
+/** 经 arc_ledger_update builtin 写入弧节拍（autoApply=true 直落 arc_registry，失败记 writeError 不破 chain）。 */
 export async function writeArcLedgerActions(
   beats: ArcBeat[],
   projectPath: string,
@@ -404,12 +396,19 @@ export async function writeArcLedgerActions(
 ): Promise<{ applied?: boolean; fieldPatch?: unknown; error?: string } | undefined> {
   const tool = registry.get('arc_ledger_update');
   if (!tool) {
-    logger.warn(
-      'arc-emergence-node: arc_ledger_update tool not registered → skip write (emergence still produces artifact)',
-    );
+    logger.warn('arc-emergence-node: arc_ledger_update tool not registered → skip write');
     return { error: 'arc_ledger_update tool not registered' };
   }
   try {
+    const op = currentNativeChapterOperation();
+    const ctx =
+      op && op.projectPath === projectPath
+        ? op.derivativeToolContext()
+        : {
+            projectPath,
+            sessionId: currentChainNodeScope()?.parentSessionId ?? '',
+            abort: signal ?? new AbortController().signal,
+          };
     const result = await executeChainToolCall({
       tool,
       toolId: 'arc_ledger_update',
@@ -418,11 +417,7 @@ export async function writeArcLedgerActions(
         autoApply: true,
         ...(groundingSource ? { groundingSource } : {}),
       },
-      ctx: {
-        projectPath,
-        sessionId: currentChainNodeScope()?.parentSessionId ?? '',
-        abort: signal ?? new AbortController().signal,
-      },
+      ctx,
       grant: { workflowId: 'chapter-chain', stage: 'arc-emergence' },
     });
     const meta = result.metadata as { applied?: boolean } | undefined;

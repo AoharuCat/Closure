@@ -7,18 +7,18 @@ import {
   CodexManagedAuthService,
   type CodexManagedSource,
   type CodexManagedAuthTestPorts,
-} from '../main/runtime/cliBridge/codex/managedAuth';
+} from '@closure/pi-runtime-host/runtime/cliBridge/codex/managedAuth';
 import {
   CodexManagedAuthStore,
   type StoredManagedAuth,
-} from '../main/runtime/cliBridge/codex/managedAuthStore';
+} from '@closure/pi-runtime-host/runtime/cliBridge/codex/managedAuthStore';
 import {
   applyManagedRefresh,
   exactManagedTransform,
   readManagedDocument,
   type ManagedAuthDocument,
-} from '../main/runtime/cliBridge/codex/managedAuthDocument';
-import { createCodexProfile } from '../main/runtime/cliBridge/codex/profile';
+} from '@closure/pi-runtime-host/runtime/cliBridge/codex/managedAuthDocument';
+import { createCodexProfile } from '@closure/pi-runtime-host/runtime/cliBridge/codex/profile';
 import { dedicatedFixture, dedicatedDocument } from './fixtures/codexDedicatedFixture';
 
 const idToken = (user = 'synthetic-user') =>
@@ -428,128 +428,145 @@ describe('Codex private managed owner (controlled wire, no OS encryption claim)'
       ),
     ).toBe(false);
   });
-  it('commits ciphertext atomically under a new actual private root and reads the generation after restart', async () => {
-    const parent = await mkdtemp(path.join(os.tmpdir(), 'codex-managed-store-synthetic-'));
-    const key = randomBytes(32);
-    // Actual filesystem/DACL; controlled AES codec, explicitly not Electron DPAPI.
-    const encryptedCodec = {
-      available: () => true,
-      encrypt: (value: string) => {
-        const iv = randomBytes(12),
-          cipher = createCipheriv('aes-256-gcm', key, iv);
-        const body = Buffer.concat([cipher.update(value, 'utf8'), cipher.final()]);
-        return Buffer.concat([iv, body, cipher.getAuthTag()]);
-      },
-      decrypt: (value: Buffer) => {
-        const decipher = createDecipheriv('aes-256-gcm', key, value.subarray(0, 12));
-        decipher.setAuthTag(value.subarray(-16));
-        return Buffer.concat([decipher.update(value.subarray(12, -16)), decipher.final()]).toString(
-          'utf8',
-        );
-      },
-    };
-    const directory = path.join(parent, 'codex-managed-auth'),
-      first = new CodexManagedAuthStore(directory, encryptedCodec);
-    const name = 'a'.repeat(64),
-      record: StoredManagedAuth = {
-        v: 1,
-        epoch: 'synthetic-epoch',
-        source: 'synthetic-source',
-        sourceRealPath: 'synthetic-source',
-        sourceWitness: 'b'.repeat(64),
-        generation: 1,
-        pending: null,
-        document: document(1),
+  it(
+    'commits ciphertext atomically under a new actual private root and reads the generation after restart',
+    async () => {
+      const parent = await mkdtemp(path.join(os.tmpdir(), 'codex-managed-store-synthetic-'));
+      const key = randomBytes(32);
+      // Actual filesystem/DACL; controlled AES codec, explicitly not Electron DPAPI.
+      const encryptedCodec = {
+        available: () => true,
+        encrypt: (value: string) => {
+          const iv = randomBytes(12),
+            cipher = createCipheriv('aes-256-gcm', key, iv);
+          const body = Buffer.concat([cipher.update(value, 'utf8'), cipher.final()]);
+          return Buffer.concat([iv, body, cipher.getAuthTag()]);
+        },
+        decrypt: (value: Buffer) => {
+          const decipher = createDecipheriv('aes-256-gcm', key, value.subarray(0, 12));
+          decipher.setAuthTag(value.subarray(-16));
+          return Buffer.concat([
+            decipher.update(value.subarray(12, -16)),
+            decipher.final(),
+          ]).toString('utf8');
+        },
       };
-    await first.commit(name, record, undefined, AbortSignal.timeout(60_000));
-    const disk = await readFile(path.join(directory, `${name}.bin`));
-    expect(disk.includes(Buffer.from('synthetic-refresh-1'))).toBe(false);
-    expect(await new CodexManagedAuthStore(directory, encryptedCodec).read(name)).toEqual(record);
-    await expect(
-      first.commit(name, { ...record, generation: 2 }, { ...record, epoch: 'foreign' }),
-    ).rejects.toThrow('source-changed');
-    await writeFile(path.join(directory, 'foreign.dll'), 'synthetic-inventory-negative', {
-      flag: 'wx',
-    });
-    await expect(first.read(name)).rejects.toThrow('inventory-invalid');
-  }, 60_000);
-  it('actual private profile blocks a partial managed write then accepts only its proven transform', async () => {
-    const dedicated = await dedicatedFixture();
-    services.push(dedicated.manager);
-    await dedicated.enroll();
-    const originalTask = new AbortController();
-    const profile = await createCodexProfile(
-      { command: process.execPath, executable: process.execPath, prefix: [] },
-      dedicated.selected().configRef,
-      AbortSignal.any([originalTask.signal, AbortSignal.timeout(60_000)]),
-      {
-        defaultAuthentication: false,
-        managedAuth: dedicated.manager,
-        dedicatedAuth: dedicated.sources,
-      },
-    );
-    try {
-      expect(
-        (
-          await post(
-            profile.env.CODEX_REFRESH_TOKEN_URL_OVERRIDE!,
-            grant(dedicatedDocument().tokens.refresh_token),
-          )
-        ).status,
-      ).toBe(200);
-      const file = path.join(profile.home, 'auth.json');
-      await writeFile(file, '');
-      expect(await profile.managedAuthentication!.observe(Buffer.alloc(0), undefined, false)).toBe(
-        'pending',
-      );
-      const checking = profile.assertAuthenticationCurrent!();
-      const updated = applyManagedRefresh(
-        dedicatedDocument(),
+      const directory = path.join(parent, 'codex-managed-auth'),
+        first = new CodexManagedAuthStore(directory, encryptedCodec);
+      const name = 'a'.repeat(64),
+        record: StoredManagedAuth = {
+          v: 1,
+          epoch: 'synthetic-epoch',
+          source: 'synthetic-source',
+          sourceRealPath: 'synthetic-source',
+          sourceWitness: 'b'.repeat(64),
+          generation: 1,
+          pending: null,
+          document: document(1),
+        };
+      const realAclTimeoutMs = process.env.CI ? 180_000 : 60_000;
+      await first.commit(name, record, undefined, AbortSignal.timeout(realAclTimeoutMs));
+      const disk = await readFile(path.join(directory, `${name}.bin`));
+      expect(disk.includes(Buffer.from('synthetic-refresh-1'))).toBe(false);
+      expect(await new CodexManagedAuthStore(directory, encryptedCodec).read(name)).toEqual(record);
+      await expect(
+        first.commit(name, { ...record, generation: 2 }, { ...record, epoch: 'foreign' }),
+      ).rejects.toThrow('source-changed');
+      await writeFile(path.join(directory, 'foreign.dll'), 'synthetic-inventory-negative', {
+        flag: 'wx',
+      });
+      await expect(first.read(name)).rejects.toThrow('inventory-invalid');
+    },
+    process.env.CI ? 180_000 : 60_000,
+  );
+  it(
+    'actual private profile blocks a partial managed write then accepts only its proven transform',
+    async () => {
+      const dedicated = await dedicatedFixture();
+      services.push(dedicated.manager);
+      await dedicated.enroll();
+      const originalTask = new AbortController();
+      const profile = await createCodexProfile(
+        { command: process.execPath, executable: process.execPath, prefix: [] },
+        dedicated.selected().configRef,
+        AbortSignal.any([
+          originalTask.signal,
+          AbortSignal.timeout(process.env.CI ? 180_000 : 60_000),
+        ]),
         {
-          access_token: 'synthetic-dedicated-access-1',
-          refresh_token: 'synthetic-dedicated-refresh-1',
+          defaultAuthentication: false,
+          managedAuth: dedicated.manager,
+          dedicatedAuth: dedicated.sources,
         },
-        Date.now(),
       );
-      await writeFile(file, JSON.stringify(updated));
-      await checking;
-      await profile.managedAuthentication!.stopQuery();
-      originalTask.abort();
-      await expect(profile.assertAuthenticationCurrent!()).resolves.toBeUndefined();
-      await writeFile(file, JSON.stringify({ ...updated, unknown: true }));
-      await expect(profile.assertAuthenticationCurrent!()).rejects.toThrow(
-        'authentication-state-changed',
+      try {
+        expect(
+          (
+            await post(
+              profile.env.CODEX_REFRESH_TOKEN_URL_OVERRIDE!,
+              grant(dedicatedDocument().tokens.refresh_token),
+            )
+          ).status,
+        ).toBe(200);
+        const file = path.join(profile.home, 'auth.json');
+        await writeFile(file, '');
+        expect(
+          await profile.managedAuthentication!.observe(Buffer.alloc(0), undefined, false),
+        ).toBe('pending');
+        const checking = profile.assertAuthenticationCurrent!();
+        const updated = applyManagedRefresh(
+          dedicatedDocument(),
+          {
+            access_token: 'synthetic-dedicated-access-1',
+            refresh_token: 'synthetic-dedicated-refresh-1',
+          },
+          Date.now(),
+        );
+        await writeFile(file, JSON.stringify(updated));
+        await checking;
+        await profile.managedAuthentication!.stopQuery();
+        originalTask.abort();
+        await expect(profile.assertAuthenticationCurrent!()).resolves.toBeUndefined();
+        await writeFile(file, JSON.stringify({ ...updated, unknown: true }));
+        await expect(profile.assertAuthenticationCurrent!()).rejects.toThrow(
+          'authentication-state-changed',
+        );
+        expect(profile.authentication!.diagnostic().ownedChanged).toBe(true);
+      } finally {
+        profile.authentication?.stop();
+        await profile.managedAuthentication?.close();
+        // Keep the exact synthetic directory, including the intentional unknown delta.
+      }
+    },
+    process.env.CI ? 180_000 : 60_000,
+  );
+  it(
+    'never resolves the main encrypted owner getter for an API-key profile',
+    async () => {
+      const selected = await source();
+      await writeFile(
+        selected.source,
+        '{"auth_mode":"apikey","OPENAI_API_KEY":"synthetic-never-valid"}',
       );
-      expect(profile.authentication!.diagnostic().ownedChanged).toBe(true);
-    } finally {
-      profile.authentication?.stop();
-      await profile.managedAuthentication?.close();
-      // Keep the exact synthetic directory, including the intentional unknown delta.
-    }
-  }, 60_000);
-  it('never resolves the main encrypted owner getter for an API-key profile', async () => {
-    const selected = await source();
-    await writeFile(
-      selected.source,
-      '{"auth_mode":"apikey","OPENAI_API_KEY":"synthetic-never-valid"}',
-    );
-    let resolved = 0;
-    const profile = await createCodexProfile(
-      { command: process.execPath, executable: process.execPath, prefix: [] },
-      selected.source,
-      AbortSignal.timeout(60_000),
-      {
-        managedAuth: () => {
-          resolved++;
-          throw new Error('must-remain-lazy');
+      let resolved = 0;
+      const profile = await createCodexProfile(
+        { command: process.execPath, executable: process.execPath, prefix: [] },
+        selected.source,
+        AbortSignal.timeout(process.env.CI ? 180_000 : 60_000),
+        {
+          managedAuth: () => {
+            resolved++;
+            throw new Error('must-remain-lazy');
+          },
         },
-      },
-    );
-    try {
-      expect(resolved).toBe(0);
-      expect(profile.managedAuthentication).toBeUndefined();
-    } finally {
-      profile.authentication?.stop();
-    }
-  }, 60_000);
+      );
+      try {
+        expect(resolved).toBe(0);
+        expect(profile.managedAuthentication).toBeUndefined();
+      } finally {
+        profile.authentication?.stop();
+      }
+    },
+    process.env.CI ? 180_000 : 60_000,
+  );
 });

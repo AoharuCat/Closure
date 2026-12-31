@@ -25,39 +25,42 @@ vi.mock('electron', () => ({
   safeStorage: { isEncryptionAvailable: () => false },
 }));
 
-import { closeDb } from '../main/db';
-import { ensureProject } from '../main/db/projectRepository';
-import { upsertVisualAsset } from '../main/db/visualRegistryRepository';
+import { closeDb } from '@closure/storage-engine/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { upsertVisualAsset } from '@closure/storage-engine/db/visualRegistryRepository';
 import {
   clearImageConnectionUnknown,
   isImageConnectionUnknown,
-} from '../main/imageStudio/imageOperationConnection';
+} from '@closure/media-research/imageStudio/imageOperationConnection';
 import { buildCoverCompositeHtml } from '../main/imageStudio/visualCoverAndPosterRenderer';
-import { proposeCoverCompositionSchemes } from '../main/imageStudio/visualDirectorEngine';
+import { proposeCoverCompositionSchemes } from '@closure/media-research/imageStudio/visualDirectorEngine';
 import {
   buildProjectEvolutionGraph,
   diffEvolutionNodes,
   mutateEvolutionBranch,
   runDirectorToolDirect,
   runImageOpDirect,
-} from '../main/imageStudio/visualEvolutionAndToolsService';
+} from '@closure/media-research/imageStudio/visualEvolutionAndToolsService';
 import {
   buildNovelAiDispatchRequest,
   estimateNextItemAnlasCost,
   extractProposalDispatchExtras,
-} from '../main/imageStudio/visualPipelineExecutionHelpers';
+} from '@closure/media-research/imageStudio/visualPipelineExecutionHelpers';
 import {
   estimateVisualProposalCost,
   VisualPipelineService,
-} from '../main/imageStudio/visualPipelineService';
+} from '@closure/media-research/imageStudio/visualPipelineService';
 import {
   deleteFullPromptPreset,
   deletePromptBlock,
   listPromptBlocksAndPresets,
   saveFullPromptPreset,
   savePromptBlock,
-} from '../main/imageStudio/visualPromptPresetsStore';
-import { allowWritableProjectRoot, revokeWritableProjectRoot } from '../main/ipc/pathGuard';
+} from '@closure/media-research/imageStudio/visualPromptPresetsStore';
+import {
+  allowWritableProjectRoot,
+  revokeWritableProjectRoot,
+} from '@closure/shell-core/core/pathGuard';
 
 const tempDirs: string[] = [];
 const allowedRoots: string[] = [];

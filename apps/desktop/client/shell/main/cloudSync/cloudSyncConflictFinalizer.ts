@@ -1,6 +1,6 @@
 import type * as C from '@closure/shared-contracts';
-import * as Merge from './cloudSyncMergeResolver';
-import * as Policy from './cloudSyncPolicyGuard';
+import * as Merge from '@closure/creative-domains/cloudSync/cloudSyncMergeResolver';
+import * as Policy from '@closure/creative-domains/cloudSync/cloudSyncPolicyGuard';
 import * as Pull from './cloudSyncPullApplier';
 import {
   type CloudSyncRemoteAdapter,
@@ -8,9 +8,9 @@ import {
   ensureRemoteAdapter,
 } from './cloudSyncRemoteAdapter';
 import * as Snap from './cloudSyncSnapshotService';
-import type { StoredCloudSyncConfig } from './cloudSyncVaultStore';
-import * as Tree from './portableSyncTree';
-import type * as T from './types';
+import type { StoredCloudSyncConfig } from '@closure/creative-domains/cloudSync/cloudSyncVaultStore';
+import * as Tree from '@closure/creative-domains/cloudSync/portableSyncTree';
+import type * as T from '@closure/creative-domains/cloudSync/types';
 
 function toTarget(state: T.LocalSyncState, signal?: AbortSignal): RemoteProjectTarget {
   return {

@@ -4,13 +4,30 @@ import * as yaml from 'yaml';
 import type { z } from 'zod';
 import { formatCompactPromptKv } from '../utils/compactPromptKv';
 import {
+  consumeChainSteeringDirectivesForNode,
+  formatChainSteeringDirectivesBlock,
+} from '../runtime/runSteering';
+import {
   collectLongAbsentRemindersHelper,
   scopeArcRegistryForBrief,
 } from './characterRadarPrewriteHelper';
 import { resolveBriefDualTrackContext } from './briefDualTrackHelper';
+import {
+  collectPlanReviewRulePatches,
+  compileCharacterProgressions,
+  reconcileCharacterProgressionsWithPlanReview,
+} from './briefCompilerReconcileHelper';
+import { prepareBriefRevisionContext, validateAndPatchCompiledBrief } from './briefRevisionPatcher';
+import type { LlmNodeDeps } from './llm-node';
+import {
+  compileBriefPhaseBridgeAndDriftNotices,
+  mergeProtectedEpisodeAnchorSupplements,
+} from './phaseBridgePromptHelper';
 import { preserveCompileReportReadContext } from './read-context-report';
 import {
   PRELOAD_BLOCK_CHAR_QUOTAS,
+  resolveSceneEpisodeIds,
+  resolveSceneLocationIds,
   type CustomTableEvalSnapshotMap,
   type ReusableAgentNodeContract,
   actorAgendaClockSchema,
@@ -118,6 +135,12 @@ import {
   WRITING_MEMORY_INSTRUCTIONS,
   type WritingMemoryPacket,
 } from './writing-memory';
+import {
+  buildWritingMemoryCacheKey,
+  canReuseCachedWritingMemory,
+  isSubstantiveHealthyWritingMemory,
+  mergeCompiledWritingMemoryFallback,
+} from './briefWritingMemoryCacheHelper';
 import { currentNativeChapterOperation } from './native-chapter-operation';
 import { registry } from '../tool/registry';
 import { executeRemoteTool } from '../tool/remote';
@@ -164,6 +187,12 @@ import {
 } from '../runtime/tavernSovereignty';
 import { loadProjectCardSchemaSync } from '../context/sharedStoryContext';
 import { applyAcpByteBudgetToCompiledReport } from './acpChainBudget';
+import {
+  resolveChapterAuthorialContextForRun,
+  resolveSettingPrefixSplitFlagsSync,
+} from './briefAuthorialInjector';
+import { compileCharacterCraftAnchorsBlock } from './briefCompilerAuthorialHelper';
+export { compileCharacterCraftAnchorsBlock };
 import type { AgentNode, NodeResult, NodeRunInput } from '../contracts/run';
 import { logger } from '../logger';
 
@@ -216,23 +245,20 @@ function normalizeSpanBindings(raw: unknown): ChapterSceneSpanBinding[] | undefi
       rec.spanRole === 'start' || rec.spanRole === 'continue' || rec.spanRole === 'close'
         ? rec.spanRole
         : undefined;
+    const spanPos =
+      typeof rec.spanPos === 'number' && Number.isInteger(rec.spanPos) ? rec.spanPos : undefined;
     out.push({
       sceneId: rec.sceneId.trim(),
-      ...(typeof rec.spanPos === 'number' && Number.isInteger(rec.spanPos)
-        ? { spanPos: rec.spanPos }
-        : {}),
+      ...(spanPos !== undefined ? { spanPos } : {}),
       ...(spanRole ? { spanRole } : {}),
     });
   }
   return out.length > 0 ? out : undefined;
 }
 
-/** 从 chapter_brief_input 解析 {episodeId, episodeIds?, chapterId?, sceneSpanBindings?, brief}。 */
 function resolveBriefInput(raw: unknown, requirement: string): ResolvedBriefInput {
-  const fallbackId = requirement.trim().length > 0 ? requirement.trim() : undefined;
-  if (!raw || typeof raw !== 'object') {
-    return { episodeId: fallbackId, brief: {} };
-  }
+  const fallbackId = requirement.trim() || undefined;
+  if (!raw || typeof raw !== 'object') return { episodeId: fallbackId, brief: {} };
   const obj = raw as Record<string, unknown>;
   if ('brief' in obj && obj.brief && typeof obj.brief === 'object') {
     const episodeIds = normalizeStringArray(obj.episodeIds);
@@ -240,56 +266,43 @@ function resolveBriefInput(raw: unknown, requirement: string): ResolvedBriefInpu
       typeof obj.episodeId === 'string' && obj.episodeId.length > 0
         ? obj.episodeId
         : (episodeIds?.[0] ?? fallbackId);
+    const chapterId =
+      typeof obj.chapterId === 'string' && obj.chapterId.length > 0 ? obj.chapterId : undefined;
+    const sceneSpanBindings = normalizeSpanBindings(obj.sceneSpanBindings);
     return {
       episodeId: primaryEp,
       ...(episodeIds ? { episodeIds } : {}),
-      ...(typeof obj.chapterId === 'string' && obj.chapterId.length > 0
-        ? { chapterId: obj.chapterId }
-        : {}),
-      ...(normalizeSpanBindings(obj.sceneSpanBindings)
-        ? { sceneSpanBindings: normalizeSpanBindings(obj.sceneSpanBindings) }
-        : {}),
+      ...(chapterId ? { chapterId } : {}),
+      ...(sceneSpanBindings ? { sceneSpanBindings } : {}),
       brief: obj.brief as ChapterBrief,
     };
   }
-  // raw ChapterBrief 形态
   return { episodeId: fallbackId, brief: obj as ChapterBrief };
 }
 
-/** 从 presentationSpans 推连续性标注（本章内 / 从前章续入 / 续到后章 / 跨章场）。 */
 function deriveContinuity(
   scene: SceneNode,
   targetEpisodeId: string,
   targetIdx: number | undefined,
   episodeIndexById: Map<string, number>,
 ): string | undefined {
-  const spans = scene.presentationSpans ?? [];
-  // 无 M:N spans = 单章场（1.1 行为，episodeId 直挂）→ 本章内
-  if (spans.length === 0) {
-    return '本章内';
-  }
-  // 所有 spans 都指向本章（M:N 形态但实际单章发布）→ 本章内（无需 index 解析）
-  const crossEpisodeIds = spans
-    .filter((s) => s.episodeId !== targetEpisodeId)
-    .map((s) => s.episodeId);
-  if (crossEpisodeIds.length === 0) {
-    return '本章内';
-  }
-  // 有跨章 span → 需 episode 序判前后；无 index 解析 → 派不出，不造假
+  if (scene.placement?.status === 'unscheduled') return undefined;
+  const boundEpisodeIds = resolveSceneEpisodeIds(scene);
+  const crossEpisodeIds = boundEpisodeIds.filter((id) => id !== targetEpisodeId);
+  if (boundEpisodeIds.length === 0 || crossEpisodeIds.length === 0) return '本章内';
   if (targetIdx === undefined) return undefined;
-
-  const spanIndices: number[] = [];
-  for (const epId of crossEpisodeIds) {
-    const idx = episodeIndexById.get(epId);
-    if (idx !== undefined) spanIndices.push(idx);
-  }
+  const spanIndices = crossEpisodeIds
+    .map((id) => episodeIndexById.get(id))
+    .filter((i): i is number => i !== undefined);
   const hasBefore = spanIndices.some((i) => i < targetIdx);
   const hasAfter = spanIndices.some((i) => i > targetIdx);
-
-  if (hasBefore && hasAfter) return '跨章场';
-  if (hasBefore) return '从前章续入';
-  if (hasAfter) return '续到后章';
-  return '本章内';
+  return hasBefore && hasAfter
+    ? '跨章场'
+    : hasBefore
+      ? '从前章续入'
+      : hasAfter
+        ? '续到后章'
+        : '本章内';
 }
 
 /** 汇编 #6 plotPoints（纯代码段，从 scene_graph 过滤本章涉及场 + 连续性标注 + stateAtT）。 */
@@ -356,8 +369,8 @@ export function compilePlotPoints(
         ...(n.pacingRole !== undefined ? { pacingRole: n.pacingRole } : {}),
         ...(n.role !== undefined ? { role: n.role } : {}),
         ...(n.assetRefs && n.assetRefs.length > 0 ? { assetRefs: [...n.assetRefs] } : {}),
-        ...(n.location_refs && n.location_refs.length > 0
-          ? { location_refs: [...n.location_refs] }
+        ...(resolveSceneLocationIds(n, { locationCardIds: new Set() }).length > 0
+          ? { location_refs: resolveSceneLocationIds(n, { locationCardIds: new Set() }) }
           : {}),
         ...(n.spatialTransition !== undefined ? { spatialTransition: n.spatialTransition } : {}),
         ...(n.craftBlueprint !== undefined ? { craftBlueprint: n.craftBlueprint } : {}),
@@ -640,7 +653,20 @@ export function compilePromiseTasks(
   return tasks;
 }
 
-/** 从 info_release_map 过滤本章相关条目并投影为信息控制字段与 manipulationDirectives。 */
+function extractInfoReleaseAnchorEpisodeId(
+  entry: InfoReleaseMap['entries'][number],
+): string | undefined {
+  if (typeof entry.episodeId === 'string' && entry.episodeId.trim().length > 0)
+    return entry.episodeId.trim();
+  const ref = entry.sceneRef?.trim() ?? '';
+  if (ref.startsWith('episode:')) return ref.slice('episode:'.length).trim() || undefined;
+  if (ref.startsWith('chapter-plan:')) return ref.slice('chapter-plan:'.length).trim() || undefined;
+  return undefined;
+}
+function pushUniqueNonEmpty(target: string[], value: string): void {
+  const trimmed = value.trim();
+  if (trimmed && !target.includes(trimmed)) target.push(trimmed);
+}
 function compileInfoRelease(
   infoReleaseMap: InfoReleaseMap | undefined,
   episodeIdOrIds: string | readonly string[] | undefined,
@@ -654,86 +680,89 @@ function compileInfoRelease(
   };
   directives: ManipulationDirective[];
 } {
-  if (!infoReleaseMap || infoReleaseMap.entries.length === 0) {
+  if (!infoReleaseMap || infoReleaseMap.entries.length === 0)
     return { infoControl: {}, directives: [] };
-  }
   const episodeSet = new Set(toEpisodeIdArray(episodeIdOrIds));
-
-  const readerKnowsParts: string[] = [];
-  const protagonistKnowsParts: string[] = [];
-  const mustHideParts: string[] = [];
-  const hintOnlyParts: string[] = [];
+  const [readerKnowsParts, protagonistKnowsParts, mustHideParts, hintOnlyParts]: string[][] = [
+    [],
+    [],
+    [],
+    [],
+  ];
   const directives: ManipulationDirective[] = [];
-
   for (const entry of infoReleaseMap.entries) {
-    // 本章相关：episodeId 匹配 OR sceneRef ∈ 本章 scenes（mirror filterPromiseRegistryForChapter relevance）。
-    const relevant =
-      (entry.episodeId !== undefined && episodeSet.has(entry.episodeId)) ||
-      sceneIds.has(entry.sceneRef);
-    if (!relevant) continue;
-    let directive = entry.directive;
-    if (!directive) continue; // 无 directive 的 entry 跳过（无操控指令不下发）
-
-    const directiveResult = manipulationDirectiveSchema.safeParse(directive);
+    const anchorEpisodeId = extractInfoReleaseAnchorEpisodeId(entry);
+    if (
+      !(
+        (anchorEpisodeId !== undefined && episodeSet.has(anchorEpisodeId)) ||
+        sceneIds.has(entry.sceneRef)
+      )
+    )
+      continue;
+    for (const item of Array.isArray(entry.reveal) ? entry.reveal : [])
+      if (typeof item === 'string') pushUniqueNonEmpty(readerKnowsParts, item);
+    for (const item of Array.isArray(entry.withhold) ? entry.withhold : [])
+      if (typeof item === 'string') pushUniqueNonEmpty(mustHideParts, item);
+    for (const item of Array.isArray(entry.dramaticIrony) ? entry.dramaticIrony : []) {
+      if (typeof item !== 'string' || !item.trim()) continue;
+      pushUniqueNonEmpty(readerKnowsParts, `戏剧反讽（读者先知）：${item.trim()}`);
+      pushUniqueNonEmpty(hintOnlyParts, `对角色隐瞒：${item.trim()}`);
+    }
+    const rawForbidden = (entry as { forbiddenMoves?: unknown }).forbiddenMoves;
+    if (Array.isArray(rawForbidden)) {
+      const cleaned = rawForbidden
+        .filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+        .map((x) => x.trim());
+      if (cleaned.length > 0) pushUniqueNonEmpty(mustHideParts, `禁止透露：${cleaned.join('、')}`);
+    }
+    if (!entry.directive) continue;
+    const directiveResult = manipulationDirectiveSchema.safeParse(entry.directive);
     if (!directiveResult.success) continue;
-    directive = directiveResult.data;
-
+    const directive = directiveResult.data;
     const targetDesc = directive.target ?? '（未指定目标）';
-
     switch (directive.mode) {
       case 'protagonist_advantage':
-        readerKnowsParts.push(`爽感预期（读者知晓底牌）：${targetDesc}`);
-        protagonistKnowsParts.push(`主角手握优势/底牌：${targetDesc}`);
-        mustHideParts.push(`对在场旁人与对手隐瞒真实底牌：${targetDesc}`);
+        pushUniqueNonEmpty(readerKnowsParts, `爽感预期（读者知晓底牌）：${targetDesc}`);
+        pushUniqueNonEmpty(protagonistKnowsParts, `主角手握优势/底牌：${targetDesc}`);
+        pushUniqueNonEmpty(mustHideParts, `对在场旁人与对手隐瞒真实底牌：${targetDesc}`);
         break;
       case 'reveal_first':
-        readerKnowsParts.push(`${targetDesc} 已向读者前置透露`);
-        mustHideParts.push(`主角尚不知晓该前置情报：${targetDesc}`);
+        pushUniqueNonEmpty(readerKnowsParts, `${targetDesc} 已向读者前置透露`);
+        pushUniqueNonEmpty(mustHideParts, `主角尚不知晓该前置情报：${targetDesc}`);
         break;
       case 'sustain_unknown':
-        mustHideParts.push(`维持未知：${targetDesc}`);
+        pushUniqueNonEmpty(mustHideParts, `维持未知：${targetDesc}`);
         break;
       case 'method_foreseen':
-        protagonistKnowsParts.push(`方法预期（主角心中已定破局筹谋）：${targetDesc}`);
-        mustHideParts.push(`严禁向读者与对手提前剧透具体破局手段：${targetDesc}`);
-        hintOnlyParts.push(`方法预期，仅暗示表面筹备动作：${targetDesc}`);
+        pushUniqueNonEmpty(
+          protagonistKnowsParts,
+          `方法预期（主角心中已定破局筹谋）：${targetDesc}`,
+        );
+        pushUniqueNonEmpty(mustHideParts, `严禁向读者与对手提前剧透具体破局手段：${targetDesc}`);
+        pushUniqueNonEmpty(hintOnlyParts, `方法预期，仅暗示表面筹备动作：${targetDesc}`);
         break;
       case 'omniscient_coincidence':
-        readerKnowsParts.push(`全知巧合（读者俯瞰多线盲盒碰撞）：${targetDesc}`);
-        mustHideParts.push(`各方角色均不知晓彼此动向：${targetDesc}`);
+        pushUniqueNonEmpty(readerKnowsParts, `全知巧合（读者俯瞰多线盲盒碰撞）：${targetDesc}`);
+        pushUniqueNonEmpty(mustHideParts, `各方角色均不知晓彼此动向：${targetDesc}`);
         break;
       case 'subjective_mislead':
-        mustHideParts.push(`主观误导，隐瞒真相：${targetDesc}`);
-        hintOnlyParts.push(`引导误判：${targetDesc}`);
+        pushUniqueNonEmpty(mustHideParts, `主观误导，隐瞒真相：${targetDesc}`);
+        pushUniqueNonEmpty(hintOnlyParts, `引导误判：${targetDesc}`);
         break;
     }
-
     for (const action of directive.actions) {
-      switch (action) {
-        case 'plant':
-          hintOnlyParts.push(`埋伏：${targetDesc}`);
-          break;
-        case 'withhold':
-          mustHideParts.push(`保留：${targetDesc}`);
-          break;
-        case 'release':
-          readerKnowsParts.push(`释放：${targetDesc}`);
-          break;
-        case 'dramatic_irony':
-          readerKnowsParts.push(`戏剧反讽（读者先知）：${targetDesc}`);
-          hintOnlyParts.push(`对角色隐瞒：${targetDesc}`);
-          break;
+      if (action === 'plant') pushUniqueNonEmpty(hintOnlyParts, `埋伏：${targetDesc}`);
+      else if (action === 'withhold') pushUniqueNonEmpty(mustHideParts, `保留：${targetDesc}`);
+      else if (action === 'release') pushUniqueNonEmpty(readerKnowsParts, `释放：${targetDesc}`);
+      else if (action === 'dramatic_irony') {
+        pushUniqueNonEmpty(readerKnowsParts, `戏剧反讽（读者先知）：${targetDesc}`);
+        pushUniqueNonEmpty(hintOnlyParts, `对角色隐瞒：${targetDesc}`);
       }
     }
-
-    // forbiddenMoves → mustHide「禁止透露：...」（精确可验，供 Reader-Audit L2 裁判，ADR-3 L133）
-    if (directive.forbiddenMoves && directive.forbiddenMoves.length > 0) {
-      mustHideParts.push(`禁止透露：${directive.forbiddenMoves.join('、')}`);
-    }
-
+    if (directive.forbiddenMoves && directive.forbiddenMoves.length > 0)
+      pushUniqueNonEmpty(mustHideParts, `禁止透露：${directive.forbiddenMoves.join('、')}`);
     directives.push(directive);
   }
-
   const infoControl: {
     readerKnows?: string;
     protagonistKnows?: string;
@@ -747,29 +776,7 @@ function compileInfoRelease(
   if (hintOnlyParts.length > 0) infoControl.hintOnly = hintOnlyParts.join('；');
   return { infoControl, directives };
 }
-
-/**
- * Story 5.2：汇编 brief #10 emotionTarget（章级情绪目标，mirror compileInfoRelease 的 leader-vs-Director merge）。
- *
- * **章级 emotionTarget 由 Director 独立产**（design §5 D2：steer 无 per-scene 源无法 rollup + 情绪整体性归 LLM），
- * 本函数**不做 per-scene points → 章级 rollup**（那会机械选「代表情绪」= 暗藏语义判断，违范式）。per-scene
- * emotion_curve.points[] 经 emotion_curve artifact 透传供 5.3 verify-loop arc 比对 + 5.4 Reader-Audit（本节点不编 per-scene 进 brief，
- * brief #10 是章级，per-scene 在 #6 plotPoints 体系外另走 emotion_curve 持久化）。
- *
- * merge precedence（mirror compileInfoRelease #3 nonEmpty merge，leader 已填字段优先 = 人意图硬约束）：
- * 字段级 merge（leader 非空串/非空对象优先，Director 补未填）—— emotion/emotionEnd/steer 用 nonEmpty（trim 非空串），
- * vad/vadEnd 用 truthy（非 null 对象；nullish 容 LLM 产 null 但不进 brief 干扰 Writer）。
- *
- * 范式判据（ADR-3 / creative-vs-mechanical）：nonEmpty merge = 纯代码机械字符串/对象判空（非语义）。不判
- * 「这个情绪目标好不好」（归 Director LLM 产 + Reader-Audit 5.4 裁）。emotion 语义词 + steer + VAD 投影皆 Director 已产。
- *
- * graceful：leader + Director emotionTarget 全缺 / 全空 → undefined（brief #10 optional，Writer 照写无情绪 steer）。
- * director_emotion_target artifact 缺（Director 未产 / parse 失败 / 跳过）→ 仅用 leader 的。
- *
- * @param leaderEmotionTarget   leader 填的章级 emotionTarget（leaderBrief.emotionTarget，人意图硬约束优先）。
- * @param directorEmotionTarget Director 产的章级 emotionTarget（initialArtifacts['director_emotion_target']，5.2）。
- * @returns                     merge 后的 BriefEmotionTarget（字段级 leader 优先），全空 → undefined。
- */
+/** 汇编 brief #10 emotionTarget（章级情绪目标，字段级 leader 优先）。 */
 function compileEmotionTarget(
   leaderEmotionTarget: BriefEmotionTarget | undefined,
   directorEmotionTarget: BriefEmotionTarget | undefined,
@@ -799,138 +806,6 @@ function compileEmotionTarget(
   if (vad) result.vad = vad;
   if (vadEnd) result.vadEnd = vadEnd;
   return result;
-}
-
-/**
- * Story 8.5 R3：汇编 characterProgressions（非段·structured 字段，mirror manipulationDirectives 先例；
- * design §4.2 编译通道）。三源：
- *
- * 1. **主源**：episode_outlines 中本章 episodeId 对应 episode 的 character_progressions（`{characterId, from, to}`，
- *    episode-planner 设计的「本章角色从 X 走向 Y」）。episode 缺 / episodeId 缺 / progressions 空或缺 →
- *    undefined（**缺源不设字段** graceful，mirror #7 缺 promise_registry 的不造假哲学；区别于 #7 恒返 []
- *    ——本字段二态 = 缺失「无弧走向（默认，主笔照写）」/ ≥1「有走向」，episode 无 progressions 与字段缺失
- *    同态，故统一 undefined 非空数组）。
- * 2. **join 增强（可选源）**：growth_curve artifact（write_chapter post-assemble 注入，4.4 既有注入点）经
- *    readGrowthCurves 单源归一（arc-coverage.ts，三形态宽容读）→ 该角色 turning_points 中 linked_episode_ids
- *    命中**本章**的第一条 → 附 turningPoint（转折点原文一句，设计语境）。命中他章不串章；同角色多转折点
- *    命中本章取首现（机械「至多一句」，不判哪条更重要——那归弧设计 LLM）。artifact 缺（IPC 路径）/
- *    坏形态 / 无命中 → 不附（**仅 episode 源降级**，零回归）。
- * 3. **名字解析（可选源）**：asset_cards artifact（write_chapter post-assemble 注入，5.3 既有注入点）character
- *    卡（type='character'）id→name → 附 characterName（写手可读显示名）。卡片缺失 / 非 character 卡 / name
- *    非法 → characterName 不设字段（graceful，characterId 仍 traceable）。artifact 缺（IPC 路径）→ 全部不解析。
- *
- * 范式判据（ADR-3 / creative-vs-mechanical）：filter episode + join 转折点 + id→name 查表 = 纯代码结构查询
- * （mirror compilePromiseTasks/compilePlotPoints 同构，design §1 表）。不判「这条走向好不好 / 转折点该不该
- * 本章兑现」（设计归 episode-planner/弧设计 LLM，正文兑现裁判归 4.4/8.2 弧维）。
- *
- * 防御（episode_outlines artifact 是 assemble raw 透传、无 safeParse；growth_curve readGrowthCurves 归一时
- * 坏条目结构直传）：per-entry 形态守卫——坏 progression 条目（缺 characterId/from/to）单独丢，好条目保留
- * （mirror CR-4.1-07）；全坏 → undefined（同缺源语义）。
- *
- * @param episodeOutlines  episode_outlines artifact（assemble optional 注入，raw 透传）。
- * @param episodeId        本章目标 episode id；undefined → undefined（无源）。
- * @param growthCurveRaw   growth_curve artifact（write_chapter post-assemble 注入；IPC 路径无 → join 降级）。
- * @param assetCardsRaw    asset_cards artifact（write_chapter post-assemble 注入；IPC 路径无 → 名字不解析）。
- * @returns                BriefCharacterProgression[]（本章角色弧走向）；undefined = 缺源（brief 不设字段）。
- */
-function compileCharacterProgressions(
-  episodeOutlines: EpisodeOutline[],
-  episodeIdOrIds: string | readonly string[] | undefined,
-  growthCurveRaw: unknown,
-  assetCardsRaw: unknown,
-): BriefCharacterProgression[] | undefined {
-  const targetIds = toEpisodeIdArray(episodeIdOrIds);
-  if (targetIds.length === 0) return undefined;
-  const targetSet = new Set(targetIds);
-  const progressions: unknown[] = [];
-  for (const epId of targetIds) {
-    const ep = episodeOutlines.find((item) => item?.id === epId);
-    if (ep && Array.isArray(ep.character_progressions)) {
-      progressions.push(...ep.character_progressions);
-    }
-  }
-  if (progressions.length === 0) return undefined;
-
-  // join 增强：growth_curve 归一 → per-character 本章命中转折点（首现）。readGrowthCurves 坏形态 → undefined
-  // → 空曲线集（join 降级，不抛）；归一的结构直传条目 turning_points 可能非数组 → Array.isArray 守卫兜底
-  // （mirror collectArcCandidates CR-001）。
-  const turningPointByCharacter = new Map<string, string>();
-  for (const curve of readGrowthCurves(growthCurveRaw) ?? []) {
-    if (turningPointByCharacter.has(curve.character_id)) continue; // 首现已定（首现序）
-    const tps = Array.isArray(curve.turning_points) ? curve.turning_points : [];
-    const hit = tps.find(
-      (tp) =>
-        Array.isArray(tp?.linked_episode_ids) &&
-        tp.linked_episode_ids.some((linkedId) => targetSet.has(linkedId)) && // 命中他章不串章
-        typeof tp.turning_point === 'string' &&
-        tp.turning_point.length > 0,
-    );
-    if (hit) turningPointByCharacter.set(curve.character_id, hit.turning_point);
-  }
-
-  // 名字解析：asset_cards character 卡 id→name（mirror emotion-verify extractCharacterCards 守卫：type='character'
-  // + id/name 字符串；坏条目跳过不抛）。非 character 卡不参与（防 location/prop 卡同名误解析）。
-  const nameByCharacterId = new Map<string, string>();
-  if (Array.isArray(assetCardsRaw)) {
-    for (const card of assetCardsRaw) {
-      if (!card || typeof card !== 'object') continue;
-      const c = card as { type?: unknown; id?: unknown; name?: unknown };
-      if (c.type !== 'character') continue;
-      if (typeof c.id !== 'string' || c.id.length === 0) continue;
-      if (typeof c.name === 'string' && c.name.length > 0) {
-        if (!nameByCharacterId.has(c.id)) nameByCharacterId.set(c.id, c.name);
-      }
-    }
-  }
-
-  const out: BriefCharacterProgression[] = [];
-  for (const progression of progressions) {
-    if (!progression || typeof progression !== 'object') continue;
-    const { characterId, from, to } = progression as {
-      characterId?: unknown;
-      from?: unknown;
-      to?: unknown;
-    };
-    if (typeof characterId !== 'string' || characterId.length === 0) continue;
-    if (typeof from !== 'string' || typeof to !== 'string') continue;
-    const entry: BriefCharacterProgression = { characterId, from, to };
-    const name = nameByCharacterId.get(characterId);
-    if (name !== undefined) entry.characterName = name;
-    const turningPoint = turningPointByCharacter.get(characterId);
-    if (turningPoint !== undefined) entry.turningPoint = turningPoint;
-    out.push(entry);
-  }
-  return out.length > 0 ? out : undefined;
-}
-
-const RECOMPILE_HINTS_CAP = 8;
-
-/** 从 plan_review (verdict='revise') 的 hard findings 抽取有界重编提示。 */
-function collectRecompileHints(
-  planReview: unknown,
-): Array<{ dimension: string; grounding: string; note: string }> {
-  if (!planReview || typeof planReview !== 'object' || Array.isArray(planReview)) return [];
-  const review = planReview as { verdict?: unknown; findings?: unknown };
-  if (review.verdict !== 'revise' || !Array.isArray(review.findings)) return [];
-  const hints: Array<{ dimension: string; grounding: string; note: string }> = [];
-  for (const f of review.findings) {
-    if (!f || typeof f !== 'object' || Array.isArray(f)) continue;
-    const { severity, dimension, grounding, note } = f as Record<string, unknown>;
-    if (severity !== 'hard') continue;
-    if (
-      typeof dimension !== 'string' ||
-      !dimension ||
-      typeof grounding !== 'string' ||
-      !grounding ||
-      typeof note !== 'string' ||
-      !note
-    ) {
-      continue;
-    }
-    hints.push({ dimension, grounding, note });
-    if (hints.length >= RECOMPILE_HINTS_CAP) break;
-  }
-  return hints;
 }
 
 export interface MasqueradeIsolationCompileInput {
@@ -1405,15 +1280,7 @@ function addLookupToken(tokens: Set<string>, raw: unknown): void {
   tokens.add(trimmed.toLowerCase());
 }
 
-/**
- * 确定性编译马甲认知隔离指令：
- * 收集本章出场/在场角色（命中本章的 scene_graph.nodes[].assetRefs 角色卡 ∪ 本章集纲 character_progressions
- * ∪ 可选 participatingCharacterIds），逐一核对在场角色 `masqueradeIdentities`（`tightly_hidden` / `suspected_tension`）。
- * 只要同章在场存在不在 `knownByCharacterIds` 集合内的其他角色：
- * 1. 向 `ChapterBrief.mustHide` 注入防上帝视角越界泄密与表里特征隔离指令；
- * 2. 向 `ChapterBrief.manipulationDirectives[].forbiddenMoves` 注入精确禁招（mode='sustain_unknown'，供 L2 逐条核对）；
- * 3. 若 `status === 'tightly_hidden'` 且本章非 `plannedRevealEpisodeRef`，向 `ChapterBrief.doNotWrite` 注入防无危机硬掉马指令。
- */
+/** 确定性编译马甲认知隔离指令（mustHide / manipulationDirectives / doNotWrite）。 */
 export function compileMasqueradeIsolationDirectives(
   input: MasqueradeIsolationCompileInput,
 ): MasqueradeIsolationCompileResult {
@@ -1841,71 +1708,6 @@ export function compileGoldenFingerSuppressionConstraints(
   }
 
   return constraints;
-}
-
-interface PlanReviewRulePatches {
-  mustHideAdditions: string[];
-  doNotWriteAdditions: string[];
-  constraintPatches: string[];
-}
-
-function appendDedup(target: string[], seen: Set<string>, values: unknown): void {
-  if (!Array.isArray(values)) return;
-  for (const raw of values) {
-    if (typeof raw !== 'string') continue;
-    const trimmed = raw.trim();
-    if (!trimmed || seen.has(trimmed)) continue;
-    seen.add(trimmed);
-    target.push(trimmed);
-  }
-}
-
-/**
- * P1-7：从 `plan_review` (`verdict === 'revise'`) 的 `hard` findings 提取结构化规则修补，
- * 使二轮重编切实更新 `mustHide`、`doNotWrite` 与 `compiled_brief_rules`，不再原地空转。
- */
-function collectPlanReviewRulePatches(planReview: unknown): PlanReviewRulePatches {
-  const mustHideAdditions: string[] = [];
-  const doNotWriteAdditions: string[] = [];
-  const constraintPatches: string[] = [];
-  if (!planReview || typeof planReview !== 'object' || Array.isArray(planReview)) {
-    return { mustHideAdditions, doNotWriteAdditions, constraintPatches };
-  }
-  const review = planReview as { verdict?: unknown; findings?: unknown };
-  if (review.verdict !== 'revise' || !Array.isArray(review.findings)) {
-    return { mustHideAdditions, doNotWriteAdditions, constraintPatches };
-  }
-  const seenHide = new Set<string>();
-  const seenDoNot = new Set<string>();
-  const seenPatch = new Set<string>();
-  for (const raw of review.findings) {
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
-    const f = raw as {
-      severity?: unknown;
-      dimension?: unknown;
-      grounding?: unknown;
-      note?: unknown;
-      mustHideAdditions?: unknown;
-      doNotWriteAdditions?: unknown;
-      constraintPatches?: unknown;
-    };
-    if (f.severity !== 'hard') continue;
-    const beforeCount = seenHide.size + seenDoNot.size + seenPatch.size;
-    appendDedup(mustHideAdditions, seenHide, f.mustHideAdditions);
-    appendDedup(doNotWriteAdditions, seenDoNot, f.doNotWriteAdditions);
-    appendDedup(constraintPatches, seenPatch, f.constraintPatches);
-    const afterCount = seenHide.size + seenDoNot.size + seenPatch.size;
-    if (afterCount === beforeCount && typeof f.note === 'string' && f.note.trim()) {
-      const dim =
-        typeof f.dimension === 'string' && f.dimension.trim() ? f.dimension.trim() : 'review';
-      const fallback = `[审核修订约束:${dim}] ${truncateCompactText(f.note.trim(), 160)}`;
-      if (!seenPatch.has(fallback)) {
-        seenPatch.add(fallback);
-        constraintPatches.push(fallback);
-      }
-    }
-  }
-  return { mustHideAdditions, doNotWriteAdditions, constraintPatches };
 }
 
 function isMissingNativeChainReadContextError(err: unknown): boolean {
@@ -2496,6 +2298,8 @@ function buildBoundedAuthorActiveSettingsText(params: {
   allowAdult: boolean;
   cardSchema?: CardSchemaSpec;
   customTableSnapshots?: CustomTableEvalSnapshotMap;
+  deltaViewEnabled?: boolean;
+  compressedBridgeMode?: boolean;
 }): string | undefined {
   if (params.assetCards.length === 0) return undefined;
   const items = compileSettingPrefix(
@@ -2508,6 +2312,8 @@ function buildBoundedAuthorActiveSettingsText(params: {
       allowAdult: params.allowAdult,
       cardSchema: params.cardSchema,
       customTableSnapshots: params.customTableSnapshots,
+      ...(params.deltaViewEnabled ? { deltaViewEnabled: true } : {}),
+      ...(params.compressedBridgeMode ? { compressedBridgeMode: true } : {}),
     },
   );
   const cardBlocks = items
@@ -2518,78 +2324,6 @@ function buildBoundedAuthorActiveSettingsText(params: {
         `  * ${item.label}：${truncateCompactText(item.content.replace(/\n+/g, '；'), 360)}`,
     );
   return cardBlocks.length > 0 ? truncateCompactText(cardBlocks.join('\n'), 1200) : undefined;
-}
-
-/** 从已通过 POV 与双轨过滤的角色卡提炼魂骨/白描字段（三项全空零输出，封顶 340 字/4 角色）。 */
-export function compileCharacterCraftAnchorsBlock(params: {
-  assetCards: readonly AssetCard[];
-  presentCardIds?: ReadonlySet<string>;
-  onStageNames?: readonly string[];
-  maxChars?: number;
-}): string | undefined {
-  const { assetCards, presentCardIds, onStageNames, maxChars = 340 } = params;
-  if (assetCards.length === 0 || maxChars <= 24) return undefined;
-
-  const hasPresentIds = Boolean(presentCardIds && presentCardIds.size > 0);
-  const onStageNameSet = new Set(
-    (onStageNames ?? []).map((n) => n.trim()).filter((n) => n.length > 0),
-  );
-  const hasStageFilter = hasPresentIds || onStageNameSet.size > 0;
-
-  const tierScore = (card: AssetCard): number => {
-    if (card.type !== 'character') return 9;
-    if (card.characterTier === 'S') return 0;
-    if (card.characterTier === 'A') return 1;
-    if (card.tier === 'core') return 2;
-    if (card.characterTier === 'B') return 3;
-    return 4;
-  };
-
-  const candidates: Array<{ card: Extract<AssetCard, { type: 'character' }>; parts: string[] }> =
-    [];
-  for (const card of assetCards) {
-    if (card.type !== 'character') continue;
-    if (hasStageFilter) {
-      const matchedById = hasPresentIds && presentCardIds!.has(card.id);
-      const matchedByName = onStageNameSet.size > 0 && onStageNameSet.has(card.name.trim());
-      if (!matchedById && !matchedByName) continue;
-    }
-
-    const parts: string[] = [];
-    const socialMask = card.personality?.socialMask?.trim();
-    if (socialMask) {
-      parts.push(`假面:${truncateCompactText(socialMask, 48)}`);
-    }
-    const ironicProp = card.appearance?.ironicProp?.trim();
-    if (ironicProp) {
-      parts.push(`私物:${truncateCompactText(ironicProp, 42)}`);
-    }
-    const idle = card.appearance?.idleActions;
-    if (idle) {
-      const idleParts: string[] = [];
-      const relaxed = idle.relaxed?.trim();
-      const tenseOrLying = idle.tenseOrLying?.trim();
-      const combatResolve = idle.combatResolve?.trim();
-      if (relaxed) idleParts.push(`松弛:${truncateCompactText(relaxed, 34)}`);
-      if (tenseOrLying) idleParts.push(`防御:${truncateCompactText(tenseOrLying, 34)}`);
-      if (combatResolve) idleParts.push(`决断:${truncateCompactText(combatResolve, 34)}`);
-      if (idleParts.length > 0) {
-        parts.push(`待机[${idleParts.join('/')}]`);
-      }
-    }
-    if (parts.length > 0) {
-      candidates.push({ card, parts });
-    }
-  }
-
-  if (candidates.length === 0) return undefined;
-  candidates.sort((a, b) => tierScore(a.card) - tierScore(b.card));
-
-  const lines: string[] = ['【人物假面/私物/待机微动作】'];
-  for (const item of candidates.slice(0, 4)) {
-    lines.push(`- ${item.card.name}：${item.parts.join('｜')}`);
-  }
-  return truncateCompactText(lines.join('\n'), maxChars);
 }
 
 async function collectPriorSpanSynopses(params: {
@@ -2618,14 +2352,14 @@ async function collectPriorSpanSynopses(params: {
   const priorEpisodeToScene = new Map<string, { sceneId: string; sceneTitle?: string }>();
 
   for (const sc of chapterScenes) {
-    const spans = sc.presentationSpans;
-    if (!Array.isArray(spans) || spans.length <= 1) continue;
-    for (const sp of spans) {
-      if (activeEpisodeIds.has(sp.episodeId)) continue;
-      const ord = epIndexById.get(sp.episodeId);
+    const boundEpIds = resolveSceneEpisodeIds(sc, sortedEpisodes);
+    if (boundEpIds.length <= 1) continue;
+    for (const epId of boundEpIds) {
+      if (activeEpisodeIds.has(epId)) continue;
+      const ord = epIndexById.get(epId);
       if (ord === undefined || ord >= targetOrdinal) continue;
-      if (!priorEpisodeToScene.has(sp.episodeId)) {
-        priorEpisodeToScene.set(sp.episodeId, { sceneId: sc.id, sceneTitle: sc.title });
+      if (!priorEpisodeToScene.has(epId)) {
+        priorEpisodeToScene.set(epId, { sceneId: sc.id, sceneTitle: sc.title });
       }
     }
   }
@@ -2841,7 +2575,10 @@ async function collectL1PreloadedSections(params: {
   );
   const cardIds = Array.from(
     new Set([
-      ...chapterScenes.flatMap((s) => [...(s.assetRefs ?? []), ...(s.location_refs ?? [])]),
+      ...chapterScenes.flatMap((s) => [
+        ...(s.assetRefs ?? []),
+        ...resolveSceneLocationIds(s, { locationCardIds: new Set() }),
+      ]),
       ...pinnedCardIds,
       ...(readContext?.pov.kind === 'character' ? [readContext.pov.subjectId] : []),
     ]),
@@ -2976,6 +2713,12 @@ async function collectL1PreloadedSections(params: {
     sessionId,
   });
   const orderedEpisodeIds = sortedEpisodes.map((e) => e.id);
+  const splitFlags = resolveSettingPrefixSplitFlagsSync({
+    run,
+    episode: mountedEpisodes[0],
+    chapterOrdinal: targetOrdinal,
+    episodes: sortedEpisodes,
+  });
   const authorActiveSettingsText =
     readContext?.pov.kind === 'author'
       ? buildBoundedAuthorActiveSettingsText({
@@ -2986,6 +2729,7 @@ async function collectL1PreloadedSections(params: {
           allowAdult,
           ...(cardSchema ? { cardSchema } : {}),
           ...(customTableSnapshots ? { customTableSnapshots } : {}),
+          ...splitFlags,
         })
       : undefined;
   const scopedArcLedger = scopeArcRegistryForBrief(
@@ -3058,7 +2802,7 @@ async function collectL1PreloadedSections(params: {
   const chapterQueryHints: string[] = [
     ...(currentEpisodeForHints?.title ? [currentEpisodeForHints.title] : []),
     ...chapterScenes.flatMap((sc) =>
-      [sc.title, ...(Array.isArray(sc.location_refs) ? sc.location_refs : [])].filter(
+      [sc.title, ...resolveSceneLocationIds(sc, { locationCardIds: new Set() })].filter(
         (v): v is string => typeof v === 'string' && v.trim().length >= 2,
       ),
     ),
@@ -3343,13 +3087,7 @@ function extractWorldSimV2BriefInputs(params: {
   };
 }
 
-/**
- * Wave 9B: normalizes & clamps `CanonicalVisualEvidence` for the brief compiler stage:
- * - Enforces `spoilerFirewallApplied === true` (fail-closed -> null).
- * - Filters out future `as-of-T` images and unredacted active-masquerade character portraits.
- * - Enforces physical `<= 3` images and `<= 7500` tokens ceiling, degrading smoothly to
- *   `text_anchor_fallback` when the target model lacks vision support.
- */
+/** Normalizes & clamps CanonicalVisualEvidence (fail-closed spoiler firewall, <=3 images / <=7500 tokens). */
 export function compileBoundedVisualEvidenceForBrief(input: {
   rawEvidence: unknown;
   assetCards?: readonly AssetCard[];
@@ -3394,7 +3132,7 @@ export function compileBoundedVisualEvidenceForBrief(input: {
  * brief 编译节点工厂。读 chapter_brief_input + scene_graph（+ 可选 episode_outlines）→ 输出 chapter_brief。
  * 纯函数（无 LLM/fs/db）—— chapterBriefSchema.parse 确保 shape（leader brief 可能带额外字段，parse 剥离）。
  */
-export function createBriefCompilerNode(): AgentNode {
+export function createBriefCompilerNode(deps?: { llmDeps?: LlmNodeDeps }): AgentNode {
   return {
     contract: BRIEF_COMPILER_CONTRACT,
     async run(input: NodeRunInput): Promise<NodeResult> {
@@ -3502,6 +3240,7 @@ export function createBriefCompilerNode(): AgentNode {
         safeSceneGraph,
         promiseRegistry,
         filteredStoryDecisions,
+        blocked: dualTrackBlocked,
       } = resolveBriefDualTrackContext({
         projectPath: run.projectPath,
         artifacts: run.artifacts,
@@ -3729,19 +3468,43 @@ export function createBriefCompilerNode(): AgentNode {
           }
         : null;
 
-      // settings_context artifact 非空 = 设定锚点存在。
       const settingsContext = run.artifacts['settings_context'];
       const settingsPresent =
         typeof settingsContext === 'string' && settingsContext.trim().length > 0;
 
-      const recompileHints = collectRecompileHints(run.artifacts['plan_review']);
-      const revisePatches = collectPlanReviewRulePatches(run.artifacts['plan_review']);
+      const revisionCtx = prepareBriefRevisionContext(run.artifacts);
+      const steeringDirectives = consumeChainSteeringDirectivesForNode(
+        run.artifacts,
+        'brief-compiler-node',
+        { includeAllDeduped: true },
+      );
+      const steeringBlock = formatChainSteeringDirectivesBlock(steeringDirectives);
+      const recompileHints = steeringBlock
+        ? [
+            ...revisionCtx.recompileHints,
+            {
+              dimension: 'mid_run_steering',
+              grounding: 'workbench_mid_run_steering',
+              note: steeringBlock,
+            },
+          ]
+        : revisionCtx.recompileHints;
+      const revisePatches = collectPlanReviewRulePatches(revisionCtx.effectivePlanReview);
+      const reconciledCharacterProgressions = reconcileCharacterProgressionsWithPlanReview({
+        characterProgressions,
+        revisePatches,
+        recompileHints,
+      });
       const hasRevisePatches =
         revisePatches.mustHideAdditions.length > 0 ||
         revisePatches.doNotWriteAdditions.length > 0 ||
-        revisePatches.constraintPatches.length > 0;
+        revisePatches.constraintPatches.length > 0 ||
+        steeringDirectives.length > 0;
 
       if (compiledBriefRules !== null || hasRevisePatches) {
+        const mergedConstraintPatches = Array.from(
+          new Set([...revisePatches.constraintPatches, ...steeringDirectives]),
+        );
         run.artifacts['compiled_brief_rules'] = {
           ...(compiledBriefRules ?? { doNotWriteItems: [] }),
           doNotWriteItems: Array.from(
@@ -3753,8 +3516,8 @@ export function createBriefCompilerNode(): AgentNode {
           ...(revisePatches.mustHideAdditions.length > 0
             ? { mustHideAdditions: revisePatches.mustHideAdditions }
             : {}),
-          ...(revisePatches.constraintPatches.length > 0
-            ? { constraintPatches: revisePatches.constraintPatches }
+          ...(mergedConstraintPatches.length > 0
+            ? { constraintPatches: mergedConstraintPatches }
             : {}),
         };
       }
@@ -3894,7 +3657,7 @@ export function createBriefCompilerNode(): AgentNode {
         ...(mergedDoNotWrite !== leaderBrief.doNotWrite ? { doNotWrite: mergedDoNotWrite } : {}),
         manipulationDirectives: mergedDirectives.length > 0 ? mergedDirectives : undefined,
         emotionTarget,
-        characterProgressions,
+        characterProgressions: reconciledCharacterProgressions,
         ...(resolvedClimaxAndTwistPlan ? { climaxAndTwistPlan: resolvedClimaxAndTwistPlan } : {}),
         ...(recompileHints.length > 0 ? { recompileHints } : {}),
       };
@@ -4406,46 +4169,65 @@ export function createBriefCompilerNode(): AgentNode {
           : {}),
       });
 
-      // Keep sceneExecutionContractMarkdown exclusively at top-level chapterTask; skip duplicate character anchors when micro-bible is present.
-      const hasOnStageMicroBible =
-        Boolean(sceneExecutionContractMarkdown) &&
-        chapterScreenwritingContract.onStageCharacters.length > 0;
-      const characterCraftBlock = hasOnStageMicroBible
-        ? undefined
-        : compileCharacterCraftAnchorsBlock({
+      const characterCraftBlock =
+        sceneExecutionContractMarkdown && chapterScreenwritingContract.onStageCharacters.length > 0
+          ? undefined
+          : compileCharacterCraftAnchorsBlock({
+              assetCards: normalizedAssetCards,
+              presentCardIds: presentCharIds,
+              onStageNames: simGate.worldSimulationSheet?.onStageCharacters,
+              maxChars: 340,
+            });
+      const authorialCtx = await resolveChapterAuthorialContextForRun({
+        run,
+        creativeBrief: creativeBriefSource,
+        worldSetting: run.artifacts['world_setting'],
+        episode: currentEpisodeEntry as Parameters<
+          typeof resolveChapterAuthorialContextForRun
+        >[0]['episode'],
+        chapterId: targetChapterIdForBrief,
+        chapterOrdinal: targetOrdinal,
+        sceneIds: [...chapterSceneIds],
+        onStageEntities: normalizedAssetCards.filter((c) => presentCharIds.has(c.id)),
+        outlineText: chapterSignalText,
+        episodeOutlines,
+        storyUnits: storyUnitsSource,
+        outlinePhases: outlinePhasesSource,
+        sceneGraph,
+        allowAdult,
+        povKind:
+          readContext?.pov.kind === 'reader' || readContext?.pov.kind === 'character'
+            ? readContext.pov.kind
+            : 'author',
+      });
+      const mergedAnchors = mergeProtectedEpisodeAnchorSupplements(
+        finalPreloadedSections?.episodeAnchors,
+        [
+          v3Context.episodeAnchorsSupplement,
+          wave7Guidance?.text,
+          characterCraftBlock,
+          authorialCtx.tierDBlock,
+          ...compileBriefPhaseBridgeAndDriftNotices({
+            outlinePhases: outlinePhasesSource,
+            currentEpisode: currentEpRec,
+            episodeOutlines: safeEpisodeOutlines,
+            storyUnits: storyUnitsSource,
             assetCards: normalizedAssetCards,
-            presentCardIds: presentCharIds,
-            onStageNames: simGate.worldSimulationSheet?.onStageCharacters,
-            maxChars: 340,
-          });
-      const anchorTailSupplements = [
-        v3Context.episodeAnchorsSupplement,
-        wave7Guidance?.text,
-        characterCraftBlock,
-      ].filter((part): part is string => typeof part === 'string' && part.trim().length > 0);
-      if (anchorTailSupplements.length > 0) {
+            rawAssetCards: normalizedRawCards,
+            cardSchema,
+            allowAdult,
+            blockedEntityIds: dualTrackBlocked.blockedEntityIds,
+            projectPath: run.projectPath,
+            artifacts: run.artifacts,
+            rulesConfig,
+          }),
+        ],
+        STRUCTURAL_NO_SPOILER_AND_COGNITION_DIRECTIVE,
+        PRELOAD_BLOCK_CHAR_QUOTAS.episodeAnchors,
+      );
+      if (mergedAnchors) {
         finalPreloadedSections = finalPreloadedSections ?? {};
-        const existingAnchors = finalPreloadedSections.episodeAnchors?.trim() ?? '';
-        const hasNoSpoilerDirective = existingAnchors.includes(
-          STRUCTURAL_NO_SPOILER_AND_COGNITION_DIRECTIVE,
-        );
-        const elasticBody = hasNoSpoilerDirective
-          ? existingAnchors
-              .replace(STRUCTURAL_NO_SPOILER_AND_COGNITION_DIRECTIVE, '')
-              .replace(/\n{3,}/g, '\n\n')
-              .trim()
-          : existingAnchors;
-        const protectedTails = hasNoSpoilerDirective
-          ? [...anchorTailSupplements, STRUCTURAL_NO_SPOILER_AND_COGNITION_DIRECTIVE]
-          : anchorTailSupplements;
-        const mergedAnchors = composeWithProtectedTail(
-          elasticBody,
-          protectedTails,
-          PRELOAD_BLOCK_CHAR_QUOTAS.episodeAnchors,
-        );
-        if (mergedAnchors) {
-          finalPreloadedSections.episodeAnchors = mergedAnchors;
-        }
+        finalPreloadedSections.episodeAnchors = mergedAnchors;
       }
 
       const chapterBrief: ChapterBrief = {
@@ -4457,80 +4239,83 @@ export function createBriefCompilerNode(): AgentNode {
         ...(preloadResult.spatialTacticalPacket
           ? { spatialTacticalPacket: preloadResult.spatialTacticalPacket }
           : {}),
-        ...(simGate.undercurrentCollisions && simGate.undercurrentCollisions.length > 0
+        ...(simGate.undercurrentCollisions?.length
           ? { undercurrentCollisions: simGate.undercurrentCollisions }
           : {}),
-        ...(simGate.sceneAgendaSubtexts && simGate.sceneAgendaSubtexts.length > 0
+        ...(simGate.sceneAgendaSubtexts?.length
           ? { sceneAgendaSubtexts: simGate.sceneAgendaSubtexts }
           : {}),
         requiredToolCheckSpecs: simGate.requiredToolCheckSpecs,
         ...(preflightWarnings.length > 0 ? { preflightStaleWarnings: preflightWarnings } : {}),
       };
 
-      const result = chapterBriefSchema.safeParse(chapterBrief);
-      if (!result.success) {
-        const msg = result.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
+      const patched = await validateAndPatchCompiledBrief({
+        chapterBrief,
+        revisionCtx,
+        artifacts: run.artifacts,
+        llmDeps: deps?.llmDeps,
+        allowAdult,
+        dualTrackBlocked,
+        mandatoryMustHideItems: [...masqueradeIsolation.mustHideItems],
+        lockedDoNotWriteItems: [
+          ...masqueradeIsolation.doNotWriteItems,
+          ...suppressionConstraints,
+          ...(compiledBriefRules?.doNotWriteItems ?? []),
+          ...(v3Context.freeformDoNotWriteRule ? [v3Context.freeformDoNotWriteRule] : []),
+        ],
+      });
+      if (!patched.ok) {
         return {
           stateKey: 'chapter_brief',
           artifact: {
             error: true,
             nodeId: 'brief-compiler-node',
-            message: `brief schema reject: ${msg}`,
+            message: `brief schema reject: ${patched.message}`,
           },
         };
       }
+      const result = { data: patched.data };
 
-      const existingWritingMemory =
-        run.artifacts['writing_memory'] &&
-        typeof run.artifacts['writing_memory'] === 'object' &&
-        !Array.isArray(run.artifacts['writing_memory'])
-          ? (run.artifacts['writing_memory'] as Record<string, unknown>)
-          : undefined;
-      const compiledMemory = await compileWritingMemory({
-        run,
+      const existingWritingMemory = asPlainObject(run.artifacts['writing_memory']);
+      const hadPriorWmMeta = asPlainObject(run.artifacts['writing_memory_meta']) !== undefined;
+      const wmKey = buildWritingMemoryCacheKey({
+        runId: run.runId,
         episodeId,
-        brief: result.data,
-        graph: sceneGraph,
+        targetChapterId: targetChapterIdForBrief,
+        artifacts: run.artifacts,
+        allowAdult,
+        rulesConfig,
+        chapterOverrides,
+        pinnedCardIds: extractPinnedCardIdsSync(
+          run.projectPath,
+          run.artifacts,
+          targetChapterIdForBrief,
+          episodeId,
+        ),
+        briefData: result.data,
+        nativeOp: currentNativeChapterOperation(),
       });
-      const compiledHasActual = Boolean(
-        compiledMemory.actual.state !== undefined ||
-          compiledMemory.actual.evidence !== undefined ||
-          compiledMemory.actual.domain !== undefined ||
-          compiledMemory.actual.cognition !== undefined ||
-          compiledMemory.actual.support !== undefined,
-      );
-      const existingPrefetchedWorld =
-        existingWritingMemory?.prefetchedWorld &&
-        typeof existingWritingMemory.prefetchedWorld === 'object' &&
-        !Array.isArray(existingWritingMemory.prefetchedWorld)
-          ? (existingWritingMemory.prefetchedWorld as WritingMemoryPacket['prefetchedWorld'])
-          : undefined;
-      const resolvedPrefetchedWorld = compiledMemory.prefetchedWorld ?? existingPrefetchedWorld;
-      const writingMemory: WritingMemoryPacket = existingWritingMemory
-        ? {
-            ...compiledMemory,
-            actual:
-              !compiledHasActual &&
-              existingWritingMemory.actual &&
-              typeof existingWritingMemory.actual === 'object' &&
-              !Array.isArray(existingWritingMemory.actual)
-                ? (existingWritingMemory.actual as WritingMemoryPacket['actual'])
-                : compiledMemory.actual,
-            ...(!compiledHasActual && Array.isArray(existingWritingMemory.gaps)
-              ? {
-                  gaps: [
-                    ...new Set([
-                      ...(existingWritingMemory.gaps as unknown[]).filter(
-                        (g): g is string => typeof g === 'string',
-                      ),
-                      ...compiledMemory.gaps,
-                    ]),
-                  ],
-                }
-              : {}),
-            ...(resolvedPrefetchedWorld ? { prefetchedWorld: resolvedPrefetchedWorld } : {}),
-          }
-        : compiledMemory;
+      let writingMemory: WritingMemoryPacket;
+      if (canReuseCachedWritingMemory(run.artifacts, wmKey, run.runId, episodeId)) {
+        writingMemory = existingWritingMemory as unknown as WritingMemoryPacket;
+      } else {
+        const cm = await compileWritingMemory({
+          run,
+          episodeId,
+          brief: result.data,
+          graph: sceneGraph,
+        });
+        writingMemory = mergeCompiledWritingMemoryFallback(
+          cm,
+          existingWritingMemory,
+          hadPriorWmMeta,
+        );
+        if (wmKey && episodeId && isSubstantiveHealthyWritingMemory(writingMemory)) {
+          run.artifacts['writing_memory_meta'] = { key: wmKey, runId: run.runId, episodeId };
+        } else {
+          delete run.artifacts['writing_memory_meta'];
+        }
+      }
       run.artifacts['writing_memory'] = writingMemory;
       const settingsSegments = readSettingsCompileSegments(
         run.artifacts['settings_context_report'],
@@ -4572,9 +4357,10 @@ export function createBriefCompilerNode(): AgentNode {
             overloaded: compiled.report.overloaded,
             actions: compiled.report.degraded.map((d) => `${d.segment}:${d.action}`).join(' | '),
           },
-          'brief-compiler: 热层降级梯触发（机械异常量级或 ACP 字节预算梯）',
+          'brief-compiler: 热层降级梯触发',
         );
       }
+      patched.commitArtifacts();
       return { stateKey: 'chapter_brief', artifact: compiled.brief };
     },
   };

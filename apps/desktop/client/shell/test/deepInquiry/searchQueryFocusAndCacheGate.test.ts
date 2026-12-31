@@ -5,8 +5,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   closeProjectSqliteDatabase,
   openProjectSqliteDatabase,
-} from '../../main/db/projectDatabase';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+} from '@closure/storage-engine/db/projectDatabase';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import {
   buildUrlCacheKey,
   buildWikiCacheKey,
@@ -18,7 +18,7 @@ import {
   SISTER_USER_PROMPT_MAX_BYTES,
   buildSisterColumnarTurnPrompt,
   utf8ByteLength,
-} from '../../main/runtime/deepInquiryKvHelpers';
+} from '@closure/creative-domains/runtime/deepInquiryKvHelpers';
 import {
   deepResearchWebAndWikisForInquiry,
   extractFocusedSearchQueries,
@@ -28,7 +28,7 @@ import {
 import {
   extractSearchFocusAnchors,
   shouldAcceptWebHitForDeepFetch,
-} from '../../main/runtime/deepInquiry/searchQueryFocus';
+} from '@closure/shell-core/runtime/deepInquiry/searchQueryFocus';
 import { rmBestEffort } from '../rmBestEffort';
 
 let sqliteUsable = true;

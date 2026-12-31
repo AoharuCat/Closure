@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../../shared/store/appStore';
+import { useLintStore } from '../../shared/store/lintStore';
 import { useToastStore } from '../../shared/store/toastStore';
 import { flushPendingEditorContent } from '../../shared/store/editorContentFlush';
 import { canonicalProjectPath } from '../../shared/store/canonicalProjectPath';
@@ -32,11 +33,17 @@ import { useDialogMotion } from '../../shared/components/settings/useDialogMotio
 import { useModalStackRegistration } from '../../shared/store/modalStackStore';
 import type { LintFixPatch, LintIssue } from '@closure/shared-contracts';
 import { getCachedWritingRules } from '../writing-rules/writingRulesApi';
+import { useI18n } from '../../shared/i18n/useI18n';
+import { DepictionAndDriftView } from './DepictionAndDriftView';
+import { resolveCandidatePool, selectShuffledCandidateAtStep } from './lintCandidatePool';
 import './LintPanel.css';
+import { callDesktop, getDesktopBridge, hasDesktopMethod } from '../../shared/api/callDesktop';
+
+export { selectShuffledCandidateAtStep };
 
 type Props = { t: (key: string, vars?: Record<string, string | number>) => string };
 
-type LintViewMode = 'static' | 'radar';
+type LintViewMode = 'static' | 'radar' | 'exposure';
 
 /** CR-021：渲染上限（行级 DOM 节点——千级命中直渲染会卡）。 */
 const MAX_RENDERED_ISSUES = 300;
@@ -44,97 +51,6 @@ const MAX_RENDERED_ISSUES = 300;
 /** 删除类补丁判定（replacements=[''] = 确定性删除命中文字；上游 fix.ts 空 replacement 语义）。 */
 function isDeletionPatch(patch: LintFixPatch): boolean {
   return patch.replacements[0] === '';
-}
-
-/** 常见 AI 八股词族候选替换池（供静态去八股无放回洗牌轮换）。 */
-const SLOP_FAMILY_CANDIDATES: Record<string, readonly string[]> = {
-  不由得: ['暗自', '一时', '指尖微顿', '未及多想便'],
-  下意识地: ['顺手', '本能地', '条件反射般', '几乎在同一瞬'],
-  深吸一口气: ['缓缓吐出一口浊气', '压住翻涌的呼吸', '胸口微伏', '敛息半秒'],
-  嘴角勾起一抹弧度: ['唇角微挑', '似笑非笑地抬眼', '眉梢轻扬', '神色微松'],
-  瞳孔微缩: ['目光骤然一凛', '视线定在原地', '眼底微沉', '睫毛轻颤'],
-  闪过一丝: ['掠过一抹', '浮起几分', '暗藏一分', '透出半点'],
-  仿佛: ['恰似', '恍若', '倒像', '直如'],
-  宛如: ['好似', '如同', '活像', '俨然'],
-  与此同时: ['同一瞬', '话音未落', '另一侧', '紧接着'],
-  霎时间: ['转眼间', '须臾', '呼吸之间', '眨眼工夫'],
-};
-
-function fnv1a32(input: string): number {
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < input.length; i += 1) {
-    hash ^= input.charCodeAt(i);
-    hash = Math.imul(hash, 0x01000193);
-  }
-  return hash >>> 0;
-}
-
-function mulberry32(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-function shuffleDeterministic(items: readonly string[], seedKey: string): string[] {
-  const arr = [...items];
-  const rand = mulberry32(fnv1a32(seedKey));
-  for (let i = arr.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(rand() * (i + 1));
-    const tmp = arr[i]!;
-    arr[i] = arr[j]!;
-    arr[j] = tmp;
-  }
-  return arr;
-}
-
-/**
- * Deterministic without-replacement candidate selector:
- * Cycles through all N candidates in shuffled order before starting a new shuffled round,
- * ensuring the boundary across rounds never repeats the immediate previous word.
- */
-export function selectShuffledCandidateAtStep(
-  pool: readonly string[],
-  baseSeed: string,
-  step: number,
-): { word: string; indexInRound: number; total: number } {
-  const unique = Array.from(new Set(pool.filter((w) => w.length > 0)));
-  if (unique.length === 0) return { word: '', indexInRound: 0, total: 0 };
-  if (unique.length === 1) return { word: unique[0]!, indexInRound: 1, total: 1 };
-
-  const n = unique.length;
-  const round = Math.floor(step / n);
-  const idx = step % n;
-  const order = shuffleDeterministic(unique, `${baseSeed}:r${round}`);
-  if (round > 0) {
-    const prevOrder = shuffleDeterministic(unique, `${baseSeed}:r${round - 1}`);
-    const prevLast = prevOrder[prevOrder.length - 1];
-    if (order[0] === prevLast && order.length > 1) {
-      const tmp = order[0]!;
-      order[0] = order[1]!;
-      order[1] = tmp;
-    }
-  }
-  return {
-    word: order[idx]!,
-    indexInRound: idx + 1,
-    total: n,
-  };
-}
-
-function resolveCandidatePool(issue: LintIssue): readonly string[] {
-  const fromFix = issue.fix?.replacements?.filter((r) => r.length > 0) ?? [];
-  if (fromFix.length >= 2) return fromFix;
-  const fromDict = SLOP_FAMILY_CANDIDATES[issue.match];
-  if (fromDict && fromDict.length >= 2) {
-    return fromFix.length === 1 && !fromDict.includes(fromFix[0]!)
-      ? [fromFix[0]!, ...fromDict]
-      : fromDict;
-  }
-  return [];
 }
 
 const RADAR_STOPWORDS = new Set([
@@ -425,12 +341,7 @@ export function LintPanel({ t }: Props) {
     setLintSeverityFilter,
     toggleLintChapterSelected,
     setLintConfirmOpen,
-    openFile,
-    currentProject,
-    resolvedLocale,
-    novelChapters,
-    creativeFields,
-  } = useAppStore(
+  } = useLintStore(
     useShallow((s) => ({
       lintReport: s.lintReport,
       lintChapterFiles: s.lintChapterFiles,
@@ -451,15 +362,32 @@ export function LintPanel({ t }: Props) {
       setLintSeverityFilter: s.setLintSeverityFilter,
       toggleLintChapterSelected: s.toggleLintChapterSelected,
       setLintConfirmOpen: s.setLintConfirmOpen,
+    })),
+  );
+  const {
+    openFile,
+    currentProject,
+    resolvedLocale,
+    novelChapters,
+    creativeFields,
+    lintSubView,
+    setLintSubView,
+  } = useAppStore(
+    useShallow((s) => ({
       openFile: s.openFile,
       currentProject: s.currentProject,
       resolvedLocale: s.resolvedLocale,
       novelChapters: s.novelChapters,
       creativeFields: s.creativeFields,
+      lintSubView: s.lintSubView,
+      setLintSubView: s.setLintSubView,
     })),
   );
 
-  const [viewMode, setViewMode] = useState<LintViewMode>('static');
+  const { tOr } = useI18n(resolvedLocale);
+  const viewMode: LintViewMode = lintSubView ?? 'static';
+  const setViewMode = setLintSubView;
+  const [exposureRefreshToken, setExposureRefreshToken] = useState(0);
   const [collapsedFamilies, setCollapsedFamilies] = useState<Record<string, boolean>>({});
   const [candidateSteps, setCandidateSteps] = useState<Record<string, number>>({});
   const [pendingCandidate, setPendingCandidate] = useState<PendingCandidateFix | null>(null);
@@ -684,8 +612,8 @@ export function LintPanel({ t }: Props) {
         useToastStore.getState().showToast(t('lint.openFailed'), 'error');
         return;
       }
-      const name = chapter.filePath.split(/[/\\]/).pop() || chapter.filePath;
-      openFile(chapter.filePath, name, content, {
+      const normalizedPath = chapter.filePath.replace(/\\/g, '/');
+      openFile(normalizedPath, normalizedPath.split('/').pop() || normalizedPath, content, {
         reveal: { line: issue.line, column: issue.column, text: issue.match },
       });
     } catch {
@@ -696,18 +624,16 @@ export function LintPanel({ t }: Props) {
   const handleConfirmSingleCandidate = async () => {
     if (!pendingCandidate || applyingCandidate) return;
     const projectPath = currentProject?.path;
-    const bridge = (
-      window as unknown as {
-        closureDesktop?: {
+    const bridge = getDesktopBridge() as unknown as
+      | {
           lint?: {
             lintApplyFix?: (input: {
               projectPath: string;
               patches: LintFixPatch[];
             }) => Promise<unknown>;
           };
-        };
-      }
-    ).closureDesktop;
+        }
+      | undefined;
 
     const patch: LintFixPatch = {
       chapterId: pendingCandidate.issue.chapterId,
@@ -819,9 +745,9 @@ export function LintPanel({ t }: Props) {
             !refreshedTab.unloaded
           ) {
             if (refreshedTab.content !== refreshedTab.savedContent) {
-              if (typeof window.closureDesktop?.fs?.readFile === 'function') {
+              if (hasDesktopMethod('fs', 'readFile')) {
                 try {
-                  const disk = await window.closureDesktop.fs.readFile(refreshedTab.path);
+                  const disk = await callDesktop('fs', 'readFile', refreshedTab.path);
                   if (typeof disk === 'string') {
                     fresh.reconcileExternalFile(refreshedTab.path, disk, refreshedTab.savedContent);
                   }
@@ -892,6 +818,14 @@ export function LintPanel({ t }: Props) {
           >
             {t('writingRulesStudio.lint.viewRadar')}
           </ToggleButton>
+          <ToggleButton
+            size="small"
+            data-lint-view="exposure"
+            checked={viewMode === 'exposure'}
+            onClick={() => setViewMode('exposure')}
+          >
+            {tOr('lint.exposure.tabLabel', '描绘曝光与漂移')}
+          </ToggleButton>
         </div>
 
         {viewMode === 'static' ? (
@@ -934,7 +868,7 @@ export function LintPanel({ t }: Props) {
               </span>
             ) : null}
           </>
-        ) : (
+        ) : viewMode === 'radar' ? (
           <>
             <span className="lint-radar-window-label">
               {t('writingRulesStudio.lint.radarWindowLabel', { n: radarData.windowCount })}
@@ -949,10 +883,22 @@ export function LintPanel({ t }: Props) {
               {t('writingRulesStudio.lint.radarRescanBtn')}
             </Button>
           </>
+        ) : (
+          <Button
+            size="small"
+            appearance="secondary"
+            disabled={!currentProject}
+            data-lint-exposure-refresh
+            onClick={() => setExposureRefreshToken((n) => n + 1)}
+          >
+            {tOr('lint.exposure.refreshBtn', '刷新记录')}
+          </Button>
         )}
       </div>
 
-      {viewMode === 'radar' ? (
+      {viewMode === 'exposure' ? (
+        <DepictionAndDriftView refreshToken={exposureRefreshToken} />
+      ) : viewMode === 'radar' ? (
         <div className="lint-radar-container" data-testid="lint-radar-view">
           {!currentProject ? (
             <PanelEmpty iconName="dataUsage" decorated={false} title={t('lint.noProject')} />

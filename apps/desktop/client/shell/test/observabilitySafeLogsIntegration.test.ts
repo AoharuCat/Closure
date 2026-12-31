@@ -12,7 +12,7 @@ const oldDirectory = process.env.CLOSURE_LOG_DIR;
 let root: string | undefined,
   db: Database.Database | undefined,
   service: ObservationService | undefined;
-let logs: typeof import('../main/logger') | undefined;
+let logs: typeof import('@closure/shell-core/logger') | undefined;
 afterEach(async () => {
   service?.dispose();
   db?.close();
@@ -27,7 +27,7 @@ it('takes real Pino safe breadcrumbs into a sealed report and an explicitly sele
   root = mkdtempSync(path.join(os.tmpdir(), 'closure-safe-log-flow-'));
   process.env.CLOSURE_LOG_DIR = path.join(root, 'logs');
   vi.resetModules();
-  logs = await import('../main/logger');
+  logs = await import('@closure/shell-core/logger');
   const secret = 'SECRET_SENTINEL_raw_message_key_model_reply';
   const error = new TypeError(secret);
   const applicationFile = fileURLToPath(

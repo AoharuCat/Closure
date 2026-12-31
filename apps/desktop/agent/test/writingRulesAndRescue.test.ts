@@ -6,7 +6,10 @@ import { z } from 'zod';
 
 vi.mock('virtual:closure-i18n/manifest', () => ({
   availableLocales: ['zh-CN'],
-  localeLoaders: { 'zh-CN': async () => ({ default: {} }) },
+  i18nFeatureDomains: [],
+  topKeyToDomain: {},
+  localeCoreLoaders: { 'zh-CN': async () => ({ default: {} }) },
+  localeDomainLoaders: { 'zh-CN': {} },
 }));
 import {
   STYLE_STAGE_SLOTS,
@@ -55,7 +58,7 @@ import {
 } from '../src/tool/dispatch-planners';
 import { registerBuiltinTools } from '../src/tool/builtin';
 import type { GenerateFn } from '../src/nodes/llm-node';
-import type { AgentLoopInput } from '../src/nodes/agent-loop';
+import type { AgentLoopInput } from '../src/nodes/native-agent-loop';
 import type { NodeRunInput, RunSnapshot } from '../src/contracts/run';
 import type { GenerateResult } from '../src/provider/ipc-provider';
 import type { SkillExecutorRef, ToolContext, ToolDefinition } from '../src/types';
@@ -151,9 +154,7 @@ function textTurn(content: string): GenerateResult {
   return { content, finishReason: 'stop' };
 }
 
-// ════════════════════════════════════════════════════════════════════════════
 // 1. 首批 12 套（60 张）五环节白盒风格卡与双红线净室校验
-// ════════════════════════════════════════════════════════════════════════════
 
 describe('1. 五环节白盒风格卡（12 套 60 张）与双红线净室核验', () => {
   it('内置 12 套完整套卡（10 套常规 + 2 套 R18 专属），共 60 张合法白盒镜头卡且单卡编译 <= 250 字', () => {
@@ -271,9 +272,7 @@ describe('1. 五环节白盒风格卡（12 套 60 张）与双红线净室核验
   });
 });
 
-// ════════════════════════════════════════════════════════════════════════════
 // 2. D1–D8 镜头纪律编译器：0 字节静默与 5 级冲突仲裁器
-// ════════════════════════════════════════════════════════════════════════════
 
 describe('2. D1–D8 镜头纪律编译器与冲突仲裁器', () => {
   it('总开关关闭或单维度关闭时编译产物严格为 0 字节，绝无否定式反向污染', () => {

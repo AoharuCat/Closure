@@ -3,29 +3,33 @@ import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
-import type { PiNativeTurnInput, PiNativeToolCall } from '@closure/shared-contracts';
+import type { PiNativeToolCall, PiNativeTurnInput } from '@closure/shared-contracts';
 import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
 const transport = vi.hoisted(() => ({ generate: undefined as (() => unknown) | undefined }));
-vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({ keys: [] }) }));
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: (ref: { keyId: string; modelId: string }) => ({
-    ...ref,
-    protocol: 'openai-compatible',
-  }),
-  handleGenerateText: () => {
-    throw new Error('unexpected physical transport');
-  },
-  handleGenerateTextStream: () => {
-    if (!transport.generate) throw new Error('unexpected physical transport');
-    return transport.generate();
-  },
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: () => ({ keys: [] }),
 }));
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: (ref: { keyId: string; modelId: string }) => ({
+      ...ref,
+      protocol: 'openai-compatible',
+    }),
+    handleGenerateText: () => {
+      throw new Error('unexpected physical transport');
+    },
+    handleGenerateTextStream: () => {
+      if (!transport.generate) throw new Error('unexpected physical transport');
+      return transport.generate();
+    },
+  })),
+);
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
-import * as factory from '../../main/runtime/piDurable/factory';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import * as factory from '@closure/pi-runtime-host/runtime/piDurable/factory';
 import {
   captureNativeOriginalRequestBookendForProject,
   captureResearchToolParentForProject,
@@ -36,13 +40,12 @@ import {
   captureNativeOriginalRequestBookend,
   type NativeOriginalRequestBookend,
   type NativeOriginalRequestParent,
-} from '../../main/runtime/piDurable/nativeOriginalRequestBookend';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
-import { ensureProject } from '../../main/db/projectRepository';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestBookend';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
 import { createEmptyProjectDocument, saveProject } from '../../main/sync';
-import { closeDb } from '../../main/db';
+import { closeDb } from '@closure/storage-engine/db';
 import { rmBestEffort } from '../rmBestEffort';
-
 const root = mkdtempSync(
   join(process.env.NATIVE_ORIGINAL_BOOKEND_FIXTURE_ROOT ?? tmpdir(), 'original-cancel-bookend-'),
 );
@@ -68,8 +71,7 @@ function turn(projectPath: string, requestId: string): PiNativeTurnInput {
     requestId,
     modelRef,
     userContent: 'synthetic native original',
-    // These are read-bookend fixtures: issue an actual native read mode rather
-    // than the caller's unresolved framework "default" permission label.
+    // Read-bookend fixture: explicit native discussion permission mode.
     tools: [],
     maxRounds: 2,
     permissionMode: 'discussion',

@@ -5,14 +5,14 @@ import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import type { SqliteValue } from '@earendil-works/pi-durable/storage/sqlite';
-import { openClosurePiDurableRuntime } from '../../main/runtime/piDurable/factory';
-import { readNativeSessionPresentationWitness } from '../../main/runtime/piDurable/nativeSessionPresentationWitness';
+import { openClosurePiDurableRuntime } from '@closure/pi-runtime-host/runtime/piDurable/factory';
+import { readNativeSessionPresentationWitness } from '@closure/pi-runtime-host/runtime/piDurable/nativeSessionPresentationWitness';
 import {
   projectAuthorSessionPending,
   readAuthorSessionPresentation,
-} from '../../main/runtime/researchAuthor/authorSessionPresentation';
-import type { BetterSqliteTransactionContext } from '../../main/runtime/piDurable/sqliteAdapter';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+} from '@closure/pi-runtime-host/runtime/researchAuthor/authorSessionPresentation';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { makeFauxModels, rmBestEffort } from './piDurableFixture';
 
 const root = mkdtempSync(join(tmpdir(), 'native-empty-presentation-'));

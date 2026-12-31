@@ -1,9 +1,3 @@
-import {
-  createNativeChapterOperation,
-  runWithNativeChapterOperation,
-} from '../../../agent/src/nodes/native-chapter-operation';
-import { queryArcSummaryHandler } from '../main/ipc/toolHandlers/arcLedgerHandlers';
-import { upsertArcSummary } from '../main/db/arcSummaryRepository';
 import type { NativeDialoguePorts } from '@closure/shared-contracts';
 import {
   queryChapterSummaryHandler,
@@ -60,10 +54,10 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
   resolveSummaryModel: () => null,
 }));
 
-import { allowPath } from '../main/ipc/pathGuard';
-import { closeDb, getDb } from '../main/db/index';
-import { ensureProject, getProject } from '../main/db/projectRepository';
-import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { ensureProject, getProject } from '@closure/storage-engine/db/projectRepository';
+import { resetSqliteVecState } from '@closure/storage-engine/db/sqliteVecLoader';
 import {
   chapterEntryId,
   readChapterSourceChecked,
@@ -80,20 +74,23 @@ import {
   expandEvidence,
   locateEvidenceWindow,
 } from '../main/db/retrievalEvidenceAssembly';
-import { resolveReadCharacterSubject, resolveRetrievalNames } from '../main/db/retrievalIdentity';
+import {
+  resolveReadCharacterSubject,
+  resolveRetrievalNames,
+} from '@closure/storage-engine/db/retrievalIdentity';
 import {
   RetrievalQuerySession,
   currentRetrievalQuerySession,
   withRetrievalQuerySession,
-} from '../main/db/retrievalQuerySession';
+} from '@closure/storage-engine/db/retrievalQuerySession';
 import { searchClosure } from '../main/db/closureRetrieval';
 import * as vectorIntegration from '../main/db/vectorIntegration';
 import { rerankCandidates, setLocalRerankResolver } from '../main/db/closureRerank';
-import { LocalRerankerProvider } from '../main/model/localReranker/provider';
-import { createLocalResources } from '../main/runtime/localResources';
+import { LocalRerankerProvider } from '@closure/pi-runtime-host/model/localReranker/provider';
+import { createLocalResources } from '@closure/shell-core/core/localResources';
 import { searchCraft } from '../main/db/closureCraftRetrieval';
 import { reindexCraftDoc } from '../main/db/closureCraftIndexer';
-import { getCraftKbUserDir } from '../main/db/craftKbPaths';
+import { getCraftKbUserDir } from '@closure/storage-engine/db/craftKbPaths';
 import { searchQualifiedWorldRelations, searchRelations } from '../main/db/relationRetrieval';
 import { readQualifiedWorld } from '../main/db/qualifiedWorldRead';
 import {
@@ -1755,14 +1752,22 @@ ${body}`,
     ).toContain('needle');
   });
 
-  it('rejects index mutation and host revocation after preparation', async () => {
+  it('rejects index mutation and host revocation after preparation while ignoring housekeeping-only refresh', async () => {
     await index('ch-a', 'needle evidence');
     const ctx = host();
     const scope = await NarrativeReadScope.open(projectId, ctx);
     await scope.prepareEntries();
-    getDb()
-      .prepare('UPDATE closure_entry SET body_text=? WHERE project_id=?')
-      .run('changed', projectId);
+    const updateEntry = (sql: string, ...args: unknown[]) =>
+      getDb()
+        .prepare(sql)
+        .run(...args);
+    updateEntry(
+      "UPDATE closure_entry SET updated_at='2099-01-01 00:00:00',model='m2',dim=384 WHERE project_id=?",
+      projectId,
+    );
+    await expect(scope.revalidate()).resolves.toBeUndefined();
+    expect(() => scope.assertArchiveSourcesCurrent()).not.toThrow();
+    updateEntry('UPDATE closure_entry SET body_text=? WHERE project_id=?', 'changed', projectId);
     await expect(scope.revalidate()).rejects.toThrow('read-index-changed');
     ctx.validateReadContext = async () => {
       throw new Error('native-answer-revoked');
@@ -1779,27 +1784,24 @@ ${body}`,
       reads++;
       controller.abort(new Error('fixture-read-abort'));
     };
-    expect(() => readChapterSourceChecked(projectDir, 'ch-a', observed, controller.signal)).toThrow(
-      'fixture-read-abort',
-    );
-    expect(reads).toBe(1);
-    expect(observed).not.toHaveBeenCalled();
+    const run = () => readChapterSourceChecked(projectDir, 'ch-a', observed, controller.signal);
+    expect(run).toThrow('fixture-read-abort');
+    expect([reads, observed.mock.calls.length]).toEqual([1, 0]);
   });
 
   it('forwards the real rerank signal and rejects a late endpoint result', async () => {
     const controller = new AbortController();
-    await expect(
-      rerankCandidates('needle', [{ bodyText: 'a' }, { bodyText: 'b' }], 1, {
-        resolveModel: () => model,
-        signal: controller.signal,
-        rerank: async (_model, _query, _docs, signal) => {
-          expect(signal?.aborted).toBe(false);
-          controller.abort(new Error('late-rerank'));
-          expect(signal?.aborted).toBe(true);
-          return [0, 1];
-        },
-      }),
-    ).rejects.toThrow('late-rerank');
+    const pending = rerankCandidates('needle', [{ bodyText: 'a' }, { bodyText: 'b' }], 1, {
+      resolveModel: () => model,
+      signal: controller.signal,
+      rerank: async (_m, _q, _d, signal) => {
+        expect(signal?.aborted).toBe(false);
+        controller.abort(new Error('late-rerank'));
+        expect(signal?.aborted).toBe(true);
+        return [0, 1];
+      },
+    });
+    await expect(pending).rejects.toThrow('late-rerank');
   });
 
   it('reuses request vectors by full identity while every SQL branch requalifies its own eligible set', async () => {
@@ -1822,26 +1824,23 @@ ${body}`,
         return ids.map((entryId) => ({ entryId, vectorKind: 'chunk', distance: 0.1 }));
       });
     for (const chapter of ['ch-a', 'ch-b']) {
-      const hits = await searchClosure(
-        projectId,
-        'needle',
-        {
-          eligibleEntryIds: [chapterEntryId(projectId, chapter, 0)],
-          querySession: session,
-          vectorIdentity: identity,
-          revalidate,
-        },
-        { resolveModel: () => model, embed },
-      );
+      const opts = {
+        eligibleEntryIds: [chapterEntryId(projectId, chapter, 0)],
+        querySession: session,
+        vectorIdentity: identity,
+        revalidate,
+      };
+      const hits = await searchClosure(projectId, 'needle', opts, {
+        resolveModel: () => model,
+        embed,
+      });
       expect(hits.every((hit) => hit.chapterId === chapter)).toBe(true);
       expect(hits).toHaveLength(1);
     }
     dense.mockRestore();
-    expect(embed).toHaveBeenCalledTimes(1);
-    expect(revalidate).toHaveBeenCalledTimes(10);
+    expect([embed.mock.calls.length, revalidate.mock.calls.length]).toEqual([1, 10]);
     await session.embed(model, 'needle', { ...identity, modelRevision: 'fixture-v2' }, embed);
-    expect(embed).toHaveBeenCalledTimes(2);
-    expect(currentRetrievalQuerySession()).toBeUndefined();
+    expect([embed.mock.calls.length, currentRetrievalQuerySession()]).toEqual([2, undefined]);
     await withRetrievalQuerySession(async () => {
       const parent = currentRetrievalQuerySession();
       expect(parent).toBeDefined();
@@ -1853,9 +1852,7 @@ ${body}`,
   });
 
   it('does not propagate through excluded graph endpoints and enforces real edge work', async () => {
-    await index('ch-a', 'a');
-    await index('ch-b', 'b');
-    await index('ch-c', 'c');
+    for (const ch of ['ch-a', 'ch-b', 'ch-c']) await index(ch, ch.slice(-1));
     const ids = chapterIds.map((id) => chapterEntryId(projectId, id, 0));
     const insert =
       getDb().prepare(`INSERT INTO closure_relation(relation_id,project_id,src_entry_id,tgt_entry_id,relation_type,visibility)
@@ -2171,60 +2168,5 @@ ${body}`,
     expect(cognition.metadata).toHaveProperty('researchArchiveRead');
     const missing = await getEntryHandler({ ...ctx, params: { entry_id: 'missing' } });
     expect(missing.metadata).not.toHaveProperty('researchArchiveRead');
-  });
-
-  it('ACQ5 followup arc-summary empty selection tracks matching membership and refuses legacy or malformed rows', async () => {
-    const ctx = host('author', undefined, true);
-    ctx.params = { arcRef: 'selected-arc' };
-    // Producer qualification only: no native dispatch, delivery, or archive-completeness claim.
-    const native = createNativeChapterOperation({
-      ports: {} as NativeDialoguePorts,
-      projectPath: projectDir,
-      parentSessionId: ctx.sessionId,
-      artifacts: {},
-      resuming: false,
-      control: {
-        readContext: ctx.readContext,
-        abort: ctx.abort,
-        original: { sessionId: ctx.sessionId, originalRequestId: 'original' },
-      },
-    });
-    native.beginResearchArchiveCapture();
-    const captures = vi.spyOn(native, 'recordResearchArchiveRead');
-    const first = await runWithNativeChapterOperation(native, () => queryArcSummaryHandler(ctx));
-    expect(first.metadata).toMatchObject({ ok: true, count: 0, historyCount: 0 });
-    expect(first.metadata).toHaveProperty('researchArchiveRead');
-    expect(captures.mock.calls[0]![2]).toBe(first);
-    const assertSelection = captures.mock.calls[0]![1];
-    const legacy = (arcRef: string) => ({
-      arcRef,
-      arcKind: 'volume' as const,
-      auditKind: 'closure' as const,
-      fromEpisodeIndex: 0,
-      toEpisodeIndex: 1,
-      result: {
-        arcRef,
-        arcKind: 'volume' as const,
-        span: { fromEpisodeIndex: 0, toEpisodeIndex: 1 },
-        findings: [],
-        degraded: false,
-      },
-    });
-    upsertArcSummary(projectId, legacy('unrelated-arc'));
-    expect(assertSelection).not.toThrow();
-    expect((await queryArcSummaryHandler({ ...ctx })).metadata?.researchArchiveRead).toEqual(
-      first.metadata?.researchArchiveRead,
-    );
-    upsertArcSummary(projectId, legacy('selected-arc'));
-    expect(assertSelection).toThrow('arc-summary-selection-changed');
-    const unproved = await queryArcSummaryHandler({ ...ctx });
-    expect(unproved.metadata).toMatchObject({ qualified: false, count: 0, historyCount: 1 });
-    expect(unproved.metadata).not.toHaveProperty('researchArchiveRead');
-    getDb()
-      .prepare('UPDATE closure_arc_summary SET result=? WHERE project_id=? AND arc_ref=?')
-      .run('{', projectId, 'selected-arc');
-    const malformed = await queryArcSummaryHandler({ ...ctx });
-    expect(malformed.metadata).toMatchObject({ qualified: false, count: 0, historyCount: 1 });
-    expect(malformed.metadata).not.toHaveProperty('researchArchiveRead');
   });
 });

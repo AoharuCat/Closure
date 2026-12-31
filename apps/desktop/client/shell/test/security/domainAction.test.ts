@@ -10,11 +10,11 @@ import {
   allowWritableProjectRoot,
   revokePath,
   revokeWritableProjectRoot,
-} from '../../main/ipc/pathGuard';
+} from '@closure/shell-core/core/pathGuard';
 import {
   isShowcaseSandboxReadonlyError,
   registerShowcaseSenderProjectResolver,
-} from '../../main/ipc/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   createDomainActionRegistrar,
   defineDomainAction,
@@ -22,9 +22,9 @@ import {
   type DomainActionGateTraceEvent,
 } from '../../main/security/domainAction';
 import { createMainProcessInternalEvent } from '../../main/security/guardedIpc';
-import { SecurityMiddlewareError } from '../../main/security/securityAndScopeMiddleware';
+import { SecurityMiddlewareError } from '@closure/shell-core/security/securityAndScopeMiddleware';
 
-vi.mock('../../main/db/index', () => ({ closeDb: vi.fn(), isDbOpen: () => false }));
+vi.mock('@closure/storage-engine/db', () => ({ closeDb: vi.fn(), isDbOpen: () => false }));
 
 type FakeHandler = (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown;
 

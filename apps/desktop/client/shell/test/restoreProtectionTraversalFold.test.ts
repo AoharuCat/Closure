@@ -50,7 +50,7 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
   },
 }));
 
-import { qualifyRestoreFootprint } from '../main/fs/restoreProtection';
+import { qualifyRestoreFootprint } from '@closure/storage-engine/fs/restoreProtection';
 
 /** 手工构造 git tree entry（`mode name\0` + 20 字节 sha）——绕过 git 自身路径校验的载体。 */
 function treeEntry(mode: string, name: string, sha: string): Buffer {

@@ -5,7 +5,7 @@ import {
   resolveEffectiveRatingTrack,
   type NativeReadContext,
 } from '@closure/shared-contracts';
-import { ShowcaseSandboxReadonlyError } from '../../main/ipc/showcaseExecutionPolicy';
+import { ShowcaseSandboxReadonlyError } from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   SECURITY_MIDDLEWARE_STAGE_ORDER,
   SecurityMiddlewareError,
@@ -14,7 +14,7 @@ import {
   runWithSecurityAndScopeMiddleware,
   stricterPermissionMode,
   type SecurityMiddlewareTraceEvent,
-} from '../../main/security/securityAndScopeMiddleware';
+} from '@closure/shell-core/security/securityAndScopeMiddleware';
 
 function sha256Hash(value: unknown): string {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex');

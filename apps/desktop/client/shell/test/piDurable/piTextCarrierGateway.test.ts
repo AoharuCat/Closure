@@ -1,22 +1,25 @@
 import { afterEach, expect, it, vi } from 'vitest';
+import '../../main/ipc/modelGatewayIpc';
 import type { ModelConfig } from '@closure/shared-contracts';
 import { setGenerationUsageSink } from '@closure/model-protocols';
 
 const fixture = vi.hoisted(() => ({ config: undefined as ModelConfig | undefined }));
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }));
-vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => fixture.config }));
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: () => fixture.config,
+}));
 vi.mock('../../main/ipc/clientIdentity', () => ({
   computeClientUserAgent: (identity: { custom?: string }) => identity.custom,
 }));
 vi.mock('../../main/ipc/agentImageParts', () => ({
   resolveImageParts: async (messages: unknown) => messages,
 }));
-vi.mock('../../main/runtime/piDurable/nativeOneShotRouting', () => ({
+vi.mock('@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting', () => ({
   runRoutedHostContextOneShot: vi.fn(() => {
     throw new Error('Physical transport must not recursively enter native host');
   }),
 }));
-vi.mock('../../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: vi.fn(), info: vi.fn(), debug: vi.fn(), error: vi.fn() }),
 }));
 
@@ -24,8 +27,8 @@ import {
   createGatewayModels,
   mapTranscriptToWire,
   resolveAssignmentProviderId,
-} from '../../main/runtime/piDurable/modelsGateway';
-import { _resetBreakerForTest } from '../../main/ipc/circuitBreaker';
+} from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { _resetBreakerForTest } from '@closure/shell-core/ipc/circuitBreaker';
 
 function configured(streamingDisabled = false): void {
   fixture.config = {

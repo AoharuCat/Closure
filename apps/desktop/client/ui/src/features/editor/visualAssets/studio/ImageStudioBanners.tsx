@@ -15,6 +15,7 @@ import { StudioManualUse } from './StudioManagedInputs';
 import type { RetainedStudioDraft } from './studioDraftRecovery';
 import { studioMediaUrl as mediaUrl } from './studioMediaUrl';
 import { SafeVisualImage } from './SafeVisualImage';
+import { AlertBanner, FieldError } from '../../../../shared/components/feedback';
 
 export interface ImageStudioBannersProps {
   projectPath: string;
@@ -48,96 +49,81 @@ export const ImageStudioBanners = memo(function ImageStudioBanners({
 }: ImageStudioBannersProps) {
   return (
     <>
-      {atlasLaunchBrief &&
-        (MessageBar !== undefined && MessageBarBody !== undefined ? (
-          <MessageBar intent="info" data-testid="studio-atlas-handoff-banner">
-            <MessageBarBody>
-              {t(
-                atlasLaunchBrief.intent === 'select-base-image'
-                  ? 'imageStudio.atlas.handoffBaseImageBanner'
-                  : 'imageStudio.atlas.handoffLandmarkBanner',
-                {
-                  name:
-                    atlasLaunchBrief.objectTitle ||
-                    atlasLaunchBrief.locationCardId ||
-                    atlasLaunchBrief.objectId ||
-                    t('imageStudio.unknown'),
-                },
-              )}
-            </MessageBarBody>
-            {MessageBarActions !== undefined && (
-              <MessageBarActions>
-                {onReturnToAtlas && (
-                  <Button
-                    size="small"
-                    appearance="subtle"
-                    data-testid="studio-atlas-return-btn"
-                    onClick={onReturnToAtlas}
-                  >
-                    {t('imageStudio.atlas.returnToAtlas')}
-                  </Button>
-                )}
-                <Button size="small" appearance="subtle" onClick={onDismissAtlasBrief}>
-                  {t('imageStudio.atlas.dismissBanner')}
+      {atlasLaunchBrief && (
+        <AlertBanner
+          intent="info"
+          data-testid="studio-atlas-handoff-banner"
+          extraActions={
+            <>
+              {onReturnToAtlas && (
+                <Button
+                  size="small"
+                  appearance="subtle"
+                  data-testid="studio-atlas-return-btn"
+                  onClick={onReturnToAtlas}
+                >
+                  {t('imageStudio.atlas.returnToAtlas')}
                 </Button>
-              </MessageBarActions>
-            )}
-          </MessageBar>
-        ) : (
-          <div role="status" data-testid="studio-atlas-handoff-banner">
-            <span>
-              {t(
-                atlasLaunchBrief.intent === 'select-base-image'
-                  ? 'imageStudio.atlas.handoffBaseImageBanner'
-                  : 'imageStudio.atlas.handoffLandmarkBanner',
-                {
-                  name:
-                    atlasLaunchBrief.objectTitle ||
-                    atlasLaunchBrief.locationCardId ||
-                    atlasLaunchBrief.objectId ||
-                    t('imageStudio.unknown'),
-                },
               )}
-            </span>
-          </div>
-        ))}
+              <Button size="small" appearance="subtle" onClick={onDismissAtlasBrief}>
+                {t('imageStudio.atlas.dismissBanner')}
+              </Button>
+            </>
+          }
+        >
+          {t(
+            atlasLaunchBrief.intent === 'select-base-image'
+              ? 'imageStudio.atlas.handoffBaseImageBanner'
+              : 'imageStudio.atlas.handoffLandmarkBanner',
+            {
+              name:
+                atlasLaunchBrief.objectTitle ||
+                atlasLaunchBrief.locationCardId ||
+                atlasLaunchBrief.objectId ||
+                t('imageStudio.unknown'),
+            },
+          )}
+        </AlertBanner>
+      )}
 
       {error &&
         (MessageBar !== undefined && MessageBarBody !== undefined ? (
-          <MessageBar intent="error" role="alert">
-            <MessageBarBody>{error}</MessageBarBody>
-          </MessageBar>
+          <AlertBanner intent="error" role="alert">
+            {error}
+          </AlertBanner>
         ) : (
-          <p role="alert">{error}</p>
+          <FieldError role="alert">{error}</FieldError>
         ))}
 
       {retained.map((draft) =>
         MessageBar !== undefined &&
         MessageBarBody !== undefined &&
         MessageBarActions !== undefined ? (
-          <MessageBar
+          <AlertBanner
             intent="warning"
             role="alert"
             key={draft.bufferId}
             data-studio-buffer={draft.bufferId}
             data-project-id={draft.binding.closureProjectId}
+            extraActions={
+              <>
+                <Button
+                  size="small"
+                  disabled={busy || draft.status === 'pending'}
+                  onClick={() => onRecoverDraft(draft)}
+                >
+                  {t('imageStudio.retryDraft')}
+                </Button>
+                <Button size="small" disabled={busy} onClick={() => onDiscardDraft(draft)}>
+                  {t('imageStudio.discardDraft')}
+                </Button>
+              </>
+            }
           >
-            <MessageBarBody>{`${t('imageStudio.retained')} ${draft.projectPath} ${draft.error}`}</MessageBarBody>
-            <MessageBarActions>
-              <Button
-                size="small"
-                disabled={busy || draft.status === 'pending'}
-                onClick={() => onRecoverDraft(draft)}
-              >
-                {t('imageStudio.retryDraft')}
-              </Button>
-              <Button size="small" disabled={busy} onClick={() => onDiscardDraft(draft)}>
-                {t('imageStudio.discardDraft')}
-              </Button>
-            </MessageBarActions>
-          </MessageBar>
+            {`${t('imageStudio.retained')} ${draft.projectPath} ${draft.error}`}
+          </AlertBanner>
         ) : (
-          <div
+          <FieldError
             role="alert"
             key={draft.bufferId}
             data-studio-buffer={draft.bufferId}
@@ -153,7 +139,7 @@ export const ImageStudioBanners = memo(function ImageStudioBanners({
             <Button disabled={busy} onClick={() => onDiscardDraft(draft)}>
               {t('imageStudio.discardDraft')}
             </Button>
-          </div>
+          </FieldError>
         ),
       )}
 
@@ -249,7 +235,7 @@ export const ImageStudioManagedMediaGrid = memo(function ImageStudioManagedMedia
               bind={(target) => onBindMedia(asset.assetId, target)}
               t={t}
             />
-            {asset.error && <span role="alert">{asset.error}</span>}
+            {asset.error && <FieldError role="alert">{asset.error}</FieldError>}
           </figure>
         ))}
       </div>

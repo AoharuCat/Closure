@@ -29,7 +29,7 @@ tags: [pattern, information gap, info control, POV switching, reveal channels, a
 
 ## 2. Six POV Modes & Supporting Cutaway Discipline
 
-Default strictly to **close third-person limited following the protagonist**—never drift lazily into head-hopping omniscience. Only when **`third_person_flexible_foil`** is enabled or a single-beat **`tactical_foil_glimpse`** is inserted may you switch POV under these iron rules:
+Default strictly to **close third-person limited following the protagonist**—never drift lazily into head-hopping omniscience. Only when **`third_person_flexible_foil`** is enabled or a single-beat **`tactical_foil_glimpse`** is inserted may you switch POV under these core principles:
 1. **Only Two Valid Reasons to Cut POV**:
    - **Telegraph Impending Danger (`omniscient_coincidence`)**: A crisp cutaway showing an antagonist scheming or laying a trap, making readers desperate to see how the protagonist dodges it;
    - **Cash In Spotlight Echo (Tiered Reactions)**: Immediately after a triumphant reversal, cut briefly to enemy bosses or clan heads losing composure in shock—then snap straight back.

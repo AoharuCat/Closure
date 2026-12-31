@@ -35,7 +35,18 @@ import {
   type EffectiveRatingTrack,
   type SessionTrackScope,
 } from './effective-rating-track';
+import {
+  readingActionKindSchema,
+  type DeepReadingActionInput,
+  type DeepReadingListDocsInput,
+  type DeepReadingListDocsResult,
+  type DeepReadingStartInput,
+  type DeepReadingSyncToChatInput,
+  type DeepReadingSyncToChatResult,
+  type ReadingActionKind,
+} from './deepReading';
 export * from './deepInquiryLimits';
+export * from './deepReading';
 
 export const modelRetryStatusEventSchema = z.object({
   attempt: z.number().int().min(1),
@@ -321,18 +332,6 @@ export type InquiryEdgeKind = z.infer<typeof inquiryEdgeKindSchema>;
 
 export const docVerifyStatusSchema = z.enum(['on_page', 'elsewhere', 'not_found', 'no_document']);
 export type DocVerifyStatus = z.infer<typeof docVerifyStatusSchema>;
-
-export const readingActionKindSchema = z.enum([
-  'overview',
-  'reconstruct',
-  'presuppose',
-  'transform',
-  'compare',
-  'translate',
-  'reread',
-  'generate',
-]);
-export type ReadingActionKind = z.infer<typeof readingActionKindSchema>;
 
 export const steerIntentKindSchema = z.enum([
   'follow_up',
@@ -1695,6 +1694,7 @@ export const deepReadingSessionSummarySchema = z.object({
   currentAction: readingActionKindSchema.optional(),
   turnCount: z.number().int().nonnegative(),
   artifactDirRelPath: z.string(),
+  sourceSessionId: z.string().optional(),
   ratingTrack: effectiveRatingTrackSchema.optional(),
   targetChapterId: z.string().min(1).optional(),
   createdAtMs: z.number(),
@@ -1710,46 +1710,11 @@ export interface DeepReadingSessionSummary {
   currentAction?: ReadingActionKind;
   turnCount: number;
   artifactDirRelPath: string; // e.g. "reading/20261112-doc"
+  sourceSessionId?: string;
   ratingTrack?: EffectiveRatingTrack;
   targetChapterId?: string;
   createdAtMs: number;
   updatedAtMs: number;
-}
-
-export const deepReadingStartInputSchema = z.object({
-  projectPath: z.string().min(1),
-  docIds: z.array(z.string().min(1)).min(1),
-  title: z.string().optional(),
-  initialAction: readingActionKindSchema.optional(),
-  focusPrompt: z.string().optional(),
-  requestedTrack: sessionTrackScopeSchema.optional(),
-  targetChapterId: z.string().min(1).optional(),
-});
-export interface DeepReadingStartInput {
-  projectPath: string;
-  docIds: string[];
-  title?: string;
-  initialAction?: ReadingActionKind;
-  focusPrompt?: string;
-  requestedTrack?: SessionTrackScope;
-  targetChapterId?: string;
-}
-
-export const deepReadingActionInputSchema = z.object({
-  projectPath: z.string().min(1),
-  sessionId: z.string().min(1),
-  actionKind: readingActionKindSchema,
-  pageSpec: z.string().optional(),
-  focusPrompt: z.string().optional(),
-  compareDocId: z.string().optional(),
-});
-export interface DeepReadingActionInput {
-  projectPath: string;
-  sessionId: string;
-  actionKind: ReadingActionKind;
-  pageSpec?: string;
-  focusPrompt?: string;
-  compareDocId?: string;
 }
 
 export const deepReadingDetailResultSchema = z.object({
@@ -1862,6 +1827,7 @@ export const deepInquiryProposalPayloadSchema = z.object({
     .min(MIN_DEEP_INQUIRY_SISTER_PARALLEL)
     .max(MAX_DEEP_INQUIRY_SISTER_PARALLEL),
   relatedDocsCount: z.number().int().nonnegative().optional(),
+  docIds: z.array(z.string().min(1)).max(12).optional(),
 });
 export interface DeepInquiryProposalPayload {
   proposalId: string;
@@ -1873,6 +1839,7 @@ export interface DeepInquiryProposalPayload {
   estimatedMinutes: number;
   suggestedSisters: number;
   relatedDocsCount?: number;
+  docIds?: string[];
 }
 
 // Main -> Renderer Push Event
@@ -1953,6 +1920,8 @@ export interface DeepInquiryDesktopApi {
     sessionId: string;
     physicalPage?: number;
   }): Promise<DeepReadingDetailResult>;
+  listReadingDocs(input: DeepReadingListDocsInput): Promise<DeepReadingListDocsResult>;
+  syncReadingTurnToChat(input: DeepReadingSyncToChatInput): Promise<DeepReadingSyncToChatResult>;
   promoteNoteToInquiry(input: PromoteReadingNoteInput): Promise<DeepInquiryCreateResult>;
   dispatchCardBoard(input: CardBoardDispatchInput): Promise<CardBoardRunView>;
   /** Wave 9A：将世界沙盘选定分支经双安全锚点落入世界模拟 V2 未来暗流计划（可选，兼容存量 preload）。 */

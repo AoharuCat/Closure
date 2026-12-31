@@ -13,7 +13,7 @@ import {
   finishCliTurn,
 } from '../../../../../packages/model-protocols/src/antigravityCli/events';
 import { fakePoolEnv } from '../../../../../packages/model-protocols/test/antigravityCliFakes';
-import type { GatewayDispatchCall } from '../main/runtime/piDurable/modelsGateway';
+import type { GatewayDispatchCall } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 const { handle, dispatch, resolveModel, cliRun, fixtureHome } = vi.hoisted(() => ({
   handle: vi.fn(),
   dispatch: vi.fn(),
@@ -64,7 +64,7 @@ vi.mock('electron', () => ({
     decryptString: vi.fn(),
   },
 }));
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() }),
 }));
 vi.mock('../main/ipc/toolExecution', () => ({ handleToolExecute: vi.fn() }));
@@ -80,24 +80,25 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
   },
 }));
 // Keep the installed real registry, host, models wrapper and transactions. Only physical transport is scripted.
-vi.mock('../main/runtime/piDurable/modelsGateway', async (original) => {
-  const real = await original<typeof import('../main/runtime/piDurable/modelsGateway')>();
+vi.mock('@closure/pi-runtime-host/runtime/piDurable/modelsGateway', async (original) => {
+  const real = await original<typeof import('@closure/pi-runtime-host/runtime/piDurable/modelsGateway')>();
   return {
     ...real,
     createGatewayModels: (options: Parameters<typeof real.createGatewayModels>[0]) =>
       real.createGatewayModels({ ...options, gatewayDispatch: dispatch }),
   };
 });
-import { getAgentRuntime, registerAgentIpc } from '../main/ipc/agentIpc';
+import { getAgentRuntime } from '../main/ipc/agentIpc/runLeaseRegistry';
+import { registerAgentIpc } from '../main/ipc/agentIpc';
 import {
   closeAllDialogueHosts,
   nativeDialoguePorts,
 } from '../main/runtime/piDurable/dialogueHostRegistry';
-import { allowPath } from '../main/ipc/pathGuard';
-import { _setModelConfigDirForTest } from '../main/ipc/configIpc';
-import { ensureProject } from '../main/db/projectRepository';
-import { closeDb as closeRegistryDb } from '../main/db/index';
-import { registerCliProviderAdapter } from '../main/runtime/cliBridge/providerRegistry';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
+import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { closeDb as closeRegistryDb } from '@closure/storage-engine/db';
+import { registerCliProviderAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry';
 import { closeDb as closeSessionDb } from '../../../agent/src/agent/persistence';
 const root = mkdtempSync(join(tmpdir(), 'native-installed-generation-'));
 fixtureHome.dir = join(root, 'home');

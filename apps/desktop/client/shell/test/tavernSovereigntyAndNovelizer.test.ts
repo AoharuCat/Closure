@@ -8,19 +8,19 @@ import {
   UNIVERSAL_MINIMAL_REWRITE_PRINCIPLES,
   buildNovelizerSystemPrompt,
   projectMatrixForSovereigntyAndOverrides,
-} from '../main/runtime/tavernCompat/compiler';
-import { compileTavernPrompt } from '../main/runtime/tavernCompat/l1';
-import { executeWithTavernCompatIfArmed } from '../main/runtime/tavernCompat/carrier';
-import { TavernDomainAllowlistGuard } from '../main/runtime/tavernCompat/sandbox';
+} from '@closure/creative-domains/runtime/tavernCompat/compiler';
+import { compileTavernPrompt } from '@closure/creative-domains/runtime/tavernCompat/l1';
+import { executeWithTavernCompatIfArmed } from '@closure/creative-domains/runtime/tavernCompat/carrier';
+import { TavernDomainAllowlistGuard } from '@closure/creative-domains/runtime/tavernCompat/sandbox';
 import {
   createDefaultTavernDecisionRunner,
   createDiagnosticRingBuffer,
-} from '../main/runtime/tavernCompat/store';
-import { executeTavernMutateAsset } from '../main/runtime/tavernCompat/store/ipcAssetMutator';
+} from '@closure/creative-domains/runtime/tavernCompat/store';
+import { executeTavernMutateAsset } from '@closure/creative-domains/runtime/tavernCompat/store/ipcAssetMutator';
 import {
   executeTavernQuery,
   executeTavernSaveBinding,
-} from '../main/runtime/tavernCompat/store/ipcQueryAndAllowlist';
+} from '@closure/creative-domains/runtime/tavernCompat/store/ipcQueryAndAllowlist';
 import {
   MOCK_RESOLVED_MODEL,
   PASS_4_ANSWERS,

@@ -1,4 +1,5 @@
 import { createServer } from 'node:http';
+import '../../main/ipc/modelGatewayIpc';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -11,49 +12,50 @@ import type {
 } from '@closure/shared-contracts';
 import { INVOCATION_CARRIER_KEY } from '@closure/shared-contracts/server';
 import { setGenerationUsageSink } from '@closure/model-protocols';
-
 const fixture = vi.hoisted(() => ({ config: undefined as ModelConfig | undefined }));
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }));
-vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => fixture.config }));
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: () => fixture.config,
+}));
 vi.mock('../../main/ipc/clientIdentity', () => ({
   computeClientUserAgent: () => 'synthetic-location-retry-fixture',
 }));
 vi.mock('../../main/ipc/agentImageParts', () => ({
   resolveImageParts: async (messages: unknown) => messages,
 }));
-vi.mock('../../main/runtime/piDurable/nativeOneShotRouting', () => ({
+vi.mock('@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting', () => ({
   runRoutedHostContextOneShot: () => {
     throw new Error('recursive native routing forbidden');
   },
 }));
-vi.mock('../../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: vi.fn(), info: vi.fn(), debug: vi.fn(), error: vi.fn() }),
 }));
 
-import { _resetBreakerForTest } from '../../main/ipc/circuitBreaker';
+import { _resetBreakerForTest } from '@closure/shell-core/ipc/circuitBreaker';
 import {
   _setGatewayRetryPolicyForTest,
   runWithModelRetryObserver,
-} from '../../main/model/modelRetryContext';
-import { ClosurePiAuthority } from '../../main/runtime/piDurable/authority';
-import { applyClosurePiHostSchema } from '../../main/runtime/piDurable/hostSchema';
+} from '@closure/shell-core/model/modelRetryContext';
+import { ClosurePiAuthority } from '@closure/pi-runtime-host/runtime/piDurable/authority';
+import { applyClosurePiHostSchema } from '@closure/pi-runtime-host/runtime/piDurable/hostSchema';
 import {
   PiGatewayServices,
   type ModelAttemptSettlement,
-} from '../../main/runtime/piDurable/gatewayServices';
-import { wrapModelsForAdmission } from '../../main/runtime/piDurable/models';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
+} from '@closure/pi-runtime-host/runtime/piDurable/gatewayServices';
+import { wrapModelsForAdmission } from '@closure/pi-runtime-host/runtime/piDurable/models';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import {
   PREPARATION_ORIGIN_MEMO,
   readNativePreparationFacts,
-} from '../../main/runtime/piDurable/nativePreparationWitness';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativePreparationWitness';
 import {
   prepareNativeModelBudget,
   type NativeModelBudgetReceipt,
-} from '../../main/runtime/piDurable/nativeModelBudget';
-import { BetterSqliteAdapter } from '../../main/runtime/piDurable/sqliteAdapter';
-import { canonicalJsonHash } from '../../main/runtime/storeRuntimeCore';
-import type { PiCompactionTracker } from '../../main/runtime/piDurable/compaction';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeModelBudget';
+import { BetterSqliteAdapter } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
+import type { PiCompactionTracker } from '@closure/pi-runtime-host/runtime/piDurable/compaction';
 import { rmBestEffort } from './piDurableFixture';
 
 const LOCATION_ERROR_BODY = JSON.stringify({

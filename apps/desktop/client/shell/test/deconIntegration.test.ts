@@ -67,8 +67,8 @@ vi.mock('@closure/model-protocols', async (importOriginal) => ({
   generateEmbeddings: vi.fn(),
 }));
 
-import { closeDb, getDb } from '../main/db/index';
-import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { resetSqliteVecState } from '@closure/storage-engine/db/sqliteVecLoader';
 import { upsertMaterialRow } from '../main/db/materialIndexer';
 import {
   deleteDeconProductsByMaterial,
@@ -76,7 +76,7 @@ import {
   getDeconPassState,
   listDeconProducts,
   upsertDeconJob,
-} from '../main/db/closure-decon';
+} from '@closure/storage-engine/db/closure-decon';
 import {
   getCraftCard,
   insertCraftCard,
@@ -85,11 +85,11 @@ import {
 } from '../main/db/closureCraftCardRepository';
 import { listCraftTerms } from '../main/db/closureCraftTermRepository';
 import { searchCraft } from '../main/db/closureCraftRetrieval';
-import { ensureProject } from '../main/db/projectRepository';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
 import { runDeconPassSequence } from '../main/ipc/deconIpc';
 import { registerDeconNativeOperation } from '../main/decon/deconNativeOperation';
-import type { NativePipelineOperation } from '../main/ipc/toolHandlers/nativePipelineOperation';
-import { allowPath } from '../main/ipc/pathGuard';
+import type { NativePipelineOperation } from '@closure/pi-runtime-host/ipc/toolHandlers/nativePipelineOperation';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
 import { isQuoteInSpan } from '../main/decon/p1Extract';
 import {
   buildChainHandlers,

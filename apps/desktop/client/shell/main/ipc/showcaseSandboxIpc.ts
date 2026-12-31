@@ -14,29 +14,29 @@ import type {
   WorldSimEdge,
   WorldSimTickAuditSummary,
 } from '@closure/shared-contracts';
-import { getDb } from '../db/index';
-import * as dbIndexMod from '../db/index';
+import { getDb } from '@closure/storage-engine/db';
+import * as dbIndexMod from '@closure/storage-engine/db';
 import {
   SHOWCASE_SANDBOX_PROJECT_ID,
   clearEphemeralShowcaseProject,
   purgeProjectDerivedRows,
   registerEphemeralShowcaseProject,
-} from '../db/projectRepository';
+} from '@closure/storage-engine/db/projectRepository';
 import {
   bindVisualAssetUse,
   purgeVisualRegistryByProjectId,
   upsertVisualAsset,
-} from '../db/visualRegistryRepository';
+} from '@closure/storage-engine/db/visualRegistryRepository';
 import {
   deleteCustomWorldTablesForProject,
   upsertCustomWorldTable,
-} from '../db/worldCustomTablesRepository';
-import { deleteWorldSimV2ByProjectId } from '../db/worldSimV2Purge';
+} from '@closure/storage-engine/db/worldCustomTablesRepository';
+import { deleteWorldSimV2ByProjectId } from '@closure/storage-engine/db/worldSimV2Purge';
 import { commitSimTick } from '../db/worldSimV2Repository';
-import { getLogger } from '../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import { defineGuardedIpcDomain } from '../security/guardedIpc';
-import * as pathGuardMod from './pathGuard';
-import { allowPath, revokePath } from './pathGuard';
+import * as pathGuardMod from '@closure/shell-core/core/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import * as projectIpcMod from './projectIpc';
 import * as projectLifecycleMod from './projectLifecycle';
 import { resolveProjectCoverImage } from './projectMetaIpc';
@@ -51,13 +51,21 @@ import {
   isShowcaseSandboxTarget,
   registerShowcaseSenderProjectResolver,
   resolveExecutionPolicy,
-} from './showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   SHOWCASE_BUNDLED_VISUAL_SPECS,
   getShowcaseBundledAssetRecords,
   purgeShowcaseDeconChildTables,
   seedShowcaseMaterialAndDecon,
 } from './showcaseSandboxSeed';
+import { clearShowcaseWorldLedgerSeedCache } from './showcaseWorldLedgerSeed';
+import {
+  clearShowcaseAuthorialSeedCache,
+  SHOWCASE_V1_COPY_FILES,
+  SHOWCASE_V1_OPTIONAL_FILES,
+  SHOWCASE_V2_CHAPTER_FILES,
+  SHOWCASE_WAVE_NEW_RELATIVE_FILES,
+} from './showcaseAuthorialSeed';
 
 export {
   SHOWCASE_SANDBOX_READONLY_ERROR,
@@ -90,10 +98,7 @@ try {
   // Partial mock in unit tests — safe to ignore
 }
 
-const SHOWCASE_GIT_AUTHOR = {
-  name: 'Closure Showcase',
-  email: 'showcase@closure.local',
-} as const;
+const SHOWCASE_GIT_AUTHOR = { name: 'Closure Showcase', email: 'showcase@closure.local' } as const;
 
 const SHOWCASE_GITIGNORE = [
   '.closure/*',
@@ -103,6 +108,9 @@ const SHOWCASE_GITIGNORE = [
   '!.closure/showcase-world-seed.json',
   '!.closure/showcase-materials-decon-seed.json',
   '!.closure/showcase-visual-director-seed.json',
+  '!.closure/showcase-authorial-seed.json',
+  '!.closure/atlas-sync-conflicts.json',
+  '!settings/style-exemplars.json',
   '!.closure/showcase-template-stamp.json',
   '*.corrupt-*',
   '',
@@ -167,9 +175,7 @@ function serializeSandboxOperation<T>(task: () => Promise<T>): Promise<T> {
   return next;
 }
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
+const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function rmDirectoryBestEffortWithRetry(targetDir: string): Promise<void> {
   for (let attempt = 0; attempt <= RM_RETRY_DELAYS_MS.length; attempt += 1) {
@@ -591,6 +597,7 @@ async function isHealthyShowcaseSandbox(sandboxDir: string, templateDir: string)
     '.closure/showcase-world-seed.json',
     '.closure/showcase-materials-decon-seed.json',
     '.closure/showcase-visual-director-seed.json',
+    ...SHOWCASE_WAVE_NEW_RELATIVE_FILES,
     SHOWCASE_TEMPLATE_STAMP_REL,
   ];
   for (const rel of requiredFiles) {
@@ -631,6 +638,8 @@ async function seedShowcaseSandboxWithGitTimeline(
   templateDir: string,
   sandboxDir: string,
 ): Promise<void> {
+  clearShowcaseAuthorialSeedCache();
+  clearShowcaseWorldLedgerSeedCache();
   await projectLifecycleMod.runLifecycleTeardownHooks?.(sandboxDir, 'delete').catch((err) => {
     getLogger().warn({ sandboxDir, err }, 'showcase sandbox reset teardown hook warning');
   });
@@ -651,22 +660,10 @@ async function seedShowcaseSandboxWithGitTimeline(
 
   // Milestone v1: Project foundation, world guardrails, writing rules, World Atlas & bundled showcase metadata/assets
   await fsp.writeFile(path.join(sandboxDir, '.gitignore'), SHOWCASE_GITIGNORE, 'utf8');
-  await copyRelativeFile(templateDir, sandboxDir, 'project.yaml');
-  await copyRelativeFile(templateDir, sandboxDir, 'settings/writing-rules.json');
-  await copyRelativeFile(templateDir, sandboxDir, 'maps/atlas.json');
-  await copyRelativeFile(templateDir, sandboxDir, '.closure/showcase-replay.json');
-  await copyRelativeFileIfExists(templateDir, sandboxDir, '.closure/setting/card-schema.yaml');
-  await copyRelativeFileIfExists(templateDir, sandboxDir, '.closure/showcase-world-seed.json');
-  await copyRelativeFileIfExists(
-    templateDir,
-    sandboxDir,
-    '.closure/showcase-materials-decon-seed.json',
-  );
-  await copyRelativeFileIfExists(
-    templateDir,
-    sandboxDir,
-    '.closure/showcase-visual-director-seed.json',
-  );
+  for (const rel of SHOWCASE_V1_COPY_FILES) await copyRelativeFile(templateDir, sandboxDir, rel);
+  for (const rel of SHOWCASE_V1_OPTIONAL_FILES) {
+    await copyRelativeFileIfExists(templateDir, sandboxDir, rel);
+  }
   await copyRelativeDirIfExists(templateDir, sandboxDir, 'assets');
   await copyRelativeDirIfExists(templateDir, sandboxDir, 'maps/assets');
 
@@ -682,9 +679,7 @@ async function seedShowcaseSandboxWithGitTimeline(
   await git.tag({ fs, dir: sandboxDir, ref: 'v1', object: oidV1 });
 
   // Milestone v2: Chapters 1-2 finalized, SP 2.5 mounted, and Chapter 3 initial draft
-  await copyRelativeFile(templateDir, sandboxDir, 'chapters/ch01.md');
-  await copyRelativeFile(templateDir, sandboxDir, 'chapters/ch02.md');
-  await copyRelativeFile(templateDir, sandboxDir, 'chapters/sp01.md');
+  for (const rel of SHOWCASE_V2_CHAPTER_FILES) await copyRelativeFile(templateDir, sandboxDir, rel);
   const finalChapter3 = await fsp.readFile(path.join(templateDir, 'chapters/ch03.md'), 'utf8');
   const draftChapter3 = buildChapter3PrePolishDraft(finalChapter3);
   await fsp.writeFile(path.join(sandboxDir, 'chapters/ch03.md'), draftChapter3, 'utf8');
@@ -834,6 +829,8 @@ export async function closeShowcaseSandbox(options?: {
         getLogger().warn({ sandboxDir, err }, 'showcase sandbox handle release warning');
       });
     purgeShowcaseGlobalSqliteData();
+    clearShowcaseAuthorialSeedCache();
+    clearShowcaseWorldLedgerSeedCache();
     clearEphemeralShowcaseProject();
     revokePath(sandboxDir);
     if (options?.removeFiles && fs.existsSync(sandboxDir)) {

@@ -21,12 +21,12 @@ vi.mock('electron', () => ({
   app: { getPath: () => environment.home, isPackaged: false },
   ipcMain: { handle: vi.fn() },
 }));
-import { closeDb } from '../main/db';
-import { ensureProject } from '../main/db/projectRepository';
-import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
+import { closeDb } from '@closure/storage-engine/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { resetSqliteVecState } from '@closure/storage-engine/db/sqliteVecLoader';
 import { publishWorldGeneration, upsertWorldSubject } from '../main/db/worldStateRepository';
 import { observeSourceLive } from '../main/fs/sourceObserver';
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
 import { CHARACTER_GRAPH_LIMITS } from '../main/characterGraph/context';
 import {
   CHARACTER_GRAPH_ACTION_KIND,
@@ -36,7 +36,7 @@ import { createCharacterGraphNavigationDelivery } from '../main/characterGraph/n
 import {
   openClosurePiDurableRuntime,
   type ClosurePiDurableRuntime,
-} from '../main/runtime/piDurable/factory';
+} from '@closure/pi-runtime-host/runtime/piDurable/factory';
 import { makeFauxModels, NO_RETRY_NO_COMPACTION } from './piDurable/piDurableFixture';
 import { rmBestEffort } from './rmBestEffort';
 import {

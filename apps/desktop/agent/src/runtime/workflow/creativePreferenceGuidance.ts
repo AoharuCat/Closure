@@ -43,7 +43,12 @@ export interface ChapterChainPostWriteRunOptions {
   /** 可选：写后动态三档预算闸（仅 'compact_budgeted' 生效）。 */
   postWriteBudgetPolicy?: PostWriteBudgetPolicy;
   /** 可选：原生章操作与会诊上下文已绑定后、首个 DAG 节点启动前执行的钩子。 */
-  beforeDagStart?: (ctx: { artifacts: Record<string, unknown> }) => Promise<void>;
+  beforeDagStart?: (ctx: {
+    artifacts: Record<string, unknown>;
+    emitPhase?: (
+      phaseLabel: import('../../tool/chainConsultationGuards').PrewriteConsultationPhaseLabel,
+    ) => void;
+  }) => Promise<void>;
 }
 
 export function buildCreativePreferencesNoteLines(

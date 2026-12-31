@@ -11,6 +11,7 @@ import {
   nativeReadContextQuestionSchema,
   type NativeReadContextQuestion,
 } from './read-context-question';
+import { ratingScopeSchema, type RatingScope } from './effective-rating-track';
 import type { PiNativeChapterCheckpointRef, PiNativeOperationRef } from './piDialoguePorts';
 
 export const WORKBENCH_EXECUTION_QUESTION_PREFIX = 'workbench-execution:';
@@ -411,6 +412,7 @@ export interface WorkbenchDraft {
   readonly draftType?: WorkbenchDraftType;
   readonly status: WorkbenchDraftStatus;
   readonly updatedAtMs: number;
+  readonly ratingScope?: RatingScope;
   readonly discussionRefs: readonly WorkbenchDiscussionRef[];
   readonly sourceRefs?: readonly SourceRef[];
   /** Fresh output projection only; never persisted or accepted as draft input authority. */
@@ -578,13 +580,16 @@ export const workbenchDraftContentSchema = z
     deleted: z.boolean(),
   })
   .strict();
-export const workbenchDraftSchema: z.ZodType<WorkbenchDraft> = workbenchDraftContentSchema.extend({
+const workbenchDraftMetaFields = {
   workId: id,
   sessionId: id,
   version: z.number().int().positive(),
   updatedAtMs: z.number().finite(),
+  ratingScope: ratingScopeSchema.optional(),
   sourceQualifications: z.array(sourceQualificationSchema).max(200).optional(),
-});
+};
+export const workbenchDraftSchema: z.ZodType<WorkbenchDraft> =
+  workbenchDraftContentSchema.extend(workbenchDraftMetaFields);
 export type WorkbenchDraftSummary = Omit<WorkbenchDraft, 'body'>;
 export interface WorkbenchDraftDiscovery {
   readonly drafts: WorkbenchDraftSummary[];
@@ -592,13 +597,7 @@ export interface WorkbenchDraftDiscovery {
   readonly historyMigration?: WorkbenchHistoryMigration;
 }
 export const workbenchDraftSummarySchema: z.ZodType<WorkbenchDraftSummary> =
-  workbenchDraftContentSchema.omit({ body: true }).extend({
-    workId: id,
-    sessionId: id,
-    version: z.number().int().positive(),
-    updatedAtMs: z.number().finite(),
-    sourceQualifications: z.array(sourceQualificationSchema).max(200).optional(),
-  });
+  workbenchDraftContentSchema.omit({ body: true }).extend(workbenchDraftMetaFields);
 export const workbenchDraftDiscoverySchema: z.ZodType<WorkbenchDraftDiscovery> = z
   .object({
     drafts: z.array(workbenchDraftSummarySchema).max(100),

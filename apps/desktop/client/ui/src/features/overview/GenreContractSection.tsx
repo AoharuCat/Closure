@@ -1,13 +1,12 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { Badge, Button, FluentIcon, Input } from '../../shared/components/fluent';
+import { Badge, Button, FluentIcon } from '../../shared/components/fluent';
 import { SpringCollapse } from '../../shared/components/motion';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useToastStore } from '../../shared/store/toastStore';
-import { AutoGrowTextarea } from '../outline/AutoGrowTextarea';
+import { CommitmentRevisionsSection } from './CommitmentRevisionsSection';
+import { GenreContractEditorForm } from './GenreContractEditorForm';
 import {
-  COMMITMENT_TYPE_PRESETS,
   formatRuleIndex,
-  getContractEditorIds,
   humanizeCommitmentType,
   parseWorldRuleText,
   type ContractKind,
@@ -199,104 +198,20 @@ export function GenreContractSection({
       </div>
     );
 
-  const renderForm = (kind: ContractKind, mode: 'add' | 'edit', index?: number) => {
-    const isAdd = mode === 'add';
-    const isRule = kind === 'rule';
-    const ids = getContractEditorIds(kind, mode, index);
-    const typeVal = editor?.type ?? '';
-    const contentVal = editor?.content ?? '';
-    const disabled = !contentVal.trim() || (!isRule && !typeVal.trim());
-    const submitLabel = isAdd
-      ? t(isRule ? 'overview.contractWorldConstitutionAdd' : 'overview.contractCommitmentAdd')
-      : t('overview.contractSave');
-    const aria = isRule
-      ? t(isAdd ? 'overview.contractWorldConstitutionAdd' : 'overview.contractWorldConstitution')
-      : t('overview.contractCommitmentContentPlaceholder');
-    const placeholder = isRule
-      ? isAdd
-        ? t('overview.contractWorldConstitutionHint')
-        : undefined
-      : t('overview.contractCommitmentContentPlaceholder');
-    return (
-      <div className={isAdd ? 'overview-contract-editor-card' : 'overview-contract-editor-inline'}>
-        {!isRule && (
-          <>
-            <Input
-              size="small"
-              className="overview-contract-editor__type-input"
-              data-testid={ids.typeId}
-              aria-label={t('overview.contractCommitmentTypePlaceholder')}
-              placeholder={t('overview.contractCommitmentTypePlaceholder')}
-              value={typeVal}
-              onChange={(_, d) => patchEditor({ type: d.value })}
-              onKeyDown={handleKey}
-            />
-            <div
-              className="overview-contract-presets"
-              role="group"
-              aria-label={t('overview.contractTypePresetsLabel')}
-            >
-              <span className="overview-contract-presets__label">
-                {t('overview.contractTypePresetsLabel')}
-              </span>
-              {COMMITMENT_TYPE_PRESETS.map((p) => {
-                const label = t(p.labelKey);
-                const active = typeVal.trim() === label;
-                return (
-                  <Button
-                    key={p.id}
-                    size="small"
-                    appearance={active ? 'secondary' : 'subtle'}
-                    className={`overview-contract-preset-btn${active ? ' is-active' : ''}`}
-                    data-testid={`overview-commitment-preset-${p.id}`}
-                    onClick={() => patchEditor({ type: label })}
-                  >
-                    {label}
-                  </Button>
-                );
-              })}
-            </div>
-          </>
-        )}
-        <AutoGrowTextarea
-          size="small"
-          rows={2}
-          autoFocus={isRule || !isAdd}
-          className="overview-contract-editor__textarea"
-          textareaTestId={ids.textId}
-          aria-label={aria}
-          placeholder={placeholder}
-          value={contentVal}
-          onChange={(_, d) => patchEditor({ content: d.value })}
-          onKeyDown={handleKey}
-        />
-        <div className="overview-contract-editor__actions">
-          <span className="overview-contract-editor__hint">
-            {t('overview.contractEditShortcutHint')}
-          </span>
-          <div className="overview-contract-editor__btns">
-            <Button
-              size="small"
-              appearance="subtle"
-              data-testid={ids.cancelId}
-              onClick={() => setEditor(null)}
-            >
-              {t('overview.contractCancel')}
-            </Button>
-            <Button
-              size="small"
-              appearance="primary"
-              data-testid={ids.submitId}
-              disabled={disabled}
-              onClick={saveEditor}
-            >
-              {submitLabel}
-            </Button>
-          </div>
-        </div>
-      </div>
-    );
-  };
+  const renderForm = (kind: ContractKind, mode: 'add' | 'edit', index?: number) => (
+    <GenreContractEditorForm
+      kind={kind}
+      mode={mode}
+      index={index}
+      typeValue={editor?.type ?? ''}
+      contentValue={editor?.content ?? ''}
+      onPatch={patchEditor}
+      onKeyDown={handleKey}
+      onCancel={() => setEditor(null)}
+      onSave={saveEditor}
+      t={t}
+    />
+  );
 
   return (
     <section className="overview-contract closure-card" data-testid="overview-genre-contract">
@@ -492,6 +407,14 @@ export function GenreContractSection({
               <p className="overview-empty-hint">{t('overview.contractCommitmentsEmpty')}</p>
             )}
           </div>
+
+          <CommitmentRevisionsSection
+            commitments={commitments}
+            projectPath={projectPath}
+            isReadOnly={isReadOnly}
+            resolvedLocale={resolvedLocale}
+            t={t}
+          />
         </div>
       </SpringCollapse>
     </section>

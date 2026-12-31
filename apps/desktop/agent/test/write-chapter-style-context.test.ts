@@ -1,5 +1,5 @@
 import { fixtureChapterTool } from './chapterToolFixture';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { rmBestEffort } from './rmBestEffort';
 import os from 'node:os';
 import path from 'node:path';
@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ToolContext } from '../src/types';
 import type { RunSnapshot, RunSnapshotSummary } from '../src/contracts/run';
 import { buildDraftWriterVars } from '../src/nodes/chapter-nodes';
-import { parseAgentPromptYaml } from '../src/prompt/agentPrompt';
+import { loadAgentPrompt } from '../src/prompt/agentPrompt';
 import { renderTemplate } from '../src/prompt/template';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -220,11 +220,7 @@ describe('write_chapter：风格卡消费侧装配（B 路 R5）', () => {
     //（生产 parseAgentPromptYaml + renderTemplate，js-yaml 剥块缩进）+ 空 styleContext 渲染——
     // 断言渲染产物无 /^[ \t]+$/ 行。
     {
-      const raw = readFileSync(
-        path.join(__dirname, '..', 'prompts', 'draft-writer-agent.yaml'),
-        'utf8',
-      );
-      const { userTemplate } = parseAgentPromptYaml(raw);
+      const { userTemplate } = await loadAgentPrompt('draft-writer-agent');
       const rendered = renderTemplate(userTemplate, {
         // 模板 slot 全给占位值，可选块（styleContext/revisionFeedback/revisionIntent）空串。
         chapterTask: 'T',

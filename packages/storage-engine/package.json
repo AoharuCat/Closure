@@ -1,0 +1,51 @@
+{
+  "name": "@closure/storage-engine",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "import": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./db": {
+      "types": "./src/db/index.ts",
+      "import": "./src/db/index.ts",
+      "default": "./src/db/index.ts"
+    },
+    "./runtime/hindsight": {
+      "types": "./src/runtime/hindsight/index.ts",
+      "import": "./src/runtime/hindsight/index.ts",
+      "default": "./src/runtime/hindsight/index.ts"
+    },
+    "./*": {
+      "types": "./src/*.ts",
+      "import": "./src/*.ts",
+      "default": "./src/*.ts"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest --run"
+  },
+  "dependencies": {
+    "@closure/model-protocols": "workspace:*",
+    "@closure/native-core": "workspace:*",
+    "@closure/shared-contracts": "workspace:*",
+    "@closure/shell-core": "workspace:*",
+    "@photostructure/sqlite-vec": "^2.1.1",
+    "better-sqlite3": "13.2.0",
+    "isomorphic-git": "^1.45.16",
+    "opencc-js": "1.4.2",
+    "yaml": "^2.9.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
+    "vitest": "^5.1.2"
+  }
+}

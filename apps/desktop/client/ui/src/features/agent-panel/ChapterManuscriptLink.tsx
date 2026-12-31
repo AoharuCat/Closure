@@ -18,6 +18,7 @@ import {
   type ManuscriptCardContext,
   type ManuscriptInspectionFailure,
 } from '../writing/manuscriptInspection';
+import { InlineNotice } from '../../shared/components/feedback';
 
 type Result = Parameters<typeof chapterResultState>[0];
 type ReadOperation = { owner: object; retired: boolean };
@@ -292,7 +293,9 @@ export function ChapterManuscriptLink({
         </Button>
       )}
       {failure?.owner === owner && (
-        <p role="status">{t(`workbench.manuscript.failure.${failure.reason}`)}</p>
+        <InlineNotice intent="neutral" compact animated={false} role="status">
+          {t(`workbench.manuscript.failure.${failure.reason}`)}
+        </InlineNotice>
       )}
     </div>
   );

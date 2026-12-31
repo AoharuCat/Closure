@@ -20,11 +20,11 @@
  *
  * 范式判据（ADR-3）：确定性组料复算 + 行对照，零语义判断、零模型调用。
  */
-import { chunkChapter } from '@closure/shared-contracts/server';
-import { getDb } from './index';
+import { chunkChapterNative } from '@closure/native-core';
+import { getDb } from '@closure/storage-engine/db';
 import {
   computeChapterAssemblyHash,
-  readChapterSourceChecked,
+  readChapterSourceCheckedAsync,
   readChapterSynopsis,
   resolveEpisodeMetaForChapter,
 } from './chapterChunkIndexer';
@@ -82,7 +82,7 @@ export async function qualifyChapterIndexStage(
     .all(projectId, chapterId) as Array<{ content_hash: string | null }>;
   const storedRowCount = rows.length;
 
-  const source = readChapterSourceChecked(projectDir, chapterId, undefined, signal);
+  const source = await readChapterSourceCheckedAsync(projectDir, chapterId, undefined, signal);
   if (source.kind === 'unavailable') {
     // gate-v3 E4：读失败 ≠ 已证缺席——围界拒/越界/不可读/竞态检出如实报 unavailable（残行
     // 不是孤儿、不能证明 current；重读可恢复）。**不产生 expectedHash**（无任何外部字节消费）。
@@ -114,7 +114,7 @@ export async function qualifyChapterIndexStage(
   const { episodeId, episodeIndex } = await resolveEpisodeMetaForChapter(projectDir, chapterId);
   signal?.throwIfAborted();
   const synopsis = readChapterSynopsis(projectId, episodeId);
-  const chunks = chunkChapter(text, { synopsis });
+  const chunks = chunkChapterNative(text);
   if (chunks.length === 0) {
     // 空章/纯标记章：零 chunk 是合法终态——终态判据 = 无行（reindex 语义清行）。
     if (storedRowCount === 0) {

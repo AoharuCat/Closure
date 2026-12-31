@@ -29,8 +29,6 @@ import {
   Field,
   FluentIcon,
   Input,
-  MessageBar,
-  MessageBarBody,
   Select,
   Textarea,
   makeStyles,
@@ -40,6 +38,8 @@ import {
 import { PanelBody, PanelEmpty, PanelShell } from '../../../../shared/components/panel';
 import { useDialogMotion } from '../../../../shared/components/settings/useDialogMotion';
 import { useAppStore } from '../../../../shared/store/appStore';
+import { useVisualStudioStore } from '../../../../shared/store/visualStudioStore';
+import { useAtlasEcosystemStore } from '../../../../shared/store/atlasEcosystemStore';
 import { useToastStore } from '../../../../shared/store/toastStore';
 import { useModalStackRegistration } from '../../../../shared/store/modalStackStore';
 import { sameProjectPath } from '../../../../shared/store/projectRunBusy';
@@ -62,6 +62,8 @@ import {
   estimateVisualBatchAnlas,
   snapVisualDimensionToMultipleOf64,
 } from './visualStudioWave6Helpers';
+import { getDesktopNamespace, hasDesktopMethod } from '../../../../shared/api/callDesktop';
+import { AlertBanner, InlineNotice } from '../../../../shared/components/feedback';
 export interface AtlasImageStudioLaunchBrief {
   requestId: number;
   locationCardId?: string;
@@ -248,13 +250,13 @@ export function StudioOperationPanel(props: Props) {
     setPendingSubmission: props.setPendingSubmission,
   });
   const projectId = useAppStore((s) => s.currentProject?.projectId) ?? 'project-default';
-  const atlasSnapshot = useAppStore((s) => s.atlasSnapshot);
-  const atlasSnapshotProjectPath = useAppStore((s) => s.atlasSnapshotProjectPath);
-  const refreshAtlasSnapshot = useAppStore((s) => s.refreshAtlasSnapshot);
-  const refreshVisualOperationQueue = useAppStore((s) => s.refreshVisualOperationQueue);
+  const atlasSnapshot = useAtlasEcosystemStore((s) => s.atlasSnapshot);
+  const atlasSnapshotProjectPath = useAtlasEcosystemStore((s) => s.atlasSnapshotProjectPath);
+  const refreshAtlasSnapshot = useAtlasEcosystemStore((s) => s.refreshAtlasSnapshot);
+  const refreshVisualOperationQueue = useVisualStudioStore((s) => s.refreshVisualOperationQueue);
   const focusWorldMap = useAppStore((s) => s.focusWorldMap);
   const assetCards = useAppStore((s) => s.creativeFields?.asset_cards);
-  const visualAssets = useAppStore((s) => s.visualAssets);
+  const visualAssets = useVisualStudioStore((s) => s.visualAssets);
   const showToast = useToastStore((s) => s.showToast);
   const [sourceId, setSourceId] = useState(studio.context?.sourceId ?? '');
   const [historyId, setHistoryId] = useState('');
@@ -279,7 +281,7 @@ export function StudioOperationPanel(props: Props) {
   const handleClearUnknown = async () => {
     const connId = operations.operation?.target.connectionId;
     const clearFn =
-      typeof window !== 'undefined' ? window.closureDesktop?.imageStudio?.clearUnknown : undefined;
+      typeof window !== 'undefined' ? getDesktopNamespace('imageStudio')?.clearUnknown : undefined;
     if (!connId || typeof clearFn !== 'function') return;
     setClearingUnknown(true);
     try {
@@ -827,13 +829,13 @@ export function StudioOperationPanel(props: Props) {
                 </div>
               )}
               {pipelineHandoffNotice && (
-                <MessageBar
+                <AlertBanner
                   intent={pipelineHandoffNotice.intent}
                   data-testid="vs-ops-handoff-notice"
                   data-status-intent={pipelineHandoffNotice.intent}
                 >
-                  <MessageBarBody>{pipelineHandoffNotice.message}</MessageBarBody>
-                </MessageBar>
+                  {pipelineHandoffNotice.message}
+                </AlertBanner>
               )}
             </div>
           )}
@@ -889,14 +891,26 @@ export function StudioOperationPanel(props: Props) {
             </Button>
           </div>
           {!studio.operations && (
-            <p role="status" className={styles.muted}>
+            <InlineNotice
+              intent="neutral"
+              compact
+              animated={false}
+              role="status"
+              className={styles.muted}
+            >
               {t('imageStudio.operation.historyUnavailable')}
-            </p>
+            </InlineNotice>
           )}
           {studio.operations?.entries.length === 0 && (
-            <p role="status" className={styles.muted}>
+            <InlineNotice
+              intent="neutral"
+              compact
+              animated={false}
+              role="status"
+              className={styles.muted}
+            >
               {t('imageStudio.operation.historyEmpty')}
-            </p>
+            </InlineNotice>
           )}
           {studio.operations?.hasMore && (
             <p className={styles.muted}>{t('imageStudio.operation.historyWindow')}</p>
@@ -905,7 +919,9 @@ export function StudioOperationPanel(props: Props) {
           <p className={styles.muted}>{t('imageStudio.operation.savedWorkHint')}</p>
           {configured.length === 0 && (
             <div className={styles.row} data-testid="studio-no-target-notice">
-              <p role="status">{t('imageStudio.operation.noTarget')}</p>
+              <InlineNotice intent="neutral" compact animated={false} role="status">
+                {t('imageStudio.operation.noTarget')}
+              </InlineNotice>
               <Button
                 size="small"
                 appearance="primary"
@@ -1088,7 +1104,11 @@ export function StudioOperationPanel(props: Props) {
             disabled={blocked || running || unknown || operations.submissionUnconfirmed}
             save={props.saveReference}
           />
-          {!controlsValid && <p role="status">{t('imageStudio.operation.limitInvalid')}</p>}
+          {!controlsValid && (
+            <InlineNotice intent="neutral" compact animated={false} role="status">
+              {t('imageStudio.operation.limitInvalid')}
+            </InlineNotice>
+          )}
           <Button
             appearance="primary"
             disabled={!canSubmit || (method === 'intent' && !intent.trim())}
@@ -1121,15 +1141,15 @@ export function StudioOperationPanel(props: Props) {
             )}
           </Button>
           {operations.error && (
-            <MessageBar intent="error" role="alert">
-              <MessageBarBody>{operations.error}</MessageBarBody>
-            </MessageBar>
+            <AlertBanner intent="error" role="alert">
+              {operations.error}
+            </AlertBanner>
           )}
           {operations.submissionUnconfirmed && (
-            <p role="status">
+            <InlineNotice intent="neutral" compact animated={false} role="status">
               <span>{t('imageStudio.operation.unconfirmed')}</span>
               <span>{` · ${(operations.pendingSubmission?.method === 'refine' ? operations.pendingSubmission.actionId : operations.pendingSubmission?.operationId) ?? ''}`}</span>
-            </p>
+            </InlineNotice>
           )}
           <div className={styles.row}>
             <Button disabled={blocked} onClick={() => void operations.refresh()}>
@@ -1146,7 +1166,14 @@ export function StudioOperationPanel(props: Props) {
           </div>
           {view && (
             <div className={styles.stack}>
-              <div role="status" aria-live="polite" aria-atomic="true">
+              <InlineNotice
+                intent="neutral"
+                compact
+                animated={false}
+                role="status"
+                aria-live="polite"
+                aria-atomic="true"
+              >
                 {`${t(`imageStudio.operation.phase.${view.phase === 'interval' ? 'queued' : view.phase}`)} · ${t(
                   'imageStudio.operation.counts',
                   {
@@ -1155,7 +1182,7 @@ export function StudioOperationPanel(props: Props) {
                     imported: view.importedCount,
                   },
                 )}`}
-              </div>
+              </InlineNotice>
               <p
                 className={styles.muted}
               >{`${t('imageStudio.operation.activeTarget')}: ${view.target.connectionId} · ${view.target.modelId}`}</p>
@@ -1166,16 +1193,18 @@ export function StudioOperationPanel(props: Props) {
                 })}
               </p>
               {view.planningStatus && (
-                <p role="status">
+                <InlineNotice intent="neutral" compact animated={false} role="status">
                   {t(`imageStudio.operation.planningStatus.${view.planningStatus.state}`)}
                   {view.planningStatus.error ? ` · ${view.planningStatus.error}` : ''}
-                </p>
+                </InlineNotice>
               )}
               {unknown && (
                 <div className={styles.row} data-testid="studio-unknown-recovery-bar">
-                  <p role="status">{t('imageStudio.operation.unknown')}</p>
+                  <InlineNotice intent="neutral" compact animated={false} role="status">
+                    {t('imageStudio.operation.unknown')}
+                  </InlineNotice>
                   {typeof window !== 'undefined' &&
-                    typeof window.closureDesktop?.imageStudio?.clearUnknown === 'function' && (
+                    hasDesktopMethod('imageStudio', 'clearUnknown') && (
                       <Button
                         size="small"
                         appearance="secondary"
@@ -1226,7 +1255,9 @@ export function StudioOperationPanel(props: Props) {
             </Select>
           </Field>
           {!studio.usageTargets && (
-            <p role="status">{t('imageStudio.operation.usesUnavailable')}</p>
+            <InlineNotice intent="neutral" compact animated={false} role="status">
+              {t('imageStudio.operation.usesUnavailable')}
+            </InlineNotice>
           )}
           <Field label={t('imageStudio.operation.reviewInstruction')}>
             <Textarea

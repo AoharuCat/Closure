@@ -5,23 +5,23 @@ import type {
   ModelCapabilityProbeProfile,
   ModelCapabilityProbeStore,
 } from '@closure/shared-contracts/server';
-import { resolveClosureConfigDir } from '../bootstrap/closureUserDirs';
-import { readModelConfigFromDisk } from './configIpc';
+import { resolveClosureConfigDir } from '@closure/shell-core/bootstrap/closureUserDirs';
+import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
 import {
   isShowcaseSandboxReadonlyError,
   resolveSenderActiveProjectScope,
   type SenderActiveProjectScope,
-} from './showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   LocalOnlyModelBlockedError,
   ModelResolutionError,
-} from '../runtime/modelGateway/localOnlyPolicy';
+} from '@closure/pi-runtime-host/runtime/modelGateway/localOnlyPolicy';
 import {
   ModelCapabilityProbeDeniedError,
   loadModelCapabilityProbeStore,
   runExplicitModelCapabilityProbe,
   type RunModelCapabilityProbeInput,
-} from '../runtime/modelGateway/modelCapabilityProbeService';
+} from '@closure/pi-runtime-host/runtime/modelGateway/modelCapabilityProbeService';
 import {
   createDomainActionRegistrar,
   type DomainActionContext,

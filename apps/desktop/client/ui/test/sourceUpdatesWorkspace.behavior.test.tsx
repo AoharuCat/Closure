@@ -11,7 +11,8 @@ import {
 } from '@closure/shared-contracts';
 import { sourceUpdateAxisUsageGapSchema } from '@closure/shared-contracts/server';
 import { SourceUpdatesWorkspace } from '../src/features/source-updates/SourceUpdatesWorkspace';
-import { canUpdateSourceRow } from '../src/shared/store/sourceUpdatesSlice';
+import { canUpdateSourceRow, useSourceUpdatesStore } from '../src/shared/store/sourceUpdatesStore';
+const su = () => useSourceUpdatesStore.getState();
 import { useAppStore } from '../src/shared/store/appStore';
 import { registerEditorContentFlush } from '../src/shared/store/editorContentFlush';
 import { translate } from '../src/shared/i18n/useI18n';
@@ -128,12 +129,14 @@ beforeEach(() => {
   useAppStore.setState({
     novelChapters: [chapter()],
     openFiles: [],
-    sourceUpdatesStages: ['index'],
-    sourceUpdatesRows: { 'chapter-1': row() },
-    sourceUpdatesWork: work,
     saveProject,
     flushChaptersMeta: flushMeta,
     chaptersMetaPending: false,
+  });
+  useSourceUpdatesStore.setState({
+    sourceUpdatesStages: ['index'],
+    sourceUpdatesRows: { 'chapter-1': row() },
+    sourceUpdatesWork: work,
   });
   latest = view({
     projectPath: project.path,
@@ -187,9 +190,9 @@ describe('source-update real store and canonical preload boundary', () => {
     const store = useAppStore.getState();
     store.openFile('/work/chapters/chapter-1.md', 'chapter-1.md', 'saved');
     store.updateFileContent('/work/chapters/chapter-1.md', 'unsaved');
-    store.showSourceUpdates('detail', 'chapter-1');
-    store.showSourceUpdates('batch', 'chapter-1');
-    store.closeSourceUpdates();
+    su().showSourceUpdates('detail', 'chapter-1');
+    su().showSourceUpdates('batch', 'chapter-1');
+    su().closeSourceUpdates();
     expect(useAppStore.getState().openFiles[0]).toMatchObject({
       content: 'unsaved',
       savedContent: 'saved',
@@ -205,7 +208,7 @@ describe('source-update real store and canonical preload boundary', () => {
     unregisterFlush = registerEditorContentFlush(() =>
       useAppStore.getState().updateFileContent('/work/chapters/chapter-1.md', 'latest keystroke'),
     );
-    await store.beginSourceUpdate(['chapter-1']);
+    await su().beginSourceUpdate(['chapter-1']);
     expect(writeFile).toHaveBeenCalledExactlyOnceWith(
       '/work/chapters/chapter-1.md',
       'latest keystroke',
@@ -219,41 +222,41 @@ describe('source-update real store and canonical preload boundary', () => {
     expect(writeFile.mock.invocationCallOrder[0]).toBeLessThan(
       api.prepareNativeSourceUpdate.mock.invocationCallOrder[0]!,
     );
-    expect(useAppStore.getState().sourceUpdatesView?.state).toBe('completed');
+    expect(su().sourceUpdatesView?.state).toBe('completed');
   });
   it('retains edits and selection when the actual save refuses; no native original is created', async () => {
     const store = useAppStore.getState();
     store.openFile('/work/chapters/chapter-1.md', 'chapter-1.md', 'saved');
     store.updateFileContent('/work/chapters/chapter-1.md', 'dirty');
-    store.selectSourceUpdates(['chapter-1'], true);
+    su().selectSourceUpdates(['chapter-1'], true);
     writeFile.mockResolvedValueOnce(false);
-    await store.beginSourceUpdate();
-    expect(useAppStore.getState().sourceUpdatesSelected).toEqual(['chapter-1']);
+    await su().beginSourceUpdate();
+    expect(su().sourceUpdatesSelected).toEqual(['chapter-1']);
     expect(useAppStore.getState().openFiles[0]).toMatchObject({
       content: 'dirty',
       savedContent: 'saved',
     });
-    expect(useAppStore.getState().sourceUpdatesError).toBe('saveFailed');
+    expect(su().sourceUpdatesError).toBe('saveFailed');
     expect(api.findNativeSourceUpdates).not.toHaveBeenCalled();
     expect(api.prepareNativeSourceUpdate).not.toHaveBeenCalled();
   });
   it('does not prepare when chapter metadata cannot be saved', async () => {
     useAppStore.setState({ chaptersMetaPending: true });
     flushMeta.mockResolvedValueOnce({ ok: false });
-    await useAppStore.getState().beginSourceUpdate(['chapter-1']);
+    await su().beginSourceUpdate(['chapter-1']);
     expect(api.prepareNativeSourceUpdate).not.toHaveBeenCalled();
     expect(saveProject).not.toHaveBeenCalled();
   });
   it('invalidates project A→B→A during save before any native admission', async () => {
     const pending = deferred<{ ok: boolean }>();
     saveProject.mockReturnValueOnce(pending.promise);
-    const action = useAppStore.getState().beginSourceUpdate(['chapter-1']);
+    const action = su().beginSourceUpdate(['chapter-1']);
     useAppStore.setState({ currentProject: { ...project, path: '/other', projectId: '00002' } });
     useAppStore.setState({ currentProject: project });
     pending.resolve({ ok: true });
     await action;
     expect(api.prepareNativeSourceUpdate).not.toHaveBeenCalled();
-    expect(useAppStore.getState().sourceUpdatesView).toBeNull();
+    expect(su().sourceUpdatesView).toBeNull();
   });
   it('keeps a prepared original without starting it if the author types during prepare', async () => {
     useAppStore.getState().openFile('/work/chapters/chapter-1.md', 'chapter-1.md', 'saved');
@@ -262,28 +265,26 @@ describe('source-update real store and canonical preload boundary', () => {
       latest = view(input);
       return pending.promise;
     });
-    const action = useAppStore.getState().beginSourceUpdate(['chapter-1']);
+    const action = su().beginSourceUpdate(['chapter-1']);
     await waitFor(() => expect(api.prepareNativeSourceUpdate).toHaveBeenCalledTimes(1));
     useAppStore.getState().updateFileContent('/work/chapters/chapter-1.md', 'new author words');
     pending.resolve(latest);
     await action;
     expect(api.startNativeSourceUpdate).not.toHaveBeenCalled();
-    expect(useAppStore.getState().sourceUpdatesView?.state).toBe('prepared');
-    expect(useAppStore.getState().sourceUpdatesError).toBe('sourceChanged');
-    expect(useAppStore.getState().sourceUpdatesPending?.input.actionId).toBe(
-      latest.packet.actionId,
-    );
+    expect(su().sourceUpdatesView?.state).toBe('prepared');
+    expect(su().sourceUpdatesError).toBe('sourceChanged');
+    expect(su().sourceUpdatesPending?.input.actionId).toBe(latest.packet.actionId);
   });
   it('finds and reads an acknowledged original after lost prepare reply without another prepare or start', async () => {
     api.prepareNativeSourceUpdate.mockImplementationOnce(async (input) => {
       latest = view(input);
       throw new Error('lost reply');
     });
-    await useAppStore.getState().beginSourceUpdate(['chapter-1']);
-    const nonce = useAppStore.getState().sourceUpdatesPending!.input.actionId;
-    await useAppStore.getState().beginSourceUpdate(['chapter-1']);
+    await su().beginSourceUpdate(['chapter-1']);
+    const nonce = su().sourceUpdatesPending!.input.actionId;
+    await su().beginSourceUpdate(['chapter-1']);
     api.findNativeSourceUpdates.mockResolvedValueOnce({ items: [item(latest)] });
-    await useAppStore.getState().checkPendingSourceUpdate();
+    await su().checkPendingSourceUpdate();
     expect(api.findNativeSourceUpdates).toHaveBeenLastCalledWith({
       projectPath: '/work',
       actionId: nonce,
@@ -295,45 +296,45 @@ describe('source-update real store and canonical preload boundary', () => {
     });
     expect(api.prepareNativeSourceUpdate).toHaveBeenCalledTimes(1);
     expect(api.startNativeSourceUpdate).not.toHaveBeenCalled();
-    expect(useAppStore.getState().sourceUpdatesPending?.operation).toEqual(latest.operation);
+    expect(su().sourceUpdatesPending?.operation).toEqual(latest.operation);
   });
   it('does not wash an unknown start by creating a new action', async () => {
     api.startNativeSourceUpdate.mockRejectedValueOnce(new Error('lost effect acknowledgement'));
-    await useAppStore.getState().beginSourceUpdate(['chapter-1']);
-    const original = useAppStore.getState().sourceUpdatesPending;
-    await useAppStore.getState().beginSourceUpdate(['chapter-1']);
+    await su().beginSourceUpdate(['chapter-1']);
+    const original = su().sourceUpdatesPending;
+    await su().beginSourceUpdate(['chapter-1']);
     latest = { ...latest, state: 'recovery' };
-    await useAppStore.getState().checkPendingSourceUpdate();
+    await su().checkPendingSourceUpdate();
     expect(api.prepareNativeSourceUpdate).toHaveBeenCalledTimes(1);
     expect(api.startNativeSourceUpdate).toHaveBeenCalledTimes(1);
-    expect(useAppStore.getState().sourceUpdatesView?.operation).toEqual(original?.operation);
-    expect(useAppStore.getState().sourceUpdatesView?.state).toBe('recovery');
+    expect(su().sourceUpdatesView?.operation).toEqual(original?.operation);
+    expect(su().sourceUpdatesView?.state).toBe('recovery');
   });
   it('opens an existing overlapping native action rather than preparing a duplicate', async () => {
     latest = { ...latest, state: 'running' };
     api.findNativeSourceUpdates.mockResolvedValueOnce({ items: [item(latest)] });
-    await useAppStore.getState().beginSourceUpdate(['chapter-1']);
+    await su().beginSourceUpdate(['chapter-1']);
     expect(api.prepareNativeSourceUpdate).not.toHaveBeenCalled();
     expect(api.startNativeSourceUpdate).not.toHaveBeenCalled();
-    expect(useAppStore.getState().sourceUpdatesError).toBe('existingAction');
-    expect(useAppStore.getState().sourceUpdatesView?.state).toBe('running');
+    expect(su().sourceUpdatesError).toBe('existingAction');
+    expect(su().sourceUpdatesView?.state).toBe('running');
   });
   it('a stop request keeps the actual running state until the native receipt says otherwise', async () => {
     latest = { ...latest, state: 'running' };
-    useAppStore.setState({ sourceUpdatesView: latest });
+    useSourceUpdatesStore.setState({ sourceUpdatesView: latest });
     const pending = deferred<WorkbenchSourceUpdateView>();
     api.cancelNativeSourceUpdate.mockReturnValueOnce(pending.promise);
-    const action = useAppStore.getState().stopSourceUpdate();
-    expect(useAppStore.getState().sourceUpdatesView?.state).toBe('running');
+    const action = su().stopSourceUpdate();
+    expect(su().sourceUpdatesView?.state).toBe('running');
     pending.resolve({ ...latest, state: 'stopped' });
     await action;
-    expect(useAppStore.getState().sourceUpdatesView?.state).toBe('stopped');
+    expect(su().sourceUpdatesView?.state).toBe('stopped');
     expect(api.startNativeSourceUpdate).not.toHaveBeenCalled();
   });
   it('never starts a different prepared view with another pending original', async () => {
     const original = latest;
     latest = view({ ...original.packet, actionId: 'other', chapterIds: ['chapter-1'] });
-    useAppStore.setState({
+    useSourceUpdatesStore.setState({
       sourceUpdatesView: latest,
       sourceUpdatesPending: {
         input: {
@@ -346,7 +347,7 @@ describe('source-update real store and canonical preload boundary', () => {
         packetHash: original.packetHash,
       },
     });
-    await useAppStore.getState().continueSourceUpdate();
+    await su().continueSourceUpdate();
     expect(api.startNativeSourceUpdate).not.toHaveBeenCalled();
   });
   it('checkbox eligibility needs genuine source, episode mapping and a supported requested stage', () => {
@@ -364,19 +365,19 @@ describe('source-update real store and canonical preload boundary', () => {
     api.prepareNativeSourceUpdate.mockRejectedValueOnce(
       new Error('before admission or lost reply'),
     );
-    await useAppStore.getState().beginSourceUpdate(['chapter-1']);
-    const request = useAppStore.getState().sourceUpdatesPending!.input;
-    await useAppStore.getState().resendSourceUpdate();
+    await su().beginSourceUpdate(['chapter-1']);
+    const request = su().sourceUpdatesPending!.input;
+    await su().resendSourceUpdate();
     expect(api.prepareNativeSourceUpdate.mock.calls.map((call) => call[0])).toEqual([
       request,
       request,
     ]);
     expect(api.startNativeSourceUpdate).not.toHaveBeenCalled();
-    expect(useAppStore.getState().sourceUpdatesPending?.operation).toEqual(latest.operation);
+    expect(su().sourceUpdatesPending?.operation).toEqual(latest.operation);
   });
   it('resumes the original operation explicitly and releases pending only from its matching typed terminal record', async () => {
     latest = { ...latest, state: 'blocked' };
-    useAppStore.setState({ sourceUpdatesView: latest });
+    useSourceUpdatesStore.setState({ sourceUpdatesView: latest });
     api.startNativeSourceUpdate.mockImplementationOnce(async (input) => {
       latest = {
         ...latest,
@@ -385,39 +386,39 @@ describe('source-update real store and canonical preload boundary', () => {
       };
       return latest;
     });
-    await useAppStore.getState().resumeSourceUpdate();
+    await su().resumeSourceUpdate();
     expect(api.startNativeSourceUpdate.mock.calls[0]?.[0]).toEqual({
       operation: latest.operation,
       expectedPacketHash: hash,
       resumeActionId: expect.any(String),
     });
     expect(api.prepareNativeSourceUpdate).not.toHaveBeenCalled();
-    expect(useAppStore.getState().sourceUpdatesResume).toBeNull();
+    expect(su().sourceUpdatesResume).toBeNull();
   });
   it('an old terminal result or another resume cannot clear a lost resume acknowledgement', async () => {
     latest = { ...latest, state: 'blocked' };
-    useAppStore.setState({ sourceUpdatesView: latest });
+    useSourceUpdatesStore.setState({ sourceUpdatesView: latest });
     api.startNativeSourceUpdate.mockRejectedValueOnce(new Error('lost reply'));
-    await useAppStore.getState().resumeSourceUpdate();
-    const pending = useAppStore.getState().sourceUpdatesResume!;
-    await useAppStore.getState().checkPendingSourceUpdate();
-    expect(useAppStore.getState().sourceUpdatesResume).toBe(pending);
+    await su().resumeSourceUpdate();
+    const pending = su().sourceUpdatesResume!;
+    await su().checkPendingSourceUpdate();
+    expect(su().sourceUpdatesResume).toBe(pending);
     latest = { ...latest, latestResume: { actionId: 'different', state: 'completed' } };
-    await useAppStore.getState().checkPendingSourceUpdate();
-    expect(useAppStore.getState().sourceUpdatesResume).toBe(pending);
+    await su().checkPendingSourceUpdate();
+    expect(su().sourceUpdatesResume).toBe(pending);
     latest = { ...latest, latestResume: { actionId: pending.actionId, state: 'unfinished' } };
-    await useAppStore.getState().checkPendingSourceUpdate();
-    expect(useAppStore.getState().sourceUpdatesResume).toBe(pending);
+    await su().checkPendingSourceUpdate();
+    expect(su().sourceUpdatesResume).toBe(pending);
     api.startNativeSourceUpdate.mockImplementationOnce(async (input) => {
       latest = { ...latest, latestResume: { actionId: input.resumeActionId!, state: 'blocked' } };
       return latest;
     });
-    await useAppStore.getState().resendSourceUpdate();
+    await su().resendSourceUpdate();
     expect(api.startNativeSourceUpdate.mock.calls.map((call) => call[0].resumeActionId)).toEqual([
       pending.actionId,
       pending.actionId,
     ]);
-    expect(useAppStore.getState().sourceUpdatesResume).toBeNull();
+    expect(su().sourceUpdatesResume).toBeNull();
     expect(api.prepareNativeSourceUpdate).not.toHaveBeenCalled();
   });
 });
@@ -435,27 +436,21 @@ describe('bounded task history pagination', () => {
     api.findNativeSourceUpdates.mockImplementation(
       async (input) => pages[input.cursor ?? 'first']!,
     );
-    useAppStore.getState().showSourceUpdates('batch', 'chapter-1');
+    su().showSourceUpdates('batch', 'chapter-1');
     render(<SourceUpdatesWorkspace />);
     fireEvent.click(screen.getByRole('tab', { name: '更新任务' }));
-    await waitFor(() => expect(useAppStore.getState().sourceUpdatesTasks).toHaveLength(2));
+    await waitFor(() => expect(su().sourceUpdatesTasks).toHaveLength(2));
     expect(screen.getByRole('button', { name: '上一页记录' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: '下一页记录' }));
-    await waitFor(() =>
-      expect(useAppStore.getState().sourceUpdatesTasks[0]?.packet.actionId).toBe('second'),
-    );
+    await waitFor(() => expect(su().sourceUpdatesTasks[0]?.packet.actionId).toBe('second'));
     fireEvent.click(screen.getByRole('button', { name: '下一页记录' }));
-    await waitFor(() =>
-      expect(useAppStore.getState().sourceUpdatesTasks[0]?.packet.actionId).toBe('third'),
-    );
-    expect(useAppStore.getState().sourceUpdatesTasks).toHaveLength(1);
+    await waitFor(() => expect(su().sourceUpdatesTasks[0]?.packet.actionId).toBe('third'));
+    expect(su().sourceUpdatesTasks).toHaveLength(1);
     expect(screen.getByRole('button', { name: '下一页记录' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: '上一页记录' }));
-    await waitFor(() =>
-      expect(useAppStore.getState().sourceUpdatesTasks[0]?.packet.actionId).toBe('second'),
-    );
+    await waitFor(() => expect(su().sourceUpdatesTasks[0]?.packet.actionId).toBe('second'));
     fireEvent.click(screen.getByRole('button', { name: '上一页记录' }));
-    await waitFor(() => expect(useAppStore.getState().sourceUpdatesTasks).toHaveLength(2));
+    await waitFor(() => expect(su().sourceUpdatesTasks).toHaveLength(2));
     expect(screen.getByRole('button', { name: '上一页记录' })).toBeDisabled();
     expect(api.findNativeSourceUpdates.mock.calls.map((call) => call[0].cursor)).toEqual([
       undefined,
@@ -475,15 +470,15 @@ describe('bounded task history pagination', () => {
         items: [task('first')],
         nextCursor: 'opaque-next',
       });
-      useAppStore.getState().showSourceUpdates('batch', 'chapter-1');
+      su().showSourceUpdates('batch', 'chapter-1');
       render(<SourceUpdatesWorkspace />);
       fireEvent.click(screen.getByRole('tab', { name: '更新任务' }));
-      await waitFor(() =>
-        expect(useAppStore.getState().sourceUpdatesTasks[0]?.packet.actionId).toBe('first'),
-      );
-      await waitFor(() => expect(useAppStore.getState().sourceUpdatesLoading).toBe(false));
+      await waitFor(() => expect(su().sourceUpdatesTasks[0]?.packet.actionId).toBe('first'));
+      await waitFor(() => expect(su().sourceUpdatesLoading).toBe(false));
       const pending = { operation: latest.operation, packetHash: hash, actionId: 'unknown-resume' };
-      act(() => useAppStore.setState({ sourceUpdatesError: error, sourceUpdatesResume: pending }));
+      act(() =>
+        useSourceUpdatesStore.setState({ sourceUpdatesError: error, sourceUpdatesResume: pending }),
+      );
       const message =
         error === 'unknown'
           ? '请求结果尚未核实，请先查看原操作。'
@@ -491,20 +486,18 @@ describe('bounded task history pagination', () => {
       api.findNativeSourceUpdates.mockRejectedValueOnce(new Error('lost history page'));
       fireEvent.click(screen.getByRole('button', { name: '下一页记录' }));
       await screen.findByText('无法读取更新记录，请重试。');
-      expect.soft(useAppStore.getState().sourceUpdatesError).toBe(error);
+      expect.soft(su().sourceUpdatesError).toBe(error);
       expect.soft(screen.queryByText(message)).toBeVisible();
       expect(screen.getByText('无法读取更新记录，请重试。')).toBeVisible();
-      expect(useAppStore.getState().sourceUpdatesTasks[0]?.packet.actionId).toBe('first');
-      expect(useAppStore.getState().sourceUpdatesResume).toBe(pending);
+      expect(su().sourceUpdatesTasks[0]?.packet.actionId).toBe('first');
+      expect(su().sourceUpdatesResume).toBe(pending);
       api.findNativeSourceUpdates.mockResolvedValueOnce({ items: [task('second')] });
       fireEvent.click(screen.getByRole('button', { name: '下一页记录' }));
-      await waitFor(() =>
-        expect(useAppStore.getState().sourceUpdatesTasks[0]?.packet.actionId).toBe('second'),
-      );
-      expect(useAppStore.getState().sourceUpdatesError).toBe(error);
+      await waitFor(() => expect(su().sourceUpdatesTasks[0]?.packet.actionId).toBe('second'));
+      expect(su().sourceUpdatesError).toBe(error);
       expect(screen.getByText(message)).toBeVisible();
       expect(screen.queryByText('无法读取更新记录，请重试。')).not.toBeInTheDocument();
-      expect(useAppStore.getState().sourceUpdatesResume).toBe(pending);
+      expect(su().sourceUpdatesResume).toBe(pending);
       expect(api.findNativeSourceUpdates.mock.calls.map((call) => call[0].cursor)).toEqual([
         undefined,
         'opaque-next',
@@ -518,18 +511,21 @@ describe('bounded task history pagination', () => {
 
   it('refreshes a failed initial history read through its own Fluent control without re-reading sources or clearing an unknown resume', async () => {
     api.findNativeSourceUpdates.mockRejectedValueOnce(new Error('initial history read failed'));
-    useAppStore.getState().showSourceUpdates('batch', 'chapter-1');
+    su().showSourceUpdates('batch', 'chapter-1');
     render(<SourceUpdatesWorkspace />);
     fireEvent.click(screen.getByRole('tab', { name: '更新任务' }));
     await screen.findByText('无法读取更新记录，请重试。');
-    await waitFor(() => expect(useAppStore.getState().sourceUpdatesLoading).toBe(false));
+    await waitFor(() => expect(su().sourceUpdatesLoading).toBe(false));
     const pending = {
       operation: latest.operation,
       packetHash: hash,
       actionId: 'unknown-initial-resume',
     };
     act(() =>
-      useAppStore.setState({ sourceUpdatesError: 'unknown', sourceUpdatesResume: pending }),
+      useSourceUpdatesStore.setState({
+        sourceUpdatesError: 'unknown',
+        sourceUpdatesResume: pending,
+      }),
     );
     const sourceReads = api.inspectSourceUpdates.mock.calls.length;
     api.findNativeSourceUpdates.mockResolvedValueOnce({ items: [task('history-refreshed')] });
@@ -537,14 +533,12 @@ describe('bounded task history pagination', () => {
       within(screen.getByText('无法读取更新记录，请重试。')).getByRole('button', { name: '刷新' }),
     );
     await waitFor(() =>
-      expect(useAppStore.getState().sourceUpdatesTasks[0]?.packet.actionId).toBe(
-        'history-refreshed',
-      ),
+      expect(su().sourceUpdatesTasks[0]?.packet.actionId).toBe('history-refreshed'),
     );
     expect(screen.queryByText('无法读取更新记录，请重试。')).not.toBeInTheDocument();
     expect(screen.getByText('请求结果尚未核实，请先查看原操作。')).toBeVisible();
-    expect(useAppStore.getState().sourceUpdatesError).toBe('unknown');
-    expect(useAppStore.getState().sourceUpdatesResume).toBe(pending);
+    expect(su().sourceUpdatesError).toBe('unknown');
+    expect(su().sourceUpdatesResume).toBe(pending);
     expect(api.inspectSourceUpdates).toHaveBeenCalledTimes(sourceReads);
     expect(api.prepareNativeSourceUpdate).not.toHaveBeenCalled();
     expect(api.startNativeSourceUpdate).not.toHaveBeenCalled();
@@ -554,12 +548,12 @@ describe('bounded task history pagination', () => {
     'preserves a separate %s error and pending resume when a history read succeeds',
     async (error) => {
       const pending = { operation: latest.operation, packetHash: hash, actionId: 'pending-resume' };
-      useAppStore.setState({ sourceUpdatesError: error, sourceUpdatesResume: pending });
+      useSourceUpdatesStore.setState({ sourceUpdatesError: error, sourceUpdatesResume: pending });
       api.findNativeSourceUpdates.mockResolvedValueOnce({ items: [task('history-only')] });
-      await useAppStore.getState().loadSourceUpdatesTasks();
-      expect(useAppStore.getState().sourceUpdatesTasks[0]?.packet.actionId).toBe('history-only');
-      expect(useAppStore.getState().sourceUpdatesError).toBe(error);
-      expect(useAppStore.getState().sourceUpdatesResume).toBe(pending);
+      await su().loadSourceUpdatesTasks();
+      expect(su().sourceUpdatesTasks[0]?.packet.actionId).toBe('history-only');
+      expect(su().sourceUpdatesError).toBe(error);
+      expect(su().sourceUpdatesResume).toBe(pending);
       expect(api.startNativeSourceUpdate).not.toHaveBeenCalled();
       expect(api.prepareNativeSourceUpdate).not.toHaveBeenCalled();
     },
@@ -570,23 +564,23 @@ describe('bounded task history pagination', () => {
       items: [task('first')],
       nextCursor: 'opaque-next',
     });
-    await useAppStore.getState().loadSourceUpdatesTasks();
+    await su().loadSourceUpdatesTasks();
     api.findNativeSourceUpdates.mockRejectedValueOnce(new Error('lost readonly page'));
-    await useAppStore.getState().loadSourceUpdatesTasks(true);
-    expect(useAppStore.getState().sourceUpdatesTasks[0]?.packet.actionId).toBe('first');
-    expect(useAppStore.getState().sourceUpdatesTasksHasPrevious).toBe(false);
-    expect(useAppStore.getState().sourceUpdatesTasksReadFailed).toBe(true);
+    await su().loadSourceUpdatesTasks(true);
+    expect(su().sourceUpdatesTasks[0]?.packet.actionId).toBe('first');
+    expect(su().sourceUpdatesTasksHasPrevious).toBe(false);
+    expect(su().sourceUpdatesTasksReadFailed).toBe(true);
     api.findNativeSourceUpdates.mockResolvedValueOnce({ items: [task('second')] });
-    await useAppStore.getState().loadSourceUpdatesTasks(true);
+    await su().loadSourceUpdatesTasks(true);
     expect(api.findNativeSourceUpdates.mock.calls.at(-1)?.[0].cursor).toBe('opaque-next');
-    expect(useAppStore.getState().sourceUpdatesTasksHasPrevious).toBe(true);
-    expect(useAppStore.getState().sourceUpdatesTasksReadFailed).toBe(false);
-    expect(useAppStore.getState().sourceUpdatesError).toBeNull();
+    expect(su().sourceUpdatesTasksHasPrevious).toBe(true);
+    expect(su().sourceUpdatesTasksReadFailed).toBe(false);
+    expect(su().sourceUpdatesError).toBeNull();
     api.findNativeSourceUpdates.mockResolvedValueOnce({ items: [task('new-first')] });
-    await useAppStore.getState().loadSourceUpdatesTasks();
-    expect(useAppStore.getState().sourceUpdatesTasks[0]?.packet.actionId).toBe('new-first');
-    expect(useAppStore.getState().sourceUpdatesTasksHasPrevious).toBe(false);
-    await useAppStore.getState().loadPreviousSourceUpdatesTasks();
+    await su().loadSourceUpdatesTasks();
+    expect(su().sourceUpdatesTasks[0]?.packet.actionId).toBe('new-first');
+    expect(su().sourceUpdatesTasksHasPrevious).toBe(false);
+    await su().loadPreviousSourceUpdatesTasks();
     expect(api.findNativeSourceUpdates).toHaveBeenCalledTimes(4);
   });
 
@@ -595,19 +589,19 @@ describe('bounded task history pagination', () => {
       items: [task('first')],
       nextCursor: 'opaque-next',
     });
-    await useAppStore.getState().loadSourceUpdatesTasks();
+    await su().loadSourceUpdatesTasks();
     const reply = deferred<WorkbenchSourceUpdateFindResult>();
     api.findNativeSourceUpdates.mockReturnValueOnce(reply.promise);
-    const paging = useAppStore.getState().loadSourceUpdatesTasks(true);
+    const paging = su().loadSourceUpdatesTasks(true);
     useAppStore.setState({ currentProject: { ...project, path: '/other', projectId: '00002' } });
     useAppStore.setState({ currentProject: project });
     reply.resolve({ items: [task('late-second')] });
     await paging;
-    expect(useAppStore.getState().sourceUpdatesTasks).toEqual([]);
-    expect(useAppStore.getState().sourceUpdatesTasksHasPrevious).toBe(false);
-    expect(useAppStore.getState().sourceUpdatesTasksCursor).toBeNull();
-    expect(useAppStore.getState().sourceUpdatesTasksReadFailed).toBe(false);
-    await useAppStore.getState().loadPreviousSourceUpdatesTasks();
+    expect(su().sourceUpdatesTasks).toEqual([]);
+    expect(su().sourceUpdatesTasksHasPrevious).toBe(false);
+    expect(su().sourceUpdatesTasksCursor).toBeNull();
+    expect(su().sourceUpdatesTasksReadFailed).toBe(false);
+    await su().loadPreviousSourceUpdatesTasks();
     expect(api.findNativeSourceUpdates).toHaveBeenCalledTimes(2);
   });
 
@@ -616,18 +610,18 @@ describe('bounded task history pagination', () => {
       items: [task('first')],
       nextCursor: 'opaque-next',
     });
-    await useAppStore.getState().loadSourceUpdatesTasks();
+    await su().loadSourceUpdatesTasks();
     api.findNativeSourceUpdates.mockResolvedValueOnce({
       items: [task('second')],
       nextCursor: 'opaque-next',
     });
-    await useAppStore.getState().loadSourceUpdatesTasks(true);
-    await useAppStore.getState().loadSourceUpdatesTasks(true);
+    await su().loadSourceUpdatesTasks(true);
+    await su().loadSourceUpdatesTasks(true);
     expect(api.findNativeSourceUpdates).toHaveBeenCalledTimes(2);
-    expect(useAppStore.getState().sourceUpdatesTasks[0]?.packet.actionId).toBe('second');
-    expect(useAppStore.getState().sourceUpdatesTasks).toHaveLength(1);
-    expect(useAppStore.getState().sourceUpdatesTasksReadFailed).toBe(true);
-    expect(useAppStore.getState().sourceUpdatesError).toBeNull();
+    expect(su().sourceUpdatesTasks[0]?.packet.actionId).toBe('second');
+    expect(su().sourceUpdatesTasks).toHaveLength(1);
+    expect(su().sourceUpdatesTasksReadFailed).toBe(true);
+    expect(su().sourceUpdatesError).toBeNull();
   });
 });
 
@@ -644,16 +638,16 @@ describe('historical stage receipts in the actual Fluent workspace', () => {
         stages: [{ chapterId: 'chapter-1', stage: 'index', outcome: 'failed' }],
       },
     };
-    useAppStore.setState({ sourceUpdatesView: latest });
+    useSourceUpdatesStore.setState({ sourceUpdatesView: latest });
     const reply = deferred<void>();
     api.startNativeSourceUpdate.mockImplementationOnce(async () => {
       await reply.promise;
       throw new Error('lost resume receipt');
     });
-    const resuming = useAppStore.getState().resumeSourceUpdate();
-    const pending = useAppStore.getState().sourceUpdatesResume!;
+    const resuming = su().resumeSourceUpdate();
+    const pending = su().sourceUpdatesResume!;
     try {
-      useAppStore.getState().showSourceUpdates('batch', 'chapter-1');
+      su().showSourceUpdates('batch', 'chapter-1');
       render(<SourceUpdatesWorkspace />);
       fireEvent.click(screen.getByRole('tab', { name: '更新任务' }));
       expect(
@@ -677,13 +671,13 @@ describe('historical stage receipts in the actual Fluent workspace', () => {
       };
       api.readNativeSourceUpdate.mockResolvedValueOnce(other);
       await act(async () => {
-        await useAppStore.getState().viewSourceUpdate(item(other));
+        await su().viewSourceUpdate(item(other));
       });
       const receipt = within(screen.getByRole('region', { name: '上次环节回执' }));
       expect(receipt.getByText(/other-history/)).toBeInTheDocument();
       expect(receipt.queryByRole('status')).not.toBeInTheDocument();
-      expect(useAppStore.getState().sourceUpdatesResume).toBe(pending);
-      expect(useAppStore.getState().sourceUpdatesBusy).toBe(true);
+      expect(su().sourceUpdatesResume).toBe(pending);
+      expect(su().sourceUpdatesBusy).toBe(true);
     } finally {
       await act(async () => {
         reply.resolve();
@@ -693,14 +687,14 @@ describe('historical stage receipts in the actual Fluent workspace', () => {
     expect(
       within(screen.getByRole('region', { name: '上次环节回执' })).queryByRole('status'),
     ).not.toBeInTheDocument();
-    expect(useAppStore.getState().sourceUpdatesResume).toBe(pending);
-    expect(useAppStore.getState().sourceUpdatesError).toBe('unknown');
+    expect(su().sourceUpdatesResume).toBe(pending);
+    expect(su().sourceUpdatesError).toBe('unknown');
     expect(api.prepareNativeSourceUpdate).not.toHaveBeenCalled();
     expect(api.startNativeSourceUpdate).toHaveBeenCalledTimes(1);
   });
   async function openReceipt() {
-    useAppStore.setState({ sourceUpdatesView: latest });
-    useAppStore.getState().showSourceUpdates('batch', 'chapter-1');
+    useSourceUpdatesStore.setState({ sourceUpdatesView: latest });
+    su().showSourceUpdates('batch', 'chapter-1');
     render(<SourceUpdatesWorkspace />);
     fireEvent.click(screen.getByRole('tab', { name: '更新任务' }));
     return within(await screen.findByRole('region', { name: '上次环节回执' }));
@@ -732,9 +726,7 @@ describe('historical stage receipts in the actual Fluent workspace', () => {
       items: [{ ...row(), index: { status: 'current' } }],
     });
     const receipt = await openReceipt();
-    await waitFor(() =>
-      expect(useAppStore.getState().sourceUpdatesRows['chapter-1']?.index.status).toBe('current'),
-    );
+    await waitFor(() => expect(su().sourceUpdatesRows['chapter-1']?.index.status).toBe('current'));
     expect(receipt.getByText('已执行重建')).toBeInTheDocument();
     expect(receipt.getByText('部分完成')).toBeInTheDocument();
     fireEvent.click(
@@ -742,9 +734,7 @@ describe('historical stage receipts in the actual Fluent workspace', () => {
     );
     expect(receipt.getByText('FTS rebuilt; embedding was not admitted')).toBeInTheDocument();
     expect(receipt.getAllByRole('listitem')).toHaveLength(1);
-    expect(
-      useAppStore.getState().sourceUpdatesView?.lastResult?.stages[0]?.qualification?.status,
-    ).toBe('partial');
+    expect(su().sourceUpdatesView?.lastResult?.stages[0]?.qualification?.status).toBe('partial');
   });
 
   it('labels the older receipt during an unfinished resume and invents no rows for other requested stages', async () => {
@@ -915,11 +905,14 @@ describe('readonly axis usage in the existing task details', () => {
     };
   }
   async function openAxisDetails() {
-    await useAppStore.getState().viewSourceUpdate(item(latest));
-    useAppStore.getState().showSourceUpdates('batch', 'chapter-1');
+    await su().viewSourceUpdate(item(latest));
+    su().showSourceUpdates('batch', 'chapter-1');
     render(<SourceUpdatesWorkspace />);
     fireEvent.click(screen.getByRole('tab', { name: '更新任务' }));
-    return within(screen.getByRole('region', { name: '五轴来源资格与历史用量' }));
+    const area = within(screen.getByRole('region', { name: '各维度资料状态与记录' }));
+    const toggle = area.queryByRole('button', { name: '展开各维度详情' });
+    if (toggle) fireEvent.click(toggle);
+    return area;
   }
   function expectNoExecution() {
     expect(api.prepareNativeSourceUpdate).not.toHaveBeenCalled();
@@ -940,12 +933,10 @@ describe('readonly axis usage in the existing task details', () => {
       expect(axisRow.getByText('诊断缺口：来源已变化')).toBeInTheDocument();
       expect(axisRow.queryByText(/本调用组/)).not.toBeInTheDocument();
     }
-    expect(area.getByText(/本次轴诊断/)).toHaveTextContent('chapter-1');
-    expect(area.getByText(/历史已结算用量仍保留/)).toBeInTheDocument();
     const receipt = within(screen.getByRole('region', { name: '上次环节回执' }));
     expect(receipt.getByText('已执行重建')).toBeInTheDocument();
     expect(receipt.getByText(/回执所属请求/)).toHaveTextContent('original');
-    expect(useAppStore.getState().sourceUpdatesView?.state).toBe('completed');
+    expect(su().sourceUpdatesView?.state).toBe('completed');
     expectNoExecution();
   });
   it('keeps a completed base view without a diagnostic honestly pending rather than current or zero', async () => {
@@ -1027,16 +1018,17 @@ describe('readonly axis usage in the existing task details', () => {
     };
     api.readNativeSourceUpdate.mockResolvedValueOnce(malformed);
     await act(async () => {
-      await useAppStore.getState().refreshSourceUpdate();
+      await su().refreshSourceUpdate();
     });
-    expect(useAppStore.getState().sourceUpdatesError).toBe('readFailed');
+    expect(su().sourceUpdatesError).toBe('readFailed');
     expect(area.getByRole('status')).toHaveTextContent('待核对');
     expect(area.queryByRole('list', { name: '每轴诊断' })).not.toBeInTheDocument();
-    expect(useAppStore.getState().sourceUpdatesView?.lastResult?.actionId).toBe('original');
+    expect(su().sourceUpdatesView?.lastResult?.actionId).toBe('original');
     await act(async () => {
-      await useAppStore.getState().refreshSourceUpdate();
+      await su().refreshSourceUpdate();
     });
-    expect(useAppStore.getState().sourceUpdatesError).toBeNull();
+    expect(su().sourceUpdatesError).toBeNull();
+    fireEvent.click(area.getByRole('button', { name: '展开各维度详情' }));
     expect(area.getAllByText('已结算')).toHaveLength(5);
     expectNoExecution();
   });
@@ -1044,12 +1036,12 @@ describe('readonly axis usage in the existing task details', () => {
     latest = axisView();
     const pending = deferred<SourceUpdateReadView>();
     api.readNativeSourceUpdate.mockReturnValueOnce(pending.promise);
-    const read = useAppStore.getState().viewSourceUpdate(item(latest));
+    const read = su().viewSourceUpdate(item(latest));
     useAppStore.setState({ currentProject: { ...project, path: '/other' } });
     useAppStore.setState({ currentProject: project });
     pending.resolve(latest);
     await read;
-    expect(useAppStore.getState().sourceUpdatesView).toBeNull();
+    expect(su().sourceUpdatesView).toBeNull();
     expectNoExecution();
   });
   it('translates every diagnostic gap and status in both existing locales', () => {
@@ -1074,9 +1066,9 @@ describe('readonly axis usage in the existing task details', () => {
   // view. A failed read withdraws only its own current diagnostic, not receipts
   // or a newly selected operation/project/pending identity.
   function armPending(path: 'resume' | 'prepare') {
-    const current = useAppStore.getState().sourceUpdatesView!;
+    const current = su().sourceUpdatesView!;
     if (path === 'resume')
-      useAppStore.setState({
+      useSourceUpdatesStore.setState({
         sourceUpdatesResume: {
           operation: current.operation,
           packetHash: current.packetHash,
@@ -1084,7 +1076,7 @@ describe('readonly axis usage in the existing task details', () => {
         },
       });
     else
-      useAppStore.setState({
+      useSourceUpdatesStore.setState({
         sourceUpdatesPending: {
           operation: current.operation,
           packetHash: current.packetHash,
@@ -1099,13 +1091,13 @@ describe('readonly axis usage in the existing task details', () => {
     return pendingIdentity(path);
   }
   function pendingIdentity(path: 'resume' | 'prepare') {
-    const state = useAppStore.getState();
+    const state = su();
     return path === 'resume' ? state.sourceUpdatesResume : state.sourceUpdatesPending;
   }
   async function expectPendingFailure(path: 'resume' | 'prepare', failure: 'api' | 'parser') {
     latest = { ...axisView(), state: 'recovery' };
     const area = await openAxisDetails();
-    const before = useAppStore.getState().sourceUpdatesView!;
+    const before = su().sourceUpdatesView!;
     const pending = armPending(path);
     expect(area.getAllByText('已结算')).toHaveLength(5);
     api.readNativeSourceUpdate.mockClear();
@@ -1117,9 +1109,9 @@ describe('readonly axis usage in the existing task details', () => {
         axisUsage: { ...latest.axisUsage!, chapterId: 'another-chapter' },
       });
     await act(async () => {
-      await useAppStore.getState().checkPendingSourceUpdate();
+      await su().checkPendingSourceUpdate();
     });
-    const failed = useAppStore.getState();
+    const failed = su();
     expect(api.readNativeSourceUpdate).toHaveBeenCalledExactlyOnceWith({
       operation: before.operation,
       limit: 20,
@@ -1138,10 +1130,11 @@ describe('readonly axis usage in the existing task details', () => {
     ).toHaveTextContent('original');
     expectNoExecution();
     await act(async () => {
-      await useAppStore.getState().checkPendingSourceUpdate();
+      await su().checkPendingSourceUpdate();
     });
+    fireEvent.click(area.getByRole('button', { name: '展开各维度详情' }));
     expect(area.getAllByText('已结算')).toHaveLength(5);
-    expect(useAppStore.getState().sourceUpdatesError).toBeNull();
+    expect(su().sourceUpdatesError).toBeNull();
     expectNoExecution();
   }
   it.each(['resume', 'prepare'] as const)(
@@ -1167,7 +1160,7 @@ describe('readonly axis usage in the existing task details', () => {
         await release.promise;
         throw new Error('old pending read failed');
       });
-      const checking = useAppStore.getState().checkPendingSourceUpdate();
+      const checking = su().checkPendingSourceUpdate();
       const other = axisView();
       other.operation = {
         ...other.operation,
@@ -1183,18 +1176,18 @@ describe('readonly axis usage in the existing task details', () => {
       };
       api.readNativeSourceUpdate.mockResolvedValueOnce(other);
       await act(async () => {
-        await useAppStore.getState().viewSourceUpdate(item(other));
+        await su().viewSourceUpdate(item(other));
       });
-      const selected = useAppStore.getState().sourceUpdatesView;
+      const selected = su().sourceUpdatesView;
       await act(async () => {
         release.resolve();
         await checking;
       });
-      expect(useAppStore.getState().sourceUpdatesView).toBe(selected);
+      expect(su().sourceUpdatesView).toBe(selected);
       expect(selected?.axisUsage).toBeDefined();
       expect(selected?.operation.originalRequestId).toBe('other-operation#1');
       expect(pendingIdentity(path)).toBe(pending);
-      expect(useAppStore.getState().sourceUpdatesError).toBeNull();
+      expect(su().sourceUpdatesError).toBeNull();
       expectNoExecution();
     },
   );
@@ -1209,27 +1202,27 @@ describe('readonly axis usage in the existing task details', () => {
         await release.promise;
         throw new Error('old project read failed');
       });
-      const checking = useAppStore.getState().checkPendingSourceUpdate();
+      const checking = su().checkPendingSourceUpdate();
       act(() =>
         useAppStore.setState({
           currentProject: { ...project, projectId: '00002', path: '/other-work' },
         }),
       );
-      expect(useAppStore.getState().sourceUpdatesView).toBeNull();
+      expect(su().sourceUpdatesView).toBeNull();
       expect(pendingIdentity(path)).toBeNull();
       act(() => useAppStore.setState({ currentProject: project }));
       await act(async () => {
-        await useAppStore.getState().viewSourceUpdate(item(latest));
+        await su().viewSourceUpdate(item(latest));
       });
-      const current = useAppStore.getState().sourceUpdatesView;
+      const current = su().sourceUpdatesView;
       await act(async () => {
         release.resolve();
         await checking;
       });
-      expect(useAppStore.getState().sourceUpdatesView).toBe(current);
+      expect(su().sourceUpdatesView).toBe(current);
       expect(current?.axisUsage).toBeDefined();
       expect(pendingIdentity(path)).toBeNull();
-      expect(useAppStore.getState().sourceUpdatesError).toBeNull();
+      expect(su().sourceUpdatesError).toBeNull();
       expectNoExecution();
     },
   );
@@ -1239,27 +1232,27 @@ describe('readonly axis usage in the existing task details', () => {
       latest = { ...axisView(), state: 'recovery' };
       await openAxisDetails();
       armPending(path);
-      const before = useAppStore.getState().sourceUpdatesView;
+      const before = su().sourceUpdatesView;
       const release = deferred<void>();
       api.readNativeSourceUpdate.mockImplementationOnce(async () => {
         await release.promise;
         throw new Error('obsolete read failed');
       });
-      const checking = useAppStore.getState().checkPendingSourceUpdate();
+      const checking = su().checkPendingSourceUpdate();
       if (path === 'resume')
-        useAppStore.setState({
+        useSourceUpdatesStore.setState({
           sourceUpdatesResume: {
-            ...useAppStore.getState().sourceUpdatesResume!,
+            ...su().sourceUpdatesResume!,
             actionId: 'replacement-resume',
           },
           sourceUpdatesError: 'sourceChanged',
         });
       else
-        useAppStore.setState({
+        useSourceUpdatesStore.setState({
           sourceUpdatesPending: {
-            ...useAppStore.getState().sourceUpdatesPending!,
+            ...su().sourceUpdatesPending!,
             input: {
-              ...useAppStore.getState().sourceUpdatesPending!.input,
+              ...su().sourceUpdatesPending!.input,
               actionId: 'replacement-prepare',
             },
           },
@@ -1270,10 +1263,10 @@ describe('readonly axis usage in the existing task details', () => {
         release.resolve();
         await checking;
       });
-      expect(useAppStore.getState().sourceUpdatesView).toBe(before);
+      expect(su().sourceUpdatesView).toBe(before);
       expect(before?.axisUsage).toBeDefined();
       expect(pendingIdentity(path)).toBe(replacement);
-      expect(useAppStore.getState().sourceUpdatesError).toBe('sourceChanged');
+      expect(su().sourceUpdatesError).toBe('sourceChanged');
       expectNoExecution();
     },
   );
@@ -1282,13 +1275,13 @@ describe('readonly axis usage in the existing task details', () => {
   it('retains displayed A diagnostics and historical receipt when selecting B fails', async () => {
     latest = axisView();
     const area = await openAxisDetails();
-    const before = useAppStore.getState().sourceUpdatesView!;
+    const before = su().sourceUpdatesView!;
     api.readNativeSourceUpdate.mockRejectedValueOnce(new Error('B read unavailable'));
     await act(async () => {
-      await useAppStore.getState().viewSourceUpdate(item(axisView('operation-B')));
+      await su().viewSourceUpdate(item(axisView('operation-B')));
     });
-    expect(useAppStore.getState().sourceUpdatesError).toBe('readFailed');
-    expect(useAppStore.getState().sourceUpdatesView).toBe(before);
+    expect(su().sourceUpdatesError).toBe('readFailed');
+    expect(su().sourceUpdatesView).toBe(before);
     expect(before.axisUsage).toBeDefined();
     expect(area.getAllByText('已结算')).toHaveLength(5);
     expect(
@@ -1307,18 +1300,18 @@ describe('readonly axis usage in the existing task details', () => {
         await release.promise;
         throw new Error('older verification failed');
       });
-      const checking = useAppStore.getState().checkPendingSourceUpdate();
+      const checking = su().checkPendingSourceUpdate();
       await act(async () => {
-        await useAppStore.getState().refreshSourceUpdate();
+        await su().refreshSourceUpdate();
       });
-      const refreshed = useAppStore.getState().sourceUpdatesView;
+      const refreshed = su().sourceUpdatesView;
       expect(refreshed?.axisUsage).toBeDefined();
       await act(async () => {
         release.resolve();
         await checking;
       });
-      expect(useAppStore.getState().sourceUpdatesView).toBe(refreshed);
-      expect(useAppStore.getState().sourceUpdatesError).toBeNull();
+      expect(su().sourceUpdatesView).toBe(refreshed);
+      expect(su().sourceUpdatesError).toBeNull();
       expect(area.getAllByText('已结算')).toHaveLength(5);
       expect(pendingIdentity(path)).toBe(pending);
       expectNoExecution();
@@ -1332,21 +1325,21 @@ describe('readonly axis usage in the existing task details', () => {
       const pending = armPending(path);
       const release = deferred<SourceUpdateReadView>();
       api.readNativeSourceUpdate.mockReturnValueOnce(release.promise);
-      const checking = useAppStore.getState().checkPendingSourceUpdate();
+      const checking = su().checkPendingSourceUpdate();
       const other = axisView('operation-B');
       api.readNativeSourceUpdate.mockResolvedValueOnce(other);
       await act(async () => {
-        await useAppStore.getState().viewSourceUpdate(item(other));
+        await su().viewSourceUpdate(item(other));
       });
-      const selected = useAppStore.getState().sourceUpdatesView;
+      const selected = su().sourceUpdatesView;
       await act(async () => {
         release.resolve(latest);
         await checking;
       });
-      expect(useAppStore.getState().sourceUpdatesView).toBe(selected);
+      expect(su().sourceUpdatesView).toBe(selected);
       expect(selected?.operation.originalRequestId).toBe('operation-B#1');
       expect(selected?.axisUsage).toBeDefined();
-      expect(useAppStore.getState().sourceUpdatesError).toBeNull();
+      expect(su().sourceUpdatesError).toBeNull();
       expect(pendingIdentity(path)).toBe(pending);
       expectNoExecution();
     },
@@ -1357,8 +1350,10 @@ describe('readonly axis usage in the existing task details', () => {
       latest = { ...axisView(), state: 'recovery' };
       await openAxisDetails();
       armPending('prepare');
-      useAppStore.setState({
-        sourceUpdatesPending: { input: useAppStore.getState().sourceUpdatesPending!.input },
+      useSourceUpdatesStore.setState({
+        sourceUpdatesPending: {
+          input: su().sourceUpdatesPending!.input,
+        },
       });
       const pending = pendingIdentity('prepare');
       const release = deferred<void>();
@@ -1369,13 +1364,13 @@ describe('readonly axis usage in the existing task details', () => {
         return { items: [item(history)] };
       });
       api.readNativeSourceUpdate.mockClear();
-      const checking = useAppStore.getState().checkPendingSourceUpdate();
+      const checking = su().checkPendingSourceUpdate();
       const other = axisView('operation-B');
       api.readNativeSourceUpdate.mockResolvedValueOnce(other);
       await act(async () => {
-        await useAppStore.getState().viewSourceUpdate(item(other));
+        await su().viewSourceUpdate(item(other));
       });
-      const selected = useAppStore.getState().sourceUpdatesView;
+      const selected = su().sourceUpdatesView;
       await act(async () => {
         release.resolve();
         await checking;
@@ -1384,8 +1379,8 @@ describe('readonly axis usage in the existing task details', () => {
         operation: other.operation,
         limit: 20,
       });
-      expect(useAppStore.getState().sourceUpdatesView).toBe(selected);
-      expect(useAppStore.getState().sourceUpdatesError).toBeNull();
+      expect(su().sourceUpdatesView).toBe(selected);
+      expect(su().sourceUpdatesError).toBeNull();
       expect(pendingIdentity('prepare')).toBe(pending);
       expectNoExecution();
     },
@@ -1396,35 +1391,33 @@ describe('readonly axis usage in the existing task details', () => {
       latest = { ...axisView(), state: 'recovery' };
       await openAxisDetails();
       if (path !== 'refresh') armPending(path);
-      const before = useAppStore.getState().sourceUpdatesView;
-      useAppStore.setState({ sourceUpdatesError: 'unknown' });
+      const before = su().sourceUpdatesView;
+      useSourceUpdatesStore.setState({ sourceUpdatesError: 'unknown' });
       const release = deferred<SourceUpdateReadView>();
       api.readNativeSourceUpdate.mockReturnValueOnce(release.promise);
       const reading =
-        path === 'refresh'
-          ? useAppStore.getState().refreshSourceUpdate()
-          : useAppStore.getState().checkPendingSourceUpdate();
-      expect(useAppStore.getState().sourceUpdatesError).toBeNull();
+        path === 'refresh' ? su().refreshSourceUpdate() : su().checkPendingSourceUpdate();
+      expect(su().sourceUpdatesError).toBeNull();
       if (path === 'refresh') {
         saveProject.mockResolvedValueOnce({ ok: false });
         await act(async () => {
-          await useAppStore.getState().beginSourceUpdate(['chapter-1']);
+          await su().beginSourceUpdate(['chapter-1']);
         });
       } else {
         api.inspectSourceUpdates.mockRejectedValueOnce(new Error('later source inspection failed'));
         await act(async () => {
-          await useAppStore.getState().loadSourceUpdatesRows(['chapter-1']);
+          await su().loadSourceUpdatesRows(['chapter-1']);
         });
       }
       const error = path === 'refresh' ? 'saveFailed' : 'readFailed';
-      expect(useAppStore.getState().sourceUpdatesError).toBe(error);
+      expect(su().sourceUpdatesError).toBe(error);
       await act(async () => {
         release.resolve(latest);
         await reading;
       });
-      expect(useAppStore.getState().sourceUpdatesView).not.toBe(before);
-      expect(useAppStore.getState().sourceUpdatesView?.axisUsage).toBeDefined();
-      expect(useAppStore.getState().sourceUpdatesError).toBe(error);
+      expect(su().sourceUpdatesView).not.toBe(before);
+      expect(su().sourceUpdatesView?.axisUsage).toBeDefined();
+      expect(su().sourceUpdatesError).toBe(error);
       expectNoExecution();
     },
   );
@@ -1445,8 +1438,8 @@ describe('actual Fluent A/B workspace interactions', () => {
     latest.packet.selections[0]!.episodeIndex = 40;
     latest.packet.selections[1]!.episodeIndex = 1001;
     const originalPacket = structuredClone(latest.packet);
-    useAppStore.setState({ sourceUpdatesView: latest });
-    useAppStore.getState().showSourceUpdates('batch', 'chapter-1');
+    useSourceUpdatesStore.setState({ sourceUpdatesView: latest });
+    su().showSourceUpdates('batch', 'chapter-1');
     const { container } = render(<SourceUpdatesWorkspace />);
     fireEvent.click(screen.getByRole('tab', { name: '更新任务' }));
     const scope = container.querySelector('.source-updates-detail .source-updates-scope');
@@ -1463,26 +1456,26 @@ describe('actual Fluent A/B workspace interactions', () => {
     );
     expect(scope).toHaveTextContent('第 8 章');
     expect(scope).toHaveTextContent('Renamed chapter');
-    expect(useAppStore.getState().sourceUpdatesView?.packet).toEqual(originalPacket);
+    expect(su().sourceUpdatesView?.packet).toEqual(originalPacket);
     expect(scope).not.toHaveTextContent('第 41 章');
     expect(scope).not.toHaveTextContent('第 1002 章');
     expect(api.prepareNativeSourceUpdate).not.toHaveBeenCalled();
     expect(api.startNativeSourceUpdate).not.toHaveBeenCalled();
   });
   it('clears selected rows after a filter change without an action side effect', async () => {
-    useAppStore.getState().showSourceUpdates('batch');
+    su().showSourceUpdates('batch');
     render(<SourceUpdatesWorkspace />);
     await waitFor(() => expect(api.inspectSourceUpdates).toHaveBeenCalled());
     fireEvent.click(screen.getByRole('checkbox', { name: '选择第 1 章' }));
-    expect(useAppStore.getState().sourceUpdatesSelected).toEqual(['chapter-1']);
+    expect(su().sourceUpdatesSelected).toEqual(['chapter-1']);
     fireEvent.change(screen.getByRole('textbox', { name: '搜索章节' }), {
       target: { value: 'Title' },
     });
-    expect(useAppStore.getState().sourceUpdatesSelected).toEqual([]);
+    expect(su().sourceUpdatesSelected).toEqual([]);
     expect(api.prepareNativeSourceUpdate).not.toHaveBeenCalled();
   });
   it('opens native task history even when no source detail is open, then returns to the same source tab', async () => {
-    useAppStore.getState().showSourceUpdates('batch', 'chapter-1');
+    su().showSourceUpdates('batch', 'chapter-1');
     render(<SourceUpdatesWorkspace />);
     fireEvent.click(screen.getByRole('button', { name: '更新记录' }));
     expect(screen.getByRole('tab', { name: '更新任务' })).toHaveAttribute('aria-selected', 'true');
@@ -1493,13 +1486,13 @@ describe('actual Fluent A/B workspace interactions', () => {
   it('discards a late catalog response after project A→B→A', async () => {
     const pending = deferred<Awaited<ReturnType<SourceUpdateDesktopApi['inspectSourceUpdates']>>>();
     api.inspectSourceUpdates.mockReturnValueOnce(pending.promise);
-    const read = useAppStore.getState().loadSourceUpdatesRows(['chapter-1']);
+    const read = su().loadSourceUpdatesRows(['chapter-1']);
     act(() => {
       useAppStore.setState({ currentProject: { ...project, path: '/other' } });
       useAppStore.setState({ currentProject: project });
     });
     pending.resolve({ projectPath: '/work', work, checkedAtMs: 1, items: [row()] });
     await read;
-    expect(useAppStore.getState().sourceUpdatesRows).toEqual({});
+    expect(su().sourceUpdatesRows).toEqual({});
   });
 });

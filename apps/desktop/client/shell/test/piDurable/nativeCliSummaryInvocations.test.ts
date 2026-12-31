@@ -23,7 +23,9 @@ vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn() },
   nativeImage: { createFromBuffer: (bytes: Buffer) => selected.decode(bytes) },
 }));
-vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => selected.config }));
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: () => selected.config,
+}));
 vi.mock('../../main/ipc/clientIdentity', () => ({
   computeClientUserAgent: () => 'owned-summary-lifecycles/1',
 }));
@@ -34,19 +36,19 @@ import {
 import {
   createGatewayModels,
   resolveAssignmentProviderId,
-} from '../../main/runtime/piDurable/modelsGateway';
+} from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import { resolveModel } from '../../main/ipc/modelGatewayIpc';
-import { registerCliProviderAdapter } from '../../main/runtime/cliBridge/providerRegistry';
-import { setCliBridgeConsent } from '../../main/runtime/cliBridge/consent';
-import { PiGatewayServices } from '../../main/runtime/piDurable/gatewayServices';
-import { captureNativeOperation } from '../../main/runtime/piDurable/nativeOperation';
+import { registerCliProviderAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry';
+import { setCliBridgeConsent } from '@closure/pi-runtime-host/runtime/cliBridge/consent';
+import { PiGatewayServices } from '@closure/pi-runtime-host/runtime/piDurable/gatewayServices';
+import { captureNativeOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import {
   cliProviderCompletionSchema,
   cliCompletionTextHash,
-} from '../../main/runtime/piDurable/cliProviderCompletion';
-import { NativeExternalTurn } from '../../main/runtime/cliBridge/nativeExternalTurn';
+} from '@closure/pi-runtime-host/runtime/piDurable/cliProviderCompletion';
+import { NativeExternalTurn } from '@closure/pi-runtime-host/runtime/cliBridge/nativeExternalTurn';
 import { __setAgentImagePartsCoreForTest } from '../../main/ipc/agentImageParts';
-import { prepareOriginalVisionImage, prepareVisionImage } from '../../main/research/visionAnalysis';
+import { prepareOriginalVisionImage, prepareVisionImage } from '@closure/media-research/research/visionAnalysis';
 import { rmBestEffort } from './piDurableFixture';
 
 const roots: string[] = [],
@@ -83,12 +85,7 @@ type Fault =
   | 'generation-fallback'
   | 'epoch-after-summary';
 type Manual =
-  | boolean
-  | 'unknown'
-  | 'missing-row'
-  | 'wrong-project'
-  | 'wrong-request'
-  | 'wrong-marker';
+  boolean | 'unknown' | 'missing-row' | 'wrong-project' | 'wrong-request' | 'wrong-marker';
 function read<T>(root: string, sql: string, ...args: unknown[]): T[] {
   const db = new Database(join(root, WORKSPACE_DIRECTORY_NAME, 'runtime', 'pi-durable.sqlite'), {
     readonly: true,

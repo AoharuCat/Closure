@@ -1,18 +1,10 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import {
-  Button,
-  Combobox,
-  Field,
-  Input,
-  MessageBar,
-  MessageBarBody,
-  Option,
-  Select,
-} from '../../shared/components/fluent';
+import { Button, Combobox, Field, Input, Option, Select } from '../../shared/components/fluent';
 import { DetailPane } from '../../shared/components/detail-pane';
 import { buildCharacterChoiceLabelMap } from './characterDisplayLabels';
 import type { AuthoredGraphEdge, GraphCommandController, GraphContext } from './domain/types';
 import type { GraphCharacterChoices, GraphTranslator } from './uiTypes';
+import { AlertBanner } from '../../shared/components/feedback';
 
 const RELATION_TYPES = [
   'family',
@@ -111,7 +103,8 @@ export function AddRelationshipForm({
   const labelFor = (item: (typeof choices)[number]) =>
     characterChoiceLabels?.get(item.card.id) ?? fallbackLabels?.get(item.card.id) ?? item.card.name;
   const source = choices.find((item) => item.nodeId === draft.sourceNodeId);
-  const target = choices.find((item) => item.nodeId === draft.targetNodeId);
+  const targetChoices = choices.filter((item) => item.nodeId !== draft.sourceNodeId);
+  const target = targetChoices.find((item) => item.nodeId === draft.targetNodeId);
   const writable = context.mode === 'authored' && Boolean(source);
   const disabled = !writable || busy || unresolved;
   const strengthValid =
@@ -120,7 +113,7 @@ export function AddRelationshipForm({
       Number(draft.strength) >= 0 &&
       Number(draft.strength) <= 10);
   const labelValid = draft.relationType !== 'custom' || Boolean(draft.label.trim());
-  const filtered = choices.filter((item) =>
+  const filtered = targetChoices.filter((item) =>
     `${item.card.name} ${labelFor(item)}`.toLocaleLowerCase().includes(search.toLocaleLowerCase()),
   );
   const edit = (patch: Partial<AddRelationshipDraft>) => {
@@ -128,7 +121,15 @@ export function AddRelationshipForm({
     setNotice(null);
   };
   const save = async () => {
-    if (disabled || !source || !target || !strengthValid || !labelValid) return;
+    if (
+      disabled ||
+      !source ||
+      !target ||
+      source.nodeId === target.nodeId ||
+      !strengthValid ||
+      !labelValid
+    )
+      return;
     setBusy(true);
     setNotice(null);
     const operationId = newOperationId();
@@ -186,11 +187,7 @@ export function AddRelationshipForm({
       title={<h2>{t('addRelationship')}</h2>}
       meta={t('sourceCharacter', { name: source?.card.name ?? draft.sourceNodeId })}
     >
-      {notice && (
-        <MessageBar intent="info" layout="multiline">
-          <MessageBarBody>{t(notice)}</MessageBarBody>
-        </MessageBar>
-      )}
+      {notice && <AlertBanner intent="info">{t(notice)}</AlertBanner>}
       {!writable && (
         <p>{t(context.mode !== 'authored' ? 'readOnly' : 'currentCharactersUnavailable')}</p>
       )}
@@ -210,7 +207,7 @@ export function AddRelationshipForm({
             if (draft.targetNodeId) edit({ targetNodeId: '' });
           }}
           onOptionSelect={(_, data) => {
-            if (choices.some((item) => item.nodeId === data.optionValue)) {
+            if (targetChoices.some((item) => item.nodeId === data.optionValue)) {
               edit({ targetNodeId: data.optionValue! });
               setSearch('');
             }

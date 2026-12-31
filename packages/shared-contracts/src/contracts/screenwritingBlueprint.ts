@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { characterDesignSchoolIdSchema } from './character-design-schools';
+import { hindsightDomainSchema } from './hindsightMemory';
 import { relationAdvanceCapSchema, sceneInfoGapHookSchema } from './screenwritingRelationCap';
 
 /**
@@ -364,16 +365,7 @@ export const blueprintCraftPreferenceItemSchema = z
   .object({
     content: z.string().min(1).max(1000),
     positiveReplacement: z.string().min(1).max(600).optional(),
-    domain: z
-      .enum([
-        'prose_style',
-        'narrative_craft',
-        'character_voice',
-        'world_canon',
-        'opening_hook',
-        'global_habit',
-      ])
-      .default('narrative_craft'),
+    domain: hindsightDomainSchema.default('narrative_craft'),
     scope: z.enum(['chapter', 'project', 'global']).default('project'),
     ratingScope: z.enum(['general', 'adult_only']).default('general'),
     chapterId: z.string().min(1).optional(),

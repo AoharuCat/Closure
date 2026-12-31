@@ -1,0 +1,29 @@
+/* Read-only ProseMirror review quote highlights (loaded by TiptapEditor).
+ * Strictly uses design tokens from shared/styles/tokens.css (zero raw colors). */
+
+.closure-review-hl {
+  border-radius: var(--borderRadiusSmall, 2px);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  transition: background-color var(--duration-faster) var(--curve-easy-ease);
+}
+
+.closure-review-hl--warn {
+  background: color-mix(in srgb, var(--warning) 10%, transparent);
+  border-bottom: 1.5px solid color-mix(in srgb, var(--warning) 52%, transparent);
+}
+
+.closure-review-hl--block {
+  background: color-mix(in srgb, var(--error) 10%, transparent);
+  border-bottom: 1.5px solid color-mix(in srgb, var(--error) 58%, transparent);
+}
+
+.closure-review-hl--warn.is-active {
+  background: color-mix(in srgb, var(--warning) 20%, transparent);
+  border-bottom-color: var(--warning);
+}
+
+.closure-review-hl--block.is-active {
+  background: color-mix(in srgb, var(--error) 18%, transparent);
+  border-bottom-color: var(--error);
+}

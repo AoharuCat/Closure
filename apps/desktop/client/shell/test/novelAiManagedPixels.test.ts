@@ -8,7 +8,7 @@ import {
   type NovelAiManagedPixels,
   type NovelAiPixelRect,
   type PreparedNovelAiPng,
-} from '../main/imageStudio/novelAiManagedPixels';
+} from '@closure/media-research/imageStudio/novelAiManagedPixels';
 import { resolveTestSharpResources } from './helpers/syntheticSharpResources';
 
 interface TestImage {

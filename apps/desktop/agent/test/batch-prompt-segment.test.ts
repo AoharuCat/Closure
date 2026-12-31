@@ -120,7 +120,7 @@ describe('Story 3.5 — batch prompt segment（session_state_note 注记）', ()
     expect(note).toContain('自主完成局部修订');
     expect(note).toContain('必须停下提问');
     expect(note).toContain('历史 trustAdjudication 偏好不能代答');
-    expect(note).toContain('实际落盘回执与保留草稿');
+    expect(note).toContain('实际保存回执与保留草稿');
   });
 
   it('各档共有：escalate 穿透纪律（任何档位都不能代作者内容决断）+ 锚点收尾（end_batch + present_result + L0 + diagnose_impacts）', async () => {

@@ -1,6 +1,3 @@
-import { readFile } from 'node:fs/promises';
-import path from 'node:path';
-import * as yaml from 'yaml';
 import { z } from 'zod';
 import {
   emotionCurveSchema,
@@ -24,6 +21,7 @@ import {
 } from '@closure/shared-contracts';
 import { evaluatePreWriteReadinessValve } from '@closure/shared-contracts/agent-tools';
 import { transformForeshadowToPromise } from '@closure/shared-contracts/server';
+import { ProjectYamlReadError, readProjectDocumentAssembled } from './readShardedProjectYaml';
 import { defineTool } from './define';
 import { logger } from '../logger';
 import { SHELL_EFFECT_EVIDENCE_ADAPTER, type ToolContext } from '../types';
@@ -47,7 +45,7 @@ const batchRefusal = (
 ) => ({
   title: toolId,
   output,
-  ...(metadata ? { metadata } : {}),
+  metadata: { ...metadata, ok: false, refusalReason: reason },
   ...batchNoOp(toolId, reason),
 });
 import {
@@ -62,11 +60,13 @@ import { executeChainToolCall } from '../gateway';
 import { resolveAiReadinessSkipGate } from './readinessSkipChallenge';
 import {
   buildPreWriteValveRemediationPlan,
-  collectAgentPreWriteValveInput,
   formatPreWriteValveFailureOutput,
+} from './writeChapter/preWriteValveRemediation';
+import {
+  collectAgentPreWriteValveInput,
   shouldEnforceExtendedPreWriteValve,
   triggerMilestoneCheckpointBestEffort,
-} from './write-chapter';
+} from './writeChapter/preWriteValveInput';
 import {
   clearActiveBatchStamp,
   loadBatchRuns,
@@ -106,8 +106,6 @@ export { resolveBatchEnhancedSafetyFallback, type BatchEnhancedSafetyFallbackHin
 
 // Leader-driven batch tools (scene ordering, weight signals, progress state).
 
-const BOM_CHAR_CODE = 0xfeff;
-
 type LandableChapter = LandableBatchChapter;
 
 /** episode_outlines 完整条目（信号汇编丰富度计数需全字段；groupScenesByChapter 消费其 id/index 子集）。 */
@@ -126,31 +124,20 @@ interface BatchProjectInput {
 }
 
 async function loadBatchProjectInput(projectPath: string): Promise<BatchProjectInput | null> {
-  const filePath = path.join(projectPath, 'project.yaml');
-  let raw: string;
+  let obj: Record<string, unknown>;
   try {
-    raw = await readFile(filePath, 'utf8');
+    obj = await readProjectDocumentAssembled(projectPath);
   } catch (err) {
-    logger.warn(
-      { err: err instanceof Error ? err.message : String(err), projectPath },
-      'batch tools: project.yaml unreadable',
-    );
+    if (err instanceof ProjectYamlReadError && err.kind === 'non_object' && !err.isShardError) {
+      return null;
+    }
+    const msg =
+      err instanceof ProjectYamlReadError && err.kind === 'malformed_yaml'
+        ? 'batch tools: project.yaml malformed yaml'
+        : 'batch tools: project.yaml unreadable';
+    logger.warn({ err: err instanceof Error ? err.message : String(err), projectPath }, msg);
     return null;
   }
-  const bomStripped = raw.charCodeAt(0) === BOM_CHAR_CODE ? raw.slice(1) : raw;
-  let parsed: unknown;
-  try {
-    // Match project YAML 1.2 scalars: persisted generated_at stays a string, while bool/number retain their types.
-    parsed = yaml.parse(bomStripped, { schema: 'core' });
-  } catch (err) {
-    logger.warn(
-      { err: err instanceof Error ? err.message : String(err), projectPath },
-      'batch tools: project.yaml malformed yaml',
-    );
-    return null;
-  }
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
-  const obj = parsed as Record<string, unknown>;
 
   // scene_graph：safeParse 降级 undefined（graceful，非崩）。
   let sceneGraph: SceneGraph | undefined;
@@ -384,6 +371,11 @@ export async function collectBatchWorldAndCustomTableRadar(
     }
   }
 
+  const warnRadar = (toolId: string, err: unknown) => {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (!msg.includes('executeTool not initialized'))
+      logger.warn({ projectPath: ctx.projectPath, err: msg }, `batch tools: ${toolId} threw`);
+  };
   // 2. 拉取章节物化摘要，核验已落盘前序章节的摘要覆盖率与新鲜度（消灭 0 摘要盲飞）
   const summaryTool = registry.get('query_chapter_summary');
   if (summaryTool && project.episodeOutlines.length > 0) {
@@ -424,8 +416,8 @@ export async function collectBatchWorldAndCustomTableRadar(
           radar.worldStateEnabled = true;
         }
       }
-    } catch {
-      // graceful skip when summary tool unavailable or readContext uninitialized
+    } catch (err) {
+      warnRadar('query_chapter_summary', err);
     }
   }
 
@@ -448,11 +440,7 @@ export async function collectBatchWorldAndCustomTableRadar(
         const shellRadar = tblMeta.radar as
           | { tableCount?: number; summaryLines?: string[]; formattedBlock?: string }
           | undefined;
-        if (
-          shellRadar &&
-          Array.isArray(shellRadar.summaryLines) &&
-          shellRadar.summaryLines.length > 0
-        ) {
+        if (Array.isArray(shellRadar?.summaryLines) && shellRadar.summaryLines.length > 0) {
           radar.customTablesSummaryLines = shellRadar.summaryLines.slice(0, 8);
         } else {
           for (const t of tables.slice(0, 6)) {
@@ -467,12 +455,10 @@ export async function collectBatchWorldAndCustomTableRadar(
             radar.customTablesSummaryLines.push(`${name}：${hud}`);
           }
         }
-        if (radar.customTableCount > 0) {
-          radar.worldStateEnabled = true;
-        }
+        if (radar.customTableCount > 0) radar.worldStateEnabled = true;
       }
-    } catch {
-      // graceful skip
+    } catch (err) {
+      warnRadar('query_world_tables', err);
     }
   }
 
@@ -515,21 +501,21 @@ const startBatchParams = z
       .boolean()
       .optional()
       .describe('可选：显式指定是否使用系统面板（强制校验自定义系统表已定义）'),
-    enforceReadinessValve: z.boolean().optional().describe('可选：显式强制启用完整五维写前总阀门'),
+    enforceReadinessValve: z.boolean().optional().describe('可选：显式强制启用完整开写前检查'),
     skipReadinessValve: z
       .boolean()
       .optional()
-      .describe('可选：显式跳过扩展写前总阀门（AI 首次传 true 须经二次确认挑战）'),
+      .describe('可选：显式跳过扩展开写前检查（AI 首次传 true 须经二次确认）'),
     skipReadinessConfirmToken: z
       .string()
       .min(1)
       .optional()
-      .describe('可选：写前跳过二次确认一次性令牌'),
+      .describe('可选：开写前跳过二次确认一次性令牌'),
     skipReadinessConfirmReason: z
       .string()
       .min(1)
       .optional()
-      .describe('可选：确认跳过写前就绪门禁的具体理由'),
+      .describe('可选：确认跳过开写前检查的具体理由'),
     safetyRefusalFallback: z
       .boolean()
       .optional()
@@ -615,8 +601,8 @@ export const startBatchTool = defineTool({
         return batchRefusal(
           'start_batch',
           `当前项目为仅有大纲/集纲（共 ${project.episodeOutlines.length} 集：${epIds.join(', ')}）而尚无 scene_graph 场节点。无需卡死，两条平滑路径任选其一：\n` +
-            '1. 调 `screenwriting_blueprint_commit` 一次性提交结构化分场与 `craftBlueprint`（Tier 0/1 蓝图落盘）后再启 `start_batch`；\n' +
-            '2. 直接按集调用 `write_chapter`（在 execution/auto 模式下，Director 将自动执行 Tier 1–2 自主分场并落盘 2–4 个真实 SceneNode 后无缝成稿）。',
+            '1. 调 `screenwriting_blueprint_commit` 一次性提交结构化分场与 `craftBlueprint`（Tier 0/1 蓝图保存）后再启 `start_batch`；\n' +
+            '2. 直接按集调用 `write_chapter`（在 execution/auto 模式下，Director 将自动执行 Tier 1–2 自主分场并保存 2–4 个真实 SceneNode 后无缝成稿）。',
           'empty-scene-graph-outline-only',
           {
             ok: false,
@@ -749,7 +735,7 @@ export const startBatchTool = defineTool({
           return {
             title: 'start_batch',
             output: formatPreWriteValveFailureOutput(
-              `start_batch(${targetEpisodeId}) 被写前总阀门拦截`,
+              `start_batch(${targetEpisodeId}) 开写前还有 ${valveResult.failedChecks.length} 项未就绪`,
               valveResult,
               remediationPlan,
             ),
@@ -1034,7 +1020,7 @@ export const batchStatusTool = defineTool({
         .map((d) => `${d.chapterId ?? d.episodeId}（${d.patchCount} 条待审：${d.reason}）`)
         .join('；');
       lines.push(
-        `【跨章反哺提醒】当前存在 ${pendingStorySyncDrafts.length} 章未落盘的 story-sync 草稿：${draftSummary}。建议先确认/合并上述反哺草稿再开下一章，避免后续章节丢失新出场角色与关系更新。`,
+        `【跨章反哺提醒】当前存在 ${pendingStorySyncDrafts.length} 章未保存的 story-sync 草稿：${draftSummary}。建议先确认/合并上述反哺草稿再开下一章，避免后续章节丢失新出场角色与关系更新。`,
       );
     }
 

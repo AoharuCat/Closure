@@ -1,22 +1,26 @@
 // Pure capture/parser fixture: configured model reads are bounded mocks. No provider/App/filesystem execution.
 import { expect, it, vi } from 'vitest';
-vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({ keys: [] }) }));
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: () => ({
-    keyId: 'owned',
-    modelId: 'bounded',
-    protocol: 'openai-compatible',
-    baseUrl: 'http://owned.invalid',
-    apiKey: 'offline',
-    capability: 'text',
-  }),
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: () => ({ keys: [] }),
 }));
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: () => ({
+      keyId: 'owned',
+      modelId: 'bounded',
+      protocol: 'openai-compatible',
+      baseUrl: 'http://owned.invalid',
+      apiKey: 'offline',
+      capability: 'text',
+    }),
+  })),
+);
 import {
   captureNativeAuthorOperation,
   parseNativeConfiguredRole,
   parseNativeOperationSnapshot,
   readNativeOperationCapture,
-} from '../../main/runtime/piDurable/nativeOperation';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 it.each(['discussion', 'execution'] as const)(
   'captures and parses a real new %s author intake token without deriving a workbench grant',
   (mode) => {

@@ -1,11 +1,15 @@
 import type { z } from 'zod';
-import { derivePromiseStage } from './creative-fields';
+import { derivePromiseStage } from './creativeFields/promiseRegistry';
 import {
   hasForbiddenJsonPointerSegment,
   isForbiddenProtoKey,
   isPlainRecord,
 } from '../utils/pureHelpers';
-import type { PromiseBeat, PromiseDerivedStage, PromiseEntry } from './creative-fields';
+import type {
+  PromiseBeat,
+  PromiseDerivedStage,
+  PromiseEntry,
+} from './creativeFields/promiseRegistry';
 import { estimateTextTokens, TOKEN_ESTIMATE_CHARS_PER_TOKEN } from './compile-report';
 import { prepareCognitivePatchArbitration } from './epistemic-gating';
 import {

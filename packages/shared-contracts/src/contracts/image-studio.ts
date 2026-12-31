@@ -205,7 +205,7 @@ export interface StudioMediaUse {
 export interface StudioSourceEntry {
   kind: 'project' | 'asset-card' | 'scene';
   label: string;
-  cardType?: import('./creative-fields').AssetCard['type'];
+  cardType?: import('./creativeFields/assetCardUnionSchema').AssetCard['type'];
   context: StudioContextInput;
 }
 /** Main-qualified current canonical adoption targets; bind rechecks both CAS revisions. */

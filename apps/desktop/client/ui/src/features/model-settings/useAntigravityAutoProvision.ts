@@ -25,6 +25,7 @@ import { isSandboxShowcaseMeta } from '../tour/sandboxGuard';
 import { shouldAutoEnableAntigravityModel } from './antigravityModelFilter';
 import { autoFillBlankPrimaryTaskSlots } from './rolesModel';
 import { nextKeyId } from './utils';
+import { getDesktopNamespace } from '../../shared/api/callDesktop';
 
 export {
   ANTIGRAVITY_AUTO_PROVISIONED_KEY_IDS_KEY,
@@ -124,7 +125,7 @@ export function tryAutoProvisionAntigravityCli(options: TryAutoProvisionOptions)
   if (options.getLatestModelConfig().keys.some((key) => key.protocol === 'antigravity-cli')) {
     return Promise.resolve(false);
   }
-  if (typeof window === 'undefined' || !window.closureDesktop?.models?.discoverCliProvider) {
+  if (typeof window === 'undefined' || !getDesktopNamespace('models')?.discoverCliProvider) {
     return Promise.resolve(false);
   }
 

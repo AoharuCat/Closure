@@ -1,6 +1,6 @@
 # 角色架构师实战参考（《写作思维原理》S/A/B/C 体系落地模板）
 
-> 本文件供 `character-architect` 检索具体概念、示例与 JSON 落盘参数使用；所有示例均取材于网文常见题材套路。
+> 本文件供 `character-architect` 检索具体概念、示例与 JSON 保存参数使用；所有示例均取材于网文常见题材套路。
 
 ---
 
@@ -38,7 +38,7 @@
 
 ---
 
-## 三、S / A / B / C 四级落盘参数样例
+## 三、S / A / B / C 四级保存参数样例
 
 ### 样例 1：S 级主角卡片 + 成长弧 + 关系边
 
@@ -50,7 +50,7 @@
       "op": "add_card",
       "category": "character",
       "card": {
-        "name": "陆沉舟",
+        "name": "郑泊",
         "tier": "macro",
         "characterTier": "S",
         "basics": {
@@ -70,7 +70,7 @@
           "coreTraits": ["算账式复仇", "表面退让暗中布网", "绝不亏待肯卖命的下属"]
         },
         "desireAndBottomline": {
-          "coreDesire": "查清三年前沉船案账本，把当年分赃的五位堂官逐个拉下水",
+          "coreDesire": "查清三年前沉船案的货单底簿，把当年分赃的五位堂官逐个拉下水",
           "coreFear": "无辜替他顶罪的哑妹再次被权力碾死而他无力保住",
           "oocAnchors": ["绝不为陌生人情绪上头硬刚高两阶强敌", "凡立过字据的承诺绝不毁约"]
         },
@@ -98,12 +98,12 @@
     {
       "op": "add_curve",
       "curve": {
-        "character_id": "<陆沉舟 cardId>",
+        "character_id": "<郑泊 cardId>",
         "start_state": "只会借公门规则自保的底层小书吏，信奉少惹祸只算暗账",
         "wound_or_lack": "兄长冤死让我明白‘规矩只保护手里有刀的人’",
         "desire": "洗清旧案黑锅并把真凶送进死牢",
         "need": "从躲在规则背后算计，成长为敢正面重立秩序的执掌者",
-        "turning_points": ["第一卷末烧掉旧账册，公开接下黑港巡查令不再装小透明"],
+        "turning_points": ["第一卷末烧掉旧底簿，公开接下黑港巡查令不再装小透明"],
         "end_state": "掌管新港律令，不再靠妥协换生存"
       }
     }
@@ -159,7 +159,7 @@
     {
       "op": "add_edge",
       "edge": {
-        "fromCardId": "<陆沉舟 cardId>",
+        "fromCardId": "<郑泊 cardId>",
         "toCardId": "<周延山 cardId>",
         "relationType": "死敌追查",
         "label": "旧案灭口真凶嫌疑人 vs 暗中查账幸存者",

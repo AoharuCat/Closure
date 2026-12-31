@@ -82,7 +82,6 @@ export const LEGACY_SCATTERED_READ_TOOL_IDS = [
   'scene_graph_read',
   'query_promise',
   'query_arc',
-  'query_arc_summary',
   'emotion_curve_read',
   'growth_curve_read',
   'pacing_curve_read',
@@ -138,10 +137,7 @@ export function formatChapterDisplayLabel(chapterId: string): string {
 const PROTOCOL_PLACEHOLDER_TAG_RE = /<\/?tool_call_placeholder\s*\/?>/gi;
 const PROTOCOL_PLACEHOLDER_NAME = 'tool_call_placeholder';
 
-/**
- * Check whether `tail` (starting at the last `<`) is a partial prefix of a `<tool_call_placeholder>`,
- * `</tool_call_placeholder>`, `<tool_call_placeholder/>`, or `<tool_call_placeholder />` tag.
- */
+/** True when `tail` (starting at `<`) is a partial prefix of a `<tool_call_placeholder>` tag. */
 function isPartialProtocolPlaceholderPrefix(tail: string): boolean {
   const lower = tail.toLowerCase();
   if (!lower.startsWith('<') || lower.length > 40) return false;
@@ -157,10 +153,7 @@ function isPartialProtocolPlaceholderPrefix(tail: string): boolean {
   return isClosing ? /^\s*$/.test(afterName) : /^\s*\/?$/.test(afterName);
 }
 
-/**
- * Strip leaked model/CLI internal `<tool_call_placeholder>` protocol tags from user-visible text
- * without touching legitimate story angle-bracket markup (e.g. `<系统提示>...</系统提示>`).
- */
+/** Strip leaked `<tool_call_placeholder>` protocol tags without touching story markup. */
 export function stripProtocolPlaceholderTags(text: string): string {
   if (!text || !PROTOCOL_PLACEHOLDER_TAG_RE.test(text)) {
     PROTOCOL_PLACEHOLDER_TAG_RE.lastIndex = 0;
@@ -173,13 +166,7 @@ export function stripProtocolPlaceholderTags(text: string): string {
     .trimEnd();
 }
 
-/**
- * Streaming chunk sanitizer for `<tool_call_placeholder>` / `</tool_call_placeholder>` /
- * `<tool_call_placeholder />` tags split across arbitrary SSE/CLI deltas.
- * Holds only genuine partial tag prefixes in `nextBuffer`; callers should flush any
- * remaining `pendingBuffer` via `stripProtocolPlaceholderTags` on stream end/abort so
- * benign fragments like `<t` are never dropped.
- */
+/** Streaming chunk sanitizer for `<tool_call_placeholder>` tags split across SSE/CLI deltas. */
 export function sanitizeProtocolPlaceholderChunk(
   pendingBuffer: string,
   incoming: string,
@@ -212,18 +199,8 @@ const optionalParamsBagSchema = z
 const optionalRangeReadFields = {
   head: z.number().int().positive().optional().describe('可选范围读：仅返回前 N 个字符。'),
   tail: z.number().int().positive().optional().describe('可选范围读：仅返回末尾 N 个字符。'),
-  headChars: z
-    .number()
-    .int()
-    .positive()
-    .optional()
-    .describe('可选范围读：仅返回前 N 个字符（head 别名）。'),
-  tailChars: z
-    .number()
-    .int()
-    .positive()
-    .optional()
-    .describe('可选范围读：仅返回末尾 N 个字符（tail 别名）。'),
+  headChars: z.number().int().positive().optional().describe('仅返回前 N 个字符（head 别名）。'),
+  tailChars: z.number().int().positive().optional().describe('仅返回末尾 N 个字符（tail 别名）。'),
   headLines: z.number().int().positive().optional().describe('可选范围读：仅返回前 N 行。'),
   tailLines: z.number().int().positive().optional().describe('可选范围读：仅返回末尾 N 行。'),
 };
@@ -433,8 +410,22 @@ export const readChaptersInputSchema = z.object({
     .describe('full_text 模式多章 ID 列表（依次读取多章正文）。'),
   episodeId: z.string().min(1).optional().describe('按集 ID 定向回读摘要或辅助定位。'),
   episodeIds: z.array(z.string().min(1)).optional().describe('summaries 模式精确集 ID 集合。'),
-  fromIndex: z.number().int().optional().describe('summaries 模式起始章序位（0-based）。'),
-  toIndex: z.number().int().optional().describe('summaries 模式结束章序位（0-based）。'),
+  fromIndex: z
+    .number()
+    .int()
+    .optional()
+    .describe('起始章序位（0-based：第 1 章=0；summaries/full_text，full_text 最多 5 章）。'),
+  toIndex: z
+    .number()
+    .int()
+    .optional()
+    .describe('结束章序位（0-based：第 1 章=0；summaries/full_text，full_text 最多 5 章）。'),
+  chapterNumber: z
+    .number()
+    .int()
+    .positive()
+    .optional()
+    .describe('可选 1-based 章号（第 1 章=1）；未传 chapterId/episodeId/fromIndex 时精准映射。'),
   offsetChar: z
     .number()
     .int()
@@ -536,7 +527,6 @@ export const INSPECT_PLOT_MODES = [
   'scene_graph',
   'promise',
   'arc',
-  'arc_summary',
   'emotion_curve',
   'growth_curve',
   'pacing_curve',
@@ -566,7 +556,7 @@ export const inspectPlotInputSchema = z.object({
   mode: inspectPlotModeSchema
     .default('scene_graph')
     .describe(
-      '情节与结构查验模式：overview（项目总览、核心简介、题材标签与世界法则）| outline（总大纲与分卷结构）| episodes（完整集大纲规划，按集列出主线目标与章序）| decisions（完整创作决策记录，含已拍板/待定/历史替代链）| scene_graph（多线场景结构，默认带 chapterTimeHorizon:true 守卫有界时间视野）| promise（伏笔账本/正文推进证据）| arc（弧节拍账本）| arc_summary（卷弧审快照）| emotion_curve（情绪目标弧）| growth_curve（角色成长弧）| pacing_curve（节奏曲线）| feedback_ledger（跨章反馈账本）| bundle（一次汇总当前大纲+场景+伏笔+三曲线）。',
+      '情节与结构查验模式：overview（项目总览、核心简介、题材标签与世界法则）| outline（总大纲与分卷结构）| episodes（完整集大纲规划，按集列出主线目标与章序）| decisions（完整创作决策记录，含已拍板/待定/历史替代链）| scene_graph（多线场景结构，默认带 chapterTimeHorizon:true 守卫有界时间视野）| promise（伏笔账本/正文推进证据）| arc（弧节拍账本）| emotion_curve（情绪目标弧）| growth_curve（角色成长弧）| pacing_curve（节奏曲线）| feedback_ledger（跨章反馈账本）| bundle（一次汇总当前大纲+场景+伏笔+三曲线）。',
     ),
   chapterTimeHorizon: z
     .boolean()
@@ -594,7 +584,7 @@ export const inspectPlotInputSchema = z.object({
     .optional()
     .describe('按集 ID 过滤（promise / arc / feedback_ledger / bundle）。'),
   sceneId: z.string().min(1).optional().describe('按场景 ID 过滤（promise / emotion_curve）。'),
-  arcRef: z.string().min(1).optional().describe('按弧引用 ID 过滤（arc / arc_summary）。'),
+  arcRef: z.string().min(1).optional().describe('按弧引用 ID 过滤（arc）。'),
   characterId: z.string().min(1).optional().describe('growth_curve 按角色卡 ID 过滤。'),
   refId: z.string().min(1).optional().describe('pacing_curve 按集/场/卷引用 ID 过滤。'),
   promiseProjection: z

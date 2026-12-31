@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { creativeFieldKeySchema } from './creative-fields';
+import { creativeFieldKeySchema } from './creativeFields/fieldMetadata';
 import { settingMdActionSchema } from './setting-md-edit';
 
 /**

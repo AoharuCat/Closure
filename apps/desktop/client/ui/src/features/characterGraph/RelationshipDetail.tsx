@@ -16,8 +16,6 @@ import {
   MenuList,
   MenuPopover,
   MenuTrigger,
-  MessageBar,
-  MessageBarBody,
   Select,
 } from '../../shared/components/fluent';
 import { DetailPane } from '../../shared/components/detail-pane';
@@ -36,6 +34,7 @@ import {
   type DualTrackEnrichedEdge,
 } from './GraphViewState';
 import type { GraphNavigationPort, GraphTranslator } from './uiTypes';
+import { AlertBanner, InlineNotice } from '../../shared/components/feedback';
 
 const EMPTY: GraphCommandSnapshot = { operations: [], layouts: [] };
 const emptySnapshot = () => EMPTY;
@@ -202,17 +201,14 @@ export function RelationshipDetail({
         authority: { kind: 'user', actionId: operationId },
         delta: { op: 'remove-edge', edgeId: edge.id },
       });
-      if (
-        alive.current &&
-        !commands.getSnapshot().operations.some((item) => item.operationId === operationId)
-      )
-        setNotice(
-          outcome.status === 'applied'
-            ? 'saved'
-            : outcome.status === 'unknown'
-              ? 'unknownResult'
-              : outcome.status,
-        );
+      if (!alive.current) return;
+      setConfirmDelete(false);
+      if (outcome.status === 'applied') {
+        onDraft({});
+        onClose();
+        return;
+      }
+      setNotice(outcome.status === 'unknown' ? 'unknownResult' : outcome.status);
     } catch {
       if (alive.current) setNotice('saveFailed');
     } finally {
@@ -255,11 +251,7 @@ export function RelationshipDetail({
       onTabSelect={setTab}
       tabsLabel={t('details')}
     >
-      {notice && (
-        <MessageBar intent="info" layout="multiline">
-          <MessageBarBody>{t(notice)}</MessageBarBody>
-        </MessageBar>
-      )}
+      {notice && <AlertBanner intent="info">{t(notice)}</AlertBanner>}
       {tab === 'evidence' ? (
         <>
           {showContrastCard && (
@@ -448,9 +440,15 @@ export function RelationshipDetail({
               }}
             />
           </Field>
-          {dirty && <p role="status">{t('draft')}</p>}
+          {dirty && (
+            <InlineNotice intent="neutral" compact animated={false} role="status">
+              {t('draft')}
+            </InlineNotice>
+          )}
           {unresolved && (
-            <p role="status">{t(unresolved.status === 'pending' ? 'saving' : 'unknownResult')}</p>
+            <InlineNotice intent="neutral" compact animated={false} role="status">
+              {t(unresolved.status === 'pending' ? 'saving' : 'unknownResult')}
+            </InlineNotice>
           )}
           <div className="closure-character-graph__actions">
             <Button
@@ -477,7 +475,7 @@ export function RelationshipDetail({
             </Button>
           </div>
           {canDelete && (
-            <PanelSection title={t('deleteRelationship')} defaultOpen={false}>
+            <PanelSection title={t('deleteRelationship')} collapsible={false}>
               <p>{t('deleteRelationshipExplanation')}</p>
               {confirmDelete ? (
                 <div role="group" aria-label={t('confirmDeleteRelationship')}>

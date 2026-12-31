@@ -48,24 +48,24 @@ vi.mock('../main/ipc/projectIpc', async (importOriginal) => {
   };
 });
 
-import { closeDb, getDb } from '../main/db/index';
-import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
-import { ensureProject, getProject } from '../main/db/projectRepository';
-import { upsertDeconJob } from '../main/db/closure-decon';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { resetSqliteVecState } from '@closure/storage-engine/db/sqliteVecLoader';
+import { ensureProject, getProject } from '@closure/storage-engine/db/projectRepository';
+import { upsertDeconJob } from '@closure/storage-engine/db/closure-decon';
 import {
   derivedRelPathForMaterial,
   getMaterialRow,
   registerMaterial,
   upsertMaterialRow,
 } from '../main/db/materialIndexer';
-import { registerInflightDeconPipeline } from '../main/decon/deconInflight';
+import { registerInflightDeconPipeline } from '@closure/creative-domains/decon/deconInflight';
 import { createMaterialIpcHandlers } from '../main/ipc/materialIpc';
 import {
   executeMaterialSourceReplacement,
   parseMaterialSourceReplacement,
 } from '../main/ipc/materialSourceReplace';
-import { allowPath, issueTransientFileGrant } from '../main/ipc/pathGuard';
-import { registerShowcaseSenderProjectResolver } from '../main/ipc/showcaseExecutionPolicy';
+import { allowPath, issueTransientFileGrant } from '@closure/shell-core/core/pathGuard';
+import { registerShowcaseSenderProjectResolver } from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
 
 function sha256(text: string): string {

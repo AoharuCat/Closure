@@ -22,14 +22,14 @@ import {
   type NamespacedExtension,
   type WorkspaceExtensionChange,
 } from '@closure/shared-contracts/atlas';
-import type { AtlasArchiveOpenResult } from './fileIo';
-import { decodeAtlasZip } from './archiveCodec';
+import type { AtlasArchiveOpenResult } from '@closure/creative-domains/atlas/fileIo';
+import { decodeAtlasZip } from '@closure/creative-domains/atlas/archiveCodec';
 import {
   assertAtlasFileCapture,
   qualifyAtlasImage,
   type AtlasFileCapture,
   type AtlasImageDecoder,
-} from './managedAssets';
+} from '@closure/creative-domains/atlas/managedAssets';
 import type { AtlasNativeDelivery } from './nativeActions';
 
 const id = z.string().refine(isId),
@@ -81,8 +81,7 @@ export const atlasArchiveRequestSchema = z
   .strict();
 export type AtlasArchiveRequest = z.infer<typeof atlasArchiveRequestSchema>;
 export type AtlasArchiveDelivery =
-  | AtlasNativeDelivery
-  | { status: 'needs-mapping' | 'rejected'; diagnostics: Diagnostic[] };
+  AtlasNativeDelivery | { status: 'needs-mapping' | 'rejected'; diagnostics: Diagnostic[] };
 export interface AtlasArchivePreview {
   previewId: string;
   capture: AtlasFileCapture;

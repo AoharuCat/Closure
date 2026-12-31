@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import { ratingScopeSchema } from './effective-rating-track';
-import { chunkChapter } from './chapter-chunking';
 import type { ChapterChunk } from './closure-retrieval';
 import {
   LOCAL_VIDEO_FORMATS,
@@ -336,12 +335,7 @@ export type Material = z.infer<typeof materialSchema>;
 /**
  * 材料 chunk 分块策略：整章文本 → chunk 数组。
  *
- * 索引器经 `MATERIAL_CHUNK_STRATEGIES[kind]` 取策略（取不到 = 该 kind 不分块/未实施——索引器
- * 不硬编码 prose）。V1 仅注册 `prose: chunkChapter`（语义分块红线复用）；未来 event_stream
- * 材料（游戏对话等，同人期经提取器接口实施）到时**加策略不改索引器**。
+ * 运行时策略表 `MATERIAL_CHUNK_STRATEGIES` 已迁至主进程 `shell/main/db/materialChunkStrategies.ts`
+ * （绑定 `@closure/native-core` 的 `chunkChapterNative`），保持本包纯 TS 零原生依赖。
  */
 export type MaterialChunkStrategy = (text: string) => ChapterChunk[];
-
-export const MATERIAL_CHUNK_STRATEGIES: Readonly<Record<string, MaterialChunkStrategy>> = {
-  prose: chunkChapter,
-};

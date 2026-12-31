@@ -875,18 +875,26 @@ describe('planAutoCreateChapter — #107 no-chapter 自动建章判定', () => {
     expect(plan!.episodeIndex).toBe(1);
   });
 
-  it('标题空/缺 → stem 与 title 退化纯「第N章」', () => {
-    const plan = planAutoCreateChapter({ episodeOutlines: episodes, episodeId: 'ep_1' });
-    expect(plan!.stem).toBe('第01章');
-    expect(plan!.title).toBe('第01章');
+  it('标题空/缺 → 退化纯「第N章」；大纲带 title（含脏换行）时单行化作 title 不改 stem', () => {
+    expect(planAutoCreateChapter({ episodeOutlines: episodes, episodeId: 'ep_1' })).toMatchObject({
+      stem: '第01章',
+      title: '第01章',
+    });
+    expect(
+      planAutoCreateChapter({
+        episodeOutlines: [
+          { id: 'ep_1', index: 0, title: '  不疼的\r\n手指  ' },
+          { id: 'ep_2', index: 1 },
+        ],
+        episodeId: 'ep_1',
+      }),
+    ).toEqual({ stem: '第01章', episodeIndex: 0, title: '不疼的 手指' });
   });
-
-  it('确定性/幂等：同输入两次 plan 完全一致（chapter_write 同 stem 幂等键）', () => {
+  it('确定性/幂等：同输入两次 plan 完全一致', () => {
     const input = { episodeOutlines: episodes, episodeId: 'ep_1', title: '同一章' };
     expect(planAutoCreateChapter(input)).toEqual(planAutoCreateChapter(input));
   });
-
-  it('显式 directChapterId → undefined（用户意图，不自动建）', () => {
+  it('显式 directChapterId → undefined', () => {
     expect(
       planAutoCreateChapter({
         episodeOutlines: episodes,
@@ -895,13 +903,11 @@ describe('planAutoCreateChapter — #107 no-chapter 自动建章判定', () => {
       }),
     ).toBeUndefined();
   });
-
   it('episode 不存在 / episodeOutlines 缺 → undefined', () => {
     expect(planAutoCreateChapter({ episodeOutlines: episodes, episodeId: 'ep_x' })).toBeUndefined();
     expect(planAutoCreateChapter({ episodeId: 'ep_1' })).toBeUndefined();
   });
-
-  it('多命中（sort_order 重复歧义）→ undefined（自动建章救不了映射歧义，维持报错）', () => {
+  it('多命中（sort_order 重复歧义）→ undefined', () => {
     expect(
       planAutoCreateChapter({
         episodeOutlines: episodes,
@@ -913,8 +919,7 @@ describe('planAutoCreateChapter — #107 no-chapter 自动建章判定', () => {
       }),
     ).toBeUndefined();
   });
-
-  it('1 命中（章已注册）→ undefined（走正常路径，无空位可补）', () => {
+  it('1 命中（章已注册）→ undefined', () => {
     expect(
       planAutoCreateChapter({
         episodeOutlines: episodes,
@@ -923,9 +928,7 @@ describe('planAutoCreateChapter — #107 no-chapter 自动建章判定', () => {
       }),
     ).toBeUndefined();
   });
-
-  it('R1.1d 落位守卫不过（yaml 有洞：位置 0 空、既有章 sort_order=2，插 order:1 落位 0≠1）→ undefined', () => {
-    // diskSim 近似下：existing=[order 2]，new order:1 → 排序 [1,2] → 落位 0 ≠ target 1 → 守卫拒。
+  it('R1.1d 落位守卫不过（yaml 有洞）→ undefined', () => {
     expect(
       planAutoCreateChapter({
         episodeOutlines: episodes,
@@ -935,41 +938,31 @@ describe('planAutoCreateChapter — #107 no-chapter 自动建章判定', () => {
     ).toBeUndefined();
   });
 
-  it('守卫边界：既有章缺 sort_order（模拟「无序垫底」）+ 首章位 → plan（首章零近似误差）', () => {
+  it('守卫边界：既有章缺 sort_order + 首章位 → plan', () => {
     const plan = planAutoCreateChapter({
       episodeOutlines: episodes,
       novelChapters: [{ id: 'ch_nosort' }],
       episodeId: 'ep_1',
     });
-    // diskSim：existing explicitOrder=null（垫底 MAX），new order:0 → 排序 [0, MAX] → 落位 0 === target ✓。
     expect(plan).toBeDefined();
     expect(plan!.stem).toBe('第01章');
   });
 });
-
 describe('autoCreatedChapterFileContent — 建章文件形态（磁盘派生消费契约对偶）', () => {
   const plan = { stem: '第01章-挖出来的是什么', episodeIndex: 0, title: '挖出来的是什么' };
-
   it('direct 车道（body 提供）：frontmatter order + # 标题 + 空行 + 正文', () => {
     expect(autoCreatedChapterFileContent(plan, '正文第一段。')).toBe(
       '---\norder: 0\n---\n\n# 挖出来的是什么\n\n正文第一段。',
     );
   });
-
   it('review 车道（骨架，body 缺省）：frontmatter + 标题、无正文', () => {
     expect(autoCreatedChapterFileContent(plan)).toBe('---\norder: 0\n---\n\n# 挖出来的是什么\n');
   });
-
-  it('ORDER_RE 消费契约：frontmatter 形态可被磁盘派生解析为显式序（对偶自证）', () => {
+  it('ORDER_RE 消费契约：frontmatter 形态可被磁盘派生解析为显式序', () => {
     const content = autoCreatedChapterFileContent({ stem: 's', episodeIndex: 12, title: 't' });
-    // mirror chapterDiskDerivation ORDER_RE（^order:\s*([0-9]+)\s*$，m）。
     expect(content.match(/^order:\s*([0-9]+)\s*$/m)?.[1]).toBe('12');
   });
 });
-
-// ════════════════════════════════════════════════════════════════════════════
-// describeAcceptSkip no-chapter 文案（#107 / R1.4：修后该文案只在自动建未发生时出现）
-// ════════════════════════════════════════════════════════════════════════════
 
 describe('describeAcceptSkip no-chapter 文案（#107 R1.4）', () => {
   it('no-chapter 文案指明自动建未发生的原因 + 手建路径', () => {

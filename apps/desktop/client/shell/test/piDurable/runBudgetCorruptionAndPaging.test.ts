@@ -3,27 +3,29 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: vi.fn(),
-  handleGenerateText: async (): Promise<never> => {
-    throw new Error('runBudgetCorruptionAndPaging: raw gateway dispatch reached');
-  },
-  handleGenerateTextStream: async (): Promise<never> => {
-    throw new Error('runBudgetCorruptionAndPaging: raw gateway dispatch reached');
-  },
-}));
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: vi.fn(),
+    handleGenerateText: async (): Promise<never> => {
+      throw new Error('runBudgetCorruptionAndPaging: raw gateway dispatch reached');
+    },
+    handleGenerateTextStream: async (): Promise<never> => {
+      throw new Error('runBudgetCorruptionAndPaging: raw gateway dispatch reached');
+    },
+  })),
+);
 
 import type { PiRunBudgetBindingBlock } from '@closure/shared-contracts';
 import { ModelAdmissionDeniedError } from '../../main/runtime/piDurable';
-import { PiDomainGate, PiRunBudgetReseedError } from '../../main/runtime/piDurable/boundary';
+import { PiDomainGate, PiRunBudgetReseedError } from '@closure/pi-runtime-host/runtime/piDurable/boundary';
 import {
   RUN_BUDGET_DOMAIN_ACCOUNT_MAX_PAGES,
   RUN_BUDGET_DOMAIN_ACCOUNT_PAGE,
   mergeAttemptOutcomeJson,
   readRunBudgetFromBindingJson,
   resolveSameTaskBudgetRef,
-} from '../../main/runtime/piDurable/runBudget';
-import { canonicalJsonHash } from '../../main/runtime/storeRuntimeCore';
+} from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { sameTaskOnlySeam, seedAttempts, seededHoldJson } from './runBudgetSeams';
 import {
   BudgetFixtureTracker,

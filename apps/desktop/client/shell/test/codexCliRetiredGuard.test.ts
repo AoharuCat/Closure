@@ -3,13 +3,15 @@ import type { CliProviderAdapter, ModelConfig } from '@closure/shared-contracts'
 
 const state = vi.hoisted(() => ({ config: undefined as ModelConfig | undefined }));
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }));
-vi.mock('../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => state.config }));
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: () => state.config,
+}));
 
 import {
   discoverCliProvider,
   getCliProviderAdapter,
   registerCliProviderAdapter,
-} from '../main/runtime/cliBridge/providerRegistry';
+} from '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry';
 import { resolveModel } from '../main/ipc/modelGatewayIpc';
 
 describe('Codex CLI retirement guard', () => {

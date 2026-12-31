@@ -260,6 +260,8 @@ nav:
   setting: "設定資料"
   character_graph: "人物相関図"
   world_map: "世界図鑑"
+  worldSandbox: 世界サンドボックス
+  world_sandbox: 世界サンドボックス
   materials: "素材"
   craft: "技法"
   decon: "作品分析"

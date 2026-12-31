@@ -1,17 +1,18 @@
 import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
-import { openManagedSqliteDatabase } from '../../db';
+import { openManagedSqliteDatabase } from '@closure/storage-engine/db';
 import { existsSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { createModels } from '@earendil-works/pi-ai';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import type { GitRestoreNativeLocator, GitRestoreResult } from '@closure/shared-contracts';
-import { openClosurePiStorage } from './storage';
-import { openClosurePiDurableRuntime } from './factory';
+import { openClosurePiStorage } from '@closure/pi-runtime-host/runtime/piDurable/storage';
+import { invalidateNativeDurableCachesForProject } from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlyCacheState';
+import { openClosurePiDurableRuntime } from '@closure/pi-runtime-host/runtime/piDurable/factory';
 import { createNativeAuthorActionWriter } from './nativeAuthorActionWrite';
-import type { NativeRestoreWriteOwner } from './nativeRestoreAuthorWrite';
-import { nativeSourceHash, nativeSourceJson } from './nativeOperationTool';
-import { writeNativeRestoreCheckpoint } from './nativeRestoreReceipt';
-import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from './nativeSessionPresentationWitness';
+import type { NativeRestoreWriteOwner } from '@closure/pi-runtime-host/runtime/piDurable/nativeRestoreAuthorWrite';
+import { nativeSourceHash, nativeSourceJson } from '@closure/shell-core/core/storeRuntimeCore';
+import { writeNativeRestoreCheckpoint } from '@closure/pi-runtime-host/runtime/piDurable/nativeRestoreReceipt';
+import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '@closure/pi-runtime-host/runtime/piDurable/nativeSessionPresentationWitness';
 
 const fileOf = (projectPath: string) =>
   path.join(projectPath, WORKSPACE_DIRECTORY_NAME, 'runtime', 'pi-durable.sqlite');
@@ -80,6 +81,7 @@ export async function writeNativeRestoreOriginal(
     openMode: existsSync(dbPath) ? 'existing-only' : 'create',
     ownerId,
   });
+  invalidateNativeDurableCachesForProject(owner.projectPath);
   try {
     await bootstrap.adapter.transactionSyncQueued((tx) => {
       const latch = tx.getSync<{ latched: number; reason: string | null }>(
@@ -95,6 +97,7 @@ export async function writeNativeRestoreOriginal(
     });
   } finally {
     await bootstrap.storage.close(BACKGROUND_CONTEXT);
+    invalidateNativeDurableCachesForProject(owner.projectPath);
   }
   assertNativeRestoreStoreQuiescent(owner.projectPath);
   // Empty Models and no env/provider/tool adapters. There are no old live tasks to resume.
@@ -191,5 +194,6 @@ export async function writeNativeRestoreOriginal(
     return locator;
   } finally {
     await runtime.close();
+    invalidateNativeDurableCachesForProject(owner.projectPath);
   }
 }

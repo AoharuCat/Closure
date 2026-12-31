@@ -19,6 +19,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../src/shared/i18n/useI18n', () => ({
   useI18n: (locale: string) => ({
     t: (key: string) => key,
+    tOr: (_key: string, fallback: string) => fallback,
     tArray: () => [],
     ready: true,
   }),
@@ -30,6 +31,8 @@ vi.mock('../src/shared/i18n/useI18n', () => ({
 import { MaterialRow } from '../src/features/materials/MaterialRow';
 import { MaterialsPage } from '../src/features/materials/MaterialsPage';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useCraftStore } from '../src/shared/store/craftStore';
+import { useMaterialsStore } from '../src/shared/store/materialsStore';
 import { useToastStore } from '../src/shared/store/toastStore';
 import type {
   CraftDistillLedger,
@@ -73,6 +76,7 @@ const runDistillSpy = vi.fn(
     skipped: [],
   }),
 );
+const distillStatusSpy = vi.fn(async (): Promise<CraftDistillLedger[]> => []);
 
 function installBridge() {
   (window as any).closureDesktop = {
@@ -91,7 +95,7 @@ function installBridge() {
     system: { showItemInFolder: vi.fn() },
     craft: {
       craftDistillRun: runDistillSpy,
-      craftDistillStatus: vi.fn(async () => []),
+      craftDistillStatus: distillStatusSpy,
       onCraftDistillProgress: () => () => {},
     },
   };
@@ -99,6 +103,7 @@ function installBridge() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  distillStatusSpy.mockResolvedValue([]);
   installBridge();
   useToastStore.setState({ toasts: [] });
   useAppStore.setState({
@@ -233,7 +238,7 @@ describe('蒸馏按钮门控', () => {
 
 describe('MaterialsPage 联动编排', () => {
   function seedMaterialsPage(craft: Record<string, unknown> = {}) {
-    useAppStore.setState({
+    useMaterialsStore.setState({
       materialsScope: 'global',
       materialsListLoadedFor: 'global:',
       materialsList: [summaryFixture()],
@@ -246,10 +251,11 @@ describe('MaterialsPage 联动编排', () => {
       materialsImporting: false,
       materialsImportProgress: null,
       materialsImportFeedback: null,
+    });
+    useCraftStore.setState({
       craftDistillLedgersLoaded: true,
       craftDistillLedgers: [],
       craftDistillProgress: {},
-      craftMaterialNamesLoaded: true,
       craftMaterialNames: {},
       craftMaterialFilter: null,
       craftTab: 'all',
@@ -298,6 +304,7 @@ describe('MaterialsPage 联动编排', () => {
       error: null,
       distilledAt: '2026-09-05T00:00:00.000Z',
     };
+    distillStatusSpy.mockResolvedValueOnce([ledger]);
     seedMaterialsPage({ craftDistillLedgers: [ledger] });
     await act(async () => {
       render(<MaterialsPage />);
@@ -307,8 +314,9 @@ describe('MaterialsPage 联动编排', () => {
     expect(badge.getAttribute('data-distill-card-count')).toBe('5');
     fireEvent.click(badge);
     const s = useAppStore.getState();
-    expect(s.craftMaterialFilter).toBe('mat-aaaaaaaaaaaa');
-    expect(s.craftTab).toBe('queue');
+    const craftState = useCraftStore.getState();
+    expect(craftState.craftMaterialFilter).toBe('mat-aaaaaaaaaaaa');
+    expect(craftState.craftTab).toBe('queue');
     expect((s as unknown as { activePage: string }).activePage).toBe('craft');
   });
 });

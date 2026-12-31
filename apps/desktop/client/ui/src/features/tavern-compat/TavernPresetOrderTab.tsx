@@ -1,42 +1,30 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import {
-  resolveTavernSamplingOverridePolicy,
+  resolveTavernBindingForTrack,
   resolveTavernTrackConfig,
   type EnhancedPolicyTrack,
   type TavernDetectedExtension,
   type TavernPresetAsset,
   type TavernPresetPromptEntry,
-  type TavernSamplingOverridePolicy,
+  type TavernPromptOrderGroup,
 } from '@closure/shared-contracts';
 import { tavernQueryPresetDetail } from '../../shared/api/tavernCompatApi';
-import { FluentIcon } from '../../shared/components/fluent';
-import { VirtualList } from '../../shared/components/VirtualList';
-import { PanelLoading } from '../../shared/components/panel/PanelStates';
-import { EmptyState } from '../../shared/components/shells';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
 import { useTavernCompatStore } from '../../shared/store/tavernCompatStore';
 import { useTavernListDragReorder } from './useTavernListDragReorder';
-import { TavernPromptEditDrawer } from './TavernPromptEditDrawer';
-import { TavernSamplingParamsSection } from './TavernSamplingParamsSection';
-import { TavernOverlapWarningDialog } from './TavernOverlapWarningDialog';
-import { TavernDisclaimerDialog } from './TavernDisclaimerDialog';
-import { TavernPresetPromptRow, type ResolvedPromptRow } from './TavernPresetPromptRow';
+import { useTavernPresetSmartState } from './useTavernPresetSmartState';
+import { TavernPresetEntriesPane } from './TavernPresetEntriesPane';
+import { TavernPresetOrderOverlays } from './TavernPresetOrderOverlays';
+import { TavernPresetParamsPane } from './TavernPresetParamsPane';
+import { type ResolvedPromptRow } from './TavernPresetPromptRow';
 import {
   TavernPresetToolbar,
-  type PresetPromptViewMode,
+  type PresetSubViewMode,
   type PromptFilterMode,
 } from './TavernPresetToolbar';
-import { TavernExtensionInspectionBanner } from './TavernExtensionInspectionBanner';
-import { TavernInlineCustomPromptCard } from './TavernInlineCustomPromptCard';
-import { TavernMacroVarsSection } from './TavernMacroVarsSection';
-import { TavernPresetGroupedList } from './TavernPresetGroupedList';
-import { groupOrderedPromptRows, type PromptModuleGroup } from './tavernPresetGrouping';
-import {
-  applyPromptEnabledOverrides,
-  countActivePromptOverrides,
-  persistTavernScopedBindingPatch,
-} from './tavernBindingOverrides';
+import { TavernSmartAdaptSidebar } from './TavernSmartAdaptSidebar';
+import { applyPromptEnabledOverrides, countActivePromptOverrides } from './tavernBindingOverrides';
 import {
   useTavernPresetOrderActions,
   type PendingPresetImport,
@@ -45,9 +33,20 @@ import {
   buildEffectiveGroups,
   createBlankCustomPrompt,
   filterPromptRows,
+  isPromptNoiseOrHidden,
   pickDefaultOrderGroupIndex,
+  resolveDetachedPromptEntries,
   resolveOrderedPromptRows,
 } from './tavernPresetOrderHelpers';
+
+export interface TavernPresetMenuBridge {
+  hasPreset: boolean;
+  groups: readonly TavernPromptOrderGroup[];
+  safeGroupIdx: number;
+  onGroupIdxChange: (idx: number) => void;
+  onExport: () => void;
+  onDelete: () => void;
+}
 
 export interface TavernPresetOrderTabProps {
   scope?: 'global' | 'project';
@@ -55,7 +54,10 @@ export interface TavernPresetOrderTabProps {
   track?: EnhancedPolicyTrack;
   isSandboxShowcase: boolean;
   activePresetId: string | null;
+  hidePresetManageMenu?: boolean;
+  onPresetMenuChange?: (bridge: TavernPresetMenuBridge | null) => void;
   onActivePresetChange: (presetId: string) => Promise<void> | void;
+  onJumpToLocalModel?: () => void;
   onDirtyChange?: (dirty: boolean) => void;
 }
 
@@ -65,7 +67,10 @@ export function TavernPresetOrderTab({
   track = 'all_ages',
   isSandboxShowcase,
   activePresetId,
+  hidePresetManageMenu = false,
+  onPresetMenuChange,
   onActivePresetChange,
+  onJumpToLocalModel,
   onDirtyChange,
 }: TavernPresetOrderTabProps) {
   const locale = useAppStore((s) => s.resolvedLocale ?? 'zh-CN');
@@ -73,18 +78,30 @@ export function TavernPresetOrderTab({
   const loadOverview = useTavernCompatStore((s) => s.loadOverview);
   const globalBinding = useTavernCompatStore((s) => s.globalBinding);
   const projectBinding = useTavernCompatStore((s) => s.projectBinding);
+  const activeMatrix = useTavernCompatStore((s) => s.activeMatrix);
+  const matrixLoading = useTavernCompatStore((s) => s.matrixLoading);
+  const evaluatingPromptIds = useTavernCompatStore((s) => s.evaluatingPromptIds);
+  const decisionModelAvailable = useTavernCompatStore((s) => s.decisionModelAvailable);
+  const compileProgress = useTavernCompatStore((s) =>
+    activePresetId ? (s.compileProgressByPresetId[activePresetId] ?? null) : null,
+  );
+  const smartCompileRevision = useTavernCompatStore((s) => s.smartCompileRevision);
+  const loadRoutingMatrix = useTavernCompatStore((s) => s.loadRoutingMatrix);
   const saveGlobalBinding = useTavernCompatStore((s) => s.saveGlobalBinding);
   const saveProjectBinding = useTavernCompatStore((s) => s.saveProjectBinding);
   const effectiveScope: 'global' | 'project' = projectPath ? (scope ?? 'project') : 'global';
   const activeBinding = effectiveScope === 'global' ? globalBinding : projectBinding;
 
   const [preset, setPreset] = useState<TavernPresetAsset | null>(null);
+  const [dryRunOpen, setDryRunOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [groupIdx, setGroupIdx] = useState(0);
+  const [subView, setSubView] = useState<PresetSubViewMode>('entries');
   const [search, setSearch] = useState('');
-  const [filterMode, setFilterMode] = useState<PromptFilterMode>('all');
-  const [viewModeOverride, setViewModeOverride] = useState<PresetPromptViewMode | null>(null);
+  const [filterMode, setFilterMode] = useState<PromptFilterMode>('effective');
+  const [selectedPromptId, setSelectedPromptId] = useState<string | null>(null);
+  const [novelizerPromptId, setNovelizerPromptId] = useState<string | null>(null);
   const [importExtensions, setImportExtensions] = useState<TavernDetectedExtension[] | null>(null);
   const [extensionsDismissed, setExtensionsDismissed] = useState(false);
   const [announcement, setAnnouncement] = useState('');
@@ -97,6 +114,7 @@ export function TavernPresetOrderTab({
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const listScrollRef = useRef<HTMLDivElement | null>(null);
+  const lastLoadedRevisionRef = useRef(smartCompileRevision);
 
   useEffect(() => {
     onDirtyChange?.(drawerDirty || samplingDirty);
@@ -107,7 +125,8 @@ export function TavernPresetOrderTab({
     setDrawerOpen(false);
     setEditingEntry(null);
     setDrawerDirty(false);
-    setViewModeOverride(null);
+    setSelectedPromptId(null);
+    setNovelizerPromptId(null);
     setImportExtensions(null);
     setExtensionsDismissed(false);
     if (!activePresetId) {
@@ -123,71 +142,104 @@ export function TavernPresetOrderTab({
       setGroupIdx(detail ? pickDefaultOrderGroupIndex(detail.prompt_order) : 0);
       setLoading(false);
     });
+    if (!isSandboxShowcase) {
+      void loadRoutingMatrix(effectiveScope === 'global' ? undefined : projectPath, activePresetId);
+    }
     return () => {
       cancelled = true;
     };
-  }, [activePresetId]);
+  }, [activePresetId, effectiveScope, isSandboxShowcase, loadRoutingMatrix, projectPath]);
+
+  // Refresh activeMatrix when background smart compilation finishes so the sidebar never stays stale.
+  useEffect(() => {
+    if (smartCompileRevision === lastLoadedRevisionRef.current) return;
+    lastLoadedRevisionRef.current = smartCompileRevision;
+    if (!activePresetId || isSandboxShowcase) return;
+    void loadRoutingMatrix(effectiveScope === 'global' ? undefined : projectPath, activePresetId);
+  }, [
+    activePresetId,
+    effectiveScope,
+    isSandboxShowcase,
+    loadRoutingMatrix,
+    projectPath,
+    smartCompileRevision,
+  ]);
 
   const effectiveGroups = useMemo(() => (preset ? buildEffectiveGroups(preset) : []), [preset]);
   const safeGroupIdx = Math.min(groupIdx, Math.max(0, effectiveGroups.length - 1));
   const activeGroup = effectiveGroups[safeGroupIdx] ?? null;
-
   const baseRows = useMemo<ResolvedPromptRow[]>(
     () => resolveOrderedPromptRows(preset, activeGroup),
     [activeGroup, preset],
   );
-
+  const detachedEntries = useMemo(
+    () => resolveDetachedPromptEntries(preset, activeGroup),
+    [activeGroup, preset],
+  );
   const trackConfig = useMemo(
     () => resolveTavernTrackConfig(activeBinding, track),
     [activeBinding, track],
   );
+  const effectiveBinding = useMemo(
+    () => resolveTavernBindingForTrack(activeBinding, track),
+    [activeBinding, track],
+  );
   const overrideScopePath = effectiveScope === 'project' ? projectPath : null;
-  const promptEnabledOverrides = trackConfig.promptEnabledOverrides;
-  const allRows = useMemo<ResolvedPromptRow[]>(
-    () => applyPromptEnabledOverrides(baseRows, overrideScopePath, promptEnabledOverrides),
-    [baseRows, overrideScopePath, promptEnabledOverrides],
+  const allRows = useMemo(
+    () =>
+      applyPromptEnabledOverrides(baseRows, overrideScopePath, trackConfig.promptEnabledOverrides),
+    [baseRows, overrideScopePath, trackConfig.promptEnabledOverrides],
   );
-  const overrideCount = useMemo(
-    () => countActivePromptOverrides(baseRows, overrideScopePath, promptEnabledOverrides),
-    [baseRows, overrideScopePath, promptEnabledOverrides],
+  const overrideCount = countActivePromptOverrides(
+    baseRows,
+    overrideScopePath,
+    trackConfig.promptEnabledOverrides,
   );
 
-  const defaultViewMode: PresetPromptViewMode = allRows.length >= 20 ? 'grouped' : 'flat';
-  const viewMode = viewModeOverride ?? defaultViewMode;
-  const isFiltered = search.trim().length > 0 || filterMode !== 'all';
+  const smart = useTavernPresetSmartState({
+    effectiveScope,
+    projectPath,
+    track,
+    isSandboxShowcase,
+    preset,
+    activeGroup,
+    activeBinding,
+    activeMatrix,
+    allRows,
+    smartCompileRevision,
+    saveGlobalBinding,
+    saveProjectBinding,
+    setSaving,
+    t,
+  });
+
+  const hiddenNoiseCount = useMemo(() => {
+    let count = 0;
+    for (const row of allRows) {
+      if (
+        isPromptNoiseOrHidden(
+          row,
+          smart.annotationById.get(row.identifier),
+          smart.dryRunById.get(row.identifier),
+        )
+      ) {
+        count += 1;
+      }
+    }
+    return count;
+  }, [allRows, smart.annotationById, smart.dryRunById]);
+
+  const hasSearchQuery = search.trim().length > 0;
   const visibleRows = useMemo(
-    () => filterPromptRows(allRows, search, filterMode),
-    [allRows, filterMode, search],
+    () => filterPromptRows(allRows, search, filterMode, smart.annotationById, smart.dryRunById),
+    [allRows, filterMode, search, smart.annotationById, smart.dryRunById],
   );
-  const groupedAllRows = useMemo(
-    () => groupOrderedPromptRows(allRows, t('tavernCompat.presets.defaultGroupTitle')),
-    [allRows, t],
-  );
-  const groupedVisibleRows = useMemo(() => {
-    if (!isFiltered) return groupedAllRows;
-    const visibleIdSet = new Set(visibleRows.map((r) => r.identifier));
-    return groupedAllRows
-      .map((g) => {
-        const matchedRows = g.rows.filter((r) => visibleIdSet.has(r.identifier));
-        const headerMatches = Boolean(g.headerRow && visibleIdSet.has(g.headerRow.identifier));
-        if (matchedRows.length === 0 && !headerMatches) return null;
-        return { ...g, rows: matchedRows };
-      })
-      .filter((g): g is PromptModuleGroup => Boolean(g));
-  }, [groupedAllRows, isFiltered, visibleRows]);
+  const selectedRow = selectedPromptId
+    ? (allRows.find((r) => r.identifier === selectedPromptId) ?? null)
+    : (visibleRows[0] ?? allRows[0] ?? null);
 
-  const {
-    handleReorder,
-    handleToggleEnabled,
-    handleToggleGroupEnabled,
-    handleResetPromptOverrides,
-    handleSaveEntry,
-    handleDeleteEntry,
-    finalizePresetImport,
-    handleExportPreset,
-    handleDeletePreset,
-    handleSaveSampling,
-  } = useTavernPresetOrderActions({
+  const actions = useTavernPresetOrderActions({
+    scope: effectiveScope,
     projectPath,
     track,
     isSandboxShowcase,
@@ -195,9 +247,10 @@ export function TavernPresetOrderTab({
     effectiveGroups,
     safeGroupIdx,
     baseRows,
-    groupedAllRows,
-    isFiltered,
+    visibleRows,
+    dragDisabled: hasSearchQuery || isSandboxShowcase || saving,
     editingEntry,
+    annotationById: smart.annotationById,
     setPreset,
     setSaving,
     setGroupIdx,
@@ -205,57 +258,52 @@ export function TavernPresetOrderTab({
     setExtensionsDismissed,
     setPendingImport,
     loadOverview,
+    saveGlobalBinding,
     saveProjectBinding,
     onActivePresetChange,
     t,
   });
 
-  const samplingPolicy = resolveTavernSamplingOverridePolicy(trackConfig.samplingOverridePolicy);
-  const handleSamplingPolicyChange = useCallback(
-    async (next: TavernSamplingOverridePolicy) => {
-      await persistTavernScopedBindingPatch({
-        scope: effectiveScope,
-        projectPath,
-        isSandboxShowcase,
-        track,
-        buildTrackPatch: () => ({ samplingOverridePolicy: next }),
-        saveGlobalBinding,
-        saveProjectBinding,
-        setSaving,
-        t,
-      });
-    },
-    [
-      effectiveScope,
-      isSandboxShowcase,
-      projectPath,
-      saveGlobalBinding,
-      saveProjectBinding,
-      t,
-      track,
-    ],
-  );
+  useEffect(() => {
+    if (!onPresetMenuChange) return;
+    onPresetMenuChange({
+      hasPreset: Boolean(preset),
+      groups: effectiveGroups,
+      safeGroupIdx,
+      onGroupIdxChange: setGroupIdx,
+      onExport: () => void actions.handleExportPreset(),
+      onDelete: () => void actions.handleDeletePreset(),
+    });
+    return () => onPresetMenuChange(null);
+  }, [
+    actions.handleDeletePreset,
+    actions.handleExportPreset,
+    effectiveGroups,
+    onPresetMenuChange,
+    preset,
+    safeGroupIdx,
+  ]);
 
   const handleAnnounce = useCallback(
-    (fromIndex: number, toIndex: number) => {
-      const moved = allRows[fromIndex];
+    (fromVisibleIndex: number, toVisibleIndex: number) => {
+      const moved = visibleRows[fromVisibleIndex];
       if (!moved) return;
       setAnnouncement(
         t('tavernCompat.presets.reorderAnnouncement', {
           name: moved.entry.name || moved.identifier,
-          from: fromIndex + 1,
-          to: toIndex + 1,
+          from: fromVisibleIndex + 1,
+          to: toVisibleIndex + 1,
         }),
       );
     },
-    [allRows, t],
+    [t, visibleRows],
   );
 
   const drag = useTavernListDragReorder({
-    itemCount: allRows.length,
-    disabled: isFiltered || isSandboxShowcase || saving,
+    itemCount: visibleRows.length,
+    disabled: hasSearchQuery || isSandboxShowcase || saving,
     scrollContainerRef: listScrollRef,
-    onReorder: handleReorder,
+    onReorder: actions.handleReorder,
     onAnnounce: handleAnnounce,
   });
 
@@ -269,16 +317,16 @@ export function TavernPresetOrderTab({
     (event: ChangeEvent<HTMLInputElement>) => {
       const file = event.target.files?.[0];
       event.target.value = '';
-      if (!file) return;
-      void file.text().then((rawJson) => finalizePresetImport(rawJson, file.name, false));
+      if (file)
+        void file.text().then((rawJson) => actions.finalizePresetImport(rawJson, file.name, false));
     },
-    [finalizePresetImport],
+    [actions],
   );
 
-  const existingIdentifiers = useMemo(
-    () => preset?.prompts.map((p) => p.identifier) ?? [],
-    [preset],
-  );
+  const handleSelectFilterFromKpi = useCallback((mode: PromptFilterMode) => {
+    setSubView('entries');
+    setFilterMode(mode);
+  }, []);
 
   const activeExtensions = !extensionsDismissed
     ? (importExtensions ?? preset?.detectedExtensions)
@@ -298,157 +346,142 @@ export function TavernPresetOrderTab({
       </span>
 
       <TavernPresetToolbar
+        subView={subView}
+        onSubViewChange={setSubView}
         hasPreset={Boolean(preset)}
         isSandboxShowcase={isSandboxShowcase}
         effectiveGroups={effectiveGroups}
         safeGroupIdx={safeGroupIdx}
         search={search}
         filterMode={filterMode}
-        viewMode={viewMode}
         overrideCount={overrideCount}
         canResetOverrides={Boolean(overrideScopePath) && !isSandboxShowcase}
+        hidePresetManageMenu={hidePresetManageMenu}
         onImportClick={() => fileInputRef.current?.click()}
-        onExportClick={() => void handleExportPreset()}
+        onExportClick={() => void actions.handleExportPreset()}
         onNewEntryClick={() => {
           setEditingEntry(createBlankCustomPrompt());
           setDrawerIsNew(true);
           setDrawerOpen(true);
         }}
-        onDeletePresetClick={() => void handleDeletePreset()}
+        onDeletePresetClick={() => void actions.handleDeletePreset()}
         onGroupIdxChange={setGroupIdx}
         onSearchChange={setSearch}
         onFilterModeChange={setFilterMode}
-        onViewModeChange={setViewModeOverride}
-        onResetOverridesClick={handleResetPromptOverrides}
+        onResetOverridesClick={actions.handleResetPromptOverrides}
       />
 
-      <div className="tavern-tab-scroll">
-        <TavernExtensionInspectionBanner
-          extensions={activeExtensions}
-          onDismiss={() => setExtensionsDismissed(true)}
-        />
-
-        {loading ? (
-          <PanelLoading rows={6} />
-        ) : !preset ? (
-          <EmptyState
-            decorated={false}
-            iconName="documentText"
-            title={t('tavernCompat.presets.emptyTitle')}
-            description={t('tavernCompat.presets.emptyDesc')}
-            primaryAction={{
-              label: t('tavernCompat.presets.importJson'),
-              icon: <FluentIcon name="upload" />,
-              disabled: isSandboxShowcase,
-              onClick: () => fileInputRef.current?.click(),
-            }}
+      <div className="tavern-workbench-split" data-testid="tavern-workbench-split">
+        {subView === 'params' ? (
+          <TavernPresetParamsPane
+            scope={effectiveScope}
+            projectPath={projectPath}
+            track={track}
+            isSandboxShowcase={isSandboxShowcase}
+            preset={preset}
+            activeBinding={activeBinding}
+            saving={saving}
+            setSaving={setSaving}
+            saveGlobalBinding={saveGlobalBinding}
+            saveProjectBinding={saveProjectBinding}
+            onSaveSampling={actions.handleSaveSampling}
+            onDirtyChange={setSamplingDirty}
+            t={t}
           />
         ) : (
-          <>
-            <div className="tavern-preset-list-shell">
-              {visibleRows.length === 0 ? (
-                <div className="closure-empty-inline">
-                  {t('tavernCompat.presets.emptyFiltered')}
-                </div>
-              ) : viewMode === 'grouped' ? (
-                <TavernPresetGroupedList
-                  groups={groupedVisibleRows}
-                  allGroups={groupedAllRows}
-                  totalRows={allRows.length}
-                  isFiltered={isFiltered}
-                  isSandboxShowcase={isSandboxShowcase}
-                  saving={saving}
-                  drag={drag}
-                  onToggleEnabled={handleToggleEnabled}
-                  onToggleGroupEnabled={handleToggleGroupEnabled}
-                  onEditEntry={handleEditEntry}
-                  onDeleteEntry={handleDeleteEntry}
-                />
-              ) : (
-                <div ref={listScrollRef} className="tavern-preset-vlist closure-scroll-y">
-                  <VirtualList
-                    items={visibleRows}
-                    getItemKey={(row) => row.identifier}
-                    estimateSize={48}
-                    threshold={35}
-                    overscan={8}
-                    scrollElementRef={listScrollRef}
-                    enableKeyboardNav
-                    renderItem={(row) => (
-                      <TavernPresetPromptRow
-                        row={row}
-                        totalRows={allRows.length}
-                        isFiltered={isFiltered}
-                        isSandboxShowcase={isSandboxShowcase}
-                        saving={saving}
-                        drag={drag}
-                        onToggleEnabled={handleToggleEnabled}
-                        onEditEntry={handleEditEntry}
-                        onDeleteEntry={handleDeleteEntry}
-                      />
-                    )}
-                  />
-                </div>
-              )}
-            </div>
-            <TavernMacroVarsSection
-              preset={preset}
-              projectPath={projectPath}
-              track={track}
-              isSandboxShowcase={isSandboxShowcase}
-            />
-            <TavernSamplingParamsSection
-              sampling={preset.sampling}
-              samplingPolicy={samplingPolicy}
-              policyDisabled={isSandboxShowcase || saving}
-              disabled={isSandboxShowcase}
-              saving={saving}
-              onSave={handleSaveSampling}
-              onSamplingPolicyChange={handleSamplingPolicyChange}
-              onDirtyChange={setSamplingDirty}
-            />
-          </>
+          <TavernPresetEntriesPane
+            loading={loading}
+            preset={preset}
+            allRows={allRows}
+            visibleRows={visibleRows}
+            detachedEntries={detachedEntries}
+            selectedRowId={selectedRow?.identifier ?? null}
+            filterMode={filterMode}
+            hiddenNoiseCount={hiddenNoiseCount}
+            hasSearchQuery={hasSearchQuery}
+            isSandboxShowcase={isSandboxShowcase}
+            saving={saving}
+            activeExtensions={activeExtensions}
+            affectedExtEntryCount={smart.affectedExtEntryCount}
+            annotationById={smart.annotationById}
+            dryRunById={smart.dryRunById}
+            drag={drag}
+            listScrollRef={listScrollRef}
+            onDismissExtensions={() => setExtensionsDismissed(true)}
+            onImportClick={() => fileInputRef.current?.click()}
+            onSelectRow={setSelectedPromptId}
+            onToggleEnabled={actions.handleToggleEnabled}
+            onEditEntry={handleEditEntry}
+            onDeleteEntry={actions.handleDeleteEntry}
+            onAttachDetached={(id) => void actions.handleAttachDetachedPrompt(id)}
+            onFilterModeChange={setFilterMode}
+            t={t}
+          />
         )}
 
-        <TavernInlineCustomPromptCard
-          scope={effectiveScope}
-          projectPath={projectPath}
-          track={track}
+        <TavernSmartAdaptSidebar
+          preset={preset}
+          activeRows={allRows}
+          dryRun={smart.dryRun}
+          dryRunLoading={smart.dryRunLoading}
+          activeMatrix={activeMatrix}
+          matrixLoading={matrixLoading}
+          annotationById={smart.annotationById}
+          decisionModelAvailable={decisionModelAvailable}
+          evaluatingPromptIds={evaluatingPromptIds}
+          compileProgress={compileProgress}
           isSandboxShowcase={isSandboxShowcase}
+          saving={saving}
+          hideDetailCard={subView === 'params'}
+          selectedRow={selectedRow}
+          selectedAnnotation={
+            selectedRow ? smart.annotationById.get(selectedRow.identifier) : undefined
+          }
+          selectedDryRunEntry={
+            selectedRow ? smart.dryRunById.get(selectedRow.identifier) : undefined
+          }
+          activeFilterMode={subView === 'params' ? undefined : filterMode}
+          onSelectFilterMode={handleSelectFilterFromKpi}
+          onRunSmartCompile={actions.handleRunSmartCompile}
+          onCancelSmartCompile={actions.handleCancelSmartCompile}
+          onApplyRecommendations={actions.handleApplySmartRecommendations}
+          onOpenDryRunDrawer={() => setDryRunOpen(true)}
+          onOpenNovelizer={(id) => setNovelizerPromptId(id)}
+          onEditEntry={handleEditEntry}
+          onToggleSingleEnabled={actions.handleToggleEnabled}
+          onEvaluateSingleEntry={actions.handleEvaluateSingleEntry}
+          onJumpToLocalModel={onJumpToLocalModel}
         />
       </div>
 
-      <TavernPromptEditDrawer
-        open={drawerOpen}
-        entry={editingEntry}
-        isNew={drawerIsNew}
-        existingIdentifiers={existingIdentifiers}
-        disabled={isSandboxShowcase}
-        onSave={handleSaveEntry}
-        onClose={() => setDrawerOpen(false)}
-        onDirtyChange={setDrawerDirty}
-      />
-      <TavernOverlapWarningDialog
-        open={pendingImport?.step === 'overlap'}
-        scriptName={pendingImport?.originalFilename ?? ''}
-        assessment={pendingImport?.assessment ?? null}
-        onAbandon={() => setPendingImport(null)}
-        onProceedAnyway={() =>
+      <TavernPresetOrderOverlays
+        preset={preset}
+        projectPath={projectPath}
+        activePresetId={activePresetId}
+        isSandboxShowcase={isSandboxShowcase}
+        decisionModelAvailable={decisionModelAvailable}
+        styleSovereignty={effectiveBinding.styleSovereignty}
+        promptContentOverrides={effectiveBinding.promptContentOverrides}
+        smart={smart}
+        dryRunOpen={dryRunOpen}
+        onCloseDryRun={() => setDryRunOpen(false)}
+        drawerOpen={drawerOpen}
+        drawerIsNew={drawerIsNew}
+        editingEntry={editingEntry}
+        onSaveEntry={actions.handleSaveEntry}
+        onCloseDrawer={() => setDrawerOpen(false)}
+        onDrawerDirtyChange={setDrawerDirty}
+        novelizerPromptId={novelizerPromptId}
+        onCloseNovelizer={() => setNovelizerPromptId(null)}
+        onJumpToLocalModel={onJumpToLocalModel}
+        pendingImport={pendingImport}
+        onAbandonImport={() => setPendingImport(null)}
+        onProceedImport={() =>
           setPendingImport((prev) => (prev ? { ...prev, step: 'disclaimer' } : null))
         }
-      />
-      <TavernDisclaimerDialog
-        open={pendingImport?.step === 'disclaimer'}
-        scope="script_import"
-        filename={pendingImport?.originalFilename}
-        overlapAssessment={pendingImport?.assessment}
-        persistReceipt={false}
-        onCancel={() => setPendingImport(null)}
-        onAccepted={() => {
-          const item = pendingImport;
-          setPendingImport(null);
-          if (item) void finalizePresetImport(item.rawJson, item.originalFilename, true);
-        }}
+        onAcceptDisclaimer={(item) =>
+          void actions.finalizePresetImport(item.rawJson, item.originalFilename, true)
+        }
       />
     </div>
   );

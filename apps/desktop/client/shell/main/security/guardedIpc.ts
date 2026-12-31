@@ -1,5 +1,4 @@
 import { ipcMain, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
-import path from 'node:path';
 import {
   assertChannelRegistered,
   getIpcChannelPolicy,
@@ -10,14 +9,41 @@ import type {
   ResolvedSecurityScope,
   SecurityAndScopeRequest,
   SecurityMiddlewarePipelineOptions,
-} from './securityAndScopeMiddleware';
+} from '@closure/shell-core/security/securityAndScopeMiddleware';
+import {
+  GUARDED_IPC_SANDBOX_READONLY_ERROR,
+  assertBaselineShowcaseSandboxTarget,
+  clearPendingLazyStubIfIpc,
+  createLazyGuardedStub,
+  deleteLiveGuardedHandlerIfCurrent,
+  deletePendingLazyStubIfCurrent,
+  hasPendingLazyStub,
+  inferSandboxTargetFromArgs,
+  isSandboxRestrictedPolicy,
+  setLiveGuardedHandler,
+  setPendingLazyStub,
+  type GuardedIpcFramePolicy,
+  type GuardedIpcSandboxEnforcer,
+  type GuardedIpcSandboxTarget,
+  type RegisterLazyGuardedIpcOptions,
+  type ZodLikeSchema,
+  type ZodLikeValidationIssue,
+} from './lazyGuardedIpcHelpers';
+
+export { GUARDED_IPC_SANDBOX_READONLY_ERROR };
+
+export type {
+  GuardedIpcFramePolicy,
+  GuardedIpcSandboxEnforcer,
+  GuardedIpcSandboxTarget,
+  RegisterLazyGuardedIpcOptions,
+  ZodLikeSchema,
+  ZodLikeValidationIssue,
+};
 
 const MAIN_PROCESS_INTERNAL_CALL_BRAND: unique symbol = Symbol(
   'closure.ipc.main-process-internal-call',
 );
-const SHOWCASE_SANDBOX_PROJECT_ID = '00000';
-const SHOWCASE_SANDBOX_SUBDIR_NORM = 'showcase-sandbox/magical-girl-rice-shower';
-export const GUARDED_IPC_SANDBOX_READONLY_ERROR = 'showcase-sandbox-readonly';
 
 export interface MainProcessInternalEvent {
   readonly [MAIN_PROCESS_INTERNAL_CALL_BRAND]: true;
@@ -25,36 +51,6 @@ export interface MainProcessInternalEvent {
 }
 
 export type GuardedIpcEvent = IpcMainInvokeEvent | IpcMainEvent | MainProcessInternalEvent;
-
-export interface GuardedIpcSandboxTarget {
-  readonly projectId?: unknown;
-  readonly projectDir?: unknown;
-  readonly projectPath?: unknown;
-  readonly event?:
-    | Pick<IpcMainInvokeEvent, 'sender'>
-    | { readonly sender?: { readonly id?: number } };
-}
-
-export type GuardedIpcSandboxEnforcer = (target: GuardedIpcSandboxTarget) => void;
-
-export interface ZodLikeValidationIssue {
-  readonly path?: readonly (string | number | symbol)[];
-  readonly message?: string;
-}
-
-export interface ZodLikeSchema<T = unknown> {
-  safeParse(input: unknown):
-    | { readonly success: true; readonly data: T }
-    | {
-        readonly success: false;
-        readonly error: {
-          readonly message?: string;
-          readonly issues?: readonly ZodLikeValidationIssue[];
-        };
-      };
-}
-
-export type GuardedIpcFramePolicy = 'main' | 'main-or-internal';
 
 export interface GuardedIpcSecurityScopeConfig<TArgs extends unknown[] = unknown[]> {
   readonly buildRequest: (
@@ -65,58 +61,31 @@ export interface GuardedIpcSecurityScopeConfig<TArgs extends unknown[] = unknown
 }
 
 export interface RegisterGuardedIpcOptions<TArgs extends unknown[] = unknown[], TResult = unknown> {
-  /**
-   * Frame origin guard policy:
-   * - `'main'` (default): requires a live Electron `sender` whose `senderFrame === sender.mainFrame`.
-   * - `'main-or-internal'`: additionally accepts Symbol-branded `MainProcessInternalEvent` tokens
-   *   created inside the main process (unforgeable from any renderer or iframe).
-   */
+  /** Frame origin policy (`'main'` default; `'main-or-internal'` accepts Symbol-branded internal events). */
   readonly frame?: GuardedIpcFramePolicy;
-  /**
-   * Optional stricter sender/document assertion run right before `requireCurrentMainFrame`.
-   * Cannot weaken frame security: `requireCurrentMainFrame` always executes unconditionally afterward.
-   */
+  /** Optional stricter sender assertion run before `requireCurrentMainFrame`. */
   readonly assertSender?: (event: IpcMainInvokeEvent, channel: string) => void;
   /** Optional Zod-compatible schema validating `args[0]` (or full `args` tuple when `validateArgsTuple: true`). */
   readonly schema?: ZodLikeSchema;
-  /** When true, passes the entire `args` array to `schema.safeParse(args)` instead of `args[0]`. */
+  /** When true, validates the entire `args` array instead of `args[0]`. */
   readonly validateArgsTuple?: boolean;
-  /**
-   * Explicit `00000` showcase sandbox policy override.
-   * When omitted, inherits from `channelRegistry.ts` (or `'allow'` if `requireRegisteredChannel: false`).
-   */
+  /** Explicit `00000` showcase sandbox policy override (inherits from `channelRegistry.ts` by default). */
   readonly sandboxPolicy?: IpcSandboxPolicy;
   /** Extract `{ projectId, projectDir, projectPath }` from call arguments for `00000` sandbox enforcement. */
   readonly extractSandboxTarget?: (...args: TArgs) => GuardedIpcSandboxTarget | undefined;
-  /**
-   * Optional predicate for multiplexed channels (e.g. `image-studio:request`) that serve both
-   * read-only and write/billing actions on one channel. Defaults to `true` (always enforce).
-   */
+  /** Optional predicate for multiplexed channels serving both read and write/billing actions. */
   readonly shouldEnforceSandbox?: (...args: TArgs) => boolean;
-  /**
-   * Optional Mode-A typed wire-error mapper when a precheck guard (frame/schema/sandbox) rejects.
-   * The business `handler` is NEVER invoked on rejection; return a typed denial envelope or rethrow.
-   */
+  /** Optional Mode-A typed wire-error mapper when a precheck guard rejects. */
   readonly onGuardRejected?: (error: Error, event: IpcMainInvokeEvent, ...args: TArgs) => TResult;
-  /**
-   * Optional declarative mounting of the 4-gate `SecurityAndScopeMiddleware`
-   * (`00000 Sandbox -> SessionPermissionMode -> NativeReadContext -> EffectiveRatingTrack -> Handler`).
-   */
+  /** Optional declarative mounting of the 4-gate `SecurityAndScopeMiddleware`. */
   readonly securityScope?: GuardedIpcSecurityScopeConfig<TArgs>;
-  /**
-   * Require the channel to be declared in `packages/shared-contracts/src/ipc/channelRegistry.ts`.
-   * Defaults to `true` so new channels cannot silently bypass security review.
-   */
+  /** Require the channel to be declared in `channelRegistry.ts` (default `true`). */
   readonly requireRegisteredChannel?: boolean;
-  /** Remove any previous handler before registering. Defaults to `true`. */
+  /** Remove any previous handler before registering (default `true`). */
   readonly idempotent?: boolean;
-  /**
-   * When true, runs frame, schema, and `00000` sandbox guards synchronously inside the registered
-   * handler before invoking `handler` (preserving synchronous throw semantics for callers/tests
-   * that expect pre-await origin rejection). Defaults to `false` (async rejection).
-   */
+  /** When true, runs precheck guards synchronously before invoking `handler` (default `false`). */
   readonly syncPrecheck?: boolean;
-  /** Dependency-injection seam for tests. Defaults to Electron's `ipcMain`. */
+  /** Dependency-injection seam for tests (defaults to Electron's `ipcMain`). */
   readonly ipc?: Pick<typeof ipcMain, 'handle'> & Partial<Pick<typeof ipcMain, 'removeHandler'>>;
   /** Optional per-handler sandbox enforcer override (for unit tests). */
   readonly sandboxEnforcer?: GuardedIpcSandboxEnforcer;
@@ -169,103 +138,63 @@ export function isMainProcessInternalEvent(event: unknown): event is MainProcess
   );
 }
 
+export interface CapturedMainFrame {
+  readonly sender: IpcMainInvokeEvent['sender'] | IpcMainEvent['sender'] | null;
+  readonly frame: IpcMainInvokeEvent['senderFrame'] | IpcMainEvent['senderFrame'] | null;
+  assertCurrent(): void;
+}
+
+function assertCapturedMainFrameCurrent(
+  sender: (IpcMainInvokeEvent | IpcMainEvent)['sender'] | undefined,
+  frame: (IpcMainInvokeEvent | IpcMainEvent)['senderFrame'] | undefined,
+): void {
+  if (
+    !sender ||
+    typeof sender.isDestroyed !== 'function' ||
+    sender.isDestroyed() ||
+    !frame ||
+    frame !== sender.mainFrame ||
+    (typeof (frame as { isDestroyed?: unknown }).isDestroyed === 'function' &&
+      (frame as { isDestroyed: () => boolean }).isDestroyed())
+  ) {
+    throw new Error('native IPC: untrusted-frame');
+  }
+}
+
 /**
- * Unified main-frame origin guard (Wave A1 · M-P1-02):
- * - Rejects missing events, destroyed WebContents, missing/destroyed senderFrame, and any
- *   same-window subframe (`<iframe>` such as `closure-studio://local`) where
- *   `event.senderFrame !== event.sender.mainFrame`.
- * - Optionally accepts unforgeable Symbol-branded `MainProcessInternalEvent` tokens when
- *   `options.allowInternalMainCall === true`.
+ * Synchronously capture and validate `event.senderFrame` once on IPC entry.
+ * Callers can safely re-verify across `await` boundaries via `assertCurrent()`
+ * without re-invoking Electron's `event.senderFrame` getter on a disposed frame.
+ */
+export function captureCurrentMainFrame(
+  event: GuardedIpcEvent | undefined,
+  options?: { readonly allowInternalMainCall?: boolean },
+): CapturedMainFrame {
+  if (options?.allowInternalMainCall && isMainProcessInternalEvent(event)) {
+    return Object.freeze({ sender: null, frame: null, assertCurrent() {} });
+  }
+  const ipcEvent = event as IpcMainInvokeEvent | IpcMainEvent | undefined;
+  const sender = ipcEvent?.sender;
+  const frame = ipcEvent?.senderFrame;
+  assertCapturedMainFrameCurrent(sender, frame);
+  return Object.freeze({
+    sender: sender!,
+    frame: frame!,
+    assertCurrent(): void {
+      assertCapturedMainFrameCurrent(sender, frame);
+    },
+  });
+}
+
+/**
+ * Unified main-frame origin guard: rejects missing events, destroyed WebContents,
+ * missing/destroyed senderFrame, and any subframe where `senderFrame !== sender.mainFrame`.
  */
 export function requireCurrentMainFrame(
   event: GuardedIpcEvent | undefined,
   options?: { readonly allowInternalMainCall?: boolean },
 ): asserts event is GuardedIpcEvent {
-  if (options?.allowInternalMainCall && isMainProcessInternalEvent(event)) {
-    return;
-  }
-  const ipcEvent = event as IpcMainInvokeEvent | IpcMainEvent | undefined;
-  const sender = ipcEvent?.sender;
-  const senderFrame = ipcEvent?.senderFrame;
-  if (!sender || typeof sender.isDestroyed !== 'function' || sender.isDestroyed()) {
-    throw new Error('native IPC: untrusted-frame');
-  }
-  if (!senderFrame || senderFrame !== sender.mainFrame) {
-    throw new Error('native IPC: untrusted-frame');
-  }
-  if (
-    typeof (senderFrame as { isDestroyed?: unknown }).isDestroyed === 'function' &&
-    (senderFrame as { isDestroyed: () => boolean }).isDestroyed()
-  ) {
-    throw new Error('native IPC: untrusted-frame');
-  }
-}
-
-function normalizePathHint(candidate: string): string {
-  return path.resolve(candidate).replace(/\\/g, '/').toLowerCase();
-}
-
-function assertBaselineShowcaseSandboxTarget(target: GuardedIpcSandboxTarget): void {
-  if (
-    typeof target.projectId === 'string' &&
-    target.projectId.trim() === SHOWCASE_SANDBOX_PROJECT_ID
-  ) {
-    throw new Error(GUARDED_IPC_SANDBOX_READONLY_ERROR);
-  }
-  for (const candidate of [target.projectDir, target.projectPath]) {
-    if (typeof candidate !== 'string' || candidate.trim().length === 0) continue;
-    const normalized = normalizePathHint(candidate);
-    if (
-      normalized === SHOWCASE_SANDBOX_SUBDIR_NORM ||
-      normalized.endsWith(`/${SHOWCASE_SANDBOX_SUBDIR_NORM}`) ||
-      normalized.includes(`/${SHOWCASE_SANDBOX_SUBDIR_NORM}/`)
-    ) {
-      throw new Error(GUARDED_IPC_SANDBOX_READONLY_ERROR);
-    }
-  }
-}
-
-function isExplicitFilesystemPathArg(trimmed: string): boolean {
-  if (trimmed.startsWith('/') || trimmed.startsWith('\\\\') || /^[A-Za-z]:[\\/]/.test(trimmed)) {
-    return true;
-  }
-  if (/^\.\.?[\\/]/.test(trimmed)) {
-    return true;
-  }
-  const normalized = trimmed.replace(/\\/g, '/').toLowerCase();
-  return (
-    normalized === SHOWCASE_SANDBOX_SUBDIR_NORM ||
-    normalized.endsWith(`/${SHOWCASE_SANDBOX_SUBDIR_NORM}`) ||
-    normalized.includes(`/${SHOWCASE_SANDBOX_SUBDIR_NORM}/`)
-  );
-}
-
-function inferSandboxTargetFromArgs(args: readonly unknown[]): GuardedIpcSandboxTarget | undefined {
-  const first = args[0];
-  if (typeof first === 'string' && first.trim().length > 0) {
-    const trimmed = first.trim();
-    if (trimmed === SHOWCASE_SANDBOX_PROJECT_ID || /^\d{5}$/.test(trimmed)) {
-      return { projectId: trimmed };
-    }
-    if (isExplicitFilesystemPathArg(trimmed)) {
-      return { projectPath: first, projectDir: first };
-    }
-    return undefined;
-  }
-  if (first && typeof first === 'object' && !Array.isArray(first)) {
-    const rec = first as Record<string, unknown>;
-    const projectId = rec.projectId;
-    const projectDir = rec.projectDir ?? rec.dir;
-    const projectPath = rec.projectPath ?? rec.targetProjectPath;
-    if (projectId !== undefined || projectDir !== undefined || projectPath !== undefined) {
-      return {
-        projectId,
-        projectDir,
-        projectPath,
-      };
-    }
-  }
-  return undefined;
+  captureCurrentMainFrame(event, options);
 }
 
 function enforceSandboxPolicy(
@@ -275,7 +204,7 @@ function enforceSandboxPolicy(
   extract?: (...args: never[]) => GuardedIpcSandboxTarget | undefined,
   enforcerOverride?: GuardedIpcSandboxEnforcer,
 ): void {
-  if (policy !== 'deny-showcase-write' && policy !== 'deny-showcase-billing') {
+  if (!isSandboxRestrictedPolicy(policy)) {
     return;
   }
   const target = extract
@@ -353,8 +282,10 @@ export function registerGuardedIpc<TArgs extends unknown[] = unknown[], TResult 
   const allowInternalMainCall = framePolicy === 'main-or-internal';
   const ipc = options.ipc ?? ipcMain;
 
-  if (options.idempotent !== false) {
+  const replacingLazyStub = hasPendingLazyStub(channel, ipc);
+  if (options.idempotent !== false || replacingLazyStub) {
     ipc.removeHandler?.(channel);
+    clearPendingLazyStubIfIpc(channel, ipc);
   }
 
   const runPrechecks = (event: IpcMainInvokeEvent, rawArgs: unknown[]): unknown[] => {
@@ -386,15 +317,16 @@ export function registerGuardedIpc<TArgs extends unknown[] = unknown[], TResult 
   ): TResult | Promise<TResult> => {
     if (options.securityScope) {
       const scopeCfg = options.securityScope;
-      return import('./securityAndScopeMiddleware').then(({ runWithSecurityAndScopeMiddleware }) =>
-        runWithSecurityAndScopeMiddleware(
-          {
-            ...scopeCfg.buildRequest(event, ...(validatedArgs as TArgs)),
-            input: validatedArgs as TArgs,
-          },
-          () => options.handler(event, ...(validatedArgs as TArgs)),
-          scopeCfg.pipelineOptions,
-        ),
+      return import('@closure/shell-core/security/securityAndScopeMiddleware').then(
+        ({ runWithSecurityAndScopeMiddleware }) =>
+          runWithSecurityAndScopeMiddleware(
+            {
+              ...scopeCfg.buildRequest(event, ...(validatedArgs as TArgs)),
+              input: validatedArgs as TArgs,
+            },
+            () => options.handler(event, ...(validatedArgs as TArgs)),
+            scopeCfg.pipelineOptions,
+          ),
       );
     }
     return options.handler(event, ...(validatedArgs as TArgs));
@@ -420,17 +352,64 @@ export function registerGuardedIpc<TArgs extends unknown[] = unknown[], TResult 
     return invokeHandler(event, validatedArgs);
   };
 
+  const invokeGuarded = (
+    event: IpcMainInvokeEvent,
+    ...rawArgs: unknown[]
+  ): TResult | Promise<TResult> => runWithGuardMapping(event, rawArgs);
+
   if (options.syncPrecheck) {
     ipc.handle(channel, (event: IpcMainInvokeEvent, ...rawArgs: unknown[]) =>
-      runWithGuardMapping(event, rawArgs),
+      invokeGuarded(event, ...rawArgs),
     );
   } else {
     ipc.handle(channel, async (event: IpcMainInvokeEvent, ...rawArgs: unknown[]) =>
-      runWithGuardMapping(event, rawArgs),
+      invokeGuarded(event, ...rawArgs),
     );
   }
 
+  setLiveGuardedHandler(channel, invokeGuarded);
+
   return () => {
+    deleteLiveGuardedHandlerIfCurrent(channel, invokeGuarded);
+    ipc.removeHandler?.(channel);
+  };
+}
+
+/**
+ * Register a lazy `ipcMain.handle` proxy that checks `channelRegistry.ts` and
+ * `requireCurrentMainFrame` BEFORE triggering `activate()`, then delegates straight
+ * into the real guarded handler recorded in `liveGuardedHandlers`.
+ */
+export function registerLazyGuardedIpc(
+  channel: string,
+  options: RegisterLazyGuardedIpcOptions,
+): () => void {
+  const requireRegistered = options.requireRegisteredChannel ?? true;
+  resolveChannelSecurityPolicy(channel, undefined, requireRegistered);
+  const framePolicy: GuardedIpcFramePolicy = options.frame ?? 'main';
+  const allowInternalMainCall = framePolicy === 'main-or-internal';
+  const ipc = options.ipc ?? ipcMain;
+
+  if (options.idempotent !== false) {
+    ipc.removeHandler?.(channel);
+    clearPendingLazyStubIfIpc(channel, ipc);
+  }
+
+  let disposed = false;
+  const stub = createLazyGuardedStub(channel, {
+    allowInternalMainCall,
+    activate: options.activate,
+    requireMainFrame: requireCurrentMainFrame,
+  });
+
+  ipc.handle(channel, stub);
+  setPendingLazyStub(channel, stub, ipc);
+
+  return () => {
+    if (disposed) return;
+    disposed = true;
+    deletePendingLazyStubIfCurrent(channel, stub);
+    deleteLiveGuardedHandlerIfCurrent(channel, stub);
     ipc.removeHandler?.(channel);
   };
 }
@@ -567,7 +546,7 @@ export function defineGuardedIpcDomain(
         ...rest,
         handler: async (event, ...args) => {
           const { runWithSecurityAndScopeMiddleware } = await import(
-            './securityAndScopeMiddleware'
+            '@closure/shell-core/security/securityAndScopeMiddleware'
           );
           return runWithSecurityAndScopeMiddleware(
             { ...buildScopeRequest(event, ...args), input: args },

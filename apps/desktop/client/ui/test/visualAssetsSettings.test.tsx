@@ -61,6 +61,8 @@ import {
 } from '@closure/shared-contracts';
 import { ClosureFluentProvider } from '../src/shared/themes/ClosureFluentProvider';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useAtlasEcosystemStore } from '../src/shared/store/atlasEcosystemStore';
+import { useVisualStudioStore } from '../src/shared/store/visualStudioStore';
 import { translate } from '../src/shared/i18n/useI18n';
 import { AssetsPanel } from '../src/features/assets/AssetsPanel';
 import {
@@ -489,11 +491,11 @@ beforeEach(() => {
     activePage: 'assets',
     setActivePage: vi.fn((page) => useAppStore.setState({ activePage: page })),
     novelChapters: [],
-    visualSafeBlurShieldEnabled: false,
-    refreshAtlasSnapshot: vi.fn(async () => null),
     navigateFromAtlas: vi.fn(),
     focusWorldMap: vi.fn(),
   } as never);
+  useVisualStudioStore.setState({ visualSafeBlurShieldEnabled: false });
+  useAtlasEcosystemStore.setState({ refreshAtlasSnapshot: vi.fn(async () => null) });
   // Populate creativeFields after project-switch reset subscription fires
   useAppStore.setState({
     creativeFields: {
@@ -860,12 +862,10 @@ describe('Wave 9B.3 · StudioDictionarySettingsPage (5 Tabs + Dual-Rail + 20 Cre
       '所长 N4.5 月光水彩光影配方',
     );
 
-    // Zero legacy visual-dictionary localStorage access (ignore unrelated ClosureFluentProvider custom-theme hydration)
-    const visualStorageGets = getItemSpy.mock.calls.filter(
-      ([k]) => !String(k).startsWith('closure:custom-theme'),
-    );
-    expect(visualStorageGets).toHaveLength(0);
-    expect(setItemSpy).not.toHaveBeenCalled();
+    // Zero legacy visual-dictionary localStorage access (ignore unrelated theme/locale hydration)
+    const isUnrelated = ([k]: unknown[]) => /^closure:(custom-theme|locale-hint)/.test(String(k));
+    expect(getItemSpy.mock.calls.filter((c) => !isUnrelated(c))).toHaveLength(0);
+    expect(setItemSpy.mock.calls.filter((c) => !isUnrelated(c))).toHaveLength(0);
   });
 
   it('Tab 2 · imports a full personal codex directory and toggles/removes imported sources', async () => {

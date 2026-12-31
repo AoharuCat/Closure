@@ -1,6 +1,3 @@
-import { readFile } from 'node:fs/promises';
-import path from 'node:path';
-import * as yaml from 'yaml';
 import {
   UNIFIED_RETRIEVAL_TOOL_IDS,
   inspectAtlasInputSchema,
@@ -9,15 +6,12 @@ import {
   normalizeChapterIdParam,
   readChaptersInputSchema,
   recallStoryInputSchema,
-  resolveChapterIdsForEpisode,
   searchCraftInputSchema,
   type InspectAtlasInput,
   type InspectPlotInput,
   type InspectWorldInput,
   type ReadChaptersInput,
   type RecallStoryInput,
-  type ResolvableChapter,
-  type ResolvableEpisode,
   type SearchCraftInput,
 } from '@closure/shared-contracts';
 import { executeChainToolCall } from '../gateway';
@@ -25,8 +19,15 @@ import { resolveAuthoritativeReadContext } from '../gateway/lanes';
 import {
   attachNativeReadFailureDisposition,
   buildEffectiveFacadeContext,
-  sanitizePlotSceneGraphExtra,
 } from '../gateway/liveFacadeBrand';
+import { buildPlotSceneGraphReadParams } from './plotSceneGraphReadParams';
+import {
+  applyPlotWindowToOutcome,
+  applyPromiseOrArcWindowToOutcome,
+  buildPlotBundleTasks,
+  extractPlotWindowOptions,
+  formatPlotBundleFromOutcomes,
+} from './plotWindowFormatter';
 import { currentNativeChapterOperation } from '../nodes/native-chapter-operation';
 import type { ToolContext, ToolDefinition, ToolResult } from '../types';
 import { stripStructuredRestrictedBlocks } from '../writing-rules/dualTrackCanonIsolation';
@@ -254,7 +255,7 @@ function checkAuthorStructuredReadGate(
   facadeId: string,
   mode: string,
   effectiveCtx: ToolContext,
-  options?: { readonly allowColdStartStatic?: boolean },
+  options?: { readonly allowColdStartStatic?: boolean; readonly allowNonAuthorPov?: boolean },
 ): ToolResult | null {
   const rc = effectiveCtx.readContext;
   if (!rc) return null;
@@ -275,7 +276,7 @@ function checkAuthorStructuredReadGate(
     };
   }
   const povKind = rc.pov?.kind;
-  if (povKind === 'character' || povKind === 'reader') {
+  if (!options?.allowNonAuthorPov && (povKind === 'character' || povKind === 'reader')) {
     return {
       title: `${facadeId}(${mode})`,
       output: `当前视角为「${povKind}」，无权读取作者全知维度的 ${facadeId}(mode="${mode}") 内容。请使用符合当前视角的检索模式或通过 ask_author 切换为作者视角。`,
@@ -607,17 +608,6 @@ function extractEntryIdsFromCatalogOutcome(outcome: DelegatedOutcome): string[] 
   return Array.from(new Set(ids));
 }
 
-export function boundedAllowedEpisodeIdSet(
-  readContext: ToolContext['readContext'],
-): Set<string> | null {
-  if (!readContext || readContext.h?.kind !== 'chapter-bounded') return null;
-  const ordered = readContext.presentationOrder?.orderedEpisodeIds;
-  if (!Array.isArray(ordered) || ordered.length === 0) return new Set();
-  if (readContext.h.targetOrdinal < 0) return new Set();
-  const maxIndex = Math.min(ordered.length - 1, readContext.h.targetOrdinal);
-  return new Set(ordered.slice(0, maxIndex + 1));
-}
-
 export function formatEpisodeOutlines(
   doc: Record<string, unknown>,
   opts: { episodeId?: string; allowedEpisodeIds?: Set<string> | null },
@@ -655,51 +645,16 @@ export function formatEpisodeOutlines(
   return lines.join('\n');
 }
 
-async function resolveChapterIdsByEpisodeFromProject(
-  projectPath: string | undefined,
-  episodeIds: readonly string[],
-): Promise<string[]> {
-  if (!projectPath || episodeIds.length === 0) return [];
-  try {
-    const raw = await readFile(path.join(projectPath, 'project.yaml'), 'utf-8');
-    const parsed = asPlainObject(yaml.parse(raw.replace(/^\uFEFF/, '')));
-    if (!parsed) return [];
-    const rawEpisodes = Array.isArray(parsed.episode_outlines) ? parsed.episode_outlines : [];
-    const episodes: ResolvableEpisode[] = rawEpisodes.flatMap((ep) => {
-      const rec = asPlainObject(ep);
-      if (!rec || typeof rec.id !== 'string' || typeof rec.index !== 'number') return [];
-      return [{ id: rec.id, index: rec.index }];
-    });
-    const novel = asPlainObject(parsed.novel);
-    const rawChapters = Array.isArray(novel?.chapters) ? novel.chapters : [];
-    const chapters: ResolvableChapter[] = rawChapters.flatMap((ch) => {
-      const rec = asPlainObject(ch);
-      if (!rec || typeof rec.id !== 'string') return [];
-      return [
-        {
-          id: rec.id,
-          ...(typeof rec.sort_order === 'number' ? { sort_order: rec.sort_order } : {}),
-          ...(Array.isArray(rec.episodeRefs)
-            ? {
-                episodeRefs: rec.episodeRefs.filter(
-                  (r): r is string => typeof r === 'string' && r.length > 0,
-                ),
-              }
-            : {}),
-        },
-      ];
-    });
-    const out: string[] = [];
-    for (const epId of episodeIds) {
-      for (const chId of resolveChapterIdsForEpisode(episodes, chapters, epId)) {
-        if (chId && !out.includes(chId)) out.push(chId);
-      }
-    }
-    return out;
-  } catch {
-    return [];
-  }
-}
+import {
+  DEFAULT_ATLAS_SCENE_READBACK_LIMIT,
+  DEFAULT_MULTI_CHAPTER_FULL_TEXT_LIMIT_CHAR,
+  boundedAllowedEpisodeIdSet,
+  decorateAtlasReadBudgetHint,
+  delegateWorldSnapshotWithSliceFallback,
+  resolveFullTextChapterTargets,
+  resolveSummariesRangeParams,
+} from './unifiedRetrievalRangeHelper';
+export { boundedAllowedEpisodeIdSet };
 
 function collectBundleMetadata(
   facadeId: string,
@@ -1324,7 +1279,7 @@ export const readChaptersTool = defineTool<ReadChaptersInput>({
   description:
     'Unified read-only chapter reader for checking unlocked chapters, summaries, and full prose. ' +
     'Modes: list (list chapters and IDs), summaries (read chapter summaries and synopses), and ' +
-    'full_text (read full text for chapterId or chapterIds, with optional offsetChar/limitChar or head/tail range slicing). ' +
+    'full_text (read full text for chapterId/chapterIds, episodeId/episodeIds, 1-based chapterNumber [Chapter 1 = 1, Chapter N = N], or 0-based fromIndex/toIndex [Chapter 1 = 0, Chapter N = N - 1, up to 5 chapters], with optional offsetChar/limitChar or head/tail range slicing). ' +
     'Strictly enforces chapter horizon and spoiler isolation; unwritten or future chapters remain inaccessible.',
   parameters: readChaptersInputSchema,
   async execute(params, ctx) {
@@ -1340,63 +1295,46 @@ export const readChaptersTool = defineTool<ReadChaptersInput>({
         };
       }
       case 'summaries': {
-        const episodeIds =
-          params.episodeIds && params.episodeIds.length > 0
-            ? params.episodeIds
-            : params.episodeId
-              ? [params.episodeId]
-              : undefined;
-        const mapped: Record<string, unknown> = {
-          ...extra,
-          ...(episodeIds ? { episodeIds } : {}),
-          ...(params.fromIndex !== undefined ? { fromIndex: params.fromIndex } : {}),
-          ...(params.toIndex !== undefined ? { toIndex: params.toIndex } : {}),
-        };
+        const { mapped, meta } = resolveSummariesRangeParams(params, extra);
         const out = await delegateUnderlyingTool('query_chapter_summary', mapped, ctx);
-        return forwardSingleDelegatedResult('read_chapters', 'summaries', out, {
-          ...(episodeIds ? { episodeIds } : {}),
-          ...(params.episodeId ? { episodeId: params.episodeId } : {}),
-          ...(params.fromIndex !== undefined ? { fromIndex: params.fromIndex } : {}),
-          ...(params.toIndex !== undefined ? { toIndex: params.toIndex } : {}),
-        });
+        return forwardSingleDelegatedResult('read_chapters', 'summaries', out, meta);
       }
       case 'full_text': {
-        let targetIds = Array.from(
-          new Set(
-            [...(params.chapterIds ?? []), ...(params.chapterId ? [params.chapterId] : [])]
-              .map((id) => normalizeChapterIdParam(id))
-              .filter((id) => id.length > 0),
-          ),
+        const effectiveCtx = resolveEffectiveContext(ctx);
+        const gateRefusal = checkAuthorStructuredReadGate(
+          'read_chapters',
+          'full_text',
+          effectiveCtx,
+          {
+            allowNonAuthorPov: true,
+          },
         );
-        let resolvedFromEpisodeId: string | undefined;
-        if (targetIds.length === 0) {
-          const fallbackEpisodeIds = Array.from(
-            new Set([
-              ...(params.episodeIds ?? []),
-              ...(params.episodeId ? [params.episodeId] : []),
-            ]),
-          ).filter((id) => id.trim().length > 0);
-          if (fallbackEpisodeIds.length > 0) {
-            targetIds = await resolveChapterIdsByEpisodeFromProject(
-              ctx.projectPath,
-              fallbackEpisodeIds,
-            );
-            if (targetIds.length > 0 && params.episodeId) {
-              resolvedFromEpisodeId = params.episodeId;
-            }
-          }
-        }
-        if (targetIds.length === 0) {
-          return attachNativeReadFailureDisposition(
-            validationErrorResult(
+        if (gateRefusal) return attachNativeReadFailureDisposition(gateRefusal, ctx);
+        const resolved = await resolveFullTextChapterTargets(params, {
+          projectPath: ctx.projectPath,
+          allowedEpisodeIds: boundedAllowedEpisodeIdSet(effectiveCtx.readContext),
+          loadAuthoritativeChapterList: () =>
+            delegateUnderlyingTool('chapter_list', { ...extra }, ctx),
+          hasSourceChanged: outcomeHasSourceChanged,
+        });
+        if (!resolved.ok) {
+          if ('forwardedOutcome' in resolved) {
+            const fwd = forwardSingleDelegatedResult(
               'read_chapters',
               'full_text',
-              'missing-chapter-id',
-              'read_chapters(mode="full_text") 需要提供 chapterId / chapterIds 或可映射章节的 episodeId。若未知章节 ID，可先调 read_chapters(mode="list") 列出全书章节。',
-            ),
+              resolved.forwardedOutcome,
+            );
+            return attachNativeReadFailureDisposition(
+              { ...fwd, metadata: { ...fwd.metadata, ok: false } },
+              ctx,
+            );
+          }
+          return attachNativeReadFailureDisposition(
+            validationErrorResult('read_chapters', 'full_text', resolved.reason, resolved.message),
             ctx,
           );
         }
+        const { targetIds, resolvedFromEpisodeId, resolvedFromIndexRange } = resolved;
         if (targetIds.length === 1) {
           const out = await delegateUnderlyingTool(
             'chapter_read',
@@ -1447,6 +1385,11 @@ export const readChaptersTool = defineTool<ReadChaptersInput>({
           offsetChar?: number;
           limitChar?: number;
         }> = [];
+        const effectiveMultiLimitChar =
+          params.limitChar ??
+          (resolvedFromIndexRange !== undefined
+            ? DEFAULT_MULTI_CHAPTER_FULL_TEXT_LIMIT_CHAR
+            : undefined);
         const sections = outcomes.map((o, idx) => {
           const chId = targetIds[idx]!;
           const sourceChanged = outcomeHasSourceChanged(o);
@@ -1462,14 +1405,20 @@ export const readChaptersTool = defineTool<ReadChaptersInput>({
               : o.result.output;
             return `## 章节 ${chId}（读取失败）\n${errText}`;
           }
-          const sliced = sliceTextByCharRange(o.result.output, params.offsetChar, params.limitChar);
+          const sliced = sliceTextByCharRange(
+            o.result.output,
+            params.offsetChar,
+            effectiveMultiLimitChar,
+          );
           chapterSlices.push({
             chapterId: chId,
             ok: o.ok,
             sliced: sliced.sliced,
             totalChars: sliced.totalChars,
             offsetChar: sliced.start,
-            ...(params.limitChar !== undefined ? { limitChar: params.limitChar } : {}),
+            ...(effectiveMultiLimitChar !== undefined
+              ? { limitChar: effectiveMultiLimitChar }
+              : {}),
           });
           return `## 章节 ${chId}\n${sliced.text}`;
         });
@@ -1653,15 +1602,24 @@ export const inspectWorldTool = defineTool<InspectWorldInput>({
           ...(params.attrs ? { attrs: params.attrs } : {}),
           ...(params.projection ? { projection: params.projection } : {}),
         };
-        return forwardSingleDelegatedResult(
-          'inspect_world',
-          'snapshot',
-          await delegateUnderlyingTool('build_world_snapshot', mapped, ctx),
-          {
-            ...(params.projection ? { projection: params.projection } : {}),
-            ...(params.at !== undefined ? { at: params.at } : {}),
-          },
-        );
+        const { outcome: snapshotOut, fellBackToSlice } =
+          await delegateWorldSnapshotWithSliceFallback({
+            snapshotParams: mapped,
+            extra,
+            at: params.at,
+            delegate: (toolName, p) => delegateUnderlyingTool(toolName, p, ctx),
+            hasSourceChanged: outcomeHasSourceChanged,
+          });
+        return forwardSingleDelegatedResult('inspect_world', 'snapshot', snapshotOut, {
+          ...(fellBackToSlice
+            ? {
+                fallbackFrom: 'build_world_snapshot',
+                fallbackReason: 'workbench-session-not-found',
+              }
+            : {}),
+          ...(params.projection ? { projection: params.projection } : {}),
+          ...(params.at !== undefined ? { at: params.at } : {}),
+        });
       }
       case 'refs': {
         const resolvedSubjectId =
@@ -1767,9 +1725,8 @@ export const inspectWorldTool = defineTool<InspectWorldInput>({
         const tasks: Array<{ label: string; promise: Promise<DelegatedOutcome> }> = [
           {
             label: '5 轴世界快照',
-            promise: delegateUnderlyingTool(
-              'build_world_snapshot',
-              {
+            promise: delegateWorldSnapshotWithSliceFallback({
+              snapshotParams: {
                 ...extra,
                 ...(params.ats
                   ? { ats: params.ats }
@@ -1779,8 +1736,11 @@ export const inspectWorldTool = defineTool<InspectWorldInput>({
                 ...(params.subjectCap !== undefined ? { subjectCap: params.subjectCap } : {}),
                 ...(params.attrs ? { attrs: params.attrs } : {}),
               },
-              ctx,
-            ),
+              extra,
+              at: params.at,
+              delegate: (toolName, p) => delegateUnderlyingTool(toolName, p, ctx),
+              hasSourceChanged: outcomeHasSourceChanged,
+            }).then((r) => r.outcome),
           },
           {
             label: '全角色认知图',
@@ -1893,12 +1853,9 @@ export const inspectPlotTool = defineTool<InspectPlotInput>({
   id: 'inspect_plot',
   description:
     'Unified read-only inspection of plot structure, outlines, and narrative ledgers. ' +
-    'Modes: overview (project overview, creative brief, genre tags, and world laws), outline (master outline and volume phases), ' +
-    'episodes (episode outline plan), decisions (recorded story decisions), ' +
-    'scene_graph (multi-line scene structure; reads the full graph in whole-book author mode and applies chapterTimeHorizon protection when chapter-bounded), ' +
-    'promise (foreshadowing and promise ledger), arc (arc beat ledger), arc_summary (volume arc audit summaries), ' +
-    'emotion_curve / growth_curve / pacing_curve (narrative curves), feedback_ledger (cross-chapter review feedback), and ' +
-    'bundle (combined read of outline, scene graph, promises, and all three curves).',
+    'Modes: overview, outline (supports params: volumeIndex/phaseId/compact), ' +
+    'episodes (auto-windows >10 episodes or >40KB into volume summary + [target-2..target+2] detail + 1-line index; supports params: volumeIndex/phaseId/fromEpisodeIndex/toEpisodeIndex/compact), ' +
+    'decisions, scene_graph, promise, arc, emotion_curve, growth_curve, pacing_curve, feedback_ledger, bundle.',
   parameters: inspectPlotInputSchema,
   async execute(params, ctx) {
     const extra = params?.params ?? {};
@@ -1910,9 +1867,7 @@ export const inspectPlotTool = defineTool<InspectPlotInput>({
           'inspect_plot',
           'overview',
           effectiveCtx,
-          {
-            allowColdStartStatic: true,
-          },
+          { allowColdStartStatic: true },
         );
         if (gateRefusal) return gateRefusal;
         const out = await delegateInternalShellRead(
@@ -1928,9 +1883,7 @@ export const inspectPlotTool = defineTool<InspectPlotInput>({
           'inspect_plot',
           'episodes',
           effectiveCtx,
-          {
-            allowColdStartStatic: true,
-          },
+          { allowColdStartStatic: true },
         );
         if (gateRefusal) return gateRefusal;
         const mapped: Record<string, unknown> = {
@@ -1943,9 +1896,12 @@ export const inspectPlotTool = defineTool<InspectPlotInput>({
           mapped,
           stripNonDriftUnavailableReadContext(ctx),
         );
-        return forwardSingleDelegatedResult('inspect_plot', 'episodes', out, {
-          ...(params.episodeId ? { episodeId: params.episodeId } : {}),
-        });
+        return forwardSingleDelegatedResult(
+          'inspect_plot',
+          'episodes',
+          applyPlotWindowToOutcome('episodes', out, params as Record<string, unknown>, extra),
+          { ...(params.episodeId ? { episodeId: params.episodeId } : {}) },
+        );
       }
       case 'decisions': {
         const effectiveCtx = resolveEffectiveContext(ctx);
@@ -1953,9 +1909,7 @@ export const inspectPlotTool = defineTool<InspectPlotInput>({
           'inspect_plot',
           'decisions',
           effectiveCtx,
-          {
-            allowColdStartStatic: true,
-          },
+          { allowColdStartStatic: true },
         );
         if (gateRefusal) return gateRefusal;
         const out = await delegateInternalShellRead(
@@ -1965,92 +1919,61 @@ export const inspectPlotTool = defineTool<InspectPlotInput>({
         );
         return forwardSingleDelegatedResult('inspect_plot', 'decisions', out);
       }
-      case 'outline':
+      case 'outline': {
+        const out = await delegateUnderlyingTool('outline_read', { ...extra }, ctx);
         return forwardSingleDelegatedResult(
           'inspect_plot',
           'outline',
-          await delegateUnderlyingTool('outline_read', { ...extra }, ctx),
+          applyPlotWindowToOutcome('outline', out, params as Record<string, unknown>, extra),
         );
+      }
       case 'scene_graph': {
         const effectiveCtx = resolveEffectiveContext(ctx);
-        const isChapterBounded = effectiveCtx.readContext?.h?.kind === 'chapter-bounded';
-        const useAuthorPlans = params.authorPlans === true;
-        const explicitHorizon =
-          params.chapterTimeHorizon !== undefined
-            ? params.chapterTimeHorizon
-            : typeof extra.chapterTimeHorizon === 'boolean'
-              ? extra.chapterTimeHorizon
-              : undefined;
-        const resolvedHorizon = explicitHorizon !== undefined ? explicitHorizon : isChapterBounded;
-        const sanitizedExtra = sanitizePlotSceneGraphExtra(extra, {
-          useAuthorPlans,
-          planPreview: params.planPreview,
+        const { mapped, meta } = buildPlotSceneGraphReadParams({
+          params,
+          extra,
+          isChapterBounded: effectiveCtx.readContext?.h?.kind === 'chapter-bounded',
         });
-        const mapped: Record<string, unknown> = {
-          ...sanitizedExtra,
-          ...(params.timeQuery !== undefined ? { timeQuery: params.timeQuery } : {}),
-          ...(useAuthorPlans
-            ? { authorPlans: true }
-            : resolvedHorizon
-              ? { chapterTimeHorizon: true }
-              : explicitHorizon === false
-                ? { chapterTimeHorizon: false }
-                : {}),
-        };
         return forwardSingleDelegatedResult(
           'inspect_plot',
           'scene_graph',
-          await delegateUnderlyingTool('scene_graph_read', mapped, ctx),
-          { ...(useAuthorPlans ? { authorPlans: true } : {}) },
+          applyPlotWindowToOutcome(
+            'scene_graph',
+            await delegateUnderlyingTool('scene_graph_read', mapped, ctx),
+            params as Record<string, unknown>,
+            extra,
+          ),
+          meta,
         );
       }
-      case 'promise': {
-        const mapped: Record<string, unknown> = {
-          ...extra,
-          ...(params.sceneId ? { sceneId: params.sceneId } : {}),
-          ...(params.episodeId ? { episodeId: params.episodeId } : {}),
-          ...(params.promiseProjection ? { projection: params.promiseProjection } : {}),
-          ...(params.limit !== undefined ? { limit: params.limit } : {}),
-        };
-        return forwardSingleDelegatedResult(
-          'inspect_plot',
-          'promise',
-          await delegateUnderlyingTool('query_promise', mapped, ctx),
-          {
-            ...(params.sceneId ? { sceneId: params.sceneId } : {}),
-            ...(params.episodeId ? { episodeId: params.episodeId } : {}),
-          },
-        );
-      }
+      case 'promise':
       case 'arc': {
+        const isPromise = mode === 'promise';
+        const proj = isPromise ? params.promiseProjection : params.arcProjection;
         const mapped: Record<string, unknown> = {
           ...extra,
+          ...(isPromise && params.sceneId ? { sceneId: params.sceneId } : {}),
+          ...(!isPromise && params.arcRef ? { arcRef: params.arcRef } : {}),
           ...(params.episodeId ? { episodeId: params.episodeId } : {}),
-          ...(params.arcRef ? { arcRef: params.arcRef } : {}),
-          ...(params.arcProjection ? { projection: params.arcProjection } : {}),
+          ...(proj ? { projection: proj } : {}),
           ...(params.limit !== undefined ? { limit: params.limit } : {}),
         };
-        return forwardSingleDelegatedResult(
-          'inspect_plot',
-          'arc',
-          await delegateUnderlyingTool('query_arc', mapped, ctx),
-          {
-            ...(params.episodeId ? { episodeId: params.episodeId } : {}),
-            ...(params.arcRef ? { arcRef: params.arcRef } : {}),
-          },
+        const raw = await delegateUnderlyingTool(
+          isPromise ? 'query_promise' : 'query_arc',
+          mapped,
+          ctx,
         );
-      }
-      case 'arc_summary': {
-        const mapped: Record<string, unknown> = {
-          ...extra,
-          ...(params.arcRef ? { arcRef: params.arcRef } : {}),
-        };
-        return forwardSingleDelegatedResult(
-          'inspect_plot',
-          'arc_summary',
-          await delegateUnderlyingTool('query_arc_summary', mapped, ctx),
-          { ...(params.arcRef ? { arcRef: params.arcRef } : {}) },
+        const out = applyPromiseOrArcWindowToOutcome(
+          mode,
+          raw,
+          params as Record<string, unknown>,
+          extra,
         );
+        return forwardSingleDelegatedResult('inspect_plot', mode, out, {
+          ...(isPromise && params.sceneId ? { sceneId: params.sceneId } : {}),
+          ...(!isPromise && params.arcRef ? { arcRef: params.arcRef } : {}),
+          ...(params.episodeId ? { episodeId: params.episodeId } : {}),
+        });
       }
       case 'emotion_curve':
         return forwardSingleDelegatedResult(
@@ -2120,80 +2043,48 @@ export const inspectPlotTool = defineTool<InspectPlotInput>({
         const isChapterBounded = effectiveCtx.readContext?.h?.kind === 'chapter-bounded';
         const resolvedBundleHorizon =
           params.chapterTimeHorizon !== undefined ? params.chapterTimeHorizon : isChapterBounded;
-        const tasks: Array<{ label: string; promise: Promise<DelegatedOutcome> }> = [
-          { label: '总大纲', promise: delegateUnderlyingTool('outline_read', {}, ctx) },
-          {
-            label: '多线场景结构',
-            promise: delegateUnderlyingTool(
-              'scene_graph_read',
-              resolvedBundleHorizon
-                ? { chapterTimeHorizon: true }
-                : params.chapterTimeHorizon === false
-                  ? { chapterTimeHorizon: false }
-                  : {},
-              ctx,
-            ),
-          },
-          {
-            label: '伏笔与承诺',
-            promise: delegateUnderlyingTool(
-              'query_promise',
-              {
-                ...(params.sceneId ? { sceneId: params.sceneId } : {}),
-                ...(params.episodeId ? { episodeId: params.episodeId } : {}),
-                ...(params.promiseProjection ? { projection: params.promiseProjection } : {}),
-              },
-              ctx,
-            ),
-          },
-          {
-            label: '情绪曲线',
-            promise: delegateUnderlyingTool(
-              'emotion_curve_read',
-              params.sceneId ? { sceneId: params.sceneId } : {},
-              ctx,
-            ),
-          },
-          {
-            label: '成长曲线',
-            promise: delegateUnderlyingTool(
-              'growth_curve_read',
-              params.characterId ? { characterId: params.characterId } : {},
-              ctx,
-            ),
-          },
-          {
-            label: '节奏曲线',
-            promise: delegateUnderlyingTool(
-              'pacing_curve_read',
-              params.refId ? { refId: params.refId } : {},
-              ctx,
-            ),
-          },
-        ];
-        if (params.episodeId) {
-          tasks.push({
-            label: '跨章反馈账本',
-            promise: delegateUnderlyingTool(
-              'feedback_ledger_read',
-              {
-                episodeId: params.episodeId,
-                ...(params.artifactKey ? { artifactKey: params.artifactKey } : {}),
-              },
-              ctx,
-            ),
-          });
-        }
-        const outcomes = await Promise.all(tasks.map((t) => t.promise));
+        const tasks = buildPlotBundleTasks({
+          resolvedBundleHorizon,
+          explicitHorizon: params.chapterTimeHorizon,
+          episodeId: params.episodeId,
+          sceneId: params.sceneId,
+          promiseProjection: params.promiseProjection,
+          characterId: params.characterId,
+          refId: params.refId,
+          artifactKey: params.artifactKey,
+        });
+        const outcomes = await Promise.all(
+          tasks.map((t) => delegateUnderlyingTool(t.toolId, t.params, ctx)),
+        );
+        const windowedBundle = formatPlotBundleFromOutcomes(
+          tasks.map((t, i) => {
+            const outcome = outcomes[i]!;
+            const sourceChanged = outcomeHasSourceChanged(outcome);
+            return {
+              label: t.label,
+              outcome,
+              sourceChanged,
+              guidance: sourceChanged
+                ? ensureSourceChangedGuidance(outcome.result?.output ?? outcome.error ?? '调用失败')
+                : '',
+            };
+          }),
+          extractPlotWindowOptions(params as Record<string, unknown>, extra, {
+            episodeId: params.episodeId,
+          }),
+        );
         return {
           title: 'inspect_plot(bundle)',
-          output: tasks.map((t, i) => formatBundleSection(t.label, outcomes[i]!)).join('\n\n'),
+          output: windowedBundle.output,
           metadata: collectBundleMetadata('inspect_plot', 'bundle', outcomes, {
             ...(params.sceneId ? { sceneId: params.sceneId } : {}),
             ...(params.episodeId ? { episodeId: params.episodeId } : {}),
             ...(params.characterId ? { characterId: params.characterId } : {}),
             ...(params.refId ? { refId: params.refId } : {}),
             count: outcomes.filter((o) => o.ok).length,
+            ...(windowedBundle.windowed
+              ? { windowed: true, totalBytes: windowedBundle.totalBytes }
+              : {}),
           }),
         };
       }
@@ -2202,7 +2093,7 @@ export const inspectPlotTool = defineTool<InspectPlotInput>({
           'inspect_plot',
           String(mode),
           'unsupported-mode',
-          `inspect_plot 不支持的 mode="${String(mode)}"。可用 mode：overview / outline / episodes / decisions / scene_graph / promise / arc / arc_summary / emotion_curve / growth_curve / pacing_curve / feedback_ledger / bundle。`,
+          `inspect_plot 不支持的 mode="${String(mode)}"。可用 mode：overview / outline / episodes / decisions / scene_graph / promise / arc / emotion_curve / growth_curve / pacing_curve / feedback_ledger / bundle。`,
         );
     }
   },
@@ -2257,12 +2148,23 @@ export const inspectAtlasTool = defineTool<InspectAtlasInput>({
           { collection },
         );
       }
-      case 'scene_readback':
-        return forwardSingleDelegatedResult(
-          'inspect_atlas',
-          'scene_readback',
-          await delegateUnderlyingTool('atlas_scene_readback', commonViewAndPage, ctx),
+      case 'scene_readback': {
+        const out = await delegateUnderlyingTool(
+          'atlas_scene_readback',
+          {
+            ...commonViewAndPage,
+            ...(commonViewAndPage.limit === undefined
+              ? { limit: DEFAULT_ATLAS_SCENE_READBACK_LIMIT }
+              : {}),
+          },
+          ctx,
         );
+        return decorateAtlasReadBudgetHint(
+          forwardSingleDelegatedResult('inspect_atlas', 'scene_readback', out),
+          out,
+          outcomeHasSourceChanged(out),
+        );
+      }
       case 'route': {
         const routeInput =
           params.routeInput ??

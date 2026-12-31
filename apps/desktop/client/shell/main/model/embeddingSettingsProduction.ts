@@ -1,15 +1,15 @@
 import { app, utilityProcess } from 'electron';
 import path from 'node:path';
+import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
 import {
-  readModelConfigFromDisk,
   setEmbeddingConfigurationChanged,
   updateModelConfigFromMain,
-} from '../ipc/configIpc';
-import { createLocalResources } from '../runtime/localResources';
-import { resolveRegistryStateRoot } from '../db/registryStateRoot';
-import { getDb } from '../db/index';
-import { listProjects } from '../db/projectRepository';
-import { listCraftMdFiles } from '../db/craftKbPaths';
+} from '../config/modelConfigWriters';
+import { createLocalResources } from '@closure/shell-core/core/localResources';
+import { resolveRegistryStateRoot } from '@closure/storage-engine/db/registryStateRoot';
+import { getDb } from '@closure/storage-engine/db';
+import { listProjects } from '@closure/storage-engine/db/projectRepository';
+import { listCraftMdFiles } from '@closure/storage-engine/db/craftKbPaths';
 import {
   installVectorIntegration,
   pendingVectorGeneration,
@@ -26,17 +26,17 @@ import type {
 import type { TargetVectorGeneration, VectorIntegrationOwner } from '../db/vectorIntegration';
 import { captureGlobalLaneSourceManifest } from '../fs/sourceObserver';
 import { admitGlobalMaterialDerivedIndex } from '../db/materialIndexer';
-import type { RunBudgetPlanStore } from '../runtime/piDurable/runPlanStore';
+import type { RunBudgetPlanStore } from '@closure/pi-runtime-host/runtime/piDurable/runPlanStore';
 import type {
   GlobalMaterialDerivedIndexAction,
   GlobalMaterialIndexInventory,
 } from '../runtime/piDurable/globalMaterialOwner';
 import { GlobalMaterialDerivedIndexAdmissionError } from '../runtime/piDurable/globalMaterialDerivedIndex';
-import { ARTIFACT_ID } from './localEmbedding/catalog';
+import { ARTIFACT_ID } from '@closure/storage-engine/model/localEmbedding/catalog';
 import { EmbeddingSettings } from './embeddingSettings';
 import { productionRerankerRoots } from './rerankerResourcesProduction';
-import { isPackagedRuntime } from '../bootstrap/runtimePackaging';
-import { resolveRuntimeResourcesRoot } from './devRuntimeResourcesRoot';
+import { isPackagedRuntime } from '@closure/shell-core/bootstrap/runtimePackaging';
+import { resolveRuntimeResourcesRoot } from '@closure/pi-runtime-host/model/devRuntimeResourcesRoot';
 
 /** Fixed Main-only roots. Renderer DTOs carry catalog IDs, never URLs or filesystem paths. */
 export function createProductionEmbeddingSettings(
@@ -52,6 +52,7 @@ export function createProductionEmbeddingSettings(
   const service = new EmbeddingSettings({
     packageRoot: path.join(base, 'model'),
     writableRoot: path.join(app.getPath('userData'), 'local-embedding', 'models', ARTIFACT_ID),
+    userDataRoot: app.getPath('userData'),
     runtimeDirectory: path.join(base, 'runtime'),
     rerankerWritableRoot: rerankerRoots.writableRoot,
     workerEntry: isPackagedRuntime(app)

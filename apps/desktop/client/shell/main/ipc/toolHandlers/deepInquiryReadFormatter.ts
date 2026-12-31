@@ -6,8 +6,8 @@ import type {
   DeepInquiryDetailResult,
   DeepInquiryReadSection,
 } from '@closure/shared-contracts';
-import { sliceTextByUtf8Budget } from '../../runtime/cliBridge/antigravityAcpMcpPayloadGuard';
-import { stripRestrictedTextBlocks } from './restrictedBlockSanitizer';
+import { sliceTextByUtf8Budget } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpMcpPayloadGuard';
+import { stripRestrictedTextBlocks } from '@closure/shell-core/core/restrictedBlockSanitizer';
 
 type BranchConflictItem = BranchDryRunMergeReport['conflicts'][number];
 

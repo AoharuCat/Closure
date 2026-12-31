@@ -17,6 +17,7 @@ import {
   classifyLlmNodeParseFailure,
   type LlmNodeFailureCategory,
 } from './llmNodeRetryDiagnostics';
+import { currentNativeChapterOperation } from './native-chapter-operation';
 
 /** 与 provider generate 兼容的子集签名（去掉 cacheConfig——节点不用）。供 deps 注入 + mock 测试。 */
 export type GenerateFn = (
@@ -169,11 +170,16 @@ export function createLlmNode(config: LlmNodeConfig, deps: LlmNodeDeps): AgentNo
       let lastFailureCategory: LlmNodeFailureCategory | undefined;
       let attemptThinking: ThinkingControl | undefined = thinking;
       let attemptsUsed = 0;
+      const rawRunId = typeof input.run.runId === 'string' ? input.run.runId.trim() : '';
+      const scopedRunId = rawRunId.length > 0 ? rawRunId : randomUUID();
+      const baseInvocationKey = `node:${nodeId}:${role}:revision:${input.run.revisionCount ?? 0}`;
+      const invocationKey = currentNativeChapterOperation()
+        ? baseInvocationKey
+        : `run:${scopedRunId}:${baseInvocationKey}`;
       for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
         attemptsUsed = attempt;
         let result: GenerateResult;
         try {
-          const invocationKey = `node:${nodeId}:${role}:revision:${input.run.revisionCount ?? 0}`;
           const attemptMessageId = randomUUID();
           result = await generate(messages, system, [], abortSignal, {
             modelRef,

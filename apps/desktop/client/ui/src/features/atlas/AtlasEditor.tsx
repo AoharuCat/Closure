@@ -9,7 +9,7 @@ import {
   type SetStateAction,
 } from 'react';
 import { Button, FluentIcon, Tab, TabList } from '../../shared/components/fluent';
-import { createAtlasCameraStore, type AtlasCameraStore } from './atlasCameraStore';
+import { createAtlasCameraStore } from './atlasCameraStore';
 import {
   ownValue,
   type AtlasCommand,
@@ -41,7 +41,7 @@ import type { AtlasOverlayVisibility, AtlasPaintRouteOverlay } from './paintAtla
 import { useAtlasMessages, type AtlasLocale } from './messages';
 import type { AtlasEditorPort, AtlasFilePort } from './ports';
 import type { AtlasWorkspaceHost } from './atlasWorkspaceHost';
-import { useAtlasSession } from './useAtlasSession';
+import { useAtlasSession, type AtlasInitialRead } from './useAtlasSession';
 import {
   advanceOwnedBase,
   DEFAULT_OVERLAYS,
@@ -82,6 +82,7 @@ export interface AtlasEditorProps {
   demoReadOnly?: boolean;
   locale?: AtlasLocale;
   refreshToken?: number;
+  initialRead?: AtlasInitialRead;
   contextAvailable?: boolean;
   entry?: WorldMapTarget;
   focusRequest?: WorldMapFocusRequest;
@@ -113,6 +114,7 @@ function AtlasEditorSession({
   demoReadOnly = false,
   locale,
   refreshToken,
+  initialRead,
   contextAvailable = true,
   entry,
   focusRequest,
@@ -127,7 +129,7 @@ function AtlasEditorSession({
   const resolvedLocale = useAppStore((s) => s.resolvedLocale);
   const { t } = useI18n(locale ?? resolvedLocale);
   const m = useAtlasMessages(locale);
-  const session = useAtlasSession(projectId, port, actorId, refreshToken);
+  const session = useAtlasSession(projectId, port, actorId, refreshToken, initialRead);
   const workspace = session.workspace;
 
   const [projectedMetricConfig, setProjectedMetricConfig] =
@@ -164,11 +166,9 @@ function AtlasEditorSession({
   const inputSnapshot = useRef('');
   const helpId = useId();
 
-  const cameraStoreRef = useRef<AtlasCameraStore | null>(null);
-  if (!cameraStoreRef.current) {
-    cameraStoreRef.current = createAtlasCameraStore({ x: 48, y: 48, zoom: 1, rotation: 0 });
-  }
-  const cameraStore = cameraStoreRef.current;
+  const [cameraStore] = useState(() =>
+    createAtlasCameraStore({ x: 48, y: 48, zoom: 1, rotation: 0 }),
+  );
   const setCamera = useCallback<Dispatch<SetStateAction<Camera2>>>(
     (next) => {
       cameraStore.set(next);

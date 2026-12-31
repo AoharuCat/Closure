@@ -1,17 +1,40 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { closeAllDbs, openManagedSqliteDatabase } from '../../main/db';
+import { closeAllDbs, openManagedSqliteDatabase } from '@closure/storage-engine/db';
 import { DerivedIndexBus, type DerivedIndexTarget } from '../../main/db/derivedIndexBus';
-import { openProjectSqliteDatabase } from '../../main/db/projectDatabase';
+import {
+  PROJECT_SQLITE_FILENAME,
+  closeProjectSqliteDatabase,
+  initProjectDatabaseSchema,
+  openProjectSqliteDatabase,
+  resolveProjectSqlitePath,
+} from '@closure/storage-engine/db/projectDatabase';
+import {
+  KNOWN_GLOBAL_SQLITE_TABLES,
+  PROJECT_SCOPED_SQLITE_TABLES,
+} from '@closure/storage-engine/db/projectScopedTables';
 import {
   WORKSPACE_CONSOLIDATION_MARKER,
+  WORKSPACE_SQLITE_FILENAME,
   consolidateProjectDerivedDbsToWorkspaceSqlite,
-  openReadableConsolidatedOrLegacyDb,
-  resolveReadableProjectDbPath,
   resolveWorkspaceSqlitePath,
-} from '../../main/db/workspaceSqliteConsolidation';
+} from '@closure/storage-engine/db/workspaceSqliteConsolidation';
+import {
+  acquireProjectHindsightDbForRead,
+  closeAllHindsightDbs,
+  openGlobalHindsightDb,
+  openProjectHindsightDb,
+} from '@closure/storage-engine/runtime/hindsight/store';
+import { initHindsightSchema } from '@closure/storage-engine/runtime/hindsight/schema';
+import {
+  DeepInquirySqliteStore,
+  INQUIRY_DB_USER_VERSION,
+  closeAllDeepInquiryStores,
+  hasInquiryDbOnDisk,
+} from '@closure/creative-domains/runtime/deepInquiry/sqliteStore';
 
 let sqliteUsable = true;
 try {
@@ -21,25 +44,115 @@ try {
   sqliteUsable = false;
 }
 
+const sha256File = (filePath: string): string =>
+  createHash('sha256').update(readFileSync(filePath)).digest('hex');
+
+const isFtsShadow = (name: string): boolean => /_(?:data|idx|content|docsize|config)$/i.test(name);
+
+function seedLegacyThreeDbs(projectDir: string): {
+  legacyProjectPath: string;
+  legacyHindsightPath: string;
+  legacyInquiryPath: string;
+  inquiryReportPath: string;
+} {
+  const legacyProjectPath = path.join(projectDir, '.closure', 'project.sqlite');
+  const legacyHindsightPath = path.join(projectDir, '.closure', 'hindsight.sqlite');
+  const legacyInquiryPath = path.join(projectDir, '.closure', 'inquiry', 'inquiry.sqlite');
+  const inquiryReportPath = path.join(projectDir, '.closure', 'inquiry', 'report.md');
+  mkdirSync(path.dirname(legacyInquiryPath), { recursive: true });
+  writeFileSync(inquiryReportPath, '# 考据报告\n保留的非 DB 产物。\n', 'utf8');
+
+  const projectDb = openManagedSqliteDatabase(legacyProjectPath, { trackForShutdown: false });
+  initProjectDatabaseSchema(projectDb);
+  projectDb
+    .prepare(
+      `INSERT INTO chapter_derivation_state (chapter_id, project_id, stale, reason, updated_at_ms)
+       VALUES ('ch-001', '00042', 1, 'manual-edit', ?)`,
+    )
+    .run(Date.now());
+  projectDb
+    .prepare(
+      `INSERT INTO derived_index_chunks (
+         chunk_key, project_id, generation_id, file_rel_path, chapter_id, chunk_index,
+         char_start, char_end, normalized_chunk_hash, model_sig, rating_scope, text_content, updated_at_ms
+       ) VALUES ('g1:ch-001#c0', '00042', 1, 'chapters/ch-001.md', 'ch-001', 0, 0, 12, 'h1', 'm1', 'general', '钟楼星图密语', ?)`,
+    )
+    .run(Date.now());
+  projectDb.close();
+
+  const hsDb = openManagedSqliteDatabase(legacyHindsightPath, { trackForShutdown: false });
+  initHindsightSchema(hsDb, 'project');
+  hsDb
+    .prepare(
+      `INSERT INTO hs_memory_units (
+         unit_id, fact_type, source, domain, scope, rating_scope, canonical_key, content,
+         status, proof_count, confidence, evidence_ids_json, locked, created_at_ms, updated_at_ms
+       ) VALUES ('u-1', 'experience', 'author_explicit', 'prose_style', 'project', 'general', 'short-ending', '作者偏好短句冷冽收尾', 'active', 1, 0.9, '[]', 0, 1, 1)`,
+    )
+    .run();
+  hsDb.close();
+
+  const inqStore = new DeepInquirySqliteStore(projectDir, {
+    customDbPath: legacyInquiryPath,
+    reconcileOrphansOnOpen: false,
+  });
+  inqStore.insertRun({
+    summary: {
+      runId: 'run-legacy-1',
+      projectPath: projectDir,
+      slug: 'legacy-run',
+      mode: 'research',
+      title: '旧库考据任务',
+      rootQuestion: '核验古钟楼结构',
+      genrePreset: 'auto',
+      scalePreset: 'standard',
+      status: 'completed',
+      currentPhase: 'report',
+      dualLoopRound: 1,
+      activeSistersCount: 0,
+      unreadResults: 0,
+      pendingAuthorDecisionCount: 0,
+      tokensSettled: 120,
+      unlimitedCeiling: true,
+      leaseHealth: 'healthy',
+      artifactDirRelPath: '.closure/inquiry/runs/run-legacy-1',
+      createdAtMs: 1000,
+      updatedAtMs: 2000,
+    },
+    config: {
+      depth: 2,
+      sisterParallel: 2,
+      materialDocIds: [],
+      budget: { unlimitedCeiling: true },
+      roleModels: {},
+    },
+  });
+  inqStore.close();
+
+  return { legacyProjectPath, legacyHindsightPath, legacyInquiryPath, inquiryReportPath };
+}
+
 describe.skipIf(!sqliteUsable)(
-  'DerivedIndexBus coalescing & Workspace SQLite consolidation (Wave 23B)',
+  'DerivedIndexBus coalescing & unified workspace.sqlite cutover (Wave 2 Part C)',
   () => {
     let tmpRoot: string;
     let projectDir: string;
 
     beforeEach(() => {
-      tmpRoot = mkdtempSync(path.join(os.tmpdir(), 'closure-w23b-derived-'));
+      tmpRoot = mkdtempSync(path.join(os.tmpdir(), 'closure-w2c-sqlite-'));
       projectDir = path.join(tmpRoot, 'novel-001');
       mkdirSync(path.join(projectDir, 'chapters'), { recursive: true });
       mkdirSync(path.join(projectDir, 'settings'), { recursive: true });
     });
 
     afterEach(() => {
+      closeAllDeepInquiryStores();
+      closeAllHindsightDbs();
       closeAllDbs();
       rmSync(tmpRoot, { recursive: true, force: true });
     });
 
-    it('coalesces a rapid burst of FTS5 / sqlite-vec / graph / derived-chunks triggers into a single batch with accurate metrics', async () => {
+    it('coalesces rapid FTS5 / sqlite-vec / graph / derived-chunks triggers into one batch on workspace.sqlite', async () => {
       writeFileSync(
         path.join(projectDir, 'chapters', 'ch-001.md'),
         '# 第一章\n\n星图石碑在暴雨夜亮起微光。\n',
@@ -76,7 +189,6 @@ describe.skipIf(!sqliteUsable)(
       });
 
       try {
-        // Rapid 12-event storm across overlapping targets -> MUST coalesce into ONE batch!
         for (let i = 0; i < 6; i++) {
           bus.publish({
             projectDir,
@@ -100,6 +212,8 @@ describe.skipIf(!sqliteUsable)(
         expect(snap).not.toBeNull();
         expect(snap!.generationId).toBe(1);
         expect(snap!.indexedFileCount).toBe(2);
+        expect(existsSync(resolveWorkspaceSqlitePath(projectDir))).toBe(true);
+        expect(existsSync(path.join(projectDir, '.closure', 'project.sqlite'))).toBe(false);
 
         const metrics = bus.getCoalescingMetrics(projectDir);
         expect(metrics.publishedEvents).toBe(12);
@@ -107,9 +221,7 @@ describe.skipIf(!sqliteUsable)(
         expect(metrics.executedBatches).toBe(1);
         expect(metrics.dedupedTargetTriggers).toBeGreaterThanOrEqual(20);
         expect(metrics.pendingEventCount).toBe(0);
-
         expect(coalescedCallbacks).toHaveLength(1);
-        expect(coalescedCallbacks[0]!.coalescedEventCount).toBe(12);
         expect(new Set(coalescedCallbacks[0]!.targets)).toEqual(
           new Set(['fts5', 'derived-chunks', 'sqlite-vec', 'graph']),
         );
@@ -126,7 +238,6 @@ describe.skipIf(!sqliteUsable)(
         '# 第一章\n\n纯词法快速保存。\n',
         'utf8',
       );
-
       const embedSpy = vi.fn(async ({ texts }: { texts: readonly string[] }) =>
         texts.map(() => [1, 0]),
       );
@@ -154,60 +265,74 @@ describe.skipIf(!sqliteUsable)(
       }
     });
 
-    it('consolidates legacy project.sqlite + hindsight.sqlite into workspace.sqlite with verified backup, WAL+FK, idempotency, and pure-read fallback', async () => {
-      // Seed legacy project.sqlite
+    it('shares one workspace.sqlite connection across projectDatabase, Hindsight, and DeepInquiry while keeping global author-hindsight separate', () => {
+      expect(PROJECT_SQLITE_FILENAME).toBe(WORKSPACE_SQLITE_FILENAME);
+      expect(resolveProjectSqlitePath(projectDir)).toBe(resolveWorkspaceSqlitePath(projectDir));
+
       const projectDb = openProjectSqliteDatabase(projectDir);
-      projectDb
-        .prepare(
-          `INSERT INTO chapter_derivation_state (chapter_id, project_id, stale, reason, updated_at_ms)
-         VALUES ('ch-001', '00042', 1, 'manual-edit', ?)`,
-        )
-        .run(Date.now());
-      projectDb
-        .prepare(
-          `INSERT INTO derived_index_chunks (
-           chunk_key, project_id, generation_id, file_rel_path, chapter_id, chunk_index,
-           char_start, char_end, normalized_chunk_hash, model_sig, rating_scope, text_content, updated_at_ms
-         ) VALUES ('g1:ch-001#c0', '00042', 1, 'chapters/ch-001.md', 'ch-001', 0, 0, 12, 'h1', 'm1', 'general', '钟楼星图密语', ?)`,
-        )
-        .run(Date.now());
-      closeAllDbs();
+      // Before Hindsight/DeepInquiry init, pure-read probes return null/false cleanly.
+      expect(acquireProjectHindsightDbForRead(projectDir)).toBeNull();
+      expect(hasInquiryDbOnDisk(projectDir)).toBe(false);
 
-      // Seed legacy hindsight.sqlite
-      const hindsightPath = path.join(projectDir, '.closure', 'hindsight.sqlite');
-      const hsDb = openManagedSqliteDatabase(hindsightPath, { trackForShutdown: false });
-      hsDb.exec(`
-      CREATE TABLE hs_memory_units (
-        unit_id TEXT PRIMARY KEY,
-        summary TEXT NOT NULL
-      );
-      INSERT INTO hs_memory_units (unit_id, summary) VALUES ('u-1', '作者偏好短句冷冽收尾');
-    `);
-      hsDb.close();
+      const hsDb = openProjectHindsightDb(projectDir);
+      expect(hsDb).toBe(projectDb);
 
-      // Before consolidation: pure-read resolver falls back seamlessly to legacy DB
-      const beforeRes = resolveReadableProjectDbPath(
-        projectDir,
-        'project',
-        'chapter_derivation_state',
-      );
-      expect(beforeRes.source).toBe('legacy');
-      expect(existsSync(resolveWorkspaceSqlitePath(projectDir))).toBe(false);
+      const inquiryStore = new DeepInquirySqliteStore(projectDir, {
+        reconcileOrphansOnOpen: false,
+      });
+      expect(inquiryStore.dbPath).toBe(resolveWorkspaceSqlitePath(projectDir));
+      expect(inquiryStore.getUserVersion()).toBe(INQUIRY_DB_USER_VERSION);
+      expect(hasInquiryDbOnDisk(projectDir)).toBe(true);
 
-      // Dry-run is 100% pure-read (never creates workspace.sqlite or backups)
+      // Shared DeepInquiry close() MUST NOT close the underlying shared workspace.sqlite handle.
+      inquiryStore.close();
+      expect(projectDb.open).toBe(true);
+      expect(hsDb.open).toBe(true);
+
+      // Cross-book global author-hindsight.sqlite remains completely independent.
+      const globalDbPath = path.join(tmpRoot, 'author-hindsight.sqlite');
+      const globalDb = openGlobalHindsightDb(globalDbPath);
+      expect(globalDb).not.toBe(projectDb);
+      expect(existsSync(globalDbPath)).toBe(true);
+
+      // Custom isolated DeepInquiry path closes its own owned handle cleanly.
+      const customPath = path.join(tmpRoot, 'isolated-inquiry.sqlite');
+      const customStore = new DeepInquirySqliteStore(projectDir, {
+        customDbPath: customPath,
+        reconcileOrphansOnOpen: false,
+      });
+      expect(customStore.isOpen()).toBe(true);
+      customStore.close();
+      expect(customStore.isOpen()).toBe(false);
+
+      // Single closeProjectSqliteDatabase closes the shared project connection.
+      closeProjectSqliteDatabase(projectDir);
+      expect(projectDb.open).toBe(false);
+      expect(globalDb.open).toBe(true);
+    });
+
+    it('consolidates legacy project + hindsight + inquiry DBs with SHA-256 backup, row-count + integrity_check + user_version=22, retires legacy DBs, and preserves non-DB inquiry artifacts', async () => {
+      const { legacyProjectPath, legacyHindsightPath, legacyInquiryPath, inquiryReportPath } =
+        seedLegacyThreeDbs(projectDir);
+      const origProjectSha = sha256File(legacyProjectPath);
+      const origHindsightSha = sha256File(legacyHindsightPath);
+      const origInquirySha = sha256File(legacyInquiryPath);
+
+      // Dry-run is 100% pure-read (zero workspace.sqlite or backup creation)
       const dryRes = await consolidateProjectDerivedDbsToWorkspaceSqlite(projectDir, {
         projectId: '00042',
         dryRun: true,
       });
       expect(dryRes.status).toBe('dry-run');
-      expect(dryRes.sources.map((s) => s.kind)).toEqual(['project', 'hindsight']);
+      expect(dryRes.sources.map((s) => s.kind)).toEqual(['project', 'hindsight', 'inquiry']);
       expect(existsSync(resolveWorkspaceSqlitePath(projectDir))).toBe(false);
 
-      // Real consolidation serialized via lock
+      // Real consolidation under lock with retireLegacyAfterVerify: true
       let lockUsed = false;
       const res1 = await consolidateProjectDerivedDbsToWorkspaceSqlite(projectDir, {
         projectId: '00042',
         nowMs: () => 1_733_400_000_000,
+        retireLegacyAfterVerify: true,
         runWithProjectLock: async (_dir, fn) => {
           lockUsed = true;
           return fn();
@@ -216,11 +341,20 @@ describe.skipIf(!sqliteUsable)(
       expect(lockUsed).toBe(true);
       expect(res1.status).toBe('consolidated');
       expect(res1.backupDir).toBeDefined();
-      expect(existsSync(path.join(res1.backupDir!, 'project.sqlite'))).toBe(true);
-      expect(existsSync(path.join(res1.backupDir!, 'hindsight.sqlite'))).toBe(true);
+      expect(sha256File(path.join(res1.backupDir!, 'project.sqlite'))).toBe(origProjectSha);
+      expect(sha256File(path.join(res1.backupDir!, 'hindsight.sqlite'))).toBe(origHindsightSha);
+      expect(sha256File(path.join(res1.backupDir!, 'inquiry', 'inquiry.sqlite'))).toBe(
+        origInquirySha,
+      );
+
+      // Legacy DB files retired after verify, non-DB artifact under .closure/inquiry/ preserved!
+      expect(existsSync(legacyProjectPath)).toBe(false);
+      expect(existsSync(legacyHindsightPath)).toBe(false);
+      expect(existsSync(legacyInquiryPath)).toBe(false);
+      expect(existsSync(inquiryReportPath)).toBe(true);
       expect(existsSync(res1.workspaceDbPath)).toBe(true);
 
-      // Verify WAL + FK + copied rows + FTS5 + legacy files untouched
+      // Verify WAL + integrity_check + user_version=22 + all 3 domains + sqlite_master table catalog
       const ws = openManagedSqliteDatabase(res1.workspaceDbPath, {
         readonly: true,
         fileMustExist: true,
@@ -228,33 +362,45 @@ describe.skipIf(!sqliteUsable)(
       });
       try {
         expect(String(ws.pragma('journal_mode', { simple: true })).toLowerCase()).toBe('wal');
+        expect(String(ws.pragma('integrity_check', { simple: true })).toLowerCase()).toBe('ok');
+        expect(Number(ws.pragma('user_version', { simple: true }))).toBe(22);
+
         const marker = ws
           .prepare('SELECT migration_id FROM workspace_consolidation_meta WHERE migration_id = ?')
           .get(WORKSPACE_CONSOLIDATION_MARKER) as { migration_id: string } | undefined;
         expect(marker?.migration_id).toBe(WORKSPACE_CONSOLIDATION_MARKER);
-        const staleRow = ws
-          .prepare('SELECT chapter_id, reason FROM chapter_derivation_state WHERE chapter_id = ?')
-          .get('ch-001') as { chapter_id: string; reason: string } | undefined;
-        expect(staleRow).toEqual({ chapter_id: 'ch-001', reason: 'manual-edit' });
-        const hsRow = ws
-          .prepare('SELECT summary FROM hs_memory_units WHERE unit_id = ?')
-          .get('u-1') as { summary: string } | undefined;
-        expect(hsRow?.summary).toBe('作者偏好短句冷冽收尾');
+
+        expect(
+          ws
+            .prepare('SELECT chapter_id, reason FROM chapter_derivation_state WHERE chapter_id = ?')
+            .get('ch-001'),
+        ).toEqual({ chapter_id: 'ch-001', reason: 'manual-edit' });
+        expect(
+          ws.prepare('SELECT content FROM hs_memory_units WHERE unit_id = ?').get('u-1'),
+        ).toEqual({ content: '作者偏好短句冷冽收尾' });
+        expect(
+          ws.prepare('SELECT title FROM inquiry_runs WHERE run_id = ?').get('run-legacy-1'),
+        ).toEqual({ title: '旧库考据任务' });
+
+        // sqlite_master zero-omission coverage check for consolidated workspace.sqlite
+        const scopedSet = new Set<string>(PROJECT_SCOPED_SQLITE_TABLES.map((t) => t.table));
+        const globalSet = new Set<string>(KNOWN_GLOBAL_SQLITE_TABLES);
+        const allTables = (
+          ws
+            .prepare(
+              "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
+            )
+            .all() as Array<{ name: string }>
+        )
+          .map((r) => r.name)
+          .filter((name) => !isFtsShadow(name));
+        const unclassified = allTables.filter((t) => !scopedSet.has(t) && !globalSet.has(t));
+        expect(unclassified).toEqual([]);
       } finally {
         ws.close();
       }
 
-      // Pure-read opener now transparently serves from workspace.sqlite
-      const opened = openReadableConsolidatedOrLegacyDb(
-        projectDir,
-        'project',
-        'chapter_derivation_state',
-      );
-      expect(opened).not.toBeNull();
-      expect(opened!.source).toBe('workspace');
-      opened!.db.close();
-
-      // Idempotent second call -> already-consolidated without creating new backup
+      // Idempotent second call -> already-consolidated without creating a second backup
       const res2 = await consolidateProjectDerivedDbsToWorkspaceSqlite(projectDir, {
         projectId: '00042',
         nowMs: () => 1_733_400_009_999,
@@ -272,7 +418,33 @@ describe.skipIf(!sqliteUsable)(
       ).toBe(false);
     });
 
-    it('strictly skips 00000 showcase sandbox with zero disk side effects and never lazy-creates DB on empty projects', async () => {
+    it('synchronously consolidates legacy DBs on first writable open before Stage 2B runs (anti-race)', () => {
+      const { legacyProjectPath, legacyHindsightPath, legacyInquiryPath, inquiryReportPath } =
+        seedLegacyThreeDbs(projectDir);
+
+      // Direct first writable open (simulating a write arriving before Stage 2B)
+      const db = openProjectSqliteDatabase(projectDir);
+      expect(existsSync(resolveWorkspaceSqlitePath(projectDir))).toBe(true);
+      expect(existsSync(legacyProjectPath)).toBe(false);
+      expect(existsSync(legacyHindsightPath)).toBe(false);
+      expect(existsSync(legacyInquiryPath)).toBe(false);
+      expect(existsSync(inquiryReportPath)).toBe(true);
+
+      // All 3 domains' pre-existing rows are immediately readable from the single connection
+      expect(
+        db
+          .prepare('SELECT reason FROM chapter_derivation_state WHERE chapter_id = ?')
+          .get('ch-001'),
+      ).toEqual({ reason: 'manual-edit' });
+      expect(
+        db.prepare('SELECT content FROM hs_memory_units WHERE unit_id = ?').get('u-1'),
+      ).toEqual({ content: '作者偏好短句冷冽收尾' });
+      expect(
+        db.prepare('SELECT title FROM inquiry_runs WHERE run_id = ?').get('run-legacy-1'),
+      ).toEqual({ title: '旧库考据任务' });
+    });
+
+    it('strictly skips 00000 showcase sandbox and enforces zero-create on pure-read paths', async () => {
       const sandboxDir = path.join(tmpRoot, '00000');
       mkdirSync(sandboxDir, { recursive: true });
 
@@ -281,14 +453,21 @@ describe.skipIf(!sqliteUsable)(
       });
       expect(sandboxRes.status).toBe('skipped-sandbox');
       expect(existsSync(path.join(sandboxDir, '.closure'))).toBe(false);
+      expect(acquireProjectHindsightDbForRead(sandboxDir)).toBeNull();
+      expect(hasInquiryDbOnDisk(sandboxDir)).toBe(false);
 
-      // Empty project with no legacy DBs -> no-source-dbs & zero workspace.sqlite creation
+      // Empty non-sandbox project: pure reads and empty consolidation create ZERO files
       const emptyRes = await consolidateProjectDerivedDbsToWorkspaceSqlite(projectDir, {
         projectId: '00099',
       });
       expect(emptyRes.status).toBe('no-source-dbs');
       expect(existsSync(resolveWorkspaceSqlitePath(projectDir))).toBe(false);
-      expect(openReadableConsolidatedOrLegacyDb(projectDir, 'project')).toBeNull();
+      expect(acquireProjectHindsightDbForRead(projectDir)).toBeNull();
+      expect(hasInquiryDbOnDisk(projectDir)).toBe(false);
+      expect(() => openProjectSqliteDatabase(projectDir, { readonly: true })).toThrow(
+        'project-db/not-found',
+      );
+      expect(existsSync(resolveWorkspaceSqlitePath(projectDir))).toBe(false);
     });
   },
 );

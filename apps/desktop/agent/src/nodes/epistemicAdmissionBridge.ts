@@ -1,5 +1,6 @@
-import type {
-  InfoReleaseMap,
+import {
+  resolveSceneEpisodeIds,
+  type InfoReleaseMap,
   PublishWorldGenerationRequest,
   SceneGraph,
   SceneNode,
@@ -19,6 +20,10 @@ import {
 import type { RunSnapshot } from '../contracts/run';
 import { logger } from '../logger';
 import { resolveEpisodeId } from './nodeArtifactHelpers';
+import {
+  collectSameChapterActiveSubjects,
+  collectVerifiedGroundingPatchKeys,
+} from './epistemicGroundingHelper';
 import type { MergedWorldWrite } from './world-state-merge';
 
 export type EpistemicGateableWrite = MergedWorldWrite | WriteWorldStateRequest;
@@ -140,22 +145,21 @@ function selectEpisodeSceneNodes(
 ): readonly SceneNode[] {
   if (!sceneGraph || !Array.isArray(sceneGraph.nodes)) return [];
   if (!episodeId) return sceneGraph.nodes;
-  return sceneGraph.nodes.filter(
-    (n) =>
-      n.episodeId === episodeId ||
-      (Array.isArray(n.presentationSpans) &&
-        n.presentationSpans.some((s) => s.episodeId === episodeId)),
-  );
+  return sceneGraph.nodes.filter((n) => resolveSceneEpisodeIds(n).includes(episodeId));
 }
 
-function collectAbilityTokensFromCard(card: Record<string, unknown>): Set<string> {
-  const tokens = new Set<string>();
+function collectAbilityTokensFromCard(card: Record<string, unknown>): {
+  tokens: Set<string>;
+  hasExplicitAbilities: boolean;
+} {
+  const explicitTokens = new Set<string>();
   const abilities = card.abilities;
-  if (Array.isArray(abilities)) collectStringValues(abilities, tokens);
+  if (Array.isArray(abilities)) collectStringValues(abilities, explicitTokens);
   else {
     const rec = asRecord(abilities);
-    if (rec?.core !== undefined) collectStringValues(rec.core, tokens);
+    if (rec?.core !== undefined) collectStringValues(rec.core, explicitTokens);
   }
+  const tokens = new Set<string>(explicitTokens);
   const basics = asRecord(card.basics);
   if (typeof basics?.occupation === 'string' && basics.occupation.trim())
     tokens.add(basics.occupation.trim());
@@ -163,7 +167,7 @@ function collectAbilityTokensFromCard(card: Record<string, unknown>): Set<string
     tokens.add(basics.faction.trim());
   const personality = asRecord(card.personality);
   if (personality?.coreTraits !== undefined) collectStringValues(personality.coreTraits, tokens);
-  return tokens;
+  return { tokens, hasExplicitAbilities: explicitTokens.size > 0 };
 }
 
 function assembleAbilityProfiles(
@@ -175,6 +179,11 @@ function assembleAbilityProfiles(
 ): Map<string, CharacterAbilityProfile> {
   const tokensBySubj: SetMap = new Map();
   const scenesBySubj: SetMap = new Map();
+  const cardSubjects = new Set<string>();
+  const explicitCatalogSubjects = new Set<string>();
+  const markLinked = (set: Set<string>, id: string) => {
+    for (const linked of linkedIdsOf(id)) set.add(linked);
+  };
   const addTokens = (id: string, tokens: Iterable<string>) => {
     for (const linked of linkedIdsOf(id)) {
       for (const tok of tokens) addToSetMap(tokensBySubj, linked, tok);
@@ -188,7 +197,9 @@ function assembleAbilityProfiles(
     const cardId = typeof card.id === 'string' ? card.id.trim() : '';
     const type = typeof card.type === 'string' ? card.type : '';
     if (!cardId || (type && type !== 'character')) continue;
-    const tokens = collectAbilityTokensFromCard(card);
+    markLinked(cardSubjects, cardId);
+    const { tokens, hasExplicitAbilities } = collectAbilityTokensFromCard(card);
+    if (hasExplicitAbilities) markLinked(explicitCatalogSubjects, cardId);
     if (tokens.size > 0) addTokens(cardId, tokens);
   }
 
@@ -197,7 +208,10 @@ function assembleAbilityProfiles(
     const tokens = new Set<string>();
     collectStringValues(subj.state['abilities'], tokens);
     collectStringValues(subj.state['skills'], tokens);
-    if (tokens.size > 0) addTokens(subj.subjectId, tokens);
+    if (tokens.size > 0) {
+      markLinked(explicitCatalogSubjects, subj.subjectId);
+      addTokens(subj.subjectId, tokens);
+    }
     const present = new Set<string>();
     collectStringValues(subj.state['presence_scene'], present);
     collectStringValues(subj.state['scenePresence'], present);
@@ -224,7 +238,10 @@ function assembleAbilityProfiles(
         ) {
           tokens.add(segs[segs.length - 1]!);
         }
-        if (tokens.size > 0) addTokens(patch.subjectId, tokens);
+        if (tokens.size > 0) {
+          markLinked(explicitCatalogSubjects, patch.subjectId);
+          addTokens(patch.subjectId, tokens);
+        }
       }
     }
   }
@@ -238,12 +255,19 @@ function assembleAbilityProfiles(
   }
 
   const profiles = new Map<string, CharacterAbilityProfile>();
-  for (const subjectId of new Set<string>([...tokensBySubj.keys(), ...scenesBySubj.keys()])) {
+  for (const subjectId of new Set<string>([
+    ...tokensBySubj.keys(),
+    ...scenesBySubj.keys(),
+    ...cardSubjects,
+  ])) {
     const presentSceneIds = [...(scenesBySubj.get(subjectId) ?? [])];
+    const softUnstructuredCard =
+      cardSubjects.has(subjectId) && !explicitCatalogSubjects.has(subjectId);
     profiles.set(subjectId, {
       subjectId,
       abilityTokens: [...(tokensBySubj.get(subjectId) ?? [])],
       ...(presentSceneIds.length > 0 ? { presentSceneIds } : {}),
+      ...(softUnstructuredCard ? { hasStructuredAbilities: false } : {}),
     });
   }
   return profiles;
@@ -375,6 +399,8 @@ export function applyEpistemicAdmissionGateToWrites<T extends EpistemicGateableW
     linkedIdsOf,
   );
   const concealedFactKeys = assembleConcealedFactKeys(run, episodeId, sceneNodes);
+  const verifiedGroundingPatchKeys = collectVerifiedGroundingPatchKeys(run, writes);
+  const sameChapterActiveSubjects = collectSameChapterActiveSubjects(writes, linkedIdsOf);
 
   const { acceptedPatchesBySlice, audit } = evaluateEpistemicAdmissionGate({
     writes: writes.map((w) => ({
@@ -386,6 +412,8 @@ export function applyEpistemicAdmissionGateToWrites<T extends EpistemicGateableW
     priorRumorOrBeliefBySubject,
     abilityProfilesBySubject,
     ...(concealedFactKeys.size > 0 ? { concealedFactKeys } : {}),
+    ...(verifiedGroundingPatchKeys.size > 0 ? { verifiedGroundingPatchKeys } : {}),
+    ...(sameChapterActiveSubjects.size > 0 ? { sameChapterActiveSubjects } : {}),
   });
 
   const gatedWrites: T[] = [];

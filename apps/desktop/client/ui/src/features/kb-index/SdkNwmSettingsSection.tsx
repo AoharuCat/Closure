@@ -20,7 +20,8 @@ import {
   type SwitchProps,
 } from '../../shared/components/fluent';
 import { SettingsCard, SettingsGroup } from '../../shared/components/settings/SettingsCard';
-import { useAppStore } from '../../shared/store/appStore';
+import { useKbIndexStore } from '../../shared/store/kbIndexStore';
+import { useLocalEmbeddingStore } from '../../shared/store/localEmbeddingStore';
 import { randomUUID } from '../../shared/util/id';
 import {
   bindSdkNwmBridge,
@@ -32,6 +33,7 @@ import {
   resolveStoryVectorModelDisplay,
 } from './sdkNwmController';
 import './storyGraphSection.css';
+import { FieldError } from '../../shared/components/feedback';
 
 export interface SdkNwmSettingsSectionProps {
   projectId: string | null;
@@ -84,12 +86,8 @@ function mapIndexErrorCodeKey(
 }
 
 export function SdkNwmSettingsSection({ projectId, t }: SdkNwmSettingsSectionProps) {
-  const { indexStatus, embeddingStatus } = useAppStore(
-    useShallow((s) => ({
-      indexStatus: s.indexStatus,
-      embeddingStatus: s.localEmbeddingStatus,
-    })),
-  );
+  const indexStatus = useKbIndexStore((s) => s.indexStatus);
+  const embeddingStatus = useLocalEmbeddingStore((s) => s.localEmbeddingStatus);
 
   const [status, setStatus] = useState<SdkNwmSettingsStatus | null>(null);
   const [loading, setLoading] = useState(false);
@@ -391,9 +389,13 @@ export function SdkNwmSettingsSection({ projectId, t }: SdkNwmSettingsSectionPro
           )}
 
           {commandError && (
-            <p className="kb-index-error" role="alert" data-sdk-nwm-command-error={commandError}>
+            <FieldError
+              className="kb-index-error"
+              role="alert"
+              data-sdk-nwm-command-error={commandError}
+            >
               {t(mapErrorCodeKey(commandError), { reason: commandError })}
-            </p>
+            </FieldError>
           )}
 
           {status && (
@@ -418,7 +420,7 @@ export function SdkNwmSettingsSection({ projectId, t }: SdkNwmSettingsSectionPro
               {projectId && status.enabled && (
                 <>
                   {projectRuntime?.errorCode && (
-                    <div className="story-graph-error-row" role="alert">
+                    <FieldError className="story-graph-error-row" role="alert">
                       <span
                         className="story-graph-error-text"
                         data-sdk-nwm-project-error={projectRuntime.errorCode}
@@ -438,7 +440,7 @@ export function SdkNwmSettingsSection({ projectId, t }: SdkNwmSettingsSectionPro
                       >
                         {t('storyGraph.retryEngineAction')}
                       </Button>
-                    </div>
+                    </FieldError>
                   )}
 
                   <div className="story-graph-footer" data-story-graph-project-footer>
@@ -544,13 +546,13 @@ export function SdkNwmSettingsSection({ projectId, t }: SdkNwmSettingsSectionPro
                   )}
 
                   {lastIndexResult && !lastIndexResult.ok && (
-                    <p
+                    <FieldError
                       className="kb-index-error"
                       role="alert"
                       data-sdk-nwm-index-result={lastIndexResult.errorCode}
                     >
                       {t(mapIndexErrorCodeKey(lastIndexResult.errorCode))}
-                    </p>
+                    </FieldError>
                   )}
                 </>
               )}

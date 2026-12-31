@@ -29,24 +29,24 @@ import {
   type ToolResult,
 } from '@closure/desktop-agent';
 import { setExecuteToolFn } from '../../../agent/src/tool/remote';
-import { closeDb } from '../main/db';
-import { ensureProject } from '../main/db/projectRepository';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { closeDb } from '@closure/storage-engine/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { registerProjectIpc } from '../main/ipc/projectIpc';
-import { captureAuthorizedNativeProject } from '../main/ipc/nativeProjectAuthority';
+import { captureAuthorizedNativeProject } from '../main/core/nativeProjectAuthority';
 import { handleToolExecute } from '../main/ipc/toolExecution';
 import {
   closeAllDialogueHosts,
   closeDialogueHostsForProject,
   ensureDialogueHost,
 } from '../main/runtime/piDurable/dialogueHostRegistry';
-import { captureNativeAuthorOperation } from '../main/runtime/piDurable/nativeOperation';
+import { captureNativeAuthorOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { captureNativeOrdinarySource } from '../main/runtime/piDurable/nativeOrdinarySource';
 import {
   createFileRunBudgetPlanStore,
   prepareNativeAuthorRunPlan,
-} from '../main/runtime/piDurable/runPlanStore';
-import { withNativeReadonlySnapshot } from '../main/runtime/piDurable/nativeReadonlySnapshot';
+} from '@closure/pi-runtime-host/runtime/piDurable/runPlanStore';
+import { withNativeReadonlySnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlySnapshot';
 import {
   atlasAgentIdentity,
   type AtlasAgentParams,

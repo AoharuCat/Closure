@@ -8,10 +8,10 @@ import {
 import type { AtlasProjectSnapshot, SpatialContinuityIssue } from '../../shared/api/atlasEcosystem';
 import type { NovelChapterMeta } from '../../shared/store/novelChapterSlice';
 import { findChapterForEpisode } from '../outline/episodeWritingBridge';
-import { matchSceneUndercurrents } from './ValidationOverlay';
+import { matchSceneUndercurrents } from './stream/analysisLensModel';
 import { auditTwistFairness, buildTwistFairnessIssues } from './twistFairnessModel';
 import { edgesTouchingNode } from './sceneGraphEditModel';
-import { PENDING_CHAPTER_SENTINEL } from './workbenchLayout';
+import { PENDING_CHAPTER_SENTINEL } from './stream/sceneGraphGuards';
 import {
   formatSceneIdentity,
   resolveSceneActs,

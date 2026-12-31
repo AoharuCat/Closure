@@ -1,9 +1,5 @@
-/**
- * 「设定」页：asset_cards 设定卡与 settings/*.md 设定文档的 master-detail 读写面。
- * 数据读自 useAppStore(creativeFields.asset_cards)（元素级守卫 + adultOnly 分轨过滤），
- * 写经 updateField('asset_cards') / locationCardActions CAS 通道；交互态持久化于 settingSlice。
- */
-import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react';
+/** 「设定」页：asset_cards 设定卡与 settings/*.md 设定文档的 master-detail 读写面。 */
+import { lazy, Suspense, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BUILTIN_CARD_PRESET_PACKS,
   applyCardSchemaActions,
@@ -26,15 +22,13 @@ import { atlasWorkspaceApi } from '../../shared/api/atlasWorkspace';
 import { cardSchemaApi, hasCardSchemaBridge } from '../../shared/api/cardSchema';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
+import { useSettingStore } from '../../shared/store/settingStore';
 import { refreshProjectDocument } from '../../shared/store/projectSubscription';
 import { useConfirmStore } from '../../shared/store/confirmStore';
 import {
   Button,
   FluentIcon,
   Input,
-  MessageBar,
-  MessageBarActions,
-  MessageBarBody,
   Tab,
   TabList,
   Tooltip,
@@ -42,7 +36,7 @@ import {
   controlSize,
 } from '../../shared/components/fluent';
 import { SettingCocreationRenameSlot } from '../cocreation/SettingCocreationRenameSlot';
-import { PanelEmpty, PanelShell } from '../../shared/components/panel';
+import { PanelEmpty, PanelLoading, PanelShell } from '../../shared/components/panel';
 import { AnimatedMetric, ContentTransition } from '../../shared/components/motion';
 import {
   coerceAssetCards,
@@ -62,13 +56,16 @@ import { SettingDocsList, useSettingDocs, type SettingDocEntry } from './Setting
 import { removeCardById, replaceCardById } from './formCardOps';
 import { projectCardRelationshipView } from './relationshipProjection';
 import { useCardRelationsController } from './cardRelationsController';
-import { EmbeddedFileEditor } from '../editor/EmbeddedFileEditor';
+const LazyEmbeddedFileEditor = lazy(() =>
+  import('../editor/EmbeddedFileEditor').then((m) => ({ default: m.EmbeddedFileEditor })),
+);
 import { ensureSafeDeletePortalMounted, useSafeDeleteStore } from '../safe-delete';
 import { normalizeProjectPathForCompare, sameProjectPath } from '../../shared/store/projectRunBusy';
 import { SettingFieldStatus } from './SettingFieldStatus';
-import { SettingTablesTabHost } from './SettingTablesTabHost';
-import type { SettingPageTab } from '../../shared/store/settingSlice';
+import type { SettingPageTab } from '../../shared/store/settingStore';
 import { dispatchDeepCreativeHandoff } from '../../shared/utils/deepCreativeEntryBridge';
+import { hasDesktopMethod } from '../../shared/api/callDesktop';
+import { AlertBanner } from '../../shared/components/feedback';
 
 export function collectAdultCardCategoryIds(
   customCategories: readonly { id: string; adultOnly?: boolean }[] = [],
@@ -84,7 +81,6 @@ export function collectAdultCardCategoryIds(
   }
   return ids;
 }
-
 export function isAdultRestrictedAssetCardRaw(
   raw: Record<string, unknown>,
   adultCategoryIds: ReadonlySet<string>,
@@ -101,10 +97,8 @@ export function isAdultRestrictedAssetCardRaw(
     adultCategoryIds.has(normalizeCardCategoryId(raw.customCategory))
   );
 }
-
 const isAdultModeFlag = (v: unknown): boolean =>
   v === 'adult_native_r18' || v === 'dual_track_hybrid' || v === 'r18';
-
 export function resolveSettingAdultUnlocked(input: {
   project: unknown;
   writingRulesProfile?: string | null;
@@ -131,17 +125,15 @@ export function resolveSettingAdultUnlocked(input: {
     isAdultModeFlag(proj.contentRating?.mode ?? proj.ratingMode)
   );
 }
-
 function hasSafeDeleteBridge(): boolean {
   return (
     typeof window !== 'undefined' &&
-    typeof window.closureDesktop?.fs?.previewDeleteImpact === 'function' &&
-    typeof window.closureDesktop?.fs?.executeSafeDelete === 'function'
+    hasDesktopMethod('fs', 'previewDeleteImpact') &&
+    hasDesktopMethod('fs', 'executeSafeDelete')
   );
 }
 
 export function SettingPage({ initialTab }: { initialTab?: SettingPageTab } = {}) {
-  const tablesIdBase = useId();
   const resolvedLocale = useAppStore((s) => s.resolvedLocale);
   const { t } = useI18n(resolvedLocale);
   const rawCards = useAppStore((s) => s.creativeFields.asset_cards);
@@ -187,14 +179,18 @@ export function SettingPage({ initialTab }: { initialTab?: SettingPageTab } = {}
   );
   const locked = useAppStore((s) => s.fieldMetadata.asset_cards?.locked === true);
   const growthCurveLocked = useAppStore((s) => s.fieldMetadata.growth_curve?.locked === true);
-  const cardRelations = useCardRelationsController(projectId);
-  const settingView = useAppStore((s) => s.settingView);
-  const worldCustomTablesCount = useAppStore((s) => s.worldCustomTables?.length ?? 0);
-  const selectSettingCard = useAppStore((s) => s.selectSettingCard);
-  const setSettingTab = useAppStore((s) => s.setSettingTab);
-  const setSettingTypeFilter = useAppStore((s) => s.setSettingTypeFilter);
-  const hydrateSettingViewState = useAppStore((s) => s.hydrateSettingViewState);
-
+  const relGraphVer = useAppStore((s) => s.fieldMetadata.relationship_graph?.version);
+  const relationsVersion = useMemo(() => {
+    if (relGraphVer !== undefined) return `v:${relGraphVer}`;
+    const g = rawRelationshipGraph as { edges?: unknown[]; nodes?: unknown[] } | null | undefined;
+    return `${g?.nodes?.length ?? 0}:${g?.edges?.length ?? 0}`;
+  }, [relGraphVer, rawRelationshipGraph]);
+  const cardRelations = useCardRelationsController(projectId, undefined, relationsVersion);
+  const settingView = useSettingStore((s) => s.settingView);
+  const selectSettingCard = useSettingStore((s) => s.selectSettingCard);
+  const setSettingTab = useSettingStore((s) => s.setSettingTab);
+  const setSettingTypeFilter = useSettingStore((s) => s.setSettingTypeFilter);
+  const hydrateSettingViewState = useSettingStore((s) => s.hydrateSettingViewState);
   // Wave 7 M4 + Wave 10.2：项目级自定义卡片分类与 8 控件模板状态（优先从 cardSchemaApi 装入，纯单测无桥时本地回落）
   const [cardSchema, setCardSchema] = useState<CardSchemaSpec>(() => createEmptyCardSchemaSpec());
   const [adultUnlocked, setAdultUnlocked] = useState<boolean>(inferredAdultFromProject);
@@ -202,7 +198,6 @@ export function SettingPage({ initialTab }: { initialTab?: SettingPageTab } = {}
   const [schemaBusy, setSchemaBusy] = useState(false);
   const [schemaError, setSchemaError] = useState<string | null>(null);
   const [schemaStatus, setSchemaStatus] = useState<string | null>(null);
-
   useEffect(() => {
     setSchemaDrawerOpen(false);
     setSchemaBusy(false);
@@ -210,7 +205,6 @@ export function SettingPage({ initialTab }: { initialTab?: SettingPageTab } = {}
     setSchemaStatus(null);
     setCardSchema(createEmptyCardSchemaSpec());
     setAdultUnlocked(inferredAdultFromProject);
-
     if (!projectPath || !hasCardSchemaBridge()) return;
     let cancelled = false;
     void cardSchemaApi
@@ -227,7 +221,6 @@ export function SettingPage({ initialTab }: { initialTab?: SettingPageTab } = {}
       cancelled = true;
     };
   }, [projectPath, inferredAdultFromProject]);
-
   const handleSaveCardSchema = async (nextSchema: CardSchemaSpec) => {
     setSchemaError(null);
     setSchemaStatus(null);
@@ -246,7 +239,6 @@ export function SettingPage({ initialTab }: { initialTab?: SettingPageTab } = {}
     }
     setCardSchema(nextSchema);
   };
-
   const handleApplyCardPreset = async (presetId: string) => {
     setSchemaError(null);
     setSchemaStatus(null);
@@ -289,7 +281,6 @@ export function SettingPage({ initialTab }: { initialTab?: SettingPageTab } = {}
       setSchemaError(err instanceof Error ? err.message : String(err));
     }
   };
-
   const handleToggleCustomFieldCoreLock = (fieldKey: string, nextCoreLock: boolean) => {
     if (locked || isSandboxShowcase) return;
     try {
@@ -309,29 +300,15 @@ export function SettingPage({ initialTab }: { initialTab?: SettingPageTab } = {}
       setSchemaError(err instanceof Error ? err.message : String(err));
     }
   };
-
-  // 视图态水合（幂等/每项目一次）：持久化的选中卡/tab/过滤刷新存活（#86）。deps 含
-  // projectPath（CR P12）：项目切换时页面不重挂（activePage 跨项目存活）——reset 清了
-  // 水合标记但挂载 effect 不再跑，新项目持久化视图态会落默认；水合幂等，加路径依赖
-  // 不改变「每项目一次」语义。
+  // 视图态水合（幂等/每项目一次，含 projectPath 以兼容跨项目存活）。
   useEffect(() => {
     hydrateSettingViewState();
   }, [hydrateSettingViewState, projectPath]);
   useEffect(() => {
     if (initialTab) setSettingTab(initialTab);
   }, [initialTab, setSettingTab]);
-
-  // 搜索词筛选：纯渲染 affordance，组件局部（刷新不保）。
   const [search, setSearch] = useState('');
-
-  // 窄窗单面态（[D-11]）：CSS 容器查询只负责几何（≤720px 单列），左右面显隐由本态
-  // 驱动（类挂 .setting-layout）。选中卡→翻详情面；返回钮→回列表面；选中清空（删除
-  // 流）→ 回列表面。宽屏该态无害（两面板恒显）。
   const [detailOpenNarrow, setDetailOpenNarrow] = useState(false);
-
-  // W11a（design §16.2，PRD R13.7）：设定文档页内打开——当前在右侧详情区编辑的文档
-  // （文档已以 activate:false 进 openFiles）。组件局部态：只在 docs tab 下显示，切回
-  // cards tab / 选卡即回到卡片表单，回 docs tab 仍是这篇。切项目清空（页面跨项目不重挂）。
   const [openDoc, setOpenDoc] = useState<{ path: string; label: string } | null>(null);
   useEffect(() => {
     setOpenDoc(null);
@@ -341,7 +318,6 @@ export function SettingPage({ initialTab }: { initialTab?: SettingPageTab } = {}
   const openDocLoaded = useAppStore(
     (s) => openDoc !== null && s.openFiles.some((f) => f.path === openDoc.path),
   );
-
   const adultCategoryIds = useMemo(
     () => collectAdultCardCategoryIds(cardSchema.customCategories),
     [cardSchema.customCategories],
@@ -378,18 +354,7 @@ export function SettingPage({ initialTab }: { initialTab?: SettingPageTab } = {}
       selectSettingCard(preferred.id);
     }
   }, [isSandboxShowcase, projectPath, rows, settingView.selectedCardId, selectSettingCard]);
-
-  // 设定文档（B7）：settings/*.md 列表 + 空目录 tab 显隐/死态派生（CR-004 裁决 4，见头注）。
   const docs = useSettingDocs(projectPath);
-
-  // ── 写路（B 波集成）──
-
-  /**
-   * CardForm onSave 落盘（契约：formCardOps CRUD 投影）：raw 直改保垃圾元素；目标 id
-   * 已不在数组（表单滞留编辑时卡被删）→ replaceCardById 原样返回不 append（CR P19 防
-   * 复活已删卡）。拒绝回传实况：updateField void 返回（fire-and-forget），其内部 syncField
-   * 已带 .catch → creative.field.syncFailed 错误 toast（所有字段编辑器同一通道）——零新机制。
-   */
   const handleSave = (next: AssetCard) => {
     const state = useAppStore.getState();
     if (!sameProjectPath(state.currentProject?.path, projectPath)) return;
@@ -416,17 +381,15 @@ export function SettingPage({ initialTab }: { initialTab?: SettingPageTab } = {}
       state.updateField('asset_cards', replaceCardById(state.creativeFields.asset_cards, next));
     }
   };
-
   /** CardForm 删除请求 → 桌面桥可用时统一走 Wave 7 SafeDeleteModal（含作者锁拦截/影响分析/回收站）；无桥纯单测回落全局确认框。 */
   const handleDeleteRequest = async () => {
     const current = useAppStore.getState();
-    const id = current.settingView.selectedCardId;
+    const id = useSettingStore.getState().settingView.selectedCardId;
     const capturedPath = current.currentProject?.path;
     const target = coerceAssetCards(current.creativeFields.asset_cards).find((c) => c.id === id);
     if (!id || !target || !capturedPath) return;
     if (!adultUnlocked && isAdultRestrictedAssetCardRaw(target.raw, adultCategoryIds)) return;
     const name = target.name;
-
     if (hasSafeDeleteBridge()) {
       ensureSafeDeletePortalMounted();
       useSafeDeleteStore.getState().openSafeDelete({
@@ -447,8 +410,8 @@ export function SettingPage({ initialTab }: { initialTab?: SettingPageTab } = {}
               },
             }));
           }
-          if (fresh.settingView.selectedCardId === id) {
-            fresh.selectSettingCard(null);
+          if (useSettingStore.getState().settingView.selectedCardId === id) {
+            useSettingStore.getState().selectSettingCard(null);
           }
           void refreshProjectDocument(useAppStore, capturedPath, {
             hydrate: false,
@@ -458,7 +421,6 @@ export function SettingPage({ initialTab }: { initialTab?: SettingPageTab } = {}
       });
       return;
     }
-
     let referenceNotice = '';
     if (target.type === 'location') {
       try {
@@ -564,12 +526,11 @@ export function SettingPage({ initialTab }: { initialTab?: SettingPageTab } = {}
         }
       }
     }
-    fresh.selectSettingCard(null); // 显式清写（null=右列空态；CR-2 后失效 id 本就视同 null，删除流仍显式清写保持语义直白）
+    useSettingStore.getState().selectSettingCard(null); // 显式清写（null=右列空态；CR-2 后失效 id 本就视同 null，删除流仍显式清写保持语义直白）
   };
-
   const handleCopyLocation = async () => {
     const state = useAppStore.getState();
-    const id = state.settingView.selectedCardId;
+    const id = useSettingStore.getState().settingView.selectedCardId;
     const path = state.currentProject?.path;
     if (!id || !path) return;
     const newLocationId = randomUUID();
@@ -581,12 +542,12 @@ export function SettingPage({ initialTab }: { initialTab?: SettingPageTab } = {}
       })) &&
       useAppStore.getState().currentProject?.path === path
     ) {
-      useAppStore.getState().selectSettingCard(newLocationId);
+      useSettingStore.getState().selectSettingCard(newLocationId);
     }
   };
   const handleMergeLocation = async () => {
     const state = useAppStore.getState();
-    const oldId = state.settingView.selectedCardId,
+    const oldId = useSettingStore.getState().settingView.selectedCardId,
       path = state.currentProject?.path;
     if (!oldId || !mergeTarget || !path) return;
     const survivorId = mergeTarget;
@@ -601,17 +562,22 @@ export function SettingPage({ initialTab }: { initialTab?: SettingPageTab } = {}
       (await useAppStore.getState().authorLocationCard({ kind: 'merge', oldId, survivorId })) &&
       useAppStore.getState().currentProject?.path === path
     ) {
-      useAppStore.getState().selectSettingCard(survivorId);
+      useSettingStore.getState().selectSettingCard(survivorId);
       setMergeTarget(null);
     }
   };
-
   const selected =
     settingView.selectedCardId === null
       ? null
       : (rows.find((c) => c.id === settingView.selectedCardId) ?? null);
   const selectedId = selected?.id ?? null;
-
+  const deferredSelectedId = useDeferredValue(selectedId);
+  const deferredSelected =
+    deferredSelectedId === selectedId
+      ? selected
+      : deferredSelectedId === null
+        ? null
+        : (rows.find((c) => c.id === deferredSelectedId) ?? null);
   const detailScrollRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     const el = detailScrollRef.current;
@@ -619,18 +585,16 @@ export function SettingPage({ initialTab }: { initialTab?: SettingPageTab } = {}
     el.scrollTop = 0;
     el.scrollTo?.({ top: 0 });
   }, [selectedId, projectPath]);
-
-  const detailOpenPending = useAppStore((s) => s.settingDetailOpenPending);
-  const consumeSettingDetailOpenRequest = useAppStore((s) => s.consumeSettingDetailOpenRequest);
+  const detailOpenPending = useSettingStore((s) => s.settingDetailOpenPending);
+  const consumeSettingDetailOpenRequest = useSettingStore((s) => s.consumeSettingDetailOpenRequest);
   useEffect(() => {
     if (!detailOpenPending) return;
     consumeSettingDetailOpenRequest();
     setDetailOpenNarrow(true);
   }, [detailOpenPending, consumeSettingDetailOpenRequest]);
-
   const formCard: AssetCard | null =
-    selected !== null && isKnownCardType(selected.type)
-      ? ({ ...selected.raw, status: cardStatus(selected) } as AssetCard)
+    deferredSelected !== null && isKnownCardType(deferredSelected.type)
+      ? ({ ...deferredSelected.raw, status: cardStatus(deferredSelected) } as AssetCard)
       : null;
 
   const filter = effectiveTypeFilter(settingView.typeFilter, rows);
@@ -666,18 +630,11 @@ export function SettingPage({ initialTab }: { initialTab?: SettingPageTab } = {}
     visibleCustomCategories.length +
     cardSchema.customFields.filter((f) => adultUnlocked || !f.adultOnly).length;
 
-  // docs tab 生效位（CR-004 裁决 4，见文件头注）：
-  // - loading 期（含初装）：按持久化 tab 直渲——tab=docs 时 docs 钮可见 + 内容区骨架，
-  //   不先闪 cards 再翻回；
-  // - 初装落定即空（本挂载从未有文档，hadEntries=false）→ 死态：隐藏 docs 钮 + tab=docs
-  //   回落 cards（持久化死 tab 不落死胡同，照旧）；
-  // - 装载后被清空（hadEntries=true）而用户正停 docs tab → 非死：tab 内显空态不强切；
-  //   用户在 cards tab 时目录再空 → 照 AC6 隐藏 docs 钮（再有文档时重新出现）。
+  // docs tab 显隐与死态回落：loading 期直渲；初装即空则回落 cards。
   const docsDead = docs.loaded && !docs.loading && docs.entries.length === 0 && !docs.hadEntries;
   const onDocsTab = settingView.tab === 'docs';
   const showDocsTab = onDocsTab ? !docsDead : docs.entries.length > 0;
   const effectiveTab: SettingPageTab = onDocsTab && docsDead ? 'cards' : settingView.tab;
-  const onTablesTab = effectiveTab === 'tables';
   const showDocDetail = effectiveTab === 'docs';
   const hasDetail =
     effectiveTab === 'docs' ? openDoc !== null : effectiveTab === 'cards' && selectedId !== null;
@@ -779,22 +736,20 @@ export function SettingPage({ initialTab }: { initialTab?: SettingPageTab } = {}
         </div>
         <div className="setting-commands">
           {!isSandboxShowcase && <SettingFieldStatus />}
-          {!onTablesTab && (
-            <Input
-              size="small"
-              className="setting-search"
-              type="search"
-              contentBefore={<FluentIcon name="search" />}
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder={
-                onDocsTab ? t('settingPage.tab.docs') : t('settingPage.toolbar.searchPlaceholder')
-              }
-              aria-label={
-                onDocsTab ? t('settingPage.tab.docs') : t('settingPage.toolbar.searchPlaceholder')
-              }
-            />
-          )}
+          <Input
+            size="small"
+            className="setting-search"
+            type="search"
+            contentBefore={<FluentIcon name="search" />}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder={
+              onDocsTab ? t('settingPage.tab.docs') : t('settingPage.toolbar.searchPlaceholder')
+            }
+            aria-label={
+              onDocsTab ? t('settingPage.tab.docs') : t('settingPage.toolbar.searchPlaceholder')
+            }
+          />
           {!isSandboxShowcase && (
             <Button
               size={controlSize.compact}
@@ -839,21 +794,18 @@ export function SettingPage({ initialTab }: { initialTab?: SettingPageTab } = {}
         </div>
       </div>
       {hiddenAdultCardCount > 0 && (
-        <MessageBar
+        <AlertBanner
           intent="info"
-          layout="multiline"
           className="setting-lockbar"
           style={{ margin: '0 var(--space-2xs) var(--space-2xs)' }}
           role="status"
           data-testid="setting-adult-hidden-banner"
         >
-          <MessageBarBody>
-            {t('settingPage.adultHidden.banner', { count: hiddenAdultCardCount })}
-          </MessageBarBody>
-        </MessageBar>
+          {t('settingPage.adultHidden.banner', { count: hiddenAdultCardCount })}
+        </AlertBanner>
       )}
       <div
-        className={`setting-layout${detailOpen ? ' is-detail-open' : ''}${onTablesTab ? ' setting-layout--tables' : ''}`}
+        className={`setting-layout${detailOpen ? ' is-detail-open' : ''}`}
         data-detail-open={detailOpen ? 'true' : undefined}
         data-tour-target="tour-setting-workspace"
       >
@@ -877,26 +829,9 @@ export function SettingPage({ initialTab }: { initialTab?: SettingPageTab } = {}
                 <AnimatedMetric value={docs.entries.length} className="setting-tab-count" />
               </Tab>
             )}
-            <Tab
-              id={`${tablesIdBase}-tab-tables`}
-              value="tables"
-              className="setting-tab"
-              data-setting-tab="tables"
-            >
-              {t('settingPage.tab.tables')}
-              <AnimatedMetric value={worldCustomTablesCount} className="setting-tab-count" />
-            </Tab>
           </TabList>
           <ContentTransition transitionKey={effectiveTab} className="setting-left-transition">
-            {effectiveTab === 'tables' ? (
-              <SettingTablesTabHost
-                panelId={`${tablesIdBase}-tables-panel`}
-                labelledBy={`${tablesIdBase}-tab-tables`}
-                isSandboxShowcase={isSandboxShowcase}
-                resolvedLocale={resolvedLocale}
-                t={t}
-              />
-            ) : effectiveTab === 'cards' ? (
+            {effectiveTab === 'cards' ? (
               // 零卡空态仅占卡区（CR P1）：工具栏/双 tab 照常渲染，docs tab 不被吞掉。
               rows.length === 0 ? (
                 <SettingEmptyState onCreated={handleCardCreated} />
@@ -924,74 +859,62 @@ export function SettingPage({ initialTab }: { initialTab?: SettingPageTab } = {}
             )}
           </ContentTransition>
         </PanelShell>
-        {!onTablesTab && (
-          <div className="setting-detail" data-setting-detail={showDocDetail ? 'doc' : 'card'}>
-            {locked && !showDocDetail && (
-              <MessageBar
-                intent="warning"
-                className="setting-lockbar"
-                role="status"
-                data-setting-locked
-              >
-                <MessageBarBody>{t('settingPage.locked.banner')}</MessageBarBody>
-                <MessageBarActions>
-                  <Button
-                    size="small"
-                    onClick={() => {
-                      toggleFieldLock('asset_cards');
-                    }}
-                  >
-                    {t('settingPage.locked.unlock')}
-                  </Button>
-                </MessageBarActions>
-              </MessageBar>
-            )}
-            {/* 窄窗返回列表（AC3 [D-11]）：宽屏 display:none（cssLock 锁；W11a 起双类压过 Griffel），
-              选中/过滤不动。 */}
-            <Button
-              size="small"
-              className="setting-back"
-              icon={<FluentIcon name="back" />}
-              data-setting-back
-              onClick={() => setDetailOpenNarrow(false)}
+        <div className="setting-detail" data-setting-detail={showDocDetail ? 'doc' : 'card'}>
+          {locked && !showDocDetail && (
+            <AlertBanner
+              intent="warning"
+              className="setting-lockbar"
+              role="status"
+              data-setting-locked
+              extraActions={
+                <Button size="small" onClick={() => toggleFieldLock('asset_cards')}>
+                  {t('settingPage.locked.unlock')}
+                </Button>
+              }
             >
-              {t('settingPage.detail.back')}
-            </Button>
-            {showDocDetail ? (
-              // W11a：设定文档页内编辑（与卡片表单同位；稿件读盘落定前 / 标签被关闭后给提示）。
-              openDoc !== null && openDocLoaded ? (
-                <EmbeddedFileEditor
+              {t('settingPage.locked.banner')}
+            </AlertBanner>
+          )}
+          {/* 窄窗返回列表（AC3 [D-11]）：宽屏 display:none（cssLock 锁；W11a 起双类压过 Griffel），
+              选中/过滤不动。 */}
+          <Button
+            size="small"
+            className="setting-back"
+            icon={<FluentIcon name="back" />}
+            data-setting-back
+            onClick={() => setDetailOpenNarrow(false)}
+          >
+            {t('settingPage.detail.back')}
+          </Button>
+          {showDocDetail ? (
+            openDoc !== null && openDocLoaded ? (
+              <Suspense fallback={<PanelLoading rows={4} />}>
+                <LazyEmbeddedFileEditor
                   key={openDoc.path}
                   path={openDoc.path}
                   className="setting-doc-editor"
                   title={openDoc.label}
                 />
-              ) : (
-                <div className="setting-right">
-                  <PanelEmpty
-                    className="setting-summary setting-summary--none setting-selecthint"
-                    iconName="document"
-                    decorated={false}
-                    title={t('settingPage.docs.selectHint')}
-                  />
-                </div>
-              )
+              </Suspense>
             ) : (
-              <div className="setting-right" ref={detailScrollRef}>
-                {(locationCards.busy || locationCards.error || locationCards.notice) && (
-                  <MessageBar
-                    intent={locationCards.error ? 'warning' : 'info'}
-                    role="status"
-                    data-location-card-status
-                  >
-                    <MessageBarBody>
-                      {t(
-                        'locationCards.' +
-                          (locationCards.busy ? 'saving' : (locationCards.notice ?? 'failed')),
-                      )}
-                      {locationCards.error && <span> {locationCards.error}</span>}
-                    </MessageBarBody>
-                    <MessageBarActions>
+              <div className="setting-right">
+                <PanelEmpty
+                  className="setting-summary setting-summary--none setting-selecthint"
+                  iconName="document"
+                  decorated={false}
+                  title={t('settingPage.docs.selectHint')}
+                />
+              </div>
+            )
+          ) : (
+            <div className="setting-right" ref={detailScrollRef}>
+              {(locationCards.busy || locationCards.error || locationCards.notice) && (
+                <AlertBanner
+                  intent={locationCards.error ? 'warning' : 'info'}
+                  role="status"
+                  data-location-card-status
+                  extraActions={
+                    <>
                       {locationCards.pending && (
                         <Button
                           disabled={locationCards.busy}
@@ -1043,121 +966,127 @@ export function SettingPage({ initialTab }: { initialTab?: SettingPageTab } = {}
                           {t('locationCards.discardDraft')}
                         </Button>
                       )}
-                    </MessageBarActions>
-                  </MessageBar>
-                )}
-                {mergeTarget !== null && formCard?.type === 'location' && (
-                  <div className="card-form-meta" data-location-card-merge>
-                    <Select
-                      aria-label={t('locationCards.survivor')}
-                      value={mergeTarget}
-                      disabled={locked || isSandboxShowcase || locationCards.busy}
-                      onChange={(_event, data) => {
-                        setMergeTarget(data.value);
-                      }}
-                    >
-                      <option value="">{t('locationCards.chooseSurvivor')}</option>
-                      {rows
-                        .filter(
-                          (row) =>
-                            row.type === 'location' &&
-                            row.id !== formCard.id &&
-                            cardStatus(row) !== 'deprecated',
-                        )
-                        .map((row) => (
-                          <option key={row.id} value={row.id}>
-                            {t('locationCards.cardLabel', { name: row.name, id: row.id })}
-                          </option>
-                        ))}
-                    </Select>
-                    <Button
-                      disabled={locked || isSandboxShowcase || locationCards.busy || !mergeTarget}
-                      onClick={() => {
-                        void handleMergeLocation();
-                      }}
-                    >
-                      {t('locationCards.merge')}
-                    </Button>
-                    <Button
-                      onClick={() => {
-                        setMergeTarget(null);
-                      }}
-                    >
-                      {t('common.cancel')}
-                    </Button>
-                  </div>
-                )}
-                <ContentTransition
-                  transitionKey={
-                    activeFormCard !== null
-                      ? `card:${projectPath ?? ''}:${activeFormCard.id}`
-                      : selected !== null
-                        ? `summary:${selected.id}`
-                        : 'none'
+                    </>
                   }
                 >
-                  {activeFormCard !== null ? (
-                    <CardForm
-                      key={(projectPath ?? '') + ':' + activeFormCard.id}
-                      card={activeFormCard}
-                      onSave={handleSave}
-                      readOnly={locked || isSandboxShowcase}
-                      onDeleteRequest={handleDeleteRequest}
-                      onCopyRequest={
-                        activeFormCard.type === 'location'
-                          ? () => {
-                              void handleCopyLocation();
-                            }
-                          : undefined
-                      }
-                      onMergeRequest={
-                        activeFormCard.type === 'location'
-                          ? () => {
-                              setMergeTarget('');
-                            }
-                          : undefined
-                      }
-                      resolveCardName={resolveCardName}
-                      onOpenCard={handleSelectCard}
-                      relationshipView={relationshipView}
-                      cardRelations={cardRelations}
-                      allCharacterCards={characterOptions}
-                      growthCurveRaw={rawGrowthCurve}
-                      episodeOutlinesRaw={rawEpisodeOutlines}
-                      outlineRaw={rawOutline}
-                      chapters={novelChapters}
-                      projectId={projectId}
-                      projectPath={projectPath}
-                      cardSchema={cardSchema}
-                      adultUnlocked={adultUnlocked}
-                      allCards={allCardSummaries}
-                      onSaveGrowthCurve={(nextCurves) => {
-                        if (growthCurveLocked || isSandboxShowcase) return;
-                        useAppStore.getState().updateField('growth_curve', nextCurves);
-                      }}
-                      onToggleCustomFieldCoreLock={handleToggleCustomFieldCoreLock}
-                      onOpenSchemaDrawer={() => {
-                        setSchemaError(null);
-                        setSchemaStatus(null);
-                        setSchemaDrawerOpen(true);
-                      }}
-                    />
-                  ) : selected !== null ? (
-                    <CardSummary card={selected} t={t} />
-                  ) : (
-                    // W7a：未选卡 = 提示性空态（共享 PanelEmpty，不加星芒）；旧类名保留作测试锚。
-                    <PanelEmpty
-                      className="setting-summary setting-summary--none setting-selecthint"
-                      iconName="document"
-                      decorated={false}
-                      title={t('settingPage.selectHint')}
-                    />
+                  {t(
+                    'locationCards.' +
+                      (locationCards.busy ? 'saving' : (locationCards.notice ?? 'failed')),
                   )}
-                </ContentTransition>
-              </div>
-            )}
-          </div>
-        )}
+                  {locationCards.error && <span> {locationCards.error}</span>}
+                </AlertBanner>
+              )}
+              {mergeTarget !== null && formCard?.type === 'location' && (
+                <div className="card-form-meta" data-location-card-merge>
+                  <Select
+                    aria-label={t('locationCards.survivor')}
+                    value={mergeTarget}
+                    disabled={locked || isSandboxShowcase || locationCards.busy}
+                    onChange={(_event, data) => {
+                      setMergeTarget(data.value);
+                    }}
+                  >
+                    <option value="">{t('locationCards.chooseSurvivor')}</option>
+                    {rows
+                      .filter(
+                        (row) =>
+                          row.type === 'location' &&
+                          row.id !== formCard.id &&
+                          cardStatus(row) !== 'deprecated',
+                      )
+                      .map((row) => (
+                        <option key={row.id} value={row.id}>
+                          {t('locationCards.cardLabel', { name: row.name, id: row.id })}
+                        </option>
+                      ))}
+                  </Select>
+                  <Button
+                    disabled={locked || isSandboxShowcase || locationCards.busy || !mergeTarget}
+                    onClick={() => {
+                      void handleMergeLocation();
+                    }}
+                  >
+                    {t('locationCards.merge')}
+                  </Button>
+                  <Button
+                    onClick={() => {
+                      setMergeTarget(null);
+                    }}
+                  >
+                    {t('common.cancel')}
+                  </Button>
+                </div>
+              )}
+              <ContentTransition
+                transitionKey={
+                  activeFormCard !== null
+                    ? `card:${projectPath ?? ''}:${activeFormCard.id}`
+                    : selected !== null
+                      ? `summary:${selected.id}`
+                      : 'none'
+                }
+              >
+                {activeFormCard !== null ? (
+                  <CardForm
+                    key={(projectPath ?? '') + ':' + activeFormCard.id}
+                    card={activeFormCard}
+                    onSave={handleSave}
+                    readOnly={locked || isSandboxShowcase}
+                    onDeleteRequest={handleDeleteRequest}
+                    onCopyRequest={
+                      activeFormCard.type === 'location'
+                        ? () => {
+                            void handleCopyLocation();
+                          }
+                        : undefined
+                    }
+                    onMergeRequest={
+                      activeFormCard.type === 'location'
+                        ? () => {
+                            setMergeTarget('');
+                          }
+                        : undefined
+                    }
+                    resolveCardName={resolveCardName}
+                    onOpenCard={handleSelectCard}
+                    relationshipView={relationshipView}
+                    cardRelations={cardRelations}
+                    allCharacterCards={characterOptions}
+                    growthCurveRaw={rawGrowthCurve}
+                    episodeOutlinesRaw={rawEpisodeOutlines}
+                    outlineRaw={rawOutline}
+                    chapters={novelChapters}
+                    projectId={projectId}
+                    projectPath={projectPath}
+                    cardSchema={cardSchema}
+                    adultUnlocked={adultUnlocked}
+                    allCards={allCardSummaries}
+                    onSaveGrowthCurve={(nextCurves) => {
+                      if (growthCurveLocked || isSandboxShowcase) return;
+                      useAppStore.getState().updateField('growth_curve', nextCurves);
+                    }}
+                    onToggleCustomFieldCoreLock={handleToggleCustomFieldCoreLock}
+                    onOpenSchemaDrawer={() => {
+                      setSchemaError(null);
+                      setSchemaStatus(null);
+                      setSchemaDrawerOpen(true);
+                    }}
+                  />
+                ) : selected !== null ? (
+                  <CardSummary card={selected} t={t} />
+                ) : (
+                  // W7a：未选卡 = 提示性空态（共享 PanelEmpty，不加星芒）；旧类名保留作测试锚。
+                  <PanelEmpty
+                    className="setting-summary setting-summary--none setting-selecthint"
+                    iconName="document"
+                    decorated={false}
+                    title={t('settingPage.selectHint')}
+                  />
+                )}
+              </ContentTransition>
+            </div>
+          )}
+        </div>
       </div>
       {!isSandboxShowcase && (
         <CardSchemaDrawer

@@ -32,7 +32,9 @@ vi.mock('electron', () => ({
 // Fee-ledger migration exercises the real registry/SQLite path. The unrelated
 // GraphRAG schema owner pulls a large runtime graph into collection; its schema
 // is outside this suite's assertions (this is not a GraphRAG migration check).
-vi.mock('../main/graphRag/generationRepository', () => ({ initSdkNwmGenerationSchema: () => {} }));
+vi.mock('@closure/storage-engine/graphRag/generationRepository', () => ({
+  initSdkNwmGenerationSchema: () => {},
+}));
 vi.mock('../main/db/vectorIntegration', () => ({ initVectorProjection: () => {} }));
 // This fixture contains only fee rows, so material identity derivation must
 // never run. Keep the real migration and refuse an accidental material path.
@@ -42,7 +44,7 @@ vi.mock('../main/ipc/toolHandlers/materialIngest', () => ({
   },
 }));
 
-import { closeDb, getDb } from '../main/db/index';
+import { closeDb, getDb } from '@closure/storage-engine/db';
 import {
   clearLedger,
   insertUsageLog,
@@ -51,7 +53,7 @@ import {
   usageByKeyModelSince,
   usageByTaskSince,
   usageBillableByKeyModelSince,
-} from '../main/db/llmUsageLedgerRepository';
+} from '@closure/storage-engine/db/llmUsageLedgerRepository';
 
 // better-sqlite3 ABI gate (mirror mentionLedgerRepository.test.ts): skip the SQL
 // suite instead of failing when the native addon cannot load under plain-Node

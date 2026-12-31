@@ -6,7 +6,10 @@ import {
   vectorIntegrationDescriptor,
   VECTOR_POLICIES,
 } from '../db/vectorIntegration';
-import { isEmbeddingSweepInflight, startBackgroundEmbeddingSweep } from '../db/embeddingSweepGate';
+import {
+  isEmbeddingSweepInflight,
+  startBackgroundEmbeddingSweep,
+} from '@closure/storage-engine/db/embeddingSweepGate';
 import {
   resetAutoBackfillCooldown,
   schedulePendingIndexAutoBackfill,
@@ -47,20 +50,20 @@ import { rebuildProjectVectorSources } from '../db/vectorRebuild';
  */
 import type { IndexStatus, StoryRebuildResult } from '@closure/shared-contracts';
 import { isVectorArmDegraded } from '@closure/shared-contracts/server';
-import { registerGuardedIpc } from '../security/guardedIpc';
+import { createDomainActionRegistrar } from '../security/domainAction';
 import {
   assertNotShowcaseSandboxBilling,
   assertSenderBoundToProject,
   isShowcaseSandboxTarget,
-} from './showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 
 import { ASSET_CARD_SOURCE_KIND } from '../db/assetCardsIndexer';
 import { SETTING_MD_SOURCE_KIND } from '../db/settingMdIndexer';
 import { CHAPTER_SOURCE_KIND } from '../db/chapterChunkIndexer';
 import { CHAPTER_SUMMARY_SOURCE_KIND } from '../db/chapterSummaryIndexer';
-import { getProjectById } from '../db/projectRepository';
-import { getDb } from '../db';
-import { getLogger } from '../logger';
+import { getProjectById } from '@closure/storage-engine/db/projectRepository';
+import { getDb } from '@closure/storage-engine/db';
+import { getLogger } from '@closure/shell-core/logger';
 
 /**
  * `source_kind` for OrisonSpace file assets (project_assets rows). This is the
@@ -187,10 +190,18 @@ export interface RegisterClosureIndexIpcOptions {
 }
 
 export function registerClosureIndexIpc(options: RegisterClosureIndexIpcOptions = {}): void {
-  registerGuardedIpc('closure:index-status', {
-    frame: 'main',
+  const reg = createDomainActionRegistrar({ frame: 'main', auth: 'optional-project-bound' });
+  const resolveProjectIdTarget = (input: { projectId?: string } | undefined) => {
+    const pid = typeof input?.projectId === 'string' ? input.projectId : undefined;
+    const resolvedPath = pid ? getProjectById(pid)?.path : undefined;
+    return pid ? { projectId: pid, projectPath: resolvedPath } : undefined;
+  };
+  reg.action({
+    channel: 'closure:index-status',
+    sandboxWrite: 'allow',
+    resolveProjectTarget: resolveProjectIdTarget,
     handler: async (
-      event,
+      { event },
       input: { projectId?: string; triggerAutoBackfill?: boolean },
     ): Promise<IndexStatus> => {
       const projectId = input?.projectId?.trim() || null;
@@ -347,18 +358,13 @@ export function registerClosureIndexIpc(options: RegisterClosureIndexIpcOptions 
     },
   });
 
-  registerGuardedIpc('closure:rebuild-story-index', {
-    frame: 'main',
-    sandboxPolicy: 'deny-showcase-billing',
-    extractSandboxTarget: (input: { projectId?: string } | undefined) => {
-      const pid = typeof input?.projectId === 'string' ? input.projectId : undefined;
-      const resolvedPath = pid ? getProjectById(pid)?.path : undefined;
-      return { projectId: pid, projectPath: resolvedPath };
-    },
-    handler: async (event, input: { projectId: string }): Promise<StoryRebuildResult> => {
+  reg.action({
+    channel: 'closure:rebuild-story-index',
+    sandboxWrite: 'billing',
+    resolveProjectTarget: resolveProjectIdTarget,
+    handler: async ({ event }, input: { projectId: string }): Promise<StoryRebuildResult> => {
       const projectId = input?.projectId;
       const projectPath = projectId ? getProjectById(projectId)?.path : undefined;
-      assertNotShowcaseSandboxBilling({ projectId, projectPath, event });
       if (projectId) {
         assertSenderBoundToProject(event, {
           projectId,

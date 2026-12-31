@@ -11,14 +11,15 @@ import type {
   EntryId,
   EntryRecord,
 } from '@earendil-works/pi-durable';
-import { flushProjectBackupNow } from '../../../ipc/backupScheduler';
+import { flushProjectBackupNowViaHook } from '@closure/shell-core/core/backupHooks';
+import { registerPiDurableHostPorts } from '@closure/shell-core/core/piDurableHostPorts';
 import {
   canConsumeRefusalRetry,
   consumeRefusalRetry,
   createRefusalRetryBudget,
   type RefusalRetryBudget,
   type RefusalRetryStage,
-} from '../../tavernCompat/carrier/carrierTypes';
+} from '@closure/creative-domains/runtime/tavernCompat/carrier/carrierTypes';
 import {
   REFUSAL_ROLLBACK_OMIT_KIND,
   buildPostWriteContinuationAnchor,
@@ -36,10 +37,11 @@ import {
   streamReplacedBudgetKey,
   type TurnEntryLike,
   type TurnMutationWatermark,
-} from './refusalTurnRollback';
-import type { ProjectHostState, TurnOutcome } from './typesAndGuards';
+} from '@closure/pi-runtime-host/runtime/piDurable/dialogueHost/refusalTurnRollback';
+import type { ProjectHostState, TurnOutcome } from './types/internalHostState';
 
 export { isLikelyReadonlyToolName, isReadonlyToolCall };
+registerPiDurableHostPorts({ isReadonlyToolCall });
 
 const STREAM_REPLACED_DIAG_TYPE = 'closure.stream-replaced';
 const hostWatermarks = new WeakMap<ProjectHostState, Map<string, TurnMutationWatermark>>();
@@ -65,7 +67,7 @@ export function wrapPreWriteBackupExecutor(params: {
     if (!isReadonlyToolCall(call.toolName, call.args) && call.toolName !== 'ask_author') {
       const liveMode = resolvePermissionMode ? await resolvePermissionMode() : permissionMode;
       if (liveMode === 'execution' || liveMode === 'auto') {
-        checkpointPromise ??= flushProjectBackupNow(
+        checkpointPromise ??= flushProjectBackupNowViaHook(
           projectPath,
           `写前检查点 · ${call.toolName}`,
         ).catch(() => undefined);

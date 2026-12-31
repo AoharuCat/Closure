@@ -20,12 +20,12 @@ vi.mock('electron', () => ({
     decryptString: (value: Buffer) => value.toString().slice(3),
   },
 }));
-vi.mock('../main/logger', () => ({ getLogger: () => ({ warn() {}, info() {}, error() {} }) }));
-import {
-  _setModelConfigDirForTest,
-  readModelConfigFromDisk,
-  registerConfigIpc,
-} from '../main/ipc/configIpc';
+vi.mock('@closure/shell-core/logger', () => ({
+  getLogger: () => ({ warn() {}, info() {}, error() {} }),
+}));
+import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
+import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
+import { registerConfigIpc } from '../main/ipc/configIpc';
 
 let root: string;
 const credential = 'controlled-image-only-credential';

@@ -17,6 +17,8 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import type { ChapterReviewMetadata } from '@closure/shared-contracts';
+import { fetchAgentSession } from '../../shared/api/agent';
+import type { ChainRunState } from '../../shared/store/chainStreamBuffer';
 import type {
   EscalateFindingsEntry,
   EscalateFindingsItem,
@@ -25,20 +27,60 @@ import type {
 
 /** 审阅相位暂停卡形态（design §4.2 五暂卡 + stub 降级 + CR-10 临时 pending 占位）。 */
 export type ReviewPauseKind =
-  | 'final'
-  | 'escalate'
-  | 'brief'
-  | 'suspension'
-  | 'guard'
-  | 'draft'
-  | 'stub'
-  | 'pending';
+  'final' | 'escalate' | 'brief' | 'suspension' | 'guard' | 'draft' | 'stub' | 'pending';
 
 /**
  * CR-10（09-18 CR 批 B）：pending 窗宽——哨兵 paused 帧先于 chapter_review metadata 到达的
  * 传输窗（生产链两帧几乎同至；stub 车道永无 metadata）。超窗仍归 stub。
  */
 export const PENDING_PAUSE_WINDOW_MS = 8000;
+
+export function mapChainStatusToIndicator(
+  status: string,
+): 'running' | 'warning' | 'success' | 'error' | 'idle' {
+  if (status === 'running') return 'running';
+  if (status === 'paused') return 'warning';
+  if (status === 'completed') return 'success';
+  if (status === 'error') return 'error';
+  return 'idle';
+}
+
+export function extractBriefSummaryText(briefContent: unknown): string | null {
+  if (!briefContent || typeof briefContent !== 'object' || Array.isArray(briefContent)) {
+    return null;
+  }
+  const brief = briefContent as Record<string, unknown>;
+  const parts: string[] = [];
+  if (typeof brief.chapterTitle === 'string' && brief.chapterTitle.trim()) {
+    parts.push(brief.chapterTitle.trim());
+  }
+  if (typeof brief.goal === 'string' && brief.goal.trim()) parts.push(brief.goal.trim());
+  else if (typeof brief.summary === 'string' && brief.summary.trim()) {
+    parts.push(brief.summary.trim());
+  }
+  return parts.length > 0 ? parts.join(' — ') : null;
+}
+
+const checkpointReads = new WeakMap<ChainRunState, ReturnType<typeof fetchAgentSession>>();
+export function readPausedRunCheckpoint(
+  projectPath: string,
+  sessionId: string,
+  run: ChainRunState,
+  forceFresh = false,
+) {
+  let read = forceFresh ? undefined : checkpointReads.get(run);
+  if (!read) {
+    const tracked: ReturnType<typeof fetchAgentSession> = fetchAgentSession(
+      sessionId,
+      projectPath,
+    ).finally(() => {
+      if (checkpointReads.get(run) === tracked) checkpointReads.delete(run);
+    });
+    read = tracked;
+    checkpointReads.set(run, tracked);
+  }
+  return read;
+}
 
 /**
  * 观察链 paused 时的卡片形态派生。未 paused → null（相位机不进审阅）。

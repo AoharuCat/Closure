@@ -5,12 +5,12 @@ import { fileURLToPath } from 'node:url';
 import {
   createClaudeTurn,
   isolatedClaudeOptions,
-} from '../main/runtime/cliBridge/claudeCode/sdkSession';
-import { abortable, bounded } from '../main/runtime/cliBridge/claudeCode/process';
+} from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/sdkSession';
+import { abortable, bounded } from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/process';
 import { setup } from './claudeCodeCliQualificationFixture';
 import type { FixtureResponse } from './claudeCodeCliQualificationFixture';
-import { ClaudeFormatControl } from '../main/runtime/cliBridge/claudeCode/formatControl';
-import { claudeStructuredOutput } from '../main/runtime/cliBridge/claudeCode/structuredOutput';
+import { ClaudeFormatControl } from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/formatControl';
+import { claudeStructuredOutput } from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/structuredOutput';
 import { READER_AUDIT_WIRE_JSON_SCHEMA, type ThinkingControl } from '@closure/shared-contracts';
 
 const suite = process.env.CLOSURE_CLAUDE_LOOPBACK_TEST === '1' ? describe : describe.skip;

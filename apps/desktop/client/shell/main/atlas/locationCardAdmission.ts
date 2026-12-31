@@ -1,7 +1,7 @@
 import type { BrowserWindow, IpcMainInvokeEvent } from 'electron';
 import { createSceneAuthorCapture } from '../ipc/sceneAuthorContext';
-import { captureAuthorizedNativeProject } from '../ipc/nativeProjectAuthority';
-import { assertProjectRestoreAdmissionOpen } from '../fs/projectWriteLock';
+import { captureAuthorizedNativeProject } from '../core/nativeProjectAuthority';
+import { assertProjectRestoreAdmissionOpen } from '@closure/storage-engine/fs/projectWriteLock';
 import { acquireAtlasMainFeaturePort, type AtlasMainFeaturePortLease } from './registration';
 
 /** Capture before entering the field FIFO; the final guard and effect are synchronous. */

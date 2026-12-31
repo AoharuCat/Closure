@@ -167,8 +167,8 @@ describe('WorkspaceLayout workbench expanded mode', () => {
     expect(screen.queryByRole('tablist', { name: 'Bottom Panel Tabs' })).toBeNull();
   });
 
-  it('expanded is FULLSCREEN: workspace-main unmounted, workbench wrapper fills the row', async () => {
-    // dogfood 2026-08-21 拍板：放大 = 占满主区（主区不渲染），非原分屏形态。
+  it('expanded is FULLSCREEN: workspace-main kept mounted but hidden/inert, workbench wrapper fills the row', async () => {
+    // Wave #28 Focus Mode A：放大占满主区时保留 #main-content 挂载以保活编辑器状态，同时隐藏并置为 aria-hidden + inert。
     useAppStore.setState({
       agentPanelOpen: true,
       agentExpanded: true,
@@ -177,8 +177,11 @@ describe('WorkspaceLayout workbench expanded mode', () => {
     await waitFor(() => {
       expect(container.querySelector('.workspace-row--expanded')).not.toBeNull();
     });
-    // 主区整体不挂载（占满 = 独占，不是并排）。
-    expect(container.querySelector('#main-content')).toBeNull();
+    const main = container.querySelector('#main-content') as HTMLElement | null;
+    expect(main).not.toBeNull();
+    expect(main?.style.display).toBe('none');
+    expect(main?.getAttribute('aria-hidden')).toBe('true');
+    expect(main?.hasAttribute('inert')).toBe(true);
     const dominant = container.querySelector('.workspace-workbench-dominant') as HTMLElement;
     expect(dominant).not.toBeNull();
     expect(dominant.style.flex).toContain('1');

@@ -2,7 +2,7 @@ import { expect } from 'vitest';
 import { registry } from '@closure/desktop-agent';
 import { makeAtlasCommand, type AtlasWorkspace } from '@closure/shared-contracts/atlas';
 import { atlasAgentParamsSchema, type AtlasAgentToolContext } from '../main/atlas/agentActions';
-import { withNativeReadonlySnapshot } from '../main/runtime/piDurable/nativeReadonlySnapshot';
+import { withNativeReadonlySnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlySnapshot';
 import { nativeSourceHash } from '../main/runtime/piDurable/nativeOperationTool';
 import type { Fixture } from './atlasAgentWrite.fixture';
 import { actualActions } from './atlasAgentWrite.fixture';

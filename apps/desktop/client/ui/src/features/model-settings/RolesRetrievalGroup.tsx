@@ -7,6 +7,7 @@ import { SettingsCard, SettingsGroup } from '../../shared/components/settings/Se
 import { canaryProbeVisionModel } from '../../shared/api/researchConfig';
 import { useConfirmStore } from '../../shared/store/confirmStore';
 import { useAppStore } from '../../shared/store/appStore';
+import { useLocalEmbeddingStore } from '../../shared/store/localEmbeddingStore';
 import { useToastStore } from '../../shared/store/toastStore';
 import {
   groupEnabledModelsByCapability,
@@ -17,6 +18,8 @@ import {
 import { isLocalEmbeddingAvailableOrActive } from '../kb-index/sdkNwmController';
 import { refValue, retrievalModelKeys, staleOption, type RolesT } from './rolesModel';
 import type { CliModelDiscoveries } from './useCliModelDiscovery';
+import { hasDesktopMethod } from '../../shared/api/callDesktop';
+import { FieldError } from '../../shared/components/feedback';
 
 type Props = {
   t: RolesT;
@@ -152,8 +155,8 @@ export function RolesRetrievalGroup({
   bridgeAuthorized = false,
 }: Props) {
   const showToast = useToastStore((s) => s.showToast);
-  const localEmbeddingStatus = useAppStore((s) => s.localEmbeddingStatus);
-  const readLocalEmbedding = useAppStore((s) => s.readLocalEmbedding);
+  const localEmbeddingStatus = useLocalEmbeddingStore((s) => s.localEmbeddingStatus);
+  const readLocalEmbedding = useLocalEmbeddingStore((s) => s.readLocalEmbedding);
   const [canary, setCanary] = useState<CanaryState>({ status: 'idle' });
   const embeddingId = useId();
   const rerankId = useId();
@@ -161,10 +164,7 @@ export function RolesRetrievalGroup({
 
   useEffect(() => {
     if (localEmbeddingStatus) return;
-    if (
-      typeof window === 'undefined' ||
-      typeof window.closureDesktop?.localMl?.embeddingRead !== 'function'
-    ) {
+    if (typeof window === 'undefined' || !hasDesktopMethod('localMl', 'embeddingRead')) {
       return;
     }
     void readLocalEmbedding();
@@ -352,10 +352,10 @@ export function RolesRetrievalGroup({
           </span>
         ) : null}
         {canary.status === 'strip' || canary.status === 'fail' ? (
-          <span className="research-status is-fail" role="alert">
+          <FieldError className="research-status is-fail" role="alert">
             <span className="research-status-dot is-fail" aria-hidden="true" />
             {canary.message}
-          </span>
+          </FieldError>
         ) : null}
         <span className="model-roles-hint">
           {modelConfig.visionModel

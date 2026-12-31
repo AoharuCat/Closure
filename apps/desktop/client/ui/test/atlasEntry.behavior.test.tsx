@@ -12,6 +12,7 @@ import {
 } from '../src/features/structure/sceneDetailPaneState';
 import { translate } from '../src/shared/i18n/useI18n';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useStructureStore } from '../src/shared/store/structureStore';
 import { runProjectResets } from '../src/shared/store/resetRegistry';
 import { ClosureFluentProvider } from '../src/shared/themes/ClosureFluentProvider';
 
@@ -70,8 +71,8 @@ describe('world map entry', () => {
     mount(<SideNav onSelectPage={selected} />);
     const entry = screen.getByRole('button', { name: 'World atlas' });
     const graph = screen.getByRole('button', { name: 'Character relationships' });
-    expect(graph.closest('.icon-rail-slot')?.nextElementSibling).toBe(
-      entry.closest('.icon-rail-slot'),
+    expect(graph.closest('.icon-rail-slot')?.parentElement?.nextElementSibling).toBe(
+      entry.closest('.icon-rail-slot')?.parentElement,
     );
     fireEvent.click(entry);
     expect(entry).toHaveAttribute('aria-current', 'page');
@@ -150,7 +151,8 @@ describe('world map entry', () => {
       ],
       edges: [],
     });
-    useAppStore.setState({ creativeFields: { scene_graph: graph }, selectedNodeId: sceneId });
+    useAppStore.setState({ creativeFields: { scene_graph: graph } });
+    useStructureStore.setState({ selectedNodeId: sceneId });
     setSceneDetailPaneTab('reference');
     mount(<SceneDetailPane />);
     fireEvent.click(screen.getByRole('button', { name: 'View scene in map' }));

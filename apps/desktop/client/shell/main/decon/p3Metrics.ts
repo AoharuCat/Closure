@@ -26,15 +26,15 @@ import {
   plotRulerProfileSchema,
   resolveGenrePlotRulerPreset,
 } from '@closure/shared-contracts';
-import { getDb } from '../db/index';
-import { resolveJobTargetChapters } from './deconScope';
+import { getDb } from '@closure/storage-engine/db';
+import { resolveJobTargetChapters } from '@closure/creative-domains/decon/deconScope';
 import {
   getDeconPassState,
   getDeconProduct,
   listDeconChapterFacts,
   listDeconProducts,
   upsertDeconProduct,
-} from '../db/closure-decon';
+} from '@closure/storage-engine/db/closure-decon';
 import {
   splitParagraphBlocks,
   stripChapterMarkerLines,
@@ -1578,8 +1578,7 @@ export interface SpatialLadderMetrics {
 }
 
 export type SpatialLadderChapterFactsInput =
-  | ReadonlyMap<number, DeconFacts>
-  | ReadonlyArray<{ chapterIndex: number; facts: DeconFacts }>;
+  ReadonlyMap<number, DeconFacts> | ReadonlyArray<{ chapterIndex: number; facts: DeconFacts }>;
 
 function normalizeChapterFactsList(
   input: SpatialLadderChapterFactsInput,

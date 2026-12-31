@@ -1,21 +1,4 @@
-/**
- * 「手艺」页组件测试（E10.2b W5.6）。
- *
- * 覆盖：
- * - 队列渲染：四 tab + 统计头 + 并排待决段 + 按材料分组组头 + 状态徽章 + 置信三档 chip
- *   （data-craft-confidence）+ tags chips 点击过滤；
- * - 卡编辑表单：**blur 落盘 + 回声抑制**（编辑中 detail 服务器刷新不覆写草稿）+
- *   **Pattern 3b 跨字段草稿保留**（title blur 保存 → points 未 blur 草稿存活）+
- *   **编辑即降级可见反馈**（verified 卡编辑成功 → savedDowngraded toast + 状态徽章翻
- *   pending_review）+ rank 三档控件（teachingRank 走 card-review、不动卡状态语义）+
- *   驳回带理由 + 标记已核；
- * - 并排对比：两栏（newClaim/既有卡）渲染 + 三动作（merge → resolve + toast + 回列表）；
- * - 废弃区：rejected 卡救回（card-review recover）；
- * - 词表管理：pending 词目核准 + 归并（目标选择器 + movedCards toast）。
- *
- * mock 形态照 spec/ui/testing.md + materialsPage.test.tsx 谱：useI18n mock（t 返回键名）
- * + hand-made vi.fn 挂桥 + data-* 锚 + 真实 useAppStore 两步落种。
- */
+/** CraftPage 组件测试：队列渲染、卡编辑表单（blur 落盘/回声抑制/Pattern 3b/降级反馈）、并排对比、废弃区救回与词表管理。 */
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -29,10 +12,11 @@ vi.mock('../src/shared/i18n/useI18n', () => ({
   detectSystemLocale: () => 'zh-CN',
   availableLocales: ['zh-CN', 'en-US'],
 }));
-
 import { CraftPage } from '../src/features/craft/CraftPage';
 import { CraftPackDetail } from '../src/features/craft/CraftPackDetail';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useCraftStore } from '../src/shared/store/craftStore';
+import { useDeconStore } from '../src/shared/store/deconStore';
 import { useToastStore } from '../src/shared/store/toastStore';
 import type {
   CraftCard,
@@ -279,7 +263,7 @@ function seedState(craft: Record<string, unknown> = {}) {
     activePage: 'craft',
     agentPanelOpen: false,
   } as any);
-  useAppStore.setState({
+  useCraftStore.setState({
     craftTab: 'queue',
     craftTagFilter: [],
     craftMaterialFilter: null,
@@ -303,6 +287,7 @@ function seedState(craft: Record<string, unknown> = {}) {
     craftDistillProgress: {},
     craftMaterialNamesLoadedForProjectId: '00001',
     craftMaterialNames: { 'mat-aaaaaaaaaaaa': '讲义一', 'mat-bbbbbbbbbbbb': '讲义二' },
+    craftSurfacesVisible: true,
     ...craft,
   } as any);
 }
@@ -470,7 +455,7 @@ describe('卡编辑表单（视图 2——blur 落盘/回声抑制/Pattern 3b/�
     fireEvent.change(titleInput, { target: { value: '打字中草稿' } });
     // 服务器刷新（他处 verify / 事件 force 重拉回读——slice 直写 detail）。
     await act(async () => {
-      useAppStore.setState({
+      useCraftStore.setState({
         craftCardDetail: fullCardFixture({ title: '服务器新名', status: 'verified' }),
       } as any);
     });
@@ -524,7 +509,9 @@ describe('卡编辑表单（视图 2——blur 落盘/回声抑制/Pattern 3b/�
     const titleInput = query('[data-craft-field="title"]') as HTMLInputElement;
     fireEvent.change(titleInput, { target: { value: '   ' } });
     fireEvent.blur(titleInput);
-    await new Promise((r) => setTimeout(r, 30));
+    await act(async () => {
+      await Promise.resolve().then(() => undefined);
+    });
     expect(patchCardSpy).not.toHaveBeenCalled();
     expect((query('[data-craft-field="title"]') as HTMLInputElement).value).toBe('先抑后扬');
   });
@@ -544,9 +531,9 @@ describe('卡编辑表单（视图 2——blur 落盘/回声抑制/Pattern 3b/�
   it('标记已核 / 驳回带理由', async () => {
     await openCard();
     fireEvent.click(query('[data-craft-action="verify"]'));
-    await waitFor(() => {
-      expect(reviewCardSpy).toHaveBeenCalledWith({ cardId: 'card-aaaaaaaaaaaa', action: 'verify' });
-    });
+    await waitFor(() =>
+      expect(reviewCardSpy).toHaveBeenCalledWith({ cardId: 'card-aaaaaaaaaaaa', action: 'verify' }),
+    );
     fireEvent.click(query('[data-craft-action="reject"]'));
     fireEvent.change(query('[data-craft-field="rejectReason"]'), {
       target: { value: '主张不成立' },
@@ -667,7 +654,7 @@ describe('并排对比（视图 3——三动作）', () => {
     });
     // slice 重拉清了并排队列（mock 返回空）——再置回 fixture 后走驳回动作。
     await act(async () => {
-      useAppStore.setState({ craftMergeReviews: [reviewFixture()] } as any);
+      useCraftStore.setState({ craftMergeReviews: [reviewFixture()] } as any);
     });
     fireEvent.click(query('[data-craft-review="mrev-aaaaaaaaaaaa"]'));
     await waitFor(() => {
@@ -776,9 +763,8 @@ describe('批量蒸馏入口（CR-2b-20——distill-status 清单驱动）', ()
     await act(async () => {
       render(<CraftPage />);
     });
-    // 材料池加载完成（默认 mock = ready 材料 mat-a，被 done 台账过滤）→ 恒置灰。
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 30));
+      await Promise.resolve().then(() => undefined);
     });
     const btn = query('[data-craft-action="batch-distill"]') as HTMLButtonElement;
     expect(btn.disabled).toBe(true);
@@ -885,7 +871,7 @@ describe('键盘可达（CR-2b-29——卡行/审阅行 Enter/Space 打开）', 
     const chip = row.querySelector('[data-craft-similarity="0.91"]') as HTMLElement;
     fireEvent.keyDown(chip, { key: 'Enter' });
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 20));
+      await Promise.resolve().then(() => undefined);
     });
     expect(document.querySelector('[data-craft-review-view]')).toBeNull();
     // 行自身 Space → 开并排对比。
@@ -1075,6 +1061,8 @@ describe('拆书配方包一键套用与定位原拆书会话', () => {
       projectWritingRulesByPath: { '/proj-1': { bookDistributionProfile: 'public_serialized' } },
       creativeFields: { creative_brief: {} },
       updateField: updateFieldSpy,
+    } as any);
+    useDeconStore.setState({
       openDeconJob: openDeconJobSpy,
     } as any);
 

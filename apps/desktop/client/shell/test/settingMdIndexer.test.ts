@@ -6,18 +6,18 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import type { ResolvedModel } from '@closure/shared-contracts';
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
 import Database from 'better-sqlite3';
-import { setDocSummaryNativeRouter } from '../main/db/docSummaryNativeRoute';
+import { setDocSummaryNativeRouter } from '@closure/storage-engine/db/docSummaryNativeRoute';
 import type {
   DocSummaryNativeContext,
   DocSummaryNativeRouter,
   DocSummaryTarget,
-} from '../main/db/docSummaryNativeRoute';
+} from '@closure/storage-engine/db/docSummaryNativeRoute';
 import {
   closeVectorIntegration,
   installSyntheticVectorOwner,
 } from './helpers/syntheticVectorOwner';
 
-vi.mock('../main/graphRag/generationRepository', () => ({
+vi.mock('@closure/storage-engine/graphRag/generationRepository', () => ({
   initSdkNwmGenerationSchema: () => undefined,
 }));
 
@@ -75,10 +75,13 @@ import {
   reindexAllSettingMd,
 } from '../main/db/settingMdIndexer';
 import { EMBED_DIM, floatArrayToBuffer } from '../main/db/closureIndexer';
-import { listSettingMdFiles } from '../main/db/settingMdPaths';
-import { closeDb, getDb } from '../main/db/index';
-import { ensureProject, getProject } from '../main/db/projectRepository';
-import { isSqliteVecAvailable, resetSqliteVecState } from '../main/db/sqliteVecLoader';
+import { listSettingMdFiles } from '@closure/storage-engine/db/settingMdPaths';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { ensureProject, getProject } from '@closure/storage-engine/db/projectRepository';
+import {
+  isSqliteVecAvailable,
+  resetSqliteVecState,
+} from '@closure/storage-engine/db/sqliteVecLoader';
 
 // better-sqlite3 is a native addon rebuilt against Electron's ABI; under plain-Node
 // vitest its ABI may not match, so the SQL integration suite skips (same gate as
@@ -1212,7 +1215,7 @@ describe.skipIf(!sqliteUsable)('enhanced summary publication (setting)', () => {
     clean();
     mkdirSync(PROJECT_DIR, { recursive: true });
     const { createEmptyProjectDocument, saveProject } = await import('../main/sync');
-    const { allowPath } = await import('../main/ipc/pathGuard');
+    const { allowPath } = await import('@closure/shell-core/core/pathGuard');
     allowPath(PROJECT_DIR);
     saveProject(PROJECT_DIR, createEmptyProjectDocument('Summary fixture'));
     seedProject();
@@ -1324,9 +1327,9 @@ describe.skipIf(!sqliteUsable)('enhanced summary publication (setting)', () => {
   it('routes actual cached text even when a current dual-vector hash would ordinarily skip', async () => {
     const vectors = await import('../main/db/vectorIntegration');
     const { createRecipe, describeEmbeddingRecipe } = await import(
-      '../main/model/localEmbedding/recipe'
+      '@closure/pi-runtime-host/model/localEmbedding/recipe'
     );
-    const { createLocalResources } = await import('../main/runtime/localResources');
+    const { createLocalResources } = await import('@closure/shell-core/core/localResources');
     const recipe = createRecipe({
       mode: 'local',
       selectionRevision: 'summary-fixture',
@@ -1392,9 +1395,9 @@ describe.skipIf(!sqliteUsable)('enhanced summary publication (setting)', () => {
   it('rejects an actual CAS conflict after asynchronous dual-vector preparation', async () => {
     const vectors = await import('../main/db/vectorIntegration');
     const { createRecipe, describeEmbeddingRecipe } = await import(
-      '../main/model/localEmbedding/recipe'
+      '@closure/pi-runtime-host/model/localEmbedding/recipe'
     );
-    const { createLocalResources } = await import('../main/runtime/localResources');
+    const { createLocalResources } = await import('@closure/shell-core/core/localResources');
     const recipe = createRecipe({
       mode: 'local',
       selectionRevision: 'summary-cas',

@@ -1,3 +1,4 @@
+import { resolveSceneEpisodeIds } from '@closure/shared-contracts/renderer';
 import { promiseRegistrySchema, type SourceRef } from '@closure/shared-contracts';
 import type {
   PromiseWorkspaceDesktopApi,
@@ -33,12 +34,7 @@ export function promiseWorkspaceRead(
     scenes: (snapshot.graph?.nodes ?? []).map((row) => ({
       id: row.id,
       title: row.title ?? row.id,
-      episodeIds: [
-        ...new Set([
-          ...(row.episodeId ? [row.episodeId] : []),
-          ...(row.presentationSpans ?? []).map((span) => span.episodeId),
-        ]),
-      ],
+      episodeIds: resolveSceneEpisodeIds(row, snapshot.episodeOutlines),
     })),
     authorProgress: snapshot.progress,
   };

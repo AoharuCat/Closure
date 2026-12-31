@@ -22,7 +22,7 @@ vi.mock('../main/research/browserHost', () => ({
   browserResearchHost: { list: state.list, control: state.control },
 }));
 import { registerBrowserResearchIpc } from '../main/ipc/browserResearchIpc';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { rmBestEffort } from './rmBestEffort';
 const frame = {},
   sender = { id: 41, mainFrame: frame, isDestroyed: () => false };

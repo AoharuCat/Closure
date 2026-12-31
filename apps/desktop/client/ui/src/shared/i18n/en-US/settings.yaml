@@ -324,9 +324,9 @@ settings:
   studioUsageOverviewLabel: "Local generation statistics"
   studioUsageOverviewMetrics: "Today: {today} images · Last 7 days: {week} images · Estimated total: {anlas} Anlas"
   studioUsageResetBtn: "Reset Statistics"
-  studioPreferences: "Generation & Agent Guardrails"
+  studioPreferences: "Generation & Image Assistant"
   studioPreferencesSubtitle: "Configure default workbench generation parameters, Closure Agent collaboration guardrails, and built-in AI assistant routing."
-  studioPreferencesSavedNotice: "Generation preferences and Agent guardrails saved."
+  studioPreferencesSavedNotice: "Generation preferences and image assistant guardrails saved."
   studioDefaultParamsGroup: "Workbench Default Generation Parameters"
   studioDefaultParamsGroupDesc: "Control the default model for new blank works and continuous generation behavior."
   studioBlankModelLabel: "Default model for new blank works"
@@ -512,7 +512,7 @@ settings:
   contextRedline: "Compaction redline"
   contextRedlineHint: "Below the redline nothing is compacted (thinking history is kept verbatim); at the redline history is auto-compacted; when the window cannot fit the request, compaction is forced regardless."
   defaultWorkbenchModeGroup: "New conversation execution mode"
-  defaultWorkbenchModeGroupDesc: "Choose the default permission mode for new blank conversations (the read-only showcase project stays locked to Discuss)."
+  defaultWorkbenchModeGroupDesc: "Choose the default permission mode for new blank conversations."
   defaultWorkbenchMode: "Default work mode"
   defaultWorkbenchModeDesc: "Choose the default permission mode for new conversations. With Execute or Remember last choice (when last was Execute), editing settings, outlines, and chapters will no longer repeatedly prompt Before work begins. Read-only showcase projects stay locked to Discuss, and irreversible actions such as delete or rollback still require confirmation."
   defaultWorkbenchModeRemember: "Remember last choice"
@@ -701,6 +701,14 @@ settings:
   clientIdentityPi: "Pi default identity"
   clientIdentityClosure: "Closure identity"
   keyTimeoutSeconds: "Timeout (seconds)"
+  keyTimeoutSecondsDesc: "Controls the first-token / connection wait timeout. Leave blank to use the active global policy default ({seconds}s)."
+  keyTimeoutSecondsOverriddenHint: "Global timeout limit is disabled; this per-provider timeout is temporarily inactive (saved value is preserved)."
+  requestTimeoutPolicyTitle: "Request timeout policy"
+  requestTimeoutPolicyDesc: "Controls first-token wait, stream idle, and background task timeout limits across all model requests. Changes take effect immediately."
+  requestTimeoutPolicyStandard: "Standard relaxed (Recommended · 180s first token / 360s background)"
+  requestTimeoutPolicyExtended: "Extended tolerance (300s first token / 600s background)"
+  requestTimeoutPolicyUnlimited: "Disable timeout limit (unlimited)"
+  requestTimeoutPolicyUnlimitedHint: "Automatic request and stream timeouts are disabled for all model requests (including HTTP, Google, ChatGPT plan, and CLI), overriding per-provider timeout values. Click Stop manually if a remote endpoint hangs."
   keyStreamingDisabled: "Disable streaming output"
   keyStreamingDisabledHint: "No live output while streaming is off — the full result arrives at once (for gateways with broken streaming)."
   keyVerifySsl: "Skip certificate verification"
@@ -942,6 +950,14 @@ settings:
   decisionAddModelAction: "Add model"
   decisionDuplicateModel: "Model \"{id}\" already exists"
   decisionNoModelsHint: "No Decision models yet — enter a model ID above and add at least one before saving."
+  manualAddModelAction: "Add model manually"
+  manualModelTitle: "Add custom model"
+  manualModelDesc: "Manually enter a custom request model ID when the endpoint does not support listing models; added models are enabled by default."
+  manualModelIdPlaceholder: "e.g. deepseek-chat / qwen-max"
+  manualModelCapabilityLabel: "Capability"
+  manualModelSubmitAction: "Add model"
+  manualModelCloseAction: "Hide"
+  refreshFailedManualHint: "If this endpoint does not support listing models, you can add a custom model ID manually."
   decisionVisionHint: "Declares whether this Decision model accepts static image inputs; unsupported models receive text only."
   decisionConfigInvalid: "Invalid Decision connection settings: check the endpoint URL (https:// for hosted, loopback for llama.cpp, no query/hash) or SemIf executable."
   decisionModelInvalid: "Decision models belong exclusively to dedicated Decision connections and cannot carry extraBody or image API settings."
@@ -1022,6 +1038,12 @@ settings:
     modelsCount: "{count} models found"
     latencyMs: "{ms} ms"
     prefillAction: Prefill provider
+  postWriteMode:
+    groupTitle: Post-write sync
+    label: Default post-write sync mode
+    hint: Choose how thoroughly drafts archive and update story records after each chapter. You can still override this for a single run.
+    full5Axis: Full 5-axis sync (14 steps)
+    compactBudgeted: Compact budget mode (2 steps, saves quota & time)
 welcome:
   brand: "Closure"
 update:

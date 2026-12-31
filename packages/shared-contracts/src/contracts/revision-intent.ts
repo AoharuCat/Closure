@@ -79,6 +79,19 @@ export const REVISION_SCOPES = ['surgical', 'whole_chapter_reshape'] as const;
 export type RevisionScope = (typeof REVISION_SCOPES)[number];
 export const revisionScopeSchema = z.enum(REVISION_SCOPES);
 
+/** Accepts UI alias `'local_patch'` alongside canonical `'surgical' | 'whole_chapter_reshape'`. */
+export const REVISION_SCOPE_INPUT_VALUES = [
+  'surgical',
+  'local_patch',
+  'whole_chapter_reshape',
+] as const;
+export type RevisionScopeInput = (typeof REVISION_SCOPE_INPUT_VALUES)[number];
+export const revisionScopeInputSchema = z.enum(REVISION_SCOPE_INPUT_VALUES);
+
+export function normalizeRevisionScope(value: unknown): RevisionScope {
+  return value === 'whole_chapter_reshape' ? 'whole_chapter_reshape' : 'surgical';
+}
+
 export const REVISION_INTENT_SOURCES = [
   'user-directive',
   'audit-finding',

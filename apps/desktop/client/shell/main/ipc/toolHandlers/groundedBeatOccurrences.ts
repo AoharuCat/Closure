@@ -18,14 +18,14 @@ import { readEvidenceBudgetSchema } from '@closure/shared-contracts/agent-tools'
 import { chapterFinalSourceText } from '@closure/shared-contracts/server';
 import { NarrativeReadScope } from '../../db/narrativeReadQualification';
 import { qualifySource, resolveProjectWorkIdentity } from '../../fs/sourceObserver';
-import { getProject } from '../../db/projectRepository';
+import { getProject } from '@closure/storage-engine/db/projectRepository';
 import { readChapterSourceChecked } from '../../db/chapterChunkIndexer';
-import { nativeSourceHash } from '../../runtime/piDurable/nativeOperationTool';
+import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { readNativeManualChapterDetached } from '../../runtime/piDurable/nativeManualChapterRead';
-import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '../../runtime/piDurable/nativeSessionPresentationWitness';
+import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '@closure/pi-runtime-host/runtime/piDurable/nativeSessionPresentationWitness';
 import {
   assertNativeChapterSourceCurrent,
-  readNativeChapterProjectDocumentWithSha,
+  readNativeChapterProjectDocumentWithShaReadonly,
 } from '../../runtime/nativeChapterSourceReceipt';
 import type { ToolHandler, ToolHandlerContext, ToolExecuteResponse } from './types';
 
@@ -210,7 +210,8 @@ export async function bindGroundedBeatActions(
         let target = beat;
         if (key === 'patch') {
           const current = promiseRegistrySchema.parse(
-            readNativeChapterProjectDocumentWithSha(ctx.projectDir).doc.promise_registry ?? {},
+            readNativeChapterProjectDocumentWithShaReadonly(ctx.projectDir).doc.promise_registry ??
+              {},
           );
           const registry = applyPromiseActions(
             current,
@@ -334,7 +335,7 @@ export function sourceBeatOccurrences(
       const scope = await NarrativeReadScope.open(projectId, ctx);
       if (scope.context.pov.kind === 'character')
         return finish(fail('character-disclosure-span-unverified'));
-      const snapshot = readNativeChapterProjectDocumentWithSha(ctx.projectDir);
+      const snapshot = readNativeChapterProjectDocumentWithShaReadonly(ctx.projectDir);
       const fieldValue = snapshot.doc[field];
       const raw = record(fieldValue);
       const beats = Array.isArray(raw.beats) ? raw.beats : [];
@@ -459,7 +460,9 @@ export function sourceBeatOccurrences(
           )
             throw new Error('grounding-author-changed');
         }
-        if (readNativeChapterProjectDocumentWithSha(ctx.projectDir).sha256 !== snapshot.sha256)
+        if (
+          readNativeChapterProjectDocumentWithShaReadonly(ctx.projectDir).sha256 !== snapshot.sha256
+        )
           throw new Error('ledger-changed');
         scope.assertSourcesCurrent();
       };

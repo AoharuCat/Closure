@@ -18,15 +18,15 @@ vi.mock('@closure/desktop-agent', async (original) => ({
   }),
 }));
 
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
-import { canonicalJsonHash } from '../../main/runtime/storeRuntimeCore';
-import { readCurrentChapterReview } from '../../main/runtime/piDurable/currentChapterReview';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
+import { readCurrentChapterReview } from '@closure/pi-runtime-host/runtime/piDurable/currentChapterReview';
 import {
   OPERATION_CALL_KEY_REVISION,
   OPERATION_ORIGIN_REVISION,
   OPERATION_REVISION,
-} from '../../main/runtime/piDurable/nativeOperation';
-import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '../../main/runtime/piDurable/nativeSessionPresentationWitness';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
+import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '@closure/pi-runtime-host/runtime/piDurable/nativeSessionPresentationWitness';
 import { rmBestEffort } from './piDurableFixture';
 
 describe('readCurrentChapterReview live in-flight parent lineage (#S5-10)', () => {

@@ -15,11 +15,13 @@ vi.mock('electron', () => ({
     decryptString: (bytes: Buffer) => bytes.toString().slice(10),
   },
 }));
-vi.mock('../../main/db/index', () => ({ closeDb: vi.fn() }));
-vi.mock('../../main/logger', () => ({ getLogger: () => ({ warn: vi.fn(), info: vi.fn() }) }));
-import { _setModelConfigDirForTest } from '../../main/ipc/configIpc';
-import { importSelectedGoogleCredential } from '../../main/runtime/piDurable/googleCredentials';
-import { generatePiTextAttempt } from '../../main/runtime/piDurable/piTextCarrier';
+vi.mock('@closure/storage-engine/db', () => ({ closeDb: vi.fn() }));
+vi.mock('@closure/shell-core/logger', () => ({
+  getLogger: () => ({ warn: vi.fn(), info: vi.fn() }),
+}));
+import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
+import { importSelectedGoogleCredential } from '@closure/pi-runtime-host/runtime/piDurable/googleCredentials';
+import { generatePiTextAttempt } from '@closure/pi-runtime-host/runtime/piDurable/piTextCarrier';
 
 let directory: string;
 let resolved: ResolvedModel;

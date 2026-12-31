@@ -12,15 +12,15 @@ import {
   readLinuxProcessIdentity,
   resetLinuxProcBootTimeCacheForTest,
   snapshotLinuxProcesses,
-} from '../main/mcp/linuxProcTree';
+} from '@closure/pi-runtime-host/mcp/linuxProcTree';
 import {
   _setProcTreeDepsForTest,
   getProcessIdentity,
   isPidAliveWithIdentity,
   killProcessTree,
   snapshotProcesses,
-} from '../main/mcp/procTree';
-import { resolveLinuxStdioEnv } from '../main/mcp/owner';
+} from '@closure/pi-runtime-host/mcp/procTree';
+import { resolveLinuxStdioEnv } from '@closure/pi-runtime-host/mcp/owner';
 
 const tempDirs: string[] = [];
 

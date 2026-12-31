@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-vi.mock('../../main/db/index', () => ({
+vi.mock('@closure/storage-engine/db', () => ({
   closeDb: () => undefined,
   getDb: () => {
     throw new Error('pure projection must not open machine DB');

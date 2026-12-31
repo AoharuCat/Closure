@@ -401,6 +401,54 @@ function verifyMacAppBundleInternal({
     } catch (err) {
       errors.push(err instanceof Error ? err.message : String(err));
     }
+
+    // 10. @closure/native-core target-arch .node present & no foreign-platform copies
+    const closureScopeDir = path.join(unpackedNodeModules, '@closure');
+    const nativeCoreRoot = path.join(closureScopeDir, 'native-core');
+    const foundNativeCoreTriples = new Set();
+    if (existsSync(closureScopeDir)) {
+      for (const entry of readdirSync(closureScopeDir, { withFileTypes: true })) {
+        if (!entry.isDirectory() || !entry.name.startsWith('native-core-')) continue;
+        const triple = entry.name.slice('native-core-'.length);
+        const expectedNode = path.join(
+          closureScopeDir,
+          entry.name,
+          `closure-native-core.${triple}.node`,
+        );
+        if (isNonEmptyFile(expectedNode)) foundNativeCoreTriples.add(triple);
+        if (!requiredArches.some((a) => triple === `darwin-${a}`)) {
+          errors.push(`Unexpected foreign/mismatched @closure/native-core package: ${entry.name}`);
+        }
+      }
+    }
+    if (existsSync(nativeCoreRoot)) {
+      for (const entry of readdirSync(nativeCoreRoot, { withFileTypes: true })) {
+        if (!entry.isFile()) continue;
+        const m = /^closure-native-core\.(.+)\.node$/.exec(entry.name);
+        if (!m) continue;
+        const triple = m[1];
+        if (isNonEmptyFile(path.join(nativeCoreRoot, entry.name))) {
+          foundNativeCoreTriples.add(triple);
+        }
+        if (!requiredArches.some((a) => triple === `darwin-${a}`)) {
+          errors.push(`Unexpected foreign/mismatched @closure/native-core binary: ${entry.name}`);
+        }
+      }
+    }
+    if (foundNativeCoreTriples.size > 0) {
+      const missingNativeCore = requiredArches.filter(
+        (a) => !foundNativeCoreTriples.has(`darwin-${a}`),
+      );
+      if (missingNativeCore.length > 0) {
+        errors.push(
+          `Missing @closure/native-core binary for darwin-${missingNativeCore.join('/')}`,
+        );
+      } else {
+        passed.push(`@closure/native-core verified for darwin-${arch}`);
+      }
+    } else {
+      errors.push(`Missing @closure/native-core binary for darwin-${arch}`);
+    }
   }
 
   let codesign;

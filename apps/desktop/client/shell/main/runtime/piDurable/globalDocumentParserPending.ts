@@ -4,8 +4,8 @@ import {
   sourceLifecycleRefSchema,
   type PiNativeGlobalMaterialScope,
 } from '@closure/shared-contracts';
-import { DOCUMENT_PARSE_KEY_SEPARATOR } from '../../research/documentParseNativeStore';
-import { isPlainObject } from './runBudget';
+import { DOCUMENT_PARSE_KEY_SEPARATOR } from '@closure/media-research/research/documentParseNativeStore';
+import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
 
 export interface GlobalParserDocumentRow {
   id: number;

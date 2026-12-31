@@ -1,6 +1,10 @@
+import '../../shared/styles/layout/pages.css';
+import '../../shared/styles/layout/statusbar.css';
+import '../../shared/styles/layout/workspace-panes.css';
 import {
   lazy,
   Suspense,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -13,27 +17,45 @@ import { ResizeHandle } from '../../shared/components/ResizeHandle';
 import { PageSkeleton } from '../../shared/components/PageSkeleton';
 import { ErrorBoundary } from '../../shared/components/ErrorBoundary';
 import { Button, FluentIcon, Tooltip } from '../../shared/components/fluent';
-import { ContentTransition, FadeRise, SlideIn } from '../../shared/components/motion';
+import { FadeRise, SlideIn } from '../../shared/components/motion';
 import { useAppStore } from '../../shared/store/appStore';
 import { hasActiveBlockingModal } from '../../shared/store/modalStackStore';
-import { useI18n } from '../../shared/i18n/useI18n';
+import { useConfirmStore } from '../../shared/store/confirmStore';
+import { ensureI18nDomains, useI18n } from '../../shared/i18n/useI18n';
 import { useProjectTreeResize, useAgentPanelResize } from '../../shared/hooks/usePanelResize';
 import { useBottomPanelLayout } from '../../features/bottom-panel/useBottomPanelLayout';
 import { useAutoSave } from '../../shared/hooks/useAutoSave';
 import { StatusBar } from '../../features/status-bar/StatusBar';
-import { deriveWorkspaceLayout, type WorkspaceLayoutModel } from './workspaceLayoutModel';
+import {
+  bindFocusWorkbenchKeyListener,
+  bindSidebarOverlayEscape,
+  buildAgentPaneStyle,
+  buildWorkspaceBodyStyle,
+  observeElementWidth,
+  resolveAgentPaneClass,
+  resolveEffectiveAgentPanelOpen,
+  resolveManuscriptWorkbenchTransition,
+  resolveSidebarOverlayTransition,
+  resolveSidebarPaneClass,
+  resolveWritingSidebarLayout,
+  runFocusShortcutAction,
+  runWorkbenchFocusToggle,
+  selectWorkspaceLayoutState,
+  type WorkspaceLayoutModel,
+} from './workspaceLayoutModel';
 import { useSidebarMotion } from './useSidebarMotion';
+import { useWorkbenchFocus } from './useWorkbenchFocus';
 import type { SidebarPanel } from '../../shared/store/types';
 import { WorkspaceProjectScope } from './WorkspaceProjectScope';
+import { WorkspaceMainStage } from './WorkspaceMainStage';
 import { WorkbenchRail } from './WorkbenchRail';
 import type { ManuscriptInspectionOrigin } from '../../shared/store/writingPageSlice';
 import { isSandboxShowcaseProject, useTourStore } from '../../features/tour/tourStore';
 import { TOUR_STEPS } from '../../features/tour/tourSteps';
-import { CraftPage, DeconPage, MaterialsPage } from '../../pages/home/globalPagesLazy';
 
 const AgentPanel = lazy(async () => {
   const [, m] = await Promise.all([
-    import('../../features/agent-panel/agent-panel.css'),
+    import('../../features/agent-panel/agent-panel-core.css'),
     import('../../features/agent-panel/AgentPanel'),
   ]);
   return { default: m.AgentPanel };
@@ -41,135 +63,37 @@ const AgentPanel = lazy(async () => {
 const BottomPanel = lazy(() =>
   import('../../features/bottom-panel/BottomPanel').then((m) => ({ default: m.BottomPanel })),
 );
-const ShowcaseSandboxBanner = lazy(() =>
-  import('../../features/tour/ShowcaseSandboxBanner').then((m) => ({
-    default: m.ShowcaseSandboxBanner,
-  })),
-);
-const SpotlightTourOverlay = lazy(() =>
-  import('../../features/tour/SpotlightTourOverlay').then((m) => ({
-    default: m.SpotlightTourOverlay,
-  })),
-);
-
-const ProjectTree = lazy(() =>
-  import('../../features/project-tree/ProjectTree').then((m) => ({ default: m.ProjectTree })),
-);
+const ShowcaseSandboxBanner = lazy(async () => {
+  const [, m] = await Promise.all([
+    ensureI18nDomains(['guide']),
+    import('../../features/tour/ShowcaseSandboxBanner'),
+  ]);
+  return { default: m.ShowcaseSandboxBanner };
+});
+const SpotlightTourOverlay = lazy(async () => {
+  const [, m] = await Promise.all([
+    ensureI18nDomains(['guide']),
+    import('../../features/tour/SpotlightTourOverlay'),
+  ]);
+  return { default: m.SpotlightTourOverlay };
+});
+const ProjectTree = lazy(async () => {
+  const [, m] = await Promise.all([
+    ensureI18nDomains(['visualStudio']),
+    import('../../features/project-tree/ProjectTree'),
+  ]);
+  return { default: m.ProjectTree };
+});
 const SearchPanel = lazy(() =>
   import('../../features/search-panel/SearchPanel').then((m) => ({ default: m.SearchPanel })),
 );
 const TimelinePanel = lazy(async () => {
-  const [, m] = await Promise.all([
+  const [, , m] = await Promise.all([
+    ensureI18nDomains(['world']),
     import('../../shared/styles/editor/timeline.css'),
     import('../../features/timeline/TimelinePanel'),
   ]);
   return { default: m.TimelinePanel };
-});
-const WorldStatePanel = lazy(async () => {
-  const [, m] = await Promise.all([
-    import('../../features/world-state/world-state.css'),
-    import('../../features/world-state/WorldStatePanel'),
-  ]);
-  return { default: m.WorldStatePanel };
-});
-const OverviewPage = lazy(async () => {
-  const [, , m] = await Promise.all([
-    import('../../shared/styles/editor/outline.css'),
-    import('../../features/foreshadow/foreshadow.css'),
-    import('../../features/overview/OverviewPage'),
-  ]);
-  return { default: m.OverviewPage };
-});
-const OutlineEditor = lazy(async () => {
-  const [, , , m] = await Promise.all([
-    import('../../shared/styles/editor/outline.css'),
-    import('../../shared/styles/editor/calendar-rules.css'),
-    import('../../features/foreshadow/foreshadow.css'),
-    import('../../features/editor/OutlineEditor'),
-  ]);
-  return { default: m.OutlineEditor };
-});
-const ImageGenEditor = lazy(async () => {
-  const [, m] = await Promise.all([
-    import('../../shared/styles/editor/image-studio.css'),
-    import('../../features/editor/visualAssets/studio/ImageStudioEditor'),
-  ]);
-  return { default: m.ImageStudioEditor };
-});
-const AssetsPanel = lazy(() =>
-  import('../../features/assets/AssetsPanel').then((m) => ({ default: m.AssetsPanel })),
-);
-const StructurePage = lazy(async () => {
-  const [, , , , m] = await Promise.all([
-    import('../../features/structure/structure.css'),
-    import('../../features/structure/scene-detail-pane.css'),
-    import('../../shared/styles/editor/calendar-rules.css'),
-    import('../../features/foreshadow/foreshadow.css'),
-    import('../../features/structure/StructurePage'),
-  ]);
-  return { default: m.StructurePage };
-});
-const SettingPage = lazy(async () => {
-  const [, , , m] = await Promise.all([
-    import('../../features/setting/setting.css'),
-    import('../../shared/styles/editor/file.css'),
-    import('../../shared/styles/editor/tiptap.css'),
-    import('../../features/setting/SettingPage'),
-  ]);
-  return { default: m.SettingPage };
-});
-const CharacterGraphWorkspace = lazy(async () => {
-  const [, m] = await Promise.all([
-    import('../../features/characterGraph/characterGraph.css'),
-    import('../../features/characterGraph/CharacterGraphWorkspace'),
-  ]);
-  return { default: m.CharacterGraphWorkspace };
-});
-const AtlasWorkspace = lazy(async () => {
-  const [, m] = await Promise.all([
-    import('../../features/atlas/atlas.css'),
-    import('../../features/atlas/AtlasWorkspace'),
-  ]);
-  return { default: m.AtlasWorkspace };
-});
-const WritingPage = lazy(async () => {
-  const [, , , m] = await Promise.all([
-    import('../../features/writing/writing.css'),
-    import('../../shared/styles/editor/file.css'),
-    import('../../shared/styles/editor/tiptap.css'),
-    import('../../features/writing/WritingPage'),
-  ]);
-  return { default: m.WritingPage };
-});
-const WritingRulesPage = lazy(() =>
-  import('../../features/writing-rules/WritingRulesPage').then((m) => ({
-    default: m.WritingRulesPage,
-  })),
-);
-const FileTabBar = lazy(async () => {
-  const [, m] = await Promise.all([
-    import('../../shared/styles/editor/file.css'),
-    import('../../features/editor/FileTabBar'),
-  ]);
-  return { default: m.FileTabBar };
-});
-const FileEditor = lazy(async () => {
-  const [, , , m] = await Promise.all([
-    import('../../shared/styles/editor/file.css'),
-    import('../../shared/styles/editor/tiptap.css'),
-    import('../../shared/styles/editor/script.css'),
-    import('../../features/editor/FileEditor'),
-  ]);
-  return { default: m.FileEditor };
-});
-const SplitFileEditor = lazy(async () => {
-  const [, , , m] = await Promise.all([
-    import('../../shared/styles/editor/file.css'),
-    import('../../shared/styles/editor/tiptap.css'),
-    import('../../shared/styles/editor/script.css'),
-    import('../../features/editor/SplitFileEditor'),
-  ]);
-  return { default: m.SplitFileEditor };
 });
 
 export function WorkspaceLayout() {
@@ -182,8 +106,9 @@ export function WorkspaceLayout() {
 }
 
 function WorkspaceContent() {
+  const s = useAppStore(useShallow(selectWorkspaceLayoutState));
   const {
-    activePage,
+    isWritingPage,
     navigationExpanded,
     setNavigationExpanded,
     projectTreeOpen,
@@ -200,45 +125,21 @@ function WorkspaceContent() {
     setActiveSidebarPanel,
     hasOpenFiles,
     mainView,
-    splitDirection,
-    splitFilePath,
     activeFilePath,
-    setSplit,
     bottomPanelOpen,
     resolvedLocale,
     currentProject,
-    projectWorktreeRevision,
-  } = useAppStore(
-    useShallow((s) => ({
-      activePage: s.activePage,
-      navigationExpanded: s.navigationExpanded,
-      setNavigationExpanded: s.setNavigationExpanded,
-      projectTreeOpen: s.projectTreeOpen,
-      setProjectTreeOpen: s.setProjectTreeOpen,
-      projectTreeWidth: s.projectTreeWidth,
-      sidebarRevealSeq: s.sidebarRevealSeq,
-      activeSidebarPanel: s.activeSidebarPanel,
-      agentPanelOpen: s.agentPanelOpen,
-      agentPanelWidth: s.agentPanelWidth,
-      agentExpanded: s.agentExpanded,
-      setAgentExpanded: s.setAgentExpanded,
-      toggleAgentPanel: s.toggleAgentPanel,
-      setAgentPanelOpen: s.setAgentPanelOpen,
-      setActiveSidebarPanel: s.setActiveSidebarPanel,
-      hasOpenFiles: s.openFiles.length > 0,
-      mainView: s.mainView,
-      splitDirection: s.splitDirection,
-      splitFilePath: s.splitFilePath,
-      activeFilePath: s.activeFilePath,
-      setSplit: s.setSplit,
-      bottomPanelOpen: s.bottomPanelOpen,
-      resolvedLocale: s.resolvedLocale,
-      currentProject: s.currentProject,
-      projectWorktreeRevision: s.projectWorktreeRevision,
-    })),
-  );
+  } = s;
   const projectPath = currentProject?.path;
   const isSandboxShowcase = isSandboxShowcaseProject(currentProject);
+  const focusActive = isWritingPage && s.writingFocusMode;
+  const effectiveAgentPanelOpen = resolveEffectiveAgentPanelOpen({
+    isWritingPage,
+    writingFocusMode: s.writingFocusMode,
+    focusModeWorkbenchOverride: s.focusModeWorkbenchOverride,
+    tier1WorkbenchYielded: s.tier1WorkbenchYielded,
+    agentPanelOpen,
+  });
 
   const { t } = useI18n(resolvedLocale);
   const handleTreeResize = useProjectTreeResize();
@@ -259,52 +160,43 @@ function WorkspaceContent() {
     null,
   );
   const [sidebarOverlayOpen, setSidebarOverlayOpen] = useState(false);
-  const [workbenchMounted, setWorkbenchMounted] = useState(agentPanelOpen);
+  const [workbenchMounted, setWorkbenchMounted] = useState(
+    agentPanelOpen || effectiveAgentPanelOpen,
+  );
+  const prevRawAgentOpenRef = useRef(agentPanelOpen);
   const sidebarRef = useRef<HTMLDivElement>(null);
-  const workbenchPaneRef = useRef<HTMLDivElement>(null);
-  const workbenchRailRef = useRef<HTMLButtonElement>(null);
-  const workbenchFocusTarget = useRef<'rail' | 'pane' | null>(null);
   useEffect(() => {
-    if (agentPanelOpen) setWorkbenchMounted(true);
-  }, [agentPanelOpen]);
-
-  useEffect(() => {
-    const element = bodyRef.current;
-    if (!element) return;
-    const measure = () =>
-      setAvailableWidth(element.getBoundingClientRect().width || window.innerWidth);
-    measure();
-    window.addEventListener('resize', measure);
-    if (typeof ResizeObserver === 'undefined') {
-      return () => window.removeEventListener('resize', measure);
-    }
-    const observer = new ResizeObserver((entries) =>
-      setAvailableWidth(entries[0]?.contentRect.width || window.innerWidth),
-    );
-    observer.observe(element);
-    return () => {
-      window.removeEventListener('resize', measure);
-      observer.disconnect();
-    };
-  }, []);
-
-  const writingExtraFloor = activePage === 'writing' && mainView === 'page' ? 196 : 0;
+    if (agentPanelOpen || effectiveAgentPanelOpen) setWorkbenchMounted(true);
+    const wasOpen = prevRawAgentOpenRef.current;
+    prevRawAgentOpenRef.current = agentPanelOpen;
+    if (!wasOpen && agentPanelOpen && s.tier1WorkbenchYielded) s.setTier1WorkbenchYielded(false);
+    if (!isWritingPage && s.focusModeWorkbenchOverride !== null)
+      s.setFocusModeWorkbenchOverride(null);
+    if (!isWritingPage && s.tier1WorkbenchYielded) s.setTier1WorkbenchYielded(false);
+  }, [agentPanelOpen, effectiveAgentPanelOpen, isWritingPage, s]);
+  useEffect(
+    () =>
+      observeElementWidth(bodyRef.current, (next) =>
+        setAvailableWidth((prev) => (prev === next ? prev : next)),
+      ),
+    [],
+  );
   const previousLayoutRef = useRef<WorkspaceLayoutModel | null>(null);
-  const layout = deriveWorkspaceLayout(
+  const { layout, yieldWritingChapters } = resolveWritingSidebarLayout(
     availableWidth,
+    isWritingPage,
     projectTreeOpen,
     projectTreeWidth,
-    agentPanelOpen,
+    effectiveAgentPanelOpen,
     agentPanelWidth,
     previousLayoutRef.current,
     navigationExpanded,
-    writingExtraFloor,
+    focusActive,
   );
   const { singleSurface } = layout;
   useEffect(() => {
     previousLayoutRef.current = layout;
   });
-
   useEffect(() => {
     if (!singleSurface) setTemporaryWorkbench(false);
   }, [singleSurface]);
@@ -316,91 +208,64 @@ function WorkspaceContent() {
   }, [tourActive, tourStepIndex, singleSurface]);
 
   useLayoutEffect(() => {
-    const previous = manuscriptSurface.current;
-    if (
-      manuscriptBookmark &&
-      activePage === 'writing' &&
-      mainView === 'page' &&
-      manuscriptRequest === manuscriptBookmark.origin.acceptedRequest &&
-      manuscriptBookmark.origin.isCurrent() &&
-      manuscriptBookmark.origin.returnIsCurrent?.()
-    ) {
-      // Keep the original panel mounted; only its temporary narrow surface yields to the manuscript.
-      if (previous?.origin !== manuscriptBookmark.origin) {
-        manuscriptSurface.current = {
-          origin: manuscriptBookmark.origin,
-          visible: singleSurface && temporaryWorkbench,
-        };
-        setTemporaryWorkbench(false);
-      }
-      return;
+    const next = resolveManuscriptWorkbenchTransition({
+      previous: manuscriptSurface.current,
+      bookmark: manuscriptBookmark,
+      isWritingPage,
+      manuscriptRequest,
+      singleSurface,
+      temporaryWorkbench,
+      activePage: useAppStore.getState().activePage,
+      mainView,
+    });
+    manuscriptSurface.current = next.nextSurface;
+    if (next.nextTemporaryWorkbench !== undefined) {
+      setTemporaryWorkbench(next.nextTemporaryWorkbench);
     }
-    manuscriptSurface.current = null;
-    if (
-      singleSurface &&
-      previous?.visible &&
-      previous.origin.returnRequested &&
-      manuscriptRequest === previous.origin.returnRequest &&
-      activePage === previous.origin.activePage &&
-      mainView === previous.origin.mainView &&
-      previous.origin.isCurrent()
-    )
-      setTemporaryWorkbench(true);
   }, [
     singleSurface,
     manuscriptBookmark,
     manuscriptRequest,
-    activePage,
+    isWritingPage,
     mainView,
     temporaryWorkbench,
   ]);
 
-  const prevSidebarRef = useRef<{
-    projectPath: string | undefined;
-    open: boolean;
-    docked: boolean;
-    revealSeq: number;
-  }>({
+  const prevSidebarRef = useRef({
     projectPath,
     open: projectTreeOpen,
     docked: layout.treeDocked,
     revealSeq: sidebarRevealSeq,
   });
   useLayoutEffect(() => {
-    const prev = prevSidebarRef.current;
-    const sameProject = prev.projectPath === projectPath;
-    if (!sameProject || !projectTreeOpen || layout.treeDocked) {
-      setSidebarOverlayOpen(false);
-    } else if ((prev.open && prev.docked) || sidebarRevealSeq !== prev.revealSeq) {
-      setSidebarOverlayOpen(true);
-    }
-    prevSidebarRef.current = {
+    const next = {
       projectPath,
       open: projectTreeOpen,
       docked: layout.treeDocked,
       revealSeq: sidebarRevealSeq,
     };
+    const overlay = resolveSidebarOverlayTransition({ prev: prevSidebarRef.current, next });
+    if (overlay !== undefined) setSidebarOverlayOpen(overlay);
+    prevSidebarRef.current = next;
   }, [projectPath, projectTreeOpen, layout.treeDocked, sidebarRevealSeq]);
 
   useEffect(() => {
     if (mainView === 'files' && hasOpenFiles) setTemporaryWorkbench(false);
   }, [mainView, hasOpenFiles, activeFilePath]);
-  const selectSidebar = (panel: SidebarPanel) => setActiveSidebarPanel(panel);
-  const closeSidebarOverlay = () => {
+  const selectSidebar = useCallback(
+    (panel: SidebarPanel) => setActiveSidebarPanel(panel),
+    [setActiveSidebarPanel],
+  );
+  const closeSidebarOverlay = useCallback(() => {
     setSidebarOverlayOpen(false);
     setProjectTreeOpen(false);
-  };
+  }, [setProjectTreeOpen]);
 
-  const isExpanded = agentExpanded && agentPanelOpen;
-  const atlasVisible =
-    activePage === 'world_map' && !(mainView === 'files' && hasOpenFiles) && !isExpanded;
-  const [atlasVisited, setAtlasVisited] = useState(atlasVisible);
-  useEffect(() => {
-    if (atlasVisible) setAtlasVisited(true);
-  }, [atlasVisible]);
-  const atlasMounted = atlasVisited || atlasVisible;
+  const isExpanded = agentExpanded && effectiveAgentPanelOpen;
   const showWorkbench =
-    isExpanded || (layout.singleSurface && agentPanelOpen && temporaryWorkbench);
+    isExpanded || (layout.singleSurface && effectiveAgentPanelOpen && temporaryWorkbench);
+  const workbenchVisible = effectiveAgentPanelOpen && (showWorkbench || !layout.singleSurface);
+  const wbFocus = useWorkbenchFocus(workbenchVisible);
   const sidebarDocked = projectTreeOpen && layout.treeDocked;
   const sidebarVisible = sidebarDocked || (projectTreeOpen && sidebarOverlayOpen);
   const sidebarMotion = useSidebarMotion(
@@ -412,192 +277,111 @@ function WorkspaceContent() {
   const sidebarClosing = sidebarMotion === 'closing';
   const sidebarAsDocked = sidebarDocked || sidebarClosing;
   const sidebarOverlayVisible = !sidebarAsDocked && sidebarVisible;
-  const dismissSidebarOverlay = () =>
-    sidebarOverlayVisible ? closeSidebarOverlay() : setSidebarOverlayOpen(false);
-  const toggleWorkbenchSurface = () => {
+  const dismissSidebarOverlay = useCallback(
+    () => (sidebarOverlayVisible ? closeSidebarOverlay() : setSidebarOverlayOpen(false)),
+    [sidebarOverlayVisible, closeSidebarOverlay],
+  );
+  const toggleWorkbenchSurface = useCallback(() => {
+    if (
+      runWorkbenchFocusToggle({
+        focusActive,
+        isWritingPage,
+        agentPanelOpen,
+        singleSurface: layout.singleSurface,
+        focus: s,
+        onPrepareCollapse: wbFocus.prepareCollapse,
+        onTogglePersisted: toggleAgentPanel,
+        onOpenPersisted: () => setAgentPanelOpen(true),
+        onSetTemporary: setTemporaryWorkbench,
+        onDismissSidebar: dismissSidebarOverlay,
+      })
+    )
+      return;
     if (!layout.singleSurface) {
+      if (effectiveAgentPanelOpen) wbFocus.prepareCollapse();
       toggleAgentPanel();
       return;
     }
     if (!agentPanelOpen) setAgentPanelOpen(true);
-    setTemporaryWorkbench((visible) => !visible);
+    setTemporaryWorkbench((v) => (v && wbFocus.prepareCollapse(), !v));
     dismissSidebarOverlay();
-  };
-  const expandWorkbenchSurface = () => {
-    if (!agentPanelOpen) setAgentPanelOpen(true);
+  }, [
+    focusActive,
+    s,
+    layout.singleSurface,
+    effectiveAgentPanelOpen,
+    dismissSidebarOverlay,
+    wbFocus.prepareCollapse,
+  ]);
+  const expandWorkbenchSurface = useCallback(() => {
+    if (focusActive) s.setFocusModeWorkbenchOverride(true);
+    else {
+      if (s.tier1WorkbenchYielded) s.setTier1WorkbenchYielded(false);
+      if (!agentPanelOpen) setAgentPanelOpen(true);
+    }
     setAgentExpanded(true);
     if (layout.singleSurface) setTemporaryWorkbench(true);
     dismissSidebarOverlay();
-  };
-  const toggleWorkbenchExpandedSurface = () =>
-    agentPanelOpen && agentExpanded ? setAgentExpanded(false) : expandWorkbenchSurface();
+  }, [focusActive, s, layout.singleSurface, dismissSidebarOverlay]);
+  const toggleWorkbenchExpandedSurface = useCallback(
+    () =>
+      effectiveAgentPanelOpen && agentExpanded ? setAgentExpanded(false) : expandWorkbenchSurface(),
+    [effectiveAgentPanelOpen, agentExpanded, setAgentExpanded, expandWorkbenchSurface],
+  );
+  const handleSelectPage = useCallback(() => {
+    if (agentExpanded) setAgentExpanded(false);
+    setTemporaryWorkbench(false);
+    dismissSidebarOverlay();
+  }, [agentExpanded, setAgentExpanded, dismissSidebarOverlay]);
+  const handleToggleNavigation = () => setNavigationExpanded(layout.navWidth <= 48);
   useEffect(() => {
     if (!sidebarOverlayVisible) return;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented) return;
-      if (hasActiveBlockingModal()) return;
-      event.preventDefault();
-      setSidebarOverlayOpen(false);
-      setProjectTreeOpen(false);
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    return bindSidebarOverlayEscape({
+      isBlocked: hasActiveBlockingModal,
+      onDismiss: () => {
+        setSidebarOverlayOpen(false);
+        setProjectTreeOpen(false);
+      },
+    });
   }, [sidebarOverlayVisible, setProjectTreeOpen]);
+  useEffect(() => {
+    if (!focusActive && !(isWritingPage && s.tier1WorkbenchYielded)) return;
+    return bindFocusWorkbenchKeyListener({
+      isBlocked: () => useConfirmStore.getState().confirmOpen || hasActiveBlockingModal(),
+      onToggle: () =>
+        runFocusShortcutAction({
+          focusActive,
+          tier1WorkbenchYielded: s.tier1WorkbenchYielded,
+          focusModeWorkbenchOverride: s.focusModeWorkbenchOverride,
+          agentPanelOpen,
+          singleSurface: layout.singleSurface,
+          setTier1WorkbenchYielded: s.setTier1WorkbenchYielded,
+          setDirectorOverlayOpen: s.setDirectorOverlayOpen,
+          setAgentPanelOpen,
+          setFocusModeWorkbenchOverride: s.setFocusModeWorkbenchOverride,
+          setTemporaryWorkbench,
+        }),
+    });
+  }, [focusActive, isWritingPage, agentPanelOpen, s, layout.singleSurface]);
   const navMotion = useSidebarMotion(!layout.drawerNavigation, navigationExpanded ?? true, bodyRef);
-  const workbenchVisible = agentPanelOpen && (showWorkbench || !layout.singleSurface);
   const workbenchMotion = useSidebarMotion(
-    !isExpanded && !layout.singleSurface && agentPanelOpen,
-    agentPanelOpen,
-    workbenchPaneRef,
+    !isExpanded && !layout.singleSurface && effectiveAgentPanelOpen,
+    effectiveAgentPanelOpen,
+    wbFocus.paneRef,
     'closure-workspace-agent-',
   );
   const workbenchClosing = workbenchMotion === 'closing';
   const workbenchExpandMotion = useSidebarMotion(
     isExpanded,
     isExpanded,
-    workbenchPaneRef,
+    wbFocus.paneRef,
     'closure-workspace-workbench-',
   );
-  useLayoutEffect(() => {
-    const target = workbenchFocusTarget.current;
-    if (target === 'rail' && !workbenchVisible) workbenchRailRef.current?.focus();
-    if (target === 'pane' && workbenchVisible) workbenchPaneRef.current?.focus();
-    workbenchFocusTarget.current = null;
-  }, [workbenchVisible]);
 
-  const splitCollides =
-    (splitDirection === 'horizontal' || splitDirection === 'vertical') &&
-    splitFilePath !== null &&
-    splitFilePath === activeFilePath;
-  useEffect(() => {
-    if (splitCollides) setSplit('none');
-  }, [splitCollides, setSplit]);
-
-  const sidebarTrackWidth = sidebarDocked ? projectTreeWidth + 4 : 0;
-  const bodyStyle = {
-    gridTemplateColumns: `${layout.navWidth}px ${sidebarTrackWidth}px minmax(0, 1fr)`,
-    '--workspace-nav-width': `${layout.navWidth}px`,
-    '--closure-sidebar-width': `${sidebarTrackWidth}px`,
-  } as CSSProperties;
-
-  const renderMainContent = () => {
-    if (mainView === 'files' && hasOpenFiles) {
-      const hasSplit = splitDirection !== 'none' && splitFilePath && !splitCollides;
-      return (
-        <>
-          <FileTabBar />
-          <div
-            className={`workspace-content workspace-content--flush workspace-split--${hasSplit ? splitDirection : 'none'}`}
-            style={{ flex: 1, minWidth: 0 }}
-          >
-            <FileEditor />
-            {hasSplit && <SplitFileEditor filePath={splitFilePath} />}
-          </div>
-        </>
-      );
-    }
-
-    // Key includes projectWorktreeRevision so branch switches/restores remount draft-bearing pages cleanly.
-    return (
-      <FadeRise key={`page:${projectPath ?? ''}:${activePage}:${projectWorktreeRevision}`}>
-        {renderPage()}
-      </FadeRise>
-    );
-  };
-
-  const renderPage = () => {
-    switch (activePage) {
-      case 'overview':
-        return (
-          <div className="workspace-content workspace-content--flush">
-            <OverviewPage />
-          </div>
-        );
-      case 'outline':
-        return (
-          <div className="workspace-content workspace-content--flush">
-            <OutlineEditor key={projectPath ?? ''} />
-          </div>
-        );
-      // Legacy routes fall through to overview.
-      case 'novel':
-      case 'script':
-        return (
-          <div className="workspace-content workspace-content--flush">
-            <OverviewPage />
-          </div>
-        );
-      case 'image_gen':
-        return (
-          <div className="workspace-panel-content">
-            <ImageGenEditor />
-          </div>
-        );
-      case 'assets':
-        return (
-          <div className="workspace-panel-content">
-            <AssetsPanel />
-          </div>
-        );
-      case 'structure':
-        return (
-          <div className="workspace-panel-content">
-            <StructurePage />
-          </div>
-        );
-      case 'setting':
-        return (
-          <div className="workspace-panel-content">
-            <SettingPage />
-          </div>
-        );
-      case 'character_graph':
-        return (
-          <div className="workspace-panel-content">
-            <CharacterGraphWorkspace />
-          </div>
-        );
-      // The Atlas surface is retained separately for this project's draft lifetime.
-      case 'world_map':
-        return <></>;
-      case 'materials':
-        return (
-          <div className="workspace-panel-content">
-            <MaterialsPage />
-          </div>
-        );
-      case 'craft':
-        return (
-          <div className="workspace-panel-content">
-            <CraftPage />
-          </div>
-        );
-      case 'decon':
-        return (
-          <div className="workspace-panel-content">
-            <DeconPage />
-          </div>
-        );
-      case 'writing':
-        return (
-          <div className="workspace-content workspace-content--flush">
-            <WritingPage />
-          </div>
-        );
-      case 'writing_rules':
-        return (
-          <div className="workspace-content workspace-content--flush">
-            <WritingRulesPage key={projectPath ?? 'no-project'} />
-          </div>
-        );
-      default:
-        return (
-          <div className="workspace-panel-content">
-            <OverviewPage />
-          </div>
-        );
-    }
-  };
+  const bodyStyle = buildWorkspaceBodyStyle(
+    layout.navWidth,
+    sidebarDocked ? projectTreeWidth + 4 : 0,
+  ) as CSSProperties;
 
   return (
     <div className="workspace-shell">
@@ -609,6 +393,8 @@ function WorkspaceContent() {
       <div
         ref={bodyRef}
         className={`workspace-body${sidebarMotion !== 'idle' || navMotion !== 'idle' ? ' workspace-body--sidebar-motion' : ''}`}
+        data-writing-chapters-yield={yieldWritingChapters ? 'true' : undefined}
+        data-writing-focus-mode={focusActive ? 'true' : undefined}
         style={bodyStyle}
       >
         <SideNav
@@ -618,16 +404,12 @@ function WorkspaceContent() {
           sidebarVisible={sidebarVisible}
           workbenchVisible={workbenchVisible}
           mainVisible={!showWorkbench}
-          onSelectPage={() => {
-            if (agentExpanded) setAgentExpanded(false);
-            setTemporaryWorkbench(false);
-            dismissSidebarOverlay();
-          }}
+          onSelectPage={handleSelectPage}
           onSelectSidebar={selectSidebar}
           onToggleWorkbench={toggleWorkbenchSurface}
           onToggleWorkbenchExpanded={toggleWorkbenchExpandedSurface}
           onExpandWorkbench={expandWorkbenchSurface}
-          onToggleNavigation={() => setNavigationExpanded(layout.navWidth <= 48)}
+          onToggleNavigation={handleToggleNavigation}
         />
         {sidebarOverlayVisible && (
           <div
@@ -639,7 +421,7 @@ function WorkspaceContent() {
         {(projectTreeOpen || sidebarClosing) && (
           <div
             ref={sidebarRef}
-            className={`workspace-sidebar${sidebarAsDocked ? ' workspace-sidebar--docked' : sidebarVisible ? ' workspace-sidebar--overlay closure-acrylic' : ' workspace-sidebar--hidden'}${sidebarMotion !== 'idle' ? ` workspace-sidebar--${sidebarMotion}` : ''}`}
+            className={resolveSidebarPaneClass(sidebarAsDocked, sidebarVisible, sidebarMotion)}
             data-sidebar-mode={sidebarAsDocked ? 'docked' : sidebarVisible ? 'overlay' : 'hidden'}
             data-sidebar-panel={activeSidebarPanel}
             style={
@@ -656,8 +438,6 @@ function WorkspaceContent() {
                   <div className="workspace-sidebar-view">
                     {activeSidebarPanel === 'timeline' ? (
                       <TimelinePanel />
-                    ) : activeSidebarPanel === 'world' ? (
-                      <WorldStatePanel docked={sidebarDocked} />
                     ) : activeSidebarPanel === 'search' ? (
                       <SearchPanel />
                     ) : (
@@ -690,106 +470,68 @@ function WorkspaceContent() {
               appearance="subtle"
               icon={<FluentIcon name="back" />}
               onClick={() => {
-                workbenchFocusTarget.current = 'rail';
+                wbFocus.targetRef.current = 'rail';
                 setTemporaryWorkbench(false);
               }}
             >
               {t('nav.backToMain')}
             </Button>
           )}
-          {isExpanded && !atlasMounted ? null : (
-            <div
-              id="main-content"
-              tabIndex={-1}
-              className={`workspace-main closure-layer${showWorkbench ? ' workspace-main--temporarily-hidden' : ''}${workbenchExpandMotion === 'closing' ? ' workspace-main--unexpanding' : ''}`}
-              aria-hidden={showWorkbench || isExpanded}
-              inert={showWorkbench || isExpanded}
-              style={{
-                display: isExpanded ? 'none' : 'flex',
-                flexDirection: 'column',
-                flex: 1,
-                minWidth: 0,
-                position: 'relative',
-              }}
+          <div
+            id="main-content"
+            tabIndex={-1}
+            className={`workspace-main closure-layer${showWorkbench ? ' workspace-main--temporarily-hidden' : ''}${workbenchExpandMotion === 'closing' ? ' workspace-main--unexpanding' : ''}`}
+            aria-hidden={showWorkbench || isExpanded}
+            inert={showWorkbench || isExpanded}
+            style={{
+              display: isExpanded ? 'none' : 'flex',
+              flexDirection: 'column',
+              flex: 1,
+              minWidth: 0,
+              position: 'relative',
+            }}
+          >
+            <WorkspaceMainStage isExpanded={isExpanded} />
+            <SlideIn
+              visible={!isExpanded && bottomPanelOpen}
+              unmountOnExit
+              from="down"
+              distance={16}
             >
-              <Suspense fallback={<PageSkeleton variant="page" />}>
-                {atlasMounted && (
-                  <ContentTransition
-                    key={`world-map:${projectWorktreeRevision}`}
-                    transitionKey={atlasVisible ? 'atlas-visible' : 'atlas-hidden'}
-                    active={atlasVisible}
-                    className="workspace-content workspace-content--flush"
-                    style={{
-                      display: atlasVisible ? 'flex' : 'none',
-                      flexDirection: 'column',
-                      flex: 1,
-                      minHeight: 0,
-                    }}
-                  >
-                    <ErrorBoundary
-                      surfaceName="atlas-workspace"
-                      resetKeys={[projectPath, projectWorktreeRevision]}
-                    >
-                      <Suspense fallback={<PageSkeleton variant="page" />}>
-                        <AtlasWorkspace />
-                      </Suspense>
-                    </ErrorBoundary>
-                  </ContentTransition>
-                )}
-                {!isExpanded && !atlasVisible && (
-                  <ErrorBoundary
-                    key={activePage}
-                    surfaceName={`main-page:${activePage}`}
-                    resetKeys={[activePage, mainView, activeFilePath, projectWorktreeRevision]}
-                  >
-                    <Suspense fallback={<PageSkeleton variant="page" />}>
-                      {renderMainContent()}
-                    </Suspense>
-                  </ErrorBoundary>
-                )}
-              </Suspense>
-              <SlideIn
-                visible={!isExpanded && bottomPanelOpen}
-                unmountOnExit
-                from="down"
-                distance={16}
+              <div
+                className={`closure-bottom-panel-host${bp.maximized ? ' closure-bottom-panel-host--maximized' : ''}`}
+                style={
+                  {
+                    '--closure-bottom-panel-height': `${bp.bottomPanelHeight}px`,
+                  } as CSSProperties
+                }
+                data-closing={!isExpanded && bottomPanelOpen ? undefined : 'true'}
+                inert={isExpanded || !bottomPanelOpen || undefined}
+                aria-hidden={isExpanded || !bottomPanelOpen || undefined}
               >
-                <div
-                  className={`closure-bottom-panel-host${bp.maximized ? ' closure-bottom-panel-host--maximized' : ''}`}
-                  style={
-                    {
-                      '--closure-bottom-panel-height': `${bp.bottomPanelHeight}px`,
-                    } as CSSProperties
-                  }
-                  data-closing={!isExpanded && bottomPanelOpen ? undefined : 'true'}
-                  inert={isExpanded || !bottomPanelOpen || undefined}
-                  aria-hidden={isExpanded || !bottomPanelOpen || undefined}
-                >
-                  {!bp.maximized && (
-                    <ResizeHandle
-                      direction="vertical"
-                      onResize={bp.handleResize}
-                      aria-label={t('bottomPanel.resizeHandle')}
-                    />
-                  )}
-                  <ErrorBoundary surfaceName="bottom-panel" resetKeys={[projectPath]}>
-                    <Suspense fallback={null}>
-                      <BottomPanel />
-                    </Suspense>
-                  </ErrorBoundary>
-                </div>
-              </SlideIn>
-            </div>
-          )}
+                {!bp.maximized && (
+                  <ResizeHandle
+                    direction="vertical"
+                    onResize={bp.handleResize}
+                    aria-label={t('bottomPanel.resizeHandle')}
+                  />
+                )}
+                <ErrorBoundary surfaceName="bottom-panel" resetKeys={[projectPath]}>
+                  <Suspense fallback={null}>
+                    <BottomPanel />
+                  </Suspense>
+                </ErrorBoundary>
+              </div>
+            </SlideIn>
+          </div>
           {!isExpanded && !showWorkbench && workbenchVisible && (
             <Tooltip label={t('workspace.foldWorkbench')} placement="left">
               <Button
                 appearance="subtle"
-                className={`agent-side-tab closure-glass${agentPanelOpen ? ' is-open' : ''}`}
-                onClick={() => {
-                  workbenchFocusTarget.current = 'rail';
-                  toggleWorkbenchSurface();
-                }}
+                className={`agent-side-tab closure-glass${effectiveAgentPanelOpen ? ' is-open' : ''}`}
+                onClick={(event) =>
+                  wbFocus.foldFromButton(event.currentTarget, toggleWorkbenchSurface)
+                }
                 aria-label={t('workspace.foldWorkbench')}
                 icon={<FluentIcon name="chevronRight" />}
               />
@@ -797,45 +539,43 @@ function WorkspaceContent() {
           )}
           {!workbenchVisible && (
             <WorkbenchRail
-              buttonRef={workbenchRailRef}
+              buttonRef={wbFocus.railRef}
               onOpen={() => {
-                workbenchFocusTarget.current = 'pane';
+                wbFocus.targetRef.current = 'pane';
                 toggleWorkbenchSurface();
               }}
             />
           )}
-          {(agentPanelOpen || workbenchMounted) && (
+          {(agentPanelOpen || effectiveAgentPanelOpen || workbenchMounted) && (
             <>
-              {agentPanelOpen && !isExpanded && !layout.singleSurface && (
+              {effectiveAgentPanelOpen && !isExpanded && !layout.singleSurface && (
                 <ResizeHandle
                   onResize={handleAgentResize}
                   aria-label={t('workspace.resizeWorkbench')}
                 />
               )}
               <div
-                ref={workbenchPaneRef}
+                ref={wbFocus.paneRef}
                 tabIndex={-1}
                 role="complementary"
                 aria-label={t('workspace.agentPanel')}
-                className={`workspace-agent-pane${isExpanded ? ' workspace-workbench-dominant' : ''}${!workbenchVisible && !workbenchClosing ? (layout.singleSurface ? ' workspace-agent-pane--temporarily-hidden' : ' workspace-agent-pane--collapsed') : ''}${workbenchMotion !== 'idle' ? ` workspace-agent-pane--motion workspace-agent-pane--${workbenchMotion}` : ''}${workbenchExpandMotion === 'opening' ? ' workspace-agent-pane--expanding' : workbenchExpandMotion === 'closing' && workbenchVisible ? ' workspace-agent-pane--unexpanding' : ''}`}
+                className={resolveAgentPaneClass({
+                  isExpanded,
+                  workbenchVisible,
+                  workbenchClosing,
+                  singleSurface: layout.singleSurface,
+                  workbenchMotion,
+                  workbenchExpandMotion,
+                })}
                 aria-hidden={!workbenchVisible}
                 inert={!workbenchVisible}
                 style={
-                  isExpanded || layout.singleSurface
-                    ? ({
-                        flex: '1 1 0',
-                        minWidth: 0,
-                        '--agent-content-width': `${layout.agentWidth}px`,
-                        '--closure-right-pane-width': `${layout.agentWidth}px`,
-                      } as CSSProperties)
-                    : ({
-                        width: agentPanelOpen || workbenchClosing ? layout.agentWidth : 0,
-                        flexShrink: 0,
-                        '--agent-content-width': `${layout.agentWidth}px`,
-                        '--closure-right-pane-width': agentPanelOpen
-                          ? `${layout.agentWidth}px`
-                          : '0px',
-                      } as CSSProperties)
+                  buildAgentPaneStyle({
+                    isExpanded,
+                    singleSurface: layout.singleSurface,
+                    agentWidth: layout.agentWidth,
+                    effectiveAgentPanelOpen,
+                  }) as CSSProperties
                 }
               >
                 <ErrorBoundary surfaceName="agent-panel" resetKeys={[projectPath]}>

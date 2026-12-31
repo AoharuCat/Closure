@@ -39,8 +39,8 @@ export async function readMaterialEvidence(
     assertQualifiedSourceReadsCurrent,
     resolveProjectWorkIdentity,
   } = await import('../fs/sourceObserver');
-  const { readNativeConsumedFile } = await import('../runtime/nativeConsumedFiles');
-  const { normalizeMaterialText } = await import('../ipc/toolHandlers/materialIngest');
+  const { readNativeConsumedFile } = await import('@closure/storage-engine/fs/nativeConsumedFiles');
+  const { normalizeMaterialText } = await import('@closure/shell-core/core/materialPaths');
   signal.throwIfAborted();
   const material = indexer.getMaterialRow(materialId);
   if (!material) return { status: 'unavailable', reason: 'material-row-unavailable' };
@@ -101,7 +101,7 @@ export async function readMaterialEvidence(
     const originalRelative = indexer.relInMaterialsOfSourcePath(material);
     if (originalRelative === null)
       return { ...fields, status: 'unavailable', reason: 'material-original-path-unavailable' };
-    const { readDocumentParseSource } = await import('../research/documentParseSource');
+    const { readDocumentParseSource } = await import('@closure/media-research/research/documentParseSource');
     const { readRetainedDocumentParse } = await import('../research/documentParseService');
     signal.throwIfAborted();
     let original: ReturnType<typeof readDocumentParseSource>;

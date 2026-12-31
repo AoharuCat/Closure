@@ -16,15 +16,20 @@ function asNumberArray(value: unknown): number[] {
 
 function asIncompleteCharacterList(
   value: unknown,
-): Array<{ characterId: string; missingAnchors: string[] }> {
+): Array<{ characterId: string; characterName?: string; missingAnchors: string[] }> {
   if (!Array.isArray(value)) return [];
-  const out: Array<{ characterId: string; missingAnchors: string[] }> = [];
+  const out: Array<{ characterId: string; characterName?: string; missingAnchors: string[] }> = [];
   for (const item of value) {
     if (!item || typeof item !== 'object') continue;
     const rec = item as Record<string, unknown>;
     if (typeof rec.characterId !== 'string' || !rec.characterId.trim()) continue;
+    const characterName =
+      typeof rec.characterName === 'string' && rec.characterName.trim().length > 0
+        ? rec.characterName.trim()
+        : undefined;
     out.push({
       characterId: rec.characterId.trim(),
+      ...(characterName ? { characterName } : {}),
       missingAnchors: asStringArray(rec.missingAnchors),
     });
   }
@@ -120,7 +125,7 @@ export function formatPreWriteResultSummary(
 export function formatPreWriteCheckSummary(
   check: PreWriteFailedCheck,
   ctx: {
-    chapterNumber: number;
+    chapterNumber?: number | null;
     humanizeFallback: (raw: string) => string;
   },
   t: PreWriteT,
@@ -170,14 +175,16 @@ export function formatPreWriteCheckSummary(
       }
       if (incompleteChars.length > 0) {
         const items = incompleteChars
-          .map(
-            (entry) =>
+          .map((entry) => {
+            const displayName = entry.characterName?.trim() || entry.characterId;
+            return (
               resolveIfPresent(
                 t,
                 'outlinePage.readinessValve.checkSummary.entity_sa_incomplete_entry',
-                { name: entry.characterId, count: Math.max(1, entry.missingAnchors.length) },
-              ) ?? `${entry.characterId} (${entry.missingAnchors.length})`,
-          )
+                { name: displayName, count: Math.max(1, entry.missingAnchors.length) },
+              ) ?? `${displayName} (${entry.missingAnchors.length})`
+            );
+          })
           .join(listSep);
         const seg = resolveIfPresent(
           t,
@@ -225,7 +232,11 @@ export function formatPreWriteCheckSummary(
     }
 
     case 'world.system_panel_ready': {
-      const usesSystem = (check.suggestedTools ?? []).includes('world_custom_table_update');
+      const usesSystem = [
+        'world_table_define',
+        'world_table_mutate',
+        'world_custom_table_update',
+      ].some((id) => (check.suggestedTools ?? []).includes(id));
       const key = usesSystem
         ? 'outlinePage.readinessValve.checkSummary.world_system_panel_ready'
         : 'outlinePage.readinessValve.checkSummary.world_golden_finger_ready';
@@ -233,7 +244,7 @@ export function formatPreWriteCheckSummary(
     }
 
     case 'world.previous_chapter_landed': {
-      if (ctx.chapterNumber > 1) {
+      if (typeof ctx.chapterNumber === 'number' && ctx.chapterNumber > 1) {
         return (
           resolveIfPresent(
             t,
@@ -325,8 +336,8 @@ export function formatPreWriteCheckSummary(
 export function formatPreWriteCheckAuthorHint(
   check: PreWriteFailedCheck,
   ctx: {
-    chapterNumber: number;
-    episodeTitle: string;
+    chapterNumber?: number | null;
+    episodeTitle?: string;
     humanizeFallback: (raw: string) => string;
   },
   t: PreWriteT,
@@ -341,16 +352,23 @@ export function formatPreWriteCheckAuthorHint(
 
   switch (check.checkId) {
     case 'plot.current_episode_substantive':
+      if (typeof ctx.chapterNumber !== 'number' || ctx.chapterNumber <= 0) {
+        return ctx.humanizeFallback(check.authorQuestionHint);
+      }
       return (
         resolveIfPresent(
           t,
           'outlinePage.readinessValve.authorHint.plot_current_episode_substantive',
-          { chapter: ctx.chapterNumber, title: ctx.episodeTitle },
+          { chapter: ctx.chapterNumber, title: ctx.episodeTitle ?? '' },
         ) ?? ctx.humanizeFallback(check.authorQuestionHint)
       );
 
     case 'world.system_panel_ready': {
-      const usesSystem = (check.suggestedTools ?? []).includes('world_custom_table_update');
+      const usesSystem = [
+        'world_table_define',
+        'world_table_mutate',
+        'world_custom_table_update',
+      ].some((id) => (check.suggestedTools ?? []).includes(id));
       const key = usesSystem
         ? 'outlinePage.readinessValve.authorHint.world_system_panel_ready'
         : 'outlinePage.readinessValve.authorHint.world_golden_finger_ready';
@@ -358,7 +376,7 @@ export function formatPreWriteCheckAuthorHint(
     }
 
     case 'world.previous_chapter_landed':
-      if (ctx.chapterNumber > 1) {
+      if (typeof ctx.chapterNumber === 'number' && ctx.chapterNumber > 1) {
         return (
           resolveIfPresent(
             t,

@@ -3,12 +3,12 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import type * as C from '@closure/shared-contracts';
 import { decodeFileToUtf8 } from '@closure/shared-contracts/fs/decodeText';
-import * as Chunk from './chunkedBlobCodec';
-import { assertSafeCloudSyncId, assertValidProjectManifestKey } from './cloudSyncKeyGuard';
-import { assertNotShowcaseSync } from './cloudSyncPolicyGuard';
+import * as Chunk from '@closure/creative-domains/cloudSync/chunkedBlobCodec';
+import { assertSafeCloudSyncId, assertValidProjectManifestKey } from '@closure/creative-domains/cloudSync/cloudSyncKeyGuard';
+import { assertNotShowcaseSync } from '@closure/creative-domains/cloudSync/cloudSyncPolicyGuard';
 import * as Pull from './cloudSyncPullApplier';
-import * as Tree from './portableSyncTree';
-import * as T from './types';
+import * as Tree from '@closure/creative-domains/cloudSync/portableSyncTree';
+import * as T from '@closure/creative-domains/cloudSync/types';
 
 export const DEFAULT_SNAPSHOT_RETENTION = 30;
 const sha256Hex = (data: Uint8Array) => createHash('sha256').update(data).digest('hex');

@@ -17,7 +17,7 @@ import {
   DEFAULT_PROJECT_GITIGNORE,
   ensureExistingWorkspaceGitIgnores,
   ensureOrisonGitIgnore,
-} from '../main/fs/localHistory';
+} from '@closure/storage-engine/fs/localHistory';
 
 describe('ensureOrisonGitIgnore 幂等确保（C4.2 W2 D3）', () => {
   let root = '';

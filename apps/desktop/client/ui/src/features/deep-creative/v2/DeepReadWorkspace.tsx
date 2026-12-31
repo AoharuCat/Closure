@@ -1,19 +1,16 @@
-import { DeepCreativeTrackField, READING_ACTIONS } from './DeepCreativeTrackField';
+import { READING_ACTIONS } from './DeepCreativeTrackField';
+import { DeepReadActiveControls } from './DeepReadActiveControls';
+import { DeepReadLauncherCard } from './DeepReadLauncherCard';
 import { useDeepReadSessionState } from './useDeepReadSessionState';
 import {
   Badge,
   Button,
-  Field,
+  DangerButton,
   FluentIcon,
   Input,
-  MessageBar,
-  MessageBarActions,
-  MessageBarBody,
-  Select,
-  Textarea,
   ToggleButton,
 } from '../../../shared/components/fluent';
-import { InlineNotice } from '../../../shared/components/feedback';
+import { InlineNotice, AlertBanner } from '../../../shared/components/feedback';
 import { renderAgentMessageMarkdown } from '../../../shared/utils/markdown';
 import { renderAgentErrorMessage } from '../../../shared/utils/agentErrorDisplay';
 import { ReadingDagGraphView } from './ReadingDagGraphView';
@@ -26,7 +23,10 @@ export interface DeepReadWorkspaceProps {
 export function DeepReadWorkspace({ initialDocIds, initialFocusPrompt }: DeepReadWorkspaceProps) {
   const {
     t,
-    materials,
+    readingDocs,
+    docsLoading,
+    importing,
+    importError,
     isDualTrack,
     requestedTrack,
     setRequestedTrack,
@@ -41,8 +41,6 @@ export function DeepReadWorkspace({ initialDocIds, initialFocusPrompt }: DeepRea
     effectiveReadingDag,
     dagTurnById,
     selectedDocIds,
-    customDocInput,
-    setCustomDocInput,
     focusPrompt,
     setFocusPrompt,
     handoffBanner,
@@ -54,6 +52,9 @@ export function DeepReadWorkspace({ initialDocIds, initialFocusPrompt }: DeepRea
     compareDocId,
     setCompareDocId,
     promotingTurnId,
+    syncingTurnId,
+    syncedTurnIds,
+    syncError,
     compareSelectedTurnIds,
     dagDraft,
     setDagDraft,
@@ -62,20 +63,23 @@ export function DeepReadWorkspace({ initialDocIds, initialFocusPrompt }: DeepRea
     handleSubmitDagDraft,
     handleFocusTurnCard,
     toggleDoc,
+    handlePickFiles,
+    handleDropFiles,
     handleStartSession,
     handleDeleteSession,
     handleJumpPage,
     handleAction,
     handlePromoteTurn,
+    handleSyncTurnToChat,
   } = useDeepReadSessionState(initialDocIds, initialFocusPrompt);
 
   return (
     <div className="di-read-workspace" data-testid="di-deep-read-workspace">
       {diReadingError && (
-        <MessageBar intent="error">
-          <MessageBarBody>{renderAgentErrorMessage(diReadingError, t)}</MessageBarBody>
-          {lastRetryAction && (
-            <MessageBarActions>
+        <AlertBanner
+          intent="error"
+          extraActions={
+            lastRetryAction ? (
               <Button
                 size="small"
                 appearance="primary"
@@ -85,9 +89,11 @@ export function DeepReadWorkspace({ initialDocIds, initialFocusPrompt }: DeepRea
               >
                 {t('agent.retry')}
               </Button>
-            </MessageBarActions>
-          )}
-        </MessageBar>
+            ) : undefined
+          }
+        >
+          {renderAgentErrorMessage(diReadingError, t)}
+        </AlertBanner>
       )}
 
       {handoffBanner && (
@@ -98,82 +104,31 @@ export function DeepReadWorkspace({ initialDocIds, initialFocusPrompt }: DeepRea
           })}
         </InlineNotice>
       )}
+      {syncError && (
+        <AlertBanner intent="error" data-testid="di-read-sync-error">
+          {syncError}
+        </AlertBanner>
+      )}
       {!activeSession ? (
         <div className="di-read-home">
-          <section className="di-read-start-card">
-            <h3 className="di-section-title">
-              {t('deepCreative.v2.readWorkspace.newSessionTitle')}
-            </h3>
-            <div className="di-materials-picker">
-              <span className="di-field-label">
-                {t('deepCreative.v2.readWorkspace.selectDocsLabel')}
-              </span>
-              {materials.length > 0 ? (
-                <div className="di-pill-row">
-                  {materials.map((mat) => {
-                    const picked = selectedDocIds.includes(mat.materialId);
-                    return (
-                      <button
-                        key={mat.materialId}
-                        type="button"
-                        className={`di-pill-btn${picked ? ' is-active' : ''}`}
-                        aria-pressed={picked}
-                        data-doc-id={mat.materialId}
-                        onClick={() => toggleDoc(mat.materialId)}
-                      >
-                        <FluentIcon name="document" />
-                        <span>{mat.name}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              ) : (
-                <Field label={t('deepCreative.v2.readWorkspace.noMaterialsHint')}>
-                  <Input
-                    value={customDocInput}
-                    onChange={(_, d) => setCustomDocInput(d.value)}
-                    onKeyDown={(e) => {
-                      if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-                      if (e.key === 'Enter') void handleStartSession();
-                    }}
-                    placeholder="doc-01"
-                    data-testid="di-read-custom-doc-input"
-                  />
-                </Field>
-              )}
-            </div>
-            <Field label={t('deepCreative.v2.readActions.overview')}>
-              <Textarea
-                rows={2}
-                value={focusPrompt}
-                onChange={(_, d) => setFocusPrompt(d.value)}
-                placeholder={t('deepCreative.v2.readWorkspace.focusPromptPlaceholder')}
-              />
-            </Field>
-            <DeepCreativeTrackField
-              visible={isDualTrack}
-              value={requestedTrack}
-              onChange={setRequestedTrack}
-              testIdPrefix="di-read-track"
-              t={t}
-            />
-            <div className="di-launcher__actions">
-              <Button
-                appearance="primary"
-                icon={<FluentIcon name="book" />}
-                disabled={selectedDocIds.length === 0 && !customDocInput.trim()}
-                data-testid="di-start-reading-btn"
-                onClick={() => void handleStartSession()}
-              >
-                {t('deepCreative.v2.readWorkspace.startReadingBtn')}
-              </Button>
-              {diReadingStartingCount > 0 && (
-                <span className="di-read-starting-banner" data-testid="di-reading-starting-hint">
-                  {`${t('deepCreative.v2.readWorkspace.startingReadingBtn')} (${diReadingStartingCount})`}
-                </span>
-              )}
-            </div>
-          </section>
+          <DeepReadLauncherCard
+            t={t}
+            docs={readingDocs}
+            docsLoading={docsLoading}
+            selectedDocIds={selectedDocIds}
+            focusPrompt={focusPrompt}
+            onFocusPromptChange={setFocusPrompt}
+            isDualTrack={isDualTrack}
+            requestedTrack={requestedTrack}
+            onRequestedTrackChange={setRequestedTrack}
+            importing={importing}
+            importError={importError}
+            diReadingStartingCount={diReadingStartingCount}
+            onToggleDoc={toggleDoc}
+            onPickFiles={handlePickFiles}
+            onDropFiles={handleDropFiles}
+            onStartSession={handleStartSession}
+          />
           {diReadingSessions.length > 0 && (
             <section className="di-read-sessions">
               <h4 className="di-section-title">
@@ -182,22 +137,32 @@ export function DeepReadWorkspace({ initialDocIds, initialFocusPrompt }: DeepRea
               <div className="di-run-list">
                 {diReadingSessions.map((sess) => (
                   <div key={sess.sessionId} className="di-read-session-row-wrap">
-                    <button
-                      key={sess.sessionId}
+                    <Button
+                      appearance="transparent"
+                      size="small"
                       type="button"
-                      className="di-run-row"
+                      className="di-run-row di-read-session-row"
                       data-reading-session-id={sess.sessionId}
                       onClick={() => void diOpenReadingSession(sess.sessionId)}
                     >
-                      <FluentIcon name="book" />
-                      <span className="di-run-row__title">{sess.title}</span>
-                      <Badge appearance="outline" size="small">
+                      <FluentIcon name="book" className="di-read-session-row__icon" />
+                      <span className="di-run-row__title" title={sess.title}>
+                        {sess.title}
+                      </span>
+                      <Badge
+                        appearance="tint"
+                        color="subtle"
+                        size="small"
+                        shape="circular"
+                        className="di-read-session-row__count"
+                      >
                         {sess.turnCount}
                       </Badge>
-                    </button>
-                    <Button
+                    </Button>
+                    <DangerButton
                       size="small"
                       appearance="subtle"
+                      className="di-read-delete-btn"
                       icon={<FluentIcon name="delete" width={13} height={13} />}
                       aria-label={t('deepCreative.v2.readWorkspace.deleteSessionAria', {
                         title: sess.title,
@@ -216,128 +181,26 @@ export function DeepReadWorkspace({ initialDocIds, initialFocusPrompt }: DeepRea
         </div>
       ) : (
         <div className="di-read-active">
-          <div className="di-read-topbar">
-            <Button
-              size="small"
-              appearance="subtle"
-              icon={<FluentIcon name="back" />}
-              onClick={diCloseReadingSession}
-            >
-              {t('deepCreative.v2.backToLauncher')}
-            </Button>
-            <strong className="di-read-topbar__title">{activeSession.title}</strong>
-            <Button
-              size="small"
-              appearance="subtle"
-              icon={<FluentIcon name="delete" width={13} height={13} />}
-              aria-label={t('deepCreative.v2.readWorkspace.deleteSessionAria', {
-                title: activeSession.title,
-              })}
-              title={t('deepCreative.v2.readWorkspace.deleteSessionAria', {
-                title: activeSession.title,
-              })}
-              data-testid="di-delete-active-reading-btn"
-              onClick={() => void handleDeleteSession(activeSession.sessionId, activeSession.title)}
-            />
-            {activeDetail?.outline && activeDetail.outline.length > 0 && (
-              <Select
-                aria-label={t('deepCreative.v2.readWorkspace.outlinePlaceholder')}
-                value={String(activeDetail.currentPhysicalPage ?? '')}
-                onChange={(_, d) => handleJumpPage(Number(d.value))}
-              >
-                {activeDetail.outline.map((entry, idx) => (
-                  <option key={`${entry.physicalPage}-${idx}`} value={String(entry.physicalPage)}>
-                    {`${entry.title} (P.${entry.physicalPage}${entry.printedPage ? ` / ${entry.printedPage}` : ''})`}
-                  </option>
-                ))}
-              </Select>
-            )}
-            <div className="di-read-page-jumper">
-              {activeDetail?.currentPhysicalPage && (
-                <Badge appearance="tint" shape="rounded">
-                  {t('deepCreative.v2.readWorkspace.physicalPageLabel', {
-                    page: activeDetail.currentPhysicalPage,
-                  })}
-                </Badge>
-              )}
-              {activeDetail?.currentPrintedPage && (
-                <Badge appearance="outline" shape="rounded">
-                  {t('deepCreative.v2.readWorkspace.printedPageLabel', {
-                    page: activeDetail.currentPrintedPage,
-                  })}
-                </Badge>
-              )}
-              <Input
-                size="small"
-                value={pageJumpInput}
-                onChange={(_, d) => setPageJumpInput(d.value)}
-                onKeyDown={(e) => {
-                  if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-                  if (e.key === 'Enter') handleJumpPage(Number(pageJumpInput));
-                }}
-                placeholder={
-                  activeDetail?.currentPhysicalPage ? String(activeDetail.currentPhysicalPage) : '1'
-                }
-                data-testid="di-read-page-input"
-              />
-              <Button
-                size="small"
-                appearance="secondary"
-                data-testid="di-read-jump-btn"
-                onClick={() => handleJumpPage(Number(pageJumpInput))}
-              >
-                {t('deepCreative.v2.readWorkspace.jumpBtn')}
-              </Button>
-            </div>
-          </div>
-          <div className="di-read-mobile-tabs">
-            <button
-              type="button"
-              className={`di-pill-btn${mobilePane === 'source' ? ' is-active' : ''}`}
-              onClick={() => setMobilePane('source')}
-            >
-              {t('deepCreative.v2.readWorkspace.tabSource')}
-            </button>
-            <button
-              type="button"
-              className={`di-pill-btn${mobilePane === 'notes' ? ' is-active' : ''}`}
-              onClick={() => setMobilePane('notes')}
-            >
-              {t('deepCreative.v2.readWorkspace.tabNotes')}
-            </button>
-          </div>
-          <div
-            className="di-read-action-bar"
-            role="toolbar"
-            aria-label={t('deepCreative.v2.modeRead')}
-          >
-            {READING_ACTIONS.map((act) => (
-              <Button
-                key={act.kind}
-                size="small"
-                appearance="secondary"
-                disabled={diReadingActionBusy}
-                data-read-action={act.kind}
-                onClick={() => void handleAction(act.kind)}
-              >
-                {t(act.labelKey)}
-              </Button>
-            ))}
-            {materials.length > 1 && (
-              <Select
-                aria-label={t('deepCreative.v2.readWorkspace.compareDocPlaceholder')}
-                value={compareDocId}
-                onChange={(_, d) => setCompareDocId(d.value)}
-              >
-                <option value="">{t('deepCreative.v2.readWorkspace.compareDocPlaceholder')}</option>
-                {materials.map((m) => (
-                  <option key={m.materialId} value={m.materialId}>
-                    {m.name}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </div>
+          <DeepReadActiveControls
+            t={t}
+            sessionId={activeSession.sessionId}
+            sessionTitle={activeSession.title}
+            outline={activeDetail?.outline}
+            currentPhysicalPage={activeDetail?.currentPhysicalPage}
+            currentPrintedPage={activeDetail?.currentPrintedPage}
+            pageJumpInput={pageJumpInput}
+            onPageJumpInputChange={setPageJumpInput}
+            onJumpPage={handleJumpPage}
+            mobilePane={mobilePane}
+            onMobilePaneChange={setMobilePane}
+            diReadingActionBusy={diReadingActionBusy}
+            readingDocs={readingDocs}
+            compareDocId={compareDocId}
+            onCompareDocIdChange={setCompareDocId}
+            onAction={handleAction}
+            onBack={diCloseReadingSession}
+            onDeleteSession={handleDeleteSession}
+          />
           <div className="di-read-split" data-mobile-pane={mobilePane}>
             <div className="di-read-source-pane">
               {activeDetail?.currentPageText ? (
@@ -348,6 +211,7 @@ export function DeepReadWorkspace({ initialDocIds, initialFocusPrompt }: DeepRea
             </div>
             <div className="di-read-notes-pane">
               <ReadingDagGraphView
+                key={activeSession.sessionId}
                 graph={effectiveReadingDag}
                 compareSelectedTurnIds={compareSelectedTurnIds}
                 busy={diReadingActionBusy}
@@ -379,35 +243,43 @@ export function DeepReadWorkspace({ initialDocIds, initialFocusPrompt }: DeepRea
                         data-turn-id={turn.turnId}
                       >
                         <header className="di-read-turn-card__head">
-                          <Badge appearance="tint" shape="rounded">
-                            {actionLabel ? t(actionLabel) : turn.actionKind}
-                          </Badge>
-                          {dagTurn && dagTurn.derivesKind !== 'linear' && (
+                          <div className="di-read-turn-card__badges">
                             <Badge
-                              appearance="outline"
-                              color="informative"
+                              appearance="tint"
+                              color="subtle"
                               size="small"
                               shape="rounded"
+                              className="di-read-turn-card__badge"
                             >
-                              {t(`deepInquiryPanorama.readingDag.derives_${dagTurn.derivesKind}`)}
+                              {actionLabel ? t(actionLabel) : turn.actionKind}
                             </Badge>
-                          )}
-                          {dagTurn?.lens && (
-                            <Badge appearance="outline" size="small" shape="rounded">
-                              {t('deepInquiryPanorama.readingDag.lensBadge', {
-                                lens: dagTurn.lens,
-                              })}
-                            </Badge>
-                          )}
-                          {dagTurn && dagTurn.parentTurnIds.length > 0 && (
-                            <span className="di-muted-hint">
-                              {t('deepInquiryPanorama.readingDag.parentsLabel', {
-                                count: dagTurn.parentTurnIds.length,
-                              })}
-                            </span>
-                          )}
+                            {dagTurn && dagTurn.derivesKind !== 'linear' && (
+                              <Badge
+                                appearance="tint"
+                                color="informative"
+                                size="small"
+                                shape="rounded"
+                              >
+                                {t(`deepInquiryPanorama.readingDag.derives_${dagTurn.derivesKind}`)}
+                              </Badge>
+                            )}
+                            {dagTurn?.lens && (
+                              <Badge appearance="tint" color="subtle" size="small" shape="rounded">
+                                {t('deepInquiryPanorama.readingDag.lensBadge', {
+                                  lens: dagTurn.lens,
+                                })}
+                              </Badge>
+                            )}
+                            {dagTurn && dagTurn.parentTurnIds.length > 0 && (
+                              <span className="di-muted-hint">
+                                {t('deepInquiryPanorama.readingDag.parentsLabel', {
+                                  count: dagTurn.parentTurnIds.length,
+                                })}
+                              </span>
+                            )}
+                          </div>
                           {turn.pageRangeLabel && (
-                            <span className="di-muted-hint">{turn.pageRangeLabel}</span>
+                            <span className="di-read-turn-card__page">{turn.pageRangeLabel}</span>
                           )}
                         </header>
                         <div
@@ -469,11 +341,48 @@ export function DeepReadWorkspace({ initialDocIds, initialFocusPrompt }: DeepRea
                         )}
 
                         <footer className="di-read-turn-card__foot">
+                          <div className="di-read-turn-card__primary-actions">
+                            <Button
+                              size="small"
+                              appearance="secondary"
+                              className="di-read-sync-btn"
+                              icon={
+                                <FluentIcon name={syncedTurnIds[turn.turnId] ? 'check' : 'chat'} />
+                              }
+                              disabled={Boolean(syncingTurnId)}
+                              data-testid={`di-sync-turn-chat-${turn.turnId}`}
+                              onClick={() => void handleSyncTurnToChat(turn.turnId)}
+                            >
+                              {syncingTurnId === turn.turnId
+                                ? t('deepCreative.v2.readWorkspace.syncingToChatBtn')
+                                : syncedTurnIds[turn.turnId]
+                                  ? t('deepCreative.v2.readWorkspace.syncedToChatBtn')
+                                  : t('deepCreative.v2.readWorkspace.syncToChatBtn')}
+                            </Button>
+                            {turn.promotedRunId ? (
+                              <Badge appearance="tint" color="success" shape="rounded">
+                                {t('deepCreative.v2.readWorkspace.promotedBadge', {
+                                  runId: turn.promotedRunId,
+                                })}
+                              </Badge>
+                            ) : (
+                              <Button
+                                size="small"
+                                appearance="secondary"
+                                className="di-read-promote-btn"
+                                disabled={promotingTurnId === turn.turnId}
+                                data-testid={`di-promote-note-${turn.turnId}`}
+                                onClick={() => void handlePromoteTurn(turn.turnId)}
+                              >
+                                {t('deepCreative.v2.readActions.promoteToInquiry')}
+                              </Button>
+                            )}
+                          </div>
                           <div className="di-read-turn-card__dag-actions">
                             <Button
                               size="small"
                               appearance="subtle"
-                              icon={<FluentIcon name="branch" />}
+                              icon={<FluentIcon name="branch" width={12} height={12} />}
                               disabled={diReadingActionBusy}
                               data-testid={`di-turn-fork-${turn.turnId}`}
                               onClick={() =>
@@ -486,7 +395,7 @@ export function DeepReadWorkspace({ initialDocIds, initialFocusPrompt }: DeepRea
                               size="small"
                               appearance={isComparePicked ? 'primary' : 'subtle'}
                               checked={isComparePicked}
-                              icon={<FluentIcon name="splitHorizontal" />}
+                              icon={<FluentIcon name="splitHorizontal" width={12} height={12} />}
                               disabled={diReadingActionBusy}
                               data-testid={`di-turn-compare-${turn.turnId}`}
                               onClick={() => toggleCompareTurn(turn.turnId)}
@@ -496,7 +405,7 @@ export function DeepReadWorkspace({ initialDocIds, initialFocusPrompt }: DeepRea
                             <Button
                               size="small"
                               appearance="subtle"
-                              icon={<FluentIcon name="eye" />}
+                              icon={<FluentIcon name="eye" width={12} height={12} />}
                               disabled={diReadingActionBusy}
                               data-testid={`di-turn-reread-${turn.turnId}`}
                               onClick={() =>
@@ -508,7 +417,7 @@ export function DeepReadWorkspace({ initialDocIds, initialFocusPrompt }: DeepRea
                             <Button
                               size="small"
                               appearance="subtle"
-                              icon={<FluentIcon name="search" />}
+                              icon={<FluentIcon name="search" width={12} height={12} />}
                               disabled={diReadingActionBusy}
                               data-testid={`di-turn-presuppose-${turn.turnId}`}
                               onClick={() =>
@@ -518,24 +427,6 @@ export function DeepReadWorkspace({ initialDocIds, initialFocusPrompt }: DeepRea
                               {t('deepInquiryPanorama.readingDag.presupposeBtn')}
                             </Button>
                           </div>
-
-                          {turn.promotedRunId ? (
-                            <Badge appearance="tint" color="success" shape="rounded">
-                              {t('deepCreative.v2.readWorkspace.promotedBadge', {
-                                runId: turn.promotedRunId,
-                              })}
-                            </Badge>
-                          ) : (
-                            <Button
-                              size="small"
-                              appearance="secondary"
-                              disabled={promotingTurnId === turn.turnId}
-                              data-testid={`di-promote-note-${turn.turnId}`}
-                              onClick={() => void handlePromoteTurn(turn.turnId)}
-                            >
-                              {t('deepCreative.v2.readActions.promoteToInquiry')}
-                            </Button>
-                          )}
                         </footer>
                       </article>
                     );

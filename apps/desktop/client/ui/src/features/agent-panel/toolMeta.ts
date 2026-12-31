@@ -8,7 +8,11 @@
  * back to the raw id + a generic icon, so a new backend tool never renders blank.
  */
 
-import { SHARED_ERROR_RULES, matchWorkbenchFallback } from '../../shared/utils/agentErrorDisplay';
+import {
+  SHARED_ERROR_RULES,
+  matchWorkbenchFallback,
+  renderAgentErrorMessage,
+} from '../../shared/utils/agentErrorDisplay';
 import { extractDiscoverToolsData, isKnownToolDomain } from './discoverToolsParser';
 
 export type ToolPresentation = { icon: string; i18nKey: string };
@@ -65,8 +69,6 @@ const TOOL_META: Record<string, ToolPresentation> = {
   promise_ledger_update: { icon: 'checklist', i18nKey: 'agent.tool.promise_ledger_update' },
   query_arc: { icon: 'insights', i18nKey: 'agent.tool.query_arc' },
   arc_ledger_update: { icon: 'insights', i18nKey: 'agent.tool.arc_ledger_update' },
-  query_arc_summary: { icon: 'grading', i18nKey: 'agent.tool.query_arc_summary' },
-  record_arc_audit: { icon: 'grading', i18nKey: 'agent.tool.record_arc_audit' },
   // 检索 / 查询族：
   query_story: { icon: 'travel_explore', i18nKey: 'agent.tool.query_story' },
   query_relations: { icon: 'share', i18nKey: 'agent.tool.query_relations' },
@@ -118,8 +120,8 @@ const TOOL_META: Record<string, ToolPresentation> = {
   // 派发 / 收尾 / 技能资源族（agent 包 leader tools）：
   dispatch_story_planner: { icon: 'architecture', i18nKey: 'agent.tool.dispatch_story_planner' },
   dispatch_episode_planner: { icon: 'event_note', i18nKey: 'agent.tool.dispatch_episode_planner' },
+  dispatch_asset_architect: { icon: 'layers', i18nKey: 'agent.tool.dispatch_asset_architect' },
   dispatch_researcher: { icon: 'manage_search', i18nKey: 'agent.tool.dispatch_researcher' },
-  // 9.8 创作议会 W2/W3：议会成员派发件（leader 同条消息逐位调用 fan-out）。
   dispatch_council_member: { icon: 'groups', i18nKey: 'agent.tool.dispatch_council_member' },
   // 风格卡片 MVP（08-28）：派发族 + UI 请求工具。
   dispatch_style_analyzer: { icon: 'palette', i18nKey: 'agent.tool.dispatch_style_analyzer' },
@@ -183,16 +185,15 @@ const TOOL_META: Record<string, ToolPresentation> = {
   search_craft: { icon: 'school', i18nKey: 'agent.tool.search_craft' },
   deep_inquiry_start: { icon: 'psychology', i18nKey: 'agent.tool.deep_inquiry_start' },
   deep_inquiry_read: { icon: 'article', i18nKey: 'agent.tool.deep_inquiry_read' },
+  deep_reading_start: { icon: 'auto_stories', i18nKey: 'agent.tool.deep_reading_start' },
+  deep_reading_read: { icon: 'menu_book', i18nKey: 'agent.tool.deep_reading_read' },
   deep_inquiry_apply: { icon: 'published_with_changes', i18nKey: 'agent.tool.deep_inquiry_apply' },
   deep_inquiry_control: { icon: 'tune', i18nKey: 'agent.tool.deep_inquiry_control' },
   deep_inquiry_steer: { icon: 'insights', i18nKey: 'agent.tool.deep_inquiry_steer' },
   deep_inquiry_plan_change: { icon: 'edit_note', i18nKey: 'agent.tool.deep_inquiry_plan_change' },
   deep_inquiry_decide: { icon: 'fact_check', i18nKey: 'agent.tool.deep_inquiry_decide' },
   deep_inquiry_merge: { icon: 'sync_alt', i18nKey: 'agent.tool.deep_inquiry_merge' },
-  deep_inquiry_discard_branch: {
-    icon: 'block',
-    i18nKey: 'agent.tool.deep_inquiry_discard_branch',
-  },
+  deep_inquiry_discard_branch: { icon: 'block', i18nKey: 'agent.tool.deep_inquiry_discard_branch' },
   promote_research_cache: { icon: 'bookmarks', i18nKey: 'agent.tool.promote_research_cache' },
   screenwriting_blueprint_commit: {
     icon: 'architecture',
@@ -272,16 +273,16 @@ export function extractToolOutputFirstLine(raw: string): string {
   return '';
 }
 
-/** Single-source predicate for failed tool output prefixes (`Error:` / `[error]` / `<harness>`). */
+/** Single-source predicate for failed tool output prefixes (`Error:` / `[error]` / `Chapter chain failed:` / `<harness>`). */
 export function isToolErrorOutput(output: unknown): boolean {
   if (typeof output !== 'string') return false;
   const trimmed = output.trimStart();
-  if (/^error\b/i.test(trimmed) || /^\[error\]/i.test(trimmed)) {
+  if (/^(?:error\b|\[error\]|chapter chain failed:)/i.test(trimmed)) {
     return true;
   }
   if (/^<harness\s*>/i.test(trimmed)) {
     const unwrapped = stripToolOutputHarnessShell(trimmed);
-    return /^(?:error\b|\[error\])/i.test(unwrapped);
+    return /^(?:error\b|\[error\]|chapter chain failed:)/i.test(unwrapped);
   }
   return false;
 }
@@ -314,60 +315,7 @@ export function toolLabel(toolId: string, t: (key: string) => string): string {
   return toolId;
 }
 
-/** Subagent role id → i18n key map; unknown ids fall back to raw id. */
-const ROLE_LABELS: Record<string, string> = {
-  'story-planner-agent': 'agent.role.story-planner-agent',
-  'episode-planner-agent': 'agent.role.episode-planner-agent',
-  'researcher-agent': 'agent.role.researcher-agent',
-  'style-analyzer-agent': 'agent.role.style-analyzer-agent',
-  'draft-writer-agent': 'agent.role.draft-writer-agent',
-  'multi-review-agent': 'agent.role.multi-review-agent',
-  'revision-guard-agent': 'agent.role.revision-guard-agent',
-  'revision-optimizer-agent': 'agent.role.revision-optimizer-agent',
-  'adjudicator-agent': 'agent.role.adjudicator-agent',
-  'arc-audit-agent': 'agent.role.arc-audit-agent',
-  'arc-emergence-agent': 'agent.role.arc-emergence-agent',
-  'promise-emergence-agent': 'agent.role.promise-emergence-agent',
-  'asset-loader-agent': 'agent.role.asset-loader-agent',
-  'chapter-task-agent': 'agent.role.chapter-task-agent',
-  'completeness-verify-agent': 'agent.role.completeness-verify-agent',
-  'continuity-memory-agent': 'agent.role.continuity-memory-agent',
-  'director-agent': 'agent.role.director-agent',
-  'event-extractor-cognitive': 'agent.role.event-extractor-cognitive',
-  'event-extractor-emotional': 'agent.role.event-extractor-emotional',
-  'event-extractor-factional': 'agent.role.event-extractor-factional',
-  'event-extractor-physical': 'agent.role.event-extractor-physical',
-  'event-extractor-relational': 'agent.role.event-extractor-relational',
-  'intake-agent': 'agent.role.intake-agent',
-  'retrieval-agent': 'agent.role.retrieval-agent',
-  'ripple-diagnosis-agent': 'agent.role.ripple-diagnosis-agent',
-  'route-agent': 'agent.role.route-agent',
-  'world-amender-agent': 'agent.role.world-amender-agent',
-  'episode-batch-reviewer-agent': 'agent.role.episode-batch-reviewer-agent',
-  'search-boost-searcher-agent': 'agent.role.search-boost-searcher-agent',
-  'search-boost-summarizer-agent': 'agent.role.search-boost-summarizer-agent',
-  'atlas-sync-review-agent': 'agent.role.atlas-sync-review-agent',
-  'brief-reviewer-agent': 'agent.role.brief-reviewer-agent',
-  'world-sim-auditor-agent': 'agent.role.world-sim-auditor-agent',
-  'world-sim-tick-agent': 'agent.role.world-sim-tick-agent',
-  'world-extractor-agent': 'agent.role.world-extractor-agent',
-  'story-sync-agent': 'agent.role.story-sync-agent',
-  'reader-audit-agent': 'agent.role.reader-audit-agent',
-  'reader-audit': 'agent.role.reader-audit-agent',
-  'council-member-agent': 'agent.role.council-member-agent',
-};
-
-/** Translates `<role>·<modelId>` by localizing the base role while preserving the model suffix. */
-export function roleLabel(role: string, t: (key: string) => string): string {
-  const sep = role.indexOf('·');
-  if (sep > 0) {
-    return `${roleLabel(role.slice(0, sep), t)}${role.slice(sep)}`;
-  }
-  const key = ROLE_LABELS[role] ?? ROLE_LABELS[role.toLowerCase()];
-  if (!key) return role;
-  const label = t(key);
-  return label === key ? role : label;
-}
+export { roleLabel } from '../../shared/store/agentRoleLabel';
 
 export interface CouncilMemberRoleMeta {
   isCouncil: boolean;
@@ -424,28 +372,6 @@ function isChapterRunSummaryLike(v: unknown): v is ChapterRunSummaryLike {
 }
 
 const TOOL_ERROR_SLUG_RULES: ReadonlyArray<readonly [RegExp, string, string]> = [
-  [
-    /read-context-invalid-selection/i,
-    'agent.errorReadContextInvalidSelection',
-    '阅读范围候选项校验未通过，已跳过本次无效提问',
-  ],
-  [/read-context-chapter-unresolved/i, 'agent.errorChapterUnresolved', '尚未匹配到对应的章节文件'],
-  [
-    /\bnative-(?:chapter-)?source-(?:project-document-drift|document-semantic-mismatch|[a-z0-9-]*drift)\b/i,
-    'agent.errorNativeDocumentDrift',
-    '当前文档在写作过程中发生了同步变化，请确认最新正文已保存后重试或继续。',
-  ],
-  [
-    /\bnative-(?:chapter-)?source-(?!occurrence-unsettled\b)[a-z0-9-]+\b/i,
-    'agent.errorNativeSource',
-    '章节来源暂时无法核对。本步骤不能继续，请检查章节、设定和待处理的写入结果。',
-  ],
-  [/Harness is closed/i, 'agent.errorHarnessClosed', '模型连接通道已关闭'],
-  [
-    /native-original-request-live-owner-unavailable|workbench-ancestor-conversation-cancelled|workbench-legacy-resume-execution-authority-required/i,
-    'agent.errorAuthorityRevoked',
-    '当前对话已停止或执行授权已收回',
-  ],
   ...SHARED_ERROR_RULES.map(({ match, key, fallback }) => [match, key, fallback] as const),
   [
     /(?:effect-intent-record-failed:)?\bresource-blocked-unknown(?::[^\s]+)?/i,
@@ -511,6 +437,10 @@ export function humanizeToolErrorSlug(
   }
   for (const [pattern, key, fallback] of TOOL_ERROR_SLUG_RULES) {
     if (pattern.test(cleaned)) return translateIfPresent(t, key) ?? (t ? t(key) : fallback);
+  }
+  if (t) {
+    const rendered = renderAgentErrorMessage(cleaned, t);
+    if (rendered !== cleaned) return rendered;
   }
   return matchWorkbenchFallback(cleaned, t) ?? cleaned;
 }
@@ -664,7 +594,6 @@ const UNIFIED_FACADE_MODE_KEYS: Readonly<Record<string, Readonly<Record<string, 
     scene_graph: 'agent.toolMode.inspect_plot_scene_graph',
     promise: 'agent.toolMode.inspect_plot_promise',
     arc: 'agent.toolMode.inspect_plot_arc',
-    arc_summary: 'agent.toolMode.inspect_plot_arc_summary',
     emotion_curve: 'agent.toolMode.inspect_plot_emotion_curve',
     growth_curve: 'agent.toolMode.inspect_plot_growth_curve',
     pacing_curve: 'agent.toolMode.inspect_plot_pacing_curve',

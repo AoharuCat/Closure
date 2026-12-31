@@ -20,7 +20,6 @@ import {
   type OutlineV2,
   type PlanVsDraftAuditVerdict,
   type ProseScaleCalibration,
-  type SceneCraftAuditFinding,
   type SceneGraph,
   type ThinkingControl,
   type WritingRulesConfig,
@@ -34,7 +33,7 @@ import {
   alignExcerptToCompleteRhythmUnit,
   type AlignedRhythmUnitExcerpt,
 } from '../lint/screenwritingProseScales';
-import { buildCanonicalProsePatternSignature } from '../prose/boundedProseRevision';
+import { readStyleDriftCorrectionNoticeSync } from '../lint/proseStyleDriftLedger';
 import {
   DEFAULT_MICRO_PROBE_IDS,
   evaluateProseLightSourceIntentFitness,
@@ -45,10 +44,16 @@ import type {
   EpCraftDeterministicProbesReport,
   ExpressionLightIntent,
   PrimaryProseRuler,
-  ProseDefectKind,
   ProseIntentFitnessAssessment,
   SelfRevisionLessonCandidate,
 } from '../prose/types';
+import {
+  extractVerifiedLessonsFromAudit,
+  findingPrecedenceRank,
+  mapAuditorFinding,
+  normSnippetKey,
+  type AuditFindingItem,
+} from './screenwritingProseAuditHelpers';
 import { selectCrossFamilyReviewModel } from '../runtime/taskModelRouting';
 import {
   buildStyleYieldAuditNotice,
@@ -61,6 +66,11 @@ import type { GenerateFn } from './llm-node';
 import { normalizeCreativeJsonEnvelope } from './safeJsonRepair';
 import type { ReviewArtifact } from './chapter-nodes';
 import { resolveRunAllowAdult } from './epistemicWorldPatchFallback';
+import {
+  AUTHORIAL_REVIEW_CONTEXT_ARTIFACT_KEY,
+  REVIEWER_MEMORY_WINDOW_ARTIFACT_KEY,
+  resolveChapterGovernanceForReview,
+} from './authorialReviewAdjudication';
 import {
   compileConditionalFeedbackFromRun,
   extractChapterRuleOverrides,
@@ -107,21 +117,15 @@ const AUDITOR_SYSTEM_PROMPT = [
   '铁律：①两阶段非评判表达光源与非互斥多尺度创作观：Stage 2 触发防误罚保护（popular_clarity/steady_cool/literary_freeform）或当前段位生效透镜为 plot_drive/setting_collision/theme_academy 时，严禁用情绪流单一标准误罚理性因果、早期设定多极碰撞或意短情长留白；②反紫散文红线：严禁偏好华丽形容词堆砌或段尾宏大升华，关注 EP20「以垫为主」反差垫底与 EP19 礼貌问答过场/EP22 伪进展旁白；',
   '③5-Signal：goalAndObstacleHonor（目标/阻力/变招摩擦与关系推进阀门 relationAdvanceCap：凡阀门为 hold/probe_only/leave_door_ajar 时，若正文提前泄压、强行破冰或越级突破关系防线必判 execution_drift）、polarityTurnDelivered（极性借事件反转非宣告）、infoGapAndIronyIntact（信息差/硬契约/addressMatrix称呼红线）、stagingAndBlockingGrounded（感官与潜台词斜写，禁「镜头推近/画面切到/特写/画外音」剧本腔与检讨书心理剖析）、voiceAndProseCalibrationMatch（L2七探针+L3盲评+EP18书面条理+EP22完整三感节奏单元边界契合光源）；',
   '④有机升格保护：正文优于蓝图且未破硬契约/作者锁时 classification="organic_elevation"，绝不标 execution_drift 阻塞；',
-  '⑤改稿复核（round>=2）：仅确认真实净提升且保人设声线时在 verifiedLessons 输出教训条。',
+  '⑤改稿复核（round>=2）：仅确认真实净提升且保人设声线时输出 verifiedLessons。⑥引证铁律：sceneCraftFindings[].evidence 必须带 [P#] 段标（如 [P3]），并用「...」原样复制正文 8-30 字连续子串，严禁转述概括。',
   '仅输出单个 JSON 对象（零围栏/解释）：',
-  '{"classification":"aligned|organic_elevation|execution_drift|mixed","fiveSignals":{"goalAndObstacleHonor":"pass|elevated|drifted|na","polarityTurnDelivered":"pass|elevated|drifted|na","infoGapAndIronyIntact":"pass|elevated|drifted|na","stagingAndBlockingGrounded":"pass|elevated|drifted|na","voiceAndProseCalibrationMatch":"pass|elevated|drifted|na"},"rationale":"...","organicElevationHighlights":["..."],"executionDriftBlockers":["..."],"sceneCraftFindings":[{"sceneId":"...","dimension":"polarity|goal_obstacle|staging|cadence|info_gap|novel_translation|prose_scale|character_bone","classification":"organic_elevation|execution_drift","severity":"info|warning|error","evidence":"...","recommendation":"..."}],"recommendedAction":"accept|accept_and_sync_plan|revise_draft|escalate_author","verifiedLessons":[{"defectKind":"...","subkind":"...","beforeExcerpt":"...","afterExcerpt":"...","rationale":"..."}]}',
+  '{"classification":"aligned|organic_elevation|execution_drift|mixed","fiveSignals":{"goalAndObstacleHonor":"pass|elevated|drifted|na","polarityTurnDelivered":"pass|elevated|drifted|na","infoGapAndIronyIntact":"pass|elevated|drifted|na","stagingAndBlockingGrounded":"pass|elevated|drifted|na","voiceAndProseCalibrationMatch":"pass|elevated|drifted|na"},"rationale":"...","organicElevationHighlights":["..."],"executionDriftBlockers":["..."],"sceneCraftFindings":[{"sceneId":"...","dimension":"polarity|goal_obstacle|staging|cadence|info_gap|novel_translation|prose_scale|character_bone","classification":"organic_elevation|execution_drift","severity":"info|warning|error","evidence":"[P#] 「正文8-30字原文」说明","recommendation":"..."}],"recommendedAction":"accept|accept_and_sync_plan|revise_draft|escalate_author","verifiedLessons":[{"defectKind":"...","subkind":"...","beforeExcerpt":"...","afterExcerpt":"...","rationale":"..."}]}',
 ].join('\n');
 
 const asRecord = (value: unknown): Record<string, unknown> | undefined =>
   value && typeof value === 'object' && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : undefined;
-
-const VALID_LESSON_DEFECT_KINDS = new Set<ProseDefectKind>(
-  'purple_prose,dead_metaphor,summary_ending,abstract_emotion_telling,flat_cadence,voice_convergence,dry_screenplay,ai_cliche,cross_chapter_repetition,pov_pullback,thickness_center_hijack,dialogue_description_tug,static_exposition_stall,flat_polite_exchange,unprimed_emotion_flood,pseudo_transition_formula'.split(
-    ',',
-  ) as ProseDefectKind[],
-);
 
 function mapCalibrationToAuthorIntent(
   calibration: ProseScaleCalibration | undefined,
@@ -319,64 +323,6 @@ function resolveScreenwritingInputsFromRun(run: RunSnapshot) {
   };
 }
 
-function extractVerifiedLessonsFromAudit(input: {
-  rawParsed: Record<string, unknown>;
-  chapterId?: string;
-  beforeStylometrics?: LiteraryStylometricsReport;
-  afterStylometrics: LiteraryStylometricsReport;
-}): SelfRevisionLessonCandidate[] {
-  const { rawParsed, chapterId, beforeStylometrics, afterStylometrics } = input;
-  if (!beforeStylometrics) return [];
-  const l1PenaltyDelta = Number(
-    (beforeStylometrics.aiSlopCompositePenalty - afterStylometrics.aiSlopCompositePenalty).toFixed(
-      2,
-    ),
-  );
-  const scoreDelta = Number(
-    (
-      l1PenaltyDelta +
-      (beforeStylometrics.purpleProsePenalty - afterStylometrics.purpleProsePenalty) * 0.5
-    ).toFixed(2),
-  );
-  if (scoreDelta <= 0) return [];
-  const rawLessons = Array.isArray(rawParsed.verifiedLessons) ? rawParsed.verifiedLessons : [];
-  const out: SelfRevisionLessonCandidate[] = [];
-  const nowIso = new Date().toISOString();
-  for (let i = 0; i < rawLessons.length && out.length < 4; i += 1) {
-    const rec = asRecord(rawLessons[i]);
-    if (!rec) continue;
-    const rawKind =
-      typeof rec.defectKind === 'string' ? (rec.defectKind.trim() as ProseDefectKind) : 'ai_cliche';
-    const defectKind: ProseDefectKind = VALID_LESSON_DEFECT_KINDS.has(rawKind)
-      ? rawKind
-      : 'ai_cliche';
-    const beforeExcerpt = typeof rec.beforeExcerpt === 'string' ? rec.beforeExcerpt.trim() : '';
-    const afterExcerpt = typeof rec.afterExcerpt === 'string' ? rec.afterExcerpt.trim() : '';
-    if (!beforeExcerpt || !afterExcerpt || beforeExcerpt === afterExcerpt) continue;
-    const subkind = typeof rec.subkind === 'string' ? rec.subkind.trim() : undefined;
-    out.push({
-      lessonId: `spa_${Date.now()}_${i + 1}`,
-      ...(chapterId ? { chapterId } : {}),
-      defectKind,
-      patternSignature: buildCanonicalProsePatternSignature(defectKind, subkind),
-      beforeExcerpt: beforeExcerpt.slice(0, 240),
-      afterExcerpt: afterExcerpt.slice(0, 240),
-      counterfactualDelta: {
-        l1PenaltyDelta,
-        pairwiseOutcome: 'improved',
-        scoreDelta,
-        voicePreserved: true,
-      },
-      verifiedImproved: true,
-      rationale:
-        (typeof rec.rationale === 'string' && rec.rationale.trim()) ||
-        `改稿后 L1 缺陷罚分净降 ${scoreDelta}`,
-      createdAt: nowIso,
-    });
-  }
-  return out;
-}
-
 /** Run fresh-context independent Plan-vs-Draft & Screenwriting Prose Auditor via chain `deps.generate`. */
 export async function runScreenwritingProseAuditor(
   input: RunScreenwritingProseAuditorInput,
@@ -422,40 +368,41 @@ export async function runScreenwritingProseAuditor(
     candidates: defaultModelRef ? [defaultModelRef] : undefined,
   });
   const effectiveModelRef = routing.modelRef ?? defaultModelRef;
-  const makeDegraded = (error: string): ScreenwritingProseAuditResult => ({
-    ok: false,
-    degraded: true,
-    error,
+  const baseResult = {
     routingMode: routing.mode,
     writerFamily: routing.writerFamily,
     reviewerFamily: routing.reviewerFamily,
     modelRef: effectiveModelRef,
-    verdict: null,
     l1Stylometrics,
     intentFitness,
-    lessonCandidates: [],
     effectivePhilosophyLens: ctx.effectivePhilosophyLens,
     epCraftProbes,
     ...(alignedExcerptWindow ? { alignedExcerptWindow } : {}),
+  };
+  const makeDegraded = (error: string): ScreenwritingProseAuditResult => ({
+    ...baseResult,
+    ok: false,
+    degraded: true,
+    error,
+    verdict: null,
+    lessonCandidates: [],
   });
 
   const numberedDraft = splitNumberedParagraphs(effectiveDraftText)
     .map((p) => `[${p.paragraphId}] ${p.text}`)
     .join('\n');
   const sc = l1Stylometrics.screenwritingScales;
-  const epProbeDigest: string[] = [];
-  if (epCraftProbes.flatPoliteExchange.detected)
-    epProbeDigest.push(
-      `- EP19 礼貌问答过场：${epCraftProbes.flatPoliteExchange.paragraphIds.join('/')}`,
-    );
-  if (epCraftProbes.unprimedEmotionFlood.detected)
-    epProbeDigest.push(
-      `- EP20 无垫底情感饱和：${epCraftProbes.unprimedEmotionFlood.paragraphIds.join('/')}`,
-    );
-  if (epCraftProbes.pseudoTransitionFormula.detected)
-    epProbeDigest.push(
-      `- EP22 伪进展旁白：${epCraftProbes.pseudoTransitionFormula.samples.join('、')}`,
-    );
+  const epProbeDigest: string[] = [
+    ...(epCraftProbes.flatPoliteExchange.detected
+      ? [`- EP19 礼貌问答过场：${epCraftProbes.flatPoliteExchange.paragraphIds.join('/')}`]
+      : []),
+    ...(epCraftProbes.unprimedEmotionFlood.detected
+      ? [`- EP20 无垫底情感饱和：${epCraftProbes.unprimedEmotionFlood.paragraphIds.join('/')}`]
+      : []),
+    ...(epCraftProbes.pseudoTransitionFormula.detected
+      ? [`- EP22 伪进展旁白：${epCraftProbes.pseudoTransitionFormula.samples.join('、')}`]
+      : []),
+  ];
   const l1Digest = [
     `【L1 文体计量与编剧标尺（L2 探针：${DEFAULT_MICRO_PROBE_IDS.join(',')}）】`,
     `- CV=${l1Stylometrics.burstiness.cv} MTLD=${l1Stylometrics.lexicalDiversity.mtld} 修饰/动词=${l1Stylometrics.modifierLoad.modifierToVerbRatio} 紫散文=${l1Stylometrics.modifierLoad.purpleProseRiskScore}/100 套话=${l1Stylometrics.clicheDensityPerKilo}/千字`,
@@ -481,22 +428,35 @@ export async function runScreenwritingProseAuditor(
   const styleYieldNotice = buildStyleYieldAuditNotice(
     input.relaxedAuditDimensions ?? resolveRelaxedAuditDimensionsFromArtifacts(run.artifacts),
   );
+  const auditRulesConfig = loadProjectWritingRulesSync(run.projectPath, run.artifacts);
+  const auditAllowAdult = resolveRunAllowAdult(run, ctx.episodeId);
   const conditionalFeedbackBlock = compileConditionalFeedbackFromRun({
     artifacts: run.artifacts,
     applyTo: 'review',
     projectPath: run.projectPath,
-    rulesConfig: loadProjectWritingRulesSync(run.projectPath, run.artifacts),
+    rulesConfig: auditRulesConfig,
     chapterOverrides: extractChapterRuleOverrides(run.artifacts, {
       projectPath: run.projectPath,
       chapterId: ctx.chapterId,
       episodeId: ctx.episodeId,
     }),
-    allowAdult: resolveRunAllowAdult(run, ctx.episodeId),
+    allowAdult: auditAllowAdult,
     chapterId: ctx.chapterId,
     episodeId: ctx.episodeId,
     includeEphemeralNote: run.artifacts['include_ephemeral_revision_note'] === true,
   }).promptBlock;
-
+  const styleDriftNotice = readStyleDriftCorrectionNoticeSync({
+    projectPath: run.projectPath,
+    audience: 'auditor',
+    allowAdult: auditAllowAdult,
+    artifacts: run.artifacts,
+    rulesConfig: auditRulesConfig,
+  });
+  const governance = resolveChapterGovernanceForReview(run);
+  const readTrimmedArtifact = (key: string): string =>
+    typeof run.artifacts[key] === 'string' ? (run.artifacts[key] as string).trim() : '';
+  const memoryWindowBlock = readTrimmedArtifact(REVIEWER_MEMORY_WINDOW_ARTIFACT_KEY);
+  const authorialReviewBlock = readTrimmedArtifact(AUTHORIAL_REVIEW_CONTEXT_ARTIFACT_KEY);
   const userContent = [
     ctx.constitutionMarkdown || '【全书编剧宪章】未配置（按常规小说叙事质量审计）',
     ctx.contractMarkdown || '【导演场次执行单】未配置（仅做 L1-L3 盲评与剧本腔检查）',
@@ -504,6 +464,9 @@ export async function runScreenwritingProseAuditor(
     ...(characterSchoolGuardBlock ? [characterSchoolGuardBlock] : []),
     ...(styleYieldNotice ? [styleYieldNotice] : []),
     ...(conditionalFeedbackBlock ? [conditionalFeedbackBlock] : []),
+    ...(styleDriftNotice ? [styleDriftNotice] : []),
+    ...(memoryWindowBlock ? [memoryWindowBlock] : []),
+    ...(authorialReviewBlock ? [authorialReviewBlock] : []),
     ...(ctx.writerDeviations.length > 0
       ? [`【写手 Phase 1 亮牌偏离】\n${ctx.writerDeviations.map((d) => `- ${d}`).join('\n')}`]
       : []),
@@ -539,6 +502,17 @@ export async function runScreenwritingProseAuditor(
       return makeDegraded(
         `auditor-schema-mismatch:${parsed.error.issues[0]?.message ?? 'unknown'}`,
       );
+    const normalizedVerdict =
+      governance.workMode === 'compressed_bridge'
+        ? {
+            ...parsed.data,
+            fiveSignals: {
+              ...parsed.data.fiveSignals,
+              goalAndObstacleHonor: 'na' as const,
+              polarityTurnDelivered: 'na' as const,
+            },
+          }
+        : parsed.data;
     const beforeStylometrics = previousDraftText?.trim()
       ? computeLiteraryStylometrics(previousDraftText, styloOpts)
       : undefined;
@@ -549,19 +523,11 @@ export async function runScreenwritingProseAuditor(
       afterStylometrics: l1Stylometrics,
     });
     return {
+      ...baseResult,
       ok: true,
       degraded: false,
-      routingMode: routing.mode,
-      writerFamily: routing.writerFamily,
-      reviewerFamily: routing.reviewerFamily,
-      modelRef: effectiveModelRef,
-      verdict: parsed.data,
-      l1Stylometrics,
-      intentFitness,
+      verdict: normalizedVerdict,
       lessonCandidates,
-      effectivePhilosophyLens: ctx.effectivePhilosophyLens,
-      epCraftProbes,
-      ...(alignedExcerptWindow ? { alignedExcerptWindow } : {}),
     };
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
@@ -575,98 +541,6 @@ export async function runScreenwritingProseAuditor(
 
 // ── Precedence-Ordered Dual-Review Merger (AuthorLock/HardContract > StoryConsistency > SceneCraft > ProseCraft) ──
 
-type FindingItem = ReviewArtifact['dimensions'][number]['findings'][number];
-
-function findingPrecedenceRank(dimName: string, subClass: string | undefined): number {
-  const d = dimName.toLowerCase();
-  const s = (subClass ?? '').toLowerCase();
-  if (
-    d === 'contract' ||
-    s.startsWith('contract.') ||
-    s.includes('authorlock') ||
-    s.includes('author_lock')
-  )
-    return 4;
-  if (
-    d === 'consistency' ||
-    d === 'info-gap' ||
-    d === 'promise-landing' ||
-    d === 'decision' ||
-    d === 'authenticity'
-  )
-    return 3;
-  if (d === 'scene-craft-fidelity' || s.startsWith('scenecraft.')) return 2;
-  return 1;
-}
-
-const normSnippetKey = (quote: string): string =>
-  quote
-    .replace(/[\s「」『』“”"'，。！？、；：,.!?]/g, '')
-    .slice(0, 24)
-    .toLowerCase();
-
-function mapAuditorFinding(
-  f: SceneCraftAuditFinding,
-  options?: {
-    protectedFromFalsePenalty?: boolean;
-    authorLockedSceneIds?: ReadonlySet<string>;
-    styleYieldRelaxed?: boolean;
-  },
-): { dimName: string; finding: FindingItem; isAuthorLockClash: boolean } {
-  const isProse = f.dimension === 'prose_scale' || f.dimension === 'novel_translation';
-  const prefix = isProse ? 'ProseCraft' : 'SceneCraft';
-  const dimName = 'scene-craft-fidelity';
-  const quote =
-    f.evidence.match(/[「“"『]([^」”"』]{2,120})[」”"』]/)?.[1]?.trim() || f.evidence.slice(0, 80);
-  const para = f.evidence.match(/\[?(P\d+)\]?/i)?.[1]?.toUpperCase();
-  const location = para ? `${para} (${f.sceneId})` : f.sceneId;
-
-  if (f.classification === 'organic_elevation') {
-    return {
-      dimName,
-      isAuthorLockClash: false,
-      finding: {
-        subClass: `${prefix}.organic_elevation.${f.dimension}`,
-        severity: 'info',
-        quote,
-        location,
-        explanation: `[organic_elevation] ${f.evidence}｜建议保留并同步计划：${f.recommendation}`,
-      },
-    };
-  }
-  const yieldedByTavernStyle = Boolean(options?.styleYieldRelaxed && f.dimension === 'prose_scale');
-  const suppressedProse =
-    yieldedByTavernStyle ||
-    Boolean(options?.protectedFromFalsePenalty && f.dimension === 'prose_scale');
-  const isAuthorLockClash = Boolean(
-    options?.authorLockedSceneIds?.has(f.sceneId) && f.severity === 'error' && !isProse,
-  );
-  const severity: 'block' | 'warn' | 'info' = suppressedProse
-    ? 'info'
-    : f.severity === 'error'
-      ? 'block'
-      : f.severity === 'warning'
-        ? 'warn'
-        : 'info';
-  return {
-    dimName,
-    isAuthorLockClash,
-    finding: {
-      subClass: isAuthorLockClash
-        ? `AuthorLock.${prefix}.${f.dimension}`
-        : `${prefix}.${f.dimension}`,
-      severity,
-      quote,
-      location,
-      explanation: yieldedByTavernStyle
-        ? `[酒馆文风礼让] ${f.evidence}`
-        : suppressedProse
-          ? `[光源防误罚保护] ${f.evidence}`
-          : `${f.evidence}｜改法：${f.recommendation}`,
-    },
-  };
-}
-
 /** Merge primary Reader-Audit + independent auditor into ONE deduplicated `review.latest`. */
 export function mergeDualReviewResults(
   primaryReport: ReviewArtifact,
@@ -678,8 +552,11 @@ export function mergeDualReviewResults(
 ): ReviewArtifact {
   if (!auditorResult || !auditorResult.ok || !auditorResult.verdict) return primaryReport;
   const verdict = auditorResult.verdict;
-  const dimMap = new Map<string, FindingItem[]>();
-  const bestRankByAnchor = new Map<string, { rank: number; dimName: string; item: FindingItem }>();
+  const dimMap = new Map<string, AuditFindingItem[]>();
+  const bestRankByAnchor = new Map<
+    string,
+    { rank: number; dimName: string; item: AuditFindingItem }
+  >();
 
   for (const dim of primaryReport.dimensions) {
     const cloned = dim.findings.map((f) => ({ ...f }));

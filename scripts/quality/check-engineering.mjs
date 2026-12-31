@@ -25,6 +25,7 @@ import {
   runSelfTest as runArchitectureSelfTest,
   scanRepository,
 } from '../check-architecture.mjs';
+import { checkLockIntegrityGuards } from './check-lock-guards.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const ROOT = path.resolve(path.dirname(__filename), '..', '..');
@@ -46,6 +47,12 @@ const WORKSPACE_PACKAGE_JSONS = [
   'packages/model-protocols/package.json',
   'packages/story-sync/package.json',
   'packages/novelai-core/package.json',
+  'packages/native-core/package.json',
+  'packages/shell-core/package.json',
+  'packages/storage-engine/package.json',
+  'packages/pi-runtime-host/package.json',
+  'packages/media-research/package.json',
+  'packages/creative-domains/package.json',
   'apps/diagnostics-worker/package.json',
 ];
 
@@ -53,12 +60,27 @@ const STRICT_TSCONFIGS = [
   'tsconfig.base.json',
   'packages/shared-contracts/tsconfig.json',
   'packages/shared-contracts/tsconfig.build.json',
+  'packages/native-core/tsconfig.json',
+  'packages/native-core/tsconfig.build.json',
+  'packages/novelai-core/tsconfig.build.json',
   'packages/model-protocols/tsconfig.json',
   'packages/model-protocols/tsconfig.build.json',
   'packages/story-sync/tsconfig.json',
   'packages/story-sync/tsconfig.build.json',
+  'packages/shell-core/tsconfig.json',
+  'packages/shell-core/tsconfig.build.json',
+  'packages/storage-engine/tsconfig.json',
+  'packages/storage-engine/tsconfig.build.json',
+  'packages/pi-runtime-host/tsconfig.json',
+  'packages/pi-runtime-host/tsconfig.build.json',
+  'packages/media-research/tsconfig.json',
+  'packages/media-research/tsconfig.build.json',
+  'packages/creative-domains/tsconfig.json',
+  'packages/creative-domains/tsconfig.build.json',
   'apps/desktop/agent/tsconfig.json',
+  'apps/desktop/agent/tsconfig.build.json',
   'apps/desktop/client/shell/tsconfig.json',
+  'apps/desktop/client/shell/tsconfig.build.json',
   'apps/desktop/client/ui/tsconfig.json',
   'apps/diagnostics-worker/tsconfig.json',
 ];
@@ -70,9 +92,15 @@ const STRICT_TSCONFIGS = [
  */
 export const TYPECHECK_FAST_PROJECTS = [
   ['shared-contracts', 'packages/shared-contracts/tsconfig.json'],
+  ['native-core', 'packages/native-core/tsconfig.json'],
   ['model-protocols', 'packages/model-protocols/tsconfig.json'],
   ['story-sync', 'packages/story-sync/tsconfig.json'],
   ['novelai-core', 'packages/novelai-core/tsconfig.json'],
+  ['shell-core', 'packages/shell-core/tsconfig.json'],
+  ['storage-engine', 'packages/storage-engine/tsconfig.json'],
+  ['pi-runtime-host', 'packages/pi-runtime-host/tsconfig.json'],
+  ['media-research', 'packages/media-research/tsconfig.json'],
+  ['creative-domains', 'packages/creative-domains/tsconfig.json'],
   ['agent', 'apps/desktop/agent/tsconfig.json'],
   ['agent-fixtures', 'apps/desktop/agent/tsconfig.fixtures.json'],
   ['shell', 'apps/desktop/client/shell/tsconfig.json'],
@@ -310,21 +338,32 @@ export function checkSharedContractsSurface() {
     }
   }
 
-  // `channelRegistry.ts` must remain a zero-dependency leaf (no zod, no node:*, no barrel import)
+  // `channelRegistry.ts` & its transitive manifest graph must remain zero-external-dependency leaves
+  // (only `./manifests/*.manifest` allowed from `channelRegistry.ts`; 0 runtime imports in every manifest).
   const channelRegistryPath = path.join(
     ROOT,
     'packages/shared-contracts/src/ipc/channelRegistry.ts',
   );
-  for (const spec of collectRuntimeModuleSpecifiers(channelRegistryPath)) {
-    if (
-      spec === 'zod' ||
-      spec.startsWith('node:') ||
-      spec.includes('@closure/shared-contracts') ||
-      spec === 'electron'
-    ) {
-      issues.push(
-        `channelRegistry.ts violates zero-dependency leaf contract by importing "${spec}"`,
-      );
+  const manifestsDir = path.join(ROOT, 'packages/shared-contracts/src/ipc/manifests');
+  const ALLOWED_REGISTRY_MANIFEST_SPEC = /^\.\/manifests\/[A-Za-z0-9_-]+\.manifest$/;
+  const channelRegistryAudit = auditRuntimeTransitiveImports(
+    channelRegistryPath,
+    (spec) => !ALLOWED_REGISTRY_MANIFEST_SPEC.test(spec),
+  );
+  for (const v of channelRegistryAudit.violations) {
+    issues.push(`channelRegistry.ts runtime transitive leaf violation: ${v}`);
+  }
+  if (fs.existsSync(manifestsDir)) {
+    for (const file of fs
+      .readdirSync(manifestsDir)
+      .filter((f) => f.endsWith('.manifest.ts'))
+      .sort()) {
+      const manifestAbs = path.join(manifestsDir, file);
+      for (const spec of collectRuntimeModuleSpecifiers(manifestAbs)) {
+        issues.push(
+          `packages/shared-contracts/src/ipc/manifests/${file} violates zero-runtime-import manifest contract by importing "${spec}"`,
+        );
+      }
     }
   }
 
@@ -515,12 +554,14 @@ export async function main(argv) {
   const tsconfigIssues = checkStrictTsconfigs();
   const depIssues = checkForbiddenRuntimeDeps();
   const contractIssues = checkSharedContractsSurface();
+  const lockGuards = checkLockIntegrityGuards(ROOT, { strictRatchet, requireBaseline: true });
   const architecture = checkArchitectureRatchet({ strictRatchet });
 
   const passed =
     tsconfigIssues.length === 0 &&
     depIssues.length === 0 &&
     contractIssues.length === 0 &&
+    lockGuards.issues.length === 0 &&
     architecture.passed;
 
   const report = {
@@ -530,6 +571,12 @@ export async function main(argv) {
     strictTsconfigs: { passed: tsconfigIssues.length === 0, issues: tsconfigIssues },
     forbiddenRuntimeDeps: { passed: depIssues.length === 0, issues: depIssues },
     sharedContractsSurface: { passed: contractIssues.length === 0, issues: contractIssues },
+    lockIntegrityGuards: {
+      passed: lockGuards.issues.length === 0,
+      registeredCodes: lockGuards.registeredCount,
+      scannedFiles: lockGuards.scannedFiles,
+      issues: lockGuards.issues,
+    },
     architectureRatchet: {
       passed: architecture.passed,
       selfTestChecks: architecture.selfTestChecks,
@@ -546,14 +593,20 @@ export async function main(argv) {
   } else if (passed) {
     console.log(
       `[engineering] PASS (${report.elapsedMs}ms) | strict-tsconfigs=${STRICT_TSCONFIGS.length} OK | ` +
-        `forbidden-deps=0 | contracts-surface=OK | architecture-ratchet=${architecture.totalViolations} baseline, 0 regressions` +
+        `forbidden-deps=0 | contracts-surface=OK | lock-guards=${lockGuards.registeredCount} codes OK | ` +
+        `architecture-ratchet=${architecture.totalViolations} baseline, 0 regressions` +
         (architecture.resolved.length > 0
           ? ` (${architecture.resolved.length} shrinkable via --update-baseline)`
           : ''),
     );
   } else {
     console.error(`[engineering] FAIL (${report.elapsedMs}ms):`);
-    for (const issue of [...tsconfigIssues, ...depIssues, ...contractIssues]) {
+    for (const issue of [
+      ...tsconfigIssues,
+      ...depIssues,
+      ...contractIssues,
+      ...lockGuards.issues,
+    ]) {
       console.error(`  - ${issue}`);
     }
     if (!architecture.passed) {

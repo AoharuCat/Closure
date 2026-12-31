@@ -34,7 +34,7 @@ describe('renderer application error log projection', () => {
       roots.push(root);
       vi.stubEnv('CLOSURE_LOG_DIR', root);
       vi.resetModules();
-      const main = await import('../main/logger');
+      const main = await import('@closure/shell-core/logger');
       close = main.closeDesktopLogs;
       const { registerLogIpc } = await import('../main/ipc/logIpc');
       const frame = { url: documentUrl };

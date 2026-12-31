@@ -10,6 +10,7 @@ import type {
   StructuredMergeConflictReason,
 } from '@closure/shared-contracts';
 import { useAppStore } from '../../../shared/store/appStore';
+import { useDeepInquiryStore } from '../../../shared/store/deepInquiryStore';
 import { isShowcaseSandboxProjectLike } from '../../../shared/store/deepInquiryRunActions';
 import { useI18n, type TranslateVars } from '../../../shared/i18n/useI18n';
 import { Badge, Button, DangerButton, FluentIcon } from '../../../shared/components/fluent';
@@ -292,9 +293,13 @@ export function BranchMergeActionBar({
   branchMetadata,
   compact = false,
 }: BranchMergeActionBarProps) {
+  const { resolvedLocale, currentProject } = useAppStore(
+    useShallow((s) => ({
+      resolvedLocale: s.resolvedLocale,
+      currentProject: s.currentProject,
+    })),
+  );
   const {
-    resolvedLocale,
-    currentProject,
     liveReport,
     busyKind,
     branchError,
@@ -302,10 +307,8 @@ export function BranchMergeActionBar({
     diDirectMergeInquiryBranch,
     diDiscardInquiryBranch,
     diClearBranchError,
-  } = useAppStore(
+  } = useDeepInquiryStore(
     useShallow((s) => ({
-      resolvedLocale: s.resolvedLocale,
-      currentProject: s.currentProject,
       liveReport: s.diBranchDryRunByRunId[run.runId] ?? null,
       busyKind: s.diBranchBusyByRunId[run.runId] ?? null,
       branchError: s.diBranchErrorByRunId[run.runId] ?? null,

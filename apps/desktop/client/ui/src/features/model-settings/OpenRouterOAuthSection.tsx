@@ -13,9 +13,6 @@ import {
   Button,
   Checkbox,
   FluentIcon,
-  MessageBar,
-  MessageBarActions,
-  MessageBarBody,
   Select,
   Spinner,
   Tooltip,
@@ -25,6 +22,7 @@ import { createDefaultOpenRouterSnapshot, openRouterApi } from '../../shared/api
 import { useAppStore } from '../../shared/store/appStore';
 import { OAuthBrowserFallbackCard } from './OAuthBrowserFallbackCard';
 import { formatTokenCount } from './rolesModel';
+import { AlertBanner } from '../../shared/components/feedback';
 
 const OPENROUTER_SIGNIN_POLL_MS = 500;
 
@@ -507,30 +505,19 @@ export function OpenRouterOAuthSection({
       description={t('openrouter.description')}
     >
       {feedback ? (
-        <MessageBar
-          layout="multiline"
+        <AlertBanner
           intent={feedback.intent}
           role="status"
           className="provider-message"
+          onDismiss={() => setFeedback(null)}
+          dismissLabel={t('settings.dismiss')}
         >
-          <MessageBarBody>{feedback.text}</MessageBarBody>
-          <MessageBarActions
-            containerAction={
-              <Button
-                type="button"
-                appearance="transparent"
-                size="small"
-                icon={<FluentIcon name="close" />}
-                aria-label={t('settings.dismiss')}
-                onClick={() => setFeedback(null)}
-              />
-            }
-          />
-        </MessageBar>
+          {feedback.text}
+        </AlertBanner>
       ) : snapshotErrorMessage ? (
-        <MessageBar layout="multiline" intent="error" role="alert" className="provider-message">
-          <MessageBarBody>{snapshotErrorMessage}</MessageBarBody>
-        </MessageBar>
+        <AlertBanner intent="error" role="alert" className="provider-message">
+          {snapshotErrorMessage}
+        </AlertBanner>
       ) : null}
 
       <SettingsCard

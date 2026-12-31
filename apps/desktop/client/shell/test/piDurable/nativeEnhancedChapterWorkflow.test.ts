@@ -19,20 +19,19 @@ import type {
   PiNativeTurnEvent,
   TextGenerationResponse,
 } from '@closure/shared-contracts';
-
 const transport = vi.hoisted(() => ({
   dispatch: undefined as
     | ((
-        call: import('../../main/runtime/piDurable/modelsGateway').GatewayDispatchCall,
+        call: import('@closure/pi-runtime-host/runtime/piDurable/modelsGateway').GatewayDispatchCall,
       ) => Promise<TextGenerationResponse>)
     | undefined,
   decision: undefined as
-    | typeof import('../../main/runtime/piDurable/nativeDecisionHttp').dispatchNativeDecisionHttp
+    | typeof import('@closure/pi-runtime-host/runtime/piDurable/nativeDecisionHttp').dispatchNativeDecisionHttp
     | undefined,
   config: { keys: [] } as Pick<ModelConfig, 'keys' | 'enhancedGeneration'>,
 }));
-vi.mock('../../main/runtime/piDurable/modelsGateway', async (original) => {
-  const actual = await original<typeof import('../../main/runtime/piDurable/modelsGateway')>();
+vi.mock('@closure/pi-runtime-host/runtime/piDurable/modelsGateway', async (original) => {
+  const actual = await original<typeof import('@closure/pi-runtime-host/runtime/piDurable/modelsGateway')>();
   return {
     ...actual,
     createGatewayModels: (options: Parameters<typeof actual.createGatewayModels>[0]) =>
@@ -43,24 +42,28 @@ vi.mock('../../main/runtime/piDurable/modelsGateway', async (original) => {
   };
 });
 const model = { keyId: 'TEST-output-continuation', modelId: 'TEST-offline-native' };
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: (ref: ModelRef) => ({
-    ...ref,
-    protocol: 'openai-compatible',
-    capability: 'text',
-    baseUrl: 'https://offline.invalid/v1',
-    apiKey: 'TEST-never-used',
-  }),
-  handleGenerateText: () => {
-    throw new Error('unowned physical executor');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('unowned physical executor');
-  },
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: (ref: ModelRef) => ({
+      ...ref,
+      protocol: 'openai-compatible',
+      capability: 'text',
+      baseUrl: 'https://offline.invalid/v1',
+      apiKey: 'TEST-never-used',
+    }),
+    handleGenerateText: () => {
+      throw new Error('unowned physical executor');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('unowned physical executor');
+    },
+  })),
+);
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: () => transport.config,
 }));
-vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => transport.config }));
-vi.mock('../../main/runtime/piDurable/nativeDecisionHttp', async (original) => {
-  const actual = await original<typeof import('../../main/runtime/piDurable/nativeDecisionHttp')>();
+vi.mock('@closure/pi-runtime-host/runtime/piDurable/nativeDecisionHttp', async (original) => {
+  const actual = await original<typeof import('@closure/pi-runtime-host/runtime/piDurable/nativeDecisionHttp')>();
   return {
     ...actual,
     dispatchNativeDecisionHttp: (...args: Parameters<typeof actual.dispatchNativeDecisionHttp>) => {
@@ -69,14 +72,15 @@ vi.mock('../../main/runtime/piDurable/nativeDecisionHttp', async (original) => {
     },
   };
 });
-vi.mock('../../main/ipc/projectIpc', () => ({ getSenderWatchedProjectDir: () => undefined }));
+vi.mock('@closure/shell-core/core/watchedProjectRegistry', () => ({
+  getSenderWatchedProjectDir: () => undefined,
+}));
 vi.mock('electron', () => ({
   app: { getPath: () => process.env.APPDATA!, isPackaged: false },
   BrowserWindow: { getAllWindows: () => [] },
   ipcMain: { handle: vi.fn() },
 }));
 vi.mock('../../../../agent/src/skill/discovery', () => ({ discoverSkills: async () => [] }));
-
 const derived = vi.hoisted(() => ({ rows: [] as string[], fail: true }));
 vi.mock('../../../../agent/src/nodes/chapter-chain', async (original) => {
   const actual = await original<typeof import('../../../../agent/src/nodes/chapter-chain')>();
@@ -288,7 +292,6 @@ function fixtureValidator() {
     },
   });
 }
-
 import {
   createWorkflowRuntime,
   _setAuthorProfilePathForTest,
@@ -308,11 +311,10 @@ import {
 } from '../../main/runtime/piDurable/dialogueHostRegistry';
 import { createNativeChapterSourceValidator } from '../../main/runtime/nativeChapterSourceReceipt';
 import { readNativeOrdinarySource } from '../../main/runtime/piDurable/nativeOrdinarySource';
-import { ensureProject } from '../../main/db/projectRepository';
-import { closeDb as closeShellDb } from '../../main/db';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { closeDb as closeShellDb } from '@closure/storage-engine/db';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { rmBestEffort } from '../rmBestEffort';
-
 const roots: string[] = [],
   sessions: string[] = [],
   controllers: AbortController[] = [];
@@ -448,7 +450,7 @@ describe('chapter enhanced final checkpoint integration', () => {
             .get() as { state_json: string };
           return JSON.parse(
             row.state_json,
-          ) as import('../../main/runtime/piDurable/nativeEnhancedGoalStore').NativeEnhancedGoalState;
+          ) as import('@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedGoalStore').NativeEnhancedGoalState;
         } finally {
           db.close();
         }

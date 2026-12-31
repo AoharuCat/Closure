@@ -65,6 +65,8 @@ const apiMocks = vi.hoisted(() => ({
 vi.mock('../src/shared/api/git', () => apiMocks);
 
 import { TimelinePanel, computeGraph } from '../src/features/timeline/TimelinePanel';
+import { formatCommitDisplayTitle } from '../src/features/timeline/timelineCommitLabel';
+import { translate } from '../src/shared/i18n/useI18n';
 import { useAppStore } from '../src/shared/store/appStore';
 
 let toolEventListener: ((data: { type: string }) => void) | null = null;
@@ -367,5 +369,44 @@ describe('W6 version history visuals', () => {
     fireEvent.click(branchFromBtn);
     expect(container.querySelectorAll('.timeline-create-form')).toHaveLength(1);
     expect(createNodeBtn.getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('localizes legacy persisted English AI task end suffixes in commit titles', () => {
+    const map: Record<string, string> = {
+      'timeline.commitStatus.aiTaskEnded': 'AI 任务结束',
+      'timeline.commitStatus.error': '出错',
+      'timeline.commitStatus.completed': '已完成',
+      'timeline.commitStatus.aborted': '已中止',
+    };
+    const tMock = (key: string) => map[key] ?? key;
+    expect(formatCommitDisplayTitle({ message: 'AI任务结束 · error' }, tMock)).toBe(
+      'AI 任务结束 · 出错',
+    );
+    expect(formatCommitDisplayTitle({ message: 'AI任务结束 · completed' }, tMock)).toBe(
+      'AI 任务结束 · 已完成',
+    );
+    expect(formatCommitDisplayTitle({ message: 'AI任务结束 · aborted' }, tMock)).toBe(
+      'AI 任务结束 · 已中止',
+    );
+  });
+
+  it('localizes persisted Chinese AI task end suffixes under en-US', () => {
+    const tEn = (key: string, vars?: Record<string, string | number>) =>
+      translate('en-US', key, vars);
+    expect(formatCommitDisplayTitle({ message: 'AI任务结束 · 已完成' }, tEn)).toBe(
+      'AI task ended · Completed',
+    );
+    expect(formatCommitDisplayTitle({ message: 'AI任务结束 · 未完成' }, tEn)).toBe(
+      'AI task ended · Error',
+    );
+    expect(formatCommitDisplayTitle({ message: 'AI任务结束 · 已中止' }, tEn)).toBe(
+      'AI task ended · Aborted',
+    );
+    expect(formatCommitDisplayTitle({ message: 'AI任务结束 · 已中断' }, tEn)).toBe(
+      'AI task ended · Interrupted',
+    );
+    expect(formatCommitDisplayTitle({ message: 'AI任务结束 · 已暂停' }, tEn)).toBe(
+      'AI task ended · Paused',
+    );
   });
 });

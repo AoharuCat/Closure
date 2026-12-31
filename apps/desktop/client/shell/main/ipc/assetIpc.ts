@@ -8,32 +8,37 @@ import {
   assetUpdateSchema,
   assetDeleteSchema,
 } from '@closure/shared-contracts/server';
-import { listAssets, upsertAsset, updateAsset, deleteAsset } from '../db/assetRepository';
+import {
+  listAssets,
+  upsertAsset,
+  updateAsset,
+  deleteAsset,
+} from '@closure/storage-engine/db/assetRepository';
 import {
   SHOWCASE_SANDBOX_PROJECT_ID,
   getEphemeralShowcaseProject,
   getProjectById,
-} from '../db/projectRepository';
+} from '@closure/storage-engine/db/projectRepository';
 import { reindexAsset, reindexAssetDelete } from '../db/closureIndexer';
-import { isAuthoritativeAdultCapableProject } from '../imageStudio/visualDualTrackGuard';
+import { isAuthoritativeAdultCapableProject } from '@closure/media-research/imageStudio/visualDualTrackGuard';
 import {
   loadProjectVisualPathAuthorityMap,
   type VisualAssetPathAuthorityState,
-} from '../imageStudio/visualDiskScanAuthority';
+} from '@closure/media-research/imageStudio/visualDiskScanAuthority';
 import { defineGuardedIpcDomain } from '../security/guardedIpc';
 import {
   assertNotDangerousExecutableFile,
   assertNotInternalProjectMetadataPath,
   assertWithinProject,
   assertWritableSafePath,
-} from './pathGuard';
-import { expandLinuxCaseInsensitiveFilters } from './linuxDialogFilters';
-import { withProjectLock } from '../fs/projectWriteLock';
+} from '@closure/shell-core/core/pathGuard';
+import { expandLinuxCaseInsensitiveFilters } from '@closure/shell-core/ipc/linuxDialogFilters';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import {
   assertSenderBoundToProject,
   resolveProjectEffectiveRatingTrack,
   type SenderActiveProjectScope,
-} from './showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   assertNotShowcaseSandboxWrite,
   getShowcaseBundledAssetRecords,
@@ -41,9 +46,9 @@ import {
 import {
   hasAdultRestrictedTextContent,
   isRestrictedAdultRelativePath,
-} from './toolHandlers/restrictedBlockSanitizer';
-import { notifyUI } from './toolNotify';
-import { getLogger } from '../logger';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
+import { notifyUI } from '@closure/shell-core/core/toolNotify';
+import { getLogger } from '@closure/shell-core/logger';
 
 // Align with orisonFileProtocol.ts image allowlist (exclude svg to prevent 403 broken images & XSS).
 export const ASSET_IMAGE_EXTS = ['png', 'jpg', 'jpeg', 'webp', 'gif'];

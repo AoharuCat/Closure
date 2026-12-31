@@ -1,26 +1,38 @@
 import { dialog, shell } from 'electron';
 import {
+  copyFileSync,
   existsSync,
   lstatSync,
   mkdirSync,
-  copyFileSync,
-  readFileSync,
+  promises as fsPromises,
   readdirSync,
+  readFileSync,
   realpathSync,
+  renameSync,
   rmdirSync,
   statSync,
   unlinkSync,
-  renameSync,
 } from 'node:fs';
+import {
+  atomicWriteFileAsync,
+  ensureDirAsync,
+  existsAsync,
+  lstatOrNullAsync,
+  readBufferOrNullAsync,
+  removeIfExistsAsync,
+  renameWithRetry,
+  statOrNullAsync,
+} from '@closure/storage-engine/fs/asyncAtomicFs';
 import { open as openAsync, readFile as readFileAsync, stat as statAsync } from 'node:fs/promises';
 import path from 'node:path';
-import { isSensitiveImportSource as isLinuxSensitiveImportSource } from '../security/linuxSensitiveImportPaths';
+import { isSensitiveImportSource as isLinuxSensitiveImportSource } from '@closure/shell-core/security/linuxSensitiveImportPaths';
 import {
   countManuscriptWords,
   foldPathForDenyOrKey,
   isMacosSystemJunkName,
   normalizeUnicodePath,
   shouldExcludeChapterFromTrack,
+  type ProjectSearchResult,
   type ReadFileChunkInput,
   type ReadFileChunkResult,
   type SaveBase64ImageInput,
@@ -32,7 +44,7 @@ import {
   findDiskNameViolation,
   sanitizeDiskName,
 } from '@closure/shared-contracts/fs/naming';
-import { expandLinuxCaseInsensitiveFilters } from './linuxDialogFilters';
+import { expandLinuxCaseInsensitiveFilters } from '@closure/shell-core/ipc/linuxDialogFilters';
 import {
   DANGEROUS_EXECUTABLE_EXTENSIONS,
   allowPath,
@@ -52,7 +64,7 @@ import {
   isSafePath,
   isStrictlyInside,
   issueTransientFileGrant,
-} from './pathGuard';
+} from '@closure/shell-core/core/pathGuard';
 import {
   assertNotDeniedNewProjectChild,
   consumeCreateProjectParentGrant,
@@ -63,45 +75,51 @@ import {
   validateNewProjectParent,
   verifyCreatedProjectDirOrCleanup,
 } from './projectParentPolicy';
-import { collectPathVariants, isInsideOtherProject } from './projectPathOwnership';
-export { isInsideOtherProject } from './projectPathOwnership';
+import {
+  collectPathVariants,
+  isInsideOtherProject,
+} from '@closure/storage-engine/ipc/projectPathOwnership';
+export { isInsideOtherProject } from '@closure/storage-engine/ipc/projectPathOwnership';
 import { createDomainActionRegistrar } from '../security/domainAction';
 import { showOpenDialogForEvent } from '../platform/macosDialog';
-import { decodeFileToUtf8 } from '../fs/decodeText';
+import { decodeFileToUtf8 } from '@closure/storage-engine/fs/decodeText';
 import {
   DEFAULT_PROJECT_GITIGNORE,
   ensureExistingWorkspaceGitIgnores,
   findProjectRootFor,
   snapshotToLocalHistory,
   snapshotTreeToLocalHistory,
-} from '../fs/localHistory';
+} from '@closure/storage-engine/fs/localHistory';
 import { registerSelfWrite } from '../fs/projectWatcher';
 import {
   ChapterTrackWriteDeniedError,
   assertChapterWritableOnTrack,
   emitChapterDiskWrittenEffects,
 } from '../fs/chapterCommitKernel';
-import { notifyUI } from './toolNotify';
+import { notifyUI } from '@closure/shell-core/core/toolNotify';
 import {
   ALLOWED_IMAGE_DIRS,
   buildProjectPath,
   createImageFileName,
   isBinaryReadable,
   mimeTypeFromExt,
-  readDirectoryRecursive,
-} from './projectIpcHelpers';
-import { searchProjectFiles } from './toolHandlers/fileHandlers';
+} from '@closure/shell-core/ipc/projectIpcHelpers';
+import { readDirectoryRecursiveAsync } from './projectDirAsync';
+import { searchProjectFilesWithStatsAsync } from './toolHandlers/fileHandlers';
 import {
   assertNotManagedProjectDocument,
   isManagedProjectDocumentPath,
-} from './managedProjectDocument';
+} from '@closure/storage-engine/ipc/managedProjectDocument';
 import { initRepo } from './gitIpc';
-import { getLogger } from '../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import { observeOperation, observeStorageFailure } from '../observability/events';
 import { chapterIdOfChapterFilePath } from '../db/mentionLedgerDegrade';
-import { isDbOpen } from '../db';
-import { listProjects, normalizeProjectRegistryPath } from '../db/projectRepository';
-import { parseSettingMd, resolveSettingMdRatingScope } from '../db/settingMd';
+import { isDbOpen } from '@closure/storage-engine/db';
+import {
+  listProjects,
+  normalizeProjectRegistryPath,
+} from '@closure/storage-engine/db/projectRepository';
+import { parseSettingMd, resolveSettingMdRatingScope } from '@closure/storage-engine/db/settingMd';
 import {
   assertSenderBoundToProject,
   grantSenderProjectBootstrapDir,
@@ -109,9 +127,12 @@ import {
   readProjectChapterTrackMetadata,
   resolveProjectEffectiveRatingTrack,
   resolveSenderActiveProjectScope,
-} from './showcaseExecutionPolicy';
-import { withProjectLock } from '../fs/projectWriteLock';
-import { isUnixSensitiveSystemDirPath, normalizeScopePathForCompare } from '../platform/macosPath';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
+import {
+  isUnixSensitiveSystemDirPath,
+  normalizeScopePathForCompare,
+} from '@closure/shell-core/platform/macosPath';
 
 function assertSenderBoundToPath(
   event: unknown,
@@ -949,24 +970,25 @@ export function registerProjectFileIpc(deps?: ProjectFileIpcDeps): void {
 
         if (routeAsChapterDocx || routeAsChapterMd) {
           try {
-            const stats = statSync(src);
-            if (stats.isDirectory() || isSensitiveImportSource(src)) continue;
+            const stats = await statOrNullAsync(src);
+            if (!stats || stats.isDirectory() || isSensitiveImportSource(src)) continue;
             if (stats.size > MAX_IMPORT_FILE_BYTES) {
               if (extWhitelist) rejected.push(`${baseName} (超过 50MB 上限)`);
               continue;
             }
             const rawStem = path.basename(baseName, ext);
             const safeStem = sanitizeDiskName(rawStem) || 'imported-chapter';
+            const srcBuf = routeAsChapterDocx ? null : await readBufferOrNullAsync(src);
             const markdownText = routeAsChapterDocx
               ? await (await import('./projectMetaIpc')).convertDocxToMarkdown(src)
-              : decodeFileToUtf8(readFileSync(src));
+              : decodeFileToUtf8(srcBuf!);
             const importedChapter = await withProjectLock(projectDir, async () => {
-              if (!existsSync(chaptersDir)) mkdirSync(chaptersDir, { recursive: true });
+              await ensureDirAsync(chaptersDir);
               const targetDest = uniquePath(chaptersDir, `${safeStem}.md`);
               assertWithinProject(projectDir, targetDest);
               if (isManagedProjectDocumentPath(targetDest)) return null;
               registerSelfWrite(targetDest);
-              atomicWriteFileSync(targetDest, markdownText, 'utf-8');
+              await atomicWriteFileAsync(targetDest, markdownText, 'utf-8');
               const { registerImportedChapterUnderLock } = await import('./projectMetaIpc');
               const reg = await registerImportedChapterUnderLock(
                 projectDir,
@@ -999,14 +1021,14 @@ export function registerProjectFileIpc(deps?: ProjectFileIpcDeps): void {
         }
 
         try {
-          const stats = statSync(src);
-          if (isSensitiveImportSource(src)) continue;
+          const stats = await statOrNullAsync(src);
+          if (!stats || isSensitiveImportSource(src)) continue;
           if (!stats.isDirectory() && stats.size > MAX_IMPORT_FILE_BYTES) {
             if (extWhitelist) rejected.push(`${baseName} (超过 50MB 上限)`);
             continue;
           }
-          const writtenDest = await withProjectLock(projectDir, () => {
-            if (!existsSync(destDir)) mkdirSync(destDir, { recursive: true });
+          const writtenDest = await withProjectLock(projectDir, async () => {
+            await ensureDirAsync(destDir);
             const dest = uniquePath(destDir, baseName);
             assertWithinProject(projectDir, dest);
             assertNotInternalProjectMetadataPath(dest, projectDir);
@@ -1015,7 +1037,7 @@ export function registerProjectFileIpc(deps?: ProjectFileIpcDeps): void {
               copyDirectoryBounded(src, dest, undefined, 0, projectDir);
             } else {
               assertNotDangerousExecutableFile(dest);
-              copyFileSync(src, dest);
+              await fsPromises.copyFile(src, dest);
             }
             return dest;
           });
@@ -1237,12 +1259,12 @@ export function registerProjectFileIpc(deps?: ProjectFileIpcDeps): void {
               ? await convertDocxBufferToMarkdown(buf)
               : decodeFileToUtf8(buf);
             const importedChapter = await withProjectLock(projectDir, async () => {
-              if (!existsSync(chaptersDir)) mkdirSync(chaptersDir, { recursive: true });
+              await ensureDirAsync(chaptersDir);
               const targetDest = uniquePath(chaptersDir, `${safeStem}.md`);
               assertWithinProject(projectDir, targetDest);
               if (isManagedProjectDocumentPath(targetDest)) return null;
               registerSelfWrite(targetDest);
-              atomicWriteFileSync(targetDest, markdownText, 'utf-8');
+              await atomicWriteFileAsync(targetDest, markdownText, 'utf-8');
               const { registerImportedChapterUnderLock } = await import('./projectMetaIpc');
               const reg = await registerImportedChapterUnderLock(
                 projectDir,
@@ -1276,8 +1298,8 @@ export function registerProjectFileIpc(deps?: ProjectFileIpcDeps): void {
         }
 
         try {
-          const writtenDest = await withProjectLock(projectDir, () => {
-            if (!existsSync(destDir)) mkdirSync(destDir, { recursive: true });
+          const writtenDest = await withProjectLock(projectDir, async () => {
+            await ensureDirAsync(destDir);
             let dest: string;
             if (segments.length > 1) {
               const topFolder = segments[0]!;
@@ -1296,10 +1318,9 @@ export function registerProjectFileIpc(deps?: ProjectFileIpcDeps): void {
             assertNotInternalProjectMetadataPath(dest, projectDir);
             if (isManagedProjectDocumentPath(dest)) return null;
             assertNotDangerousExecutableFile(dest);
-            const parentDir = path.dirname(dest);
-            if (!existsSync(parentDir)) mkdirSync(parentDir, { recursive: true });
+            await ensureDirAsync(path.dirname(dest));
             registerSelfWrite(dest);
-            atomicWriteFileSync(dest, buf);
+            await atomicWriteFileAsync(dest, buf);
             return dest;
           });
           if (!writtenDest) continue;
@@ -1371,9 +1392,10 @@ export function registerProjectFileIpc(deps?: ProjectFileIpcDeps): void {
       if (isManagedProjectDocumentPath(fullPath)) return false;
       const deleted = await withProjectLock(projectRoot, async () => {
         try {
-          const lstat = lstatSync(fullPath);
+          const lstat = await lstatOrNullAsync(fullPath);
+          if (!lstat) return false;
           if (lstat.isSymbolicLink()) {
-            unlinkSync(fullPath);
+            await removeIfExistsAsync(fullPath);
             return true;
           }
           if (lstat.isDirectory()) snapshotTreeToLocalHistory(projectRoot, fullPath);
@@ -1426,20 +1448,23 @@ export function registerProjectFileIpc(deps?: ProjectFileIpcDeps): void {
       if (isManagedProjectDocumentPath(oldPath) || isManagedProjectDocumentPath(newPath))
         return false;
       if (isDangerousExecutableExtension(newPath)) return false;
-      const performRename = () => {
+      const performRename = async () => {
         const resolvedOld = path.resolve(oldPath),
           resolvedNew = path.resolve(newPath);
         const isCaseOnlyRename =
           process.platform !== 'linux' && resolvedOld.toLowerCase() === resolvedNew.toLowerCase();
-        if (resolvedNew !== resolvedOld && existsSync(newPath) && !isCaseOnlyRename) return false;
+        if (resolvedNew !== resolvedOld && (await existsAsync(newPath)) && !isCaseOnlyRename)
+          return false;
         try {
-          renameSyncWithRetry(oldPath, newPath);
+          await renameWithRetry(oldPath, newPath);
           return true;
         } catch {
           return false;
         }
       };
-      const renamed = lockRoot ? await withProjectLock(lockRoot, performRename) : performRename();
+      const renamed = lockRoot
+        ? await withProjectLock(lockRoot, performRename)
+        : await performRename();
       if (renamed && lockRoot)
         await publishDerivedPathMutationBestEffort(lockRoot, [oldPath, newPath]);
       return renamed;
@@ -1462,15 +1487,14 @@ export function registerProjectFileIpc(deps?: ProjectFileIpcDeps): void {
         return false;
       if (findDiskNameViolation(baseName)) return false;
       if (!isDir && isDangerousExecutableExtension(fullPath)) return false;
-      const performCreate = () => {
-        if (existsSync(fullPath)) return false;
+      const performCreate = async () => {
+        if (await existsAsync(fullPath)) return false;
         try {
           if (isDir) {
-            mkdirSync(fullPath, { recursive: true });
+            await ensureDirAsync(fullPath);
           } else {
-            const dir = path.dirname(fullPath);
-            if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
-            atomicWriteFileSync(fullPath, '', 'utf-8');
+            await ensureDirAsync(path.dirname(fullPath));
+            await atomicWriteFileAsync(fullPath, '', 'utf-8');
           }
           return true;
         } catch {
@@ -1486,11 +1510,12 @@ export function registerProjectFileIpc(deps?: ProjectFileIpcDeps): void {
     auth: 'frame-only',
     pathScope: 'read',
     resolveProjectTarget: pathArgTarget,
-    handler: ({ event }, fullPath) => {
+    handler: async ({ event }, fullPath) => {
       const boundRoot = assertSenderBoundToPath(event, fullPath, 'project:read-file');
       assertNotInternalProjectMetadataPath(fullPath, boundRoot ?? undefined);
       try {
-        return existsSync(fullPath) ? decodeFileToUtf8(readFileSync(fullPath)) : null;
+        const buf = await readBufferOrNullAsync(fullPath);
+        return buf !== null ? decodeFileToUtf8(buf) : null;
       } catch {
         return null;
       }
@@ -1580,26 +1605,27 @@ export function registerProjectFileIpc(deps?: ProjectFileIpcDeps): void {
     auth: 'frame-only',
     pathScope: 'read',
     resolveProjectTarget: pathArgTarget,
-    handler: ({ event }, fullPath) => {
+    handler: async ({ event }, fullPath) => {
       const boundRoot = assertSenderBoundToPath(event, fullPath, 'project:read-file-binary');
       assertNotInternalProjectMetadataPath(fullPath, boundRoot ?? undefined);
       try {
-        if (!existsSync(fullPath)) return null;
         const ext = path.extname(fullPath).toLowerCase();
         const mimeType = isBinaryReadable(ext) ? mimeTypeFromExt(ext) : null;
-        return mimeType ? { base64: readFileSync(fullPath).toString('base64'), mimeType } : null;
+        if (!mimeType) return null;
+        const buf = await readBufferOrNullAsync(fullPath);
+        return buf !== null ? { base64: buf.toString('base64'), mimeType } : null;
       } catch {
         return null;
       }
     },
   });
 
-  registrar.action<[string, string, number?], ReturnType<typeof searchProjectFiles>>({
+  registrar.action<[string, string, number?], ProjectSearchResult[]>({
     channel: 'project:search',
     pathScope: 'read',
     resolveProjectTarget: pathArgTarget,
-    handler: (_ctx, projectDir, query, maxResults) =>
-      searchProjectFiles(projectDir, query, maxResults),
+    handler: async (_ctx, projectDir, query, maxResults) =>
+      (await searchProjectFilesWithStatsAsync(projectDir, query, maxResults)).results,
   });
 
   registrar.action<[string, string, (string | null)?], boolean>({
@@ -1638,19 +1664,18 @@ export function registerProjectFileIpc(deps?: ProjectFileIpcDeps): void {
               incomingContent: content,
             });
           if (expectedSavedContent !== undefined) {
-            const present = existsSync(fullPath);
+            const curBuf = await readBufferOrNullAsync(fullPath);
             if (
               expectedSavedContent === null
-                ? present
-                : !present || decodeFileToUtf8(readFileSync(fullPath)) !== expectedSavedContent
+                ? curBuf !== null
+                : curBuf === null || decodeFileToUtf8(curBuf) !== expectedSavedContent
             )
               return false;
           }
-          const dir = path.dirname(fullPath);
-          if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
+          await ensureDirAsync(path.dirname(fullPath));
           if (projectRoot) snapshotToLocalHistory(projectRoot, fullPath, content);
           registerSelfWrite(fullPath);
-          atomicWriteFileSync(fullPath, content, 'utf-8');
+          await atomicWriteFileAsync(fullPath, content, 'utf-8');
           if (projectRoot && cid !== undefined)
             await emitChapterDiskWrittenEffects({
               projectPath: projectRoot,
@@ -1688,9 +1713,9 @@ export function registerProjectFileIpc(deps?: ProjectFileIpcDeps): void {
     auth: 'frame-only',
     pathScope: 'read',
     resolveProjectTarget: pathArgTarget,
-    handler: ({ event }, fullPath) => {
+    handler: async ({ event }, fullPath) => {
       assertSenderBoundToPath(event, fullPath, 'project:path-exists');
-      return existsSync(fullPath);
+      return existsAsync(fullPath);
     },
   });
 
@@ -1703,15 +1728,14 @@ export function registerProjectFileIpc(deps?: ProjectFileIpcDeps): void {
     pathScope: 'write',
     projectLock: true,
     resolveProjectTarget: pathArgTarget,
-    handler: (_ctx, projectDir, input) => {
+    handler: async (_ctx, projectDir, input) => {
       if (!ALLOWED_IMAGE_DIRS.has(input.directory)) throw new Error('Invalid image directory');
       const fileName = createImageFileName(input);
       const relativePath = `${input.directory}/${fileName}`;
       const fullPath = buildProjectPath(projectDir, relativePath);
       assertNotDangerousExecutableFile(fullPath);
-      const dir = path.dirname(fullPath);
-      if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
-      atomicWriteFileSync(fullPath, Buffer.from(input.b64Json, 'base64'));
+      await ensureDirAsync(path.dirname(fullPath));
+      await atomicWriteFileAsync(fullPath, Buffer.from(input.b64Json, 'base64'));
       if (input.notify === true)
         notifyUI({ type: 'file:changed', projectPath: projectDir, path: `/${relativePath}` });
       return { relativePath, fullPath, fileName };
@@ -1733,18 +1757,21 @@ export function registerProjectFileIpc(deps?: ProjectFileIpcDeps): void {
       assertNotManagedProjectDocument(source);
       assertNotManagedProjectDocument(destination);
       assertNotDangerousExecutableFile(destination);
-      const movedDest = await withProjectLock(projectDir, () => {
+      const movedDest = await withProjectLock(projectDir, async () => {
         const resolvedSource = path.resolve(source),
           resolvedDestination = path.resolve(destination);
         const isCaseOnlyMove =
           process.platform !== 'linux' &&
           resolvedSource.toLowerCase() === resolvedDestination.toLowerCase();
-        if (resolvedDestination !== resolvedSource && existsSync(destination) && !isCaseOnlyMove) {
+        if (
+          resolvedDestination !== resolvedSource &&
+          (await existsAsync(destination)) &&
+          !isCaseOnlyMove
+        ) {
           throw new Error(`Move target already exists: ${destination}`);
         }
-        const dir = path.dirname(destination);
-        if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
-        renameSyncWithRetry(source, destination);
+        await ensureDirAsync(path.dirname(destination));
+        await renameWithRetry(source, destination);
         return destination;
       });
       await publishDerivedPathMutationBestEffort(projectDir, [source, destination]);
@@ -1800,16 +1827,12 @@ export function registerProjectFileIpc(deps?: ProjectFileIpcDeps): void {
     resolveProjectTarget: pathArgTarget,
     handler: async (_ctx, projectDir) => {
       try {
-        const entries = readDirectoryRecursive(projectDir, projectDir, 10);
+        const entries = await readDirectoryRecursiveAsync(projectDir, projectDir, 10);
         const files: string[] = [];
         const collect = (list: typeof entries) => {
           for (const e of list) {
             if (e.isDir && e.children) {
-              // 附件任务 A1（design D-H / 复查 M5）：字数概览语义 = 项目产出（章节/设定
-              // 文档），inbox/ 是对话框上传的外部参考材料——10 万字大纲进 inbox 不应把
-              // 项目总字数顶 +10 万（file:changed 驱动的自动刷新还会放大）。根级 inbox
-              // 目录整棵剪枝；前导斜杠锚定，其他位置同名目录（如 资料/inbox）与根级
-              // 同名文件（inbox.md）不受影响。
+              // 字数概览仅计项目产出（章节/设定），剪枝根级 inbox/ 外部参考材料；前导斜杠锚定。
               if (e.path === '/inbox' || e.path.startsWith('/inbox/')) continue;
               collect(e.children);
               continue;

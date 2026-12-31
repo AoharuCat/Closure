@@ -9,8 +9,11 @@ import type {
   TavernConflictLevel,
   TavernDetectedExtension,
   TavernDiagnosticEntry,
+  TavernDryRunEntryStatus,
   TavernOverlapKind,
   TavernPluginTier,
+  TavernPromptEffectiveness,
+  TavernPromptFunctionalCategory,
   TavernPromptPostProcessing,
   TavernRoleArchetype,
   TavernRoutingMode,
@@ -180,6 +183,52 @@ export function getTavernRoutingModeLabel(t: TavernTranslateFn, mode: TavernRout
   return t(`tavernCompat.matrix.routingModes.${mode}`);
 }
 
+export function getTavernFunctionalCategoryLabel(
+  t: TavernTranslateFn,
+  category: TavernPromptFunctionalCategory,
+): string {
+  return t(`tavernCompat.smartAdapt.categories.${category}`);
+}
+
+export function getTavernFunctionalBadgeColor(
+  cat: TavernPromptFunctionalCategory,
+): 'brand' | 'success' | 'warning' | 'danger' | 'informative' | 'subtle' {
+  switch (cat) {
+    case 'jailbreak_collab':
+      return 'brand';
+    case 'prose_style':
+    case 'craft_plot':
+      return 'success';
+    case 'pov_perspective':
+    case 'output_widget':
+    case 'rp_only':
+      return 'warning';
+    case 'broken_extension':
+      return 'danger';
+    case 'st_marker':
+    case 'length_pacing':
+      return 'informative';
+    case 'st_system_slot':
+      return 'subtle';
+    default:
+      return 'subtle';
+  }
+}
+
+export function getTavernEffectivenessLabel(
+  t: TavernTranslateFn,
+  effectiveness: TavernPromptEffectiveness,
+): string {
+  return t(`tavernCompat.smartAdapt.effectiveness.${effectiveness}`);
+}
+
+export function getTavernDryRunStatusLabel(
+  t: TavernTranslateFn,
+  status: TavernDryRunEntryStatus,
+): string {
+  return t(`tavernCompat.dryRun.statuses.${status}`);
+}
+
 const KNOWN_BLOCK_CATEGORIES = new Set<string>(TAVERN_BLOCK_CATEGORIES);
 const KNOWN_CONFLICT_LEVELS = new Set<string>(TAVERN_CONFLICT_LEVELS);
 
@@ -239,6 +288,7 @@ const DECISION_REASON_I18N_KEY_MAP: Readonly<Record<string, string>> = Object.fr
     'tavernCompat.matrix.reasons.guardrailEmptySlotsToSkip',
   'guardrail:empty_condition_tags_downgraded':
     'tavernCompat.matrix.reasons.guardrailEmptyConditionTagsDowngraded',
+  'st_native:system_slot_overlay': 'tavernCompat.matrix.reasons.stNativeSystemSlotOverlay',
 });
 
 const PROSE_STYLE_REPLACES_PREFIX = 'heuristic:prose_style_replaces_';

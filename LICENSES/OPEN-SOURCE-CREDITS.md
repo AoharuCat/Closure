@@ -80,7 +80,7 @@ Fonts and artwork use their separate About page notices and are not duplicated
 as npm dependency entries.
 
 The same explicit source catalog also declares embedded runtime components:
-QuickJS-NG in `quickjs-wasi@3.7.1/quickjs.wasm`, and Mbed TLS in that package's
+QuickJS-NG in `quickjs-wasi@3.10.0/quickjs.wasm`, and Mbed TLS in that package's
 `extensions/crypto/crypto.so`. Their existing pinned license originals are
 verified against `LICENSES/native-runtime.MANIFEST.json` before being copied into
 the inventory; neither original text nor copyright is rewritten. Mbed TLS's
@@ -119,7 +119,7 @@ current upstream license check instead. The Strands NOTICE is retained alongside
 its Apache license. These curated records are not generated from the dependency
 graph or included in dependency counts.
 
-The preserved Pi 1.8.0 monorepo MIT text (`LICENSES/pi-runtime-1.8.0-MIT.txt`)
+The preserved Pi 1.11.0 monorepo MIT text (`LICENSES/pi-runtime-1.11.0-MIT.txt`)
 is attached to the seven currently reachable Pi package records (`pi-ai`,
 `pi-durable`, `pi-codemode`, `chord`, `pi-schema`, `pi-telemetry`, and
 transitive `pi-images@0.1.1`), whose metadata must declare the expected MIT

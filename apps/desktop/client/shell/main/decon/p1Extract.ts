@@ -12,7 +12,7 @@ import {
   type DeconSpan,
   type Material,
 } from '@closure/shared-contracts';
-import { getDb } from '../db/index';
+import { getDb } from '@closure/storage-engine/db';
 import {
   computeChapterContentHash,
   getDeconChapterFacts,
@@ -20,12 +20,12 @@ import {
   listDeconChapterFacts,
   upsertDeconChapterFacts,
   upsertDeconPassState,
-} from '../db/closure-decon';
-import { getLogger } from '../logger';
+} from '@closure/storage-engine/db/closure-decon';
+import { getLogger } from '@closure/shell-core/logger';
 import {
   findIntersectingBlockRange,
   mapChaptersToBlockRanges,
-} from '../ipc/toolHandlers/materialParagraphMap';
+} from '@closure/shell-core/core/materialParagraphMap';
 import {
   splitParagraphBlocks,
   type MaterialParagraphBlock,
@@ -49,13 +49,13 @@ import {
 import {
   buildChapterHeadings as buildDeconChapterHeadings,
   chapterShortLabel as deconChapterShortLabel,
-} from '../db/chapterHeadings';
-import { getDeconLlmCore, parseJsonObjectSlice, type DeconGenerateText } from './deconLlmCore';
-import { isDeconSlotAntigravityAcp } from './deconAcpBudget';
-import { resolveJobTargetChapters } from './deconScope';
-import { getEffectiveDeconDictionary } from './p1ScopedStore';
+} from '@closure/storage-engine/db/chapterHeadings';
+import { getDeconLlmCore, parseJsonObjectSlice, type DeconGenerateText } from '@closure/creative-domains/decon/deconLlmCore';
+import { isDeconSlotAntigravityAcp } from '@closure/creative-domains/decon/deconAcpBudget';
+import { resolveJobTargetChapters } from '@closure/creative-domains/decon/deconScope';
+import { getEffectiveDeconDictionary } from '@closure/creative-domains/decon/p1ScopedStore';
 import { runDeconPassUnits } from './deconPassUnitRunner';
-import { resolveDeconBatchPolicy } from './deconBatchPlan';
+import { resolveDeconBatchPolicy } from '@closure/creative-domains/decon/deconBatchPlan';
 import { runDeconP1bP3aBatched } from './p1bP3aBatchExtractor';
 import { extractDeconP1bChapter } from './p1ExtractUnit';
 import {

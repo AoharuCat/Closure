@@ -8,65 +8,113 @@ This project's notable changes are documented here, following [Keep a Changelog]
 
 ## [Unreleased]
 
-## [0.5.3] — 2026-12-23
+## [0.5.4] — 2026-12-31
 
-Closure 0.5.3 是面向超长篇拆书、角色塑造、文风控制、工作台执行体验与稳定性能的重点版本：新增无需建项目即可使用的首页全局材料/拆书/手艺入口，推出 300 万字超长篇合批拆书引擎、文风范段提取 v2、多流派角色设计管线、全局酒馆预设与全链路破限兜底、三阶拒答自动重跑阶梯、工作台默认/记忆执行模式与一键本会话授权、S3 / GitHub 云同步备份，以及零模型开销的世界图册升级；同时集中修复了人物关系页主进程卡顿、全仓界面对称动效、拆书实时进度与界面精简、旧版数据库升级启动崩溃及工作台/双轨多平台稳定性问题。
+Closure 0.5.4 重构了写作工作区与结构页，新增手动添加自定义模型、酒馆兼容预检、深度共读对话工具与原生 Rust 加速核心，并修复了主进程高 CPU 假死、写章续跑死锁、草案页加载失败与分片导出等一批已知问题。
 
 ### 新功能 / New Features
 
-- **首页全局工作入口（材料 / 拆书 / 手艺）**：无需打开具体小说项目，在首页左侧即可直接使用全局材料库、拆书与手艺面板（项目内原有入口继续保留），并加固全局资料库路径迁移后的自动恢复保护。
-- **300 万字超长篇合批拆书引擎与多模块联动**：支持超长篇线性章节映射与 AI 正则自动识别章节标题，新增多章按字数窗口合批提取、`p1b+p3a` 单趟合并与按卷聚合审读以显著压缩超长篇耗时与 Token 开销；补充 GB18030 编码、EPUB 导入护栏与关闭保护，结果独立存储并支持虚拟化浏览、P1a 实体词典实时预览与实体覆写，可一键沉淀为文风范本或手艺包，联动材料库与写作指导。
-- **文风范段提取 v2 与写前文风硬拦截**：升级文风范段提取为去噪 8 桶全书采样 + 两段式完整精华段精选，扩充范段字数预算并输出作者避坑清单与手艺笔记；支持轻量纯文风拆书模式与原作范段直导，并在写前统一执行文风规范硬拦截与范本提示。
-- **工作台默认/记忆执行模式与一键本会话授权**：设置 → 通用新增默认新会话执行模式（记住上次选择 / 直接执行 / 仅讨论，默认「记住上次选择」）；非示范书空会话支持点击状态盾牌提前切换执行模式并附清晰状态说明，工具授权卡片新增「本会话都允许」，避免创作过程中反复弹窗中断；`00000` 示范书保持只读锁定。
-- **角色设计管线与流派选择器**：新增多流派角色设计方法论、灵魂核心卡、A 阶成长曲线、洋葱雷达图与 10 语内置手艺知识库，完整贯穿写前构思、审稿检查与写后更新闭环。
-- **全局酒馆预设与全链路破限兜底**：酒馆预设升级为全局跨项目复用，支持按模型或渠道细粒度覆盖；非正文后台任务遇到模型误拦截时自动启用破限救援，避免流程无故中断。
-- **三阶拒答自动重跑阶梯与工作台安全回滚**：遇到拒答时提供可视化 3 阶自动重试卡片；统一 HTTP 与 CLI 通道的草稿重置逻辑，实现零写入时完整回滚、已写入时从尾部安全续接，杜绝重复写入。
-- **云同步备份**：新增云同步与多端备份能力，同时支持 S3 兼容对象存储与纯 JS Git/GitHub 后端，内置超过 45 MiB 文件的无损分片传输与对应设置界面。
-- **零模型开销世界图册与模型可靠性工具**：世界图册新增零 LLM 的水文生成、自然分区、底图提取、地理物流提示与形态学命名；补充 4 类模型异常分类重试、模型连通探测、上下文回执、写作规则试跑、润色守恒检查、人工锁定并发保护与拆书防泄漏校验，并优化 `00000` 示范书与题材契约界面。
+- **写作页与工作台融合**：重构写作工作区，整合写章链实时进度、中途介入控制、导演参考面板与全自动 / 半自动档位，支持开始写章时自动跳转与一键切换专注写作。
+- **结构页与世界沙盒升级**：重构结构页四标签工作台（文学时间、统一承诺账本、信息释放曲线、章节 POV 核查），并将世界沙盒升级为独立全屏页面，同步更新 `00000` 示范书数据。
+- **自定义模型手动录入（#9）**：设置 → 模型支持在不依赖 `/models` 列表接口的情况下手动添加自定义模型 ID，并补充三档请求超时策略。
+- **酒馆兼容与智能适配**：新增单源 Dry-Run 预检、75/25 智能适配工作台与 8 标记上下文适配，对齐 SillyTavern 提示词、宏、正则与 XML 裁剪行为。
+- **深度共读与作者口味微调**：深度共读新增对话优先工具与任意文件选取收件箱；补充作者口味微调、承诺修订、地图冲突收件箱与 L1–L4 宏观审阅。
+- **原生加速与分片存储**：引入 `@closure/native-core`（Rust napi-rs）加速查重、去 AI 味与向量计算，并将作品主体升级为 `canon/*.yaml` v2 分片存储与统一 `workspace.sqlite`。
 
 ### 修复 / Fixed
 
-- **人物关系页卡顿修复与设定界面精简**：消除点击人物关系页时的主进程同步阻塞（引入文件统计深冻结缓存、热读无锁通道、SQLite 部分表达式索引与图谱画布按需懒加载），并统一移除设定页冗余的 `[AI 补充]` 标识与失效词条。
-- **拆书实时进度与界面体验修复**：修复全局材料拆书归属报错，补齐每秒实时耗时/预计剩余与真实总单元进度推送，清理全仓冗余 Token 提示、拆书页底栏重叠及旧版多余风格统计卡，完成后自动刷新文风范段视图。
-- **全仓界面 60fps 对称动效修复**：恢复设置面板关闭离场动效，修复 22 处设置折叠区、总览页 4 张折叠卡（冷开防跳变与中断恢复）以及全站 25 余个弹窗与抽屉的开合对称过渡，并适配减弱动效偏好。
-- **设置 → 模型分工精简**：清理冗余的硬预算上限、重复红线说明与相互冲突的开关，使模型角色配置更清晰直观。
-- **旧版 SQLite 数据库升级启动崩溃修复**：调整 `chapter_content_hash` 迁移与索引创建顺序，并增加损坏 `closure_craft_fts` 索引的自动重建自愈，消除旧版数据库升级后的启动报错。
-- **工作台对话稳定性与可读性修复**：消除 `setting_md_update` 误判导致的未知写入死锁，去重对话尾部报错卡片，修正优雅退出时误报 checkpoint 失败的问题，同时修复 ACP 推理后超时与中断去重，并人性化阅读范围选项、0 章提示与错误文案。
-- **双轨安全与多平台体验修复**：修复双轨缓存串轨风险，解决窄屏草稿钻取、侧栏收折、聊天滚动回顶、开发态打包状态误判及跨平台路径与渠道门控问题。
+- **主进程高 CPU 假死与内存飙升（#15）**：停止暂停任务在空闲期的 2 秒无限轮询，补全 `pi-durable.sqlite` 核心索引并跳过零写事务全表扫描，加入跨代向量内容复用与只读文档缓存，显著降低空闲占用、写章卡顿与 MCP 握手超时。
+- **写章链续跑与规划审核死锁（#14）**：修复 `write_chapter` 暂停经 `ask_author` 收集答复后同回合续调失败、规划审核反复回环、第 1 章新建/删章重来报 `native-chapter-checkpoint-current-unavailable` 及章节来源核对错位问题。
+- **全书只读检索与影响诊断（#10，感谢 #16）**：将已验证的只读 `readContext` 透传至 `inspect_world(mode="impacts")` 及同源只读工具链，修复无故拒调问题。
+- **系统面板写前检查（#11）**：修复系统面板流已建表且含初值行时仍被写前总阀门误拦的问题，并清理无效推荐工具名。
+- **新建项目注册与重路径恢复（#12）**：修复新建项目时 `ensureProjectRegistration` 异常被吞导致缺少元数据及同名旧路径残留冲突问题，并向界面显式报出失败原因。
+- **草案页读取与人设保护锁（#13）**：修复「草案」页因严格校验漏字段导致的加载失败，以及设定卡开启「保护核心人设」后无法自由切换选项或编辑未锁定字段的问题。
+- **分片作品导出与本地运行库提示**：修复 v2 分片作品导出 MD / TXT / EPUB 3 / DOCX 时报章节列表不匹配的问题，并将本地运行库缺失从误报链接穿越修正为明确不可用状态。
 
 ### 升级提示 / Upgrade Notes
 
-- 可从 0.5.2 直接升级；旧版 SQLite 数据库会在启动时自动迁移并自愈索引，原有项目、模型连接与全局配置平滑保留。云同步备份默认不自动启用，原有本地数据目录结构保持不变。
+- 可从 0.5.3 直接升级；现有项目会在打开时自动补建数据库索引并兼容原有分片与配置，无需手动迁移。
 
 ---
 
-Closure 0.5.3 is a major release focused on ultra-long book deconstruction, prose style fidelity, character craft, workbench execution ergonomics, and runtime performance. It adds a project-free Home Global Hub for Materials, Deconstruction, and Craft, an ultra-long batched deconstruction engine, Style Exemplar Extraction v2, default/remembered workbench execution modes with one-click session-wide approval, a multi-school character design pipeline, global SillyTavern presets with full-chain rescue fallback, a three-tier refusal auto-retry ladder with safe turn rollback, S3 and GitHub cloud backup sync, and zero-LLM World Atlas upgrades, while eliminating Character Graph main-process freezes, restoring symmetric UI motion across the app, polishing deconstruction live progress and settings clarity, fixing legacy database upgrade crashes, and hardening workbench and dual-track reliability.
+Closure 0.5.4 redesigns the Writing and Structure workspaces, adds manual custom model ID entry, SillyTavern dry-run and smart-adapt tools, chat-first Deep Reading, and a native Rust acceleration core, and fixes main-process CPU freezes, chapter-chain resume deadlocks, Drafts loading errors, and sharded exports.
 
 ### New Features
 
-- **Home Global Hub (Materials / Deconstruction / Craft)**: Access the global Material library, Book Deconstruction, and Craft tools directly from the home sidebar without opening a project first (while preserving in-project entries), backed by automatic recovery for relocated global libraries.
-- **3M-character batched deconstruction engine & cross-module synergies**: Added linear chapter mapping, AI-assisted chapter regex detection, multi-chapter char-window batching, single-pass merged `p1b+p3a` extraction, and arc-grouped review to drastically cut time and token cost on ultra-long novels; added GB18030 encoding and EPUB import guardrails, close protection, decoupled storage, virtualized browsing, live P1a entity-dictionary previews, entity overrides, and one-click distillation into style exemplars or craft packs.
-- **Style Exemplar Extraction v2 & pre-write hard gate**: Upgraded exemplar extraction with denoised 8-bucket full-book sampling, two-stage full-passage curation, expanded passage budgets, and author prohibitions/craft notes; supports lightweight style-only deconstruction, direct passage imports, and a unified pre-write style gate with exemplar hints during drafting.
-- **Workbench default/remembered execution mode & session-wide approval**: Added Settings → General default new-session execution mode (`remember` / `execution` / `discussion`, defaulting to `remember`); unlocked the shield toggle on non-sandbox empty draft sessions with clear tooltips, added one-click "Allow for this session" on tool-approval prompts, and kept the `00000` showcase sandbox locked read-only.
-- **Character design pipeline & school picker**: Added multi-school character design methodologies, a soul core card UI, A-tier growth curves, an onion radar chart, and 10-locale built-in craft guides integrated across the pre-write, review, and post-write loop.
-- **Global SillyTavern presets & break-only rescue**: Promoted SillyTavern presets to global cross-project reuse with per-model and per-channel overrides, plus automatic rescue fallback when non-prose background tasks hit false-positive model refusals.
-- **Three-tier refusal auto-retry ladder & safe turn rollback**: Added a visual 3-tier retry card for refusals and unified HTTP/CLI draft reset handling, enabling clean full rollback when nothing has been written and safe tail continuation without duplicate writes once output has persisted.
-- **Cloud sync backup**: Added asynchronous multi-device backup supporting both S3-compatible object storage and a pure-JS Git/GitHub backend, with lossless chunking for files over 45 MiB and dedicated configuration UI.
-- **Zero-LLM World Atlas & model reliability tooling**: Upgraded World Atlas with zero-LLM hydrology, natural regions, base-image extraction, geo-logistics hints, and morphological naming; added 4-class LLM error retries, model probing, context receipts, rules dry-run, polish conservation checks, human-locked concurrency guards, and deconstruction anti-leak linting, alongside refreshed `00000` demo content and genre contract UI.
+- **Writing workspace & Workbench fusion**: Redesigned the Writing workspace with live chapter-chain progress, mid-run steering, director reference panels, autonomy modes, and quick switching to distraction-free writing.
+- **Structure workspace & World Sandbox**: Rebuilt StructurePage into a four-tab layout (literary time, unified promises, info-release curves, chapter POV audit), promoted World Sandbox to a full page, and refreshed the `00000` demo book.
+- **Manual custom model entry (#9)**: Added manual custom model ID entry in Settings → Models for HTTP providers without a `/models` endpoint, along with a 3-tier request timeout policy.
+- **SillyTavern compatibility & smart adapt**: Added single-source dry-run preview, a 75/25 smart-adapt workbench, and 8-marker context bridging aligned with SillyTavern prompts, macros, regexes, and XML pruning.
+- **Deep Reading & authorial taste**: Added chat-first tools and an any-file picker/inbox to Deep Reading, plus authorial taste tuning, commitment revisions, an Atlas conflict inbox, and L1–L4 macro review.
+- **Native acceleration & sharded storage**: Added `@closure/native-core` (Rust napi-rs) for lint, plagiarism, and vector kernels, and moved project storage to v2 `canon/*.yaml` shards and unified `workspace.sqlite`.
 
 ### Fixed
 
-- **Character Graph freeze fix & Setting UI cleanup**: Eliminated multi-second main-process freezes when opening the Character Graph page via stat-validated deep-frozen caching, lock-free hot read channels, SQLite partial expression indexes, and lazy canvas loading; removed redundant `[AI 补充]` badges and dead locale keys across the Setting page.
-- **Deconstruction live progress & UI polish**: Fixed global material deconstruction work-identity routing, added real-time 1-second elapsed/ETA ticking and pre-seeded total unit progress, removed redundant token nags, legacy style-stats clutter, and footer callout overlap, and auto-refreshed style exemplars upon job completion.
-- **Symmetric 60fps UI motion across the app**: Restored exit animations for the Settings dialog and symmetric open/close transitions across 22 settings expanders, the 4 overview collapsible cards (preventing cold-open jumps and handling mid-flight interruption), and 25+ dialogs and drawers, while respecting reduced-motion preferences.
-- **Streamlined Settings → Model Roles**: Removed redundant hard budget caps, repetitive guardrail notes, and conflicting toggles for clearer role assignment.
-- **Legacy SQLite upgrade startup crashes**: Fixed migration ordering for `chapter_content_hash` indexes and added automatic self-healing for drifted or corrupted `closure_craft_fts` indexes during legacy upgrades.
-- **Workbench dialogue stability & clarity**: Eliminated false `setting_md_update` unknown-effect deadlocks, deduplicated trailing error cards, suppressed false checkpoint-failure reports on graceful shutdown, fixed ACP post-reasoning timeouts and interrupt deduplication, and humanized reading-scope options, zero-chapter prompts, and error messages.
-- **Dual-track security & cross-platform fixes**: Fixed dual-track cache poisoning, narrow-viewport draft drill-in, sidebar collapse, chat scroll return, dev-mode packaging detection, and cross-platform path and channel-gate edge cases.
+- **Main-process CPU freezes & memory spikes (#15)**: Stopped 2-second idle polling on paused goals, added missing `pi-durable.sqlite` indexes with zero-write transaction hook skipping, enabled content-addressed cross-generation vector reuse and stat-verified readonly YAML caching, reducing idle load, writing stalls, and MCP handshake timeouts.
+- **Chapter-chain resume & planning deadlocks (#14)**: Fixed same-turn `write_chapter` resume failures after `ask_author`, planning-review recompile loops, `native-chapter-checkpoint-current-unavailable` after deleting and recreating Chapter 1, and chapter-source mismatch stalls.
+- **Whole-book read-only impact diagnosis (#10, thanks #16)**: Propagated qualified read-only `readContext` to `inspect_world(mode="impacts")` and sibling read-only tools so valid inspections are no longer refused.
+- **System-panel pre-write gate (#11)**: Fixed false blocks in `world.system_panel_ready` when custom system tables already exist with initial rows, and cleaned up invalid suggested tool names.
+- **Project registration & path reuse (#12)**: Fixed swallowed `ensureProjectRegistration` failures and stale directory-path collisions when recreating a project at a previously deleted path, surfacing actionable UI errors.
+- **Drafts loading & character protection lock (#13)**: Fixed strict schema mismatches breaking the Drafts page and fixed setting cards with core-character protection enabled blocking tab switching or unlocked field edits.
+- **Sharded exports & local runtime diagnostics**: Fixed `manuscript-export:chapter-list-mismatch` on v2 sharded projects across MD, TXT, EPUB 3, and DOCX exports, and stopped reporting missing local runtimes as symlink traversal errors.
 
 ### Upgrade Notes
 
-- You can upgrade directly from 0.5.2; legacy SQLite databases migrate and self-heal automatically on launch while existing projects, model connections, and global settings are preserved smoothly. Cloud sync backup stays off until configured, and local project directories remain unchanged.
+- Direct upgrade from 0.5.3; existing projects automatically create the new SQLite indexes on launch with no manual migration required.
+
+## [0.5.3] — 2026-12-23
+
+Closure 0.5.3 带来首页全局入口、超长篇合批拆书、文风提取 v2、角色设计管线、工作台默认执行模式与云同步备份，并修复了人物关系页卡顿、界面动效及旧库升级问题。
+
+### 新功能 / New Features
+
+- **首页全局入口**：无需先打开项目，在首页左侧即可直接使用全局材料库、拆书与手艺面板（项目内原有入口保留）。
+- **超长篇合批拆书**：支持 300 万字以上小说线性分章、AI 自动识别章节正则、多章合批与按卷审读，新增 GB18030 编码支持与 P1a 实体词典实时预览。
+- **文风范段提取 v2**：升级为全书 8 桶采样与两段式完整精华段精选，支持轻量纯文风拆书、原作范段直导及写前文风硬拦截。
+- **工作台执行模式与授权**：设置 → 通用新增默认工作模式（记住上次选择 / 执行 / 讨论），空白新会话可直接切换盾牌，确认卡片新增「本会话都允许」。
+- **角色设计管线**：新增多流派角色设计方法论、灵魂核心卡、A 阶成长曲线、洋葱雷达图与 10 语内置手艺库。
+- **全局酒馆预设与拒答重跑**：酒馆预设升级为跨项目全局复用（支持按模型/渠道覆盖），新增非正文任务破限兜底与三阶拒答自动重跑阶梯。
+- **云同步与备份**：新增 S3 兼容对象存储（R2 / MinIO / OSS）与 Git / GitHub 私有仓库后端，支持跨设备作品同步、不可变快照与全局非敏感配置同步。
+- **世界图册与模型工具**：世界图册新增零模型开销的水文、自然分区与地名生成；补充模型连通探测、异常分类重试与润色守恒检查。
+
+### 修复 / Fixed
+
+- **人物关系页**：消除打开人物关系页时的主进程卡顿（引入统计缓存、无锁热读、索引优化与图谱按需懒加载）。
+- **设定与拆书界面**：移除设定页冗余的 `[AI 补充]` 标识；修复全局材料拆书归属报错，补齐每秒实时耗时/进度推送并清理多余 Token 提示与布局重叠。
+- **界面动效与设置精简**：恢复设置面板、折叠卡及弹窗/抽屉的对称开合动效；精简设置 → 模型分工中的冗余与冲突项。
+- **旧版数据库升级**：修复旧库升级时的 `chapter_content_hash` 迁移顺序与损坏 FTS 索引自愈，避免启动报错。
+- **工作台与多平台稳定性**：修复 `setting_md_update` 误判死锁、优雅退出误报检查点失败、双轨缓存串轨及窄屏滚动与路径门控问题。
+
+### 升级提示 / Upgrade Notes
+
+- 可从 0.5.2 直接升级；旧版数据库会在启动时自动迁移，云同步默认关闭，原有项目与配置保持不变。
+
+---
+
+Closure 0.5.3 adds the Home Global Hub, ultra-long batched deconstruction, Style Exemplar v2, a character design pipeline, default workbench execution modes, and cloud sync backup, along with fixes for Character Graph freezes, UI motion, and legacy database upgrades.
+
+### New Features
+
+- **Home Global Hub**: Access global Materials, Deconstruction, and Craft directly from the home sidebar without opening a project first (in-project entries remain).
+- **Ultra-long batched deconstruction**: Supports 3M+ character novels with linear chapter mapping, AI chapter-regex detection, multi-chapter batching, arc-grouped reviews, GB18030 support, and live P1a entity previews.
+- **Style Exemplar Extraction v2**: Upgraded to 8-bucket full-book sampling and two-stage full-passage curation, with style-only deconstruction, direct passage import, and a pre-write style gate.
+- **Workbench execution mode & approval**: Added Settings → General default mode (`remember` / `execution` / `discussion`), unlocked shield toggling on empty draft sessions, and added "Allow for this session" to confirmation cards.
+- **Character design pipeline**: Added multi-school character methodologies, soul core cards, A-tier growth curves, an onion radar chart, and 10-locale built-in craft guides.
+- **Global SillyTavern presets & refusal retry**: Promoted presets to global cross-project reuse with per-model/channel overrides, plus rescue fallback for background tasks and a 3-tier refusal auto-retry ladder.
+- **Cloud sync & backup**: Added S3-compatible object storage (R2 / MinIO / OSS) and Git / GitHub private repo backends with project sync, immutable snapshots, and non-sensitive global config sync.
+- **World Atlas & model utilities**: Added zero-LLM hydrology, natural regions, and naming to World Atlas, plus model probing, classified retries, and polish conservation checks.
+
+### Fixed
+
+- **Character Graph**: Eliminated multi-second main-process freezes via stat-validated caching, lock-free reads, SQLite index optimization, and lazy canvas loading.
+- **Setting & deconstruction UI**: Removed redundant `[AI 补充]` badges on the Setting page; fixed global material deconstruction routing, added real-time elapsed/progress updates, and cleaned up redundant token labels and layout overlap.
+- **UI motion & settings cleanup**: Restored symmetric open/close animations across Settings, collapsible cards, and dialogs/drawers; removed redundant and conflicting toggles in Settings → Model Roles.
+- **Legacy database upgrades**: Fixed `chapter_content_hash` migration ordering and automatic FTS index self-healing to prevent startup errors.
+- **Workbench & cross-platform reliability**: Fixed false `setting_md_update` deadlocks, false checkpoint errors on graceful shutdown, dual-track cache isolation, and narrow-viewport/path-guard edge cases.
+
+### Upgrade Notes
+
+- Direct upgrade from 0.5.2; legacy databases migrate automatically on launch, cloud sync stays off by default, and existing projects and settings are preserved.
 
 ## [0.5.2] — 2026-12-18
 

@@ -15,7 +15,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
-import { resolveClosureDataDir } from '../main/bootstrap/closureUserDirs';
+import { resolveClosureDataDir } from '@closure/shell-core/bootstrap/closureUserDirs';
 import {
   __getAgyBridgeCoreForTest,
   uninstallAgyBridgeCoreForTest,
@@ -38,7 +38,7 @@ vi.mock('../main/ipc/toolExecution', () => ({
 }));
 
 // CR-09-25-…-8/-10：闸拒绝/写失败留痕断言面——warn spy（mirror agentImageParts mock 形态）。
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: loggerWarn, info: vi.fn(), error: vi.fn(), debug: vi.fn() }),
 }));
 
@@ -2165,7 +2165,7 @@ describe('agyBridge：本地工具分派（三闸后 registry 本地件 → 进�
     const result = await pending;
     expect(result).toMatchObject({ ok: true });
     if (result.ok) {
-      expect(result.output).toContain('作者选择了候选 1');
+      expect(result.output).toContain('作者选择了候选 2');
       expect(result.output).toContain('延后三章');
       expect(result.metadata?.authorAnswer).toMatchObject({
         kind: 'candidate',
@@ -2364,7 +2364,7 @@ describe('agyBridge：R8 时序闸（methodology 零已答拦写类，先问后�
     }));
     registerStubLocalTool('ask_author', async () => ({
       title: 'ask_author',
-      output: '作者选择了候选 0：「开局即揭」',
+      output: '作者选择了候选 1：「开局即揭」',
       metadata: { authorAnswer: { kind: 'candidate', index: 0, text: '开局即揭' } },
     }));
     const face = makeTimingFace();

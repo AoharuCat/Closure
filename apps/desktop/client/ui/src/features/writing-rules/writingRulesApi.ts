@@ -1,3 +1,4 @@
+import { getDesktopBridge as getRawDesktopBridge } from '../../shared/api/callDesktop';
 import {
   BUILT_IN_STYLE_SUITES,
   createDefaultWritingRulesConfig,
@@ -164,8 +165,7 @@ type OptionalWritingRulesIpc = {
 };
 
 function getDesktopBridge(): OptionalWritingRulesIpc | undefined {
-  if (typeof window === 'undefined') return undefined;
-  return (window as unknown as { closureDesktop?: OptionalWritingRulesIpc }).closureDesktop;
+  return getRawDesktopBridge() as unknown as OptionalWritingRulesIpc | undefined;
 }
 
 function parseRulesConfigOrNull(raw: unknown): WritingRulesConfig | null {

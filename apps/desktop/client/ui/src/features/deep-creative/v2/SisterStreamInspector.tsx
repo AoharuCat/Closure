@@ -7,7 +7,11 @@ import type {
   SteerIntentKind,
 } from '@closure/shared-contracts';
 import { useAppStore } from '../../../shared/store/appStore';
-import { sisterStreamKey, type DeepInquiryCardDraft } from '../../../shared/store/deepInquirySlice';
+import {
+  sisterStreamKey,
+  type DeepInquiryCardDraft,
+  useDeepInquiryStore,
+} from '../../../shared/store/deepInquiryStore';
 import { useI18n } from '../../../shared/i18n/useI18n';
 import {
   Badge,
@@ -73,9 +77,9 @@ function SingleCardPane({
   steerReceipts,
   onLocateInTree,
 }: SingleCardPaneProps) {
-  const store = useAppStore(
+  const resolvedLocale = useAppStore((s) => s.resolvedLocale);
+  const diStore = useDeepInquiryStore(
     useShallow((s) => ({
-      resolvedLocale: s.resolvedLocale,
       liveDelta: s.diStreamingByCard[sisterStreamKey(runId, card.cardId)],
       cardDraft: s.diCardDraftByKey[sisterStreamKey(runId, card.cardId)],
       isCardRetrying: Boolean(
@@ -90,6 +94,7 @@ function SingleCardPane({
       diPatchCardDraft: s.diPatchCardDraft,
     })),
   );
+  const store = { resolvedLocale, ...diStore };
   const { t } = useI18n(store.resolvedLocale);
   const steerText = store.cardDraft?.steerText ?? '';
   const steerIntent: SteerIntentKind = store.cardDraft?.steerIntent ?? 'follow_up';
@@ -150,7 +155,7 @@ function SingleCardPane({
     if (!canRetryCard || store.isCardRetrying) return;
     setRetryCardError(null);
     const res = await store.diControlRun({ runId, action: 'retry-card', cardId: card.cardId });
-    if (!res?.ok && useAppStore.getState().diCurrentRunId === runId) {
+    if (!res?.ok && useDeepInquiryStore.getState().diCurrentRunId === runId) {
       setRetryCardError(
         t('deepCreative.v2.sisters.retryCardFailed', {
           reason: formatInquiryErrorDisplay(res?.error, t),
@@ -287,23 +292,26 @@ function SingleCardPane({
       )}
 
       {isRetrying && (
-        <div
+        <InlineNotice
+          intent="warning"
+          iconName="refresh"
+          compact
+          animated={false}
           className="di-card-retry-banner"
           role="status"
           aria-live="polite"
           data-testid="di-card-retry-banner"
         >
-          <FluentIcon name="refresh" />
           <span>
             {card.retryState
               ? formatModelRetryStatusMessage(card.retryState, retryRemainingSeconds, t)
               : t('agent.modelRetry.retryingGeneric')}
           </span>
-        </div>
+        </InlineNotice>
       )}
 
       {isError && friendlyErrorText && (
-        <div className="di-card-error-box" role="alert" data-testid="di-card-error-box">
+        <FieldError className="di-card-error-box" role="alert" data-testid="di-card-error-box">
           <FluentIcon name="warning" />
           <div style={DI_CARD_ERROR_BODY_STYLE}>
             <span style={DI_WRAP_TEXT_STYLE}>{friendlyErrorText}</span>
@@ -330,7 +338,7 @@ function SingleCardPane({
               </div>
             )}
           </div>
-        </div>
+        </FieldError>
       )}
       {retryCardError && (
         <FieldError data-testid="di-retry-card-error">{retryCardError}</FieldError>
@@ -377,13 +385,13 @@ function SingleCardPane({
       {isSteerable ? (
         <div className="di-sister-pane__steer" data-testid="di-sister-steer-box">
           {steerRejectedNotice && (
-            <div
+            <FieldError
               className="di-steer-disabled-notice"
               role="alert"
               data-testid="di-sister-steer-rejected"
             >
               {steerRejectedNotice}
-            </div>
+            </FieldError>
           )}
           <Composer
             value={steerText}
@@ -547,14 +555,16 @@ export function SisterStreamInspector(props: SisterStreamInspectorProps) {
   return (
     <section className="di-sisters-section" data-testid="di-sister-inspector">
       {isNodeFallback && (
-        <div
+        <InlineNotice
+          intent="neutral"
+          compact
+          animated={false}
           className="di-sisters-fallback-notice"
           role="status"
           data-testid="di-sisters-fallback-notice"
         >
-          <FluentIcon name="info" />
           <span>{t('deepCreative.v2.sisters.nodeNoCardsFallback')}</span>
-        </div>
+        </InlineNotice>
       )}
       <div className="di-sisters-toolbar" ref={tabToolbarRef}>
         <TabList

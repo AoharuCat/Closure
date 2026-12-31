@@ -9,7 +9,7 @@ import {
   VECTOR_POLICIES,
   type PreparedVectors,
 } from './vectorIntegration';
-import { vectorDigest } from './vectorStore';
+import { vectorDigest } from '@closure/storage-engine/db/vectorStore';
 import { createHash } from 'node:crypto';
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises';
 import path from 'node:path';
@@ -34,27 +34,29 @@ import {
 
 import { vectorWriterDb as getDb } from './vectorIntegration';
 
-import { markCraftMergeReviewResolved } from './closureCraftMergeReviewRepository';
+import { markCraftMergeReviewResolved } from '@closure/storage-engine/db/closureCraftMergeReviewRepository';
 
-import { getLogger } from '../logger';
-import { normalizeCraftRatingScope } from './craftMd';
+import { getLogger } from '@closure/shell-core/logger';
+import { normalizeCraftRatingScope } from '@closure/storage-engine/db/craftMd';
 import {
   CRAFT_CARD_COLS,
   getCraftCard,
   getCraftCardRow,
+  markCraftTeachingsStaleByMaterial,
+  registerCraftCardEntryRewriter,
   rowToCraftCardRow,
   type CraftCardRow,
   type CraftCardSqlRow,
-} from './craftCardRead';
+} from '@closure/storage-engine/db/craftCardRead';
 
-export { getCraftCard, getCraftCardRow, type CraftCardRow };
+export { getCraftCard, getCraftCardRow, markCraftTeachingsStaleByMaterial, type CraftCardRow };
 import {
-  assertCraftMediaEvidenceCurrent,
-  captureCraftMediaSourceGuard,
-  type CraftMediaSourceGuard,
-} from '../ipc/toolHandlers/craftMediaEvidence';
+  assertCraftMediaEvidenceCurrentSyncViaPort as assertCraftMediaEvidenceCurrentSync,
+  captureCraftMediaSourceGuardViaPort as captureCraftMediaSourceGuard,
+} from '@closure/shell-core/core/dbRuntimePorts';
+import type { CraftMediaSourceGuard } from '../ipc/toolHandlers/craftMediaEvidence';
 import { getGlobalMaterialsRoot, getMaterialRow } from './materialIndexer';
-import { getProjectById } from './projectRepository';
+import { getProjectById } from '@closure/storage-engine/db/projectRepository';
 
 // ── E10.2b（task 09-05）Wave 2：closure_craft_card 表 repository + 卡派生面（entry/vec）索引器 ──
 //
@@ -425,6 +427,7 @@ export function rewriteCraftCardEntryRow(cardId: string): boolean {
   writeCardEntryRow(db, row.card, { model: row.claimModel, dim: row.claimDim });
   return true;
 }
+registerCraftCardEntryRewriter(rewriteCraftCardEntryRow);
 
 // ── 列表（人审队列——过滤 + 摘要投影，CraftCardSummary）──
 
@@ -716,7 +719,7 @@ function mediaTeachingAtLanding(teaching: CraftTeaching): CraftTeaching {
   try {
     if (!material || !root || material.contentHash !== teaching.materialContentHash)
       throw new Error('craft-media/source-changed');
-    assertCraftMediaEvidenceCurrent(teaching.mediaEvidence, material, root);
+    assertCraftMediaEvidenceCurrentSync(teaching.mediaEvidence, material, root);
     return teaching;
   } catch (error) {
     getLogger().warn(
@@ -1116,62 +1119,6 @@ export function deleteCraftCardRow(cardId: string): void {
 
 // ── 讲法级 stale 标记（F-07 三触发的公共面——E10.2b W3）──
 
-/**
- * 把某材料的**全部讲法**置 stale=true（F-07 三触发公共面：①材料原件变更重蒸馏〔落卡事务内——
- * 旧讲法 stale + 新讲法同事务落〕②派生 .md 校对编辑〔蒸馏台账编排的派生已变更路径〕③材料删除
- * 四清〔materialIndexer.deleteMaterialRows 尾部钩子〕）。
- *
- * - **卡级状态不动**（design §1.1 状态机表：讲法级 stale 新增到 verified 卡不降级卡——讲法级
- *   复核项进队列，卡级状态不动）；claim 向量不动（condensed 未变——去重面不收缩）。
- * - 文本 entry 不动；媒体 entry 重写，去掉已失效媒体讲法并刷新 source proof。
- * - updated_at bump（讲法 stale 是队列可见事件——staleTeachingCount 徽章 + updated-desc 排序
- *   把复核项顶到人眼前）。
- * - 容错：坏 teachings_json（手改库）跳过该卡不抛（tolerant row 惯例）。返回触及卡数。
- */
-export function markCraftTeachingsStaleByMaterial(materialId: string): number {
-  const db = getDb();
-  const rows = db
-    .prepare(
-      "SELECT card_id, teachings_json FROM closure_craft_card WHERE teachings_json LIKE ? ESCAPE '\\'",
-    )
-    .all(`%${escapeLike(materialId)}%`) as Array<{
-    card_id: string;
-    teachings_json: string;
-  }>;
-  const update = db.prepare(
-    'UPDATE closure_craft_card SET teachings_json=?, updated_at=? WHERE card_id=?',
-  );
-  let touched = 0;
-  db.transaction(() => {
-    for (const r of rows) {
-      try {
-        const teachings = JSON.parse(r.teachings_json) as CraftTeaching[];
-        if (!Array.isArray(teachings)) continue;
-        let changed = false;
-        const next = teachings.map((t) => {
-          if (
-            t !== null &&
-            typeof t === 'object' &&
-            t.materialId === materialId &&
-            t.stale !== true
-          ) {
-            changed = true;
-            return { ...t, stale: true };
-          }
-          return t;
-        });
-        if (!changed) continue;
-        update.run(JSON.stringify(next), new Date().toISOString(), r.card_id);
-        if (next.some((t) => t?.evidenceKind === 'media')) rewriteCraftCardEntryRow(r.card_id);
-        touched += 1;
-      } catch {
-        // 坏行跳过（tolerant——stale 标记是 best-effort 联动，不阻调用方）。
-      }
-    }
-  })();
-  return touched;
-}
-
 /** Source revision/recipe changes invalidate media teachings without changing human decisions. */
 export function markCraftMediaTeachingsStaleBySource(
   sourceId: string,
@@ -1251,7 +1198,7 @@ export function reconcileCraftMediaEvidence(projectDir?: string): number {
         try {
           if (!material || !root || material.contentHash !== teaching.materialContentHash)
             throw new Error('craft-media/source-changed');
-          assertCraftMediaEvidenceCurrent(teaching.mediaEvidence, material, root);
+          assertCraftMediaEvidenceCurrentSync(teaching.mediaEvidence, material, root);
           return teaching;
         } catch (error) {
           getLogger().warn(
@@ -1333,7 +1280,11 @@ export async function readCraftCardsWithMediaFreshness(
       let guard: CraftMediaSourceGuard | undefined;
       try {
         if (material.contentHash === teaching.materialContentHash)
-          guard = await captureCraftMediaSourceGuard(teaching.mediaEvidence, material, root);
+          guard = (await captureCraftMediaSourceGuard(
+            teaching.mediaEvidence,
+            material,
+            root,
+          )) as CraftMediaSourceGuard;
       } catch (error) {
         getLogger().warn(
           { teachingId: teaching.teachingId, err: String(error) },
@@ -1383,7 +1334,12 @@ export async function readCraftCardsWithMediaFreshness(
       }
       try {
         if (!check.guard) throw new Error('craft-media/source-not-current');
-        assertCraftMediaEvidenceCurrent(teaching.mediaEvidence, material, check.root, check.guard);
+        assertCraftMediaEvidenceCurrentSync(
+          teaching.mediaEvidence,
+          material,
+          check.root,
+          check.guard,
+        );
         return teaching;
       } catch {
         changed = true;
@@ -1438,7 +1394,7 @@ export function craftCardHasCurrentMediaEvidence(card: CraftCard, projectDir?: s
       return false;
     if (!material || !root || material.contentHash !== t.materialContentHash) return false;
     try {
-      assertCraftMediaEvidenceCurrent(t.mediaEvidence, material, root);
+      assertCraftMediaEvidenceCurrentSync(t.mediaEvidence, material, root);
       return true;
     } catch {
       return false;

@@ -63,6 +63,8 @@ export const fetchAuthorProducerProposals: (
 
 export async function readAuthorAppliedDocument(projectPath: string) {
   const doc = await callDesktop('project', 'loadProjectDocument', projectPath);
-  const { projectDocumentSchema } = await import('@closure/shared-contracts/contracts/project');
-  return projectDocumentSchema.parse(doc);
+  const { requireProjectDocumentLenient } = await import(
+    '@closure/shared-contracts/contracts/project-parse'
+  );
+  return requireProjectDocumentLenient(doc, 'readAuthorAppliedDocument');
 }

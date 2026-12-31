@@ -21,8 +21,8 @@ import {
   VISUAL_STUDIO_EVENT_CHANNELS,
   VISUAL_STUDIO_IPC_CHANNELS,
 } from '@closure/shared-contracts/contracts/channels';
-import { assertSafePath } from '../ipc/pathGuard';
-import { registerGuardedIpc } from '../security/guardedIpc';
+import { assertSafePath } from '@closure/shell-core/core/pathGuard';
+import { createDomainActionRegistrar } from '../security/domainAction';
 import { liveStudioDraftMirror } from './liveStudioDraftMirror';
 import {
   asRecord,
@@ -45,19 +45,19 @@ import {
   runDirectorToolDirect,
   runImageOpDirect,
   type DirectVisualOpDeps,
-} from './visualEvolutionAndToolsService';
+} from '@closure/media-research/imageStudio/visualEvolutionAndToolsService';
 import {
   deleteFullPromptPreset,
   deletePromptBlock,
   listPromptBlocksAndPresets,
   saveFullPromptPreset,
   savePromptBlock,
-} from './visualPromptPresetsStore';
+} from '@closure/media-research/imageStudio/visualPromptPresetsStore';
 import type {
   VisualPipelineAnlasReader,
   VisualPipelineItemExecutor,
   VisualPipelineService,
-} from './visualPipelineService';
+} from '@closure/media-research/imageStudio/visualPipelineService';
 
 export interface RegisterVisualStudioEvolutionIpcOptions {
   readonly getProfileDir: () => string;
@@ -71,15 +71,25 @@ export function registerVisualStudioEvolutionIpc(
   options: RegisterVisualStudioEvolutionIpcOptions,
 ): () => void {
   const disposers: Array<() => void> = [];
+  const registrar = createDomainActionRegistrar({ frame: 'main', auth: 'optional-project-bound' });
   const handle = <Args extends unknown[], Result>(
     channel: string,
     handler: (event: Electron.IpcMainInvokeEvent, ...args: Args) => Promise<Result> | Result,
   ): void => {
     disposers.push(
-      registerGuardedIpc(channel, {
-        frame: 'main',
-        extractSandboxTarget: (...args: Args) => extractVisualShowcaseTarget(args[0]),
-        handler,
+      registrar.action<Args, Result>({
+        channel,
+        sandboxWrite: 'allow',
+        resolveProjectTarget: (...args: Args) => {
+          const t = extractVisualShowcaseTarget(args[0]);
+          const str = (v: unknown) => (typeof v === 'string' ? v : undefined);
+          return {
+            projectId: str(t.projectId),
+            projectDir: str(t.projectDir),
+            projectPath: str(t.projectPath),
+          };
+        },
+        handler: (ctx, ...args: Args) => handler(ctx.event, ...args),
       }),
     );
   };

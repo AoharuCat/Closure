@@ -3,15 +3,15 @@ import type {
   PiInvocationCarrier,
   TextGenerationResponse,
 } from '@closure/shared-contracts';
-import type { GatewayDispatchCall } from '../../main/runtime/piDurable/modelsGateway';
+import type { GatewayDispatchCall } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import {
   RUN_BUDGET_DOMAIN_SCAN_LIMIT,
   RUN_BUDGET_TASK_HOLD_SCAN_LIMIT,
   readRunBudgetFromBindingJson,
   resolveSameTaskBudgetRef,
   scanConversationRunBudgetDomains,
-} from '../../main/runtime/piDurable/runBudget';
-import type { BetterSqliteTransactionContext } from '../../main/runtime/piDurable/sqliteAdapter';
+} from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import { RB_MODEL_ID, mutateDb } from './runBudgetTestHarness';
 
 function readAllSameTaskHoldJson(

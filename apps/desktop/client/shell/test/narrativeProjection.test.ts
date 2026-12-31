@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { expect, it } from 'vitest';
 import type { NarrativeAssertion, SdkNwmChunk } from '@closure/shared-contracts';
-import { buildNarrativeSdkProjection } from '../main/graphRag/narrativeProjection';
+import { buildNarrativeSdkProjection } from '@closure/storage-engine/graphRag/narrativeProjection';
 
 function fixture() {
   const text = '借给乙';

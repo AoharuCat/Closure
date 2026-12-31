@@ -1,5 +1,9 @@
+import './agent-narrative-incidents.css';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import type { RuntimeIncidentCardPayload } from '@closure/shared-contracts';
+import {
+  classifyModelTerminalErrorCode,
+  type RuntimeIncidentCardPayload,
+} from '@closure/shared-contracts';
 import { useShallow } from 'zustand/react/shallow';
 import { Button, FluentIcon } from '../../shared/components/fluent';
 import { AlertBanner, InlineNotice } from '../../shared/components/feedback';
@@ -15,17 +19,71 @@ import {
   type EnhancedGoalStripEntry,
 } from '../../shared/components/enhanced';
 import { useAppStore } from '../../shared/store/appStore';
-import { sameProjectPath } from '../../shared/store/projectRunBusy';
-import { renderAgentErrorMessage } from '../../shared/utils/agentErrorDisplay';
+import { useChapterReviewStore } from '../../shared/store/chapterReviewStore';
+import { BACKEND_ERROR_I18N, renderAgentErrorMessage } from '../../shared/utils/agentErrorDisplay';
+import {
+  canContinueChainFromCheckpoint,
+  isBrokenCurrentCheckpointErrorLine,
+  isTerminalUnresumableErrorLine,
+} from '../writing/chainOutcomeProjection';
+import {
+  isDuplicateChainTailError,
+  partitionAttentionIncidents,
+  type InlineChainRunSnapshot,
+} from './agentAttentionChainDedup';
+import { BrokenCheckpointResetAction } from './BrokenCheckpointResetAction';
 import { AgentFluentIcon } from './fluentAgentIcons';
 import { RuntimeIncidentCard } from './RuntimeIncidentCard';
 
 const EMPTY_INCIDENTS: RuntimeIncidentCardPayload[] = [];
+const MODEL_SETTINGS_ERROR_KEYS = new Set([
+  'agent.errorModelRefUnknown',
+  'agent.errorModelAdmissionDenied',
+  'agent.errorClaudeCliAuth',
+  'agent.errorClaudeCliBilling',
+  'agent.errorAcpModelUnavailable',
+  'agent.errorAcpAuthOrIsolation',
+  'agent.errorChatgptReauthRequired',
+  'agent.errorChatgptPlanNotAuthorized',
+]);
+const NETWORK_SETTINGS_ERROR_KEYS = new Set(['agent.errorAcpLocationUnsupported']);
+const MODEL_TERMINAL_SETTINGS_CODES = new Set([
+  'auth-error',
+  'quota-exhausted',
+  'credits-exhausted',
+  'account-disabled',
+  'verification-required',
+  'http-429',
+  'http-5xx',
+  'acp-overloaded',
+  'acp-terminated',
+]);
+const NETWORK_TERMINAL_SETTINGS_CODES = new Set([
+  'location-unsupported',
+  'network-error',
+  'network-timeout',
+  'acp-network',
+]);
+
+function resolveErrorSettingsAction(error: string | null): 'model' | 'network' | null {
+  if (!error) return null;
+  const matched = BACKEND_ERROR_I18N.find((m) => m.match.test(error));
+  if (matched) {
+    if (NETWORK_SETTINGS_ERROR_KEYS.has(matched.key)) return 'network';
+    if (MODEL_SETTINGS_ERROR_KEYS.has(matched.key)) return 'model';
+    return null;
+  }
+  const code = classifyModelTerminalErrorCode(error);
+  if (NETWORK_TERMINAL_SETTINGS_CODES.has(code)) return 'network';
+  if (MODEL_TERMINAL_SETTINGS_CODES.has(code)) return 'model';
+  return null;
+}
 
 export interface AgentAttentionRailProps {
   resolvedLocale: string;
   projectPath?: string;
   sessionId?: string | null;
+  inlineChainRun?: InlineChainRunSnapshot | null;
   enhancedStatus: string;
   enhancedGoals: readonly EnhancedGoalStripEntry[];
   onRetryEnhanced: () => void;
@@ -35,6 +93,7 @@ export interface AgentAttentionRailProps {
   showTurnStoppedLine: boolean;
   hasSessionTailError: boolean;
   error: string | null;
+  tailNativeOutcomeError?: string | null;
   generating: boolean;
   retryScope: {
     sessionId: string | null;
@@ -67,6 +126,7 @@ export function AgentAttentionRail({
   resolvedLocale,
   projectPath,
   sessionId,
+  inlineChainRun,
   enhancedStatus,
   enhancedGoals,
   onRetryEnhanced,
@@ -76,6 +136,7 @@ export function AgentAttentionRail({
   showTurnStoppedLine,
   hasSessionTailError,
   error,
+  tailNativeOutcomeError,
   generating,
   retryScope,
   retryMessage,
@@ -95,6 +156,14 @@ export function AgentAttentionRail({
   const runtimeIncidentCards = useAppStore(
     useShallow((s) => s.runtimeIncidentCards ?? EMPTY_INCIDENTS),
   );
+  const storeChainRun = useAppStore((s) =>
+    inlineChainRun === undefined && sessionId ? s.chainRunBySession?.[sessionId] : undefined,
+  );
+  const effectiveInlineChainRun = inlineChainRun !== undefined ? inlineChainRun : storeChainRun;
+  const resumeErrorMessage = useChapterReviewStore((s) => {
+    const ownerSid = effectiveInlineChainRun?.sessionId ?? sessionId ?? null;
+    return ownerSid ? (s.reviewResumeErrorBySession?.[ownerSid]?.message ?? null) : null;
+  });
 
   useEffect(() => {
     setExpanded(false);
@@ -105,7 +174,6 @@ export function AgentAttentionRail({
   useEffect(() => {
     if (enhancedStatus !== 'error') setDismissedReadError(false);
   }, [enhancedStatus]);
-
   useEffect(() => {
     if (!showNativeResponseUnavailable) setDismissedUnavailable(false);
   }, [showNativeResponseUnavailable]);
@@ -115,33 +183,70 @@ export function AgentAttentionRail({
     [enhancedGoals, dismissedGoalIds],
   );
 
-  const { visibleIncidents, excludedIncidentIds } = useMemo(() => {
-    const tailErrorText = hasSessionTailError && error ? renderAgentErrorMessage(error, t) : null;
-    const kept: RuntimeIncidentCardPayload[] = [];
-    const excluded = new Set<string>();
-    for (const c of runtimeIncidentCards) {
-      const sameSession =
-        (!c.sessionId || !sessionId || c.sessionId === sessionId) &&
-        (!c.projectPath || !projectPath || sameProjectPath(c.projectPath, projectPath));
-      if (!sameSession) continue;
-      if (
-        tailErrorText !== null &&
-        (c.subsystem === 'dialogue' || c.subsystem === 'provider') &&
-        c.summary &&
-        renderAgentErrorMessage(c.summary, t) === tailErrorText
-      ) {
-        excluded.add(c.incidentId);
-        continue;
-      }
-      kept.push(c);
-    }
-    return { visibleIncidents: kept, excludedIncidentIds: excluded };
-  }, [runtimeIncidentCards, sessionId, projectPath, hasSessionTailError, error, t]);
+  const { visibleIncidents, excludedIncidentIds } = useMemo(
+    () =>
+      partitionAttentionIncidents({
+        runtimeIncidentCards,
+        sessionId,
+        projectPath,
+        generating,
+        hasSessionTailError,
+        chainRun: effectiveInlineChainRun,
+        resumeErrorMessage,
+      }),
+    [
+      runtimeIncidentCards,
+      sessionId,
+      projectPath,
+      generating,
+      hasSessionTailError,
+      effectiveInlineChainRun,
+      resumeErrorMessage,
+    ],
+  );
   const visibleIncidentCount = visibleIncidents.length;
+  const errorSettingsAction = useMemo(() => resolveErrorSettingsAction(error), [error]);
+  const tailErrorText = error ?? tailNativeOutcomeError ?? '';
+  const isBrokenCheckpointError = isBrokenCurrentCheckpointErrorLine(tailErrorText);
+  const failedChainStatus =
+    effectiveInlineChainRun?.status === 'error' ||
+    effectiveInlineChainRun?.status === 'aborted' ||
+    effectiveInlineChainRun?.status === 'interrupted'
+      ? effectiveInlineChainRun.status
+      : null;
+  const inlineChainFailed = failedChainStatus !== null;
+  const tailTerminalUnresumable =
+    isTerminalUnresumableErrorLine(tailErrorText) ||
+    (inlineChainFailed &&
+      (isTerminalUnresumableErrorLine(effectiveInlineChainRun?.errorMessage ?? '') ||
+        isTerminalUnresumableErrorLine(resumeErrorMessage ?? '')));
+  const canContinueTail =
+    !tailTerminalUnresumable &&
+    (!failedChainStatus ||
+      canContinueChainFromCheckpoint({
+        run: {
+          status: failedChainStatus,
+          resumable: effectiveInlineChainRun?.resumable,
+          completedNodeCount: effectiveInlineChainRun?.completedNodeCount,
+          completedNodes: effectiveInlineChainRun?.completedNodes
+            ? [...effectiveInlineChainRun.completedNodes]
+            : [],
+          partialDraftSaved: effectiveInlineChainRun?.partialDraftSaved,
+          draftText: effectiveInlineChainRun?.draftText ?? '',
+          streamText: effectiveInlineChainRun?.streamText ?? '',
+        },
+        terminalUnresumable: false,
+      }));
+  const suppressTailDuplicate = isDuplicateChainTailError({
+    error,
+    isBrokenCheckpointError,
+    chainRun: effectiveInlineChainRun,
+    resumeErrorMessage,
+  });
 
   const items: AttentionSlotItem[] = [];
 
-  if (hasSessionTailError) {
+  if (hasSessionTailError && !suppressTailDuplicate) {
     items.push({
       id: 'session-tail-error',
       node: (
@@ -152,21 +257,30 @@ export function AgentAttentionRail({
           className={`agent-message-error${!error ? ' agent-message-error--warning' : ''}`}
           extraActions={
             <>
-              {retryScope.sessionId && retryScope.projectPath ? (
+              {isBrokenCheckpointError ? (
+                <BrokenCheckpointResetAction
+                  sessionId={sessionId ?? retryScope.sessionId ?? undefined}
+                  testId="agent-attention-reset-checkpoint-btn"
+                  onSuccess={onClearAgentError}
+                />
+              ) : retryScope.sessionId && retryScope.projectPath ? (
                 <>
-                  <Button
-                    appearance="primary"
-                    size="small"
-                    className="agent-message-error-continue"
-                    icon={<AgentFluentIcon name="play_arrow" />}
-                    disabled={generating || retryScope.disabled}
-                    onClick={onResumeContinue}
-                  >
-                    {t('agent.turnResume.continueFromCheckpoint')}
-                  </Button>
+                  {canContinueTail ? (
+                    <Button
+                      appearance="primary"
+                      size="small"
+                      className="agent-message-error-continue"
+                      aria-label={t('agent.turnResume.continueFromCheckpoint')}
+                      icon={<AgentFluentIcon name="play_arrow" />}
+                      disabled={generating || retryScope.disabled}
+                      onClick={onResumeContinue}
+                    >
+                      {t('agent.turnResume.continueFromCheckpoint')}
+                    </Button>
+                  ) : null}
                   {!error && retryMessage ? (
                     <Button
-                      appearance="secondary"
+                      appearance={canContinueTail ? 'secondary' : 'primary'}
                       size="small"
                       className="agent-message-error-rerun"
                       disabled={generating || retryScope.disabled}
@@ -177,7 +291,7 @@ export function AgentAttentionRail({
                   ) : null}
                   {error && retryMessage ? (
                     <Button
-                      appearance="secondary"
+                      appearance={canContinueTail ? 'secondary' : 'primary'}
                       size="small"
                       className="agent-message-error-retry"
                       disabled={generating || retryScope.disabled}
@@ -187,6 +301,30 @@ export function AgentAttentionRail({
                     </Button>
                   ) : null}
                 </>
+              ) : null}
+              {!isBrokenCheckpointError && errorSettingsAction ? (
+                <Button
+                  appearance="secondary"
+                  size="small"
+                  className="agent-message-error-settings"
+                  data-testid="agent-message-error-open-settings"
+                  icon={
+                    <FluentIcon name={errorSettingsAction === 'network' ? 'globe' : 'settings'} />
+                  }
+                  onClick={() =>
+                    useAppStore
+                      .getState()
+                      .openSettingsSection?.(
+                        errorSettingsAction === 'network' ? 'research' : 'model',
+                      )
+                  }
+                >
+                  {t(
+                    errorSettingsAction === 'network'
+                      ? 'agent.runtimeIncident.actions.openNetworkSettings'
+                      : 'agent.runtimeIncident.actions.openModelSettings',
+                  )}
+                </Button>
               ) : null}
               <Button
                 appearance="subtle"
@@ -244,6 +382,7 @@ export function AgentAttentionRail({
         <RuntimeIncidentCard
           maxVisible={expanded ? undefined : 1}
           excludeIncidentIds={excludedIncidentIds.size > 0 ? excludedIncidentIds : undefined}
+          retryDisabled={generating || retryScope.disabled}
           onResumeChapterChain={onResumeChapterChain}
           onRetryManual={onRetryIncidentManual}
         />

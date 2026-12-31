@@ -26,16 +26,7 @@ import { isMacPlatform } from '../../platform/macosShortcuts';
 import { useAppStore } from '../../store/appStore';
 import { useToastStore } from '../../store/toastStore';
 import type { ThemeSetting } from '../../store/types';
-import {
-  Badge,
-  Button,
-  FluentIcon,
-  MessageBar,
-  MessageBarBody,
-  Slider,
-  Switch,
-  ToggleButton,
-} from '../fluent';
+import { Badge, Button, FluentIcon, Slider, Switch, ToggleButton } from '../fluent';
 import { VisualEffectsSection } from './VisualEffectsSection';
 import { SettingsCard, SettingsGroup, SettingsPageHeader } from './SettingsCard';
 import { mapWallpaperImportErrorKey } from '../../utils/wallpaperUrl';
@@ -50,6 +41,8 @@ import {
   type CustomThemeSeed,
 } from '../../themes/customThemeEngine';
 import { withViewTransition } from '../../utils/viewTransition';
+import { callDesktopOptional } from '../../api/callDesktop';
+import { AlertBanner } from '../feedback';
 type Props = {
   t: (key: string, params?: Record<string, string | number>) => string;
   theme: ThemeSetting;
@@ -271,7 +264,7 @@ export function AppearanceSettingsPage({
   useEffect(() => {
     mountedRef.current = true;
     const importedSeq = ++importedFontsSeqRef.current;
-    const listImported = window.closureDesktop?.settings?.listImportedFonts?.();
+    const listImported = callDesktopOptional('settings', 'listImportedFonts');
     if (listImported) {
       void listImported
         .then((fonts) => {
@@ -285,7 +278,7 @@ export function AppearanceSettingsPage({
     }
 
     const systemSeq = ++systemFontsSeqRef.current;
-    const listSystem = window.closureDesktop?.settings?.listSystemFonts?.();
+    const listSystem = callDesktopOptional('settings', 'listSystemFonts');
     if (listSystem) {
       setSystemFontsLoading(true);
       void listSystem
@@ -312,7 +305,7 @@ export function AppearanceSettingsPage({
     const seq = ++importFontsSeqRef.current;
     setFontImportNotice(null);
     try {
-      const fonts = await window.closureDesktop?.settings?.importFonts?.();
+      const fonts = await callDesktopOptional('settings', 'importFonts');
       if (!mountedRef.current || seq !== importFontsSeqRef.current) return;
       if (!fonts) return;
       const list = Array.isArray(fonts) ? fonts : [];
@@ -345,7 +338,7 @@ export function AppearanceSettingsPage({
     setWallpaperBusy('choose');
     setWallpaperActionError(null);
     try {
-      const result = await window.closureDesktop?.settings?.importWallpaper?.();
+      const result = await callDesktopOptional('settings', 'importWallpaper');
       if (!result?.url) return;
       setBrokenPreviewUrl(null);
       setWallpaperUrl(result.url);
@@ -379,7 +372,7 @@ export function AppearanceSettingsPage({
     setWallpaperActionError(null);
     cancelPendingWallpaperSliders();
     try {
-      await window.closureDesktop?.settings?.clearWallpaper?.();
+      await callDesktopOptional('settings', 'clearWallpaper');
     } catch {
       /* best-effort: local state clears regardless */
     } finally {
@@ -763,9 +756,9 @@ export function AppearanceSettingsPage({
           <div className="wallpaper-field">
             {wallpaperUrl ? (
               isPreviewBroken ? (
-                <MessageBar intent="warning" layout="multiline" className="wallpaper-status-bar">
-                  <MessageBarBody>{t('settings.backgroundLoadError')}</MessageBarBody>
-                </MessageBar>
+                <AlertBanner intent="warning" className="wallpaper-status-bar">
+{t('settings.backgroundLoadError')}
+</AlertBanner>
               ) : (
                 <img
                   key={wallpaperUrl}
@@ -794,9 +787,9 @@ export function AppearanceSettingsPage({
             )}
           </div>
           {wallpaperActionError && (
-            <MessageBar intent="error" layout="multiline" className="wallpaper-status-bar">
-              <MessageBarBody>{t(wallpaperActionError)}</MessageBarBody>
-            </MessageBar>
+            <AlertBanner intent="error" className="wallpaper-status-bar">
+{t(wallpaperActionError)}
+</AlertBanner>
           )}
         </SettingsCard>
 

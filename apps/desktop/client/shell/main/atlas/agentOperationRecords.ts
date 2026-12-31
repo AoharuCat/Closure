@@ -1,6 +1,6 @@
-import { AtlasRepositoryError } from './repository';
+import { AtlasRepositoryError } from '@closure/creative-domains/atlas/repository';
 import { z } from 'zod';
-import { atlasSyncApplyProofSchema } from '../runtime/piDurable/nativeAtlasSyncProof';
+import { atlasSyncApplyProofSchema } from '@closure/pi-runtime-host/runtime/piDurable/nativeAtlasSyncProof';
 import {
   isId,
   isRecord,
@@ -14,22 +14,22 @@ import type {
   PiNativeToolExecutionResult,
   PiNativeLiveToolOccurrence,
 } from '@closure/shared-contracts';
-import type { BetterSqliteTransactionContext } from '../runtime/piDurable/sqliteAdapter';
-import { nativeConsumedFileStateSchema } from '../runtime/nativeConsumedFiles';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
+import { nativeConsumedFileStateSchema } from '@closure/storage-engine/fs/nativeConsumedFiles';
 import {
-  nativeSourceHash,
-  nativeSourceJson,
   nativeToolSessionId,
   parseNativeToolProducer,
   type NativeToolProducer,
 } from '../runtime/piDurable/nativeOperationTool';
+import { nativeSourceHash, nativeSourceJson } from '@closure/shell-core/core/storeRuntimeCore';
+import { registerPiDurableHostPorts } from '@closure/shell-core/core/piDurableHostPorts';
 import { atlasAgentProofSchema } from './agentActions';
 import {
   atlasGenerationInputSchema,
   atlasGenerationRequestSchema,
   atlasGenerationCandidateSchema,
 } from './generation';
-import { atlasManagedImagePayloadSchema } from './managedImageAdoption';
+import { atlasManagedImagePayloadSchema } from '@closure/creative-domains/atlas/managedImageAdoption';
 import { atlasArchivePayloadSchema } from './archiveAdoption';
 import {
   atlasLocationLifecycleRequestSchema,
@@ -46,8 +46,8 @@ import {
   readCurrentAtlasOperationGate,
   readAtlasStepInTx,
 } from './agentOperationProof';
-import type { ClosurePiDurableRuntime } from '../runtime/piDurable/factory';
-import { PiAdmissionAuthorityError } from '../runtime/piDurable/authority';
+import type { ClosurePiDurableRuntime } from '@closure/pi-runtime-host/runtime/piDurable/factory';
+import { PiAdmissionAuthorityError } from '@closure/pi-runtime-host/runtime/piDurable/authority';
 import type { AtlasNativeRequest, AtlasNativeDelivery } from './nativeActions';
 import type { AtlasNativeGenerationDelivery } from './generation';
 import type { ToolExecuteResponse } from '../ipc/toolHandlers/types';
@@ -284,7 +284,6 @@ export type Original = {
   entryId: number;
   authority: z.infer<typeof authorAuthoritySchema>;
 };
-
 export interface AtlasRecordIdentity {
   actor: string;
   projectPath: string;
@@ -816,7 +815,6 @@ export function stageAtlasOperationResponse(
     return actual.actualResult;
   });
 }
-
 export const atlasRefusalSchema = z
   .object({
     kind: z.literal('native-atlas-admission-refusal'),
@@ -1445,3 +1443,5 @@ export function qualifyAtlasStoredOccurrenceInTx(
   requireAtlasOperation(row, 'link-mismatch');
   qualifyAtlasOperationStoredState(tx, producer, row);
 }
+// biome-ignore format: keep compact port registration within god-file line budget
+registerPiDurableHostPorts({ atlas: { readAtlasOuterProducer: readAtlasOuterProducer as never, isAtlasNativeProducer: isAtlasNativeProducer as never, readAtlasOuterRow: readAtlasOuterRow as never, atlasExecutionResult: atlasExecutionResult as never, classifyAtlasOperationResultInTx: classifyAtlasOperationResultInTx as never, readAtlasSealedRefusalInTx: readAtlasSealedRefusalInTx as never, sealAtlasAdmissionRefusal: sealAtlasAdmissionRefusal as never, readAtlasPriorUnknownDeliveryInTx: readAtlasPriorUnknownDeliveryInTx as never, readAtlasClaim: readAtlasClaim as never, readAtlasInnerTerminalInTx: readAtlasInnerTerminalInTx as never, readAtlasLink: readAtlasLink as never, qualifyAtlasOperationStoredState: qualifyAtlasOperationStoredState as never, qualifyAtlasStoredOccurrenceInTx: qualifyAtlasStoredOccurrenceInTx as never, atlasTerminalSchema } });

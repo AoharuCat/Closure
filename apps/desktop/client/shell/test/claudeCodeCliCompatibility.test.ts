@@ -4,9 +4,9 @@ import { lstat } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
-import { qualifyClaudeCompatibility } from '../main/runtime/cliBridge/claudeCode/compatibility';
-import type { ClaudeSdk } from '../main/runtime/cliBridge/claudeCode/sdkSession';
-import { probeClaudeCompatibility } from '../main/runtime/cliBridge/claudeCode/compatibilityProbe';
+import { qualifyClaudeCompatibility } from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/compatibility';
+import type { ClaudeSdk } from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/sdkSession';
+import { probeClaudeCompatibility } from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/compatibilityProbe';
 import { createPackageWithOptions } from '@electron/asar';
 
 const virtual = vi.hoisted(() => ({
@@ -49,7 +49,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   };
 });
 
-vi.mock('../main/runtime/cliBridge/claudeCode/compatibilityProbe', () => ({
+vi.mock('@closure/pi-runtime-host/runtime/cliBridge/claudeCode/compatibilityProbe', () => ({
   probeClaudeCompatibility: vi.fn(async () => undefined),
 }));
 const roots: string[] = [];

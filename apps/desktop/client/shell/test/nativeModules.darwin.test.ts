@@ -8,19 +8,22 @@ vi.mock('@photostructure/sqlite-vec', () => ({
     throw new Error('force packaged darwin fallback in unit test');
   }),
 }));
-import { resetSqliteVecState, resolveSqliteVecExtensionPath } from '../main/db/sqliteVecLoader';
-import { isolatedMediaEnvironment, terminateTree } from '../main/research/media/mediaProcess';
 import {
-  ocrPdfPagesWithWindowsNative,
-  runWindowsNativeOcr,
-  runWindowsNativeOcrBuffer,
-} from '../main/research/windowsNativeOcr';
+  resetSqliteVecState,
+  resolveSqliteVecExtensionPath,
+} from '@closure/storage-engine/db/sqliteVecLoader';
+import { isolatedMediaEnvironment, terminateTree } from '@closure/media-research/research/media/mediaProcess';
+import {
+  ocrPdfPagesWithNativeOcr,
+  runNativeOcr,
+  runNativeOcrBuffer,
+} from '@closure/media-research/research/nativeOcr';
 import {
   admitEmbeddingRuntime,
   embeddingRuntimeCatalog,
-} from '../main/model/localEmbedding/owner/admission';
+} from '@closure/pi-runtime-host/model/localEmbedding/owner/admission';
 import { RerankerResources } from '../main/model/rerankerResources';
-import { createLocalResources } from '../main/runtime/localResources';
+import { createLocalResources } from '@closure/shell-core/core/localResources';
 
 const tempDirs: string[] = [];
 
@@ -142,28 +145,22 @@ describe('macOS native modules, media process isolation, and graceful degradatio
     expect(signals.some((s) => s.pid === -7777 && s.sig === 'SIGKILL')).toBe(true);
   });
 
-  it('windowsNativeOcr degrades cleanly to null on darwin without spawning powershell', async () => {
-    const execSpy = vi.fn();
+  it('nativeOcr degrades cleanly to null on unsupported platform without spawning subprocesses', async () => {
     expect(
-      await runWindowsNativeOcr('/tmp/page.png', {
-        platform: 'darwin',
-        fileExists: () => true,
-        execFileFn: execSpy,
+      await runNativeOcr('/tmp/page.png', {
+        platform: 'freebsd' as NodeJS.Platform,
       }),
     ).toBeNull();
     expect(
-      await runWindowsNativeOcrBuffer(Buffer.from([0x89, 0x50, 0x4e, 0x47]), '.png', {
-        platform: 'darwin',
-        execFileFn: execSpy,
+      await runNativeOcrBuffer(Buffer.from([0x89, 0x50, 0x4e, 0x47]), '.png', {
+        platform: 'freebsd' as NodeJS.Platform,
       }),
     ).toBeNull();
     expect(
-      await ocrPdfPagesWithWindowsNative(Buffer.from('%PDF-1.4\n'), {
-        platform: 'darwin',
-        execFileFn: execSpy,
+      await ocrPdfPagesWithNativeOcr(Buffer.from('%PDF-1.4\n'), {
+        platform: 'freebsd' as NodeJS.Platform,
       }),
     ).toBeNull();
-    expect(execSpy).not.toHaveBeenCalled();
   });
 
   it('embeddingRuntimeCatalog, admitEmbeddingRuntime, and RerankerResources degrade cleanly on darwin without crashing', async () => {

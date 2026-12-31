@@ -6,7 +6,10 @@
  * hot-file diffs remain minimal and every macOS path is 100% unit-testable on any OS.
  */
 
-import { OPAQUE_WINDOW_BACKGROUND_DARK, OPAQUE_WINDOW_BACKGROUND_LIGHT } from '../windowMaterial';
+import {
+  OPAQUE_WINDOW_BACKGROUND_DARK,
+  OPAQUE_WINDOW_BACKGROUND_LIGHT,
+} from '@closure/shell-core/windowMaterial';
 
 export const MACOS_DARK_OPAQUE_BACKGROUND = OPAQUE_WINDOW_BACKGROUND_DARK;
 export const LIGHT_OPAQUE_BACKGROUND = OPAQUE_WINDOW_BACKGROUND_LIGHT;
@@ -27,9 +30,7 @@ export interface HandleWindowClosedOptions {
 }
 
 export type HandleWindowClosedOutcome =
-  | 'quit-requested'
-  | 'stay-in-dock'
-  | 'shutdown-already-started';
+  'quit-requested' | 'stay-in-dock' | 'shutdown-already-started';
 
 export interface HandleActivateOptions {
   readonly platform?: NodeJS.Platform;

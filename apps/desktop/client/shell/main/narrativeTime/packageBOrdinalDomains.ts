@@ -5,9 +5,14 @@ import {
   type ReadOrdinalDomainOptions,
   type ReadOrdinalDomainRef,
 } from '@closure/shared-contracts';
-import { readNativeChapterProjectDocumentWithSha } from '../runtime/nativeChapterSourceReceipt';
-import { observeSourceLive, resolveProjectWorkIdentity } from '../fs/sourceObserver';
-import { isPlainObject } from '../runtime/piDurable/runBudget';
+import { readNativeChapterProjectDocumentWithShaReadonly } from '../runtime/nativeChapterSourceReceipt';
+import {
+  invalidateObserverProjectCache,
+  observeSourceLive,
+  resolveProjectWorkIdentity,
+} from '../fs/sourceObserver';
+import { invalidateParsedProjectDocumentCache } from '../sync';
+import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
 
 /** Read-only registration metadata for the native author question owner.
  * Only an explicit ordinal-precision, calendarless carrier registers an ordinal
@@ -18,19 +23,31 @@ export function readPackageBOrdinalDomainRegistrations(projectPath: string, sign
   signal?.throwIfAborted();
   const identity = resolveProjectWorkIdentity(projectPath);
   if (!identity.ok) throw new Error('read-ordinal-registration-work-unavailable');
-  const snapshot = readNativeChapterProjectDocumentWithSha(projectPath);
-  const observed = observeSourceLive(
-    projectPath,
-    { work: identity.identity, domain: 'project-document', sourceId: 'project.yaml' },
-    signal,
-  );
-  if (
-    !observed.ok ||
-    observed.observation.ref.contentHash !== snapshot.sha256 ||
-    observed.observation.ref.revision !==
-      String((isPlainObject(snapshot.doc.meta) ? snapshot.doc.meta.version : undefined) ?? 0)
-  )
+  const captureConsistent = () => {
+    const snapshot = readNativeChapterProjectDocumentWithShaReadonly(projectPath);
+    const observed = observeSourceLive(
+      projectPath,
+      { work: identity.identity, domain: 'project-document', sourceId: 'project.yaml' },
+      signal,
+    );
+    const expectedVersion = String(
+      (isPlainObject(snapshot.doc.meta) ? snapshot.doc.meta.version : undefined) ?? 0,
+    );
+    const matches =
+      observed.ok &&
+      observed.observation.ref.contentHash === snapshot.sha256 &&
+      observed.observation.ref.revision === expectedVersion;
+    return { snapshot, observed, matches };
+  };
+  let captured = captureConsistent();
+  if (!captured.matches) {
+    invalidateParsedProjectDocumentCache(projectPath);
+    invalidateObserverProjectCache(projectPath);
+    captured = captureConsistent();
+  }
+  if (!captured.matches || !captured.observed.ok)
     throw new Error('read-ordinal-registration-source-changed');
+  const { snapshot, observed } = captured;
   const source = observed.observation.ref;
   const graph = sceneGraphSchema.safeParse(snapshot.doc.scene_graph ?? {});
   const registrations: ReadOrdinalDomainRef[] = [];
@@ -67,3 +84,10 @@ export function readPackageBOrdinalDomainRegistrations(projectPath: string, sign
   assertSourcesCurrent();
   return { ...structuredClone({ metadata, registrations, source }), assertSourcesCurrent };
 }
+
+import { registerDbRuntimePorts } from '@closure/shell-core/core/dbRuntimePorts';
+registerDbRuntimePorts({
+  packageBOrdinalDomains: {
+    readPackageBOrdinalDomainRegistrations: readPackageBOrdinalDomainRegistrations as never,
+  },
+});

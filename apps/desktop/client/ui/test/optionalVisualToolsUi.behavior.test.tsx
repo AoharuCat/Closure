@@ -17,6 +17,7 @@ import {
 } from '../src/shared/api/visualStudioApi';
 import { loadLocale, SUPPORTED_LOCALES, translate } from '../src/shared/i18n/useI18n';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useVisualStudioStore } from '../src/shared/store/visualStudioStore';
 import { StudioDictionarySettingsPage } from '../src/shared/components/settings/StudioDictionarySettingsPage';
 import { PublishBundleWorkspace } from '../src/features/editor/visualAssets/studio/PublishBundleWorkspace';
 
@@ -163,12 +164,14 @@ beforeEach(() => {
       type: 'novel',
     },
     projectOpenEpoch: 1,
-    visualAssets: [makeVisualAsset()],
-    visualOptionalTools: [],
-    visualProfileError: null,
     novelChapters: [],
     creativeFields: {},
   } as never);
+  useVisualStudioStore.setState({
+    visualAssets: [makeVisualAsset()],
+    visualOptionalTools: [],
+    visualProfileError: null,
+  });
 });
 
 afterEach(() => {
@@ -252,14 +255,14 @@ describe('Group B Item 4 · API, path redaction & visualStudioSlice wiring', () 
       visualStudio: { pickPublishToolPath: pickSpy },
     };
 
-    useAppStore.setState({
+    useVisualStudioStore.setState({
       visualOptionalTools: [makeToolStatus('realesrgan_ncnn_vulkan')],
-    } as never);
+    });
 
-    const pOld = useAppStore
+    const pOld = useVisualStudioStore
       .getState()
       .pickVisualOptionalToolPath({ toolId: 'realesrgan_ncnn_vulkan' });
-    const pNew = useAppStore
+    const pNew = useVisualStudioStore
       .getState()
       .pickVisualOptionalToolPath({ toolId: 'realesrgan_ncnn_vulkan', clear: true });
 
@@ -286,7 +289,7 @@ describe('Group B Item 4 · API, path redaction & visualStudioSlice wiring', () 
     });
     const newResult = await pNew;
     expect(newResult?.cleared).toBe(true);
-    expect(useAppStore.getState().visualOptionalTools[0]?.customExecutablePath).toBeNull();
+    expect(useVisualStudioStore.getState().visualOptionalTools[0]?.customExecutablePath).toBeNull();
 
     // Stale older response arrives later -> must NOT overwrite cleared state
     slowOld.resolve({
@@ -302,14 +305,16 @@ describe('Group B Item 4 · API, path redaction & visualStudioSlice wiring', () 
       },
     });
     expect(await pOld).toBeNull();
-    expect(useAppStore.getState().visualOptionalTools[0]?.customExecutablePath).toBeNull();
+    expect(useVisualStudioStore.getState().visualOptionalTools[0]?.customExecutablePath).toBeNull();
 
     // Error call records visualProfileError and returns null
-    const errResult = await useAppStore
+    const errResult = await useVisualStudioStore
       .getState()
       .pickVisualOptionalToolPath({ toolId: 'realesrgan_ncnn_vulkan' });
     expect(errResult).toBeNull();
-    expect(useAppStore.getState().visualProfileError).toContain('VISUAL_TOOL_CUSTOM_PATH_INVALID');
+    expect(useVisualStudioStore.getState().visualProfileError).toContain(
+      'VISUAL_TOOL_CUSTOM_PATH_INVALID',
+    );
   });
 });
 
@@ -457,7 +462,9 @@ describe('Group B Item 4 · StudioDictionarySettingsPage multi-platform filterin
       screen.getByTestId('local-tool-custom-badge-realesrgan_ncnn_vulkan'),
     ).toBeInTheDocument();
     expect(
-      useAppStore.getState().visualOptionalTools.find((x) => x.toolId === 'realesrgan_ncnn_vulkan')
+      useVisualStudioStore
+        .getState()
+        .visualOptionalTools.find((x) => x.toolId === 'realesrgan_ncnn_vulkan')
         ?.customExecutablePath,
     ).toBe(boundPath);
 
@@ -548,42 +555,40 @@ describe('Group B Item 4 · StudioDictionarySettingsPage multi-platform filterin
 });
 
 describe('Group B Item 4 · PublishBundleWorkspace platform filter, Vulkan precheck & quick local binary binding', () => {
-  it('hides unsupported waifu2x_caffe, displays Vulkan warning & blocks upscaler selection when Vulkan is unavailable', async () => {
-    useAppStore.setState({
-      resolvedLocale: 'en-US',
-      visualOptionalTools: [
-        makeToolStatus('realesrgan_ncnn_vulkan', {
-          installed: true,
-          installedVersion: 'custom',
-          installDir: '/usr/local/bin',
-          state: 'ready',
-          executableReady: true,
-          platformSupported: true,
-          customExecutablePath: '/usr/local/bin/realesrgan-ncnn-vulkan',
-          vulkanPrecheck: {
-            available: false,
-            skipped: false,
-            reasonCode: 'missing_both',
-            icdFiles: [],
-            hasLibVulkan: false,
-          },
-        }),
-        makeToolStatus('waifu2x_caffe', {
-          platformSupported: false,
-          supportedPlatforms: ['win32'],
-        }),
-      ],
-    } as never);
-
+  const winOnlyWaifu = () =>
+    makeToolStatus('waifu2x_caffe', { platformSupported: false, supportedPlatforms: ['win32'] });
+  const renderPublish = (locale: 'en-US' | 'zh-CN') =>
     render(
       <ClosureFluentProvider>
-        <PublishBundleWorkspace
-          projectId="proj-opt"
-          projectPath={PROJECT_PATH}
-          t={makeT('en-US')}
-        />
+        <PublishBundleWorkspace projectId="proj-opt" projectPath={PROJECT_PATH} t={makeT(locale)} />
       </ClosureFluentProvider>,
     );
+  const setTools = (locale: 'en-US' | 'zh-CN', tools: OptionalLocalVisualToolStatusWithMeta[]) => {
+    useAppStore.setState({ resolvedLocale: locale });
+    useVisualStudioStore.setState({ visualOptionalTools: tools });
+  };
+  it('hides unsupported waifu2x_caffe, displays Vulkan warning & blocks upscaler selection when Vulkan is unavailable', async () => {
+    setTools('en-US', [
+      makeToolStatus('realesrgan_ncnn_vulkan', {
+        installed: true,
+        installedVersion: 'custom',
+        installDir: '/usr/local/bin',
+        state: 'ready',
+        executableReady: true,
+        platformSupported: true,
+        customExecutablePath: '/usr/local/bin/realesrgan-ncnn-vulkan',
+        vulkanPrecheck: {
+          available: false,
+          skipped: false,
+          reasonCode: 'missing_both',
+          icdFiles: [],
+          hasLibVulkan: false,
+        },
+      }),
+      winOnlyWaifu(),
+    ]);
+
+    renderPublish('en-US');
 
     // Unsupported waifu2x_caffe hidden completely
     expect(screen.queryByTestId('vs-publish-tool-badge-waifu2x_caffe')).toBeNull();
@@ -608,29 +613,15 @@ describe('Group B Item 4 · PublishBundleWorkspace platform filter, Vulkan prech
       visualStudio: { pickPublishToolPath: pickSpy },
     };
 
-    useAppStore.setState({
-      resolvedLocale: 'zh-CN',
-      visualOptionalTools: [
-        makeToolStatus('realesrgan_ncnn_vulkan', {
-          platformSupported: true,
-          vulkanPrecheck: { available: true, skipped: false, hasLibVulkan: true },
-        }),
-        makeToolStatus('waifu2x_caffe', {
-          platformSupported: false,
-          supportedPlatforms: ['win32'],
-        }),
-      ],
-    } as never);
+    setTools('zh-CN', [
+      makeToolStatus('realesrgan_ncnn_vulkan', {
+        platformSupported: true,
+        vulkanPrecheck: { available: true, skipped: false, hasLibVulkan: true },
+      }),
+      winOnlyWaifu(),
+    ]);
 
-    render(
-      <ClosureFluentProvider>
-        <PublishBundleWorkspace
-          projectId="proj-opt"
-          projectPath={PROJECT_PATH}
-          t={makeT('zh-CN')}
-        />
-      </ClosureFluentProvider>,
-    );
+    renderPublish('zh-CN');
 
     expect(screen.queryByTestId('vs-publish-upscaler-select')).toBeNull();
     expect(screen.queryByTestId('vs-publish-tool-picker-waifu2x_caffe')).toBeNull();

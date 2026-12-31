@@ -14,7 +14,7 @@
  * exercised here.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 
 vi.mock('electron', () => ({ BrowserWindow: vi.fn() }));
 
@@ -34,9 +34,9 @@ import {
   type RenderCaptureFs,
   type RenderWindow,
   type RenderWindowFactory,
-} from '../main/research/renderCapture';
+} from '@closure/media-research/research/renderCapture';
 import { RESEARCH_PARTITION } from '../main/research/researchSession';
-import { SsrfBlockedError } from '../main/research/netGuard';
+import { SsrfBlockedError } from '@closure/shell-core/research/netGuard';
 
 // The netGuard guard is stubbed per-test; the SSRF matrix itself lives in
 // netGuard.test.ts. This spy lets tests assert entry-URL vetting happened.

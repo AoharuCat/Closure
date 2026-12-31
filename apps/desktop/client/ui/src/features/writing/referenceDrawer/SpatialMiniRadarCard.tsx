@@ -1,468 +1,477 @@
-import { useEffect, useId, useMemo, useState } from 'react';
-import { LocationRegular, MapRegular, OpenRegular, WarningRegular } from '@fluentui/react-icons';
-import { Button, FluentIcon } from '../../../shared/components/fluent';
+import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { LocationRegular, MapRegular, OpenRegular } from '@fluentui/react-icons';
+import { Badge, Button, FluentIcon } from '../../../shared/components/fluent';
 import { CollapseMotion } from '../../../shared/components/motion';
+import { StatusIndicator } from '../../../shared/components/feedback';
 import { useI18n } from '../../../shared/i18n/useI18n';
 import { useAppStore } from '../../../shared/store/appStore';
-import { selectScopedAtlasSnapshot } from '../../../shared/store/atlasEcosystemSlice';
-import type {
-  AtlasCharacterCollisionAlert,
-  AtlasCharacterPlacement,
-  AtlasSnapshotLocationBinding,
-  AtlasSnapshotNeighborSummary,
+import {
+  useAtlasEcosystemStore as useAtlasStore,
+  selectScopedAtlasSnapshot as pickSnap,
+} from '../../../shared/store/atlasEcosystemStore';
+import {
+  hasAtlasSyncConflictBridge as hasCfBridge,
+  listAtlasSyncConflicts,
+  type AtlasCharacterPlacement as ChP,
+  type AtlasSnapshotNeighborSummary as NbS,
 } from '../../../shared/api/atlasEcosystem';
+import {
+  hasAtlasQualifiedReadBridge as hasQBridge,
+  queryQualifiedAtlasRoute as queryQRoute,
+  type AtlasQualifiedRouteSummary,
+} from '../../../shared/api/atlasQualifiedRead';
+import { getDesktopNamespace } from '../../../shared/api/callDesktop';
+import { isSandboxShowcaseMeta } from '../../tour/sandboxGuard';
 import type { ChapterAlignedReferenceResult } from './useChapterAlignedReference';
+
+const ConflictsDrawer = lazy(() =>
+  import('../../atlas/AtlasSyncConflictsDrawer').then((m) => ({
+    default: m.AtlasSyncConflictsDrawer,
+  })),
+);
 
 export interface SpatialMiniRadarCardProps {
   chapterId?: string;
   chapterTitle?: string;
   reference: ChapterAlignedReferenceResult;
+  isDemoSandbox?: boolean;
 }
 
-const SVG_W = 220;
-const SVG_H = 136;
-const CX = 110;
-const CY = 68;
-const ORBIT_RX = 74;
-const ORBIT_RY = 44;
+type Pt = [number, number];
+type RStatus = NbS['passableStatus'];
+type Role = ChP['role'];
 
-function truncateLabel(text: string, maxChars: number): string {
-  const clean = text.trim();
-  if (clean.length <= maxChars) return clean;
-  return `${clean.slice(0, Math.max(1, maxChars - 1))}…`;
-}
-
-function isDamagedStoryState(storyState?: string, damageSummary?: string): boolean {
-  if (damageSummary && damageSummary.trim().length > 0) return true;
-  if (!storyState) return false;
-  return /destroy|damage|ruin|burn|fall|besieg|毁|损|废墟|陷落/i.test(storyState);
-}
-
-function neighborStrokeVar(status: AtlasSnapshotNeighborSummary['passableStatus']): string {
-  switch (status) {
-    case 'blocked':
-      return 'var(--atlas-passage-blocked)';
-    case 'secret':
-      return 'var(--atlas-passage-secret)';
-    default:
-      return 'var(--atlas-passage-open)';
-  }
-}
-
-function characterPawnVar(role: AtlasCharacterPlacement['role']): string {
-  switch (role) {
-    case 'protagonist':
-      return 'var(--atlas-pawn-protagonist)';
-    case 'ally':
-      return 'var(--atlas-pawn-ally)';
-    case 'rival':
-      return 'var(--atlas-pawn-rival)';
-    default:
-      return 'var(--on-surface-variant)';
-  }
-}
+const [W, H, CX, CY] = [280, 166, 140, 83];
+const PAWN: Record<Role, string> = {
+  protagonist: 'var(--atlas-pawn-protagonist)',
+  ally: 'var(--atlas-pawn-ally)',
+  rival: 'var(--atlas-pawn-rival)',
+  neutral: 'var(--on-surface-variant)',
+};
+const STATUS_KEY: Record<RStatus, string> = {
+  open: 'writingReferenceDrawer.spatialRadar.routeOpen',
+  blocked: 'writingReferenceDrawer.spatialRadar.routeBlocked',
+  secret: 'writingReferenceDrawer.spatialRadar.routeSecret',
+  conditional: 'writingReferenceDrawer.spatialRadar.routeConditional',
+  unknown: 'writingPage.directorRef.routeUncertain',
+};
+const ROLE_KEY: Record<Role, string> = {
+  protagonist: 'writingReferenceDrawer.spatialRadar.roleProtagonist',
+  ally: 'writingReferenceDrawer.spatialRadar.roleAlly',
+  rival: 'writingReferenceDrawer.spatialRadar.roleRival',
+  neutral: 'writingReferenceDrawer.spatialRadar.roleNeutral',
+};
+const LEGEND: ReadonlyArray<[string, string]> = [
+  ['var(--atlas-passage-open)', 'writingReferenceDrawer.spatialRadar.routeOpen'],
+  ['var(--atlas-passage-blocked)', 'writingReferenceDrawer.spatialRadar.routeBlocked'],
+  ['var(--atlas-passage-secret)', 'writingReferenceDrawer.spatialRadar.routeSecret'],
+];
+const trunc = (s: string, n: number) =>
+  s.trim().length <= n ? s.trim() : `${s.trim().slice(0, n - 1)}…`;
+const isDmg = (st?: string, d?: string) =>
+  Boolean(d?.trim() || (st && /destroy|damage|ruin|burn|fall|besieg|毁|损|废墟|陷落/i.test(st)));
+const strokeOf = (s: RStatus) =>
+  s === 'blocked'
+    ? 'var(--atlas-passage-blocked)'
+    : s === 'secret'
+      ? 'var(--atlas-passage-secret)'
+      : 'var(--atlas-passage-open)';
+const dashOf = (s: RStatus) =>
+  s === 'secret' ? '3 3' : s === 'blocked' ? '5 3' : s === 'conditional' ? '4 2' : undefined;
+const layoutOf = (n: number): [Pt, Pt[]] =>
+  n === 2
+    ? [
+        [CX, 40],
+        [
+          [58, 124],
+          [222, 124],
+        ],
+      ]
+    : n === 1
+      ? [[84, CY], [[196, CY]]]
+      : [
+          [CX, CY],
+          Array.from({ length: n }, (_, i) => [
+            Math.round(CX + Math.cos((i / n) * Math.PI * 2 - Math.PI / 2) * 92),
+            Math.round(CY + Math.sin((i / n) * Math.PI * 2 - Math.PI / 2) * 52),
+          ]),
+        ];
+const edgePos = ([ax, ay]: Pt, [bx, by]: Pt, i: number, tot: number): Pt => {
+  const [dx, dy] = [bx - ax, by - ay],
+    len = Math.hypot(dx, dy) || 1,
+    s = tot === 2 ? (i === 0 ? -1 : 1) : (ay + by) / 2 >= CY ? 1 : -1,
+    off = tot === 2 ? 18 : 11;
+  return [
+    Math.round(Math.max(28, Math.min(W - 28, (ax + bx) / 2 - (dy / len) * off * s))),
+    Math.round(Math.max(14, Math.min(H - 12, (ay + by) / 2 + (dx / len) * off * s))),
+  ];
+};
 
 export function SpatialMiniRadarCard({
   chapterId,
   chapterTitle,
   reference,
+  isDemoSandbox: demoProp,
 }: SpatialMiniRadarCardProps) {
-  const resolvedLocale = useAppStore((s) => s.resolvedLocale);
-  const projectPath = useAppStore((s) => s.currentProject?.path ?? null);
-  const refreshAtlasSnapshot = useAppStore((s) => s.refreshAtlasSnapshot);
-  const focusWorldMap = useAppStore((s) => s.focusWorldMap);
-  const setActivePage = useAppStore((s) => s.setActivePage);
-  const { t } = useI18n(resolvedLocale);
-
-  // Default strictly collapsed to 1 status capsule row so writing focus stays undisturbed.
+  const {
+    resolvedLocale: locale,
+    currentProject: project,
+    focusWorldMap,
+    setActivePage,
+  } = useAppStore();
+  const projectPath = project?.path ?? null;
+  const isDemoSandbox = demoProp ?? isSandboxShowcaseMeta(project);
+  const refreshSnap = useAtlasStore((s) => s.refreshAtlasSnapshot);
+  const { t } = useI18n(locale);
+  const tr = (k: string, v?: Record<string, string | number>) =>
+    t(`writingReferenceDrawer.spatialRadar.${k}`, v);
+  const td = (k: string, v?: Record<string, string | number>) =>
+    t(`writingPage.directorRef.${k}`, v);
   const [expanded, setExpanded] = useState(false);
+  const [cfOpen, setCfOpen] = useState(false);
+  const [cfMounted, setCfMounted] = useState(false);
+  const [cfCount, setCfCount] = useState(0);
+  const [qRoute, setQRoute] = useState<AtlasQualifiedRouteSummary | null>(null);
   const bodyId = useId();
+  const cfSeq = useRef(0);
 
-  const rawOrdinal =
+  const rawOrd =
     reference.horizonMode === 'pre_chapter_baseline'
       ? reference.maxChapterOrdinal
       : (reference.chapterInfo?.mainlineOrdinal ?? reference.maxChapterOrdinal);
-  const asOfChapterOrdinal = Number.isFinite(rawOrdinal) ? rawOrdinal : 1;
-  const desiredViewpoint = reference.horizonMode === 'pre_chapter_baseline' ? 'reader' : 'author';
-
-  const atlasSnapshot = useAppStore((s) =>
-    selectScopedAtlasSnapshot(s, projectPath, {
-      asOfChapterOrdinal,
-      viewpoint: desiredViewpoint,
-    }),
-  );
-
-  const chapterDisplay =
-    reference.chapterInfo?.displayNumber ?? String(Math.max(1, asOfChapterOrdinal));
+  const asOfChapterOrdinal = Number.isFinite(rawOrd) ? rawOrd : 1;
+  const viewpoint: 'reader' | 'author' =
+    reference.horizonMode === 'pre_chapter_baseline' ? 'reader' : 'author';
+  const snap = useAtlasStore((s) => pickSnap(s, projectPath, { asOfChapterOrdinal, viewpoint }));
+  const chDisp = reference.chapterInfo?.displayNumber ?? String(Math.max(1, asOfChapterOrdinal));
 
   useEffect(() => {
-    if (!projectPath) return;
-    if (typeof window === 'undefined' || !window.closureDesktop?.atlas) return;
-    if (atlasSnapshot !== null) return;
-    void refreshAtlasSnapshot(projectPath, {
-      asOfChapterOrdinal,
-      viewpoint: desiredViewpoint,
-    });
-  }, [projectPath, asOfChapterOrdinal, desiredViewpoint, atlasSnapshot, refreshAtlasSnapshot]);
-
-  const activeBinding = useMemo<AtlasSnapshotLocationBinding | null>(() => {
-    if (!atlasSnapshot?.hasAtlas || atlasSnapshot.locationBindings.length === 0) return null;
-    const bindings = atlasSnapshot.locationBindings;
-    const byLocationId = new Map<string, AtlasSnapshotLocationBinding>();
-    const byTitle = new Map<string, AtlasSnapshotLocationBinding>();
-    for (const b of bindings) {
-      if (b.locationId) byLocationId.set(b.locationId, b);
-      byTitle.set(b.title.trim().toLowerCase(), b);
+    if (projectPath && getDesktopNamespace('atlas') && snap === null) {
+      void refreshSnap(projectPath, { asOfChapterOrdinal, viewpoint });
     }
+  }, [projectPath, asOfChapterOrdinal, viewpoint, snap, refreshSnap]);
 
-    // 1. Prefer location explicitly mentioned in current chapter text or outline
-    const prioritizedLocations = [...reference.alignedPropsAndLocations]
-      .filter((item) => item.cardType === 'location')
-      .sort((a, b) => Number(b.inText) - Number(a.inText));
-    for (const loc of prioritizedLocations) {
-      const hit = byLocationId.get(loc.id) ?? byTitle.get(loc.name.trim().toLowerCase());
-      if (hit) return hit;
-    }
-
-    // 2. Fallback to protagonist placement
-    const protagonist = atlasSnapshot.characterPlacements.find((p) => p.role === 'protagonist');
-    if (protagonist) {
-      const hit = bindings.find((b) => b.objectId === protagonist.objectId);
-      if (hit) return hit;
-    }
-
-    // 3. Fallback to first mapped location binding
-    return bindings[0] ?? null;
-  }, [atlasSnapshot, reference.alignedPropsAndLocations]);
-
-  const neighbors = useMemo<AtlasSnapshotNeighborSummary[]>(
-    () => activeBinding?.neighbors ?? [],
-    [activeBinding],
-  );
-
-  const neighborObjectIds = useMemo(() => new Set(neighbors.map((n) => n.objectId)), [neighbors]);
-
-  const { hereCharacters, oneHopCharacters, relevantAlerts } = useMemo<{
-    hereCharacters: AtlasCharacterPlacement[];
-    oneHopCharacters: AtlasCharacterPlacement[];
-    relevantAlerts: AtlasCharacterCollisionAlert[];
-  }>(() => {
-    if (!atlasSnapshot?.hasAtlas || !activeBinding) {
-      return { hereCharacters: [], oneHopCharacters: [], relevantAlerts: [] };
-    }
-    const here: AtlasCharacterPlacement[] = [];
-    const oneHop: AtlasCharacterPlacement[] = [];
-    for (const placement of atlasSnapshot.characterPlacements) {
-      if (placement.objectId === activeBinding.objectId) {
-        here.push(placement);
-      } else if (neighborObjectIds.has(placement.objectId)) {
-        oneHop.push(placement);
-      }
-    }
-    const alerts = atlasSnapshot.collisionAlerts.filter(
-      (alert) =>
-        alert.characterAObjectId === activeBinding.objectId ||
-        alert.characterBObjectId === activeBinding.objectId ||
-        neighborObjectIds.has(alert.characterAObjectId) ||
-        neighborObjectIds.has(alert.characterBObjectId),
+  useEffect(() => {
+    const seq = ++cfSeq.current;
+    if (!projectPath || !hasCfBridge()) return void setCfCount(0);
+    let dead = false;
+    void listAtlasSyncConflicts(projectPath, 'open').then(
+      (r) => !dead && cfSeq.current === seq && setCfCount(Math.max(0, r?.openCount ?? 0)),
+      () => !dead && cfSeq.current === seq && setCfCount(0),
     );
-    return { hereCharacters: here, oneHopCharacters: oneHop, relevantAlerts: alerts };
-  }, [atlasSnapshot, activeBinding, neighborObjectIds]);
+    return () => void (dead = true);
+  }, [projectPath]);
 
-  const handleOpenInAtlas = () => {
-    if (!projectPath) {
-      setActivePage('world_map');
-      return;
+  const active = useMemo(() => {
+    if (!snap?.hasAtlas || !snap.locationBindings.length) return null;
+    const bs = snap.locationBindings;
+    const locs = reference.alignedPropsAndLocations
+      .filter((i) => i.cardType === 'location')
+      .sort((a, b) => Number(b.inText) - Number(a.inText));
+    for (const loc of locs) {
+      const hit = bs.find(
+        (b) =>
+          b.locationId === loc.id || b.title.trim().toLowerCase() === loc.name.trim().toLowerCase(),
+      );
+      if (hit) return hit;
     }
-    const returnLabel = chapterTitle?.trim() || t('writing.chip.chapter', { n: chapterDisplay });
-    const openOpts = {
+    const p = snap.characterPlacements.find((x) => x.role === 'protagonist');
+    return (p && bs.find((b) => b.objectId === p.objectId)) || bs[0] || null;
+  }, [snap, reference.alignedPropsAndLocations]);
+
+  const neighbors = active?.neighbors ?? [];
+  const visible = useMemo(() => neighbors.slice(0, 6), [neighbors]);
+  const primaryId = visible[0]?.objectId ?? null;
+  const nbIds = useMemo(() => new Set(neighbors.map((n) => n.objectId)), [neighbors]);
+
+  useEffect(() => {
+    if (!expanded || !projectPath || !active || !primaryId || !hasQBridge())
+      return void setQRoute(null);
+    const ac = new AbortController();
+    void queryQRoute({
+      projectPath,
+      fromObjectId: active.objectId,
+      toObjectId: primaryId,
+      chapterId,
+      horizonMode: viewpoint,
+      metric: 'hops',
+      unit: 'hop',
+      signal: ac.signal,
+    }).then((s) => !ac.signal.aborted && setQRoute(s));
+    return () => ac.abort();
+  }, [expanded, projectPath, active, primaryId, chapterId, viewpoint]);
+
+  const openAtlas = () => {
+    if (!projectPath) return void setActivePage('world_map');
+    const opts = {
       asOfChapterOrdinal,
-      horizonMode:
-        reference.horizonMode === 'pre_chapter_baseline'
-          ? ('reader' as const)
-          : ('author' as const),
+      horizonMode: viewpoint,
       returnOrigin: {
         page: 'writing' as const,
-        label: returnLabel,
-        ...(chapterId ? { contextId: chapterId } : {}),
+        label: chapterTitle?.trim() || t('writing.chip.chapter', { n: chDisp }),
+        ...(chapterId && { contextId: chapterId }),
       },
     };
-    if (activeBinding) {
-      focusWorldMap(
-        projectPath,
-        {
-          kind: 'object',
-          objectId: activeBinding.objectId,
-          ...(activeBinding.mapId ? { mapId: activeBinding.mapId } : {}),
-          ...(activeBinding.floorId ? { floorId: activeBinding.floorId } : {}),
-        },
-        openOpts,
-      );
-      return;
-    }
-    if (chapterId) {
-      focusWorldMap(
-        projectPath,
-        {
-          kind: 'chapter-sandbox',
-          chapterId,
-          chapterOrdinal: asOfChapterOrdinal,
-        },
-        openOpts,
-      );
-      return;
-    }
-    focusWorldMap(projectPath, { kind: 'time-slice' }, openOpts);
+    const tgt = active
+      ? {
+          kind: 'object' as const,
+          objectId: active.objectId,
+          ...(active.mapId && { mapId: active.mapId }),
+          ...(active.floorId && { floorId: active.floorId }),
+        }
+      : chapterId
+        ? { kind: 'chapter-sandbox' as const, chapterId, chapterOrdinal: asOfChapterOrdinal }
+        : { kind: 'time-slice' as const };
+    focusWorldMap(projectPath, tgt, opts);
   };
 
-  // Zero-map quiet 1-line guide (never error, never empty box clutter)
-  if (!atlasSnapshot?.hasAtlas) {
+  const drawer = cfMounted && projectPath && (
+    <Suspense fallback={null}>
+      <ConflictsDrawer
+        open={cfOpen}
+        onClose={() => setCfOpen(false)}
+        projectPath={projectPath}
+        locale={locale}
+        isDemoSandbox={isDemoSandbox}
+        onOpenCountChange={setCfCount}
+      />
+    </Suspense>
+  );
+
+  if (!snap?.hasAtlas) {
     return (
       <section
         className="writing-spatial-radar writing-spatial-radar--empty"
         data-testid="spatial-mini-radar"
         data-radar-state="empty"
-        aria-label={t('writingReferenceDrawer.spatialRadar.sectionTitle')}
+        aria-label={tr('sectionTitle')}
       >
         <div className="writing-spatial-radar__empty-row">
           <MapRegular aria-hidden="true" className="writing-spatial-radar__icon" />
-          <span className="writing-spatial-radar__empty-text">
-            {t('writingReferenceDrawer.spatialRadar.emptyGuide')}
-          </span>
+          <span className="writing-spatial-radar__empty-text">{tr('emptyGuide')}</span>
           <Button
             appearance="subtle"
             size="small"
             data-testid="spatial-mini-radar-empty-open"
-            onClick={handleOpenInAtlas}
+            onClick={openAtlas}
           >
-            {t('writingReferenceDrawer.spatialRadar.emptyGuideAction')}
+            {tr('emptyGuideAction')}
           </Button>
         </div>
+        {drawer}
       </section>
     );
   }
 
-  const damaged = activeBinding
-    ? isDamagedStoryState(activeBinding.storyState, activeBinding.damageSummary)
-    : false;
-  const hasBlockedRoute = neighbors.some((n) => n.passableStatus === 'blocked');
-  const isSecretStage = activeBinding?.fogVisibility === 'secret_author_only';
-  const visibleNeighbors = neighbors.slice(0, 6);
-
-  const collapsedLabel = activeBinding
-    ? t('writingReferenceDrawer.spatialRadar.collapsedSummary', {
-        chapter: chapterDisplay,
-        location: activeBinding.title,
-        neighbors: activeBinding.neighborCount ?? neighbors.length,
+  const activeId = active?.objectId;
+  const hereChars = activeId ? snap.characterPlacements.filter((p) => p.objectId === activeId) : [];
+  const hopChars = activeId ? snap.characterPlacements.filter((p) => nbIds.has(p.objectId)) : [];
+  const alerts = activeId
+    ? snap.collisionAlerts.filter((a) =>
+        [a.characterAObjectId, a.characterBObjectId].some((id) => id === activeId || nbIds.has(id)),
+      )
+    : [];
+  const damaged = active ? isDmg(active.storyState, active.damageSummary) : false;
+  const blocked = neighbors.some((n) => n.passableStatus === 'blocked');
+  const secret = active?.fogVisibility === 'secret_author_only';
+  const [cPt, nPts] = layoutOf(visible.length);
+  const summary = active
+    ? tr('collapsedSummary', {
+        chapter: chDisp,
+        location: active.title,
+        neighbors: active.neighborCount ?? neighbors.length,
       })
-    : t('writingReferenceDrawer.spatialRadar.collapsedSummaryNoLoc', {
-        chapter: chapterDisplay,
-      });
+    : tr('collapsedSummaryNoLoc', { chapter: chDisp });
+  const qLabel = qRoute
+    ? qRoute.reachable === 'true'
+      ? td('routeReachable', { hops: qRoute.hops ?? 1 })
+      : td(qRoute.reachable === 'false' ? 'routeUnreachable' : 'routeUncertain')
+    : '';
+  const people = [
+    ...hereChars.map((c) => ({ c, here: true })),
+    ...hopChars.map((c) => ({ c, here: false })),
+  ];
 
-  const routeStatusLabel = (status: AtlasSnapshotNeighborSummary['passableStatus']): string => {
-    switch (status) {
-      case 'blocked':
-        return t('writingReferenceDrawer.spatialRadar.routeBlocked');
-      case 'secret':
-        return t('writingReferenceDrawer.spatialRadar.routeSecret');
-      case 'conditional':
-        return t('writingReferenceDrawer.spatialRadar.routeConditional');
-      default:
-        return t('writingReferenceDrawer.spatialRadar.routeOpen');
-    }
-  };
-
-  const roleLabel = (role: AtlasCharacterPlacement['role']): string => {
-    switch (role) {
-      case 'protagonist':
-        return t('writingReferenceDrawer.spatialRadar.roleProtagonist');
-      case 'ally':
-        return t('writingReferenceDrawer.spatialRadar.roleAlly');
-      case 'rival':
-        return t('writingReferenceDrawer.spatialRadar.roleRival');
-      default:
-        return t('writingReferenceDrawer.spatialRadar.roleNeutral');
-    }
-  };
+  const pillBg = 'var(--colorNeutralBackground1, var(--surface-container-lowest))';
+  const rAttr = { x: 1, y: 1, width: W - 2, height: H - 2, rx: 6 };
+  const ctr = { cx: cPt[0], cy: cPt[1], r: 18, strokeWidth: 2 };
+  const drawPawns = (chars: ChP[], x: number, y: number, n: number, dx: number, dy: number) =>
+    chars
+      .slice(0, n)
+      .map((ch, ci) => (
+        <circle key={ch.characterId} cx={x + ci * dx} cy={y + dy} r={3.5} fill={PAWN[ch.role]} />
+      ));
+  const radarNodes = (
+    <svg
+      className="writing-spatial-radar__svg"
+      viewBox={`0 0 ${W} ${H}`}
+      width={W}
+      height={H}
+      role="img"
+      data-testid="spatial-mini-radar-svg"
+      data-layout={visible.length === 2 ? 'triangle' : 'radial'}
+      aria-label={tr('svgAriaLabel', { location: active?.title ?? '' })}
+    >
+      <rect {...rAttr} fill="var(--atlas-canvas-bg)" stroke="var(--atlas-node-card-stroke)" />
+      {visible.map((nb, i) => {
+        const [px, py] = nPts[i];
+        const sc = strokeOf(nb.passableStatus);
+        const [lx, ly] = edgePos(cPt, [px, py], i, visible.length);
+        const txt = trunc(
+          nb.durationLabel || nb.distanceLabel || t(STATUS_KEY[nb.passableStatus]),
+          6,
+        );
+        const pw = Math.max(32, txt.length * 10 + 10);
+        const ln = { x1: cPt[0], y1: cPt[1], x2: px, y2: py, stroke: sc };
+        const box = { x: lx - pw / 2, y: ly - 8, width: pw, height: 16, rx: 3 };
+        const fill =
+          nb.passableStatus === 'blocked'
+            ? 'var(--atlas-passage-blocked)'
+            : 'var(--on-surface-variant)';
+        const lyTxt = py >= cPt[1] ? py + 24 : py - 16;
+        return (
+          <g key={nb.connectionId}>
+            <line {...ln} strokeWidth={1.6} strokeDasharray={dashOf(nb.passableStatus)} />
+            <g data-edge-label={nb.connectionId}>
+              <rect {...box} fill={pillBg} stroke="var(--border-subtle)" strokeWidth={0.75} />
+              <text x={lx} y={ly + 3.5} textAnchor="middle" fill={fill} fontSize={10}>
+                {txt}
+              </text>
+            </g>
+            <circle cx={px} cy={py} r={12} fill="var(--atlas-node-card-bg)" stroke={sc} />
+            {drawPawns(
+              hopChars.filter((c) => c.objectId === nb.objectId),
+              px + 10,
+              py,
+              2,
+              7,
+              -9,
+            )}
+            <text x={px} y={lyTxt} textAnchor="middle" fill="var(--on-surface)" fontSize={11}>
+              {trunc(nb.title, 6)}
+            </text>
+          </g>
+        );
+      })}
+      <circle
+        {...ctr}
+        fill={damaged ? 'var(--atlas-damage-bg)' : 'var(--atlas-node-card-bg)'}
+        stroke={damaged ? 'var(--atlas-damage-stroke)' : 'var(--accent)'}
+      />
+      {drawPawns(hereChars, cPt[0] - 8, cPt[1], 3, 8, -16)}
+      <text
+        x={cPt[0]}
+        y={cPt[1] + 4}
+        textAnchor="middle"
+        fill="var(--on-surface)"
+        fontSize={11}
+        fontWeight={600}
+      >
+        {trunc(active?.title ?? '', 4)}
+      </text>
+    </svg>
+  );
 
   return (
     <section
       className={`writing-spatial-radar${expanded ? ' is-expanded' : ''}`}
       data-testid="spatial-mini-radar"
       data-radar-state={expanded ? 'expanded' : 'collapsed'}
-      aria-label={t('writingReferenceDrawer.spatialRadar.sectionTitle')}
+      aria-label={tr('sectionTitle')}
     >
-      <button
-        type="button"
-        className="writing-spatial-radar__capsule"
-        aria-expanded={expanded}
-        aria-controls={expanded ? bodyId : undefined}
-        aria-label={
-          expanded
-            ? t('writingReferenceDrawer.spatialRadar.collapseAria')
-            : t('writingReferenceDrawer.spatialRadar.expandAria')
-        }
-        data-testid="spatial-mini-radar-toggle"
-        onClick={() => setExpanded((v) => !v)}
-      >
-        <LocationRegular aria-hidden="true" className="writing-spatial-radar__icon" />
-        <span className="writing-spatial-radar__summary" title={collapsedLabel}>
-          {collapsedLabel}
-        </span>
-        {damaged && (
-          <span className="writing-spatial-radar__pill is-damage">
-            {t('writingReferenceDrawer.spatialRadar.statusAlertDamaged')}
+      <div style={{ display: 'flex', alignItems: 'center' }}>
+        <button
+          type="button"
+          className="writing-spatial-radar__capsule"
+          aria-expanded={expanded}
+          aria-controls={expanded ? bodyId : undefined}
+          aria-label={tr(expanded ? 'collapseAria' : 'expandAria')}
+          data-testid="spatial-mini-radar-toggle"
+          onClick={() => setExpanded((v) => !v)}
+        >
+          <LocationRegular aria-hidden="true" className="writing-spatial-radar__icon" />
+          <span className="writing-spatial-radar__summary" title={summary}>
+            {summary}
           </span>
+          {(damaged || blocked) && (
+            <span className="writing-spatial-radar__pill is-damage">
+              {tr(damaged ? 'statusAlertDamaged' : 'statusAlertSealed')}
+            </span>
+          )}
+          {!damaged && !blocked && secret && (
+            <span className="writing-spatial-radar__pill is-secret">{tr('statusAlertSecret')}</span>
+          )}
+          <FluentIcon
+            name="chevronRight"
+            className={`writing-spatial-radar__chevron writing-chevron--right${expanded ? ' is-open' : ''}`}
+          />
+        </button>
+        {cfCount > 0 && (
+          <Button
+            size="small"
+            appearance="subtle"
+            data-testid="spatial-mini-radar-conflicts-btn"
+            aria-label={td('syncConflictsAria', { count: cfCount })}
+            onClick={() => {
+              setCfMounted(true);
+              setCfOpen(true);
+            }}
+          >
+            <Badge
+              size="small"
+              appearance="tint"
+              color="warning"
+              style={{ borderRadius: 'var(--radius-sm)' }}
+            >
+              {td('syncConflictsBadge', { count: cfCount })}
+            </Badge>
+          </Button>
         )}
-        {!damaged && hasBlockedRoute && (
-          <span className="writing-spatial-radar__pill is-damage">
-            {t('writingReferenceDrawer.spatialRadar.statusAlertSealed')}
-          </span>
-        )}
-        {!damaged && !hasBlockedRoute && isSecretStage && (
-          <span className="writing-spatial-radar__pill is-secret">
-            {t('writingReferenceDrawer.spatialRadar.statusAlertSecret')}
-          </span>
-        )}
-        <FluentIcon
-          name="chevronRight"
-          className={`writing-spatial-radar__chevron writing-chevron--right${expanded ? ' is-open' : ''}`}
-        />
-      </button>
-
+      </div>
       <CollapseMotion visible={expanded}>
         <div id={bodyId} className="writing-collapse-host">
           <div className="writing-spatial-radar__body" data-testid="spatial-mini-radar-body">
-            {/* Local 1-hop Topology Mini Radar SVG (220x136, pure CSS token colors) */}
-            {activeBinding && (
-              <div className="writing-spatial-radar__svg-wrap">
-                <svg
-                  className="writing-spatial-radar__svg"
-                  viewBox={`0 0 ${SVG_W} ${SVG_H}`}
-                  width={SVG_W}
-                  height={SVG_H}
-                  role="img"
-                  data-testid="spatial-mini-radar-svg"
-                  aria-label={t('writingReferenceDrawer.spatialRadar.svgAriaLabel', {
-                    location: activeBinding.title,
-                  })}
+            {active && (
+              <div
+                className="writing-spatial-radar__svg-wrap"
+                style={{ flexDirection: 'column', alignItems: 'center', gap: 'var(--space-2xs)' }}
+              >
+                {radarNodes}
+                <div
+                  data-testid="spatial-mini-radar-legend"
+                  style={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    justifyContent: 'center',
+                    gap: '4px var(--space-xs)',
+                  }}
                 >
-                  <rect
-                    x="1"
-                    y="1"
-                    width={SVG_W - 2}
-                    height={SVG_H - 2}
-                    rx="8"
-                    fill="var(--atlas-canvas-bg)"
-                    stroke="var(--atlas-node-card-stroke)"
-                    strokeWidth="1"
-                  />
-
-                  {visibleNeighbors.map((nb, idx) => {
-                    const angle =
-                      (idx / Math.max(1, visibleNeighbors.length)) * Math.PI * 2 - Math.PI / 2;
-                    const nx = Math.round(CX + Math.cos(angle) * ORBIT_RX);
-                    const ny = Math.round(CY + Math.sin(angle) * ORBIT_RY);
-                    const mx = Math.round((CX + nx) / 2);
-                    const my = Math.round((CY + ny) / 2);
-                    const strokeColor = neighborStrokeVar(nb.passableStatus);
-                    const dash =
-                      nb.passableStatus === 'secret'
-                        ? '3 3'
-                        : nb.passableStatus === 'blocked'
-                          ? '5 3'
-                          : nb.passableStatus === 'conditional'
-                            ? '4 2'
-                            : undefined;
-                    const nbChars = oneHopCharacters.filter((c) => c.objectId === nb.objectId);
-                    return (
-                      <g key={nb.connectionId}>
-                        <line
-                          x1={CX}
-                          y1={CY}
-                          x2={nx}
-                          y2={ny}
-                          stroke={strokeColor}
-                          strokeWidth={nb.passableStatus === 'blocked' ? 1.8 : 1.5}
-                          strokeDasharray={dash}
-                        />
-                        {nb.passableStatus === 'blocked' && (
-                          <g stroke="var(--atlas-passage-blocked)" strokeWidth="1.8">
-                            <line x1={mx - 3.5} y1={my - 3.5} x2={mx + 3.5} y2={my + 3.5} />
-                            <line x1={mx + 3.5} y1={my - 3.5} x2={mx - 3.5} y2={my + 3.5} />
-                          </g>
-                        )}
-                        <circle
-                          cx={nx}
-                          cy={ny}
-                          r={10}
-                          fill="var(--atlas-node-card-bg)"
-                          stroke={strokeColor}
-                          strokeWidth="1.5"
-                        />
-                        {nbChars.slice(0, 2).map((ch, cIdx) => (
-                          <circle
-                            key={ch.characterId}
-                            cx={nx + 8 + cIdx * 6}
-                            cy={ny - 7}
-                            r={3.5}
-                            fill={characterPawnVar(ch.role)}
-                          />
-                        ))}
-                        <text
-                          x={nx}
-                          y={ny > CY ? ny + 21 : ny - 13}
-                          textAnchor="middle"
-                          fill="var(--on-surface)"
-                          fontSize="12"
-                        >
-                          {truncateLabel(nb.title, 5)}
-                        </text>
-                      </g>
-                    );
-                  })}
-
-                  {/* Active Center Node */}
-                  <circle
-                    cx={CX}
-                    cy={CY}
-                    r={16}
-                    fill={damaged ? 'var(--atlas-damage-bg)' : 'var(--atlas-node-card-bg)'}
-                    stroke={damaged ? 'var(--atlas-damage-stroke)' : 'var(--accent)'}
-                    strokeWidth="2"
-                  />
-                  {hereCharacters.slice(0, 3).map((ch, cIdx) => (
-                    <circle
-                      key={ch.characterId}
-                      cx={CX - 8 + cIdx * 8}
-                      cy={CY - 14}
-                      r={3.5}
-                      fill={characterPawnVar(ch.role)}
-                    />
+                  {LEGEND.map(([bg, k]) => (
+                    <span
+                      key={k}
+                      className="writing-spatial-radar__meta"
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                    >
+                      <span aria-hidden="true" style={{ width: 10, height: 2, background: bg }} />
+                      {t(k)}
+                    </span>
                   ))}
-                  <text
-                    x={CX}
-                    y={CY + 4}
-                    textAnchor="middle"
-                    fill="var(--on-surface)"
-                    fontSize="12"
-                    fontWeight="600"
-                  >
-                    {truncateLabel(activeBinding.title, 4)}
-                  </text>
-                </svg>
+                </div>
               </div>
             )}
-
-            {/* 1-Hop Retreat / Blocked Routes */}
+            {qRoute && (
+              <div
+                data-testid="spatial-mini-radar-qualified"
+                className="writing-spatial-radar__item"
+              >
+                <span className="writing-spatial-radar__meta">{td('routeCheckLabel')}</span>
+                <span className="writing-ref-tag is-accent">{qLabel}</span>
+              </div>
+            )}
             <div className="writing-spatial-radar__block" data-testid="spatial-mini-radar-routes">
-              <h5 className="writing-ref-subheading">
-                {t('writingReferenceDrawer.spatialRadar.retreatRoutesTitle')}
-              </h5>
-              {neighbors.length === 0 ? (
-                <p className="writing-ref-card-empty">
-                  {t('writingReferenceDrawer.spatialRadar.retreatRoutesEmpty')}
-                </p>
+              <h5 className="writing-ref-subheading">{tr('retreatRoutesTitle')}</h5>
+              {!neighbors.length ? (
+                <p className="writing-ref-card-empty">{tr('retreatRoutesEmpty')}</p>
               ) : (
                 <ul className="writing-spatial-radar__list">
                   {neighbors.map((nb) => (
@@ -472,7 +481,7 @@ export function SpatialMiniRadarCard({
                         className={`writing-spatial-radar__status is-${nb.passableStatus}`}
                         data-route-status={nb.passableStatus}
                       >
-                        {routeStatusLabel(nb.passableStatus)}
+                        {t(STATUS_KEY[nb.passableStatus])}
                       </span>
                       {(nb.durationLabel || nb.distanceLabel) && (
                         <span className="writing-spatial-radar__meta">
@@ -484,69 +493,54 @@ export function SpatialMiniRadarCard({
                 </ul>
               )}
             </div>
-
-            {/* 1-Hop Friend / Foe Radar & Collision Alerts */}
             <div
               className="writing-spatial-radar__block"
               data-testid="spatial-mini-radar-characters"
             >
-              <h5 className="writing-ref-subheading">
-                {t('writingReferenceDrawer.spatialRadar.nearbyCharactersTitle')}
-              </h5>
-              {relevantAlerts.length > 0 && (
-                <div className="writing-spatial-radar__alerts" role="status">
-                  {relevantAlerts.slice(0, 2).map((alert) => (
-                    <p key={alert.id} className="writing-spatial-radar__alert-line">
-                      <WarningRegular
-                        aria-hidden="true"
+              <h5 className="writing-ref-subheading">{tr('nearbyCharactersTitle')}</h5>
+              {alerts.length > 0 && (
+                <div className="writing-spatial-radar__alerts">
+                  {alerts.slice(0, 2).map((a) => (
+                    <p key={a.id} className="writing-spatial-radar__alert-line">
+                      <StatusIndicator
+                        status="warning"
+                        visual="icon"
+                        role="status"
                         className="writing-spatial-radar__alert-icon"
                       />
                       <span>
-                        {t('writingReferenceDrawer.spatialRadar.collisionAlertPrefix')}
-                        {alert.summary}
+                        {tr('collisionAlertPrefix')}
+                        {a.summary}
                       </span>
                     </p>
                   ))}
                 </div>
               )}
-              {hereCharacters.length === 0 && oneHopCharacters.length === 0 ? (
-                <p className="writing-ref-card-empty">
-                  {t('writingReferenceDrawer.spatialRadar.nearbyCharactersEmpty')}
-                </p>
+              {!people.length ? (
+                <p className="writing-ref-card-empty">{tr('nearbyCharactersEmpty')}</p>
               ) : (
                 <ul className="writing-spatial-radar__list">
-                  {hereCharacters.map((ch) => (
-                    <li key={`here-${ch.characterId}`} className="writing-spatial-radar__item">
+                  {people.map(({ c, here }) => (
+                    <li
+                      key={`${here ? 'h' : 'n'}-${c.characterId}`}
+                      className="writing-spatial-radar__item"
+                    >
                       <span
-                        className={`writing-spatial-radar__dot is-${ch.role}`}
+                        className={`writing-spatial-radar__dot is-${c.role}`}
                         aria-hidden="true"
                       />
-                      <span className="writing-spatial-radar__item-name">{ch.name}</span>
-                      <span className="writing-spatial-radar__meta">{roleLabel(ch.role)}</span>
-                      <span className="writing-ref-tag is-accent">
-                        {t('writingReferenceDrawer.spatialRadar.hereBadge')}
-                      </span>
-                    </li>
-                  ))}
-                  {oneHopCharacters.map((ch) => (
-                    <li key={`hop-${ch.characterId}`} className="writing-spatial-radar__item">
-                      <span
-                        className={`writing-spatial-radar__dot is-${ch.role}`}
-                        aria-hidden="true"
-                      />
-                      <span className="writing-spatial-radar__item-name">{ch.name}</span>
+                      <span className="writing-spatial-radar__item-name">{c.name}</span>
                       <span className="writing-spatial-radar__meta">
-                        {ch.locationTitle} · {roleLabel(ch.role)}
+                        {here ? t(ROLE_KEY[c.role]) : `${c.locationTitle} · ${t(ROLE_KEY[c.role])}`}
                       </span>
-                      <span className="writing-ref-tag">
-                        {t('writingReferenceDrawer.spatialRadar.oneHopBadge')}
+                      <span className={`writing-ref-tag${here ? ' is-accent' : ''}`}>
+                        {tr(here ? 'hereBadge' : 'oneHopBadge')}
                       </span>
                     </li>
                   ))}
                 </ul>
               )}
             </div>
-
             <div className="writing-spatial-radar__footer">
               <Button
                 size="small"
@@ -554,14 +548,15 @@ export function SpatialMiniRadarCard({
                 icon={<OpenRegular />}
                 iconPosition="after"
                 data-testid="spatial-mini-radar-open-atlas"
-                onClick={handleOpenInAtlas}
+                onClick={openAtlas}
               >
-                {t('writingReferenceDrawer.spatialRadar.openInAtlasBtn')}
+                {tr('openInAtlasBtn')}
               </Button>
             </div>
           </div>
         </div>
       </CollapseMotion>
+      {drawer}
     </section>
   );
 }

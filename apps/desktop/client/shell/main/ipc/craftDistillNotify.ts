@@ -19,8 +19,8 @@ import {
   CRAFT_DISTILL_PROGRESS_CHANNEL,
   type CraftDistillProgressEvent,
 } from '@closure/shared-contracts';
-import { getLogger } from '../logger';
-import { resolveSenderActiveProjectScope } from './showcaseExecutionPolicy';
+import { getLogger } from '@closure/shell-core/logger';
+import { resolveSenderActiveProjectScope } from '@closure/shell-core/core/showcaseExecutionPolicy';
 
 function normalizeComparePath(p: string): string {
   return path.resolve(p).replace(/\\/g, '/').toLowerCase();

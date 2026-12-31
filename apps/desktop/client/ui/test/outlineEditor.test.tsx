@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, fireEvent } from '@testing-library/react';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useOutlineViewStore } from '../src/shared/store/outlineViewStore';
 import { OutlineEditor } from '../src/features/editor/OutlineEditor';
 
 vi.mock('../src/features/editor/TiptapEditor', () => ({
@@ -35,6 +36,8 @@ describe('OutlineEditor regressions', () => {
       creativeFields: {},
       fieldMetadata: {},
       resolvedLocale: 'en-US',
+    } as any);
+    useOutlineViewStore.setState({
       outlineView: {
         selectedPhaseId: null,
         detailOpen: false,
@@ -45,7 +48,7 @@ describe('OutlineEditor regressions', () => {
       viewMode: 'grid',
       inspectorTarget: null,
       outlineJumpTarget: null,
-    } as any);
+    });
     (globalThis.window as any) = globalThis.window ?? {};
     (window as any).closureDesktop = { setting: { syncField: vi.fn(async () => undefined) } };
   });

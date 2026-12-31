@@ -29,7 +29,7 @@ tags: [Erzählmuster, Informationsgefälle, Steuerungsmodi, Perspektivwechsel, E
 
 ## II. Sechs Erzählperspektiven und die Disziplin für kurze Nebenfiguren-Schnitte
 
-Standard bleibt strikt die **begrenzte Dritte-Person-Perspektive beim Protagonisten** ohne wildes Hin-und-Her-Springen. Nur wenn ausdrücklich **`third_person_flexible_foil`** aktiviert oder lokal ein Beat **`tactical_foil_glimpse`** eingefügt ist, gelten folgende eiserne Regeln für Perspektivwechsel:
+Standard bleibt strikt die **begrenzte Dritte-Person-Perspektive beim Protagonisten** ohne wildes Hin-und-Her-Springen. Nur wenn ausdrücklich **`third_person_flexible_foil`** aktiviert oder lokal ein Beat **`tactical_foil_glimpse`** eingefügt ist, gelten folgende Kernprinzipien für Perspektivwechsel:
 1. **Ausschließlich zwei legitime Gründe für einen Schnitt**:
    - **Gefahr vorab ankündigen (`omniscient_coincidence`)**: Ein kurzer 150–300-Wörter-Blick in das geheime Komplott des Antagonisten, damit die Leserschaft mitfiebert, wie der Protagonist der Falle entgeht;
    - **Triumph-Echo einlösen (schichtenspezifische Reaktion)**: Direkt nach einer großen Wende ein knapper Schnitt auf die Fassungslosigkeit eines mächtigen Rivalen oder Clanchefs – danach sofort zurück.

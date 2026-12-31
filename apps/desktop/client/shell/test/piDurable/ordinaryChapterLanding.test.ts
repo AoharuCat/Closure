@@ -31,7 +31,7 @@ import {
   withPreWriteReadyProtagonist,
 } from './preWriteReadyFixture';
 const isolatedRegistry = vi.hoisted(() => ({ dir: '' }));
-vi.mock('../../main/db/registryStateRoot', async () => {
+vi.mock('@closure/storage-engine/db/registryStateRoot', async () => {
   const fsMod = await import('node:fs');
   const osMod = await import('node:os');
   const pathMod = await import('node:path');
@@ -112,28 +112,30 @@ vi.mock('electron', () => ({
     },
   },
 }));
-vi.mock('../../main/ipc/configIpc', async () => {
+vi.mock('@closure/shell-core/config/modelConfigReaders', async () => {
   const { createSyntheticTextModelConfig } = await import('./preWriteReadyFixture');
   return { readModelConfigFromDisk: () => createSyntheticTextModelConfig() };
 });
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveEmbeddingModel: () => null,
-  resolveRerankModel: () => null,
-  resolveSummaryModel: () => null,
-  resolveModel: (ref: ModelRef) => ({
-    ...ref,
-    protocol: 'openai-compatible',
-    baseUrl: 'http://owned.invalid',
-    apiKey: 'offline',
-    capability: 'text',
-  }),
-  handleGenerateText: () => {
-    throw new Error('unexpected provider');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('unexpected provider');
-  },
-}));
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveEmbeddingModel: () => null,
+    resolveRerankModel: () => null,
+    resolveSummaryModel: () => null,
+    resolveModel: (ref: ModelRef) => ({
+      ...ref,
+      protocol: 'openai-compatible',
+      baseUrl: 'http://owned.invalid',
+      apiKey: 'offline',
+      capability: 'text',
+    }),
+    handleGenerateText: () => {
+      throw new Error('unexpected provider');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('unexpected provider');
+    },
+  })),
+);
 vi.mock('../../../../agent/src/nodes/chapter-chain', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../../agent/src/nodes/chapter-chain')>();
   const getLoops = () =>
@@ -268,18 +270,18 @@ vi.mock('../../../../agent/src/nodes/chapter-chain', async (importOriginal) => {
     }),
   };
 });
-import { ensureProject } from '../../main/db/projectRepository';
-import { getDb, closeDb } from '../../main/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { getDb, closeDb } from '@closure/storage-engine/db';
 import { resolveProjectWorkIdentity, sourceLifecycleReadPort } from '../../main/fs/sourceObserver';
 import { createNativeChapterSourceValidator } from '../../main/runtime/nativeChapterSourceReceipt';
 import { captureNativeOrdinarySource } from '../../main/runtime/piDurable/nativeOrdinarySource';
-import { captureNativeAuthorOperation } from '../../main/runtime/piDurable/nativeOperation';
+import { captureNativeAuthorOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { registry } from '../../../../agent/src/tool/registry';
 import { handleToolExecute, listRegisteredTools } from '../../main/ipc/toolExecution';
 const hosts: ClosureDialogueHost[] = [],
@@ -968,7 +970,6 @@ it.each([
       });
       return;
     }
-
     if (['foreign-occurrence', 'wrong-work', 'missing-proof'].includes(scenario)) {
       expect(requests).toBe(3);
       expect(readFileSync(file, 'utf8')).toBe('原有作者正文。');
@@ -1172,7 +1173,6 @@ it.each([
   },
   360_000,
 );
-
 it('genuine native grant does not widen a real frozen readonly Director cap', async () => {
   const root = mkdtempSync(path.join(tmpdir(), 'chapter-readonly-cap-'));
   saveProject(root, createEmptyProjectDocument('Owned frozen readonly'));

@@ -201,7 +201,7 @@ export function collectReadinessSkipMissingChecks(input: {
       domain: 'plot_hierarchy',
       remediationTrack: 'auto_remediable_by_leader',
       summaryZh:
-        '本章在 scene_graph 中尚无持久化真实分场节点（1A 缺场门禁），跳过将降级信息释放、伏笔场景锚点与 Atlas 空间绑定精度。',
+        '本章在 scene_graph 中尚无已保存的真实分场节点（开写前分场检查），跳过将降低信息释放、伏笔场景锚点与空间绑定精度。',
     });
   }
   if (input.legacyReadiness && input.legacyReadiness !== 'ready' && items.length === 0) {
@@ -281,7 +281,7 @@ export function resolveAiReadinessSkipGate(input: {
       toolResult: {
         title: input.toolTitle,
         output:
-          '【写前硬拦截·沙盒保护】00000 展示沙盒项目禁止通过 skipReadinessValve 跳过写前护栏直接开写。',
+          '【开写前检查·沙盒保护】00000 演示沙盒项目禁止通过 skipReadinessValve 跳过开写前检查直接开写。',
         metadata: {
           status: 'prewrite-readiness-blocked',
           type: 'prewrite-readiness-blocked',
@@ -310,8 +310,8 @@ export function resolveAiReadinessSkipGate(input: {
       toolResult: {
         title: input.toolTitle,
         output: [
-          `【写前硬拦截·不可跳过】第 ${input.chapterNumber} 章（${input.episodeId}）存在不可跳过的底座阻断项：${unskippableCheckIds.join('、')}。`,
-          '未配置可用的文本生成模型时无法启动写章链路，即使携带跳过令牌也必须先前往「设置 → 模型」完成配置。',
+          `【开写前检查·不可跳过】第 ${input.chapterNumber} 章（${input.episodeId}）存在不可跳过的基础前置项：${unskippableCheckIds.join('、')}。`,
+          '未配置可用的文本生成模型时无法开始写章，即使携带跳过令牌也必须先前往「设置 → 模型」完成配置。',
         ].join('\n'),
         metadata: {
           status: 'prewrite-readiness-blocked',
@@ -380,25 +380,25 @@ export function resolveAiReadinessSkipGate(input: {
     });
   const ttlSeconds = Math.max(1, Math.round((challenge.expiresAt - challenge.issuedAt) / 1000));
   const riskNotice =
-    '跳过写前就绪阀门/1A缺场门禁可能导致文风未定型、设定脱节、伏笔/信息释放锚点缺失或前序世界状态断层。';
+    '跳过开写前检查或分场检查可能导致文风未定型、设定脱节、伏笔/信息释放锚点缺失或前序世界状态断层。';
   const sameTurnRejected = verified.failureCode === 'requires-author-turn-confirmation';
   const priorNote = sameTurnRejected
-    ? '（同轮自跳已硬拒：必须等待真实作者点击确认或下一轮明确回复后方可放行）'
+    ? '（同轮自跳已拒绝：必须等待真实作者点击确认或下一轮明确回复后方可放行）'
     : input.skipReadinessConfirmToken || input.skipReadinessConfirmReason
       ? `（上次二次确认未通过：${verified.failureCode}，已重新签发一次性令牌）`
       : '';
 
   const lines = [
-    `【需真实作者显式确认】第 ${input.chapterNumber} 章（${input.episodeId}）试图以 skipReadinessValve=true 跳过写前就绪护栏${priorNote}。`,
-    `缺失维度（共 ${missingChecks.length} 项）：`,
+    `【需真实作者显式确认】第 ${input.chapterNumber} 章（${input.episodeId}）试图以 skipReadinessValve=true 跳过开写前检查${priorNote}。`,
+    `未就绪项（共 ${missingChecks.length} 项）：`,
     ...missingChecks.map(
       (item) =>
         `  - [${item.domain}] ${item.checkId}（${item.remediationTrack}）：${item.summaryZh}`,
     ),
     `风险提示：${riskNotice}`,
     sameTurnRejected
-      ? '禁止在同一回合内由 AI 自行回填令牌重试！请立即向作者展示上述缺失项与风险，等待作者在拦截卡片点击「已知风险，跳过护栏直接开写」或在下一轮明确回复确认跳过。'
-      : '请先向作者清晰说明上述缺失项与风险，由作者决定先补齐，或在拦截卡片点击确认 / 下一轮明确回复确认跳过后再携带一次性令牌调用：',
+      ? '禁止在同一回合内由 AI 自行回填令牌重试！请立即向作者展示上述未就绪项与风险，等待作者在提示卡片点击「已知风险，跳过检查直接开写」或在下一轮明确回复确认跳过。'
+      : '请先向作者清晰说明上述未就绪项与风险，由作者决定先补齐，或在提示卡片点击确认 / 下一轮明确回复确认跳过后再携带一次性令牌调用：',
     `  skipReadinessValve: true, skipReadinessConfirmToken: "${challenge.confirmToken}", skipReadinessConfirmReason: "<说明作者明确要求跳过的依据与风险确认>"`,
     `（该令牌绑定当前会话/项目、第 ${input.chapterNumber} 章与作者回合边界，${ttlSeconds} 秒内单次有效。）`,
   ];

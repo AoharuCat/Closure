@@ -20,7 +20,7 @@ import {
   type AssetCard,
   type AssetCardLockScope,
 } from '@closure/shared-contracts';
-import type { SettingTypeFilter } from '../../shared/store/settingSlice';
+import type { SettingTypeFilter } from '../../shared/store/settingStore';
 
 /** 8 类卡 type（schema 单源；UI 遍历用，避免散落字面量——mirror WORLD_AXES 先例）。 */
 export const ASSET_CARD_TYPES = assetCardTypeSchema.options;

@@ -5,12 +5,16 @@ import { groundedBeatReferenceSchema } from '@closure/shared-contracts';
 import { chapterFinalSourceText } from '@closure/shared-contracts/server';
 import { readChapterSourceChecked } from '../db/chapterChunkIndexer';
 import { resolveProjectWorkIdentity } from '../fs/sourceObserver';
-import { projectNativeManualChapterInTx } from '../runtime/piDurable/nativeManualChapterRead';
-import { readNativeManualChapterLandingInTx } from '../runtime/piDurable/nativeManualChapterLanding';
-import { withNativeReadonlySnapshot } from '../runtime/piDurable/nativeReadonlySnapshot';
-import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '../runtime/piDurable/nativeSessionPresentationWitness';
-import { isPlainObject } from '../runtime/piDurable/runBudget';
-import { nativeSourceHash } from '../runtime/piDurable/nativeOperationTool';
+import type { projectNativeManualChapterInTx as ProjectManualChapterFn } from '../runtime/piDurable/nativeManualChapterRead';
+import type { readNativeManualChapterLandingInTx as ReadManualLandingFn } from '../runtime/piDurable/nativeManualChapterLanding';
+import { withNativeReadonlySnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlySnapshot';
+import {
+  DEFAULT_NATIVE_DIALOGUE_ACTOR,
+  projectNativeManualChapterInTx,
+  readNativeManualChapterLandingInTx,
+} from '@closure/shell-core/core/nativeDialoguePorts';
+import { isPlainObject } from '@closure/shell-core/core/piDurableLeafErrors';
+import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 
 const sha = (value: string | Uint8Array) => createHash('sha256').update(value).digest('hex');
 const record = (value: unknown): Record<string, unknown> => (isPlainObject(value) ? value : {});
@@ -46,7 +50,7 @@ export function readAcceptedGroundingSource(
       ref.author.operation,
       DEFAULT_NATIVE_DIALOGUE_ACTOR,
       ref.author,
-    );
+    ) as ReturnType<typeof ProjectManualChapterFn>;
     if (view.cancelled || nativeSourceHash(view.author) !== nativeSourceHash(ref.author))
       throw new GroundingSourceUnavailable('capture-grounding-author-changed');
     const snapshot = record(view.checkpoint?.snapshot),
@@ -86,7 +90,7 @@ export function readAcceptedGroundingSource(
       tx,
       { author: view.author, params },
       DEFAULT_NATIVE_DIALOGUE_ACTOR,
-    );
+    ) as ReturnType<typeof ReadManualLandingFn>;
     if (
       !receipt ||
       receipt.paramsHash !== nativeSourceHash(params) ||

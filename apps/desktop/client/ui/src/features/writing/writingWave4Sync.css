@@ -18,7 +18,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-xs);
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
   color: var(--on-surface-variant);
 }
 
@@ -26,7 +26,7 @@
   margin: 0;
   padding: var(--space-3xs) var(--space-xs);
   border-left: 2px solid var(--accent);
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
   color: var(--on-surface);
   background: var(--surface-container);
   border-radius: var(--radius-2xs);
@@ -47,7 +47,7 @@
   border-radius: var(--radius-2xs);
   background: var(--input-bg-focus);
   color: var(--input-text);
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
 }
 
 .writing-paused-intent-input:focus {
@@ -64,7 +64,7 @@
   border: 1px solid var(--accent);
   border-radius: var(--radius-sm);
   background: var(--notice-bg);
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
   color: var(--on-surface);
 }
 
@@ -100,7 +100,7 @@
   border-radius: var(--radius-sm);
   background: var(--surface-container-low);
   color: var(--on-surface);
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
   line-height: 1.55;
 }
 
@@ -142,7 +142,7 @@
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   background: var(--surface-container-low);
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
   color: var(--on-surface-variant);
 }
 
@@ -178,7 +178,7 @@
   border-radius: var(--radius-sm);
   background: var(--colorStatusDangerBackground1);
   color: var(--colorStatusDangerForeground1);
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
   line-height: 1.45;
 }
 
@@ -216,7 +216,7 @@
 }
 
 .audit-project-banned-label {
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
   color: var(--on-surface-variant);
 }
 
@@ -224,4 +224,114 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2xs);
+}
+
+.chapter-pov-audit {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.chapter-pov-audit__subtitle,
+.chapter-pov-audit__hint,
+.chapter-pov-audit__advice,
+.chapter-pov-audit__boundary-text {
+  margin: 0;
+  font-size: var(--fontSizeBase200);
+  line-height: 1.5;
+  color: var(--on-surface-variant);
+}
+
+.chapter-pov-audit__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.writing-scope-toggle-row,
+.writing-postwrite-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2xs);
+}
+
+.writing-scope-toggle-label {
+  font-size: var(--fontSizeBase200);
+  color: var(--on-surface-variant);
+  margin-inline-end: var(--space-3xs);
+}
+
+.chapter-pov-audit__spot-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  padding: var(--space-xs);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-container-low);
+}
+
+.chapter-pov-audit__results,
+.chapter-pov-audit__findings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.chapter-pov-audit__finding-card,
+.chapter-pov-audit__boundary-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  padding: var(--space-xs);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--card-bg);
+}
+
+.chapter-pov-audit__finding-head,
+.chapter-pov-audit__boundaries-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs);
+}
+
+.chapter-pov-audit__finding-name {
+  font-size: var(--fontSizeBase200);
+  font-weight: var(--fontWeightSemibold);
+  color: var(--on-surface);
+}
+
+.chapter-pov-audit__quote {
+  margin: 0;
+  padding: var(--space-2xs) var(--space-xs);
+  border-left: 2px solid var(--warning);
+  background: var(--warning-bg);
+  font-size: var(--fontSizeBase200);
+  line-height: 1.5;
+  color: var(--on-surface);
+}
+
+.chapter-pov-audit__boundaries {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+}
+
+.chapter-pov-audit__boundaries-head {
+  font-size: var(--fontSizeBase200);
+  font-weight: var(--fontWeightSemibold);
+  color: var(--on-surface);
+}
+
+.chapter-pov-audit__boundary-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }

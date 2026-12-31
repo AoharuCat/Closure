@@ -70,6 +70,8 @@ export interface ResolvableEpisode {
   id: string;
   /** 集纲排序键；允许从 1 开始或有间隔，不能直接当作磁盘章节位置。 */
   index: number;
+  /** 可选集纲真实章名（自动建章未显式传 title 时用于显示标题，不改 stem 幂等键）。 */
+  title?: string;
 }
 
 // ── acceptChapterCandidateCore：项目 mutation 纯逻辑（不写盘）──
@@ -482,25 +484,8 @@ export interface AutoCreateChapterPlan {
 }
 
 /**
- * #107 R1.1 自动建章判定（design §1.1；纯函数）：
- *
- * ```
- * 可自动建 :=
- *   未显式传 directChapterId                                  // 用户意图，不自动造
- *   && 完整集纲合法且目标 episode 存在（排序后章节序位 ordinal）
- *   && countChaptersAtSortOrder(novelChapters, ordinal) === 0   // 0 命中空位；>1 歧义维持现报错
- *   && wouldChapterLandAtOrder(diskSim, newEntry, ordinal)      // R1.1d 落位守卫
- * ```
- *
- * ⚠️ **diskSim 近似边界（此处即守卫的真实能力边界，如实声明）**：守卫需要「盘派生态」（各章文件的
- * frontmatter order），但入口层（agent/shell）实际可得的是 novel.chapters 的 yaml 注册态——其
- * `sort_order` 是**上次派生的落位结果**（排序后位置，chapter-ordering 契约 1）。以 sort_order 作
- * explicitOrder 近似模拟盘态，**等价条件 = 既有章文件 order 连续密集**（此时文件 order === yaml
- * 位置）。盘上 order 有洞 / 混排（部分文件无 frontmatter）时，本近似可能放行实际会错位的场景
- * ——守卫降级为「yaml 态守卫」（位置 0..N-1 全满 + N 空才建），首章（novelChapters 空）零近似
- * 误差必然正确。入口层无盘读通道（renderer 派生是唯一注册闭环），此残余风险接受并在此记档。
- *
- * 范式判据（ADR-3）：全确定性（filter 计数 + 排序模拟 + 字符清洗），非语义。
+ * 自动建章判定：未传 directChapterId、有序集纲命中 ordinal、0 命中空位且通过落位守卫时返回方案。
+ * diskSim 以 novel.chapters.sort_order 作盘态近似，等价条件为既有章文件 order 连续密集。
  */
 export function planAutoCreateChapter(
   input: AutoCreateChapterInput,
@@ -518,7 +503,8 @@ export function planAutoCreateChapter(
   const chapterNo = String(ordinal + 1).padStart(2, '0');
   const titleSegment = sanitizeChapterStemSegment(input.title ?? '');
   const stem = titleSegment ? `第${chapterNo}章-${titleSegment}` : `第${chapterNo}章`;
-  const title = titleSegment || `第${chapterNo}章`;
+  const episodeTitle = episodes?.[ordinal]?.title?.replace(/[\r\n]+/g, ' ').trim();
+  const title = titleSegment || episodeTitle || `第${chapterNo}章`;
 
   // 4. R1.1d 落位守卫：模拟「现有章集 + 新章（order: ordinal）」过磁盘派生排序，
   //    新章落位位置须 === ordinal（否则不建，防 order 有洞/混排产错位章）。

@@ -26,9 +26,9 @@ import { closeAllDbs } from '../../../../agent/src/agent/persistence';
 import { flushSessionTranscript } from '../../../../agent/src/agent/session';
 import { ENHANCED_TVD_BOOT_PROTOCOL } from '../../../../agent/src/runtime/enhancedGeneration/workspace';
 import { WORKSPACE_DIRECTORY_NAME } from '../../../../../../packages/shared-contracts/src/contracts/workspace-paths';
-import type { NativeEnhancedGoalState } from '../../main/runtime/piDurable/nativeEnhancedGoalStore';
-import type { NativeOperationSnapshot } from '../../main/runtime/piDurable/nativeOperation';
-import type { NativeEnhancedConversationReceipt } from '../../main/runtime/piDurable/nativeEnhancedConversation';
+import type { NativeEnhancedGoalState } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedGoalStore';
+import type { NativeOperationSnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
+import type { NativeEnhancedConversationReceipt } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedConversation';
 
 const physical = await vi.hoisted(async () => {
   const fs = await import('node:fs'),
@@ -38,7 +38,7 @@ const physical = await vi.hoisted(async () => {
     home: fs.mkdtempSync(p.join(os.tmpdir(), 'TEST-enhanced-research-')),
     fetch: undefined as typeof globalThis.fetch | undefined,
     decision: undefined as
-      | typeof import('../../main/runtime/piDurable/nativeDecisionHttp').dispatchNativeDecisionHttp
+      | typeof import('@closure/pi-runtime-host/runtime/piDurable/nativeDecisionHttp').dispatchNativeDecisionHttp
       | undefined,
   };
 });
@@ -60,8 +60,8 @@ vi.mock('electron', () => ({
     decryptString: (buf: Buffer) => buf.toString('utf8').replace(/^enc:/, ''),
   },
 }));
-vi.mock('../../main/runtime/piDurable/piTextCarrier', async (original) => {
-  const actual = await original<typeof import('../../main/runtime/piDurable/piTextCarrier')>();
+vi.mock('@closure/pi-runtime-host/runtime/piDurable/piTextCarrier', async (original) => {
+  const actual = await original<typeof import('@closure/pi-runtime-host/runtime/piDurable/piTextCarrier')>();
   return {
     ...actual,
     generatePiTextAttempt: (...args: Parameters<typeof actual.generatePiTextAttempt>) => {
@@ -81,8 +81,8 @@ vi.mock('../../main/runtime/piDurable/piTextCarrier', async (original) => {
     },
   };
 });
-vi.mock('../../main/runtime/piDurable/nativeDecisionHttp', async (original) => {
-  const actual = await original<typeof import('../../main/runtime/piDurable/nativeDecisionHttp')>();
+vi.mock('@closure/pi-runtime-host/runtime/piDurable/nativeDecisionHttp', async (original) => {
+  const actual = await original<typeof import('@closure/pi-runtime-host/runtime/piDurable/nativeDecisionHttp')>();
   return {
     ...actual,
     dispatchNativeDecisionHttp: (...args: Parameters<typeof actual.dispatchNativeDecisionHttp>) => {
@@ -92,14 +92,12 @@ vi.mock('../../main/runtime/piDurable/nativeDecisionHttp', async (original) => {
   };
 });
 
-import {
-  _setModelConfigDirForTest,
-  readModelConfigFromDisk,
-  readTaskModelSlots,
-} from '../../main/ipc/configIpc';
-import { closeDb } from '../../main/db';
-import { ensureProject } from '../../main/db/projectRepository';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
+import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
+import { readTaskModelSlots } from '@closure/shell-core/config/taskModelSlots';
+import { closeDb } from '@closure/storage-engine/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { handleToolExecute } from '../../main/ipc/toolExecution';
 import {
   closeAllDialogueHosts,

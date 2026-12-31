@@ -8,11 +8,42 @@ import type { AgentSessionMeta } from '../../shared/api/agent';
 import type { UnreadSessionReply } from '../../shared/store/agentBackgroundUnread';
 import type { SessionBadgeState } from '../../shared/store/agentEvents';
 import { isPrimaryListableSession, sameProjectPath } from '../../shared/store/projectRunBusy';
+import { filterVisibleInterruptedItems } from '../../shared/store/agentSession/sendMessageHelpers';
+import { isInterruptedBannerDismissedForProject } from '../../shared/store/agentSession/interruptedRecoveryActions';
+import type { InterruptedWorkItem } from '../../shared/api/agent';
 import {
   formatModelRetryCompactLabel,
   type RetryTranslator,
 } from '../../shared/utils/modelRetryDisplay';
 import { deriveCapsuleDeepInquiryRunningState } from '../deep-creative/v2/inquiryStatusFormat';
+
+/** Finished background tasks stay listed this long (matches the footer copy). */
+export const RECENT_DONE_MS = 10 * 60_000;
+export type TaskGroup = 'waiting' | 'interrupted' | 'running' | 'unread' | 'done';
+export type TaskTone = 'run' | 'warn' | 'ok' | 'err';
+export type CapsuleTask = {
+  key: string;
+  group: TaskGroup;
+  tone: TaskTone;
+  kind: string;
+  name: string;
+  phase: string;
+  errorHint?: string;
+  meta?: string;
+  autoResumedBadge?: string;
+  open?: { label: string; disabled?: boolean; keepPopoverOpen?: boolean; run: () => void };
+  resume?: { label: string; disabled?: boolean; run: () => void };
+  stop?: () => void;
+  stopLabel?: string;
+  stopDisabled?: boolean;
+};
+export const TONE_BY_BG_STATUS: Record<string, TaskTone> = {
+  running: 'run',
+  completed: 'ok',
+  failed: 'err',
+  interrupted: 'warn',
+  aborted: 'ok',
+};
 
 export interface CapsuleRetryTaskRow {
   key: string;
@@ -302,19 +333,30 @@ export function deriveCapsuleTriggerSummary(opts: {
                   ? t('enhancedRuntime.errors.read-failed')
                   : t('workbench.tasks.browserErrorCapsule');
   const hasRetryOrAlert = retrySummary.hasPartialError || retrySummary.hasRetrying;
+  const baseAria = t('workbench.tasks.capsuleAria', {
+    running: counts.running,
+    waiting: counts.waiting + counts.interrupted,
+    done: counts.done + counts.unread,
+  });
   const ariaLabel = minimized
     ? t('workbench.tasks.restore', { count: total })
-    : t('workbench.tasks.capsuleAria', {
-        running: counts.running,
-        waiting: counts.waiting + counts.interrupted,
-        done: counts.done + counts.unread,
-      });
+    : recentFailedCount > 0
+      ? t('sourceUpdates.capsuleAriaWithRecentFailures', {
+          base: baseAria,
+          count: recentFailedCount,
+        })
+      : baseAria;
+  const hasActiveAlert =
+    counts.interrupted > 0 ||
+    retrySummary.hasPartialError ||
+    retrySummary.hasUnreadError ||
+    Boolean(browserError);
   const capsuleStatus: 'running' | 'warning' | 'error' | 'success' =
     counts.running > 0
       ? 'running'
       : counts.waiting > 0 || counts.interrupted > 0 || hasRetryOrAlert || Boolean(browserError)
         ? 'warning'
-        : retrySummary.hasUnreadError || recentFailedCount > 0
+        : retrySummary.hasUnreadError
           ? 'error'
           : 'success';
   const showWarningDot =
@@ -322,18 +364,33 @@ export function deriveCapsuleTriggerSummary(opts: {
     counts.interrupted > 0 ||
     hasRetryOrAlert ||
     Boolean(browserError) ||
-    retrySummary.hasUnreadError ||
-    recentFailedCount > 0;
-  const hasAlertTone =
-    counts.interrupted > 0 ||
-    retrySummary.hasPartialError ||
-    retrySummary.hasUnreadError ||
-    recentFailedCount > 0 ||
-    Boolean(browserError);
+    retrySummary.hasUnreadError;
+  const hasAlertTone = hasActiveAlert;
   const warningDotCount =
     counts.waiting +
     counts.interrupted +
-    recentFailedCount +
     (browserError || hasRetryOrAlert || retrySummary.hasUnreadError ? 1 : 0);
   return { total, label, ariaLabel, capsuleStatus, showWarningDot, hasAlertTone, warningDotCount };
+}
+
+/** Filters interrupted items for WorkbenchTaskCapsule, honoring per-project dismissal. */
+export function selectVisibleCapsuleInterruptedItems<
+  T extends Pick<InterruptedWorkItem, 'id' | 'kind' | 'projectPath' | 'sessionId' | 'chapterId'>,
+>(s: {
+  projectPath?: string;
+  interruptedBannerDismissed?: boolean;
+  interruptedBannerDismissedByProject?: Record<string, boolean>;
+  interruptedWorkItems?: readonly T[];
+  runOutcomeBySession?: Record<string, string | undefined>;
+  chainRuns?: Record<string, { status: string } | undefined>;
+  novelChapters?: ReadonlyArray<{ id: string; status?: string }>;
+}): T[] {
+  if (!s.projectPath || isInterruptedBannerDismissedForProject(s, s.projectPath)) return [];
+  return filterVisibleInterruptedItems(
+    s.interruptedWorkItems ?? [],
+    s.projectPath,
+    s.runOutcomeBySession,
+    s.chainRuns,
+    s.novelChapters ?? [],
+  );
 }

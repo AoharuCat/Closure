@@ -13,69 +13,24 @@ import {
   type AgentSessionSlice,
 } from '../src/shared/store/agentSessionSlice';
 import {
-  createChapterReviewSlice,
-  type ChapterReviewSlice,
-} from '../src/shared/store/chapterReviewSlice';
+  useChapterReviewStore,
+  type ChapterReviewState as ChapterReviewSlice,
+} from '../src/shared/store/chapterReviewStore';
+import { attachChapterReviewStore } from './helpers/domainStoreProxy';
+import {
+  buildHistoryMessage as message,
+  fixtureHaikuSelection as haiku,
+  fixtureModelConfig as config,
+  fixtureProjectPath as projectPath,
+} from './helpers/chainModelHistoryFixture';
 import { __clearAgentEventTracks } from '../src/shared/store/agentEvents';
 import {
   __clearChainStreamState,
   hydrateChainModelHistory,
   hydrateChainModelProjection,
-  type ChainModelSelectedData,
 } from '../src/shared/store/chainStreamBuffer';
 import { modelChipView } from '../src/features/writing/chainTimelineView';
 import { translate } from '../src/shared/i18n/useI18n';
-
-const projectPath = 'C:/fixture/project-a';
-const config: ModelConfig = {
-  keys: [
-    {
-      id: 'claude',
-      name: 'Claude CLI',
-      protocol: 'claude-code-cli',
-      models: [{ id: 'haiku', alias: 'Haiku', enabled: true }],
-    },
-    {
-      id: 'codex',
-      name: 'Codex CLI',
-      protocol: 'codex-cli',
-      models: [{ id: 'sol', alias: 'Sol', enabled: true }],
-    },
-  ],
-  taskModels: { 'writer-draft': { keyId: 'codex', modelId: 'sol' } },
-} as ModelConfig;
-const haiku: ChainModelSelectedData = {
-  runId: 'run-1',
-  nodeId: 'draft-writer-agent',
-  role: 'writer-draft',
-  phase: 'writing',
-  modelRef: { keyId: 'claude', modelId: 'haiku' },
-  source: 'native-frozen-selection',
-};
-function message(
-  selections: unknown[] = [haiku],
-  extra: Record<string, unknown> = {},
-): AgentMessage {
-  return {
-    id: 'committed-tool',
-    nativeEntryId: 'exact-native-tool',
-    role: 'tool',
-    content: '',
-    createdAt: 100,
-    toolResults: [
-      {
-        toolName: 'write_chapter',
-        output: 'status: completed',
-        metadata: {
-          summary: { runId: 'run-1', status: 'completed' },
-          chainRunId: 'run-1',
-          chainModelSelections: selections,
-          ...extra,
-        },
-      },
-    ],
-  };
-}
 type TestState = AgentSessionSlice &
   ChapterReviewSlice & {
     currentProject: { path?: string } | null;
@@ -89,32 +44,46 @@ type TestState = AgentSessionSlice &
   };
 let store: StoreApi<TestState>;
 let fetchedMessages: AgentMessage[];
+let unsubAppSync: (() => void) | undefined;
 beforeEach(() => {
+  unsubAppSync?.();
   __clearAgentEventTracks();
   __clearChainStreamState();
   fetchedMessages = [message()];
-  const bridge = (window as any).closureDesktop;
-  bridge.agent.getAgentSession = vi.fn(async (id: string) => ({
+  (window as any).closureDesktop.agent.getAgentSession = vi.fn(async (id: string) => ({
     id,
     projectPath,
     status: 'idle',
     sessionRole: 'primary',
     messages: fetchedMessages,
   }));
-  store = create<TestState>()((...args) => ({
+  const init = {
     currentProject: { path: projectPath },
     activeChapterId: null,
     resolvedLocale: 'en-US',
     modelConfig: config,
+  };
+  const baseStore = create<TestState>()((...args) => ({
+    ...init,
     clearSessionPending: vi.fn(),
     clearPendingPatchFor: vi.fn(),
     setPendingPatch: vi.fn(),
     restoreNativeAuthorProposals: vi.fn(async () => true),
     ...createAgentSessionSlice(...args),
-    ...createChapterReviewSlice(...args),
+    ...useChapterReviewStore.getState(),
   }));
+  const attached = attachChapterReviewStore(baseStore, useChapterReviewStore, {
+    syncAppStore: true,
+    initAppState: { ...init, chainRunBySession: {} },
+  });
+  unsubAppSync = attached.dispose;
+  store = attached.store;
 });
-afterEach(__clearChainStreamState);
+afterEach(() => {
+  unsubAppSync?.();
+  unsubAppSync = undefined;
+  __clearChainStreamState();
+});
 
 describe('normal session selection consumes committed chain metadata', () => {
   it('restores a historical chain on cold automatic selection with current roles pointing at Sol', async () => {

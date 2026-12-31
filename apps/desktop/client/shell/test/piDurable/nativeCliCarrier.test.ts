@@ -22,17 +22,19 @@ import type {
   ResolvedModel,
 } from '@closure/shared-contracts';
 import { rmBestEffort } from './piDurableFixture';
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  handleGenerateText: () => {
-    throw new Error('unexpected HTTP dispatch');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('unexpected HTTP dispatch');
-  },
-  resolveModel: () => {
-    throw new Error('external fixture must inject resolution');
-  },
-}));
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    handleGenerateText: () => {
+      throw new Error('unexpected HTTP dispatch');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('unexpected HTTP dispatch');
+    },
+    resolveModel: () => {
+      throw new Error('external fixture must inject resolution');
+    },
+  })),
+);
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
@@ -40,24 +42,23 @@ import {
 import {
   createGatewayModels,
   type GatewayDispatchFn,
-} from '../../main/runtime/piDurable/modelsGateway';
-import { captureNativeAuthorOperation } from '../../main/runtime/piDurable/nativeOperation';
-import { readNativeOriginalRequestWitness } from '../../main/runtime/piDurable/nativeOriginalRequestWitness';
-import { registerCliProviderAdapter } from '../../main/runtime/cliBridge/providerRegistry';
+} from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { captureNativeAuthorOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
+import { readNativeOriginalRequestWitness } from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
+import { registerCliProviderAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry';
 import type {
   NativeExternalTurn,
   NativeExternalOwnerValidation,
   NativeToolSourceFact,
-} from '../../main/runtime/cliBridge/nativeExternalTurn';
+} from '@closure/pi-runtime-host/runtime/cliBridge/nativeExternalTurn';
 import {
   __getAgentImagePartsCoreForTest,
   __setAgentImagePartsCoreForTest,
   installAgentImagePartsCore,
 } from '../../main/ipc/agentImageParts';
-import { _setModelConfigDirForTest } from '../../main/ipc/configIpc';
+import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
 import { captureToolImages } from '../../main/ipc/toolImageReferences';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
-
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 const roots: string[] = [];
 const hosts: ClosureDialogueHost[] = [];
 const registrations: (() => void)[] = [];
@@ -228,7 +229,6 @@ function expectPhysicalInvocation(
     db.close();
   }
 }
-
 type FailureObservation = {
   point: string;
   failure: ReturnType<NativeExternalTurn['failureOutcome']>;

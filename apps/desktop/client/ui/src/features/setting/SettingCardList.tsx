@@ -19,6 +19,7 @@
 import { useMemo, useRef } from 'react';
 import { LocationRegular } from '@fluentui/react-icons';
 import { resolveCustomCategoryDef, type CardSchemaSpec } from '@closure/shared-contracts';
+import { summarizeActivationGatesPlain } from '@closure/shared-contracts/renderer';
 import {
   ASSET_CARD_TYPES,
   cardLockInfo,
@@ -35,8 +36,10 @@ import { PanelBody, PanelEmpty, PanelRow, PanelToolbar } from '../../shared/comp
 import { AnimatedMetric } from '../../shared/components/motion';
 import { DEFAULT_VIRTUAL_THRESHOLD, VirtualList } from '../../shared/components/VirtualList';
 import { useAppStore } from '../../shared/store/appStore';
-import type { SettingTypeFilter } from '../../shared/store/settingSlice';
+import { useAtlasEcosystemStore } from '../../shared/store/atlasEcosystemStore';
+import type { SettingTypeFilter } from '../../shared/store/settingStore';
 import { SettingFluentIcon } from './settingIcons';
+import { SettingGateBadge } from './SettingGateBadge';
 
 const useAtlasPinStyles = makeStyles({
   pinBadge: {
@@ -125,7 +128,7 @@ export function SettingCardList({
 }) {
   const listBodyRef = useRef<HTMLDivElement | null>(null);
   const atlasPinStyles = useAtlasPinStyles();
-  const atlasSnapshot = useAppStore((s) => s.atlasSnapshot);
+  const atlasSnapshot = useAtlasEcosystemStore((s) => s.atlasSnapshot);
   const mappedLocationIds = useMemo(() => {
     const ids = new Set<string>();
     if (!atlasSnapshot?.hasAtlas) return ids;
@@ -212,8 +215,19 @@ export function SettingCardList({
         ? (card.raw as { characterTier: 'S' | 'A' | 'B' | 'C' }).characterTier
         : null;
     const isAtlasMappedLocation = card.type === 'location' && mappedLocationIds.has(card.id);
+    const hasActivationGates = summarizeActivationGatesPlain(card.raw).hasGates;
+    const tOr = (key: string, fallback: string, vars?: Record<string, string | number>) => {
+      const val = t(key, vars);
+      return val === key
+        ? fallback.replace(/\{(\w+)\}/g, (_, k) => String(vars?.[k] ?? `{${k}}`))
+        : val;
+    };
     const hasBadges =
-      lockInfo.locked || customCatLabel !== null || rawCharTier !== null || isAtlasMappedLocation;
+      lockInfo.locked ||
+      customCatLabel !== null ||
+      rawCharTier !== null ||
+      isAtlasMappedLocation ||
+      hasActivationGates;
 
     return (
       <PanelRow
@@ -237,6 +251,9 @@ export function SettingCardList({
                 >
                   <LocationRegular className={atlasPinStyles.pinIcon} aria-hidden="true" />
                 </span>
+              )}
+              {hasActivationGates && (
+                <SettingGateBadge target={card.raw} variant="compact" tOr={tOr} />
               )}
               {rawCharTier !== null && (
                 <span

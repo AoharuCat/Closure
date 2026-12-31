@@ -1,4 +1,4 @@
-import type { AssetCard } from './creative-fields';
+import type { AssetCard } from './creativeFields/assetCardUnionSchema';
 import type { GraphContext, GraphEvidence, QualifiedGraphResult } from './character-graph';
 import type { ReadContextH, ReadContextPov, ReadContextT } from './read-context';
 import type { NarrativeAssertion, NarrativeFieldState } from './narrative-state';

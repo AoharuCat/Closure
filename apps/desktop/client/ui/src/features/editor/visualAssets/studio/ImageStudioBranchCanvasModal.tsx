@@ -8,14 +8,7 @@ import {
 } from 'react';
 import { layoutVersionTree, type VersionTreeLayoutNode } from '@closure/novelai-core/versionTree';
 import type { EvolutionAdoptionBadge } from '@closure/shared-contracts';
-import {
-  Badge,
-  Button,
-  FluentIcon,
-  Input,
-  MessageBar,
-  MessageBarBody,
-} from '../../../../shared/components/fluent';
+import { Badge, Button, FluentIcon, Input } from '../../../../shared/components/fluent';
 import { AppDialog } from '../../../../shared/components/shells';
 import { SafeVisualImage } from './SafeVisualImage';
 import { studioMediaUrl } from './studioMediaUrl';
@@ -25,6 +18,7 @@ import {
   type ProjectEvolutionGraphResult,
 } from './studioEvolutionBridge';
 import { ImageStudioBranchInspector } from './ImageStudioBranchInspector';
+import { AlertBanner } from '../../../../shared/components/feedback';
 
 type ZoomLod = 'compact' | 'medium' | 'detail';
 
@@ -444,7 +438,9 @@ export function ImageStudioBranchCanvasModal({
         </button>
 
         {ln.childCount > 0 && (
-          <button
+          <Button
+            appearance="transparent"
+            size="small"
             type="button"
             className="vs-branch-collapse-pill"
             data-testid={`vs-branch-collapse-${ln.id}`}
@@ -460,7 +456,7 @@ export function ImageStudioBranchCanvasModal({
             }}
           >
             {ln.collapsed ? `+${ln.hiddenDescendantCount}` : '−'}
-          </button>
+          </Button>
         )}
       </div>
     );
@@ -532,9 +528,9 @@ export function ImageStudioBranchCanvasModal({
         </div>
 
         {notice && (
-          <MessageBar intent={notice.intent} data-testid="vs-branch-canvas-notice">
-            <MessageBarBody>{notice.text}</MessageBarBody>
-          </MessageBar>
+          <AlertBanner intent={notice.intent} data-testid="vs-branch-canvas-notice">
+            {notice.text}
+          </AlertBanner>
         )}
 
         {/* Interactive Swimlane Canvas Viewport */}

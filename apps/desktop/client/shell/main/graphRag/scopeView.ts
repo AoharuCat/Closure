@@ -9,14 +9,17 @@ import {
 } from '@closure/shared-contracts';
 import { sdkNwmProjectionSchema } from '@closure/shared-contracts/server';
 import type { NarrativeReadScope } from '../db/narrativeReadQualification';
-import { normalizeProjectKey } from '../ipc/pathGuard';
+import { normalizeProjectKey } from '@closure/shell-core/core/pathGuard';
 import {
   assertQualifiedSourceReadsCurrent,
   observeSourceLive,
   qualifySource,
 } from '../fs/sourceObserver';
-import { canonicalJsonHash, canonicalJsonString } from '../runtime/storeRuntimeCore';
-import { sdkNwmSourceIdentity, type SdkNwmGenerationPayload } from './generationRepository';
+import { canonicalJsonHash, canonicalJsonString } from '@closure/shell-core/core/storeRuntimeCore';
+import {
+  sdkNwmSourceIdentity,
+  type SdkNwmGenerationPayload,
+} from '@closure/storage-engine/graphRag/generationRepository';
 
 export type SdkNwmRecipes = { extraction: string; embedding: string };
 export interface SdkNwmScopeGap {

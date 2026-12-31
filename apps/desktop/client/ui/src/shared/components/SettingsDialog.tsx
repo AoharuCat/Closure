@@ -15,7 +15,7 @@ import '../../features/model-settings/agy-text-agent.css';
 import '../../features/model-settings/model-providers.css';
 import '../../features/model-settings/model-roles.css';
 import { useAppStore } from '../store/appStore';
-import { useI18n } from '../i18n/useI18n';
+import { ensureI18nDomains, useI18n } from '../i18n/useI18n';
 import { useShallow } from 'zustand/react/shallow';
 import {
   Button,
@@ -109,6 +109,8 @@ const SETTINGS_STORE_KEYS = [
   'setSpellCheck',
   'wordCountGoal',
   'setWordCountGoal',
+  'defaultPostWriteMode',
+  'setDefaultPostWriteMode',
   'contextRedlinePercent',
   'setContextRedlinePercent',
   'wallpaperUrl',
@@ -244,7 +246,7 @@ function SettingsDialogContent({
   registerLeaveGuard: ReturnType<typeof useSettingsLeaveController>['registerLeaveGuard'];
 }) {
   const s = useAppStore(useShallow(selectSettingsSlice));
-  const { t } = useI18n(s.resolvedLocale);
+  const { t, tOr } = useI18n(s.resolvedLocale);
   const targetSection = useAppStore((st) => st.settingsSectionTarget);
   const [activePage, setActivePage] = useState<SettingsPageId>(
     () => targetSection?.section ?? 'general',
@@ -283,6 +285,19 @@ function SettingsDialogContent({
     }
     wasOpen.current = dialogOpen;
   }, [dialogOpen, targetSection]);
+
+  useEffect(() => {
+    if (!dialogOpen) return;
+    void ensureI18nDomains(
+      ['settings', 'models', 'outline', 'research', 'craft', 'visualStudio'],
+      s.resolvedLocale,
+    );
+  }, [dialogOpen, s.resolvedLocale]);
+
+  useEffect(() => {
+    if (!dialogOpen || activePage !== 'kb-index') return;
+    void ensureI18nDomains(['world'], s.resolvedLocale);
+  }, [activePage, dialogOpen, s.resolvedLocale]);
 
   // A request id lets an existing, still-open dialog revisit the same target.
   // Clearing the search keeps the target page visible in the filtered nav.
@@ -382,24 +397,7 @@ function SettingsDialogContent({
           />
         );
       case 'writing':
-        return (
-          <WritingSettingsPage
-            t={t}
-            paragraphIndent={s.paragraphIndent}
-            setParagraphIndent={s.setParagraphIndent}
-            showWordCount={s.showWordCount}
-            setShowWordCount={s.setShowWordCount}
-            autoSaveEnabled={s.autoSaveEnabled}
-            setAutoSaveEnabled={s.setAutoSaveEnabled}
-            persistPreferences={s.persistPreferences}
-            autoSaveInterval={s.autoSaveInterval}
-            setAutoSaveInterval={s.setAutoSaveInterval}
-            spellCheck={s.spellCheck}
-            setSpellCheck={s.setSpellCheck}
-            wordCountGoal={s.wordCountGoal}
-            setWordCountGoal={s.setWordCountGoal}
-          />
-        );
+        return <WritingSettingsPage {...s} t={t} tOr={tOr} />;
       case 'model':
         return (
           <ModelSettingsPage

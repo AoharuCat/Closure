@@ -11,31 +11,31 @@ import {
   type ModelRetryStatusEvent,
   type PiNativeTurnEvent,
 } from '@closure/shared-contracts';
-import { runWithModelRetryObserver } from '../../main/model/modelRetryContext';
+import { runWithModelRetryObserver } from '@closure/shell-core/model/modelRetryContext';
 import {
   registerConversationRuntimeSink,
   runWithRunPhaseObserver,
-} from '../../main/model/runPhaseContext';
+} from '@closure/shell-core/model/runPhaseContext';
 import {
   attachRunPhaseCallback,
   captureRuntimeObservers,
   emitCliRunPhase,
   wireExternalTurnRuntimeCallbacks,
   withAcpTurnPriorityHint,
-} from '../../main/runtime/cliBridge/acpPriorityContext';
-import { createAntigravityAcpAdapter } from '../../main/runtime/cliBridge/antigravityAcpAdapter';
-import { disposeAntigravityAcpHostPool } from '../../main/runtime/cliBridge/antigravityAcpHostPool';
+} from '@closure/pi-runtime-host/runtime/cliBridge/acpPriorityContext';
+import { createAntigravityAcpAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpAdapter';
+import { disposeAntigravityAcpHostPool } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpHostPool';
 import {
   AcpAdaptiveConcurrencyGate,
   classifyAcpTurnPriority,
   enterAcpParentToolWait,
   resetAcpSchedulersForTest,
-} from '../../main/runtime/cliBridge/antigravityAcpScheduler';
-import { createAntigravityAcpTurn } from '../../main/runtime/cliBridge/antigravityAcpTurn';
+} from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpScheduler';
+import { createAntigravityAcpTurn } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpTurn';
 import {
   bindPreparedReleaseValidation,
   registerNativeReleaseValidation,
-} from '../../main/runtime/cliBridge/nativeReleaseGuard';
+} from '@closure/pi-runtime-host/runtime/cliBridge/nativeReleaseGuard';
 import { createAgyBridgeRegistry } from '../../main/ipc/agyBridge';
 import { acpAgent, acpInput, acpMemoryWire } from '../antigravityAcpFixture';
 

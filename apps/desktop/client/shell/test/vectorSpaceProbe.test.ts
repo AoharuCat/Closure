@@ -2,16 +2,19 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { closeAllDbs, openManagedSqliteDatabase } from '../main/db';
+import { closeAllDbs, openManagedSqliteDatabase } from '@closure/storage-engine/db';
 import { DerivedIndexBus } from '../main/db/derivedIndexBus';
-import { closeAllProjectDbs, openProjectSqliteDatabase } from '../main/db/projectDatabase';
-import { SharedEmbeddingCache } from '../main/db/sharedEmbeddingCache';
-import { prepareVectorBatch } from '../main/db/vectorMigration';
+import {
+  closeAllProjectDbs,
+  openProjectSqliteDatabase,
+} from '@closure/storage-engine/db/projectDatabase';
+import { SharedEmbeddingCache } from '@closure/storage-engine/db/sharedEmbeddingCache';
+import { prepareVectorBatch } from '@closure/storage-engine/db/vectorMigration';
 import {
   probeVectorSpaceEquivalence,
   resolveEquivalentSpaceKeys,
   type VectorSpaceProbeSample,
-} from '../main/db/vectorSpaceProbe';
+} from '@closure/storage-engine/db/vectorSpaceProbe';
 import {
   vectorDigest,
   vectorPayloadKey,
@@ -19,7 +22,7 @@ import {
   type VectorPayload,
   type VectorRecord,
   type VectorStore,
-} from '../main/db/vectorStore';
+} from '@closure/storage-engine/db/vectorStore';
 
 let sqliteUsable = true;
 try {

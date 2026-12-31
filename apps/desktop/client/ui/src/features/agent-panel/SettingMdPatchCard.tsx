@@ -1,3 +1,4 @@
+import './agent-diff.css';
 import { useEffect, useId, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import {
@@ -10,7 +11,7 @@ import {
   nativeSettingCardKey,
   nativeSettingDetailKey,
 } from '../../shared/store/settingMdPatchSlice';
-import { isProjectRunActive } from '../../shared/store/agentSessionSlice';
+import { isProjectRunActive } from '../../shared/store/agentSessionHelpers';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useToastStore } from '../../shared/store/toastStore';
 import {
@@ -18,11 +19,12 @@ import {
   applyAuthorProposal,
 } from '../../shared/api/researchAuthorApplication';
 import { randomUUID } from '../../shared/util/id';
-import { FluentIcon } from '../../shared/components/fluent';
+import { FluentIcon, Button } from '../../shared/components/fluent';
 import { CollapseMotion } from '../../shared/components/motion';
 import { SideBySideDiff } from './SideBySideDiff';
 import { toolPresentation, toolLabel } from './toolMeta';
 import { CardFluentIcon } from './fluentCardIcons';
+import { InlineNotice } from '../../shared/components/feedback';
 
 export interface SettingMdPatchMeta {
   settingId: string;
@@ -295,29 +297,35 @@ export function SettingMdPatchCard({ result }: { result: ToolResultLike }) {
       </CollapseMotion>
       {!outcome && (
         <div className="agent-diff-card-actions">
-          <button
+          <Button
+            appearance="transparent"
+            size="small"
             type="button"
             className="agent-diff-btn agent-diff-btn-accept"
             disabled={!canAccept || agentLoading || busy}
             onClick={() => void act('approved')}
           >
             {t('agent.accept')}
-          </button>
-          <button
+          </Button>
+          <Button
+            appearance="transparent"
+            size="small"
             type="button"
             className="agent-diff-btn agent-diff-btn-reject"
             disabled={!exact || waiting || busy}
             onClick={() => void act('rejected')}
           >
             {t('agent.reject')}
-          </button>
+          </Button>
         </div>
       )}
       {!meta.authorProposal && (
         <div className="agent-diff-card-body">{t('agent.settingMd.unsupported')}</div>
       )}
       {proposalId && projectPath && error && (
-        <button
+        <Button
+          appearance="transparent"
+          size="small"
           type="button"
           className="agent-diff-btn"
           disabled={busy}
@@ -333,15 +341,27 @@ export function SettingMdPatchCard({ result }: { result: ToolResultLike }) {
           }}
         >
           {t('agent.settingMd.retry')}
-        </button>
+        </Button>
       )}
       {proposalId && !view && !error && (
-        <div className="agent-diff-card-body" role="status">
+        <InlineNotice
+          intent="neutral"
+          compact
+          animated={false}
+          className="agent-diff-card-body"
+          role="status"
+        >
           {t('agent.settingMd.loading')}
-        </div>
+        </InlineNotice>
       )}
       {(error || stale || waiting || conflict || (view && !exact)) && (
-        <div className="agent-diff-card-body" role="status">
+        <InlineNotice
+          intent="neutral"
+          compact
+          animated={false}
+          className="agent-diff-card-body"
+          role="status"
+        >
           {t('agent.settingMd.needsAttention', {
             reason:
               error ||
@@ -354,12 +374,18 @@ export function SettingMdPatchCard({ result }: { result: ToolResultLike }) {
                     ? 'native-author-exact-publication-unavailable'
                     : 'native-effect-conflict'),
           })}
-        </div>
+        </InlineNotice>
       )}
       {indexPending && (
-        <div className="agent-diff-card-body" role="status">
+        <InlineNotice
+          intent="neutral"
+          compact
+          animated={false}
+          className="agent-diff-card-body"
+          role="status"
+        >
           {t('agent.settingMd.indexPending')}
-        </div>
+        </InlineNotice>
       )}
       {result.output && <div className="agent-diff-card-body">{result.output}</div>}
     </div>

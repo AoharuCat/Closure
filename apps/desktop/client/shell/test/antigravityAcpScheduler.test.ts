@@ -12,11 +12,11 @@ import {
   enterAcpParentToolWait,
   isUpstreamRiskControlError,
   resetAcpSchedulersForTest,
-} from '../main/runtime/cliBridge/antigravityAcpScheduler';
+} from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpScheduler';
 import {
   AntigravityAcpInputTransferError,
   AntigravityAcpSilentError,
-} from '../main/runtime/cliBridge/antigravityAcpTurn';
+} from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpTurn';
 import { acpInput } from './antigravityAcpFixture';
 
 const tempDirs: string[] = [];

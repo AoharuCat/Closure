@@ -8,17 +8,17 @@ const { getWatchedDir, getWatchedAssoc } = vi.hoisted(() => ({
   getWatchedAssoc: vi.fn(),
 }));
 
-vi.mock('../main/db/index', () => ({ closeDb: vi.fn() }));
-vi.mock('../main/ipc/projectIpc', () => ({
+vi.mock('@closure/storage-engine/db', () => ({ closeDb: vi.fn() }));
+vi.mock('@closure/shell-core/core/watchedProjectRegistry', () => ({
   getSenderWatchedProjectDir: getWatchedDir,
   getSenderWatchedProjectAssociation: getWatchedAssoc,
 }));
 
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import {
   authorizedNativeProject,
   captureAuthorizedNativeProject,
-} from '../main/ipc/nativeProjectAuthority';
+} from '../main/core/nativeProjectAuthority';
 
 function makeMainFrameEvent(senderId = 17) {
   const mainFrame = { frameTreeNodeId: 1 };

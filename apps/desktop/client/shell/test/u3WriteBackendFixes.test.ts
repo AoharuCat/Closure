@@ -19,16 +19,16 @@ vi.mock('electron', () => ({
 
 import { projectDocumentSchema } from '@closure/shared-contracts';
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
-import { closeDb, getDb } from '../main/db';
+import { closeDb, getDb } from '@closure/storage-engine/db';
 import {
   listProjects,
   reconcileLegacyCaseDuplicateProjects,
   SHOWCASE_SANDBOX_PROJECT_ID,
-} from '../main/db/projectRepository';
+} from '@closure/storage-engine/db/projectRepository';
 import { evaluateProjectPreWriteReadiness } from '../main/ipc/closureChainIpc';
 import { creativeBriefUpdateHandler } from '../main/ipc/toolHandlers/creativeBriefHandlers';
 import { sceneGraphUpdateHandler } from '../main/ipc/toolHandlers/sceneGraphHandlers';
-import { extractSafeCliErrorInfo } from '../main/runtime/cliBridge/antigravityAcpDiagnostics';
+import { extractSafeCliErrorInfo } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpDiagnostics';
 import {
   applyClosurePiHostSchema,
   BetterSqliteAdapter,

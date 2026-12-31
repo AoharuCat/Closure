@@ -2,6 +2,7 @@ import type { ToolDefinition } from '../types';
 import {
   ALL_DEEP_INQUIRY_TOOL_IDS,
   DEEP_INQUIRY_COMMAND_TOOL_IDS,
+  DEEP_READING_TOOL_IDS,
   UNIFIED_RETRIEVAL_TOOL_IDS,
   isLegacyScatteredReadTool,
 } from '@closure/shared-contracts';
@@ -37,6 +38,7 @@ const MODE_RANK: Record<SessionPermissionMode, number> = {
  */
 export const READONLY_FORBIDDEN_TOOLS = new Set([
   'deep_inquiry_start',
+  'deep_reading_start',
   ...DEEP_INQUIRY_COMMAND_TOOL_IDS,
   'propose_visual_generation',
   'set_participation_gear',
@@ -66,6 +68,7 @@ const ACTIVE_SKILL_SYSTEM_TOOLS = new Set([
   'analyze_image',
   'deep_inquiry_start',
   'deep_inquiry_read',
+  ...DEEP_READING_TOOL_IDS,
   ...DEEP_INQUIRY_COMMAND_TOOL_IDS,
   'card_board_dispatch',
   'card_board_consult',
@@ -108,7 +111,6 @@ const WRITE_TOOLS = new Set([
   'amend_world_state',
   'request_world_amendment',
   'materialize_chapter_summary',
-  'record_arc_audit',
   'dismiss_stale_fields',
   // Wave 6B: deep_inquiry_start 仅发起只读研究推演并产出提案（零业务资产落盘），归类为 'read'；
   // 真正修改 project.yaml / settings/*.md 的单锁原子落盘仅在 deep_inquiry_apply，保持严格 WRITE_TOOLS。
@@ -126,20 +128,14 @@ const WRITE_TOOLS = new Set([
   // 严禁默认回落 'read'；readonly/discussion/suggest 一律拦，仅 execution/auto 授权放行。
   'media_transcribe',
   'video_fetch_evidence',
-  // Wave 10 (S1-P0-3 / S1-P0-6)：具备磁盘/SQLite/Git 检查点持久化副作用的工具严禁落入只读面。
-  // `promote_research_cache` 写 materials/online/*.md 与 SQLite；`start_batch`/`end_batch` 写
-  // .closure/batches.json 并触发里程碑检查点——仅 execution/auto 授权放行。
+  // Disk/SQLite/Git-checkpoint write tools require execution/auto.
   'promote_research_cache',
   'start_batch',
   'end_batch',
   'record_author_opinion',
 ]);
 
-/**
- * 显式只读与只读提议工具白名单（在 classifyTool 中先于 WRITE_TOOLS / DIFF_TOOLS / external manifest 判定）。
- * 安全红线：`propose_safe_delete`、`propose_chapter_rollback`、`propose_git_restore` 永远归类为 `'read'`，
- * 严禁在 auto / execution 模式下绕过 UI 人工确认直接执行物理删除、章节回退或 Git Checkout。
- */
+/** Explicit read-only & proposal-only allowlist (propose_* tools stay 'read' to require UI confirmation). */
 export const READ_TOOLS = new Set<string>([
   'discover_tools',
   'query_app_help',
@@ -147,6 +143,7 @@ export const READ_TOOLS = new Set<string>([
   'card_board_consult',
   'deep_inquiry_start',
   'deep_inquiry_read',
+  ...DEEP_READING_TOOL_IDS,
   'recall_story',
   'read_chapters',
   'inspect_world',
@@ -178,6 +175,7 @@ const DEEP_INQUIRY_TOOL_SET = new Set<string>([
   ...ALL_DEEP_INQUIRY_TOOL_IDS,
   'deep_inquiry_merge',
   'deep_inquiry_discard_branch',
+  ...DEEP_READING_TOOL_IDS,
 ]);
 export function isDeepInquiryTool(toolName: string): boolean {
   return DEEP_INQUIRY_TOOL_SET.has(toolName);

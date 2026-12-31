@@ -4,12 +4,13 @@ import {
   CHECKPOINT_MIN_PATCH_DELTA,
   assembleChapterStateSummary,
   episodeOutlineSchema,
-  isSceneInEpisode,
   promiseBeatSchema,
   promiseEntrySchema,
+  resolveSceneEpisodeIds,
   sceneNodeSchema,
   sourceLifecycleRefSchema,
   type ChapterSubjectActivityInput,
+  type EpisodeAccessorInput,
   type PromiseBeat,
   type PromiseEntry,
   type ReducedState,
@@ -17,12 +18,12 @@ import {
   type SourceRef,
   type WorldSlice,
 } from '@closure/shared-contracts';
-import { getLogger } from '../logger';
-import { assertWorkbenchWriteGuard } from '../runtime/piDurable/workbenchWriteGuard';
-import { getDb } from './index';
+import { getLogger } from '@closure/shell-core/logger';
+import { assertWorkbenchWriteGuard } from '@closure/shell-core/core/workbenchWriteGuard';
+import { getDb } from '@closure/storage-engine/db';
 import { reindexChapterSummaryEntry } from './chapterSummaryIndexer';
 import type { ChapterReindexDeps } from './chapterChunkIndexer';
-import { getProject } from './projectRepository';
+import { getProject } from '@closure/storage-engine/db/projectRepository';
 import {
   DERIVED_BASIS_REPLAY_DEPTH_CAP,
   REPLAY_BASIS_JSON_MAX_CHARS,
@@ -38,11 +39,9 @@ import {
   type CheckpointedReduceResult,
   type WorldCheckpointInsert,
 } from './worldStateRepository';
-import {
-  readNativeChapterProjectDocumentWithSha,
-  readNativeChapterWorldSource,
-} from '../runtime/nativeChapterSourceReceipt';
-
+import { readNativeChapterProjectDocumentWithSha } from '@closure/storage-engine/fs/nativeProjectDocument';
+import { observeSourceLive } from '../fs/sourceObserver';
+import { resolveEpisodeChapterIdFromProjectDoc } from './chapterSummaryBasisHelper';
 /**
  * gate-v5（root integration finding）+ gate-v6（root 两条记账边界修正）：发布前传递回放成本
  * 走查——**逐条镜像**消费侧 replayBasisClosure 的记账与遍历语义：
@@ -296,44 +295,40 @@ export async function readOrderedEpisodeIds(projectDir: string): Promise<string[
   return [...sources.outlines].sort((a, b) => a.index - b.index).map((o) => o.id);
 }
 
-/** beat 的候选 episode ids（episodeId 直挂 + scene 单挂 + presentationSpans 全展开——M:N 场跨多章）。 */
-function beatEpisodeCandidates(beat: PromiseBeat, sceneById: Map<string, SceneNode>): string[] {
+/** beat 的候选 episode ids（episodeId 直挂 + scene 单源解析，覆盖 placement/spans/episodeId/chapter）。 */
+function beatEpisodeCandidates(
+  beat: PromiseBeat,
+  sceneById: Map<string, SceneNode>,
+  episodes?: readonly EpisodeAccessorInput[],
+): string[] {
   const out: string[] = [];
   if (beat.episodeId !== undefined) out.push(beat.episodeId);
   const scene = sceneById.get(beat.sceneRef);
-  if (scene !== undefined) {
-    if (scene.episodeId !== undefined) out.push(scene.episodeId);
-    for (const span of scene.presentationSpans ?? []) out.push(span.episodeId);
-  }
+  if (scene !== undefined) out.push(...resolveSceneEpisodeIds(scene, episodes));
   return out;
 }
 
-/**
- * beat 是否归属某 episode：episodeId 直挂 OR scene 命中（isSceneInEpisode 单源——episodeId / spans M:N）。
- * chapterBeats / beatsNextEpisode 的 membership 判定（离散目标 episode 直判）。
- */
+/** beat 是否归属某 episode：episodeId 直挂 OR scene 命中（resolveSceneEpisodeIds 单源）。 */
 function beatInEpisode(
   beat: PromiseBeat,
   episodeId: string,
   sceneById: Map<string, SceneNode>,
+  episodes?: readonly EpisodeAccessorInput[],
 ): boolean {
   if (beat.episodeId === episodeId) return true;
   const scene = sceneById.get(beat.sceneRef);
-  return scene !== undefined && isSceneInEpisode(scene, episodeId);
+  return scene !== undefined && resolveSceneEpisodeIds(scene, episodes).includes(episodeId);
 }
 
-/**
- * beat 的归属 episode index（beatsBefore/beatsThrough 的序判定）：候选 episodes 的**最小** index
- * （多候选 = M:N 跨章场——取最早呈现章：beat 在读者首次见到的场发生；确定性归一）。候选全不可解析
- * （dangling sceneRef 且无 episodeId）→ null（序判定排除该 beat，机械跳过 mirror assemble ③ dangling）。
- */
+/** beat 的归属 episode index：候选 episodes 的最小 index（dangling → null）。 */
 function beatMinEpisodeIndex(
   beat: PromiseBeat,
   sceneById: Map<string, SceneNode>,
   indexById: Map<string, number>,
+  episodes?: readonly EpisodeAccessorInput[],
 ): number | null {
   let min: number | null = null;
-  for (const epId of beatEpisodeCandidates(beat, sceneById)) {
+  for (const epId of beatEpisodeCandidates(beat, sceneById, episodes)) {
     const idx = indexById.get(epId);
     if (idx !== undefined && (min === null || idx < min)) min = idx;
   }
@@ -377,20 +372,21 @@ export interface MaterializeChapterSummaryResult {
 function readChapterSummaryBasisClosure(
   projectId: string,
   projectDir: string,
+  episodeId: string,
 ):
   | { work: { namespace: 'project'; workId: string; registryId: string }; sourceRefs: SourceRef[] }
   | undefined {
-  // 身份闸（mirror sourceObserver.resolveProjectSource）：registration + meta.id + registryId 配对。
   const registration = getProject(path.resolve(projectDir));
   if (registration === undefined || registration.projectId !== projectId) return undefined;
   let documentSha256: string;
   let version = 0;
   let workId: string;
+  let doc: Record<string, unknown>;
   try {
-    // 单读变体（root 2026-10-21 producer-proof）：doc 解析与 contentHash 指纹同源同刻。
     const read = readNativeChapterProjectDocumentWithSha(projectDir);
+    doc = read.doc as Record<string, unknown>;
     documentSha256 = read.sha256;
-    const meta = (read.doc.meta as { id?: unknown; version?: unknown } | undefined) ?? undefined;
+    const meta = (doc.meta as { id?: unknown; version?: unknown } | undefined) ?? undefined;
     workId = typeof meta?.id === 'string' && meta.id.length > 0 ? meta.id : '';
     if (typeof meta?.version === 'number' && Number.isFinite(meta.version) && meta.version >= 0) {
       version = meta.version;
@@ -400,34 +396,29 @@ function readChapterSummaryBasisClosure(
   }
   if (workId === '') return undefined;
   const work = { namespace: 'project' as const, workId, registryId: projectId };
-  let worldSha256: string;
-  try {
-    ({ valueSha256: worldSha256 } = readNativeChapterWorldSource(projectId));
-  } catch {
-    return undefined;
+  const sourceRefs: SourceRef[] = [
+    {
+      work,
+      domain: 'project-document',
+      sourceId: 'project.yaml',
+      clock: 'project-document-version',
+      revision: String(version),
+      contentHash: documentSha256,
+      locator: { kind: 'project-document', key: 'project.yaml' },
+    },
+  ];
+  const chapterId = resolveEpisodeChapterIdFromProjectDoc(doc, episodeId);
+  if (chapterId !== undefined) {
+    const observedChapter = observeSourceLive(projectDir, {
+      work,
+      domain: 'chapter-file',
+      sourceId: chapterId,
+    });
+    if (observedChapter.ok) {
+      sourceRefs.push(observedChapter.observation.ref);
+    }
   }
-  return {
-    work,
-    sourceRefs: [
-      {
-        work,
-        domain: 'project-document',
-        sourceId: 'project.yaml',
-        clock: 'project-document-version',
-        revision: String(version),
-        contentHash: documentSha256,
-        locator: { kind: 'project-document', key: 'project.yaml' },
-      },
-      {
-        work,
-        domain: 'world-projection',
-        sourceId: projectId,
-        clock: 'world-projection-sha',
-        revision: worldSha256,
-        locator: { kind: 'world-projection', key: projectId },
-      },
-    ],
-  };
+  return { work, sourceRefs };
 }
 
 /**
@@ -451,7 +442,7 @@ export async function materializeChapterSummaryCore(
   summaryReindexDeps?: ChapterReindexDeps,
 ): Promise<MaterializeChapterSummaryResult> {
   // ── task2 S5：依赖闭包锚定（TOCTOU 安全序——先于一切数据读取，见 readChapterSummaryBasisClosure）──
-  const basisClosure = readChapterSummaryBasisClosure(projectId, projectDir);
+  const basisClosure = readChapterSummaryBasisClosure(projectId, projectDir, episodeId);
   if (basisClosure === undefined) {
     getLogger().warn(
       { projectId, episodeId },
@@ -598,14 +589,14 @@ export async function materializeChapterSummaryCore(
   const beatsThrough: PromiseBeat[] = [];
   const chapterBeats: PromiseBeat[] = [];
   const beatsNextEpisode: PromiseBeat[] = [];
+  const { sceneById, outlines } = sources;
   for (const beat of sources.beats) {
-    if (beatInEpisode(beat, episodeId, sources.sceneById)) chapterBeats.push(beat);
-    if (nextEpisodeId !== null && beatInEpisode(beat, nextEpisodeId, sources.sceneById)) {
+    if (beatInEpisode(beat, episodeId, sceneById, outlines)) chapterBeats.push(beat);
+    if (nextEpisodeId !== null && beatInEpisode(beat, nextEpisodeId, sceneById, outlines)) {
       beatsNextEpisode.push(beat);
     }
     if (n !== null) {
-      // n null 时 before/through 边界不可判 → 两窗皆空（③ stage 窗降级，assemble 另记 degradedNote）。
-      const minIdx = beatMinEpisodeIndex(beat, sources.sceneById, indexById);
+      const minIdx = beatMinEpisodeIndex(beat, sceneById, indexById, outlines);
       if (minIdx !== null) {
         if (minIdx < n) beatsBefore.push(beat);
         if (minIdx <= n) beatsThrough.push(beat);

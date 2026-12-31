@@ -344,8 +344,8 @@ describe('SearchBoost research picker', () => {
     const chat = document.querySelector('.agent-panel-main');
     await userEvent.click(screen.getByRole('button', { name: 'More actions' }));
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Web research' }));
+    expect(await screen.findByRole('textbox', { name: 'Research question' })).toBeVisible();
     await ready();
-    expect(screen.getByRole('textbox', { name: 'Research question' })).toBeVisible();
     expect(chat).toBe(document.querySelector('.agent-panel-main'));
     expect(chat).not.toBeVisible();
     expect(screen.getByRole('tab', { name: 'Chat' })).toBeInTheDocument();

@@ -17,6 +17,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../src/shared/i18n/useI18n', () => ({
   useI18n: (locale: string) => ({
     t: (key: string) => key,
+    tOr: (_key: string, fallback: string) => fallback,
     tArray: () => [],
     ready: true,
   }),
@@ -27,6 +28,7 @@ vi.mock('../src/shared/i18n/useI18n', () => ({
 
 import { CraftPage } from '../src/features/craft/CraftPage';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useCraftStore } from '../src/shared/store/craftStore';
 import type { CraftCard } from '@closure/shared-contracts';
 
 function deconCardFixture(teachings: CraftCard['teachings']): CraftCard {
@@ -126,8 +128,10 @@ describe('来源徽章（originKind additive）', () => {
       mainView: 'page',
       activePage: 'craft',
       agentPanelOpen: false,
-      craftCardDetailId: 'card-aaaaaaaaaaaa',
     } as any);
+    useCraftStore.setState({
+      craftCardDetailId: 'card-aaaaaaaaaaaa',
+    });
     await act(async () => {
       render(<CraftPage />);
     });
@@ -157,12 +161,14 @@ describe('来源徽章（originKind additive）', () => {
       mainView: 'page',
       activePage: 'craft',
       agentPanelOpen: false,
+    } as any);
+    useCraftStore.setState({
       craftCardDetailId: 'card-aaaaaaaaaaaa',
       // 清上一测遗留详情（真 store 跨测试存续——不清则 loadCraftCard 守卫短路不重拉）。
       craftCardDetail: null,
       craftCardDetailLoading: false,
       craftCardDetailError: null,
-    } as any);
+    });
     await act(async () => {
       render(<CraftPage />);
     });
@@ -179,11 +185,13 @@ describe('来源三级徽章（originTier additive——E10.4 W3）', () => {
       mainView: 'page',
       activePage: 'craft',
       agentPanelOpen: false,
+    } as any);
+    useCraftStore.setState({
       craftCardDetailId: 'card-aaaaaaaaaaaa',
       craftCardDetail: null,
       craftCardDetailLoading: false,
       craftCardDetailError: null,
-    } as any);
+    });
   }
 
   it('三值渲染：community/criticism/original 各显徽章 + 与 originKind 徽章并列同位', async () => {

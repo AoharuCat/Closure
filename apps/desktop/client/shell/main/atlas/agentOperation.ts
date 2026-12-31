@@ -9,7 +9,7 @@ import {
   readHeldAtlasToolOperationForProject,
   readHeldAtlasCapabilitiesForProject,
 } from '../runtime/piDurable/dialogueHostRegistry';
-import { nativeSourceHash, nativeSourceJson } from '../runtime/piDurable/nativeOperationTool';
+import { nativeSourceHash, nativeSourceJson } from '@closure/shell-core/core/storeRuntimeCore';
 import { atlasBootstrapWorkspaceParamsSchema, bootstrapAtlasWorkspace } from './agentActions';
 import { hasCurrentRootAtlasStep, readCurrentRootAtlasGate } from './agentOperationProof';
 

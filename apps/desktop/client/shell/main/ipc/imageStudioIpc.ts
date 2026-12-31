@@ -1,16 +1,7 @@
 import { nativeImage } from 'electron';
 import { createHash, randomUUID } from 'node:crypto';
-import {
-  existsSync,
-  lstatSync,
-  mkdirSync,
-  writeFileSync,
-  openSync,
-  closeSync,
-  fsyncSync,
-  linkSync,
-  unlinkSync,
-} from 'node:fs';
+// biome-ignore format: keep imports within god-file line budget
+import { existsSync, lstatSync, mkdirSync, writeFileSync, openSync, closeSync, fsyncSync, linkSync, unlinkSync } from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
@@ -28,28 +19,37 @@ import {
   type StudioWireResult,
 } from '@closure/shared-contracts/contracts/image-studio';
 import { defineGuardedIpcDomain, GUARDED_IPC_SANDBOX_READONLY_ERROR } from '../security/guardedIpc';
-import { captureAuthorizedNativeProject, requireCurrentMainFrame } from './nativeProjectAuthority';
+import {
+  captureAuthorizedNativeProject,
+  requireCurrentMainFrame,
+} from '../core/nativeProjectAuthority';
 import { loadVerifiedProjectDocument } from './projectIdentity';
-import { getProject } from '../db/projectRepository';
-import { listAssets, upsertAsset } from '../db/assetRepository';
+import {
+  loadStudioProjectDocument,
+  SHOWCASE_AI_COMMAND_NAMES,
+  SHOWCASE_READONLY_STUDIO_ACTIONS,
+} from './imageStudioDocLoader';
+import { getProject } from '@closure/storage-engine/db/projectRepository';
+import { listAssets, upsertAsset } from '@closure/storage-engine/db/assetRepository';
 import {
   bindVisualAssetUse,
   getVisualAsset,
   upsertVisualAsset,
-} from '../db/visualRegistryRepository';
+} from '@closure/storage-engine/db/visualRegistryRepository';
 import {
   assertDirectImagePromptAllowed,
   assertStudioMediaUseAllowed,
-} from '../imageStudio/visualDualTrackGuard';
-import { buildProjectPath } from './projectIpcHelpers';
-import { withProjectLock } from '../fs/projectWriteLock';
-import { notifyUI } from './toolNotify';
+} from '@closure/media-research/imageStudio/visualDualTrackGuard';
+import { buildProjectPath } from '@closure/shell-core/ipc/projectIpcHelpers';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
+import { notifyUI } from '@closure/shell-core/core/toolNotify';
 import { reportProjectDocumentSaved, observeSourceLive, qualifySource } from '../fs/sourceObserver';
 import {
   ensureImageOperationApiForProject,
   heldImageOperationApiForProject,
 } from '../runtime/piDurable/dialogueHostRegistry';
-import { nativeSourceHash } from '../runtime/piDurable/nativeOperationTool';
+import '../imageStudio/imageOperation';
+import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import type { ImageOperationPreparation } from '@closure/shared-contracts';
 import {
   prepareImageOperationTarget,
@@ -59,13 +59,13 @@ import {
 import { reviewImageOperationPixels } from '../imageStudio/imageOperationReview';
 import { readStudioImageOperationHistory } from '../imageStudio/imageOperationRecords';
 import { saveProject } from '../sync';
-import { readBounded, ordinaryPath } from '../imageStudio/imageStudioFiles';
+import { readBounded, ordinaryPath } from '@closure/media-research/imageStudio/imageStudioFiles';
 import {
   readStudioContextSubject,
   studioSourceEntries,
   studioUsageTargets,
   assertStudioUsageTarget,
-} from '../imageStudio/imageStudioUsage';
+} from '@closure/media-research/imageStudio/imageStudioUsage';
 import {
   applyGlobalStudioCommand,
   applyStudioCommand,
@@ -78,24 +78,13 @@ import {
   STUDIO_STATE_RELATIVE,
   STUDIO_STATE_BYTES,
   type StudioStorePorts,
-} from '../imageStudio/store';
-import { transformParagraphAsync, translateDictionaryAsync } from '../imageStudio/studioAiService';
-import { clearImageConnectionUnknown } from '../imageStudio/imageOperationConnection';
+} from '@closure/media-research/imageStudio/store';
+import {
+  transformParagraphAsync,
+  translateDictionaryAsync,
+} from '@closure/media-research/imageStudio/studioAiService';
+import { clearImageConnectionUnknown } from '@closure/media-research/imageStudio/imageOperationConnection';
 import { isShowcaseSandboxTarget, SHOWCASE_SANDBOX_READONLY_ERROR } from './showcaseSandboxIpc';
-const SHOWCASE_READONLY_STUDIO_ACTIONS = new Set([
-  'import',
-  'bind',
-  'draft-handoff',
-  'operation-prepare',
-  'operation-plan',
-  'operation',
-  'operation-review',
-]);
-const SHOWCASE_AI_COMMAND_NAMES = new Set([
-  'paragraph.transform',
-  'dictionary.translate',
-  'dictionary.retranslate',
-]);
 const base = z.object({ projectDir: z.string().min(1).max(4096) });
 const withBinding = <T extends z.ZodRawShape>(shape: T) =>
   base.extend({ binding: studioBindingSchema, ...shape }).strict();
@@ -322,7 +311,11 @@ export function registerImageStudioIpc(): void {
           ) {
             throw new StudioError('unavailable', SHOWCASE_SANDBOX_READONLY_ERROR);
           }
-          const verified = await loadVerifiedProjectDocument(authority.projectPath, registration);
+          const verified = await loadStudioProjectDocument(
+            authority.projectPath,
+            registration,
+            input.action === 'open' || input.action === 'read',
+          );
           authority.assertCurrent();
           if (!verified.document)
             throw new StudioError('unavailable', 'project identity unavailable');

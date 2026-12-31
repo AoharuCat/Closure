@@ -3,12 +3,13 @@ import type {
   GlobalMaterialRunBudgetResult,
   GlobalMaterialRunBudgetSnapshot,
 } from '@closure/shared-contracts';
-import { Button, Field, Input, MessageBar, MessageBarBody } from '../../shared/components/fluent';
+import { Button, Field, Input } from '../../shared/components/fluent';
 import { SettingsCard } from '../../shared/components/settings/SettingsCard';
 import {
   readGlobalMaterialBudget,
   updateGlobalMaterialBudget,
 } from '../../shared/api/localEmbedding';
+import { AlertBanner } from '../../shared/components/feedback';
 
 type Props = {
   t: (key: string, vars?: Record<string, string | number>) => string;
@@ -93,14 +94,14 @@ export function GlobalMaterialBudgetCard({ t }: Props) {
       layout="stacked"
     >
       {snapshot?.phase === 'unconfigured' ? (
-        <MessageBar intent="info">
-          <MessageBarBody>{t('embeddingSettings.globalBudget.unconfigured')}</MessageBarBody>
-        </MessageBar>
+        <AlertBanner intent="info">
+{t('embeddingSettings.globalBudget.unconfigured')}
+</AlertBanner>
       ) : null}
       {snapshot?.phase === 'invalid' ? (
-        <MessageBar intent="error">
-          <MessageBarBody>{t('embeddingSettings.globalBudget.invalid')}</MessageBarBody>
-        </MessageBar>
+        <AlertBanner intent="error">
+{t('embeddingSettings.globalBudget.invalid')}
+</AlertBanner>
       ) : null}
       {snapshot?.phase === 'configured' ? (
         <>
@@ -135,30 +136,24 @@ export function GlobalMaterialBudgetCard({ t }: Props) {
         </>
       ) : null}
       {notice?.kind === 'saved' ? (
-        <MessageBar intent="success">
-          <MessageBarBody>{t('embeddingSettings.globalBudget.saved')}</MessageBarBody>
-        </MessageBar>
+        <AlertBanner intent="success">
+{t('embeddingSettings.globalBudget.saved')}
+</AlertBanner>
       ) : null}
       {notice?.kind === 'rejected' ? (
-        <MessageBar intent={notice.error === 'budget-changed' ? 'warning' : 'error'}>
-          <MessageBarBody>
-            {t(`embeddingSettings.globalBudget.rejected.${notice.error}`)}
-          </MessageBarBody>
-        </MessageBar>
+        <AlertBanner intent={notice.error === 'budget-changed' ? 'warning' : 'error'}>
+{t(`embeddingSettings.globalBudget.rejected.${notice.error}`)}
+</AlertBanner>
       ) : null}
       {notice?.kind === 'save-failed' ? (
-        <MessageBar intent="error">
-          <MessageBarBody>
-            {t('embeddingSettings.globalBudget.saveFailed', { reason: notice.reason })}
-          </MessageBarBody>
-        </MessageBar>
+        <AlertBanner intent="error">
+{t('embeddingSettings.globalBudget.saveFailed', { reason: notice.reason })}
+</AlertBanner>
       ) : null}
       {readError ? (
-        <MessageBar intent="error">
-          <MessageBarBody>
-            {t('embeddingSettings.globalBudget.readFailed', { reason: readError })}
-          </MessageBarBody>
-        </MessageBar>
+        <AlertBanner intent="error">
+{t('embeddingSettings.globalBudget.readFailed', { reason: readError })}
+</AlertBanner>
       ) : null}
       <div className="embedding-settings-actions">
         <Button onClick={() => void readBudget()} disabled={reading || saving}>

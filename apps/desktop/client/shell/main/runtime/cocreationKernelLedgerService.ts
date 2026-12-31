@@ -48,30 +48,38 @@ import {
   resolveAuthoritativeProjectId,
   resolveProjectIdReadCandidates,
   resolveProjectSqlitePath,
-} from '../db/projectDatabase';
-import { appendLedgerEvent } from '../db/projectLedgerEvents';
+} from '@closure/storage-engine/db/projectDatabase';
+import { appendLedgerEvent } from '@closure/storage-engine/db/projectLedgerEvents';
 import {
   auditPovOmniscientLeaks,
   formatPovKnowledgeBoundaryContext,
   projectCharacterKnowledgeAtHorizon,
-} from '../db/projectLedgerPovAudit';
+} from '@closure/storage-engine/db/projectLedgerPovAudit';
 import {
   projectFooterForeshadowReminder,
   projectForeshadowGanttRows,
   upsertForeshadowItem as upsertForeshadowItemDb,
   type ForeshadowLockableField,
-} from '../foreshadow/foreshadowLedgerService';
+} from '@closure/storage-engine/foreshadow/foreshadowLedgerService';
 import {
   buildVolumeRetrospective as buildVolumeRetrospectiveDb,
+  getVolumeRetrospectiveFromMacroDb,
   loadNextVolumeOpeningContext,
-  type VolumeRetrospectivePayload,
+  updateVolumeRetrospectiveNotesInMacroDb,
 } from '../foreshadow/volumeRetrospectiveEngine';
-import { executeThreeWayRetrieval } from '../graphRag/threeWayRetrieval';
+import { executeThreeWayRetrieval } from '@closure/storage-engine/graphRag/threeWayRetrieval';
 import { resolveProductionThreeWayEmbedder } from '../graphRag/threeWayProductionBridge';
-import { withProjectLock } from '../fs/projectWriteLock';
-import { stripRestrictedTextBlocks } from '../ipc/toolHandlers/restrictedBlockSanitizer';
-import { assertNoSecretLeakInDto } from '../security/strictSecretVault';
-import type { ResolvedSecurityScope } from '../security/securityAndScopeMiddleware';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
+import {
+  deriveStableEditDiffPatternKey,
+  evaluateAndRetainEditDiffTaste,
+  tombstoneRejectedEditDiffTaste,
+} from './cocreationEditDiffTaste';
+export { deriveStableEditDiffPatternKey };
+import { stripRestrictedTextBlocks } from '@closure/shell-core/core/restrictedBlockSanitizer';
+import { assertNoSecretLeakInDto } from '@closure/shell-core/security/strictSecretVault';
+import { tryResolveShowcaseChapterPovKnowledge } from '../ipc/showcaseAuthorialSeed';
+import type { ResolvedSecurityScope } from '@closure/shell-core/security/securityAndScopeMiddleware';
 
 const LEGACY_STYLE_LEDGER_ID = 'style_learning_pairs';
 const STYLE_LEDGER_KIND = 'style_learning_pairs';
@@ -299,8 +307,15 @@ export async function recordStyleDiffOp(
     }
     const next = upsertStyleRevisionPair(existing, pair);
     writeStylePairsToDb(db, resolveCocreationProjectId(input.projectPath), targetScope, next);
+    const tasteSuggestion = evaluateAndRetainEditDiffTaste({
+      input,
+      pair,
+      existing,
+      allowAdult,
+      targetScope,
+    });
     const total = readAllowedStylePairsFromDb(db, allowedRatingScopesForTrack(scope)).length;
-    return { recorded: true, pair, total };
+    return { recorded: true, pair, total, ...(tasteSuggestion ? { tasteSuggestion } : {}) };
   });
 }
 
@@ -321,12 +336,17 @@ export async function reviewStyleSampleOp(
             : { type: 'note' as const, id: input.id, authorNote: input.authorNote ?? '' };
 
     const projectId = resolveCocreationProjectId(input.projectPath);
+    let matchedPair: StyleRevisionPair | undefined;
     for (const targetScope of allowed) {
       const existing = readStylePairsByScopeFromDb(db, targetScope);
-      if (existing.some((p) => p.id === input.id)) {
-        const next = reviewStyleRevisionPair(existing, action);
-        writeStylePairsToDb(db, projectId, targetScope, next);
+      const found = existing.find((p) => p.id === input.id);
+      if (found) {
+        matchedPair = found;
+        writeStylePairsToDb(db, projectId, targetScope, reviewStyleRevisionPair(existing, action));
       }
+    }
+    if (input.action === 'reject') {
+      tombstoneRejectedEditDiffTaste(input.projectPath, matchedPair, input.id);
     }
     const visible = readAllowedStylePairsFromDb(db, allowed);
     return { ok: true, pairs: visible };
@@ -756,59 +776,19 @@ export interface UpdateVolumeRetrospectiveNotesInput {
   readonly targetChapterId?: string | null;
 }
 
-function parseRetroRowToDto(row: Record<string, unknown>): VolumeRetrospectiveRecordDto | null {
-  try {
-    const parsed = JSON.parse(String(row.payload_json)) as Record<string, unknown> | null;
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
-    return {
-      retroId: String(row.retro_id),
-      projectId: String(row.project_id),
-      volumeId: String(row.volume_id),
-      volumeIndex: Number(row.volume_index),
-      startChapterOrder: Number(row.start_chapter_order),
-      endChapterOrder: Number(row.end_chapter_order),
-      ratingScope: row.rating_scope === 'adult_only' ? 'adult_only' : 'general',
-      payload: parsed,
-      handoffPrompt: String(row.handoff_prompt ?? ''),
-      createdAtMs: Number(row.created_at_ms),
-      updatedAtMs: Number(row.updated_at_ms),
-    };
-  } catch {
-    return null;
-  }
-}
-
-function spliceRetroPromptSection(prompt: string, tag: string, items: readonly string[]): string {
-  const cleaned = items
-    .map((s) => s.trim())
-    .filter(Boolean)
-    .slice(0, 8);
-  const blockRe = new RegExp(`(?:\\n)?\\[${tag}\\](?:\\n(?!\\[)[^\\n]*)*`, 'g');
-  const base = prompt.replace(blockRe, '').trimEnd();
-  if (cleaned.length === 0) return base;
-  return `${base}\n[${tag}]\n${cleaned.map((line) => `- ${line}`).join('\n')}`;
-}
-
 export function getVolumeRetrospectiveOp(
   input: GetVolumeRetrospectiveInput,
   scope: ResolvedSecurityScope,
 ): VolumeRetrospectiveRecordDto | null {
-  const allowed = allowedRatingScopesForTrack(scope);
+  const allowAdult = doesEffectiveRatingTrackAllowAdult(scope.ratingTrack.track);
   const candidates = resolveProjectIdReadCandidates(input.projectPath, input.projectId);
   return withExistingProjectDbReadonly(input.projectPath, (db) => {
-    const placeholders = candidates.map(() => '?').join(',');
-    const scopeClause = allowed.length === 1 ? 'AND rating_scope = ?' : '';
-    const params: unknown[] = [...candidates, input.volumeId.trim()];
-    if (allowed.length === 1) params.push(allowed[0]);
-    params.push(candidates[0]!);
-    const row = db
-      .prepare(
-        `SELECT * FROM project_volume_retrospectives
-         WHERE project_id IN (${placeholders}) AND volume_id = ? ${scopeClause}
-         ORDER BY CASE WHEN project_id = ? THEN 0 ELSE 1 END, updated_at_ms DESC LIMIT 1`,
-      )
-      .get(...params) as Record<string, unknown> | undefined;
-    return row ? parseRetroRowToDto(row) : null;
+    const rec = getVolumeRetrospectiveFromMacroDb(db, {
+      projectIds: candidates,
+      volumeId: input.volumeId.trim(),
+      allowAdult,
+    });
+    return rec ? { ...rec, payload: rec.payload as unknown as Record<string, unknown> } : null;
   });
 }
 
@@ -823,73 +803,20 @@ export async function updateVolumeRetrospectiveNotesOp(
     );
   }
   const projectId = resolveCocreationProjectId(input.projectPath, input.projectId);
-  const allowed = allowedRatingScopesForTrack(scope);
-  const targetScopes = input.ratingScope ? [input.ratingScope] : allowed;
+  const targetScopes = input.ratingScope ? [input.ratingScope] : allowedRatingScopesForTrack(scope);
   return withProjectLock(input.projectPath, () => {
     const db = openProjectSqliteDatabase(input.projectPath);
     migrateLegacyProjectIdInProjectDb(db, input.projectPath, projectId);
-    const scopePlaceholders = targetScopes.map(() => '?').join(',');
-    const row = db
-      .prepare(
-        `SELECT * FROM project_volume_retrospectives
-         WHERE project_id = ? AND volume_id = ? AND rating_scope IN (${scopePlaceholders})
-         ORDER BY updated_at_ms DESC LIMIT 1`,
-      )
-      .get(projectId, input.volumeId.trim(), ...targetScopes) as
-      | Record<string, unknown>
-      | undefined;
-    if (!row) return null;
-    const dto = parseRetroRowToDto(row);
-    if (!dto) return null;
-    const payload = { ...(dto.payload as unknown as VolumeRetrospectivePayload) };
-    const nextHighlights =
-      input.authorHighlights !== undefined
-        ? input.authorHighlights.map((s) => s.trim()).filter(Boolean)
-        : [...(payload.authorHighlights ?? [])];
-    const nextMandates =
-      input.nextVolumeMandates !== undefined
-        ? input.nextVolumeMandates.map((s) => s.trim()).filter(Boolean)
-        : [...(payload.nextVolumeMandates ?? [])];
-    const nextPayload: VolumeRetrospectivePayload = {
-      ...payload,
-      authorHighlights: nextHighlights,
-      nextVolumeMandates: nextMandates,
-    };
-    let nextPrompt = spliceRetroPromptSection(
-      dto.handoffPrompt,
-      'author_highlights',
-      nextHighlights,
-    );
-    nextPrompt = spliceRetroPromptSection(nextPrompt, 'next_volume_mandates', nextMandates);
-    const now = Date.now();
-    db.transaction(() => {
-      db.prepare(
-        `UPDATE project_volume_retrospectives
-         SET payload_json = ?, handoff_prompt = ?, updated_at_ms = ?
-         WHERE retro_id = ?`,
-      ).run(JSON.stringify(nextPayload), nextPrompt, now, dto.retroId);
-      appendLedgerEvent(db, {
-        projectId,
-        entityKind: 'volume_retrospective',
-        entityId: dto.retroId,
-        chapterOrder: dto.endChapterOrder,
-        actor: 'author',
-        opType: 'volume_retrospective.update_notes',
-        ratingScope: dto.ratingScope,
-        payload: {
-          volumeId: dto.volumeId,
-          authorHighlights: nextHighlights,
-          nextVolumeMandates: nextMandates,
-        },
-        createdAtMs: now,
-      });
-    })();
-    return {
-      ...dto,
-      payload: nextPayload as unknown as Record<string, unknown>,
-      handoffPrompt: nextPrompt,
-      updatedAtMs: now,
-    };
+    const updated = updateVolumeRetrospectiveNotesInMacroDb(db, {
+      projectId,
+      volumeId: input.volumeId.trim(),
+      targetScopes,
+      authorHighlights: input.authorHighlights,
+      nextVolumeMandates: input.nextVolumeMandates,
+    });
+    return updated
+      ? { ...updated, payload: updated.payload as unknown as Record<string, unknown> }
+      : null;
   });
 }
 
@@ -900,7 +827,7 @@ export function getNextVolumeOpeningContextOp(
   const ctx = withExistingProjectDbReadonly(input.projectPath, (db) => {
     const projectId = resolveStoredProjectIdInTable(
       db,
-      'project_volume_retrospectives',
+      'project_macro_reviews',
       input.projectPath,
       input.projectId,
     );
@@ -910,11 +837,7 @@ export function getNextVolumeOpeningContextOp(
       targetTrack: scope.ratingTrack.track,
     });
   });
-  if (!ctx) return null;
-  return {
-    ...ctx,
-    payload: ctx.payload as unknown as Record<string, unknown>,
-  };
+  return ctx ? { ...ctx, payload: ctx.payload as unknown as Record<string, unknown> } : null;
 }
 
 export function auditChapterPovOp(
@@ -922,26 +845,22 @@ export function auditChapterPovOp(
   scope: ResolvedSecurityScope,
 ): AuditChapterPovIpcResult {
   const projected =
-    withExistingProjectDbReadonly(input.projectPath, (db) => {
-      const projectId = resolveStoredProjectIdInTable(
-        db,
-        'project_knowledge_events',
-        input.projectPath,
-        input.projectId,
-      );
-      return projectCharacterKnowledgeAtHorizon(db, {
-        projectId,
-        chapterOrder: input.chapterOrder,
-        atChapterId: input.atChapterId,
-        chapterTimeHorizon: input.chapterTimeHorizon,
-        includeHorizonChapter: input.includeHorizonChapter,
-        characterId: input.characterId,
+    tryResolveShowcaseChapterPovKnowledge(input) ??
+    withExistingProjectDbReadonly(input.projectPath, (db) =>
+      projectCharacterKnowledgeAtHorizon(db, {
+        ...input,
+        projectId: resolveStoredProjectIdInTable(
+          db,
+          'project_knowledge_events',
+          input.projectPath,
+          input.projectId,
+        ),
         targetTrack: scope.ratingTrack.track,
-      });
-    }) ?? [];
-  const audit = auditPovOmniscientLeaks(input.chapterText, input.claims, projected);
+      }),
+    ) ??
+    [];
   return {
-    ...audit,
+    ...auditPovOmniscientLeaks(input.chapterText, input.claims, projected),
     effectiveRatingTrack: scope.ratingTrack.track,
     boundaryContext: formatPovKnowledgeBoundaryContext(projected),
   };

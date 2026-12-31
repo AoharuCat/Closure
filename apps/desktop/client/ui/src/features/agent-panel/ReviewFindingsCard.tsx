@@ -1,6 +1,7 @@
+import './agent-chain-review.css';
 import { useId, useState } from 'react';
 import { useAppStore } from '../../shared/store/appStore';
-import { isProjectRunActive } from '../../shared/store/agentSessionSlice';
+import { isProjectRunActive } from '../../shared/store/agentSessionHelpers';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { CollapseMotion } from '../../shared/components/motion';
 import type { AgentMessage } from '../../shared/store/agentSlice';
@@ -12,6 +13,7 @@ import { CardFluentIcon } from './fluentCardIcons';
 import { ChapterResultStatus, chapterResultState } from './ChapterResultStatus';
 import { ChapterManuscriptLink } from './ChapterManuscriptLink';
 import type { ManuscriptCardContext } from '../writing/manuscriptInspection';
+import { Button } from '../../shared/components/fluent';
 
 /**
  * Story 3.7 #2（design D5/D5b）：Reader-Audit findings 结构化卡组。
@@ -281,7 +283,9 @@ export function ReviewFindingsCard({
                   >
                     <div className="insight-card-child-actions">
                       {/* D3「应用并补充」：预填输入框不直发；stale 时随全组禁用，agentLoading 不限（D11）。 */}
-                      <button
+                      <Button
+                        appearance="transparent"
+                        size="small"
                         type="button"
                         className="insight-card-btn insight-card-btn--apply"
                         disabled={stale}
@@ -295,7 +299,7 @@ export function ReviewFindingsCard({
                         }}
                       >
                         {t('agent.insight.applyAndSupplement')}
-                      </button>
+                      </Button>
                     </div>
                   </InsightCard>
                 </li>

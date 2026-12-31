@@ -2,12 +2,14 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { DocumentRegular, FlagRegular, GlobeRegular, InfoRegular } from '@fluentui/react-icons';
 import { useAppStore } from '../../shared/store/appStore';
+import { useChapterReviewStore } from '../../shared/store/chapterReviewStore';
 import { useToastStore } from '../../shared/store/toastStore';
 import { getSessionProject } from '../../shared/store/agentEvents';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { Button, FluentIcon } from '../../shared/components/fluent';
 import { renderAgentErrorMessage } from '../../shared/utils/agentErrorDisplay';
 import { lastRetryableUserMessage } from '../agent-panel/messageGrouping';
+import { BrokenCheckpointResetAction } from '../agent-panel/BrokenCheckpointResetAction';
 import type { ChainRunState } from '../../shared/store/chainStreamBuffer';
 import type { ChainTimelineState } from '../../shared/store/chainTimeline';
 import { openWriting } from '../editor/openWriting';
@@ -21,12 +23,14 @@ import {
 } from './chainTimelineView';
 import {
   buildOutcomeDiagnosticText,
+  canContinueChainFromCheckpoint,
   humanizeOutcomeErrorLine,
-  isAuthorityRevokedErrorLine,
+  isBrokenCurrentCheckpointErrorLine,
+  isTerminalUnresumableErrorLine,
 } from './chainOutcomeProjection';
+import { FieldError } from '../../shared/components/feedback';
 
 /** Writing chain terminal outcome zone (completed / error / aborted) + pending candidate slot. */
-
 export function ChainOutcome({
   sessionId,
   run,
@@ -36,21 +40,15 @@ export function ChainOutcome({
   sessionId: string;
   run: ChainRunState;
   timeline: ChainTimelineState | undefined;
-  /** W4 组件挂载槽（chapter_candidate 待落盘审阅——产物区顶部）。 */
   children?: ReactNode;
 }) {
   const {
-    pausedReviewBySession,
     pendingPatchBySession,
     novelChapters,
     projectPath,
     resolvedLocale,
-    setActiveSidebarPanel,
+    setActivePage,
     setAgentPanelOpen,
-    reviewContinue,
-    reviewAbort,
-    resumeBusy,
-    resumeError,
     agentSessionId,
     agentMessages,
     activeSessionRunning,
@@ -59,17 +57,12 @@ export function ChainOutcome({
     sendAgentMessage,
   } = useAppStore(
     useShallow((s) => ({
-      pausedReviewBySession: s.pausedReviewBySession,
       pendingPatchBySession: s.pendingPatchBySession,
       novelChapters: s.novelChapters,
       projectPath: s.currentProject?.path,
       resolvedLocale: s.resolvedLocale,
-      setActiveSidebarPanel: s.setActiveSidebarPanel,
+      setActivePage: s.setActivePage,
       setAgentPanelOpen: s.setAgentPanelOpen,
-      reviewContinue: s.reviewContinue,
-      reviewAbort: s.reviewAbort,
-      resumeBusy: Boolean(s.reviewResumingBySession?.[sessionId]),
-      resumeError: s.reviewResumeErrorBySession?.[sessionId],
       agentSessionId: s.agentSessionId,
       agentMessages: s.agentMessages,
       activeSessionRunning: s.activeSessionRunning,
@@ -78,37 +71,52 @@ export function ChainOutcome({
       sendAgentMessage: s.sendAgentMessage,
     })),
   );
+  const { pausedReviewBySession, reviewContinue, reviewAbort, resumeBusy, resumeError } =
+    useChapterReviewStore(
+      useShallow((s) => ({
+        pausedReviewBySession: s.pausedReviewBySession,
+        reviewContinue: s.reviewContinue,
+        reviewAbort: s.reviewAbort,
+        resumeBusy: Boolean(s.reviewResumingBySession?.[sessionId]),
+        resumeError: s.reviewResumeErrorBySession?.[sessionId],
+      })),
+    );
   const { t } = useI18n(resolvedLocale);
   const [copied, setCopied] = useState(false);
 
   const entries = useMemo(() => timeline?.entries ?? [], [timeline]);
-  const terminal =
-    run.status === 'completed' ||
-    run.status === 'error' ||
-    run.status === 'aborted' ||
-    run.status === 'interrupted';
+  const terminal = ['completed', 'error', 'aborted', 'interrupted'].includes(run.status);
   const completedStepCount = run.completedNodeCount ?? run.completedNodes?.length ?? 0;
-  const rawErrorLines = useMemo(
-    () => (terminal && run.status !== 'completed' ? projectOutcomeErrorLines(entries) : []),
-    [terminal, run.status, entries],
+  const sentinelErrorMessage = useMemo(() => {
+    if (!terminal || run.status !== 'error') return undefined;
+    const msg = run.errorMessage?.trim() || timeline?.errorMessage?.trim();
+    return msg || undefined;
+  }, [terminal, run.status, run.errorMessage, timeline?.errorMessage]);
+  const rawErrorLines = useMemo(() => {
+    if (!terminal || run.status === 'completed') return [];
+    const lines = projectOutcomeErrorLines(entries);
+    return lines.length === 0 && sentinelErrorMessage ? [sentinelErrorMessage] : lines;
+  }, [terminal, run.status, entries, sentinelErrorMessage]);
+  const errorSignals = useMemo(
+    () => [...rawErrorLines, sentinelErrorMessage ?? '', resumeError?.message ?? ''],
+    [rawErrorLines, sentinelErrorMessage, resumeError?.message],
   );
   const authorityRevoked = useMemo(
-    () => rawErrorLines.some(isAuthorityRevokedErrorLine),
-    [rawErrorLines],
+    () => errorSignals.some(isTerminalUnresumableErrorLine),
+    [errorSignals],
+  );
+  const canResetBrokenCheckpoint = useMemo(
+    () => errorSignals.some(isBrokenCurrentCheckpointErrorLine),
+    [errorSignals],
   );
   const errorLines = useMemo(
     () => rawErrorLines.map((line) => humanizeOutcomeErrorLine(line, t)),
     [rawErrorLines, t],
   );
-  const canContinueFromCheckpoint =
-    !authorityRevoked &&
-    (run.resumable === true ||
-      (run.status !== 'error' &&
-        run.resumable !== false &&
-        (completedStepCount > 0 ||
-          run.partialDraftSaved === true ||
-          Boolean(run.draftText) ||
-          Boolean(run.streamText))));
+  const canContinueFromCheckpoint = canContinueChainFromCheckpoint({
+    run,
+    terminalUnresumable: authorityRevoked,
+  });
   const nextStepIndex = completedStepCount + 1;
   const retryableFirstStepMessage = useMemo(() => {
     if (
@@ -232,15 +240,15 @@ export function ChainOutcome({
                 <span className="writing-disk-name">{rows.prose.path}</span>
                 <span className="writing-disk-grow" />
                 {proseChapter ? (
-                  <button
+                  <Button
+                    appearance="transparent"
+                    size="small"
                     type="button"
                     className="writing-disk-link"
-                    onClick={() => {
-                      void openWriting(proseChapter);
-                    }}
+                    onClick={() => void openWriting(proseChapter)}
                   >
                     {t('writing.outcome.openProse')}
-                  </button>
+                  </Button>
                 ) : null}
               </li>
             ) : null}
@@ -259,15 +267,15 @@ export function ChainOutcome({
                       : 'writing.outcome.unitItems',
                   )}
                   {row.metric === 'worldEvents' ? (
-                    <button
+                    <Button
+                      appearance="transparent"
+                      size="small"
                       type="button"
                       className="writing-disk-link"
-                      onClick={() => {
-                        setActiveSidebarPanel('world');
-                      }}
+                      onClick={() => setActivePage('world_sandbox')}
                     >
                       {t('writing.outcome.openWorld')}
-                    </button>
+                    </Button>
                   ) : null}
                 </span>
               </li>
@@ -300,15 +308,15 @@ export function ChainOutcome({
                   {row.line}
                 </span>
                 {row.metric === 'storySync' ? (
-                  <button
+                  <Button
+                    appearance="transparent"
+                    size="small"
                     type="button"
                     className="writing-disk-link"
-                    onClick={() => {
-                      setAgentPanelOpen(true);
-                    }}
+                    onClick={() => setAgentPanelOpen(true)}
                   >
                     {t('writing.outcome.openChat')}
-                  </button>
+                  </Button>
                 ) : null}
               </li>
             ))}
@@ -319,6 +327,68 @@ export function ChainOutcome({
       </section>
     );
   }
+
+  const checkpointActionDisabled =
+    resumeBusy || activeSessionRunning || sessionSwitching || agentViewReadonly;
+  const checkpointRecoveryActions = (
+    <>
+      {canContinueFromCheckpoint && (
+        <>
+          <Button
+            appearance="transparent"
+            size="small"
+            type="button"
+            className="writing-final-btn writing-final-btn--primary"
+            disabled={checkpointActionDisabled}
+            aria-busy={resumeBusy || undefined}
+            onClick={() => void reviewContinue(sessionId)}
+          >
+            {resumeBusy
+              ? t('agent.reviewResuming')
+              : completedStepCount > 0
+                ? t('writing.outcome.continueFromStep', { step: nextStepIndex })
+                : t('writing.outcome.continueChapter')}
+          </Button>
+          <Button
+            appearance="transparent"
+            size="small"
+            type="button"
+            className="writing-final-btn"
+            disabled={checkpointActionDisabled}
+            onClick={() => void reviewAbort(sessionId)}
+          >
+            {t('writing.outcome.abortChapter')}
+          </Button>
+        </>
+      )}
+      {canResetBrokenCheckpoint && !canContinueFromCheckpoint && (
+        <BrokenCheckpointResetAction
+          sessionId={sessionId}
+          testId="writing-outcome-reset-checkpoint-btn"
+        />
+      )}
+    </>
+  );
+
+  const resumeErrorNotice = resumeError?.message ? (
+    <FieldError className="writing-outcome-hint" role="alert">
+      {renderAgentErrorMessage(resumeError.message, t)}
+    </FieldError>
+  ) : null;
+
+  const backToChatButton = (
+    <Button
+      appearance="transparent"
+      size="small"
+      type="button"
+      className={`writing-final-btn${!canContinueFromCheckpoint && !canResetBrokenCheckpoint ? ' writing-final-btn--primary' : ''}`}
+      onClick={() => {
+        setAgentPanelOpen(true);
+      }}
+    >
+      {t('writing.outcome.backToChat')}
+    </Button>
+  );
 
   if (run.status === 'error') {
     const errorNodeId = run.errorNodeId ?? run.currentNodeId;
@@ -337,7 +407,9 @@ export function ChainOutcome({
         <p className="writing-outcome-sub">
           {errorNodeLabel !== null
             ? t('writing.outcome.errorAt', { node: errorNodeLabel })
-            : t('writing.outcome.errorAtUnknown')}
+            : sentinelErrorMessage
+              ? t('writing.outcome.errorBeforeStart')
+              : t('writing.outcome.errorAtUnknown')}
         </p>
         {errorLines.length > 0 ? (
           <ul className="writing-outcome-errors">
@@ -352,44 +424,14 @@ export function ChainOutcome({
         )}
         <p className="writing-outcome-hint">
           {canContinueFromCheckpoint
-            ? t('writing.outcome.resumableHint')
+            ? activeSessionRunning && !resumeBusy
+              ? `${t('writing.outcome.resumableHint')} ${t('agent.sessionRunBusy')}`
+              : t('writing.outcome.resumableHint')
             : t('writing.outcome.retryHint')}
         </p>
-        {resumeError?.message ? (
-          <p className="writing-outcome-hint" role="alert">
-            {renderAgentErrorMessage(resumeError.message, t)}
-          </p>
-        ) : null}
+        {resumeErrorNotice}
         <div className="writing-outcome-actions">
-          {canContinueFromCheckpoint && (
-            <>
-              <button
-                type="button"
-                className="writing-final-btn writing-final-btn--primary"
-                disabled={resumeBusy}
-                aria-busy={resumeBusy || undefined}
-                onClick={() => {
-                  void reviewContinue(sessionId);
-                }}
-              >
-                {resumeBusy
-                  ? t('agent.reviewResuming')
-                  : completedStepCount > 0
-                    ? t('writing.outcome.continueFromStep', { step: nextStepIndex })
-                    : t('writing.outcome.continueChapter')}
-              </button>
-              <button
-                type="button"
-                className="writing-final-btn"
-                disabled={resumeBusy}
-                onClick={() => {
-                  void reviewAbort(sessionId);
-                }}
-              >
-                {t('writing.outcome.abortChapter')}
-              </button>
-            </>
-          )}
+          {checkpointRecoveryActions}
           {canRetryFirstStep && (
             <Button
               type="button"
@@ -403,18 +445,16 @@ export function ChainOutcome({
               {t('agent.retry')}
             </Button>
           )}
-          <button type="button" className="writing-final-btn" onClick={handleCopyDiagnostics}>
-            {copied ? t('writing.outcome.copied') : t('writing.outcome.copyDiagnostics')}
-          </button>
-          <button
+          <Button
+            appearance="transparent"
+            size="small"
             type="button"
-            className={`writing-final-btn${!canContinueFromCheckpoint ? ' writing-final-btn--primary' : ''}`}
-            onClick={() => {
-              setAgentPanelOpen(true);
-            }}
+            className="writing-final-btn"
+            onClick={handleCopyDiagnostics}
           >
-            {t('writing.outcome.backToChat')}
-          </button>
+            {copied ? t('writing.outcome.copied') : t('writing.outcome.copyDiagnostics')}
+          </Button>
+          {backToChatButton}
         </div>
       </section>
     );
@@ -443,50 +483,10 @@ export function ChainOutcome({
           ? t('writing.outcome.resumableHint')
           : t('writing.outcome.retryHint')}
       </p>
-      {resumeError?.message ? (
-        <p className="writing-outcome-hint" role="alert">
-          {resumeError.message}
-        </p>
-      ) : null}
+      {resumeErrorNotice}
       <div className="writing-outcome-actions">
-        {canContinueFromCheckpoint && (
-          <>
-            <button
-              type="button"
-              className="writing-final-btn writing-final-btn--primary"
-              disabled={resumeBusy}
-              aria-busy={resumeBusy || undefined}
-              onClick={() => {
-                void reviewContinue(sessionId);
-              }}
-            >
-              {resumeBusy
-                ? t('agent.reviewResuming')
-                : completedStepCount > 0
-                  ? t('writing.outcome.continueFromStep', { step: nextStepIndex })
-                  : t('writing.outcome.continueChapter')}
-            </button>
-            <button
-              type="button"
-              className="writing-final-btn"
-              disabled={resumeBusy}
-              onClick={() => {
-                void reviewAbort(sessionId);
-              }}
-            >
-              {t('writing.outcome.abortChapter')}
-            </button>
-          </>
-        )}
-        <button
-          type="button"
-          className={`writing-final-btn${!canContinueFromCheckpoint ? ' writing-final-btn--primary' : ''}`}
-          onClick={() => {
-            setAgentPanelOpen(true);
-          }}
-        >
-          {t('writing.outcome.backToChat')}
-        </button>
+        {checkpointRecoveryActions}
+        {backToChatButton}
       </div>
     </section>
   );

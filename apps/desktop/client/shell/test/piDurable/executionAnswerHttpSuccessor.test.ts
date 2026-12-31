@@ -18,27 +18,29 @@ import { setExecuteToolFn } from '../../../../agent/src/tool/remote';
 import { _setAuthorProfilePathForTest } from '../../../../agent/src/runtime/workflow';
 const fixture = vi.hoisted(() => ({ config: undefined as ModelConfig | undefined }));
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }));
-vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => fixture.config }));
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: () => fixture.config,
+}));
 vi.mock('../../main/ipc/clientIdentity', () => ({
   computeClientUserAgent: () => 'owned-TEST-author-answer/1',
 }));
-vi.mock('../../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: vi.fn(), info: vi.fn(), debug: vi.fn(), error: vi.fn() }),
 }));
-import { captureNativeAuthorOperation } from '../../main/runtime/piDurable/nativeOperation';
+import { captureNativeAuthorOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import {
   readWorkbenchInputOrigin,
   workbenchInputOriginSchema,
-} from '../../main/runtime/piDurable/workbenchInputOrigin';
-import { assertWorkbenchExecutionSuccessor } from '../../main/runtime/piDurable/workbenchExecutionSuccessor';
+} from '@closure/pi-runtime-host/runtime/piDurable/workbenchInputOrigin';
+import { assertWorkbenchExecutionSuccessor } from '@closure/pi-runtime-host/runtime/piDurable/workbenchExecutionSuccessor';
 import type { SqliteValue } from '@earendil-works/pi-durable/storage/sqlite';
-import type { BetterSqliteTransactionContext } from '../../main/runtime/piDurable/sqliteAdapter';
-import { assertNativeToolLoadoutDelta } from '../../main/runtime/piDurable/workbenchExternalSuccessor';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
+import { assertNativeToolLoadoutDelta } from '@closure/pi-runtime-host/runtime/piDurable/workbenchExternalSuccessor';
 import { getCurrentTools } from '@earendil-works/pi-ai/utils/transcript';
 import type { Message } from '@earendil-works/pi-ai';
 import type { ToolCall } from '@earendil-works/pi-ai';
@@ -509,7 +511,9 @@ it.each([
                 rows[0].entry.model[0].toolsAdded[0].description += ' forged';
               },
               (rows) => {
-                rows[0].entry.model[0].toolsRemoved.pop();
+                const removed = rows[0].entry.model[0].toolsRemoved;
+                if (Array.isArray(removed) && removed.length > 0) removed.pop();
+                else rows[0].entry.model[0].toolsRemoved = [{ name: 'foreign-tool' }];
               },
               (rows) => {
                 rows[0].entry.model[0].toolsAdded.push({
@@ -738,50 +742,7 @@ it.each([
   30000,
 );
 
-// CR-10-17-dependency-vector-modernization-1: no persisted delta is not proof
-// that the previously prepared declarations still equal the trusted host face.
-it('native no-delta loadout must equal the current ordered full host selection', () => {
-  const specs = [
-    {
-      id: 'TEST-first',
-      description: 'TEST first declaration',
-      parametersJson: {
-        type: 'object',
-        properties: { text: { type: 'string' } },
-        required: ['text'],
-      },
-    },
-    {
-      id: 'TEST-second',
-      description: 'TEST second declaration',
-      parametersJson: { type: 'object', properties: {} },
-    },
-  ];
-  const messages = [
-    {
-      role: 'system',
-      content: '',
-      timestamp: 1,
-      toolsAdded: specs.map((spec) => ({
-        name: spec.id,
-        description: spec.description,
-        parameters: spec.parametersJson,
-      })),
-    },
-    { role: 'assistant', content: [], timestamp: 2 },
-  ] as Message[];
-  const base = { rows: [], carrier: { conversationId: '1', task: '2' }, messages };
-  expect(() => assertNativeToolLoadoutDelta({ ...base, expectedTools: specs })).not.toThrow();
-  const changed = structuredClone(specs);
-  changed[0].description += ' changed';
-  const parameters = structuredClone(specs);
-  parameters[0].parametersJson.properties.text = { type: 'number' };
-  for (const expectedTools of [changed, parameters, [...specs].reverse(), specs.slice(0, 1)]) {
-    expect(() => assertNativeToolLoadoutDelta({ ...base, expectedTools })).toThrow(
-      'workbench-external-successor-tool-loadout',
-    );
-  }
-});
+// Pi 1.11.0 append-to-tail loadout bijection tests live in nativeToolOrderBijection.test.ts.
 
 // Wave U3 P0-1: write_chapter + file:project.yaml request normalized by workbench_request_execution
 // must pass assertWorkbenchExecutionSuccessor on the next native HTTP model step without mismatch.

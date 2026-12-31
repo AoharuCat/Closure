@@ -5,31 +5,31 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import { files, targets, entry } from './cpuTargetFixtures';
-import { createLocalResources } from '../../main/runtime/localResources';
-import { createTrustedEmbeddingOwner } from '../../main/model/localEmbedding/owner/factory';
+import { createLocalResources } from '@closure/shell-core/core/localResources';
+import { createTrustedEmbeddingOwner } from '@closure/pi-runtime-host/model/localEmbedding/owner/factory';
 import {
   createEmbeddingWorkerService,
   parseWorkerConfiguration,
-} from '../../main/model/localEmbedding/owner/services';
-import { createWorkerEndpoint } from '../../main/model/localEmbedding/owner/worker';
-import type { UtilityLauncher } from '../../main/model/localEmbedding/owner/transports';
+} from '@closure/pi-runtime-host/model/localEmbedding/owner/services';
+import { createWorkerEndpoint } from '@closure/pi-runtime-host/model/localEmbedding/owner/worker';
+import type { UtilityLauncher } from '@closure/pi-runtime-host/model/localEmbedding/owner/transports';
 import {
   createDocumentParseRegionEmbeddingPort,
   type DocumentParseRegionEmbeddingInput,
-} from '../../main/model/localEmbedding/documentParseRegion';
-import { sameEmbeddingScope } from '../../main/model/localEmbedding/scope';
-import { MAX_RETAINED_RGB_BYTES, MAX_RGB_PIXELS } from '../../main/model/localEmbedding/recipe';
+} from '@closure/pi-runtime-host/model/localEmbedding/documentParseRegion';
+import { sameEmbeddingScope } from '@closure/pi-runtime-host/model/localEmbedding/scope';
+import { MAX_RETAINED_RGB_BYTES, MAX_RGB_PIXELS } from '@closure/pi-runtime-host/model/localEmbedding/recipe';
 import type {
   GlobalEmbeddingRequestContext,
   EmbeddingRequestContext,
-} from '../../main/model/localEmbedding/types';
-import { vectorDigest } from '../../main/db/vectorStore';
+} from '@closure/pi-runtime-host/model/localEmbedding/types';
+import { vectorDigest } from '@closure/storage-engine/db/vectorStore';
 
 const state = vi.hoisted(() => ({ catalogs: [] as unknown[], missingModel: false }));
-vi.mock('../../main/model/localEmbedding/owner/runtimeCatalog', () => ({
+vi.mock('@closure/pi-runtime-host/model/localEmbedding/owner/runtimeCatalog', () => ({
   getEmbeddingRuntimeCatalogs: () => state.catalogs,
 }));
-vi.mock('../../main/model/localEmbedding/artifacts', () => ({
+vi.mock('@closure/pi-runtime-host/model/localEmbedding/artifacts', () => ({
   verifyArtifactsForLoad: async (directory: string) => {
     if (state.missingModel)
       throw Object.assign(new Error('TEST missing actual model artifacts'), {

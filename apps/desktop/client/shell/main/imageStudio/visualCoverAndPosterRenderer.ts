@@ -20,33 +20,33 @@ import {
   type OptionalLocalVisualToolId,
   type VisualPosterExportSpec,
 } from '@closure/shared-contracts';
-import { activeChildGroups } from '../platform/activeChildGroups';
+import { activeChildGroups } from '@closure/shell-core/platform/activeChildGroups';
 import {
   resolveInstalledUpscalerExecutable,
   validateOptionalVisualToolExecutablePath,
   type OptionalLocalVisualToolManager,
   type OptionalVisualToolPathValidationDeps,
-} from './optionalLocalVisualTools';
+} from '@closure/media-research/imageStudio/optionalLocalVisualTools';
 import {
   checkLinuxVulkanPrecheck,
   type LinuxVulkanPrecheckDeps,
   type VulkanPrecheckStatus,
-} from './linuxVulkanPrecheck';
-import { bindVisualAssetUse } from '../db/visualRegistryRepository';
-import { withProjectLock } from '../fs/projectWriteLock';
+} from '@closure/media-research/imageStudio/linuxVulkanPrecheck';
+import { bindVisualAssetUse } from '@closure/storage-engine/db/visualRegistryRepository';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import { reportProjectDocumentSaved } from '../fs/sourceObserver';
-import { assertWithinProject, assertWritableSafePath } from '../ipc/pathGuard';
+import { assertWithinProject, assertWritableSafePath } from '@closure/shell-core/core/pathGuard';
 import { loadProject, saveProject } from '../sync';
 import {
   encodeRawPixelsToPng,
   transcodeImageToFormat,
   wipePngMetadataAndStealthSync,
   type PublishOutputImageFormat,
-} from './visualPixelCodec';
+} from '@closure/media-research/imageStudio/visualPixelCodec';
 import type {
   PosterPackAvatarSlot,
   RunVisualPublishPipelineDependencies,
-} from './visualPublishService';
+} from '@closure/media-research/imageStudio/visualPublishService';
 
 async function runUpscalerProcess(
   executablePath: string,

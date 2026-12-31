@@ -3,9 +3,9 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { act, render, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import type { StreamAgentMessageResult } from '@closure/shared-contracts';
 
-vi.hoisted(() => {
-  (window as unknown as { closureDesktop: Record<string, unknown> }).closureDesktop = {};
-});
+vi.hoisted(
+  () => ((window as unknown as { closureDesktop: Record<string, unknown> }).closureDesktop = {}),
+);
 
 import { useAppStore } from '../src/shared/store/appStore';
 import { InterruptedWorkBanner } from '../src/features/agent-panel/InterruptedWorkBanner';
@@ -37,11 +37,9 @@ function flattenKeys(obj: Record<string, unknown>, prefix = ''): string[] {
   const keys: string[] = [];
   for (const [k, v] of Object.entries(obj)) {
     const next = prefix ? `${prefix}.${k}` : k;
-    if (v && typeof v === 'object' && !Array.isArray(v)) {
+    if (v && typeof v === 'object' && !Array.isArray(v))
       keys.push(...flattenKeys(v as Record<string, unknown>, next));
-    } else {
-      keys.push(next);
-    }
+    else keys.push(next);
   }
   return keys.sort();
 }
@@ -123,13 +121,11 @@ describe('Phase 1 Interrupted Work Recovery & Resumability UI', () => {
       dismissedIds: [],
       failed: [],
     });
-    ((window.closureDesktop as any).agent = {
-      ...((window.closureDesktop as any).agent ?? {}),
-      ...{ recoverInterruptedWork },
-    }),
-      window.closureDesktop;
+    Object.assign(((window.closureDesktop as any).agent ??= {}), { recoverInterruptedWork });
 
     useAppStore.setState({
+      agentSessionStatus: 'interrupted',
+      runOutcomeBySession: {},
       interruptedWorkItems: [
         {
           id: 'turn:sid-main',
@@ -328,6 +324,8 @@ describe('Phase 1 Interrupted Work Recovery & Resumability UI', () => {
     const checkpointBtn = container.querySelector('.agent-message-error-continue');
     const rerunBtn = container.querySelector('.agent-message-error-rerun');
     expect(checkpointBtn).not.toBeNull();
+    const label = checkpointBtn?.getAttribute('aria-label');
+    expect(label && label !== 'agent.turnResume.continueFromCheckpoint').toBe(true);
     expect(rerunBtn).not.toBeNull();
 
     fireEvent.click(checkpointBtn!);
@@ -372,7 +370,7 @@ describe('Phase 1 Interrupted Work Recovery & Resumability UI', () => {
           status: 'interrupted',
           currentNodeId: 'draft-writer-agent',
           errorNodeId: null,
-          completedNodes: ['intake-agent', 'story-planner-agent', 'director-agent'],
+          completedNodes: ['asset-architect-agent', 'story-planner-agent', 'director-agent'],
           completedNodeCount: 3,
           resumable: true,
           streamText: '已写出的半章正文……',
@@ -549,7 +547,7 @@ describe('Phase 1 Interrupted Work Recovery & Resumability UI', () => {
       runId: 'chain-r1',
       status: 'aborted',
       resumable: false,
-      completedNodes: ['intake-agent', 'story-planner-agent'],
+      completedNodes: ['asset-architect-agent', 'story-planner-agent'],
       errors: [],
     });
     const streamAgentMessage = vi.fn(
@@ -581,7 +579,7 @@ describe('Phase 1 Interrupted Work Recovery & Resumability UI', () => {
           status: 'error',
           currentNodeId: 'draft-writer-agent',
           errorNodeId: 'draft-writer-agent',
-          completedNodes: ['intake-agent', 'story-planner-agent'],
+          completedNodes: ['asset-architect-agent', 'story-planner-agent'],
           completedNodeCount: 2,
           resumable: true,
           streamText: '',
@@ -741,7 +739,7 @@ describe('Phase 1 Interrupted Work Recovery & Resumability UI', () => {
             runId: 'hydrated-chain-1',
             status: 'error',
             resumable: true,
-            completedNodes: ['intake-agent', 'story-planner-agent', 'director-agent'],
+            completedNodes: ['asset-architect-agent', 'story-planner-agent', 'director-agent'],
             completedNodeCount: 3,
             failedNodeId: 'draft-writer-agent',
             partialDraftSaved: true,

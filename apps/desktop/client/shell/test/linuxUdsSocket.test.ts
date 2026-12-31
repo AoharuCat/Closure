@@ -11,7 +11,7 @@ import {
   resolveLinuxUdsSocketDir,
   secureLinuxUdsSocketFile,
   sweepStaleLinuxUdsSockets,
-} from '../main/bootstrap/linuxUdsSocket';
+} from '@closure/shell-core/platform/adapter/linux/udsAndProc';
 
 const tempDirs: string[] = [];
 
@@ -151,10 +151,9 @@ describe('bootstrap/linuxUdsSocket', () => {
     });
     try {
       // Sweeping with sockB active removes only sockA and never touches unrelated files.
-      const swept = sweepStaleLinuxUdsSockets({
+      const swept = sweepStaleLinuxUdsSockets(new Set([sockB]), {
         env: { XDG_RUNTIME_DIR: runtimeDir },
         tmpRoot: root,
-        activeSocketPaths: new Set([sockB]),
       });
       expect(swept).toEqual([sockA]);
       expect(lstatSync(sockB).isSocket()).toBe(true);

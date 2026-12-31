@@ -6,6 +6,7 @@ import {
   type AtlasGenrePreset,
 } from '@closure/shared-contracts';
 import { useAppStore } from '../../../shared/store/appStore';
+import { useWorldStateStore } from '../../../shared/store/worldStateStore';
 import { detectBookPlacesAndClues } from '../AtlasOnboardingGuide';
 import type {
   TemporalChapterTick,
@@ -27,11 +28,11 @@ export function useAtlasEcosystemProjection(
   const sceneGraphCommitted = useAppStore((s) => s.sceneGraphCommitted);
   const novelChapters = useAppStore((s) => s.novelChapters);
   const activeChapterId = useAppStore((s) => s.activeChapterId);
-  const worldSliceDetail = useAppStore((s) => s.worldSliceDetail);
-  const worldCustomTableDetail = useAppStore((s) => s.worldCustomTableDetail);
-  const worldCustomTables = useAppStore((s) => s.worldCustomTables);
-  const worldSimDashboard = useAppStore((s) => s.worldSimDashboard);
-  const loadWorldSimDashboard = useAppStore((s) => s.loadWorldSimDashboard);
+  const worldSliceDetail = useWorldStateStore((s) => s.worldSliceDetail);
+  const worldCustomTableDetail = useWorldStateStore((s) => s.worldCustomTableDetail);
+  const worldCustomTables = useWorldStateStore((s) => s.worldCustomTables);
+  const worldSimDashboard = useWorldStateStore((s) => s.worldSimDashboard);
+  const loadWorldSimDashboard = useWorldStateStore((s) => s.loadWorldSimDashboard);
 
   const bookGenreTags = useMemo(() => {
     const brief = creativeFields.creative_brief;

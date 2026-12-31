@@ -6,32 +6,34 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 // hostWorkflowSupport → modelGatewayIpc 会拉 electron/db 单例；本文件只验本地草稿作用域。
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: () => {
-    throw new Error('workbench-history fixture: unexpected model resolve');
-  },
-  handleGenerateText: async () => {
-    throw new Error('workbench-history fixture: unexpected gateway call');
-  },
-  handleGenerateTextStream: async () => {
-    throw new Error('workbench-history fixture: unexpected gateway call');
-  },
-}));
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: () => {
+      throw new Error('workbench-history fixture: unexpected model resolve');
+    },
+    handleGenerateText: async () => {
+      throw new Error('workbench-history fixture: unexpected gateway call');
+    },
+    handleGenerateTextStream: async () => {
+      throw new Error('workbench-history fixture: unexpected gateway call');
+    },
+  })),
+);
 
 import { WORKSPACE_DIRECTORY_NAME, type Json } from '@closure/shared-contracts';
-import { canonicalJsonHash } from '../../main/runtime/storeRuntimeCore';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import {
   BetterSqliteAdapter,
   type BetterSqliteTransactionContext,
-} from '../../main/runtime/piDurable/sqliteAdapter';
-import { applyClosurePiHostSchema } from '../../main/runtime/piDurable/hostSchema';
+} from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
+import { applyClosurePiHostSchema } from '@closure/pi-runtime-host/runtime/piDurable/hostSchema';
 import {
   archiveWorkbenchLegacyReview,
   migrateWorkbenchHistory,
 } from '../../main/runtime/piDurable/workbenchHistory';
 import { WorkbenchDraftStore } from '../../main/runtime/piDurable/workbenchDrafts';
 import { nativeSourceHash } from '../../main/runtime/piDurable/nativeOperationTool';
-import { readWorkbenchDiscussionMaterials } from '../../main/runtime/piDurable/dialogueHost/hostWorkflowSupport';
+import { readWorkbenchDiscussionMaterials } from '../../main/runtime/piDurable/dialogueHost/workflow/sessionForkAndPlans';
 
 type BookProfile = 'adult_native_r18' | 'dual_track_hybrid' | 'public_serialized';
 type SessionScope = 'public' | 'adult';
@@ -165,7 +167,7 @@ describe('原生 R18 工作台历史归档（Issue #2）', () => {
       const stored = JSON.parse(rows[0]!.record_json);
       expect(stored).toMatchObject({
         id: rows[0]!.draft_id,
-        title: '历史写章检查点 · r18-paused-run r1',
+        title: '写章检查点 · 第 1 轮',
         ratingScope: 'adult_only',
         status: 'unverified',
         excluded: true,
@@ -416,6 +418,97 @@ describe('工作台讨论材料读取的双轨作用域', () => {
           [publicRef],
         ),
       ).toThrow('workbench-discussion-draft-unavailable');
+    });
+  });
+
+  it('BUG-P1-37B: generates human-readable draft history titles without raw UUID, story-sync, or entry leakage', () => {
+    const dir = tempProject('adult_native_r18');
+    const sessionId = 'readable-titles-session';
+    const db = openDb();
+    const uuidRunId = '550e8400-e29b-41d4-a716-446655440000';
+    const uuidRunWithEp = '6ba7b810-9dad-11d1-80b4-00c04fd430c8';
+    const owner = ownerOf(dir, sessionId);
+    db.transactionSync((tx) => {
+      tx.runSync(
+        'INSERT INTO entries VALUES(?,?,?)',
+        11,
+        1,
+        JSON.stringify({
+          model: [
+            { role: 'toolResult', details: { type: 'field_patch', field: 'outline', data: {} } },
+          ],
+        }),
+      );
+      tx.runSync(
+        'INSERT INTO entries VALUES(?,?,?)',
+        12,
+        1,
+        JSON.stringify({
+          kind: 'closure.workbench-legacy-review',
+          data: { producer: 'closure-chain:story-sync', summary: 'sync candidate' },
+        }),
+      );
+      const snapNoMeta = {
+        runId: uuidRunId,
+        projectPath: dir,
+        status: 'paused',
+        currentNodeId: 'review',
+        artifacts: { draft: 'body' },
+      };
+      const snapWithEp = {
+        runId: uuidRunWithEp,
+        projectPath: dir,
+        status: 'paused',
+        episodeId: 'ch_008',
+        currentNodeId: 'review',
+        artifacts: { draft: 'chapter 8 body' },
+      };
+      for (const [rev, snap] of [
+        [2, snapNoMeta],
+        [3, snapWithEp],
+      ] as const) {
+        const raw = JSON.stringify(snap);
+        tx.runSync(
+          'INSERT INTO closure_pi_chapter_checkpoints VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+          dir,
+          sessionId,
+          snap.runId,
+          rev,
+          canonicalJsonHash(snap as Json),
+          raw,
+          '{}',
+          'b',
+          'author',
+          null,
+          rev,
+        );
+      }
+      migrateWorkbenchHistory(tx, owner, () => 1000);
+      migrateWorkbenchHistory(tx, owner, () => 2000);
+      const titles = tx
+        .allSync<{ draft_id: string; record_json: string }>(
+          'SELECT draft_id, record_json FROM closure_pi_workbench_drafts WHERE work_id=? AND session_id=?',
+          'A',
+          sessionId,
+        )
+        .map((r) => [r.draft_id, (JSON.parse(r.record_json) as { title: string }).title] as const);
+      expect(titles).toEqual(
+        expect.arrayContaining([
+          ['legacy-approval:11', '修改建议 · #11'],
+          ['legacy-review:12', '章节同步候选 · #12'],
+        ]),
+      );
+      const checkpointTitles = titles
+        .filter(([id]) => id.startsWith('legacy-checkpoint:'))
+        .map(([, title]) => title);
+      expect(checkpointTitles).toEqual(
+        expect.arrayContaining(['写章检查点 · 第 2 轮', '第 8 章写章记录 · 第 3 轮']),
+      );
+      for (const [, title] of titles) {
+        expect(title).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}/i);
+        expect(title).not.toContain('story-sync');
+        expect(title).not.toContain('entry ');
+      }
     });
   });
 });

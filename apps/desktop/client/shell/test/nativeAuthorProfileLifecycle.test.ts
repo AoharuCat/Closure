@@ -1,13 +1,14 @@
 /** Ordinary profile notes must acquire genuine native publication before author effects. */
 import { describe, expect, it } from 'vitest';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 import {
   profileFixture,
   profileBudgetFacts,
   profileDb,
   profileHosts,
 } from './nativeAuthorProfileLifecycleFixture';
-import { archiveProject } from '../main/db/projectRepository';
+import { archiveProject } from '@closure/storage-engine/db/projectRepository';
 import { formatAuthorProfileEntry } from '../main/ipc/toolHandlers/authorProfileHandlers';
 
 async function produced(options: Parameters<typeof profileFixture>[0] = {}) {
@@ -68,6 +69,7 @@ describe('native author profile lifecycle', () => {
     const detail = await f.host.authorApplication!.detail(f.project, f.proposal.proposalId);
     if (detail.status !== 'accepted') throw new Error(detail.reason);
     const at = detail.view.decisions[0].grantedAtMs;
+    mkdirSync(dirname(f.profilePath), { recursive: true });
     writeFileSync(f.profilePath, 'An intervening author edit survives.\n');
     const before = profileBudgetFacts(f.project);
     const calls = f.calls.length;

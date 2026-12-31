@@ -7,23 +7,25 @@ import { WORKSPACE_DIRECTORY_NAME, type PiNativeTurnEvent } from '@closure/share
 import { finiteHttpModelResolver } from './finiteModelResolver';
 import { rmBestEffort } from './piDurableFixture';
 
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: () => {
-    throw new Error('finite resolver required');
-  },
-  handleGenerateText: () => {
-    throw new Error('real provider forbidden');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('real provider forbidden');
-  },
-}));
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: () => {
+      throw new Error('finite resolver required');
+    },
+    handleGenerateText: () => {
+      throw new Error('real provider forbidden');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('real provider forbidden');
+    },
+  })),
+);
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
-import { _setModelConfigDirForTest } from '../../main/ipc/configIpc';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
 
 const ref = { keyId: 'finite-stock-retry', modelId: 'synthetic-http' };
 const hosts: ClosureDialogueHost[] = [];

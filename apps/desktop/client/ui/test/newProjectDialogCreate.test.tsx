@@ -321,4 +321,32 @@ describe('NewProjectDialog 焦点、紧凑横向封面与纵向弹性布局契�
     expect(window.closureDesktop.project.createProjectDirectory).not.toHaveBeenCalled();
     expect(saveProjectMeta).not.toHaveBeenCalled();
   });
+
+  it('注册失败时在弹窗内报错并中止创建，不写入缺失 project_id 的 project.yaml', async () => {
+    (window as any).closureDesktop.project.ensureProjectRegistration.mockRejectedValueOnce(
+      new Error('Project document and registration identity differ'),
+    );
+    await createProject('注册失败作品');
+
+    const banner = screen.getByTestId('new-project-error-banner');
+    expect(banner.textContent).toContain('创建项目失败');
+    expect(banner.textContent).toContain('Project document and registration identity differ');
+    expect(saveProjectMeta).not.toHaveBeenCalled();
+    expect(openProject).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(useToastStore.getState().toasts.at(-1)?.level).toBe('error');
+  });
+
+  it('注册返回空 projectId 时同样报错中止且不调用 saveProjectMeta', async () => {
+    (window as any).closureDesktop.project.ensureProjectRegistration.mockResolvedValueOnce({
+      projectId: '   ',
+    });
+    await createProject('空编号作品');
+
+    const banner = screen.getByTestId('new-project-error-banner');
+    expect(banner.textContent).toContain('Project registration did not return a valid project ID');
+    expect(saveProjectMeta).not.toHaveBeenCalled();
+    expect(openProject).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
 });

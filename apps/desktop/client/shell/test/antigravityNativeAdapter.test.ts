@@ -36,7 +36,7 @@ const nativeLogger = vi.hoisted(() => ({
   error: vi.fn(),
   debug: vi.fn(),
 }));
-vi.mock('../main/logger', () => ({ getLogger: () => nativeLogger }));
+vi.mock('@closure/shell-core/logger', () => ({ getLogger: () => nativeLogger }));
 vi.mock('../main/ipc/toolExecution', () => ({
   handleToolExecute: vi.fn(() => {
     throw new Error('legacy tool executor must not run');
@@ -1003,11 +1003,13 @@ describe.skipIf(process.env.ORISON_TEST_AGY133 !== '1')(
     }, 60_000);
     it('binds the installed CLI and real native tool/entry facts to one admitted SQLite attempt', async () => {
       const { openClosureDialogueHost } = await import('../main/runtime/piDurable/dialogueHost');
-      const { createGatewayModels } = await import('../main/runtime/piDurable/modelsGateway');
+      const { createGatewayModels } = await import('@closure/pi-runtime-host/runtime/piDurable/modelsGateway');
       const { registerCliProviderAdapter } = await import(
-        '../main/runtime/cliBridge/providerRegistry'
+        '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry'
       );
-      const { _setModelConfigDirForTest } = await import('../main/ipc/configIpc');
+      const { _setModelConfigDirForTest } = await import(
+        '@closure/shell-core/config/configPathsAndSecrets'
+      );
       const { default: Database } = await import('better-sqlite3');
       _setModelConfigDirForTest(path.join(root, 'model-config'));
       responses = [[mcpCall('qualification_echo', 'REAL_NATIVE_OCCURRENCE')]];
@@ -1112,11 +1114,13 @@ describe.skipIf(process.env.ORISON_TEST_AGY133 !== '1')(
       'sends native %s input pixels under the original SQLite attempt',
       async (mode) => {
         const { openClosureDialogueHost } = await import('../main/runtime/piDurable/dialogueHost');
-        const { createGatewayModels } = await import('../main/runtime/piDurable/modelsGateway');
+        const { createGatewayModels } = await import('@closure/pi-runtime-host/runtime/piDurable/modelsGateway');
         const { registerCliProviderAdapter } = await import(
-          '../main/runtime/cliBridge/providerRegistry'
+          '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry'
         );
-        const { _setModelConfigDirForTest } = await import('../main/ipc/configIpc');
+        const { _setModelConfigDirForTest } = await import(
+          '@closure/shell-core/config/configPathsAndSecrets'
+        );
         const {
           __getAgentImagePartsCoreForTest,
           __setAgentImagePartsCoreForTest,

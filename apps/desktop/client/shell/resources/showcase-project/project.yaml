@@ -69,7 +69,7 @@ meta:
 novel:
   chapters:
     - id: ch01
-      title: 雨夜温室的蓝蔷薇
+      title: 雨夜温室
       sort_order: 0
       episodeRefs:
         - ep-01
@@ -87,7 +87,7 @@ novel:
           content_file: chapters/ch01.md
           word_count: 945
     - id: ch02
-      title: 白昼室友与折耳发带
+      title: 折耳发带
       sort_order: 1
       episodeRefs:
         - ep-02
@@ -128,7 +128,7 @@ novel:
           content_file: chapters/sp01.md
           word_count: 921
     - id: ch03
-      title: 旧钟楼的停摆指针
+      title: 停摆的钟
       sort_order: 3
       episodeRefs:
         - ep-03
@@ -180,6 +180,29 @@ novel:
       relatedEpisodeId: ep-03
       landingState: 已落地于 sp01 元数据与 ch03 正文
       createdAt: "2026-11-21T00:00:00.000Z"
+    - id: dec-showcase-004
+      summary: 第 6 章北防波堤踏勘是否短暂切出美浦波旁副视角观察残响读数（待拍板提案）
+      reason: 在不打破米浴主视角亲密感的前提下，更直观展示波旁理性护短与观测课读数变化。
+      alternatives:
+        - 全程严守米浴单视角，由波旁口述读数（当前默认）
+      risk: 切视角可能削弱“米浴以为自己会被上报”的信息差悬念，须等细纲复核后拍板。
+      status: open
+      source: workbench
+      relatedEpisodeId: ep-06
+      landingState: 待作者拍板（暂按米浴单视角保留）
+      createdAt: "2026-12-26T00:00:00.000Z"
+    - id: dec-showcase-005
+      summary: 旧案：第 5 章祈愿短剑受创后当章即借情绪爆发重新点亮剑身
+      reason: 早期草拟曾考虑缩短低谷期以保持节奏轻快，后评估违背守恒代价律与成长弧完整性。
+      alternatives:
+        - 延长为第 5–7 章失声封禁弧，靠测绘与同伴协作破局
+      risk: 当章重燃会稀释“反机械降神”承诺，已被 dec-showcase-002 取代。
+      status: superseded
+      source: director
+      relatedEpisodeId: ep-05
+      supersededBy: dec-showcase-002
+      landingState: 已废弃并由 dec-showcase-002 取代
+      createdAt: "2026-11-18T00:00:00.000Z"
 storyboard:
   shots: []
 creative_brief:
@@ -299,6 +322,79 @@ creative_brief:
     coreProseRubrics:
       - 空间镜头与器物细节先于抽象抒情
       - 严格区分三位角色的声纹与克制留白
+  author_taste_profile:
+    writingOrientation: living_human_default
+    originDrive: 把冷雨夜玻璃温室里的蓝蔷薇与宿舍后廊暖灯写得真实可触，让习惯道歉的守夜少女在同伴目光下卸下独自硬扛的执念。
+    bridgePreference: balanced
+    dualClimaxDefaultStrategy: two_chapter_relay
+    obsessions:
+      - id: obs-blue-rose-belltower
+        kind: sensory_object_gaze
+        title: 蓝蔷薇与雨夜钟楼的宿命感
+        motive: 用悬停雨滴、白霜分针、湿泥炭土与暖灯热茶反复锚定冷暖反差与守夜宿命。
+        cadence: signature_constant
+        confidence: author_confirmed
+        ratingScope: general
+        targetEntityIds:
+          - loc-belltower
+          - loc-greenhouse
+          - motif-blue-rose-rain
+        anchorKeywords:
+          - 蓝蔷薇
+          - 悬停雨滴
+          - 白霜
+      - id: obs-apology-to-resolve
+        kind: contrast_catharsis
+        title: 米浴自我否定后爆发的反差细节
+        motive: 先让白昼的怯生道歉压低情绪，再借收拢帽檐与拔剑时的沉静利落给出反差释放。
+        cadence: pinned_climax
+        confidence: author_confirmed
+        ratingScope: general
+        targetEntityIds:
+          - char-rice-shower
+          - gf-blue-rose-dagger
+        anchorKeywords:
+          - 折耳发带
+          - 道歉
+          - 拔剑
+      - id: obs-daily-vs-rift
+        kind: relationship_afterglow
+        title: 日常校园慢热与异界危机并置
+        motive: 每次冷冽时隙交锋后必接一杯洋甘菊茶或一盏廊灯，让日常温度托住怪谈悬念。
+        cadence: opportunistic_treat
+        confidence: author_confirmed
+        ratingScope: general
+        targetEntityIds:
+          - char-hoshino-aoi
+          - loc-dorm3
+        anchorKeywords:
+          - 洋甘菊茶
+          - 暖黄提灯
+    structuredTaboos:
+      - id: tab-no-forced-idiot-plot
+        title: 禁止强行降智与人为闭嘴误会
+        description: 星野葵与美浦波旁均保有独立观察力与分寸感，严禁靠违背人设的装聋作哑强行拉长冲突。
+        ratingScope: general
+        enforcement: hard_on_endorsement
+      - id: tab-no-deus-ex-machina
+        title: 禁止无铺垫机械降神
+        description: 短剑失声封禁期严禁临阵觉醒未铺垫新外挂，破局必须依托管网图、冷萃液与音叉协作。
+        ratingScope: general
+        enforcement: hard_on_endorsement
+    updatedAtIso: "2026-12-26T00:00:00.000Z"
+  commitment_revisions:
+    - id: crev-01-masquerade-pace
+      content: 双生马甲信息差调整为“波旁第 3 章暗语知情、星野葵第 8 章手势掉马”的三阶梯度。
+      reason: 第 1–2 章实写后发现单靠纯隐瞒缺乏对手戏火花，波旁理性试探护短可提升拉扯张力。
+      effectiveFromChapterId: ch02
+      ratingScope: general
+      createdAtIso: "2026-11-19T00:00:00.000Z"
+    - id: crev-02-canal-fairness
+      content: 将“第十三声夜钟”从单纯怪谈谜底明确修订为“十九年前的换班解除曲”，前置线索收紧至前 3 章管网图与音叉刻度。
+      reason: 兑现公平解谜承诺，使终章以温柔换班送别初代学姐而非暴力斩杀收尾。
+      effectiveFromChapterId: ch02
+      ratingScope: general
+      createdAtIso: "2026-11-21T00:00:00.000Z"
 world_setting:
   premise: 圣翠特学园建于十九年前平息的“星屑潮汐”海岬之上，学园地底的回音水道与旧钟楼音叉共同维持着昼夜时间流速的稳定；一旦雨夜湿度与残响越过阈值，午夜零点前便会裂开吞没时间的“停摆时隙”。
   era: 近现代架空环海学园都市 · 深秋十月百日守夜祭前夕
@@ -721,7 +817,7 @@ outline_v2:
       label: 第 3 章 · 蓝蔷薇书签与未登记守夜人试探
       description: 美浦波旁借旧钟楼擒纵轮夜雾结晶与诗集书签发出 23:50 协防邀约。
     - type: core-anchor
-      label: 第 4 章 · 旧钟楼停摆夜的四线交汇
+      label: 第 4 章 · 钟楼三层
       description: 守夜主线、室友提灯线、风纪音叉线与星屑残响线在旧钟楼三层首次正面交汇。
     - type: core-anchor
       label: 第 8 章 · 温室手势掉马与双向接纳
@@ -746,7 +842,7 @@ outline_v2:
 episode_outlines:
   - id: ep-01
     index: 0
-    title: 雨夜温室的蓝蔷薇
+    title: 雨夜温室
     purpose: 立住米浴白昼怯生园艺委员与午夜冷静守夜人“蓝蔷薇”的反差形象，抛出旧钟楼时隙异变与宿舍廊灯悬念。
     summary: 十月冷雨夜，米浴在第三温室照看蓝蔷薇时怀表逆行示警，变装“蓝蔷薇”斩断外溢时隙，回程撞见宿舍后廊亮起提灯。
     core_event: 无秒针银怀表在 23:47 亮起，米浴首次在近宿舍区截断停摆时隙。
@@ -801,7 +897,7 @@ episode_outlines:
     status: locked
   - id: ep-02
     index: 1
-    title: 白昼室友与折耳发带
+    title: 折耳发带
     purpose: 展开 304 室温暖日常与掩饰伤口的轻喜剧张力，引出美浦波旁调阅封存十九年地下水道图纸的调查线。
     summary: 星野葵端来洋甘菊茶并提及昨夜银蓝微光，米浴借防霜灯掩饰过去，随后得知波旁点名要借旧钟楼地下管网图。
     core_event: 翻开管网图发现“十九年前封存回音水道”直通旧钟楼钟摆室。
@@ -857,7 +953,7 @@ episode_outlines:
     status: locked
   - id: ep-03
     index: 2
-    title: 旧钟楼的停摆指针
+    title: 停摆的钟
     purpose: 实现白昼三人同框与暗语交锋，承接 SP 2.5 脱敏书签事实，将四条故事线推向当晚 23:50 的旧钟楼交汇。
     summary: 旧钟楼停在十一点五十七分且分针凝霜，波旁借读数与诗集蓝蔷薇丝带试探米浴，并发出当晚三层音叉协防邀请。
     core_event: 美浦波旁点破“未登记守夜人·蓝蔷薇”的存在并提出 23:50 联合校准。
@@ -921,7 +1017,7 @@ episode_outlines:
     status: revised
   - id: ep-04
     index: 3
-    title: 停摆夜的四线交汇
+    title: 钟楼三层
     purpose: 第一卷核心交汇锚点：四条故事线在旧钟楼三层同场碰撞，揭露星屑魔女残响并非恶意破坏而是试图冻结时间。
     summary: 午夜前夕“蓝蔷薇”与波旁在钟楼三层启动备用音叉，寻找遗落诗集的星野葵误入外围雾区，四线在停摆钟摆下交汇。
     core_event: 核心交汇场（node-ch04-belltower）：双层时隙张开，星屑魔女残响显露“永远停在十一点五十七分”的执念。
@@ -984,7 +1080,7 @@ episode_outlines:
     status: planned
   - id: ep-05
     index: 4
-    title: 倒悬钟摆与短剑失声
+    title: 短剑失声
     purpose: 触发金手指封禁低谷弧，切断瞬步与界门缝合能力，逼迫主角团转向智斗与信任协作。
     summary: 祈愿短剑进入失声休眠期，波旁正式确认米浴真身并替她保守秘密；两人用温室冷萃液与排水闸门手工偏转次生雾流。
     core_event: 短剑核心能力封禁，米浴与美浦波旁在第三温室工具间达成正式守夜同盟。
@@ -1040,7 +1136,7 @@ episode_outlines:
     status: planned
   - id: ep-06
     index: 5
-    title: 北防波堤的雾银刻度
+    title: 雾里的防波堤
     purpose: 开启第二卷地图延展，在短剑仍处降级态下实地勘测北防波堤第七结界塔，深化日常线与调查线交织。
     summary: 米浴借园艺外勤与波旁前往北防波堤测绘结界回路，回到宿舍后星野葵细心替她缝补被海风刮破的斗篷内衬布角。
     core_event: 在第七结界塔底座发现十九年前第一任守夜人留下的音律校准刻痕。
@@ -1084,7 +1180,7 @@ episode_outlines:
     status: planned
   - id: ep-07
     index: 6
-    title: 十九年前的回音水道
+    title: 回音水道
     purpose: 揭开星屑魔女残响的完整身世与十一点五十七分停摆成因，完成终局解谜所需的全部公平线索拼图。
     summary: 米浴与波旁在星辉图书馆拼合封存乐谱与水道图，查明十九年前一位守夜学姐为救同伴将时隙锁在零点前三分钟。
     core_event: 还原“第十三声夜钟”并非灾厄丧钟，而是未完成的换班解除曲。
@@ -1132,7 +1228,7 @@ episode_outlines:
     status: planned
   - id: ep-08
     index: 7
-    title: 被认出的护花手势
+    title: 被认出的手势
     purpose: 兑现全书情感最高潮：双生马甲自然掉马、星野葵真诚接纳，并突破心结解除祈愿短剑封禁。
     summary: 时隙薄雾漫入紫阳花小径，黑斗篷“蓝蔷薇”护住星野葵时下意识做出平日扶正花枝的轻柔手势，被葵一眼认出。
     core_event: 星野葵握住米浴冰凉的手说出“谢谢你一直守着我们的夜晚”，祈愿短剑重燃澄澈蓝光。
@@ -1198,7 +1294,7 @@ episode_outlines:
     status: planned
   - id: ep-09
     index: 8
-    title: 第十三声校准夜钟
+    title: 第十三声钟响
     purpose: 终局双线合奏高潮：用回音水道导流、三层音叉与重燃的祈愿短剑奏响完整的换班钟鸣。
     summary: 波旁在三层精准校准音叉频率，星野葵在地面温室与宿舍维持灯火信标，米浴登上钟盘背面斩开停摆结晶并完成换班礼。
     core_event: 十一点五十七分的霜冻指针终于跳动，第十三声清越夜钟化作温柔送别的换班曲。
@@ -1249,7 +1345,7 @@ episode_outlines:
     status: planned
   - id: ep-10
     index: 9
-    title: 破晓温室的新芽与署名信
+    title: 写上名字的信
     purpose: 温暖余韵收官：呼应开篇温室蓝蔷薇与未寄出信笺，完成首尾四格镜像闭环。
     summary: 雨过天晴的早晨，旧钟楼准点敲响八下；第三温室的蓝蔷薇抽出新芽，米浴将写上葵与波旁名字的感谢信连同热茶一起递出。
     core_event: 首尾闭环锚点（node-ch10-dawn）：白昼与黑夜不再割裂，第七席守夜人拥有了随时可以回去的温暖归处。
@@ -1335,7 +1431,8 @@ growth_curve:
       - turning_point: 在三层音叉室将最关键的零点校准一击完全托付给米浴
         linked_episode_ids:
           - ep-09
-    regressions: []
+    regressions:
+      - 第 4 章双层时隙爆发后一度想独自上报封楼并替米浴揽下全部风险，短暂退回纯数据管控思维
     end_state: 成为守夜小队最可靠的战术支点，学会在合上秒表后陪同伴喝一杯温热的洋甘菊茶。
     fourBeatJourney:
       origin: 开口只报湿度与读数的冷面风纪首席，严守程序防备十九年前事故重演。
@@ -1346,6 +1443,58 @@ growth_curve:
       - ep-02
       - ep-03
       - ep-05
+      - ep-09
+  - character_id: char-hoshino-aoi
+    start_state: 热情体贴却只当自己是“负责留灯和泡茶的普通室友”，把旧钟楼怪谈视作浪漫传说。
+    wound_or_lack: 总想用照顾别人的忙碌来藏住不安，生怕越界追问吓退敏感的米浴。
+    desire: 让总是紧张道歉的米浴把 304 室当成可以安心放松的家。
+    need: 承认普通人也能凭生活细节与坚定陪伴真正站在风暴前线并肩守夜。
+    turning_points:
+      - turning_point: 第 4 章提灯折返坡道寻找遗落诗集，首次亲历静止雨幕的真实危险
+        linked_episode_ids:
+          - ep-04
+      - turning_point: 第 8 章凭扶正花枝的习惯手势认出“蓝蔷薇”并真诚道谢，点亮整楼廊灯阵
+        linked_episode_ids:
+          - ep-08
+    regressions:
+      - 第 6 章缝补米浴撕裂内衬时仍下意识压住追问，陷入“怕自己帮不上忙只能假装不知情”的犹豫退缩
+    end_state: 成为地面灯火信标的总指挥，不再只站在安全区等待，而是主动点亮返航灯光接住同伴。
+    fourBeatJourney:
+      origin: 兜里塞满蜂蜜柠檬糖的元气室长，在宿舍门后替晚归朋友留灯。
+      transition: 第 4 章误入雨雾目睹异常，第 6 章默契缝衣蓄积信任底盘。
+      turn: 第 8 章认出米浴扶正花枝手势，用一句“谢谢你”解开心结。
+      destination: 掌管白三叶馆灯阵与米浴、波旁共同迎来雨霁晨光。
+    linked_episode_ids:
+      - ep-02
+      - ep-04
+      - ep-06
+      - ep-08
+      - ep-09
+  - character_id: char-stardust-remnant
+    start_state: 被困在十九年前十一点五十七分的执念残影，以霜雾屏障拒人于钟楼之外。
+    wound_or_lack: 失去语言与时间流逝感，误以为星屑潮汐从未退去、没人来替自己换班。
+    desire: 死守住最后三分钟防线，不让灾难越过旧钟楼吞没学园。
+    need: 听见后辈奏响的第十三声换班解除曲，被温柔告知“任务已完成，可以休息了”。
+    turning_points:
+      - turning_point: 第 4 章在双层时隙碰撞中听见米浴短剑与温室摇篮曲同频的微弱余韵
+        linked_episode_ids:
+          - ep-04
+      - turning_point: 第 9 章完整听见第十三声换班钟鸣，松开按住倒悬分针的左手
+        linked_episode_ids:
+          - ep-09
+    regressions:
+      - 第 8 章秋分暴雨刺激残响本能，一度重新收紧双层停摆壁垒险些封冻整座坡道
+    end_state: 在满天细雪般的星霜中安心卸任，把守夜的晨光交托给新一代同伴。
+    fourBeatJourney:
+      origin: 校园怪谈中冻结时间的雾银孤影。
+      transition: 第 4 章被摇篮曲余韵触动，第 7 章旧档揭晓其初代守护者身份。
+      turn: 第 8 章短暂失控收紧壁垒，第 9 章于三方同频钟鸣中醒悟。
+      destination: 化作晨光微风安然告别，旧钟楼分针越过零点恢复报时。
+    linked_episode_ids:
+      - ep-01
+      - ep-04
+      - ep-07
+      - ep-08
       - ep-09
 pacing_curve:
   unit: episode
@@ -1418,6 +1567,9 @@ emotion_curve:
   points:
     - refId: node-ch01-greenhouse
       sceneMood: 静谧微凉中透出孤单的温柔
+      plotSignificance: turning_point
+      authorPulse: obsessed
+      authorImpulseNote: 开篇雨夜玻璃温室冷暖对照与叠折耳发带变装，全书最偏爱的定调镜头。
       sceneVad:
         v: 0.15
         a: 0.25
@@ -1434,8 +1586,32 @@ emotion_curve:
             v: 0.2
             a: 0.55
             d: 0.45
+    - refId: node-ch02-morning-tea
+      sceneMood: 晨光热茶的松弛暖意里藏着细微心虚
+      plotSignificance: transition
+      authorPulse: fond
+      authorImpulseNote: 洋甘菊茶蒸汽与创可贴小动作的呼吸缓冲，为后文管网图暗线腾空。
+      sceneVad:
+        v: 0.48
+        a: 0.22
+        d: 0.25
+      characters:
+        - characterId: char-rice-shower
+          emotion: 被暖灯善意融化的安稳
+          emotionEnd: 藏起指尖擦伤时的局促防备
+          vad:
+            v: 0.5
+            a: 0.2
+            d: 0.1
+          vadEnd:
+            v: -0.05
+            a: 0.35
+            d: -0.15
     - refId: node-ch03-frozen-dial
       sceneMood: 阴天霜气下的克制试探与无声善意
+      plotSignificance: backbone
+      authorPulse: fond
+      authorImpulseNote: 波旁克制暗语护短与半截蓝蔷薇丝带特写，写着顺手偏爱。
       sceneVad:
         v: 0.25
         a: 0.45
@@ -1465,6 +1641,9 @@ emotion_curve:
             d: 0.65
     - refId: node-ch04-belltower
       sceneMood: 午夜停摆风暴中心的紧迫共鸣
+      plotSignificance: turning_point
+      authorPulse: obsessed
+      authorImpulseNote: 四线交汇与摇篮曲瞬间，紧接短剑失声反噬的强情绪落差（饺子醋锚点）。
       sceneVad:
         v: -0.1
         a: 0.85
@@ -1481,8 +1660,74 @@ emotion_curve:
             v: -0.45
             a: 0.6
             d: -0.4
+    - refId: node-ch05-dagger-seal
+      sceneMood: 失剑后的微凉沉寂与第一次主动求助的微光
+      plotSignificance: turning_point
+      authorPulse: craft
+      authorImpulseNote: 守恒反噬的实感落地，靠热毛巾与排水闸门导流兑现扎实小高潮。
+      sceneVad:
+        v: -0.32
+        a: 0.48
+        d: -0.22
+      characters:
+        - characterId: char-rice-shower
+          emotion: 短剑失声后的自责低落
+          emotionEnd: 接过热毛巾并肩协作的踏实回暖
+          vad:
+            v: -0.52
+            a: 0.38
+            d: -0.45
+          vadEnd:
+            v: 0.28
+            a: 0.42
+            d: 0.22
+    - refId: node-ch06-breakwater-survey
+      sceneMood: 海风咸湿的实地测绘感与欲言又止的温柔
+      plotSignificance: backbone
+      authorPulse: craft
+      authorImpulseNote: 无外挂外勤踏勘节奏清爽，辅以缝衣温情垫高第 8 章爆发势能。
+      sceneVad:
+        v: 0.18
+        a: 0.34
+        d: 0.35
+      characters:
+        - characterId: char-rice-shower
+          emotion: 失剑外勤时的谨慎专注
+          emotionEnd: 发现衣衬被悄悄缝补时的微微触动
+          vad:
+            v: 0.08
+            a: 0.36
+            d: 0.25
+          vadEnd:
+            v: 0.46
+            a: 0.28
+            d: 0.32
+    - refId: node-ch07-archive-19yr
+      sceneMood: 旧纸微尘中豁然开朗的跨代共鸣与敬意
+      plotSignificance: backbone
+      authorPulse: fond
+      authorImpulseNote: 十九年前换班曲真相落定，将恐怖怪谈彻底翻转为温柔接力。
+      sceneVad:
+        v: 0.38
+        a: 0.56
+        d: 0.48
+      characters:
+        - characterId: char-rice-shower
+          emotion: 解开潮汐误解后的震动释怀
+          emotionEnd: 决意替初代学姐奏响换班曲的笃定
+          vad:
+            v: 0.32
+            a: 0.52
+            d: 0.3
+          vadEnd:
+            v: 0.62
+            a: 0.58
+            d: 0.62
     - refId: node-ch08-unmask-gesture
       sceneMood: 薄雾散开时的泪光与温暖拥抱
+      plotSignificance: turning_point
+      authorPulse: obsessed
+      authorImpulseNote: 扶正花枝习惯手势掉马与真诚道谢重燃，全书情感饺子醋总兑现。
       sceneVad:
         v: 0.82
         a: 0.75
@@ -1499,8 +1744,32 @@ emotion_curve:
             v: 0.88
             a: 0.7
             d: 0.68
+    - refId: node-ch09-thirteenth-chime
+      sceneMood: 澄澈星霜漫卷的庄重换班礼与三方同频震撼
+      plotSignificance: turning_point
+      authorPulse: obsessed
+      authorImpulseNote: 钟楼音叉、宿舍灯阵与重燃短剑三线合奏，零点越过瞬间的释放巅峰。
+      sceneVad:
+        v: 0.86
+        a: 0.9
+        d: 0.78
+      characters:
+        - characterId: char-rice-shower
+          emotion: 迎风登顶校准钟摆的沉稳燃意
+          emotionEnd: 送别第一席前辈后的澄明安宁
+          vad:
+            v: 0.68
+            a: 0.88
+            d: 0.72
+          vadEnd:
+            v: 0.9
+            a: 0.52
+            d: 0.8
     - refId: node-ch10-dawn
       sceneMood: 雨后晨光穿透玻璃穹顶的清澈回甘
+      plotSignificance: transition
+      authorPulse: fond
+      authorImpulseNote: 雨霁晨钟与写上同伴署名的感谢信收束，余韵清澈回甘。
       sceneVad:
         v: 0.9
         a: 0.3
@@ -1554,6 +1823,14 @@ asset_cards:
       - stageId: stage-rice-ch05-07
         label: 短剑失声智斗期（Ch5–Ch7）
         status: planned
+        activationCondition: mist_reading >= 0.30
+        activationGates:
+          - id: gate-rice-belltower-overload
+            when: mist_reading >= 0.30
+            effect: activate
+            defaultTableId: tbl-st-trecent-mist-sync
+            defaultRowKey: loc-belltower
+            label: 旧钟楼残响达双层临界（≥0.30μR）时触发失声智斗阶段
         phaseOrEpisodeAnchor:
           phaseRef: vol-01
           fromEpisodeId: ep-05
@@ -2050,7 +2327,7 @@ asset_cards:
         - speakerId: char-mihono-bourbon
           speakerLabel: 美浦波旁
           address: 19年前残响源
-          context: 观测日志与频谱对账时
+          context: 查看观测日志与频谱时
     dramaticBone:
       physiology: 无实体雾银星霜残留体，轮廓停留在 17 岁深秋雨夜。
       sociology: 初代夜间巡礼第一席，被现今学生误读为“第十三声夜钟怪谈”。
@@ -2110,7 +2387,7 @@ asset_cards:
       shuangdianAndNuedian: 第 1–3 章利落切开静止雨幕的冷冽美感 → 第 5 章短剑失声的揪心低谷与智斗破局 → 第 8 章掉马获接纳后澄澈重燃！
     suppressionArcs:
       - arcId: arc-ch05-seal
-        title: 第五章 · 倒悬钟摆与短剑失声期
+        title: 第五章 · 短剑失声期
         currentlyActive: false
         volumeIndex: 1
         phaseRef: vol-01
@@ -2246,7 +2523,7 @@ asset_cards:
       scale: 高 24 米圆柱石塔
       region: 圣翠特北防波堤尽头（坐标 820, 145）
     environment:
-      palette: 海雾灰白、深蓝潮水与雾银刻度环
+      palette: 海雾灰白、深蓝潮水与银白栏灯
       sound: 海浪拍击防波堤的低沉回响
       moodKeywords:
         - 海岬边界
@@ -2344,6 +2621,15 @@ asset_cards:
       bottomLine:
         - 绝不拿普通学生做结界诱饵
         - 对善意协力的未登记守夜人保持克制保护
+    evolutionStages:
+      - stageId: stage-nightwatch-double-layer-alert
+        label: 双层时隙二级警戒态
+        status: active
+        activationCondition: mist_reading >= 0.30 && sync_rate < 50
+        triggerSummary: 残响读数越过 0.30μR 且同步率跌破 50% 时切换至备用音叉协防预案。
+        residualTrace: 三层拱窗银蓝指示灯长亮，旧钟楼坡道拉起修缮警戒带。
+        visibility: public
+        source: author
     type: organization
   - id: rule-night-mist-law
     name: 夜雾时隙守恒与双轨隔离律
@@ -2677,6 +2963,38 @@ promise_registry:
       sourceRefs:
         - chapters/ch02.md
         - chapters/ch03.md
+      milestones:
+        - id: ms-echo-plant
+          track: manuscript_verified
+          beat: plant
+          episodeId: ep-01
+          sceneId: node-ch01-rift-cut
+          chapterIndex: 0
+          summary: 被斩断的星屑残响顺着温室东侧排水暗渠退往旧钟楼方向。
+          sourceRef: chapters/ch01.md
+        - id: ms-echo-hint
+          track: manuscript_verified
+          beat: hint
+          episodeId: ep-02
+          sceneId: node-ch02-blueprint-order
+          chapterIndex: 1
+          summary: 美浦波旁点名调阅地下管网图，暴露十九年前红线封存水道。
+          sourceRef: chapters/ch02.md
+        - id: ms-echo-advance
+          track: manuscript_claimed
+          beat: advance
+          episodeId: ep-03
+          sceneId: node-ch03-echo-canal
+          chapterIndex: 2
+          summary: 核对擒纵轮结晶确认封存水道直通停摆核心。
+          sourceRef: chapters/ch03.md
+        - id: ms-echo-payoff
+          track: planned
+          beat: payoff
+          episodeId: ep-07
+          sceneId: node-ch07-archive-19yr
+          chapterIndex: 6
+          summary: 图书馆拼合缺页观测志，完整揭晓十九年前换班水道真相。
     - id: prom-blue-rose-bookmark
       title: 诗集里的蓝蔷薇书签与白昼道谢之约
       summary: 米浴在 SP 2.5 雨夜把干燥蓝蔷薇书签夹进星野葵的诗集，约定等旧钟楼风波平息后在阳光下亲口道谢。
@@ -2701,6 +3019,30 @@ promise_registry:
       sourceRefs:
         - chapters/sp01.md
         - chapters/ch03.md
+      milestones:
+        - id: ms-bookmark-plant
+          track: manuscript_verified
+          beat: plant
+          episodeId: ep-02
+          sceneId: node-ch02-greenhouse-letter
+          chapterIndex: 1
+          summary: SP 2.5 温室雨夜将干燥蓝蔷薇压花书签夹入诗集第 72 页（已脱敏同步）。
+          sourceRef: chapters/sp01.md
+        - id: ms-bookmark-hint
+          track: manuscript_claimed
+          beat: hint
+          episodeId: ep-03
+          sceneId: node-ch03-ribbon-bookmark
+          chapterIndex: 2
+          summary: 诗集书脊露出的蓝蔷薇丝带被波旁捕捉，完成身份拼图。
+          sourceRef: chapters/ch03.md
+        - id: ms-bookmark-payoff
+          track: planned
+          beat: payoff
+          episodeId: ep-10
+          sceneId: node-ch10-epilogue-bookmark
+          chapterIndex: 9
+          summary: 晨光温室里递出写上同伴署名的第九封感谢信与新芽书签。
     - id: prom-belltower-2350-alliance
       title: 旧钟楼三层 23:50 备用音叉协防之约
       summary: 美浦波旁向“未登记守夜人·蓝蔷薇”发出当晚二十三点五十分钟楼三层重启备用音叉的联合行动邀请。
@@ -2724,6 +3066,64 @@ promise_registry:
       autoFulfill: true
       sourceRefs:
         - chapters/ch03.md
+      milestones:
+        - id: ms-alliance-plant
+          track: manuscript_claimed
+          beat: plant
+          episodeId: ep-03
+          sceneId: node-ch03-frozen-dial
+          chapterIndex: 2
+          summary: 波旁低声定下当晚 23:50 钟楼三层备用音叉协防之约。
+          sourceRef: chapters/ch03.md
+        - id: ms-alliance-payoff
+          track: planned
+          beat: payoff
+          episodeId: ep-04
+          sceneId: node-ch04-belltower
+          chapterIndex: 3
+          summary: 午夜前夕钟楼三层音叉重启，四条故事线正面交汇并引发反噬。
+    - id: prom-ch01-corridor-lamp-owner
+      title: 午夜宿舍后廊暖黄提灯的留灯人
+      summary: 第 1 章雨夜米浴归途撞见第三宿舍后廊意外亮起暖黄提灯，究竟是谁在午夜替她留灯？
+      payoffExpectation: 第 2 章晨间借洋甘菊茶温和揭晓是室友星野葵，立即以暖意兑现冷雨后的情绪对照。
+      status: fulfilled
+      resolvedChapter: ch02
+      statusOrigin: author
+      paused: false
+      importance: 0.72
+      category: setup_payoff
+      tags:
+        - 短期钩子
+        - 已兑现
+      cadenceChapters: 1
+      deadlineEpisodeId: ep-02
+      source_type: manual
+      related_asset_ids:
+        - char-rice-shower
+        - char-hoshino-aoi
+        - loc-dorm3
+      related_promise_ids: []
+      autoFulfill: true
+      sourceRefs:
+        - chapters/ch01.md
+        - chapters/ch02.md
+      milestones:
+        - id: ms-lamp-plant
+          track: manuscript_verified
+          beat: plant
+          episodeId: ep-01
+          sceneId: node-ch01-corridor-lamp
+          chapterIndex: 0
+          summary: 雨夜归途发现第三宿舍后廊多出一盏亮着的暖黄提灯。
+          sourceRef: chapters/ch01.md
+        - id: ms-lamp-payoff
+          track: manuscript_verified
+          beat: payoff
+          episodeId: ep-02
+          sceneId: node-ch02-morning-tea
+          chapterIndex: 1
+          summary: 次日清晨星野葵端来洋甘菊茶，确认昨晚后廊暖灯正是她替晚归室友留的。
+          sourceRef: chapters/ch02.md
   beats:
     - id: prom-echo-canal-19yr::node-ch01-rift-cut
       promiseId: prom-echo-canal-19yr
@@ -2773,6 +3173,18 @@ promise_registry:
       episodeId: ep-04
       kind: payoff
       note: 午夜前夕钟楼三层音叉重启，四条故事线如约正面交汇。
+    - id: prom-ch01-corridor-lamp-owner::node-ch01-corridor-lamp
+      promiseId: prom-ch01-corridor-lamp-owner
+      sceneRef: node-ch01-corridor-lamp
+      episodeId: ep-01
+      kind: plant
+      note: 午夜返程望见白三叶馆后廊意外亮起的暖黄提灯。
+    - id: prom-ch01-corridor-lamp-owner::node-ch02-morning-tea
+      promiseId: prom-ch01-corridor-lamp-owner
+      sceneRef: node-ch02-morning-tea
+      episodeId: ep-02
+      kind: payoff
+      note: 晨间洋甘菊茶温和揭晓提灯人正是室友星野葵（ch01→ch02 已兑现）。
   arrangements:
     - id: arr-echo-plant
       promiseId: prom-echo-canal-19yr
@@ -2867,6 +3279,51 @@ info_release_map:
         actions:
           - release
         target: 双生马甲掉马与情感主线兑现
+    - id: irm-ch01-night-advantage
+      sceneRef: node-ch01-rift-cut
+      episodeId: ep-01
+      reveal:
+        - 读者与米浴皆知她握有精准切开外溢时隙的“蓝蔷薇”底牌
+      withhold:
+        - 校园普通学生对此一无所知
+      dramaticIrony:
+        - 外人以为雨夜只是闷热怪天气，实则米浴已利落截断渗漏回路
+      directive:
+        mode: protagonist_advantage
+        actions:
+          - plant
+          - dramatic_irony
+        target: 园艺少女的隐藏守夜底牌爽感预期
+    - id: irm-ch02-tea-mislead
+      sceneRef: node-ch02-morning-tea
+      episodeId: ep-02
+      reveal:
+        - 米浴顺着“早睡怕冷”的生活话术悄悄遮掩指尖创可贴
+      withhold:
+        - 星野葵是否真的已察觉袖口潮湿的真实分寸
+      dramaticIrony:
+        - 读者以为米浴顺利瞒天过海，后文才揭晓葵其实一直替她留着台阶
+      directive:
+        mode: subjective_mislead
+        actions:
+          - withhold
+          - dramatic_irony
+        target: 白昼日常里的温和信息错位
+    - id: irm-ch06-breakwater-coincidence
+      sceneRef: node-ch06-breakwater-survey
+      episodeId: ep-06
+      reveal:
+        - 读者上帝视角同时看见米浴拓印海岬塔底刻度、波旁复核旧档与秋分暴雨逼近
+      withhold:
+        - 三方彼此尚未知晓各自拼图已接近合龙
+      dramaticIrony:
+        - 线索与危机盲盒正朝旧钟楼加速汇聚
+      directive:
+        mode: omniscient_coincidence
+        actions:
+          - plant
+          - release
+        target: 海岬刻痕、档案室与暴雨预警多线盲盒碰撞
   version: 3
   updatedBy: user
 scene_graph:
@@ -2894,6 +3351,20 @@ scene_graph:
         - loc-greenhouse
       location_refs:
         - loc-greenhouse
+      locationIds:
+        - loc-greenhouse
+      placement:
+        status: scheduled
+        episodeIds:
+          - ep-01
+        orderInChapter: 0
+        span: single
+      literaryTime:
+        tier: 3
+        timePlanRef:
+          planId: plan-ch01-greenhouse
+        rawLabel: 第1夜 23:47
+        orderKey: 100
       craftBlueprint:
         weight: heavy_dramatize
         activePhilosophyLens:
@@ -2950,6 +3421,22 @@ scene_graph:
         - loc-dorm3
       location_refs:
         - loc-dorm3
+      locationIds:
+        - loc-dorm3
+      placement:
+        status: scheduled
+        episodeIds:
+          - ep-01
+        orderInChapter: 1
+        span: single
+      literaryTime:
+        tier: 1
+        anchorEvent: 第三温室蓝蔷薇首夜
+        dayOffset: 0
+        timeOfDay: 深夜
+        timeOfDayRank: 92
+        rawLabel: 第1夜 23:52
+        orderKey: 92
       spatialTransition:
         mode: continuous
         travelModeHint: mortal_foot
@@ -2973,6 +3460,22 @@ scene_graph:
         - gf-blue-rose-dagger
       location_refs:
         - loc-greenhouse
+      locationIds:
+        - loc-greenhouse
+      placement:
+        status: scheduled
+        episodeIds:
+          - ep-01
+        orderInChapter: 2
+        span: single
+      literaryTime:
+        tier: 1
+        anchorEvent: 第三温室蓝蔷薇首夜
+        dayOffset: 0
+        timeOfDay: 深夜
+        timeOfDayRank: 96
+        rawLabel: 第1夜 23:56
+        orderKey: 96
     - id: node-ch02-morning-tea
       timePlanRef:
         planId: plan-ch02-morning-tea
@@ -2988,7 +3491,7 @@ scene_graph:
       role: normal
       outcomeType: 喘息
       pacingRole: 喘息
-      title: 304室晨雾洋甘菊与创可贴
+      title: 304室的创可贴
       summary: 星野葵端来热茶提及昨夜银蓝微光，米浴藏起擦伤的右手食指并收下蜂蜜柠檬糖。
       assetRefs:
         - char-rice-shower
@@ -2996,6 +3499,20 @@ scene_graph:
         - loc-dorm3
       location_refs:
         - loc-dorm3
+      locationIds:
+        - loc-dorm3
+      placement:
+        status: scheduled
+        episodeIds:
+          - ep-02
+        orderInChapter: 0
+        span: single
+      literaryTime:
+        tier: 3
+        timePlanRef:
+          planId: plan-ch02-morning-tea
+        rawLabel: 第2日 06:30
+        orderKey: 400
       spatialTransition:
         mode: montage_skip
       craftBlueprint:
@@ -3043,6 +3560,22 @@ scene_graph:
         - loc-library
       location_refs:
         - loc-library
+      locationIds:
+        - loc-library
+      placement:
+        status: scheduled
+        episodeIds:
+          - ep-02
+        orderInChapter: 1
+        span: single
+      literaryTime:
+        tier: 1
+        anchorEvent: 第三温室蓝蔷薇首夜
+        dayOffset: 1
+        timeOfDay: 早晨
+        timeOfDayRank: 24
+        rawLabel: 第2日 07:50
+        orderKey: 124
       spatialTransition:
         mode: continuous
         travelModeHint: mortal_foot
@@ -3066,6 +3599,20 @@ scene_graph:
         - loc-greenhouse
       location_refs:
         - loc-greenhouse
+      locationIds:
+        - loc-greenhouse
+      placement:
+        status: scheduled
+        episodeIds:
+          - ep-02
+        orderInChapter: 2
+        span: single
+      literaryTime:
+        tier: 2
+        eraLabel: 深秋守夜祭前夕
+        fuzzyLabel: 番外雨夜回叙 · 零点之后
+        rawLabel: 第1夜 00:20（番外回叙）
+        orderKey: 60
       spatialTransition:
         mode: flashback
     - id: node-ch03-frozen-dial
@@ -3091,6 +3638,20 @@ scene_graph:
         - loc-belltower
       location_refs:
         - loc-belltower
+      locationIds:
+        - loc-belltower
+      placement:
+        status: scheduled
+        episodeIds:
+          - ep-03
+        orderInChapter: 0
+        span: single
+      literaryTime:
+        tier: 3
+        timePlanRef:
+          planId: plan-ch03-frozen-dial
+        rawLabel: 第2日 12:15
+        orderKey: 700
       spatialTransition:
         mode: continuous
         travelModeHint: mortal_foot
@@ -3141,6 +3702,22 @@ scene_graph:
         - prop-folded-ribbon
       location_refs:
         - loc-belltower
+      locationIds:
+        - loc-belltower
+      placement:
+        status: scheduled
+        episodeIds:
+          - ep-03
+        orderInChapter: 1
+        span: single
+      literaryTime:
+        tier: 1
+        anchorEvent: 第三温室蓝蔷薇首夜
+        dayOffset: 1
+        timeOfDay: 正午
+        timeOfDayRank: 46
+        rawLabel: 第2日 12:18
+        orderKey: 146
       craftBlueprint:
         weight: standard
         activePhilosophyLens:
@@ -3172,7 +3749,7 @@ scene_graph:
       role: normal
       outcomeType: 推进
       pacingRole: 推进
-      title: 擒纵轮夜雾结晶与回音水道对账
+      title: 钟楼下的暗渠图
       summary: 波旁展开管网图核对擒纵轮零磨损结晶，锁定残响正沿封存水道向钟塔核心蓄压。
       assetRefs:
         - char-mihono-bourbon
@@ -3180,6 +3757,22 @@ scene_graph:
         - lore-belltower-13th-chime
       location_refs:
         - loc-belltower
+      locationIds:
+        - loc-belltower
+      placement:
+        status: scheduled
+        episodeIds:
+          - ep-03
+        orderInChapter: 2
+        span: single
+      literaryTime:
+        tier: 1
+        anchorEvent: 第三温室蓝蔷薇首夜
+        dayOffset: 1
+        timeOfDay: 正午
+        timeOfDayRank: 48
+        rawLabel: 第2日 12:22
+        orderKey: 148
     - id: node-ch04-aoi-lantern
       lineTags:
         - line-mask-dorm
@@ -3199,6 +3792,22 @@ scene_graph:
         - loc-belltower
       location_refs:
         - loc-belltower
+      locationIds:
+        - loc-belltower
+      placement:
+        status: scheduled
+        episodeIds:
+          - ep-04
+        orderInChapter: 0
+        span: single
+      literaryTime:
+        tier: 1
+        anchorEvent: 第三温室蓝蔷薇首夜
+        dayOffset: 1
+        timeOfDay: 深夜
+        timeOfDayRank: 90
+        rawLabel: 第2夜 23:46
+        orderKey: 190
       spatialTransition:
         mode: montage_skip
     - id: node-ch04-tuning-fork
@@ -3221,6 +3830,22 @@ scene_graph:
         - loc-belltower
       location_refs:
         - loc-belltower
+      locationIds:
+        - loc-belltower
+      placement:
+        status: scheduled
+        episodeIds:
+          - ep-04
+        orderInChapter: 1
+        span: single
+      literaryTime:
+        tier: 1
+        anchorEvent: 第三温室蓝蔷薇首夜
+        dayOffset: 1
+        timeOfDay: 深夜
+        timeOfDayRank: 93
+        rawLabel: 第2夜 23:50
+        orderKey: 193
     - id: node-ch04-belltower
       timePlanRef:
         planId: plan-ch04-belltower
@@ -3235,10 +3860,15 @@ scene_graph:
       presentationOrder:
         chapter: 3
         pos: 2
+      presentationSpans:
+        - episodeId: ep-04
+          pos: 2
+        - episodeId: ep-05
+          pos: 0
       role: core-anchor
       outcomeType: 惨胜
       pacingRole: 高潮
-      title: 旧钟楼停摆夜的四线交汇
+      title: 钟楼三层汇合
       summary: “蓝蔷薇”、波旁、外围提灯的星野葵与星屑魔女残响在停摆钟塔同场交汇，米浴强斩主回路引发短剑反噬。
       assetRefs:
         - char-rice-shower
@@ -3248,6 +3878,21 @@ scene_graph:
         - loc-belltower
       location_refs:
         - loc-belltower
+      locationIds:
+        - loc-belltower
+      placement:
+        status: scheduled
+        episodeIds:
+          - ep-04
+          - ep-05
+        orderInChapter: 2
+        span: multi
+      literaryTime:
+        tier: 3
+        timePlanRef:
+          planId: plan-ch04-belltower
+        rawLabel: 第2夜 23:57
+        orderKey: 1200
       craftBlueprint:
         weight: heavy_dramatize
         activePhilosophyLens:
@@ -3292,6 +3937,22 @@ scene_graph:
         - gf-blue-rose-dagger
       location_refs:
         - loc-greenhouse
+      locationIds:
+        - loc-greenhouse
+      placement:
+        status: scheduled
+        episodeIds:
+          - ep-05
+        orderInChapter: 0
+        span: single
+      literaryTime:
+        tier: 1
+        anchorEvent: 钟楼三层汇合反噬后
+        dayOffset: 2
+        timeOfDay: 凌晨
+        timeOfDayRank: 8
+        rawLabel: 第3日 00:30
+        orderKey: 208
       spatialTransition:
         mode: continuous
         travelModeHint: mortal_foot
@@ -3335,6 +3996,22 @@ scene_graph:
         - rule-night-mist-law
       location_refs:
         - loc-greenhouse
+      locationIds:
+        - loc-greenhouse
+      placement:
+        status: scheduled
+        episodeIds:
+          - ep-05
+        orderInChapter: 1
+        span: single
+      literaryTime:
+        tier: 1
+        anchorEvent: 钟楼三层汇合反噬后
+        dayOffset: 2
+        timeOfDay: 下午
+        timeOfDayRank: 58
+        rawLabel: 第3日 16:40
+        orderKey: 258
     - id: node-ch05-flare-relay
       lineTags:
         - line-bourbon-audit
@@ -3356,6 +4033,23 @@ scene_graph:
       location_refs:
         - loc-greenhouse
         - loc-belltower
+      locationIds:
+        - loc-greenhouse
+        - loc-belltower
+      placement:
+        status: scheduled
+        episodeIds:
+          - ep-05
+        orderInChapter: 2
+        span: single
+      literaryTime:
+        tier: 1
+        anchorEvent: 钟楼三层汇合反噬后
+        dayOffset: 2
+        timeOfDay: 深夜
+        timeOfDayRank: 91
+        rawLabel: 第3夜 23:45
+        orderKey: 291
     - id: node-ch06-breakwater-survey
       lineTags:
         - line-main-vigil
@@ -3377,6 +4071,22 @@ scene_graph:
         - loc-breakwater-tower
       location_refs:
         - loc-breakwater-tower
+      locationIds:
+        - loc-breakwater-tower
+      placement:
+        status: scheduled
+        episodeIds:
+          - ep-06
+        orderInChapter: 0
+        span: single
+      literaryTime:
+        tier: 1
+        anchorEvent: 钟楼三层汇合反噬后
+        dayOffset: 3
+        timeOfDay: 下午
+        timeOfDayRank: 56
+        rawLabel: 第4日 15:20
+        orderKey: 356
       spatialTransition:
         mode: continuous
         travelModeHint: mortal_foot
@@ -3401,6 +4111,20 @@ scene_graph:
         - loc-dorm3
       location_refs:
         - loc-dorm3
+      locationIds:
+        - loc-dorm3
+      placement:
+        status: scheduled
+        episodeIds:
+          - ep-06
+        orderInChapter: 1
+        span: single
+      literaryTime:
+        tier: 2
+        eraLabel: 短剑失声期日常
+        fuzzyLabel: 海风归夜 · 304 室灯下
+        rawLabel: 第4夜 21:30
+        orderKey: 385
       spatialTransition:
         mode: montage_skip
     - id: node-ch07-archive-19yr
@@ -3425,6 +4149,22 @@ scene_graph:
         - loc-library
       location_refs:
         - loc-library
+      locationIds:
+        - loc-library
+      placement:
+        status: scheduled
+        episodeIds:
+          - ep-07
+        orderInChapter: 0
+        span: single
+      literaryTime:
+        tier: 1
+        anchorEvent: 钟楼三层汇合反噬后
+        dayOffset: 4
+        timeOfDay: 午后
+        timeOfDayRank: 52
+        rawLabel: 第5日 14:10
+        orderKey: 452
       spatialTransition:
         mode: continuous
         travelModeHint: mortal_foot
@@ -3440,7 +4180,7 @@ scene_graph:
       role: normal
       outcomeType: 铺垫
       pacingRole: 喘息
-      title: 秋分前夜的天台柠檬糖约定
+      title: 天台的柠檬糖
       summary: 暴雨预警前夕三人在图书馆露台分食蜂蜜柠檬糖，约定明早一起去看温室新芽。
       assetRefs:
         - char-rice-shower
@@ -3449,6 +4189,20 @@ scene_graph:
         - loc-library
       location_refs:
         - loc-library
+      locationIds:
+        - loc-library
+      placement:
+        status: scheduled
+        episodeIds:
+          - ep-07
+        orderInChapter: 1
+        span: single
+      literaryTime:
+        tier: 2
+        eraLabel: 秋分暴雨前夕
+        fuzzyLabel: 露台余晖 · 暴风雨前最后的黄昏
+        rawLabel: 第5日 17:40
+        orderKey: 472
     - id: node-ch08-unmask-gesture
       timePlanRef:
         planId: plan-ch08-unmask-gesture
@@ -3475,6 +4229,21 @@ scene_graph:
       location_refs:
         - loc-dorm3
         - loc-greenhouse
+      locationIds:
+        - loc-dorm3
+        - loc-greenhouse
+      placement:
+        status: scheduled
+        episodeIds:
+          - ep-08
+        orderInChapter: 0
+        span: single
+      literaryTime:
+        tier: 3
+        timePlanRef:
+          planId: plan-ch08-unmask-gesture
+        rawLabel: 第5夜 23:35
+        orderKey: 2000
       spatialTransition:
         mode: continuous
         travelModeHint: mortal_foot
@@ -3521,6 +4290,22 @@ scene_graph:
         - loc-belltower
       location_refs:
         - loc-belltower
+      locationIds:
+        - loc-belltower
+      placement:
+        status: scheduled
+        episodeIds:
+          - ep-08
+        orderInChapter: 1
+        span: single
+      literaryTime:
+        tier: 1
+        anchorEvent: 秋分夜雾换班夜
+        dayOffset: 4
+        timeOfDay: 深夜
+        timeOfDayRank: 90
+        rawLabel: 第5夜 23:42
+        orderKey: 2010
     - id: node-ch08-remnant-core
       lineTags:
         - line-witch-bell
@@ -3540,6 +4325,22 @@ scene_graph:
         - loc-belltower
       location_refs:
         - loc-belltower
+      locationIds:
+        - loc-belltower
+      placement:
+        status: scheduled
+        episodeIds:
+          - ep-08
+        orderInChapter: 2
+        span: single
+      literaryTime:
+        tier: 1
+        anchorEvent: 秋分夜雾换班夜
+        dayOffset: 4
+        timeOfDay: 深夜
+        timeOfDayRank: 92
+        rawLabel: 第5夜 23:48
+        orderKey: 2020
     - id: node-ch09-greenhouse-bloom
       lineTags:
         - line-greenhouse-echo
@@ -3563,6 +4364,23 @@ scene_graph:
       location_refs:
         - loc-dorm3
         - loc-greenhouse
+      locationIds:
+        - loc-dorm3
+        - loc-greenhouse
+      placement:
+        status: scheduled
+        episodeIds:
+          - ep-09
+        orderInChapter: 0
+        span: single
+      literaryTime:
+        tier: 1
+        anchorEvent: 秋分夜雾换班夜
+        dayOffset: 4
+        timeOfDay: 深夜
+        timeOfDayRank: 95
+        rawLabel: 第5夜 23:54
+        orderKey: 2030
     - id: node-ch09-thirteenth-chime
       timePlanRef:
         planId: plan-ch09-thirteenth-chime
@@ -3579,7 +4397,7 @@ scene_graph:
       role: secondary-anchor
       outcomeType: 达成
       pacingRole: 高潮
-      title: 第十三声校准夜钟与换班礼
+      title: 第十三声钟响
       summary: 三层音叉与重燃的蓝蔷薇短剑同频共振，敲响温柔送别初代残响的第十三声换班钟鸣。
       assetRefs:
         - char-rice-shower
@@ -3588,6 +4406,20 @@ scene_graph:
         - loc-belltower
       location_refs:
         - loc-belltower
+      locationIds:
+        - loc-belltower
+      placement:
+        status: scheduled
+        episodeIds:
+          - ep-09
+        orderInChapter: 1
+        span: single
+      literaryTime:
+        tier: 3
+        timePlanRef:
+          planId: plan-ch09-thirteenth-chime
+        rawLabel: 第5夜 23:59
+        orderKey: 2400
       craftBlueprint:
         weight: heavy_dramatize
         activePhilosophyLens:
@@ -3634,6 +4466,20 @@ scene_graph:
         - loc-belltower
       location_refs:
         - loc-belltower
+      locationIds:
+        - loc-belltower
+      placement:
+        status: scheduled
+        episodeIds:
+          - ep-10
+        orderInChapter: 0
+        span: single
+      literaryTime:
+        tier: 2
+        eraLabel: 破晓雨霁后
+        fuzzyLabel: 清晨八点 · 钟声恢复之日
+        rawLabel: 第6日 08:00
+        orderKey: 2500
       spatialTransition:
         mode: montage_skip
     - id: node-ch10-epilogue-bookmark
@@ -3658,6 +4504,20 @@ scene_graph:
         - prop-folded-ribbon
       location_refs:
         - loc-greenhouse
+      locationIds:
+        - loc-greenhouse
+      placement:
+        status: scheduled
+        episodeIds:
+          - ep-10
+        orderInChapter: 1
+        span: single
+      literaryTime:
+        tier: 2
+        eraLabel: 破晓雨霁后
+        fuzzyLabel: 晨光温室 · 新芽抽出之刻
+        rawLabel: 第6日 08:30
+        orderKey: 2530
       spatialTransition:
         mode: continuous
         travelModeHint: mortal_foot

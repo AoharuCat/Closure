@@ -1,11 +1,6 @@
-import { existsSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
-import {
-  doesEffectiveRatingTrackAllowAdult,
-  foldPathForDenyOrKey,
-  type Material,
-} from '@closure/shared-contracts';
+import { doesEffectiveRatingTrackAllowAdult, type Material } from '@closure/shared-contracts';
 import {
   DEFAULT_MEDIA_LIMITS,
   mediaObserveInputSchema,
@@ -18,49 +13,26 @@ import type {
   ToolHandlerContext,
   ToolExecuteResponse,
 } from '../../ipc/toolHandlers/types';
-import { isRestrictedAdultRelativePath } from '../../ipc/toolHandlers/restrictedBlockSanitizer';
 import { effectApplied } from '../../ipc/toolHandlers/effectEvidence';
-import {
-  assertNotInternalProjectMetadataPath,
-  assertSafePath,
-  assertWithinProject,
-  assertWritableSafePath,
-} from '../../ipc/pathGuard';
+import { assertWritableSafePath } from '@closure/shell-core/core/pathGuard';
 import {
   assertNotShowcaseSandboxBilling,
   assertNotShowcaseSandboxWrite,
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../../ipc/showcaseExecutionPolicy';
-import { withProjectLock } from '../../fs/projectWriteLock';
-import { getMaterialRow, listMaterialRows } from '../../db/materialIndexer';
-import { runAsrTranscribe } from './asrTranscribe';
-import { LocalMediaRuntime } from './localMediaRuntime';
-import type { MediaExecutables } from './mediaProcess';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
+import { getMaterialRow } from '../../db/materialIndexer';
+import { LocalMediaRuntime } from '@closure/media-research/research/media/localMediaRuntime';
+import type { MediaExecutables } from '@closure/media-research/research/media/mediaProcess';
 import { fetchPublicVideoEvidence } from './publicVideoIngest';
-import { readTranscriptEvidence } from './transcriptEvidence';
+import { readTranscriptEvidence } from '@closure/shell-core/research/media/transcriptEvidence';
+import { executeMediaTranscribeCore } from './mediaTranscribeCore';
 
-function tryRealpath(target: string): string {
-  try {
-    return typeof realpathSync.native === 'function'
-      ? realpathSync.native(target)
-      : realpathSync(target);
-  } catch {
-    return path.resolve(target);
-  }
-}
-
-function normalizeFsKey(p: string): string {
-  return foldPathForDenyOrKey(p);
-}
-
-function isUninitializedMaterialDbError(err: unknown): boolean {
-  if (!err || typeof err !== 'object') return false;
-  const rec = err as { code?: unknown; message?: unknown };
-  const code = typeof rec.code === 'string' ? rec.code : '';
-  const msg = typeof rec.message === 'string' ? rec.message.toLowerCase() : '';
-  return code === 'ENOENT' || msg.includes('no such table');
-}
+export {
+  executeMediaTranscribeCore,
+  type ExecuteMediaTranscribeCoreOptions,
+} from './mediaTranscribeCore';
 
 export const mediaTranscribeInputSchema = z
   .object({
@@ -305,143 +277,17 @@ export function registerMediaToolHandlers(
     const input = mediaTranscribeInputSchema.parse(context.params);
     const binding = bindingFor(context);
     const signal = AbortSignal.any([context.abort, binding.signal]);
-    assertNotShowcaseSandboxWrite({
-      projectId: binding.projectId,
-      projectPath: binding.projectPath,
-    });
-    assertNotShowcaseSandboxBilling({
-      projectId: binding.projectId,
-      projectPath: binding.projectPath,
-    });
-    assertWritableSafePath(binding.projectPath);
     const allowAdult = isAdultAllowed(binding, context);
-    let sourceAbsPath: string;
-    let sourceLabel: string;
-
-    if (input.materialId) {
-      const material = materialFor(binding, input.materialId, context);
-      if (material.scope !== 'project') {
-        throw new Error('media-project-material-required');
-      }
-      if (material.kind === 'media' && material.quality.mediaEvidence) {
-        const media = new LocalMediaRuntime(binding);
-        try {
-          const view = media.readMaterialView(material);
-          const snapshotCandidate = path.join(
-            binding.projectPath,
-            'materials',
-            '.derived',
-            '.media',
-            material.materialId,
-            view.source.sourceByteHash.slice(7),
-            `original.${material.format}`,
-          );
-          sourceAbsPath = existsSync(snapshotCandidate)
-            ? snapshotCandidate
-            : path.resolve(binding.projectPath, view.source.sourcePath);
-          sourceLabel = material.name || path.basename(view.source.sourcePath);
-        } finally {
-          await media.close();
-        }
-      } else if (material.provenance?.sourcePath) {
-        sourceAbsPath = path.resolve(binding.projectPath, material.provenance.sourcePath);
-        sourceLabel = material.name || path.basename(material.provenance.sourcePath);
-      } else {
-        throw new Error('media-material-source-unavailable');
-      }
-    } else {
-      sourceAbsPath = path.resolve(binding.projectPath, input.filePath!);
-      sourceLabel = path.basename(sourceAbsPath);
-      assertSafePath(sourceAbsPath);
-      assertWithinProject(binding.projectPath, sourceAbsPath);
-      const realProjectRoot = tryRealpath(binding.projectPath);
-      const realSourceAbs = tryRealpath(sourceAbsPath);
-      assertNotInternalProjectMetadataPath(sourceAbsPath, binding.projectPath);
-      assertNotInternalProjectMetadataPath(realSourceAbs, realProjectRoot);
-      if (!allowAdult) {
-        const relCandidates = [
-          path.relative(binding.projectPath, sourceAbsPath).replace(/\\/g, '/'),
-          path.relative(realProjectRoot, realSourceAbs).replace(/\\/g, '/'),
-        ];
-        for (const relPath of relCandidates) {
-          if (isRestrictedAdultRelativePath(relPath)) {
-            throw new Error('media-material-dual-track-isolated');
-          }
-          const derivedMatch = /^materials\/\.derived\/\.media\/([^/]+)\//i.exec(relPath);
-          if (derivedMatch?.[1]) {
-            let derivedMat: Material | null = null;
-            try {
-              derivedMat = (binding.getMaterial ?? getMaterialRow)(derivedMatch[1]);
-            } catch (err) {
-              if (!isUninitializedMaterialDbError(err)) {
-                throw new Error('media-material-dual-track-isolated');
-              }
-            }
-            if (derivedMat?.ratingScope === 'adult_only') {
-              throw new Error('media-material-dual-track-isolated');
-            }
-          }
-        }
-        if (!binding.getMaterial) {
-          let rows: Material[] = [];
-          try {
-            rows = listMaterialRows('project', binding.projectId);
-          } catch (err) {
-            if (!isUninitializedMaterialDbError(err)) {
-              throw new Error('media-material-dual-track-isolated');
-            }
-            rows = [];
-          }
-          const targetKeys = new Set([
-            normalizeFsKey(sourceAbsPath),
-            normalizeFsKey(realSourceAbs),
-          ]);
-          const matchedAdult = rows.some((row) => {
-            if (row.ratingScope !== 'adult_only') return false;
-            const rel = row.provenance?.sourcePath;
-            if (typeof rel !== 'string' || !rel.trim()) return false;
-            const candidates = [
-              path.resolve(binding.projectPath, rel),
-              path.resolve(binding.projectPath, 'materials', rel),
-            ];
-            return candidates.some(
-              (abs) =>
-                targetKeys.has(normalizeFsKey(abs)) ||
-                targetKeys.has(normalizeFsKey(tryRealpath(abs))),
-            );
-          });
-          if (matchedAdult) {
-            throw new Error('media-material-dual-track-isolated');
-          }
-        }
-      }
-      sourceAbsPath = realSourceAbs;
-    }
-
-    assertSafePath(sourceAbsPath);
-    assertWithinProject(binding.projectPath, sourceAbsPath);
-
-    const result = await runAsrTranscribe(
-      {
-        projectPath: binding.projectPath,
-        sourceAbsPath,
-        sourceLabel,
-        range: input.range,
-        language: input.language,
-        mode: input.mode,
-        maxCues: input.maxCues,
-        maxBytes: input.maxBytes,
-        signal,
-      },
-      {
-        ...(binding.executables?.ffmpeg ? { ffmpegPath: binding.executables.ffmpeg } : {}),
-        withWriteLock: (fn) => withProjectLock(binding.projectPath, fn),
-      },
-    );
-
-    if (input.materialId) materialFor(binding, input.materialId, context);
-    binding.assertCurrent();
-    signal.throwIfAborted();
+    const result = await executeMediaTranscribeCore({
+      input,
+      projectPath: binding.projectPath,
+      projectId: binding.projectId,
+      allowAdult,
+      signal,
+      assertCurrent: () => binding.assertCurrent(),
+      executables: binding.executables,
+      getMaterial: binding.getMaterial,
+    });
     return {
       title: '媒体语音转写字幕',
       output: JSON.stringify(result),

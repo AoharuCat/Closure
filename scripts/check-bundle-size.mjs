@@ -47,7 +47,10 @@ export const BUNDLE_BUDGETS = {
   vendorReact: { raw: 250 * KIB, gzip: 80 * KIB },
   initialJsTotal: { raw: 3072 * KIB, gzip: 960 * KIB },
   maxNonLocaleChunk: { raw: 900 * KIB, gzip: 270 * KIB },
-  maxLocaleChunk: { raw: 1400 * KIB, gzip: 400 * KIB },
+  maxLocaleCoreChunk: { raw: 480 * KIB, gzip: 140 * KIB },
+  maxLocaleFeatureChunk: { raw: 220 * KIB, gzip: 65 * KIB },
+  maxLocaleChunk: { raw: 480 * KIB, gzip: 140 * KIB },
+  maxLocaleTotal: { raw: 1650 * KIB, gzip: 450 * KIB },
   entryStylesheet: { raw: 230 * KIB, gzip: 45 * KIB },
   initialCss: { raw: 240 * KIB, gzip: 48 * KIB },
   stylesheet: { raw: 230 * KIB, gzip: 45 * KIB },
@@ -55,8 +58,18 @@ export const BUNDLE_BUDGETS = {
   openSourceCreditsChunk: { raw: 175 * KIB, gzip: 52 * KIB },
 };
 
-const LOCALE_CHUNK_RE =
-  /^(?:zh-CN|zh-TW|en-US|ja-JP|ko-KR|es-ES|fr-FR|de-DE|pt-BR|ru-RU)-.*\.(?:js|mjs)$/;
+/** Main process (`dist/main`) budgets (~10% headroom over 21.2 MiB total / 6.68 MiB max chunk). */
+export const MAIN_BUNDLE_BUDGETS = {
+  totalMainJs: Math.round(23.5 * MIB),
+  maxMainChunk: Math.round(7.4 * MIB),
+};
+
+export const WARN_THRESHOLD_RATIO = 0.85;
+
+const LOCALE_PREFIX = '(zh-CN|zh-TW|en-US|ja-JP|ko-KR|es-ES|fr-FR|de-DE|pt-BR|ru-RU)';
+const LOCALE_CORE_CHUNK_RE = new RegExp(`^${LOCALE_PREFIX}-core-.*\\.(?:js|mjs)$`);
+const LOCALE_FEATURE_CHUNK_RE = new RegExp(`^${LOCALE_PREFIX}-(?!core-)[a-zA-Z]+-.*\\.(?:js|mjs)$`);
+const LOCALE_CHUNK_RE = new RegExp(`^${LOCALE_PREFIX}-.*\\.(?:js|mjs)$`);
 const VENDOR_FLUENT_RE = /^vendor-fluent-.*\.(?:js|mjs)$/;
 const VENDOR_REACT_RE = /^vendor-react-.*\.(?:js|mjs)$/;
 
@@ -64,6 +77,102 @@ const FORBIDDEN_CREDITS_INLINE_THRESHOLD_BYTES = 512 * KIB;
 
 function formatKiB(bytes) {
   return `${(bytes / KIB).toFixed(1)} KiB`;
+}
+
+function formatMiB(bytes) {
+  return `${(bytes / MIB).toFixed(2)} MiB`;
+}
+
+function collectWarn(warnings, kind, label, measured, limit, formatter = formatKiB) {
+  if (!limit || limit <= 0) return;
+  const pct = measured / limit;
+  if (pct >= WARN_THRESHOLD_RATIO && measured <= limit) {
+    warnings.push({
+      kind,
+      label,
+      measured,
+      limit,
+      pct: Number((pct * 100).toFixed(1)),
+      message: `${label} ${formatter(measured)} / ${formatter(limit)} (${(pct * 100).toFixed(1)}%)`,
+    });
+  }
+}
+
+export function checkMainBundleBudget(distMainDir, budgets = MAIN_BUNDLE_BUDGETS) {
+  if (!fs.existsSync(distMainDir)) return null;
+  let totalBytes = 0;
+  let maxBytes = 0;
+  let maxFile = '';
+  let fileCount = 0;
+
+  function walk(dir) {
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (ent.isSymbolicLink()) continue;
+      const full = path.join(dir, ent.name);
+      if (ent.isDirectory()) walk(full);
+      else if (ent.isFile() && /\.(?:js|mjs|cjs)$/.test(ent.name)) {
+        const size = fs.statSync(full).size;
+        totalBytes += size;
+        fileCount += 1;
+        if (size > maxBytes) {
+          maxBytes = size;
+          maxFile = path.relative(distMainDir, full).replace(/\\/g, '/');
+        }
+      }
+    }
+  }
+  walk(distMainDir);
+
+  const violations = [];
+  const warnings = [];
+  if (totalBytes > budgets.totalMainJs) {
+    violations.push({
+      kind: 'totalMainJs',
+      filename: `<dist/main: ${fileCount} files>`,
+      raw: totalBytes,
+      gzip: 0,
+      budget: { raw: budgets.totalMainJs, gzip: 0 },
+    });
+  } else {
+    collectWarn(
+      warnings,
+      'totalMainJs',
+      'dist/main total JS',
+      totalBytes,
+      budgets.totalMainJs,
+      formatMiB,
+    );
+  }
+  if (maxBytes > budgets.maxMainChunk) {
+    violations.push({
+      kind: 'maxMainChunk',
+      filename: maxFile,
+      raw: maxBytes,
+      gzip: 0,
+      budget: { raw: budgets.maxMainChunk, gzip: 0 },
+    });
+  } else {
+    collectWarn(
+      warnings,
+      'maxMainChunk',
+      `dist/main max chunk (${maxFile})`,
+      maxBytes,
+      budgets.maxMainChunk,
+      formatMiB,
+    );
+  }
+
+  return {
+    distMainDir,
+    fileCount,
+    totalBytes,
+    maxBytes,
+    maxFile,
+    budgets,
+    violations,
+    warnings,
+    passed: violations.length === 0,
+  };
 }
 
 function readAsset(assetPath) {
@@ -133,7 +242,9 @@ export function checkBundleBudget(distDir = DEFAULT_DIST_DIR, budgets = BUNDLE_B
   const scripts = [];
   const stylesheets = [];
   const violations = [];
+  const warnings = [];
   const forbiddenInlineFindings = [];
+  const localeTotals = new Map();
 
   const entries = fs.readdirSync(assetsDir, { withFileTypes: true });
   const filenames = entries
@@ -148,7 +259,13 @@ export function checkBundleBudget(distDir = DEFAULT_DIST_DIR, budgets = BUNDLE_B
       const isEntry = filename === entryScript;
       const isInitialJs = initialJsSet.has(filename);
       const isCreditsPage = /^OpenSourceCreditsPage-.*\.(?:js|mjs)$/.test(filename);
-      const isLocaleChunk = LOCALE_CHUNK_RE.test(filename);
+      const localeCoreMatch = LOCALE_CORE_CHUNK_RE.exec(filename);
+      const localeFeatureMatch = !localeCoreMatch ? LOCALE_FEATURE_CHUNK_RE.exec(filename) : null;
+      const localeMatch = localeCoreMatch ?? localeFeatureMatch ?? LOCALE_CHUNK_RE.exec(filename);
+      const isLocaleCoreChunk = Boolean(localeCoreMatch);
+      const isLocaleFeatureChunk = Boolean(localeFeatureMatch);
+      const isLocaleChunk = Boolean(localeMatch);
+      const localeCode = localeMatch ? localeMatch[1] : null;
       const isVendorFluent = VENDOR_FLUENT_RE.test(filename);
       const isVendorReact = VENDOR_REACT_RE.test(filename);
       const record = {
@@ -159,10 +276,25 @@ export function checkBundleBudget(distDir = DEFAULT_DIST_DIR, budgets = BUNDLE_B
         isInitialJs,
         isCreditsPage,
         isLocaleChunk,
+        isLocaleCoreChunk,
+        isLocaleFeatureChunk,
+        localeCode,
         isVendorFluent,
         isVendorReact,
       };
       scripts.push(record);
+      if (localeCode) {
+        const cur = localeTotals.get(localeCode) ?? {
+          locale: localeCode,
+          raw: 0,
+          gzip: 0,
+          shards: [],
+        };
+        cur.raw += raw;
+        cur.gzip += gzip;
+        cur.shards.push(filename);
+        localeTotals.set(localeCode, cur);
+      }
 
       const forbiddenMsg = detectForbiddenCreditsInline(filename, content);
       if (forbiddenMsg) {
@@ -173,6 +305,16 @@ export function checkBundleBudget(distDir = DEFAULT_DIST_DIR, budgets = BUNDLE_B
         const b = budgets.entryScript;
         if (raw > b.raw || gzip > b.gzip) {
           violations.push({ kind: 'entryScript', filename, raw, gzip, budget: b });
+        }
+      } else if (isLocaleCoreChunk) {
+        const b = budgets.maxLocaleCoreChunk ?? budgets.maxLocaleChunk ?? budgets.maxScriptChunk;
+        if (b && (raw > b.raw || gzip > b.gzip)) {
+          violations.push({ kind: 'maxLocaleCoreChunk', filename, raw, gzip, budget: b });
+        }
+      } else if (isLocaleFeatureChunk) {
+        const b = budgets.maxLocaleFeatureChunk ?? budgets.maxLocaleChunk ?? budgets.maxScriptChunk;
+        if (b && (raw > b.raw || gzip > b.gzip)) {
+          violations.push({ kind: 'maxLocaleFeatureChunk', filename, raw, gzip, budget: b });
         }
       } else if (isLocaleChunk) {
         const b = budgets.maxLocaleChunk ?? budgets.maxScriptChunk;
@@ -276,8 +418,42 @@ export function checkBundleBudget(distDir = DEFAULT_DIST_DIR, budgets = BUNDLE_B
   const largestChunk = scripts.filter((s) => !s.isEntry).sort((a, b) => b.raw - a.raw)[0] ?? null;
   const largestNonLocaleChunk =
     scripts.filter((s) => !s.isEntry && !s.isLocaleChunk).sort((a, b) => b.raw - a.raw)[0] ?? null;
+  const largestLocaleCoreChunk =
+    scripts.filter((s) => s.isLocaleCoreChunk).sort((a, b) => b.raw - a.raw)[0] ?? null;
+  const largestLocaleFeatureChunk =
+    scripts.filter((s) => s.isLocaleFeatureChunk).sort((a, b) => b.raw - a.raw)[0] ?? null;
   const largestLocaleChunk =
     scripts.filter((s) => s.isLocaleChunk).sort((a, b) => b.raw - a.raw)[0] ?? null;
+  const localeTotalsList = [...localeTotals.values()].sort((a, b) => b.raw - a.raw);
+  const largestLocaleTotal = localeTotalsList[0] ?? null;
+  if (budgets.maxLocaleTotal) {
+    const b = budgets.maxLocaleTotal;
+    for (const loc of localeTotalsList) {
+      if (loc.raw > b.raw || loc.gzip > b.gzip) {
+        violations.push({
+          kind: 'maxLocaleTotal',
+          filename: `${loc.locale} (${loc.shards.length} shards: ${loc.shards.join(' + ')})`,
+          raw: loc.raw,
+          gzip: loc.gzip,
+          budget: b,
+        });
+      }
+      collectWarn(
+        warnings,
+        'maxLocaleTotal.raw',
+        `locale ${loc.locale} total raw (${loc.shards.length} shards)`,
+        loc.raw,
+        b.raw,
+      );
+      collectWarn(
+        warnings,
+        'maxLocaleTotal.gzip',
+        `locale ${loc.locale} total gzip (${loc.shards.length} shards)`,
+        loc.gzip,
+        b.gzip,
+      );
+    }
+  }
   const vendorFluent = scripts.find((s) => s.isVendorFluent) ?? null;
   const vendorReact = scripts.find((s) => s.isVendorReact) ?? null;
   const largestStylesheet = [...stylesheets].sort((a, b) => b.raw - a.raw)[0] ?? null;
@@ -301,6 +477,213 @@ export function checkBundleBudget(distDir = DEFAULT_DIST_DIR, budgets = BUNDLE_B
     });
   }
 
+  // Emit >= 85% warnings for core renderer metrics
+  collectWarn(
+    warnings,
+    'entryScript.raw',
+    `entry ${entry.filename} raw`,
+    entry.raw,
+    budgets.entryScript.raw,
+  );
+  collectWarn(
+    warnings,
+    'entryScript.gzip',
+    `entry ${entry.filename} gzip`,
+    entry.gzip,
+    budgets.entryScript.gzip,
+  );
+  if (budgets.initialJsTotal) {
+    collectWarn(
+      warnings,
+      'initialJsTotal.raw',
+      'initial JS total raw',
+      initialJsTotal.raw,
+      budgets.initialJsTotal.raw,
+    );
+    collectWarn(
+      warnings,
+      'initialJsTotal.gzip',
+      'initial JS total gzip',
+      initialJsTotal.gzip,
+      budgets.initialJsTotal.gzip,
+    );
+  }
+  if (vendorFluent && budgets.vendorFluent) {
+    collectWarn(
+      warnings,
+      'vendorFluent.raw',
+      'vendor-fluent raw',
+      vendorFluent.raw,
+      budgets.vendorFluent.raw,
+    );
+    collectWarn(
+      warnings,
+      'vendorFluent.gzip',
+      'vendor-fluent gzip',
+      vendorFluent.gzip,
+      budgets.vendorFluent.gzip,
+    );
+  }
+  if (vendorReact && budgets.vendorReact) {
+    collectWarn(
+      warnings,
+      'vendorReact.raw',
+      'vendor-react raw',
+      vendorReact.raw,
+      budgets.vendorReact.raw,
+    );
+    collectWarn(
+      warnings,
+      'vendorReact.gzip',
+      'vendor-react gzip',
+      vendorReact.gzip,
+      budgets.vendorReact.gzip,
+    );
+  }
+  if (largestNonLocaleChunk && budgets.maxNonLocaleChunk) {
+    collectWarn(
+      warnings,
+      'maxNonLocaleChunk.raw',
+      `max non-locale chunk (${largestNonLocaleChunk.filename}) raw`,
+      largestNonLocaleChunk.raw,
+      budgets.maxNonLocaleChunk.raw,
+    );
+    collectWarn(
+      warnings,
+      'maxNonLocaleChunk.gzip',
+      `max non-locale chunk (${largestNonLocaleChunk.filename}) gzip`,
+      largestNonLocaleChunk.gzip,
+      budgets.maxNonLocaleChunk.gzip,
+    );
+  }
+  if (largestLocaleCoreChunk && budgets.maxLocaleCoreChunk) {
+    collectWarn(
+      warnings,
+      'maxLocaleCoreChunk.raw',
+      `max locale core chunk (${largestLocaleCoreChunk.filename}) raw`,
+      largestLocaleCoreChunk.raw,
+      budgets.maxLocaleCoreChunk.raw,
+    );
+    collectWarn(
+      warnings,
+      'maxLocaleCoreChunk.gzip',
+      `max locale core chunk (${largestLocaleCoreChunk.filename}) gzip`,
+      largestLocaleCoreChunk.gzip,
+      budgets.maxLocaleCoreChunk.gzip,
+    );
+  }
+  if (largestLocaleFeatureChunk && budgets.maxLocaleFeatureChunk) {
+    collectWarn(
+      warnings,
+      'maxLocaleFeatureChunk.raw',
+      `max locale feature chunk (${largestLocaleFeatureChunk.filename}) raw`,
+      largestLocaleFeatureChunk.raw,
+      budgets.maxLocaleFeatureChunk.raw,
+    );
+    collectWarn(
+      warnings,
+      'maxLocaleFeatureChunk.gzip',
+      `max locale feature chunk (${largestLocaleFeatureChunk.filename}) gzip`,
+      largestLocaleFeatureChunk.gzip,
+      budgets.maxLocaleFeatureChunk.gzip,
+    );
+  }
+  if (
+    largestLocaleChunk &&
+    budgets.maxLocaleChunk &&
+    !largestLocaleCoreChunk &&
+    !largestLocaleFeatureChunk
+  ) {
+    collectWarn(
+      warnings,
+      'maxLocaleChunk.raw',
+      `max locale chunk (${largestLocaleChunk.filename}) raw`,
+      largestLocaleChunk.raw,
+      budgets.maxLocaleChunk.raw,
+    );
+    collectWarn(
+      warnings,
+      'maxLocaleChunk.gzip',
+      `max locale chunk (${largestLocaleChunk.filename}) gzip`,
+      largestLocaleChunk.gzip,
+      budgets.maxLocaleChunk.gzip,
+    );
+  }
+  collectWarn(
+    warnings,
+    'entryStylesheet.raw',
+    'entry CSS raw',
+    entryCss.raw,
+    (budgets.entryStylesheet ?? budgets.stylesheet).raw,
+  );
+  collectWarn(
+    warnings,
+    'entryStylesheet.gzip',
+    'entry CSS gzip',
+    entryCss.gzip,
+    (budgets.entryStylesheet ?? budgets.stylesheet).gzip,
+  );
+  collectWarn(
+    warnings,
+    'initialCss.raw',
+    'initial CSS raw',
+    initialCssTotal.raw,
+    initialCssBudget.raw,
+  );
+  collectWarn(
+    warnings,
+    'initialCss.gzip',
+    'initial CSS gzip',
+    initialCssTotal.gzip,
+    initialCssBudget.gzip,
+  );
+  collectWarn(
+    warnings,
+    'totalStylesheets.raw',
+    'total CSS raw',
+    totalCss.raw,
+    budgets.totalStylesheets.raw,
+  );
+  collectWarn(
+    warnings,
+    'totalStylesheets.gzip',
+    'total CSS gzip',
+    totalCss.gzip,
+    budgets.totalStylesheets.gzip,
+  );
+  if (creditsChunk && budgets.openSourceCreditsChunk) {
+    collectWarn(
+      warnings,
+      'openSourceCreditsChunk.raw',
+      'credits chunk raw',
+      creditsChunk.raw,
+      budgets.openSourceCreditsChunk.raw,
+    );
+    collectWarn(
+      warnings,
+      'openSourceCreditsChunk.gzip',
+      'credits chunk gzip',
+      creditsChunk.gzip,
+      budgets.openSourceCreditsChunk.gzip,
+    );
+  }
+  if (largestStylesheet && budgets.stylesheet) {
+    collectWarn(
+      warnings,
+      'largestStylesheet.raw',
+      `largest CSS (${largestStylesheet.filename}) raw`,
+      largestStylesheet.raw,
+      budgets.stylesheet.raw,
+    );
+    collectWarn(
+      warnings,
+      'largestStylesheet.gzip',
+      `largest CSS (${largestStylesheet.filename}) gzip`,
+      largestStylesheet.gzip,
+      budgets.stylesheet.gzip,
+    );
+  }
+
   return {
     distDir,
     entryScript,
@@ -312,13 +695,18 @@ export function checkBundleBudget(distDir = DEFAULT_DIST_DIR, budgets = BUNDLE_B
     initialCssTotal,
     largestChunk,
     largestNonLocaleChunk,
+    largestLocaleCoreChunk,
+    largestLocaleFeatureChunk,
     largestLocaleChunk,
+    largestLocaleTotal,
+    localeTotals: localeTotalsList,
     creditsChunk,
     largestStylesheet,
     totalCss,
     scriptCount: scripts.length,
     stylesheetCount: stylesheets.length,
     violations,
+    warnings,
     forbiddenInlineFindings,
     passed: violations.length === 0 && forbiddenInlineFindings.length === 0,
   };
@@ -330,12 +718,17 @@ function runCli(argv) {
   const distDir = positional[0] ? path.resolve(positional[0]) : DEFAULT_DIST_DIR;
 
   const result = checkBundleBudget(distDir);
+  const distMainDir = path.join(path.dirname(distDir), 'main');
+  const mainResult = checkMainBundleBudget(distMainDir);
+  const allWarnings = [...result.warnings, ...(mainResult?.warnings ?? [])];
+  const allViolations = [...result.violations, ...(mainResult?.violations ?? [])];
+  const overallPassed = result.passed && (mainResult ? mainResult.passed : true);
 
   if (isJson) {
     console.log(
       JSON.stringify(
         {
-          passed: result.passed,
+          passed: overallPassed,
           distDir: result.distDir,
           entry: result.entry,
           initialJsTotal: result.initialJsTotal,
@@ -345,28 +738,37 @@ function runCli(argv) {
           initialCssTotal: result.initialCssTotal,
           largestChunk: result.largestChunk,
           largestNonLocaleChunk: result.largestNonLocaleChunk,
+          largestLocaleCoreChunk: result.largestLocaleCoreChunk,
+          largestLocaleFeatureChunk: result.largestLocaleFeatureChunk,
           largestLocaleChunk: result.largestLocaleChunk,
+          largestLocaleTotal: result.largestLocaleTotal,
+          localeTotals: result.localeTotals,
           creditsChunk: result.creditsChunk,
           largestStylesheet: result.largestStylesheet,
           totalCss: result.totalCss,
+          mainBundle: mainResult,
           scriptCount: result.scriptCount,
           stylesheetCount: result.stylesheetCount,
-          violations: result.violations,
+          violations: allViolations,
+          warnings: allWarnings,
           forbiddenInlineFindings: result.forbiddenInlineFindings,
         },
         null,
         2,
       ),
     );
-    return result.passed ? 0 : 1;
+    return overallPassed ? 0 : 1;
   }
 
-  if (!result.passed) {
-    console.error('[bundle-size] FAIL: 渲染器构建产物超出预算或触发红线:');
-    for (const item of result.violations) {
+  if (!overallPassed) {
+    console.error('[bundle-size] FAIL: 构建产物超出预算或触发红线:');
+    for (const item of allViolations) {
+      const isMain = item.kind === 'totalMainJs' || item.kind === 'maxMainChunk';
       console.error(
-        `  - [${item.kind}] ${item.filename}: raw ${formatKiB(item.raw)} / ${formatKiB(item.budget.raw)}, ` +
-          `gzip ${formatKiB(item.gzip)} / ${formatKiB(item.budget.gzip)}`,
+        isMain
+          ? `  - [${item.kind}] ${item.filename}: ${formatMiB(item.raw)} / ${formatMiB(item.budget.raw)}`
+          : `  - [${item.kind}] ${item.filename}: raw ${formatKiB(item.raw)} / ${formatKiB(item.budget.raw)}, ` +
+              `gzip ${formatKiB(item.gzip)} / ${formatKiB(item.budget.gzip)}`,
       );
     }
     for (const msg of result.forbiddenInlineFindings) {
@@ -398,9 +800,38 @@ function runCli(argv) {
       `[bundle-size] largest non-locale JS chunk: ${result.largestNonLocaleChunk.filename} ${formatKiB(result.largestNonLocaleChunk.raw)} / ${formatKiB(BUNDLE_BUDGETS.maxNonLocaleChunk.raw)} (${formatKiB(result.largestNonLocaleChunk.gzip)} gzip)`,
     );
   }
-  if (result.largestLocaleChunk) {
+  if (result.largestLocaleCoreChunk) {
+    console.log(
+      `[bundle-size] largest locale core chunk: ${result.largestLocaleCoreChunk.filename} ${formatKiB(result.largestLocaleCoreChunk.raw)} / ${formatKiB(BUNDLE_BUDGETS.maxLocaleCoreChunk.raw)} (${formatKiB(result.largestLocaleCoreChunk.gzip)} / ${formatKiB(BUNDLE_BUDGETS.maxLocaleCoreChunk.gzip)} gzip)`,
+    );
+  }
+  if (result.largestLocaleFeatureChunk) {
+    console.log(
+      `[bundle-size] largest locale feature chunk: ${result.largestLocaleFeatureChunk.filename} ${formatKiB(result.largestLocaleFeatureChunk.raw)} / ${formatKiB(BUNDLE_BUDGETS.maxLocaleFeatureChunk.raw)} (${formatKiB(result.largestLocaleFeatureChunk.gzip)} / ${formatKiB(BUNDLE_BUDGETS.maxLocaleFeatureChunk.gzip)} gzip)`,
+    );
+  }
+  if (
+    result.largestLocaleChunk &&
+    !result.largestLocaleCoreChunk &&
+    !result.largestLocaleFeatureChunk
+  ) {
     console.log(
       `[bundle-size] largest locale JS chunk: ${result.largestLocaleChunk.filename} ${formatKiB(result.largestLocaleChunk.raw)} / ${formatKiB(BUNDLE_BUDGETS.maxLocaleChunk.raw)} (${formatKiB(result.largestLocaleChunk.gzip)} gzip)`,
+    );
+  }
+  if (result.largestLocaleTotal) {
+    console.log(
+      `[bundle-size] largest locale total (${result.largestLocaleTotal.shards.length} shards): ${result.largestLocaleTotal.locale} ${formatKiB(result.largestLocaleTotal.raw)} / ${formatKiB(BUNDLE_BUDGETS.maxLocaleTotal.raw)} (${formatKiB(result.largestLocaleTotal.gzip)} / ${formatKiB(BUNDLE_BUDGETS.maxLocaleTotal.gzip)} gzip)`,
+    );
+  }
+  if (mainResult) {
+    console.log(
+      `[bundle-size] dist/main (${mainResult.fileCount} files): total ${formatMiB(mainResult.totalBytes)} / ${formatMiB(MAIN_BUNDLE_BUDGETS.totalMainJs)} | ` +
+        `max ${mainResult.maxFile} ${formatMiB(mainResult.maxBytes)} / ${formatMiB(MAIN_BUNDLE_BUDGETS.maxMainChunk)}`,
+    );
+  } else {
+    console.warn(
+      `[bundle-size] WARN: dist/main not found at ${distMainDir} (skipped main budget check)`,
     );
   }
   if (result.creditsChunk) {
@@ -419,6 +850,9 @@ function runCli(argv) {
       `[bundle-size] CSS: max ${result.largestStylesheet.filename} ${formatKiB(result.largestStylesheet.raw)} (${formatKiB(result.largestStylesheet.gzip)} gzip) | ` +
         `total (${result.totalCss.count} files) ${formatKiB(result.totalCss.raw)} / ${formatKiB(BUNDLE_BUDGETS.totalStylesheets.raw)} (${formatKiB(result.totalCss.gzip)} gzip)`,
     );
+  }
+  for (const w of allWarnings) {
+    console.warn(`\x1b[33m[WARN >= 85%]\x1b[0m [${w.kind}] ${w.message}`);
   }
   return 0;
 }

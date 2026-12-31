@@ -15,20 +15,26 @@ vi.mock('node:os', async (original) => {
   const mock = { ...actual, homedir: () => fixture.home };
   return { ...mock, default: mock };
 });
-vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({ keys: [] }) }));
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: (ref: { keyId: string; modelId: string }) => ({
-    ...ref,
-    protocol: 'openai-compatible',
-  }),
-  handleGenerateText: async () => {
-    throw new Error('unqualified real model dispatch');
-  },
-  handleGenerateTextStream: async () => {
-    throw new Error('unqualified real model dispatch');
-  },
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: () => ({ keys: [] }),
 }));
-vi.mock('../../main/ipc/projectIpc', () => ({ getSenderWatchedProjectDir: () => undefined }));
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: (ref: { keyId: string; modelId: string }) => ({
+      ...ref,
+      protocol: 'openai-compatible',
+    }),
+    handleGenerateText: async () => {
+      throw new Error('unqualified real model dispatch');
+    },
+    handleGenerateTextStream: async () => {
+      throw new Error('unqualified real model dispatch');
+    },
+  })),
+);
+vi.mock('@closure/shell-core/core/watchedProjectRegistry', () => ({
+  getSenderWatchedProjectDir: () => undefined,
+}));
 
 import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
 import { setTaskSlotResolver } from '@closure/desktop-agent';
@@ -36,8 +42,8 @@ import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
-import { captureNativeOperation } from '../../main/runtime/piDurable/nativeOperation';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { captureNativeOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import {
   NATIVE_TOOL_PRODUCER_REVISION,
   nativeSourceHash,

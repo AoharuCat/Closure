@@ -12,17 +12,17 @@ const hoisted = vi.hoisted(() => ({
   closeHostSpy: vi.fn(async () => {}),
 }));
 
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
 }));
 
-vi.mock('../main/ipc/pathGuard', () => ({
+vi.mock('@closure/shell-core/core/pathGuard', () => ({
   assertSafePath: vi.fn(),
   assertWithinProject: vi.fn(),
   normalizeProjectKey: (value: string) => path.resolve(value).toLowerCase(),
 }));
 
-vi.mock('../main/fs/projectWriteLock', () => ({
+vi.mock('@closure/storage-engine/fs/projectWriteLock', () => ({
   assertProjectRestoreAdmissionOpen: vi.fn(),
   projectWriteKey: (value: string) => path.resolve(value).toLowerCase(),
   registerShadowWorkspaceLockResolver: vi.fn(),
@@ -33,15 +33,15 @@ vi.mock('../main/fs/sourceObserver', () => ({
   resolveProjectWorkIdentity: () => hoisted.workIdentityResult,
 }));
 
-vi.mock('../main/runtime/piDurable/modelHardLimitsConfig', () => ({
+vi.mock('@closure/pi-runtime-host/runtime/piDurable/modelHardLimitsConfig', () => ({
   applyModelHardLimitsConfig: vi.fn(() => ({ present: true })),
 }));
 
-vi.mock('../main/runtime/piDurable/modelsGateway', () => ({
+vi.mock('@closure/pi-runtime-host/runtime/piDurable/modelsGateway', () => ({
   createGatewayModels: () => ({ models: {}, setModelHardLimits: vi.fn() }),
 }));
 
-vi.mock('../main/runtime/piDurable/runPlanStore', () => ({
+vi.mock('@closure/pi-runtime-host/runtime/piDurable/runPlanStore', () => ({
   createFileRunBudgetPlanStore: () => ({ resolve: vi.fn(), resolveDefaultPlanId: vi.fn() }),
 }));
 

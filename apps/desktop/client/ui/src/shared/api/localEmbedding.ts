@@ -6,11 +6,15 @@ import type {
   GlobalMaterialRunBudgetSnapshot,
   GlobalMaterialRunBudgetUpdate,
 } from '@closure/shared-contracts';
+import type { ClosureDesktopApi } from '@closure/shared-contracts';
+import { getDesktopNamespace } from './callDesktop';
 
-function api() {
-  const bridge = window.closureDesktop?.localMl;
-  if (!bridge) throw new Error('embedding-settings-unavailable');
-  return bridge;
+function api(): ClosureDesktopApi['localMl'] {
+  const bridge = getDesktopNamespace('localMl');
+  if (!bridge || typeof bridge.embeddingRead !== 'function') {
+    throw new Error('embedding-settings-unavailable');
+  }
+  return bridge as ClosureDesktopApi['localMl'];
 }
 
 export function readEmbeddingSettings(): Promise<EmbeddingSettingsStatus> {

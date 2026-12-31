@@ -40,7 +40,7 @@
 
 .cc-section-title {
   margin: 0;
-  font-size: var(--fontSizeBase300, 14px);
+  font-size: var(--fontSizeBase300);
   font-weight: 600;
   color: var(--on-surface);
   display: inline-flex;
@@ -51,7 +51,7 @@
 
 .cc-muted {
   margin: 0;
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
   line-height: 1.45;
   color: var(--on-surface-variant);
   overflow-wrap: anywhere;
@@ -59,7 +59,7 @@
 
 .cc-mono {
   font-family: var(--font-mono);
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
   overflow-wrap: anywhere;
 }
 
@@ -111,7 +111,7 @@
 }
 
 .cc-kpi-label {
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
   color: var(--on-surface-variant);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -119,7 +119,7 @@
 }
 
 .cc-kpi-value {
-  font-size: var(--fontSizeBase500, 18px);
+  font-size: var(--fontSizeBase500);
   font-weight: 600;
   line-height: 1.25;
   color: var(--on-surface);
@@ -226,14 +226,14 @@
 }
 
 .cc-diff-pane-title {
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
   font-weight: 600;
   color: var(--on-surface-variant);
 }
 
 .cc-diff-text {
   margin: 0;
-  font-size: var(--fontSizeBase200, 13px);
+  font-size: var(--fontSizeBase200);
   line-height: 1.6;
   color: var(--on-surface);
   white-space: pre-wrap;
@@ -269,7 +269,7 @@
 }
 
 .cc-tier-name {
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
   font-weight: 600;
   color: var(--on-surface);
   font-variant-numeric: tabular-nums;
@@ -307,7 +307,7 @@
 }
 
 .cc-tier-stat {
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
   color: var(--on-surface-variant);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -359,7 +359,7 @@
   border-top: 1px solid var(--layer-stroke);
   background: var(--chrome-fill);
   color: var(--on-surface);
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
   text-align: left;
   cursor: pointer;
   flex-shrink: 0;
@@ -414,7 +414,7 @@
   padding: var(--space-xs) var(--space-md);
   border-bottom: 1px solid var(--border-subtle);
   background: var(--colorNeutralBackground2);
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
   font-weight: 600;
   color: var(--on-surface-variant);
 }
@@ -466,7 +466,7 @@
 }
 
 .cc-gantt__title {
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
   font-weight: 500;
   color: var(--on-surface);
   overflow: hidden;
@@ -478,7 +478,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-2xs);
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
   color: var(--on-surface-variant);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -514,7 +514,7 @@
   display: inline-flex;
   align-items: center;
   padding: 0 var(--space-xs);
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
   font-weight: 500;
   white-space: nowrap;
   overflow: hidden;
@@ -563,7 +563,7 @@
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-subtle);
   background: var(--colorNeutralBackground1);
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
 }
 
 .cc-pov-finding {
@@ -648,7 +648,7 @@
 }
 
 .cc-arena-inline-label {
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
   color: var(--on-surface-variant);
   white-space: nowrap;
 }
@@ -719,7 +719,7 @@
   border-radius: var(--radius-xs, 4px);
   border: 1px solid var(--border-subtle);
   background: var(--colorNeutralBackground2);
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
   color: var(--on-surface-variant);
 }
 
@@ -760,7 +760,7 @@
 .cc-turn-undo-skip-list {
   margin: var(--space-2xs) 0 0;
   padding-left: var(--space-lg);
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
   font-family: var(--font-mono);
 }
 

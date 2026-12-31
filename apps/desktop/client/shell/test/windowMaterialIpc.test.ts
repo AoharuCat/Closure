@@ -47,7 +47,7 @@ const TEST_HOME = path.join(process.cwd(), 'test-tmp-window-material');
 vi.spyOn(os, 'homedir').mockReturnValue(TEST_HOME);
 const releaseSpy = vi.spyOn(os, 'release');
 
-import { resolveClosureConfigDir } from '../main/bootstrap/closureUserDirs';
+import { resolveClosureConfigDir } from '@closure/shell-core/bootstrap/closureUserDirs';
 import { registerConfigIpc } from '../main/ipc/configIpc';
 import { registerWindowIpc } from '../main/ipc/windowIpc';
 import {

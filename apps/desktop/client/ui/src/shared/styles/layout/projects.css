@@ -553,7 +553,7 @@ html[data-wallpaper] .projects-ambient {
   margin-bottom: 2px;
 }
 .new-project-r18-bar .fui-MessageBarBody {
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
   line-height: 1.45;
 }
 
@@ -561,7 +561,7 @@ html[data-wallpaper] .projects-ambient {
   border-radius: var(--radius-sm);
   background: var(--surface-container-low);
   padding: var(--space-2xs) var(--space-sm);
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
   color: var(--on-surface-variant);
 }
 
@@ -654,7 +654,7 @@ html[data-wallpaper] .projects-ambient {
   border-radius: var(--radius-sm);
   background: var(--surface-container-low);
   color: var(--on-surface-variant);
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
   line-height: 1.45;
 }
 
@@ -694,7 +694,7 @@ html[data-wallpaper] .projects-ambient {
 
 .new-project-advanced-summary {
   color: var(--on-surface-variant);
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
 }
 
 @media (max-width: 520px) {
@@ -727,21 +727,21 @@ html[data-wallpaper] .projects-ambient {
   align-items: baseline;
   flex-wrap: wrap;
   gap: var(--space-2xs);
-  font-size: var(--fontSizeBase300, 14px);
-  line-height: var(--lineHeightBase300, 20px);
-  font-weight: var(--fontWeightRegular, 400);
-  color: var(--colorNeutralForeground1, var(--on-surface));
+  font-size: var(--fontSizeBase300);
+  line-height: var(--lineHeightBase300);
+  font-weight: var(--fontWeightRegular);
+  color: var(--colorNeutralForeground1);
 }
 
 .new-project-cover-optional {
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
   color: var(--on-surface-variant);
 }
 
 .new-project-cover-hint {
   margin: 0;
-  font-size: var(--fontSizeBase200, 12px);
-  line-height: var(--lineHeightBase200, 16px);
+  font-size: var(--fontSizeBase200);
+  line-height: var(--lineHeightBase200);
   color: var(--on-surface-variant);
 }
 
@@ -754,7 +754,7 @@ html[data-wallpaper] .projects-ambient {
   border-radius: var(--radius-md);
   background-color: var(--colorNeutralBackground1);
   color: var(--on-surface-variant);
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
   font-weight: 400;
   gap: var(--space-xs);
 }

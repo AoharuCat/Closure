@@ -1,10 +1,12 @@
 import { memo, useEffect, useState, useCallback, useMemo, useRef, type RefObject } from 'react';
 import { m } from 'motion/react';
-import { useEditor, EditorContent, type Editor } from '@tiptap/react';
+import { EditorContent, useEditor, type Editor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Placeholder from '@tiptap/extension-placeholder';
 import { htmlToMarkdown, markdownToHtml } from '../../shared/utils/markdown';
 import { useAppStore } from '../../shared/store/appStore';
+import { useAtlasEcosystemStore } from '../../shared/store/atlasEcosystemStore';
+import { useSettingStore } from '../../shared/store/settingStore';
 import { useConfirmStore } from '../../shared/store/confirmStore';
 import { hasActiveBlockingModal, useModalStackStore } from '../../shared/store/modalStackStore';
 import { registerEditorContentFlush } from '../../shared/store/editorContentFlush';
@@ -69,6 +71,7 @@ import {
   CHARACTER_LORE_CLOSE_GRACE_MS,
   CHARACTER_LORE_HOVER_DELAY_MS,
   findCharacterLoreAtPointer,
+  type CharacterLoreCognitionOverlay,
   type CharacterLoreHit,
 } from './characterLoreHoverExtension';
 import { EditorHoverLoreTooltip } from './EditorHoverLoreTooltip';
@@ -80,6 +83,9 @@ import {
   isLargeDocumentSafeMode,
 } from './tiptapSerializationScheduler';
 import './inlineAiPreview.css';
+import './tiptapReviewHighlight.css';
+import { hasDesktopMethod } from '../../shared/api/callDesktop';
+import { FieldError } from '../../shared/components/feedback';
 
 export type TiptapEditorFormat = 'html' | 'markdown';
 
@@ -89,19 +95,18 @@ export type SelectionInfo = BaseSelectionInfo & {
   bodyRange?: { from: number; to: number };
 };
 
-/**
- * doc/node 的结构子集（本文件位置换算所需）。不 import ProseMirror 类型包——`@tiptap/pm`
- * 非 ui 包直接依赖（pnpm 严格 node_modules 下不可达），结构化 typing 同样类型安全且零依赖。
- */
-export type RevealDocLike = {
-  descendants: (fn: (node: RevealNodeLike, pos: number) => boolean | void) => void;
-};
-export type RevealNodeLike = {
-  isTextblock: boolean;
-  isText: boolean;
-  text?: string | null;
-  textContent: string;
-};
+import {
+  buildTextPositionMap,
+  useReviewHighlightController,
+  useSyncReviewHighlightDecorations,
+  type RevealDocLike,
+  type ReviewHighlightQuote,
+} from './TiptapReviewHighlightExtension';
+export type {
+  RevealDocLike,
+  RevealNodeLike,
+  ReviewHighlightQuote,
+} from './TiptapReviewHighlightExtension';
 
 type TiptapEditorProps = {
   content?: string;
@@ -124,32 +129,10 @@ type TiptapEditorProps = {
   onRevealHandled?: () => void;
   externalSyncVersion?: number;
   onScenarioPivot?: (beatPrompt: string) => void;
+  /** Read-only inline review highlights (zero doc mutation, zero undo stack pollution). */
+  reviewHighlightQuotes?: readonly ReviewHighlightQuote[];
+  cognitionByCardId?: Readonly<Record<string, CharacterLoreCognitionOverlay>>;
 };
-
-/**
- * 展平 doc 文本 + 每字符的 ProseMirror position 映射（textblock 之间补 '\n'）。
- * find 的高亮定位与 reveal 跳转共用（同一映射语义单源）。
- */
-function buildTextPositionMap(doc: RevealDocLike): { text: string; positions: number[] } {
-  const chars: string[] = [];
-  const positions: number[] = [];
-  let needSep = false;
-  doc.descendants((node, pos) => {
-    if (node.isTextblock && needSep) {
-      chars.push('\n');
-      positions.push(pos);
-      needSep = false;
-    }
-    if (node.isText) {
-      for (let i = 0; i < node.text!.length; i++) {
-        chars.push(node.text![i]);
-        positions.push(pos + i);
-      }
-      needSep = true;
-    }
-  });
-  return { text: chars.join(''), positions };
-}
 
 function normalizeBlockNewlines(raw: string): string {
   return raw.replace(/\r?\n+/g, '\n');
@@ -169,16 +152,7 @@ function buildNormalizedTextPositionMap(doc: RevealDocLike): { text: string; pos
   return { text: normChars.join(''), positions: normPositions };
 }
 
-/**
- * CR-004：reveal 请求 → ProseMirror 选区范围。两级粒度（导出供测试）：
- * 1. **文本精确定位**（reveal.text 非空且在展平 doc 文本中命中）：选区覆盖命中原串——
- *    markdown 渲染块结构与源文本行非一一对应（段落间空行不产块），按命中文字定位比
- *    行号换算可靠；
- * 2. **行号近似降级**（无 text / 未命中）：第 N 个 textblock ≈ 源文本第 N 行——散文
- *    markdown 一段一行时即精确行；有段落间空行时偏移近似（滚动到大致段落 + 光标按列
- *    落位）。行号越界夹取到最后一块（文末）。
- * 返回 null = 空文档无处可落。
- */
+/** Maps a FileRevealRequest to a ProseMirror selection range (exact text match or line fallback). */
 export function resolveRevealRange(
   doc: RevealDocLike,
   reveal: FileRevealRequest,
@@ -615,6 +589,8 @@ export function TiptapEditor({
   onRevealHandled,
   externalSyncVersion,
   onScenarioPivot,
+  reviewHighlightQuotes,
+  cognitionByCardId,
 }: TiptapEditorProps) {
   const resolvedLocale = useAppStore((s) => s.resolvedLocale);
   const { t } = useI18n(resolvedLocale);
@@ -623,6 +599,7 @@ export function TiptapEditor({
   const projectWritingRulesByPath = useAppStore((s) => s.projectWritingRulesByPath);
   const activeProjectPath = currentProject?.path ?? null;
   const activePage = useAppStore((s) => s.activePage);
+  const isWritingActive = activePage === 'writing';
   const isSandboxShowcase = Boolean(
     (currentProject as { isSandboxShowcase?: boolean } | null)?.isSandboxShowcase,
   );
@@ -636,11 +613,11 @@ export function TiptapEditor({
     );
   }, [isSandboxShowcase, currentProject, projectWritingRulesByPath]);
   const rawAssetCards = useAppStore((s) => s.creativeFields.asset_cards);
-  const atlasSnapshot = useAppStore((s) => s.atlasSnapshot);
+  const atlasSnapshot = useAtlasEcosystemStore((s) => s.atlasSnapshot);
   const focusWorldMap = useAppStore((s) => s.focusWorldMap);
-  const selectSettingCard = useAppStore((s) => s.selectSettingCard);
-  const setSettingTab = useAppStore((s) => s.setSettingTab);
-  const requestSettingDetailOpen = useAppStore((s) => s.requestSettingDetailOpen);
+  const selectSettingCard = useSettingStore((s) => s.selectSettingCard);
+  const setSettingTab = useSettingStore((s) => s.setSettingTab);
+  const requestSettingDetailOpen = useSettingStore((s) => s.requestSettingDetailOpen);
   const setActivePage = useAppStore((s) => s.setActivePage);
   const setMainView = useAppStore((s) => s.setMainView);
   const [initialHtml] = useState(() => (format === 'markdown' ? markdownToHtml(content) : content));
@@ -722,6 +699,8 @@ export function TiptapEditor({
     applyDeferredExternalRef.current?.(deferred.content, deferred.format);
   };
 
+  const { extension: reviewHighlightExtension, revRef: reviewQuotesRevRef } =
+    useReviewHighlightController(reviewHighlightQuotes, largeDocSafeMode);
   const typingRevealExtension = useMemo(
     () =>
       createTiptapTypingRevealExtension({
@@ -735,6 +714,7 @@ export function TiptapEditor({
       StarterKit,
       Placeholder.configure({ placeholder: placeholder || t('editor.startWriting') }),
       typingRevealExtension,
+      reviewHighlightExtension,
     ],
     content: initialHtml,
     editable,
@@ -761,11 +741,12 @@ export function TiptapEditor({
         setLargeDocSafeMode(nextLarge);
       }
       if (!onChangeRef.current) return;
-      // Track dirty lazily; defer expensive getHTML+Turndown to idle / blur / Cmd+S / save.
+      // Defer getHTML+Turndown to idle / blur / save and skip no-op emits.
       schedulerRef.current.schedule(() => {
         if (!e || e.isDestroyed) return;
         const html = e.getHTML();
         const serialized = formatRef.current === 'markdown' ? htmlToMarkdown(html) : html;
+        if (serialized === (lastEmittedToParentRef.current ?? lastSyncedContentRef.current)) return;
         lastEmittedToParentRef.current = serialized;
         onChangeRef.current?.(serialized);
       }, largeDocSafeModeRef.current);
@@ -799,9 +780,7 @@ export function TiptapEditor({
       const related = (event as FocusEvent | undefined)?.relatedTarget;
       const movedIntoPopover =
         related instanceof Node && Boolean(characterLorePopoverRef.current?.contains(related));
-      if (!movedIntoPopover && !isHoveringLoreCardRef.current) {
-        dismissCharacterLoreRef.current();
-      }
+      if (!movedIntoPopover && !isHoveringLoreCardRef.current) dismissCharacterLoreRef.current();
     },
   });
 
@@ -827,6 +806,13 @@ export function TiptapEditor({
       flushChange();
     };
   }, [flushChange]);
+
+  useSyncReviewHighlightDecorations(
+    editor,
+    reviewHighlightQuotes,
+    largeDocSafeMode,
+    reviewQuotesRevRef,
+  );
 
   const locationEntries = useMemo<EditorLocationCardEntry[]>(() => {
     const cards = Array.isArray(rawAssetCards)
@@ -980,10 +966,9 @@ export function TiptapEditor({
     }
   }, []);
 
-  // Wave 7: Character name index recomputed strictly on asset_cards / rating-track change (never per keystroke).
   const characterLoreIndex = useMemo(
-    () => buildCharacterLoreIndex(rawAssetCards, { allowAdult: allowAdultLore }),
-    [rawAssetCards, allowAdultLore],
+    () => buildCharacterLoreIndex(rawAssetCards, { allowAdult: allowAdultLore, cognitionByCardId }),
+    [rawAssetCards, allowAdultLore, cognitionByCardId],
   );
 
   const clearCharacterLoreOpenTimer = useCallback(() => {
@@ -1190,7 +1175,7 @@ export function TiptapEditor({
       if (!activeProjectPath) return;
       setActiveLocationCard(null);
       const returnOrigin = {
-        page: activePage,
+        page: useAppStore.getState().activePage,
         label: entry.name,
       };
       if (entry.objectId) {
@@ -1211,7 +1196,7 @@ export function TiptapEditor({
         );
       }
     },
-    [activeProjectPath, activePage, focusWorldMap],
+    [activeProjectPath, focusWorldMap],
   );
 
   // Save / project-switch / dirty checks call flushPendingEditorContent first.
@@ -1510,8 +1495,7 @@ export function TiptapEditor({
     }
 
     const hasGenerateBridge =
-      typeof window !== 'undefined' &&
-      typeof window.closureDesktop?.models?.generateText === 'function';
+      typeof window !== 'undefined' && hasDesktopMethod('models', 'generateText');
     if (!hasGenerateBridge) {
       if (onSelectionAction) {
         onSelectionAction(mode, buildSelectionInfoFromInlineRequest(request));
@@ -2043,6 +2027,7 @@ export function TiptapEditor({
                 type="button"
                 className={`tiptap-toolbar-location-toggle${locationHintsEnabled ? ' is-active' : ''}`}
                 aria-pressed={locationHintsEnabled}
+                aria-label={t('writing.atlasLocation.hintsToggleLabel')}
                 data-testid="tiptap-location-hints-toggle"
                 title={
                   locationHintsEnabled
@@ -2055,12 +2040,11 @@ export function TiptapEditor({
                 }
                 onClick={() => {
                   setLocationHintsEnabled((prev) => {
-                    const next = !prev;
-                    if (!next) {
+                    if (prev) {
                       clearLocationHoverTimer();
                       setActiveLocationCard(null);
                     }
-                    return next;
+                    return !prev;
                   });
                 }}
               >
@@ -2152,9 +2136,9 @@ export function TiptapEditor({
           )}
 
           {inlinePreview.status === 'error' && (
-            <p className="inline-ai-preview-error" role="alert">
+            <FieldError className="inline-ai-preview-error" role="alert">
               {inlinePreview.errorMessage}
-            </p>
+            </FieldError>
           )}
 
           {inlinePreview.status === 'ready' && inlinePreview.generatedText && (

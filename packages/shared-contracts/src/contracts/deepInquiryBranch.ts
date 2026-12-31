@@ -61,7 +61,6 @@ export const SHADOW_BRANCH_FORBIDDEN_TOOLS: readonly string[] = Object.freeze([
   'materialize_chapter_summary',
   'record_episode_mentions',
   'degrade_episode_mentions',
-  'record_arc_audit',
   'card_schema_update',
   // Recursive DeepInquiry & orchestration / subagent dispatch tools
   'deep_inquiry_start',
@@ -73,6 +72,8 @@ export const SHADOW_BRANCH_FORBIDDEN_TOOLS: readonly string[] = Object.freeze([
   'deep_inquiry_control',
   'deep_inquiry_merge',
   'deep_inquiry_discard_branch',
+  'deep_reading_start',
+  'deep_reading_read',
   'card_board_dispatch',
   'card_board_consult',
   'spawn_agent',

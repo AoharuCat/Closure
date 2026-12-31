@@ -526,7 +526,11 @@ deepInquiryPanorama:
     pullSymptomPrompt: "Uma premissa implícita foi sinalizada: «{premise}» (Risco: {risk}). Pergunta sugerida: {probe}. Vamos analisar juntos."
   readingDag:
     title: "Grafo evolutivo de leitura conjunta"
-    statsSummary: "{turns} turnos · {fork} ramos · {compare} comparações · {reread} releituras · {presuppose} premissas"
+    statTurns: "{count} turnos"
+    statFork: "{count} ramos"
+    statCompare: "{count} comparações"
+    statReread: "{count} releituras"
+    statPresuppose: "{count} premissas"
     emptyGraph: "Após o primeiro turno, ramificações, comparações cruzadas e releituras por lente aparecerão aqui."
     handoffBanner: "Trazido de «{source}» para leitura conjunta: {target}"
     parentsLabel: "Derivado de {count} turno(s) anterior(es)"

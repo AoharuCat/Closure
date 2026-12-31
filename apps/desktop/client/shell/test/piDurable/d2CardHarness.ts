@@ -1,5 +1,6 @@
 // Shared fixture harness for consolidated d2CardAndChildLanes.test.ts (D2 card runs, task binding, child lanes).
 import { mkdtempSync, rmSync } from 'node:fs';
+import '../../main/ipc/modelGatewayIpc';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type {
@@ -17,7 +18,7 @@ import {
 import {
   createGatewayModels,
   type GatewayDispatchFn,
-} from '../../main/runtime/piDurable/modelsGateway';
+} from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import { finiteHttpModelResolver } from './finiteModelResolver';
 
 export interface DeferredVoid {

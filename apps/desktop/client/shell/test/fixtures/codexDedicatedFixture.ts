@@ -5,13 +5,13 @@ import path from 'node:path';
 import {
   CodexManagedAuthService,
   type CodexManagedAuthTestPorts,
-} from '../../main/runtime/cliBridge/codex/managedAuth';
-import type { StoredManagedAuth } from '../../main/runtime/cliBridge/codex/managedAuthStore';
+} from '@closure/pi-runtime-host/runtime/cliBridge/codex/managedAuth';
+import type { StoredManagedAuth } from '@closure/pi-runtime-host/runtime/cliBridge/codex/managedAuthStore';
 import {
   CodexDedicatedSourceStore,
   type SavedCodexConnection,
-} from '../../main/runtime/cliBridge/codex/dedicatedSource';
-import type { ManagedAuthDocument } from '../../main/runtime/cliBridge/codex/managedAuthDocument';
+} from '@closure/pi-runtime-host/runtime/cliBridge/codex/dedicatedSource';
+import type { ManagedAuthDocument } from '@closure/pi-runtime-host/runtime/cliBridge/codex/managedAuthDocument';
 
 export const dedicatedDocument = (generation = 0): ManagedAuthDocument => ({
   auth_mode: 'chatgpt',

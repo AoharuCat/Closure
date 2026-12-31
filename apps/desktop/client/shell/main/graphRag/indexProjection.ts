@@ -15,9 +15,9 @@ import {
   listWorldPatches,
   listWorldSubjects,
 } from '../db/worldStateRepository';
-import { canonicalJsonHash } from '../runtime/storeRuntimeCore';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { narrativeAssertionsFromGeneration } from './narrativePublication';
-import { buildNarrativeSdkProjection } from './narrativeProjection';
+import { buildNarrativeSdkProjection } from '@closure/storage-engine/graphRag/narrativeProjection';
 import { captureSdkNwmScopeView, type SdkNwmScopeCapture, type SdkNwmScopeGap } from './scopeView';
 
 function supported(assertion: NarrativeAssertion, chunks: readonly SdkNwmChunk[]): boolean {
@@ -64,6 +64,7 @@ export async function prepareSdkNwmIndexView(input: {
       }
   } else {
     for (const chapter of scope.chapters.values()) {
+      scope.host.abort.throwIfAborted();
       if (chapter.targetPreEdit || episodes.has(chapter.episodeId)) continue;
       if (await scope.qualifyEpisode(chapter.episodeId)) episodes.add(chapter.episodeId);
       else
@@ -71,9 +72,9 @@ export async function prepareSdkNwmIndexView(input: {
           entryId: `world-generation:${chapter.episodeId}`,
           reason: 'generation-unqualified',
         });
-      await scope.revalidate();
-      scope.assertSourcesCurrent();
     }
+    await scope.revalidate();
+    scope.assertSourcesCurrent();
   }
   // Retain the exact publication/patch/subject selection across SDK/model awaits.
   // No authored name, identity description or unqualified patch enters the graph.

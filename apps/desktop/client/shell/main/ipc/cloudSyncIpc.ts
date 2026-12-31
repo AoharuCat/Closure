@@ -33,8 +33,11 @@ import {
   redactGitSecrets,
 } from '../cloudSync';
 import { registerProjectWatchObserver } from '../fs/projectWatcher';
-import { isProjectLockHeld, isProjectRestoreSealed } from '../fs/projectWriteLock';
-import { getLogger } from '../logger';
+import {
+  isProjectLockHeld,
+  isProjectRestoreSealed,
+} from '@closure/storage-engine/fs/projectWriteLock';
+import { getLogger } from '@closure/shell-core/logger';
 import { hasActiveInquiryRuns } from '../runtime/deepInquiry/inquiryGraphV20';
 import { hasActiveDeepReadingSessions } from '../runtime/deepInquiry/readingEngine';
 import {
@@ -43,9 +46,9 @@ import {
   type DomainActionRegistrarDefaults,
 } from '../security/domainAction';
 import { subscribeProjectSaved } from '../sync';
-import { isProjectLeaderRunActive } from './agentIpc';
+import { isProjectLeaderRunActive } from './agentIpc/runLeaseRegistry';
 import { registerProjectLifecycleTeardownHook } from './projectLifecycle';
-import { subscribeToolEventsInternal, type ToolEvent } from './toolNotify';
+import { subscribeToolEventsInternal, type ToolEvent } from '@closure/shell-core/core/toolNotify';
 
 export type CloudSyncEngineIpcAdapter = Pick<
   CloudSyncEngine,

@@ -28,19 +28,21 @@ vi.mock('electron', () => ({
   app: { isPackaged: false, getName: () => 'closure', getPath: () => tmpdir() },
   ipcMain: { handle: vi.fn() },
 }));
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: vi.fn(),
-  handleGenerateText: async (): Promise<never> => {
-    throw new Error(
-      'd5f smoke fixture: raw gateway dispatch reached — gatewayDispatch injection missing',
-    );
-  },
-  handleGenerateTextStream: async (): Promise<never> => {
-    throw new Error(
-      'd5f smoke fixture: raw gateway dispatch reached — gatewayDispatch injection missing',
-    );
-  },
-}));
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: vi.fn(),
+    handleGenerateText: async (): Promise<never> => {
+      throw new Error(
+        'd5f smoke fixture: raw gateway dispatch reached — gatewayDispatch injection missing',
+      );
+    },
+    handleGenerateTextStream: async (): Promise<never> => {
+      throw new Error(
+        'd5f smoke fixture: raw gateway dispatch reached — gatewayDispatch injection missing',
+      );
+    },
+  })),
+);
 
 import type {
   PiNativeOneShotInput,
@@ -50,11 +52,11 @@ import type {
 } from '@closure/shared-contracts';
 import { openClosureDialogueHost } from '../../main/runtime/piDurable/dialogueHost';
 import type { ClosureDialogueHost } from '../../main/runtime/piDurable/dialogueHost';
-import { _setModelConfigDirForTest } from '../../main/ipc/configIpc';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
-import type { GatewayDispatchCall } from '../../main/runtime/piDurable/modelsGateway';
-import { createFileRunBudgetPlanStore } from '../../main/runtime/piDurable/runPlanStore';
-import { applyModelHardLimitsConfig } from '../../main/runtime/piDurable/modelHardLimitsConfig';
+import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import type { GatewayDispatchCall } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { createFileRunBudgetPlanStore } from '@closure/pi-runtime-host/runtime/piDurable/runPlanStore';
+import { applyModelHardLimitsConfig } from '@closure/pi-runtime-host/runtime/piDurable/modelHardLimitsConfig';
 import { resolveOrdinaryRunPlan } from '../../main/runtime/piDurable/dialogueHostRegistry';
 import {
   validatePrivateProfileLogDir,

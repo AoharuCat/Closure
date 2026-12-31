@@ -1,5 +1,4 @@
 import { type DragEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { isMacosSystemJunkName } from '@closure/shared-contracts';
 import { useShallow } from 'zustand/react/shallow';
 import { FluentIcon } from '../../shared/components/fluent';
 import {
@@ -23,63 +22,30 @@ import { DEFAULT_VIRTUAL_THRESHOLD, VirtualList } from '../../shared/components/
 import { ProjectTreeContextMenu, type ProjectTreeMenuItem } from './ProjectTreeContextMenu';
 import type { CreatingType, CtxState, FileEntry } from './types';
 import {
+  MAX_TREE_DROP_DEPTH,
+  MAX_TREE_DROP_FILE_BYTES,
+  MAX_TREE_DROP_FILES,
+  MAX_TREE_DROP_TOTAL_BYTES,
   buildInitialTree,
   filterProjectTreeEntries,
   findNode,
   insertChild,
+  readAllDirectoryEntries,
+  readFileBytesSafe,
   removeNode,
   renameNode,
+  shouldSkipDroppedName,
   updateChildren,
+  type DropFsEntry,
 } from './treeUtils';
+export { shouldSkipDroppedName };
 import './ProjectTree.css';
-
-const MAX_TREE_DROP_FILES = 500;
-const MAX_TREE_DROP_DEPTH = 16;
-const MAX_TREE_DROP_FILE_BYTES = 50 * 1024 * 1024;
-const MAX_TREE_DROP_TOTAL_BYTES = 100 * 1024 * 1024;
-
-interface DropFsEntry {
-  isFile: boolean;
-  isDirectory: boolean;
-  name: string;
-  file?: (success: (file: File) => void, error?: (err: unknown) => void) => void;
-  createReader?: () => {
-    readEntries: (
-      success: (entries: DropFsEntry[]) => void,
-      error?: (err: unknown) => void,
-    ) => void;
-  };
-}
-
-export function shouldSkipDroppedName(name: string): boolean {
-  return !name || name.startsWith('.') || name === 'node_modules' || isMacosSystemJunkName(name);
-}
-
-async function readFileBytesSafe(file: File): Promise<Uint8Array> {
-  const ab =
-    typeof file.arrayBuffer === 'function'
-      ? await file.arrayBuffer()
-      : await new Response(file).arrayBuffer();
-  return new Uint8Array(ab);
-}
-
-async function readAllDirectoryEntries(entry: DropFsEntry): Promise<DropFsEntry[]> {
-  if (!entry.createReader) return [];
-  const reader = entry.createReader();
-  const collected: DropFsEntry[] = [];
-  for (;;) {
-    const batch = await new Promise<DropFsEntry[]>((resolve) => {
-      reader.readEntries(
-        (items) => resolve(items),
-        () => resolve([]),
-      );
-    });
-    if (batch.length === 0) break;
-    collected.push(...batch);
-    if (collected.length >= MAX_TREE_DROP_FILES) break;
-  }
-  return collected;
-}
+import {
+  callDesktop,
+  callDesktopOptional,
+  getDesktopNamespace,
+  hasDesktopMethod,
+} from '../../shared/api/callDesktop';
 
 async function collectDroppedFileBuffers(
   dataTransfer: DataTransfer,
@@ -223,9 +189,9 @@ export function ProjectTree() {
       useAppStore.getState().currentProject?.path === capturedPath;
 
     const loadTree = async () => {
-      if (capturedPath && window.closureDesktop?.fs?.readDirectory) {
+      if (capturedPath && getDesktopNamespace('fs')?.readDirectory) {
         try {
-          const entries = await window.closureDesktop.fs.readDirectory(capturedPath, 1);
+          const entries = await callDesktop('fs', 'readDirectory', capturedPath, 1);
           if (!isCurrentRequest()) return;
           if (entries !== null && entries !== undefined) {
             setFileTree([
@@ -270,7 +236,7 @@ export function ProjectTree() {
     const isCurrentRequest = () =>
       requestEpoch === treeRequestEpochRef.current &&
       useAppStore.getState().currentProject?.path === capturedPath;
-    const entries = await window.closureDesktop?.fs?.readDirectory?.(capturedPath, 3);
+    const entries = await callDesktopOptional('fs', 'readDirectory', capturedPath, 3);
     if (!isCurrentRequest()) return;
     if (!entries) return;
     let tree: FileEntry[] = [
@@ -284,7 +250,9 @@ export function ProjectTree() {
       const node = findNode(tree, dirPath);
       if (!node || !node.isDir || (node.children && node.children.length > 0)) continue;
       try {
-        const children = await window.closureDesktop?.fs?.readDirectory(
+        const children = await callDesktopOptional(
+          'fs',
+          'readDirectory',
           `${capturedPath}${dirPath}`,
           1,
         );
@@ -323,11 +291,11 @@ export function ProjectTree() {
       event.stopPropagation();
       setDragActive(false);
       if (!projectPath) return;
-      if (typeof window.closureDesktop?.fs?.importFileBuffers === 'function') {
+      if (hasDesktopMethod('fs', 'importFileBuffers')) {
         const buffered = await collectDroppedFileBuffers(event.dataTransfer);
         if (buffered.length === 0) return;
         try {
-          await window.closureDesktop.fs.importFileBuffers(projectPath, targetDir, buffered);
+          await callDesktop('fs', 'importFileBuffers', projectPath, targetDir, buffered);
           if (targetDir && targetDir !== '/') {
             setExpandedPaths((prev) => new Set(prev).add(targetDir));
           }
@@ -342,11 +310,11 @@ export function ProjectTree() {
       );
       if (files.length === 0) return;
       const sourcePaths = files
-        .map((file) => window.closureDesktop?.fs?.pathForFile?.(file) ?? '')
+        .map((file) => callDesktopOptional('fs', 'pathForFile', file) ?? '')
         .filter((p) => p.length > 0);
       if (sourcePaths.length === 0) return;
       try {
-        await window.closureDesktop?.fs?.importFiles?.(projectPath, targetDir, sourcePaths);
+        await callDesktopOptional('fs', 'importFiles', projectPath, targetDir, sourcePaths);
         if (targetDir && targetDir !== '/') {
           setExpandedPaths((prev) => new Set(prev).add(targetDir));
         }
@@ -368,7 +336,7 @@ export function ProjectTree() {
         useAppStore.getState().currentProject?.path === capturedPath;
       const fullDir = `${capturedPath}${entry.path}`;
       try {
-        const children = await window.closureDesktop?.fs?.readDirectory(fullDir, 1);
+        const children = await callDesktopOptional('fs', 'readDirectory', fullDir, 1);
         if (!isCurrentRequest()) return;
         if (!children) return;
         const remapped = filterProjectTreeEntries(children).map((child: FileEntry) => ({
@@ -425,7 +393,7 @@ export function ProjectTree() {
         if (!isCurrentProject(capturedPath)) return;
         if (isImageFileName(entry.name)) {
           try {
-            const payload = await window.closureDesktop?.fs?.readFileBinary?.(fullPath);
+            const payload = await callDesktopOptional('fs', 'readFileBinary', fullPath);
             if (!isCurrentProject(capturedPath)) return;
             if (payload) {
               const dataUrl = `data:${payload.mimeType};base64,${payload.base64}`;
@@ -442,7 +410,7 @@ export function ProjectTree() {
 
         if (isDocxFileName(entry.name)) {
           try {
-            const html = await window.closureDesktop?.fs?.docxToHtml(fullPath);
+            const html = await callDesktopOptional('fs', 'docxToHtml', fullPath);
             if (!isCurrentProject(capturedPath)) return;
             openFile(fullPath, entry.name, html ?? '', { kind: 'docx' });
           } catch {
@@ -453,7 +421,7 @@ export function ProjectTree() {
         }
 
         try {
-          const content = await window.closureDesktop?.fs?.readFile(fullPath);
+          const content = await callDesktopOptional('fs', 'readFile', fullPath);
           if (!isCurrentProject(capturedPath)) return;
           openFile(fullPath, entry.name, content ?? '');
         } catch {
@@ -521,7 +489,7 @@ export function ProjectTree() {
         icon: 'openFolder',
         onClick: () => {
           const dir = currentProject?.path;
-          if (dir) window.closureDesktop?.system?.openPath(dir);
+          if (dir) callDesktopOptional('system', 'openPath', dir);
         },
       });
       return items;
@@ -582,7 +550,11 @@ export function ProjectTree() {
             });
             if (!confirmed || !capturedPath || !isCurrentProject(capturedPath)) return;
             const fullPath = normalizePath(`${capturedPath}${entry.path}`);
-            const ok = await window.closureDesktop?.fs?.deleteEntry(`${capturedPath}${entry.path}`);
+            const ok = await callDesktopOptional(
+              'fs',
+              'deleteEntry',
+              `${capturedPath}${entry.path}`,
+            );
             if (!isCurrentProject(capturedPath)) return;
             if (ok === false) {
               useToastStore.getState().showToast(t('projectTree.deleteFailed'), 'error');
@@ -605,8 +577,8 @@ export function ProjectTree() {
         const dir = currentProject?.path;
         if (!dir) return;
         const fullPath = entry.path === '/' ? dir : `${dir}${entry.path}`;
-        if (entry.isDir) window.closureDesktop?.system?.openPath(fullPath);
-        else window.closureDesktop?.system?.showItemInFolder(fullPath);
+        if (entry.isDir) callDesktopOptional('system', 'openPath', fullPath);
+        else callDesktopOptional('system', 'showItemInFolder', fullPath);
       },
     });
 
@@ -636,7 +608,7 @@ export function ProjectTree() {
       if (capturedPath) {
         const oldFull = normalizePath(`${capturedPath}${oldPath}`);
         const newFull = normalizePath(`${capturedPath}${newRelative}`);
-        const ok = await window.closureDesktop?.fs?.renameEntry(oldFull, newFull);
+        const ok = await callDesktopOptional('fs', 'renameEntry', oldFull, newFull);
         if (!isCurrentProject(capturedPath)) return;
         if (ok === false) {
           useToastStore.getState().showToast(t('projectTree.renameFailed'), 'error');
@@ -670,7 +642,12 @@ export function ProjectTree() {
         return;
       }
       if (capturedPath) {
-        const ok = await window.closureDesktop?.fs?.createEntry(`${capturedPath}${newPath}`, isDir);
+        const ok = await callDesktopOptional(
+          'fs',
+          'createEntry',
+          `${capturedPath}${newPath}`,
+          isDir,
+        );
         if (!isCurrentProject(capturedPath)) return;
         if (ok === false) {
           // Main rejected it (collision/invalid that slipped past the UI check).
@@ -831,6 +808,7 @@ export function ProjectTree() {
           x={ctxMenu.x}
           y={ctxMenu.y}
           items={ctxItems}
+          entryPath={ctxMenu.entry?.path ?? null}
           onClose={closeCtxMenu}
         />
       )}

@@ -16,8 +16,6 @@ import {
   DialogTitle,
   Field,
   Input,
-  MessageBar,
-  MessageBarBody,
   Select,
   Textarea,
   controlSize,
@@ -33,8 +31,9 @@ import {
   nextStoryTime,
   resolveDefaultLineId,
 } from './sceneGraphEditModel';
-import { PENDING_CHAPTER_SENTINEL } from './workbenchLayout';
+import { PENDING_CHAPTER_SENTINEL } from './stream/sceneGraphGuards';
 import { useSceneGraphEdit } from './useSceneGraphEdit';
+import { AlertBanner } from '../../shared/components/feedback';
 
 type EpisodeOutline = z.infer<typeof episodeOutlineSchema>;
 
@@ -200,9 +199,9 @@ export function CreateSceneDialog({
           <DialogTitle id={titleId}>{t('structure.createSceneDialog.title')}</DialogTitle>
           <DialogContent className="structure-line-family-dialog__content">
             {saveError ? (
-              <MessageBar intent="error" role="alert" data-testid="create-scene-save-error">
-                <MessageBarBody>{saveError}</MessageBarBody>
-              </MessageBar>
+              <AlertBanner intent="error" role="alert" data-testid="create-scene-save-error">
+                {saveError}
+              </AlertBanner>
             ) : null}
             <Field label={t('structure.createSceneDialog.sceneTitleLabel')} required>
               <Input

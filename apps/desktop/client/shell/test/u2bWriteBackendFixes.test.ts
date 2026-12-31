@@ -27,7 +27,7 @@ import { toolInputJsonSchema } from '../../../agent/src/tool/jsonSchema';
 const isolatedRegistry = vi.hoisted(() => ({ dir: '' }));
 const ipcHandlers = vi.hoisted(() => new Map<string, (...args: any[]) => any>());
 
-vi.mock('../main/db/registryStateRoot', async () => {
+vi.mock('@closure/storage-engine/db/registryStateRoot', async () => {
   const fsMod = await import('node:fs');
   const osMod = await import('node:os');
   const pathMod = await import('node:path');
@@ -59,10 +59,14 @@ vi.mock('electron', () => ({
   safeStorage: { isEncryptionAvailable: () => false },
 }));
 
-vi.mock('../main/ipc/configIpc', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
+}));
+vi.mock('@closure/shell-core/config/taskModelSlots', () => ({
   readTaskModelSlots: () => undefined,
   readTaskModelPools: () => undefined,
+}));
+vi.mock('../main/config/userPreferencesStore', () => ({
   readUserPreferencesFromDisk: () => ({}),
 }));
 
@@ -87,27 +91,27 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
   },
 }));
 
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
-import { closeDb, getDb } from '../main/db';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
+import { closeDb, getDb } from '@closure/storage-engine/db';
 import {
   ensureProject,
   getProject,
   listProjects,
   normalizeProjectRegistryPath,
-} from '../main/db/projectRepository';
-import { createAntigravityAcpMcpHttp } from '../main/runtime/cliBridge/antigravityAcpMcpHttp';
+} from '@closure/storage-engine/db/projectRepository';
+import { createAntigravityAcpMcpHttp } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpMcpHttp';
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../main/runtime/piDurable/modelsGateway';
-import { captureNativeAuthorOperation } from '../main/runtime/piDurable/nativeOperation';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { captureNativeAuthorOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import {
   createNativeChapterSourceValidator,
   readNativeChapterProjectDocumentWithSha,
   readNativeChapterWorldSource,
 } from '../main/runtime/nativeChapterSourceReceipt';
-import { readNativeConsumedFile } from '../main/runtime/nativeConsumedFiles';
+import { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
 import { chapterListHandler, chapterWriteHandler } from '../main/ipc/toolHandlers/chapterHandlers';
 import { extractChapterH1Title } from '../main/ipc/chapterTitleSync';
 import { mapStoredChaptersFromDocument, mergeSortedDiskWithStored } from '../main/ipc/projectIpc';
@@ -121,9 +125,9 @@ import {
   acquireProjectRun,
   isProjectLeaderRunActive,
   sealAgentRunsForRestore,
-} from '../main/ipc/agentIpc';
-import { withProjectLock } from '../main/fs/projectWriteLock';
-import { createNativeRestoreWriteOwner } from '../main/runtime/piDurable/nativeRestoreAuthorWrite';
+} from '../main/ipc/agentIpc/runLeaseRegistry';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
+import { createNativeRestoreWriteOwner } from '@closure/pi-runtime-host/runtime/piDurable/nativeRestoreAuthorWrite';
 import { enrichNativeSessionPresentation } from '../main/ipc/nativeSessionPresentation';
 
 const tempDirs: string[] = [];

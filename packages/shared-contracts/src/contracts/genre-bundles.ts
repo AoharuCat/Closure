@@ -1,7 +1,7 @@
 import type { GenreAxis } from './genre-taxonomy';
 import { findGenreValueOfTag, resolveActivePlaybookRefs } from './genre-taxonomy';
 import type { GuardrailPresetPackId } from './world-guardrail-presets';
-import type { GenrePlotRulerPresetKey, StructurePattern } from './creative-fields';
+import type { GenrePlotRulerPresetKey, StructurePattern } from './creativeFields/fieldMetadata';
 import type { InquiryGenrePreset } from './deepInquiry';
 import { BUILTIN_CARD_PRESET_PACKS } from './card-schema';
 import { BUILT_IN_STYLE_SUITES, BUILTIN_TITLE_PRESETS } from './writing-rules-presets';
@@ -162,7 +162,7 @@ export const GENRE_BUNDLE_REGISTRY: Readonly<Record<string, GenrePresetBundle>> 
     cardPresetPackId: 'pack-08-western-fantasy-wizard-lord',
     customTablePresetIds: ['court-bureaucracy-faction-board', 'universal-litrpg-system-panel'],
     styleSuiteId: 'suite-09-cyber-wasteland-epic',
-    titlePresetId: 'ancient_fate',
+    titlePresetId: 'minimal_punch',
     deepInquiryFormation: 'worldbuilding-progressive',
     atlasPresetId: 'atlas-western-fantasy',
     worldSimPresetPackId: 'worldsim-western-fantasy',
@@ -269,7 +269,7 @@ export const GENRE_BUNDLE_REGISTRY: Readonly<Record<string, GenrePresetBundle>> 
     cardPresetPackId: 'pack-07-apocalypse-hoarding-cyberpunk',
     customTablePresetIds: ['apocalypse-base-survival-ledger'],
     styleSuiteId: 'suite-09-cyber-wasteland-epic',
-    titlePresetId: 'suspense_paradox',
+    titlePresetId: 'minimal_punch',
     deepInquiryFormation: 'worldbuilding-progressive',
     atlasPresetId: 'atlas-apocalypse-wasteland',
     worldSimPresetPackId: 'worldsim-apocalypse-survival',
@@ -326,7 +326,7 @@ export const GENRE_BUNDLE_REGISTRY: Readonly<Record<string, GenrePresetBundle>> 
     cardPresetPackId: 'pack-09-historical-intrigue-era-wealth',
     customTablePresetIds: ['urban-corporate-finance-equity'],
     styleSuiteId: 'suite-07-mundane-slice-of-life-fireworks',
-    titlePresetId: 'bittersweet_halfline',
+    titlePresetId: 'minimal_punch',
     deepInquiryFormation: 'romance-psychological',
     atlasPresetId: 'atlas-urban-metro',
     worldSimPresetPackId: 'worldsim-urban-business',
@@ -368,7 +368,7 @@ export const GENRE_BUNDLE_REGISTRY: Readonly<Record<string, GenrePresetBundle>> 
     cardPresetPackId: 'pack-09-historical-intrigue-era-wealth',
     customTablePresetIds: ['court-bureaucracy-faction-board'],
     styleSuiteId: 'suite-10-historical-statecraft',
-    titlePresetId: 'suspense_paradox',
+    titlePresetId: 'minimal_punch',
     deepInquiryFormation: 'worldbuilding-progressive',
     atlasPresetId: 'atlas-historical-empire',
     worldSimPresetPackId: 'worldsim-historical-court',
@@ -431,7 +431,7 @@ export const GENRE_BUNDLE_REGISTRY: Readonly<Record<string, GenrePresetBundle>> 
     cardPresetPackId: 'pack-04-infinite-stream-god-space',
     customTablePresetIds: ['universal-litrpg-system-panel'],
     styleSuiteId: 'suite-08-infinite-tactical-game',
-    titlePresetId: 'suspense_paradox',
+    titlePresetId: 'minimal_punch',
     deepInquiryFormation: 'worldbuilding-progressive',
     atlasPresetId: 'atlas-infinite-instances',
     worldSimPresetPackId: 'worldsim-infinite-game',
@@ -469,7 +469,7 @@ export const GENRE_BUNDLE_REGISTRY: Readonly<Record<string, GenrePresetBundle>> 
     cardPresetPackId: 'pack-02-clan-sect-building',
     customTablePresetIds: ['cultivation-sect-resource-ledger', 'court-bureaucracy-faction-board'],
     styleSuiteId: 'suite-07-mundane-slice-of-life-fireworks',
-    titlePresetId: 'bittersweet_halfline',
+    titlePresetId: 'minimal_punch',
     deepInquiryFormation: 'worldbuilding-progressive',
     atlasPresetId: 'atlas-xianxia-realms',
     worldSimPresetPackId: 'worldsim-xianxia-cultivation',
@@ -492,7 +492,7 @@ export const GENRE_BUNDLE_REGISTRY: Readonly<Record<string, GenrePresetBundle>> 
     cardPresetPackId: 'pack-06-mastermind-fourth-calamity',
     customTablePresetIds: ['universal-litrpg-system-panel', 'court-bureaucracy-faction-board'],
     styleSuiteId: 'suite-09-cyber-wasteland-epic',
-    titlePresetId: 'folklore_eerie',
+    titlePresetId: 'rule_taboo',
     deepInquiryFormation: 'worldbuilding-progressive',
     atlasPresetId: 'atlas-western-fantasy',
     worldSimPresetPackId: 'worldsim-western-fantasy',
@@ -511,7 +511,7 @@ export const GENRE_BUNDLE_REGISTRY: Readonly<Record<string, GenrePresetBundle>> 
     cardPresetPackId: 'pack-07-apocalypse-hoarding-cyberpunk',
     customTablePresetIds: ['apocalypse-base-survival-ledger'],
     styleSuiteId: 'suite-09-cyber-wasteland-epic',
-    titlePresetId: 'suspense_paradox',
+    titlePresetId: 'minimal_punch',
     deepInquiryFormation: 'worldbuilding-progressive',
     atlasPresetId: 'atlas-apocalypse-wasteland',
     worldSimPresetPackId: 'worldsim-apocalypse-survival',
@@ -587,7 +587,7 @@ export const GENRE_BUNDLE_REGISTRY: Readonly<Record<string, GenrePresetBundle>> 
     cardPresetPackId: 'pack-03-system-panel-plunder',
     customTablePresetIds: ['universal-affinity-quest-ledger', 'universal-litrpg-system-panel'],
     styleSuiteId: 'suite-06-delicate-romance-tension',
-    titlePresetId: 'bittersweet_halfline',
+    titlePresetId: 'reversal_slap',
     deepInquiryFormation: 'romance-psychological',
     atlasPresetId: 'atlas-infinite-instances',
     worldSimPresetPackId: 'worldsim-romance-courtship',
@@ -644,7 +644,7 @@ export const GENRE_BUNDLE_REGISTRY: Readonly<Record<string, GenrePresetBundle>> 
     cardPresetPackId: 'pack-05-eldritch-sequence-rule-horror',
     customTablePresetIds: ['apocalypse-base-survival-ledger'],
     styleSuiteId: 'suite-02-weird-rules-taboo',
-    titlePresetId: 'folklore_eerie',
+    titlePresetId: 'minimal_punch',
     deepInquiryFormation: 'mystery-asymmetry',
     atlasPresetId: 'atlas-western-fantasy',
     worldSimPresetPackId: 'worldsim-mystery-rule-horror',

@@ -1,4 +1,5 @@
 import { currentChainNodeScope } from '../runtime/chainNodeScope';
+import { currentNativeChapterOperation } from './native-chapter-operation';
 import { createHash } from 'node:crypto';
 import { groundedBeatSourceHint, type GroundedBeatSourceHint } from '@closure/shared-contracts';
 import { canonicalJsonString } from '../gateway/canonical';
@@ -352,20 +353,7 @@ export interface PromiseEmergenceArtifact {
   writeError?: string;
 }
 
-/**
- * 经 promise_ledger_update builtin 写入 Promise actions。graceful：工具未注册/失败 → 记 writeError，不破 chain。
- *
- * 🔑 A1（CR-A1 critical，block AC2）：emergence 是自动链段节点（LLM 从 gap 涌现，非人决策），传 **autoApply:true**
- * 让 handler 直接落盘 promise_registry creative field（mirror 6.6 world-state 自动写 closure_world_patch，不经
- * PatchReview）。Promise 是实际轨（factual beats），应自动落盘。原实现走 field_patch envelope 但 envelope 永不
- * 被消费（summarizeRunSnapshot 不提 promise_emergence / write_chapter metadata 只记 chapter_candidate field_patch），
- * 致 emergence 产的 Promise 永不到 project.yaml（feature 无效 + AC2 违反）。autoApply 绕开 PatchReview 直接落盘闭环。
- *
- * handler autoApply 返 `{ok, applied:true, promiseCount, beatCount}` metadata（非 field_patch envelope，已落盘）。
- * 节点把 metadata 记入 artifact（applied=true 标落盘成功，下游可观测）。
- *
- * @returns  { applied, fieldPatch } 成功 / { error } 失败 / undefined = 工具未注册。
- */
+/** 经 promise_ledger_update builtin 写入 Promise actions（autoApply=true 直落 promise_registry，失败记 writeError 不破 chain）。 */
 async function writePromiseActions(
   actions: PromiseActionInput[],
   projectPath: string,
@@ -376,16 +364,22 @@ async function writePromiseActions(
 ): Promise<{ applied?: boolean; fieldPatch?: unknown; error?: string } | undefined> {
   const tool = registry.get('promise_ledger_update');
   if (!tool) {
-    logger.warn(
-      'promise-emergence-node: promise_ledger_update tool not registered → skip write (emergence still produces artifact)',
-    );
+    logger.warn('promise-emergence-node: promise_ledger_update tool not registered → skip write');
     return { error: 'promise_ledger_update tool not registered' };
   }
   try {
+    const op = currentNativeChapterOperation();
+    const ctx =
+      op && op.projectPath === projectPath
+        ? op.derivativeToolContext()
+        : {
+            projectPath,
+            sessionId: currentChainNodeScope()?.parentSessionId ?? '',
+            abort: signal ?? new AbortController().signal,
+          };
     const result = await executeChainToolCall({
       tool,
       toolId: 'promise_ledger_update',
-      // A1：autoApply=true → handler 直接 onFieldEdited(source:'agent') 落盘 promise_registry（绕开 PatchReview）。
       params: {
         actions,
         autoApply: true,
@@ -393,11 +387,7 @@ async function writePromiseActions(
         ...(occurrences && occurrences.length > 0 ? { occurrences } : {}),
         ...(groundingSource ? { groundingSource } : {}),
       },
-      ctx: {
-        projectPath,
-        sessionId: currentChainNodeScope()?.parentSessionId ?? '',
-        abort: signal ?? new AbortController().signal,
-      },
+      ctx,
       grant: { workflowId: 'chapter-chain', stage: 'promise-emergence' },
     });
     const meta = result.metadata as { applied?: boolean } | undefined;

@@ -401,8 +401,8 @@
 }
 
 .usage-settings-page > section > .settings-page-title {
-  font-size: var(--fontSizeBase300, 14px);
-  line-height: var(--lineHeightBase300, 20px);
+  font-size: var(--fontSizeBase300);
+  line-height: var(--lineHeightBase300);
   font-weight: 600;
 }
 
@@ -429,7 +429,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-xs);
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
   line-height: 1.45;
 }
 
@@ -443,7 +443,7 @@
 
 .usage-billing-legacy-row .usage-cost-tag {
   margin-left: 0;
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
 }
 
 .usage-billing-legacy-row + .usage-billing-group {
@@ -472,7 +472,7 @@
 }
 
 .usage-billing-heading {
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
   font-weight: 600;
   color: var(--on-surface-variant);
 }
@@ -485,7 +485,7 @@
   border: 1px dashed var(--outline-variant);
   background: var(--settings-surface, var(--surface-container-low));
   color: var(--on-surface-variant);
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
   line-height: 1.35;
   cursor: help;
 }
@@ -509,29 +509,21 @@
   border-radius: var(--radius-2xs);
   background: var(--settings-surface, var(--surface-container-low));
   border: 1px solid var(--border-subtle);
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
   font-variant-numeric: tabular-nums;
 }
 
 .usage-billing-item.is-unknown {
-  border-color: color-mix(
-    in srgb,
-    var(--colorStatusWarningBorder1, var(--warning)) 32%,
-    transparent
-  );
+  border-color: color-mix(in srgb, var(--colorStatusWarningBorder1) 32%, transparent);
   background: color-mix(
     in srgb,
-    var(--colorStatusWarningBackground1, var(--warning-bg)) 55%,
+    var(--colorStatusWarningBackground1) 55%,
     var(--settings-surface, var(--surface-container-low))
   );
 }
 
 .usage-billing-item.is-partial {
-  border-color: color-mix(
-    in srgb,
-    var(--colorStatusWarningBorder1, var(--warning)) 26%,
-    var(--border-subtle)
-  );
+  border-color: color-mix(in srgb, var(--colorStatusWarningBorder1) 26%, var(--border-subtle));
 }
 
 .usage-billing-item.is-compact {
@@ -561,7 +553,7 @@
 
 .usage-billing-calls {
   color: var(--on-surface-variant);
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
   white-space: nowrap;
 }
 
@@ -570,7 +562,7 @@
   align-items: center;
   padding: 1px var(--space-xs);
   border-radius: var(--radius-sm);
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
   line-height: 1.4;
   font-weight: 500;
   white-space: nowrap;
@@ -590,16 +582,15 @@
 }
 
 .usage-billing-badge.is-unknown {
-  background: var(--colorStatusWarningBackground1, var(--warning-bg));
-  color: var(--colorStatusWarningForeground1, var(--warning));
-  border: 1px solid
-    color-mix(in srgb, var(--colorStatusWarningBorder1, var(--warning)) 36%, transparent);
+  background: var(--colorStatusWarningBackground1);
+  color: var(--colorStatusWarningForeground1);
+  border: 1px solid color-mix(in srgb, var(--colorStatusWarningBorder1) 36%, transparent);
 }
 
 .usage-billing-missing {
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
   line-height: 1.4;
-  color: var(--colorStatusWarningForeground1, var(--warning));
+  color: var(--colorStatusWarningForeground1);
   white-space: normal;
   overflow-wrap: anywhere;
 }
@@ -610,7 +601,7 @@
 }
 
 .usage-billing-unpriced {
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
   line-height: 1.4;
   color: var(--on-surface-variant);
 }
@@ -631,7 +622,7 @@
   align-items: center;
   justify-content: flex-end;
   gap: var(--space-2xs);
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
   color: var(--on-surface);
   white-space: nowrap;
 }

@@ -14,36 +14,40 @@ vi.mock('electron', () => ({
   app: { getPath: () => process.env.APPDATA!, isPackaged: false },
   ipcMain: { handle: vi.fn() },
 }));
-vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({ keys: [] }) }));
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: (ref: ModelRef) => ({
-    ...ref,
-    protocol: 'openai-compatible',
-    baseUrl: 'http://owned.invalid',
-    apiKey: 'offline',
-    capability: 'text',
-  }),
-  resolveEmbeddingModel: () => null,
-  resolveRerankModel: () => null,
-  handleGenerateText: () => {
-    throw new Error('unexpected provider');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('unexpected provider');
-  },
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: () => ({ keys: [] }),
 }));
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
-import { ensureProject, getProject } from '../../main/db/projectRepository';
-import { closeDb } from '../../main/db';
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: (ref: ModelRef) => ({
+      ...ref,
+      protocol: 'openai-compatible',
+      baseUrl: 'http://owned.invalid',
+      apiKey: 'offline',
+      capability: 'text',
+    }),
+    resolveEmbeddingModel: () => null,
+    resolveRerankModel: () => null,
+    handleGenerateText: () => {
+      throw new Error('unexpected provider');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('unexpected provider');
+    },
+  })),
+);
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
+import { ensureProject, getProject } from '@closure/storage-engine/db/projectRepository';
+import { closeDb } from '@closure/storage-engine/db';
 import { reindexChapter } from '../../main/db/chapterChunkIndexer';
 import { queryStoryHandler } from '../../main/ipc/toolHandlers/closureHandlers';
-import { captureNativeAuthorOperation } from '../../main/runtime/piDurable/nativeOperation';
+import { captureNativeAuthorOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { captureNativeOrdinarySource } from '../../main/runtime/piDurable/nativeOrdinarySource';
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import { rmBestEffort } from '../rmBestEffort';
 import * as nativeSources from '../../main/runtime/nativeChapterSourceReceipt';
 

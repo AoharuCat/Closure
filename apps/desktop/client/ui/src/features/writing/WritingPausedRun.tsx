@@ -1,37 +1,36 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '../../shared/components/fluent';
-import { Collapsible } from '../../shared/components/Collapsible';
-import { PanelBody, PanelError, PanelHeader, PanelShell } from '../../shared/components/panel';
+import { PanelBody, PanelHeader, PanelShell } from '../../shared/components/panel';
 import { useAppStore } from '../../shared/store/appStore';
+import { useChapterReviewStore } from '../../shared/store/chapterReviewStore';
+import type { RevisionScopeChoice } from '../../shared/store/chapterReviewTypes';
 import type { ChainRunState } from '../../shared/store/chainStreamBuffer';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { openManuscriptInspection, type ManuscriptInspectionFailure } from './manuscriptInspection';
-import { extractChainDraftView } from '../agent-panel/chainEnvelope';
-import { TiptapEditor } from '../editor/TiptapEditor';
-import {
-  currentChapterReviewSchema,
-  currentChapterReviewUnavailableSchema,
-} from '@closure/shared-contracts';
-import { fetchAgentSession } from '../../shared/api/agent';
-import { metadataFromPausedSummary } from '../../shared/store/chapterReviewSlice';
-import {
-  extractPlanEscalateFromSummary,
-  projectEscalateFindingItems,
-} from '../../shared/store/chainTimeline';
-import { sameProjectPath } from '../../shared/store/projectRunBusy';
+import { BrokenCheckpointResetAction } from '../agent-panel/BrokenCheckpointResetAction';
 import { EscalateAdjudicationCard } from './EscalateAdjudicationCard';
+import { WritingPausedIntentSection } from './WritingPausedIntentSection';
+import { extractBriefSummaryText, readPausedRunCheckpoint as readCheckpoint } from './reviewPhase';
+import {
+  applyResolvedPausedCheckpoint,
+  derivePausedPreviewTexts,
+  PausedMarkdownPreview,
+  resolveMatchingResumeError,
+  resolvePausedCheckpointFromSession,
+  resolvePausedHeaderTitleKey,
+  resolvePausedNoticeKey,
+  scrollPauseAnchorIntoView,
+  usePausedHandoffRefresh,
+  WritingPausedBriefRedoRow,
+  WritingPausedFooterNotices,
+  WritingPausedHandoffCard,
+  WritingPausedPreviousDraft,
+  type PausedCheckpointState,
+} from './writingPausedRunHelpers';
 import './writingWave4Sync.css';
+import { InlineNotice } from '../../shared/components/feedback';
 
-// Both mounted entry surfaces share only the in-flight readonly checkpoint read.
-const checkpointReads = new WeakMap<ChainRunState, ReturnType<typeof fetchAgentSession>>();
-function readCheckpoint(projectPath: string, sessionId: string, run: ChainRunState) {
-  let read = checkpointReads.get(run);
-  if (!read) {
-    read = fetchAgentSession(sessionId, projectPath).finally(() => checkpointReads.delete(run));
-    checkpointReads.set(run, read);
-  }
-  return read;
-}
+export { WritingPreparingBanner } from './writingPausedRunHelpers';
 
 /** Both writing entry surfaces consume the same paused run and the existing resume action. */
 export function WritingPausedRun({
@@ -46,37 +45,57 @@ export function WritingPausedRun({
   suppressedByEnhancedGoal?: boolean;
 }) {
   const project = useAppStore((state) => state.currentProject);
-  const meta = useAppStore((state) => state.pausedReviewBySession[sessionId]);
+  const meta = useChapterReviewStore((state) => state.pausedReviewBySession[sessionId]);
   const escalateEntry = useAppStore((state) => state.escalateFindingsBySession?.[sessionId]);
+  const isLeaderRunning = useAppStore(
+    (state) => state.agentRunStates?.[sessionId]?.phase === 'running',
+  );
   const hasPendingQuestion = useAppStore(
     (state) => (state.pendingQuestionsBySession?.[sessionId]?.length ?? 0) > 0,
   );
-  const resuming = useAppStore((state) => state.reviewResumingBySession[sessionId] === true);
-  const reviewSelection = useAppStore(
+  const resuming = useChapterReviewStore(
+    (state) => state.reviewResumingBySession[sessionId] === true,
+  );
+  const rawResumeError = useChapterReviewStore(
+    (state) => state.reviewResumeErrorBySession[sessionId],
+  );
+  const reviewSelection = useChapterReviewStore(
     (state) => state.reviewSelectionBySession?.[sessionId] ?? null,
   );
-  const compiledIntent = useAppStore((state) => state.compiledIntentBySession?.[sessionId]);
-  const intentCompiling = useAppStore(
+  const compiledIntent = useChapterReviewStore(
+    (state) => state.compiledIntentBySession?.[sessionId],
+  );
+  const intentCompiling = useChapterReviewStore(
     (state) => state.intentCompilingBySession?.[sessionId] === true,
   );
-  const intentCompileError = useAppStore((state) => state.intentCompileErrorBySession?.[sessionId]);
+  const intentCompileError = useChapterReviewStore(
+    (state) => state.intentCompileErrorBySession?.[sessionId],
+  );
+  const revisionScope: RevisionScopeChoice = useChapterReviewStore(
+    (state) => state.revisionScopeBySession?.[sessionId] ?? 'local_patch',
+  );
+  const setRevisionScope = useChapterReviewStore((state) => state.setRevisionScope);
   const locale = useAppStore((state) => state.resolvedLocale);
-  const { t } = useI18n(locale);
+  const { t, tOr } = useI18n(locale);
   const [failure, setFailure] = useState<{
     run: ChainRunState;
     reason: ManuscriptInspectionFailure;
   } | null>(null);
   const [reading, setReading] = useState(false);
+  const acceptingRef = useRef<{ sessionId: string; runId?: string } | null>(null);
+  const [acceptingTarget, setAcceptingTarget] = useState<{
+    sessionId: string;
+    runId?: string;
+  } | null>(null);
   const [retainedResume, setRetainedResume] = useState<typeof meta>(undefined);
   const [redoInstruction, setRedoInstruction] = useState('');
   const [briefFeedback, setBriefFeedback] = useState('');
   const readInFlight = useRef(false);
   const alive = useRef(false);
-  const [checkpoint, setCheckpoint] = useState<{
-    run: ChainRunState;
-    status: 'loading' | 'available' | 'escalate' | 'in_flight' | 'aborted' | 'unavailable';
-    episodeId?: string;
-  } | null>(null);
+  const pauseAnchorRef = useRef<HTMLDivElement | null>(null);
+  const [checkpoint, setCheckpoint] = useState<PausedCheckpointState | null>(null);
+  const checkpointStatus = checkpoint?.run === run ? checkpoint.status : 'loading';
+  const handoffRefreshTick = usePausedHandoffRefresh(isLeaderRunning, run.status, checkpointStatus);
   useEffect(() => {
     alive.current = true;
     return () => {
@@ -94,99 +113,32 @@ export function WritingPausedRun({
       !retired &&
       useAppStore.getState().currentProject === project &&
       useAppStore.getState().chainRunBySession[sessionId] === run;
-    setCheckpoint({ run, status: 'loading' });
+    setCheckpoint((prev) =>
+      prev?.run === run && prev.status === 'in_flight' ? prev : { run, status: 'loading' },
+    );
     void (async () => {
       try {
-        const session = await readCheckpoint(project.path, sessionId, run);
+        const session = await readCheckpoint(project.path, sessionId, run, handoffRefreshTick > 0);
         if (!current()) return;
-        const parsedUnavailable =
-          session?.currentChapterReviewUnavailable != null
-            ? currentChapterReviewUnavailableSchema.safeParse(
-                session.currentChapterReviewUnavailable,
-              )
-            : null;
-        if (
-          parsedUnavailable?.success &&
-          sameProjectPath(parsedUnavailable.data.projectPath, project.path) &&
-          parsedUnavailable.data.sessionId === sessionId &&
-          parsedUnavailable.data.runId === run.runId &&
-          parsedUnavailable.data.unavailableReason === 'session-aborted'
-        ) {
-          setCheckpoint({ run, status: 'aborted' });
-          return;
-        }
-        if (
-          session?.currentChapterReview == null &&
-          session?.currentChapterReviewUnavailable == null &&
-          (session?.status === 'running' || (session?.pendingQuestions?.length ?? 0) > 0)
-        ) {
-          setCheckpoint({ run, status: 'in_flight' });
-          return;
-        }
-        const parsed =
-          session?.currentChapterReviewUnavailable == null
-            ? currentChapterReviewSchema.safeParse(session?.currentChapterReview)
-            : null;
-        if (
-          !parsed?.success ||
-          !sameProjectPath(parsed.data.projectPath, project.path) ||
-          parsed.data.sessionId !== sessionId ||
-          parsed.data.runId !== run.runId
-        ) {
-          setCheckpoint({ run, status: 'unavailable' });
-          return;
-        }
-        const normalizedChapterId = parsed.data.chapterId.trim() || undefined;
-        if ('escalatePause' in parsed.data.summary && parsed.data.summary.escalatePause === true) {
-          const summary = parsed.data.summary;
-          const planEntry = extractPlanEscalateFromSummary(summary, normalizedChapterId);
-          const readerItems =
-            'escalateFindings' in summary
-              ? projectEscalateFindingItems(summary.escalateFindings)
-              : [];
-          if (planEntry?.items.length) {
+        const resolved = resolvePausedCheckpointFromSession(
+          session,
+          project.path,
+          sessionId,
+          run.runId!,
+        );
+        applyResolvedPausedCheckpoint(
+          resolved,
+          run,
+          (entry) =>
             useAppStore.setState((state) => ({
               escalateFindingsBySession: {
                 ...(state.escalateFindingsBySession ?? {}),
-                [sessionId]: planEntry,
+                [sessionId]: entry,
               },
-            }));
-            setCheckpoint({ run, status: 'escalate', episodeId: parsed.data.episodeId });
-            return;
-          }
-          if (readerItems.length) {
-            const route =
-              'routeDecision' in summary && summary.routeDecision
-                ? summary.routeDecision.decision
-                : undefined;
-            useAppStore.setState((state) => ({
-              escalateFindingsBySession: {
-                ...(state.escalateFindingsBySession ?? {}),
-                [sessionId]: {
-                  source: 'reader-audit' as const,
-                  ...(route ? { route } : {}),
-                  ...(normalizedChapterId ? { chapterId: normalizedChapterId } : {}),
-                  runId: parsed.data.runId,
-                  items: readerItems,
-                  at: parsed.data.at,
-                },
-              },
-            }));
-            setCheckpoint({ run, status: 'escalate', episodeId: parsed.data.episodeId });
-            return;
-          }
-          setCheckpoint({ run, status: 'unavailable' });
-          return;
-        }
-        if (!('pausedStage' in parsed.data.summary)) {
-          setCheckpoint({ run, status: 'unavailable' });
-          return;
-        }
-        useAppStore.getState().setPausedReview(sessionId, {
-          ...metadataFromPausedSummary(parsed.data.summary),
-          ...(normalizedChapterId ? { chapterId: normalizedChapterId } : {}),
-        });
-        setCheckpoint({ run, status: 'available', episodeId: parsed.data.episodeId });
+            })),
+          (review) => useChapterReviewStore.getState().setPausedReview(sessionId, review),
+          setCheckpoint,
+        );
       } catch {
         if (current()) setCheckpoint({ run, status: 'unavailable' });
       }
@@ -194,52 +146,51 @@ export function WritingPausedRun({
     return () => {
       retired = true;
     };
-  }, [project, sessionId, run, hasPendingQuestion]);
+  }, [project, sessionId, run, hasPendingQuestion, handoffRefreshTick]);
   const identified = !!run.runId && meta?.chainRunId === run.runId;
   const incomplete = identified ? meta?.incompleteOutput : undefined;
   const paused = run.status === 'paused';
   const isTerminalInterrupted =
     run.status === 'error' || run.status === 'aborted' || run.status === 'interrupted';
+  const showUnavailable = paused && checkpointStatus === 'unavailable';
+  const showEscalate =
+    paused &&
+    !isLeaderRunning &&
+    !(suppressedByEnhancedGoal && !incomplete) &&
+    Boolean(escalateEntry?.items?.length) &&
+    (!escalateEntry?.runId || !run.runId || escalateEntry.runId === run.runId);
+  useEffect(() => {
+    if (showUnavailable || showEscalate) {
+      scrollPauseAnchorIntoView(pauseAnchorRef.current);
+    }
+  }, [showUnavailable, showEscalate]);
   if (!paused && !(Boolean(incomplete) && isTerminalInterrupted)) return null;
   if (suppressedByEnhancedGoal && paused && !incomplete) return null;
-  const checkpointStatus = checkpoint?.run === run ? checkpoint.status : 'loading';
-  if (
-    paused &&
-    Boolean(escalateEntry?.items?.length) &&
-    (!escalateEntry?.runId || !run.runId || escalateEntry.runId === run.runId)
-  ) {
-    return <EscalateAdjudicationCard sessionId={sessionId} />;
+  if (showEscalate) {
+    return (
+      <div ref={pauseAnchorRef} data-writing-paused-anchor="escalate">
+        <EscalateAdjudicationCard sessionId={sessionId} />
+      </div>
+    );
   }
-  if (paused && (hasPendingQuestion || checkpointStatus === 'in_flight')) return null;
+  if (paused && hasPendingQuestion) return null;
+  if (paused && checkpointStatus === 'in_flight') {
+    return <WritingPausedHandoffCard runId={run.runId} t={t} />;
+  }
   const available = paused && checkpointStatus === 'available';
   const sessionAborted = paused && checkpointStatus === 'aborted';
+  const isResearchSuspension = paused && Boolean(identified && meta?.researchSuspension);
   const isBriefStage = available && !incomplete && meta?.stage === 'brief';
-  const briefSummaryText = (() => {
-    if (
-      !isBriefStage ||
-      !meta?.briefContent ||
-      typeof meta.briefContent !== 'object' ||
-      Array.isArray(meta.briefContent)
-    ) {
-      return null;
-    }
-    const brief = meta.briefContent as Record<string, unknown>;
-    const parts: string[] = [];
-    if (typeof brief.chapterTitle === 'string' && brief.chapterTitle.trim())
-      parts.push(brief.chapterTitle.trim());
-    if (typeof brief.goal === 'string' && brief.goal.trim()) parts.push(brief.goal.trim());
-    else if (typeof brief.summary === 'string' && brief.summary.trim())
-      parts.push(brief.summary.trim());
-    return parts.length > 0 ? parts.join(' — ') : null;
-  })();
-  const partialText = incomplete ? extractChainDraftView(incomplete.rawContent).text : undefined;
+  const briefSummaryText = isBriefStage ? extractBriefSummaryText(meta?.briefContent) : null;
+  const { draftPreviewText, partialPreviewText, previousCompletePreviewText } =
+    derivePausedPreviewTexts(meta?.draftContent, incomplete);
   const current = () => {
     const state = useAppStore.getState();
     return (
       alive.current &&
       state.currentProject === project &&
       state.chainRunBySession[sessionId] === run &&
-      state.pausedReviewBySession[sessionId] === meta
+      useChapterReviewStore.getState().pausedReviewBySession[sessionId] === meta
     );
   };
   const inspect = async () => {
@@ -276,14 +227,16 @@ export function WritingPausedRun({
   const resume = async () => {
     if (!current() || !available) return;
     setRetainedResume(undefined);
-    await useAppStore.getState().reviewContinue(sessionId);
+    await useChapterReviewStore.getState().reviewContinue(sessionId);
     // The existing action returns no receipt. An unchanged pause cannot be shown as a successful continuation.
     if (current()) setRetainedResume(meta);
   };
   const redoBriefPlan = async () => {
     if (!current() || !isBriefStage) return;
     setRetainedResume(undefined);
-    await useAppStore.getState().reviewRedo(briefFeedback.trim() || undefined, sessionId);
+    await useChapterReviewStore
+      .getState()
+      .reviewRedo(briefFeedback.trim() || undefined, sessionId, undefined, revisionScope);
     if (current()) setRetainedResume(meta);
   };
   const canSelectCompileIntent = Boolean(
@@ -302,197 +255,121 @@ export function WritingPausedRun({
       !redoInstruction.trim()
     )
       return;
-    void useAppStore
+    void useChapterReviewStore
       .getState()
-      .compileIntent(redoInstruction, sessionId, meta?.draftContent, reviewSelection);
+      .compileIntent(
+        redoInstruction,
+        sessionId,
+        draftPreviewText ?? meta?.draftContent,
+        reviewSelection,
+      );
+  };
+  const currentRunId = meta?.chainRunId ?? run.runId;
+  const resumeError = resolveMatchingResumeError(rawResumeError, currentRunId);
+  const isAccepting =
+    resuming &&
+    acceptingTarget !== null &&
+    acceptingTarget.sessionId === sessionId &&
+    acceptingTarget.runId === currentRunId;
+  const acceptFinal = () => {
+    if (!current()) return;
+    const target = { sessionId, runId: currentRunId };
+    acceptingRef.current = target;
+    setRetainedResume(undefined);
+    setAcceptingTarget(target);
+    void useChapterReviewStore
+      .getState()
+      .reviewAcceptFinal(undefined, sessionId)
+      .finally(() => {
+        if (acceptingRef.current === target) {
+          acceptingRef.current = null;
+          if (alive.current) setAcceptingTarget(null);
+        }
+      });
   };
   return (
-    <PanelShell surface="layer" className="writing-paused" data-writing-paused-run={run.runId}>
+    <PanelShell
+      surface="layer"
+      fill={false}
+      className="writing-paused"
+      data-writing-paused-run={run.runId}
+    >
       <PanelHeader
         title={t(
-          !paused
-            ? 'workbench.continuation.interrupted'
-            : sessionAborted
-              ? 'workbench.continuation.sessionAbortedTitle'
-              : incomplete
-                ? 'workbench.continuation.outputLimit'
-                : 'workbench.continuation.paused',
+          resolvePausedHeaderTitleKey({
+            paused,
+            sessionAborted,
+            isResearchSuspension,
+            hasIncomplete: Boolean(incomplete),
+          }),
         )}
       />
       <PanelBody>
-        <p role="status">
-          {t(
-            paused && checkpointStatus !== 'available'
-              ? checkpointStatus === 'loading'
-                ? 'workbench.continuation.loading'
-                : checkpointStatus === 'aborted'
-                  ? 'workbench.continuation.sessionAborted'
-                  : 'workbench.continuation.unavailable'
-              : incomplete
-                ? 'workbench.continuation.partialSaved'
-                : isBriefStage
-                  ? 'workbench.continuation.briefPaused'
-                  : identified
-                    ? 'workbench.legacyApprovalStopped'
-                    : 'workbench.continuation.unavailable',
-          )}
-        </p>
+        <div ref={pauseAnchorRef} data-writing-paused-anchor={checkpointStatus}>
+          <InlineNotice intent="neutral" compact animated={false} role="status">
+            {t(
+              resolvePausedNoticeKey({
+                paused,
+                checkpointStatus,
+                isResearchSuspension,
+                hasIncomplete: Boolean(incomplete),
+                isBriefStage,
+                identified,
+                stage: available ? meta?.stage : undefined,
+                resumeOptions: available ? meta?.resumeOptions : undefined,
+              }),
+            )}
+          </InlineNotice>
+        </div>
         {isBriefStage && briefSummaryText && (
           <p className="writing-paused-brief-summary" data-testid="writing-paused-brief-summary">
             {briefSummaryText}
           </p>
         )}
         {isBriefStage && meta?.resumeOptions.includes('redo') && (
-          <div
-            className="writing-paused-intent-input-row"
-            data-testid="writing-paused-brief-redo-row"
-          >
-            <input
-              type="text"
-              className="writing-paused-intent-input"
-              data-testid="writing-paused-brief-feedback-input"
-              value={briefFeedback}
-              placeholder={t('workbench.continuation.briefRevisePlaceholder')}
-              disabled={resuming || reading}
-              onChange={(e) => setBriefFeedback(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-                if (e.key === 'Enter' && !e.shiftKey) {
-                  e.preventDefault();
-                  void redoBriefPlan();
-                }
-              }}
-            />
-            <Button
-              appearance="subtle"
-              size="small"
-              data-testid="writing-paused-brief-redo-btn"
-              disabled={resuming || reading}
-              onClick={() => {
-                void redoBriefPlan();
-              }}
+          <WritingPausedBriefRedoRow
+            briefFeedback={briefFeedback}
+            setBriefFeedback={setBriefFeedback}
+            disabled={resuming || reading}
+            onRedo={() => void redoBriefPlan()}
+            t={t}
+          />
+        )}
+        {!incomplete &&
+          paused &&
+          available &&
+          !meta?.researchSuspension &&
+          meta?.draftContent &&
+          draftPreviewText !== undefined && (
+            <div
+              className="writing-paused-text"
+              role="region"
+              aria-label={t('workbench.chapterResult.open')}
             >
-              {t('workbench.continuation.revisePlan')}
-            </Button>
-          </div>
-        )}
-        {!incomplete && paused && available && !meta?.researchSuspension && meta?.draftContent && (
-          <div
-            className="writing-paused-text"
-            role="region"
-            aria-label={t('workbench.chapterResult.open')}
-          >
-            <TiptapEditor
-              content={meta.draftContent}
-              format="markdown"
-              editable={false}
-              flush={false}
-              bubbleMenu={false}
-              onSelectionChange={(sel) => {
-                if (sel) {
-                  useAppStore.getState().setReviewSelection(sessionId, sel);
-                }
-              }}
-            />
-          </div>
-        )}
-        {canSelectCompileIntent && reviewSelection?.text?.trim() && (
-          <div className="writing-paused-selection-box" data-testid="writing-paused-selection-box">
-            <div className="writing-paused-selection-head">
-              <span>{t('agent.selectionHint')}</span>
-              <Button
-                appearance="subtle"
-                size="small"
-                disabled={intentCompiling || resuming}
-                onClick={() => {
-                  useAppStore.getState().setReviewSelection(sessionId, null);
-                }}
-              >
-                {t('agent.clearSelection')}
-              </Button>
-            </div>
-            <blockquote className="writing-paused-selection-quote">
-              {reviewSelection.text}
-            </blockquote>
-            <div className="writing-paused-intent-input-row">
-              <input
-                type="text"
-                className="writing-paused-intent-input"
-                data-testid="writing-paused-intent-input"
-                value={redoInstruction}
-                placeholder={t('agent.instructionInputPlaceholder')}
-                disabled={intentCompiling || resuming}
-                onChange={(e) => setRedoInstruction(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-                  if (e.key === 'Enter' && !e.shiftKey) {
-                    e.preventDefault();
-                    triggerCompileIntent();
-                  }
+              <PausedMarkdownPreview
+                content={draftPreviewText}
+                onSelectionChange={(sel) => {
+                  if (sel) useChapterReviewStore.getState().setReviewSelection(sessionId, sel);
                 }}
               />
-              <Button
-                appearance="primary"
-                size="small"
-                data-testid="writing-paused-compile-intent-btn"
-                disabled={intentCompiling || resuming || !redoInstruction.trim()}
-                onClick={triggerCompileIntent}
-              >
-                {t(intentCompiling ? 'agent.intentCompiling' : 'agent.compileIntent')}
-              </Button>
             </div>
-            {intentCompileError && <PanelError message={intentCompileError} />}
-          </div>
-        )}
-        {canSelectCompileIntent && compiledIntent && (
-          <div className="writing-paused-intent-card" data-testid="writing-paused-intent-card">
-            <p className="writing-paused-intent-title">{t('agent.intentCardTitle')}</p>
-            <div className="writing-paused-intent-meta">
-              <span>
-                {t('agent.intentChangeLabel')}: {compiledIntent.change.summary}
-              </span>
-              {compiledIntent.scope?.anchor?.quote && (
-                <blockquote className="writing-paused-selection-quote">
-                  {compiledIntent.scope.anchor.quote}
-                </blockquote>
-              )}
-              <span>
-                {t('agent.intentLockedLabel')}:{' '}
-                {compiledIntent.lockedItems.length > 0
-                  ? compiledIntent.lockedItems
-                      .map(
-                        (item) =>
-                          `${item.field} (${t(item.authority === 'hard' ? 'agent.intentHardLock' : 'agent.intentSoftLock')})`,
-                      )
-                      .join(' / ')
-                  : t('agent.intentNoLocked')}
-              </span>
-              <span>{t('agent.guardAnchorNote')}</span>
-            </div>
-            <div className="writing-paused-intent-actions">
-              <Button
-                appearance="primary"
-                size="small"
-                data-testid="writing-paused-confirm-redo-btn"
-                disabled={resuming}
-                onClick={() => {
-                  void useAppStore.getState().confirmRedoWithIntent(sessionId);
-                }}
-              >
-                {t('agent.intentConfirmRedo')}
-              </Button>
-              <Button
-                appearance="subtle"
-                size="small"
-                disabled={resuming}
-                onClick={() => {
-                  useAppStore.getState().clearCompiledIntent(sessionId);
-                }}
-              >
-                {t('agent.cancel')}
-              </Button>
-            </div>
-          </div>
+          )}
+        {canSelectCompileIntent && (
+          <WritingPausedIntentSection
+            sessionId={sessionId}
+            reviewSelectionText={reviewSelection?.text}
+            revisionScope={revisionScope}
+            setRevisionScope={setRevisionScope}
+            redoInstruction={redoInstruction}
+            setRedoInstruction={setRedoInstruction}
+            intentCompiling={intentCompiling}
+            intentCompileError={intentCompileError}
+            compiledIntent={compiledIntent}
+            resuming={resuming}
+            onTriggerCompileIntent={triggerCompileIntent}
+            t={t}
+            tOr={tOr}
+          />
         )}
         {incomplete && (
           <div
@@ -500,41 +377,40 @@ export function WritingPausedRun({
             role="region"
             aria-label={t('workbench.continuation.partialDraft')}
           >
-            {partialText?.trim() ? (
-              <TiptapEditor
-                content={partialText}
-                format="markdown"
-                editable={false}
-                flush={false}
-                bubbleMenu={false}
-              />
+            {partialPreviewText?.trim() ? (
+              <PausedMarkdownPreview content={partialPreviewText} />
             ) : (
               <p>{t('workbench.continuation.noProse')}</p>
             )}
           </div>
         )}
-        {incomplete?.previousCompleteDraft && (
-          <Collapsible
-            className="closure-disclosure"
-            headerClassName="closure-disclosure__trigger"
-            bodyClassName="closure-disclosure__body"
-            chevron="start"
-            chevronIcons={{ closed: 'chevron_right', open: 'expand_more' }}
-            header={t('workbench.continuation.previousComplete')}
-          >
-            <div className="writing-paused-text">
-              <TiptapEditor
-                content={incomplete.previousCompleteDraft.text}
-                format="markdown"
-                editable={false}
-                flush={false}
-                bubbleMenu={false}
-              />
-            </div>
-          </Collapsible>
+        {incomplete?.previousCompleteDraft && previousCompletePreviewText !== undefined && (
+          <WritingPausedPreviousDraft content={previousCompletePreviewText} t={t} />
         )}
         <div className="writing-inspection-actions">
-          {identified && meta?.chapterId && (
+          {isResearchSuspension && (
+            <Button
+              appearance="primary"
+              size="small"
+              data-testid="writing-paused-open-dialogue-btn"
+              onClick={() => {
+                const store = useAppStore.getState();
+                store.setAgentPanelOpen?.(true);
+                if (store.agentSessionId !== sessionId) {
+                  void store.switchAgentSession?.(sessionId);
+                }
+              }}
+            >
+              {t('workbench.continuation.openDialogue')}
+            </Button>
+          )}
+          {showUnavailable && (
+            <BrokenCheckpointResetAction
+              sessionId={sessionId}
+              testId="writing-paused-reset-checkpoint-btn"
+            />
+          )}
+          {identified && meta?.chapterId && !isResearchSuspension && (
             <Button
               appearance="subtle"
               size="small"
@@ -551,11 +427,10 @@ export function WritingPausedRun({
               appearance="primary"
               size="small"
               disabled={resuming || reading}
-              onClick={() => {
-                void useAppStore.getState().reviewAcceptFinal(undefined, sessionId);
-              }}
+              aria-busy={isAccepting ? true : undefined}
+              onClick={acceptFinal}
             >
-              {t('agent.reviewAcceptFinal')}
+              {t(isAccepting ? 'agent.reviewAcceptingFinal' : 'agent.reviewAcceptFinal')}
             </Button>
           )}
           {paused && !incomplete && available && meta?.resumeOptions.includes('continue') && (
@@ -576,7 +451,7 @@ export function WritingPausedRun({
               size="small"
               disabled={resuming || reading}
               onClick={() => {
-                void useAppStore.getState().reviewAbort(sessionId);
+                void useChapterReviewStore.getState().reviewAbort(sessionId);
               }}
             >
               {t('agent.reviewAbort')}
@@ -600,19 +475,19 @@ export function WritingPausedRun({
               size="small"
               disabled={resuming || reading}
               onClick={() => {
-                void useAppStore.getState().reviewContinue(sessionId);
+                void useChapterReviewStore.getState().reviewContinue(sessionId);
               }}
             >
               {t(resuming ? 'workbench.continuation.resuming' : 'workbench.continuation.resume')}
             </Button>
           )}
         </div>
-        {meta && retainedResume === meta && (
-          <p role="status">{t('workbench.continuation.notConfirmed')}</p>
-        )}
-        {failure?.run === run && (
-          <PanelError message={t(`workbench.manuscript.failure.${failure.reason}`)} />
-        )}
+        <WritingPausedFooterNotices
+          retained={Boolean(meta && retainedResume === meta && !resumeError)}
+          resumeError={resumeError}
+          inspectionFailure={failure?.run === run ? failure.reason : null}
+          t={t}
+        />
       </PanelBody>
     </PanelShell>
   );

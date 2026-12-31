@@ -12,17 +12,17 @@ import type {
   ImageOperationSource,
   ImageOperationPixelObservation,
 } from '@closure/shared-contracts';
-import type { CapturedNativeProjectAuthorization } from '../ipc/nativeProjectAuthority';
-import { assertWithinProject } from '../ipc/pathGuard';
+import type { CapturedNativeProjectAuthorization } from '../core/nativeProjectAuthority';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
 import { observeSourceLive, qualifySource } from '../fs/sourceObserver';
-import { prepareOriginalVisionImage } from '../research/visionAnalysis';
+import { prepareOriginalVisionImage } from '@closure/media-research/research/visionAnalysis';
 import {
   captureRoutedNativeOperation,
   runRoutedNativeOperationRoot,
   runRoutedNativeOperationOneShot,
-} from '../runtime/piDurable/nativeOneShotRouting';
-import { imageBytesHash } from './imageOperationProjection';
-import { loadStudioState, STUDIO_IMAGE_BYTES, StudioError, type StudioStorePorts } from './store';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting';
+import { imageBytesHash } from '@closure/media-research/imageStudio/imageOperationProjection';
+import { loadStudioState, STUDIO_IMAGE_BYTES, StudioError, type StudioStorePorts } from '@closure/media-research/imageStudio/store';
 
 interface ImagePixelReviewInput {
   api: ImageOperationApi;

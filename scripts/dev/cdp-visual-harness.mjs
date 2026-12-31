@@ -2,8 +2,8 @@
 /**
  * Closure isolated hidden-window CDP visual capture harness (os.tmpdir() profile, 0 paid calls).
  * Usage: node scripts/dev/cdp-visual-harness.mjs --out <dir>
- *   [--pages overview,decon,craft,materials,writing-rules,settings]
- *   [--themes light,dark] [--viewport 1280x800] [--self-test]
+ *   [--pages overview,decon,craft,materials,writing-rules,settings,model-roles,home-hub]
+ *   [--themes light,dark] [--viewport 1280x800] [--workers 1] [--min-png-bytes 4096] [--self-test]
  */
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
@@ -15,14 +15,48 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { RAW_UI_EMOJI_RE } from '../quality/ui-visual-probe.mjs';
+import { DEEP_READING_PAGES, runDeepReading } from './cdp-deep-reading-fixture.mjs';
+import { captureStructureV3, writeStructureV3Scaffold } from './cdp-structure-v3-fixture.mjs';
+import { runShowcaseWorldCg, SHOWCASE_PAGES } from './cdp-world-cg-fixture.mjs';
+import { runWritingDirector, WRITING_DIRECTOR_PAGES } from './cdp-writing-director-fixture.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const SHELL_DIR = path.resolve(path.dirname(__filename), '../..', 'apps/desktop/client/shell');
 const requireFromShell = createRequire(path.join(SHELL_DIR, 'package.json'));
 const getElectronExe = () => requireFromShell('electron');
 const MAIN_ENTRY = path.join(SHELL_DIR, 'dist/main/index.cjs');
-const ALL_PAGES =
-  'overview,decon,craft,materials,writing-rules,settings,model-roles,home-hub'.split(',');
+export const WORKSPACE_PAGES = Object.freeze([
+  'overview',
+  'decon',
+  'craft',
+  'materials',
+  'writing-rules',
+  'settings',
+  'model-roles',
+]);
+export const OPTIONAL_WORKSPACE_PAGES = Object.freeze([
+  'authorial-surfaces',
+  'tavern-workbench',
+  'structure-v3',
+  'world-sandbox',
+  'character-graph',
+  'deep-reading',
+  'writing-director',
+]);
+const DEFAULT_PAGES = [...WORKSPACE_PAGES, 'home-hub'];
+const ALL_PAGES = [...WORKSPACE_PAGES, ...OPTIONAL_WORKSPACE_PAGES, 'home-hub'];
+const DEFAULT_MIN_PNG_BYTES = 4096;
+export const WHATWG_FETCH_BAD_PORTS = new Set([
+  1, 7, 9, 11, 13, 15, 17, 19, 20, 21, 22, 23, 25, 37, 42, 43, 53, 69, 77, 79, 87, 95, 101, 102,
+  103, 104, 109, 110, 111, 113, 115, 117, 119, 123, 135, 137, 139, 143, 161, 179, 389, 427, 465,
+  512, 513, 514, 515, 526, 530, 531, 532, 540, 548, 554, 556, 563, 587, 601, 636, 989, 990, 993,
+  995, 1719, 1720, 1723, 2049, 3659, 4045, 4190, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668,
+  6669, 6697, 10080,
+]);
+export const isSafeCdpPort = (port) =>
+  Number.isInteger(port) && port >= 1024 && port <= 65535 && !WHATWG_FETCH_BAD_PORTS.has(port);
+export const IN_WORKSPACE_EXPR =
+  'Boolean(document.querySelector(".icon-rail")) && !document.querySelector(\'[data-testid="home-shell"]\') && Boolean(document.querySelector(".workspace-agent-pane, .workbench-rail, .status-bar"))';
 const ALL_THEMES = ['light', 'dark'];
 const [TOTAL_MS, STEP_MS] = [120_000, 15_000];
 const [PROJECT_ID, SOURCE_PATH] = ['00001', 'materials/golden-sample.txt'];
@@ -71,16 +105,20 @@ export function parseArgs(argv = process.argv.slice(2)) {
   const out = {
     selfTest: false,
     outDir: null,
-    pages: [...ALL_PAGES],
+    pages: [...DEFAULT_PAGES],
     themes: [...ALL_THEMES],
     viewport: parseViewport(),
+    workers: 1,
+    minPngBytes: DEFAULT_MIN_PNG_BYTES,
   };
-  const val = (i, f) =>
-    !argv[i + 1] || argv[i + 1].startsWith('--')
-      ? (() => {
-          throw new Error(`Missing value for ${f}`);
-        })()
-      : argv[i + 1];
+  const val = (i, f, inlineVal) => {
+    if (inlineVal !== undefined) {
+      if (!inlineVal) throw new Error(`Missing value for ${f}`);
+      return { value: inlineVal, nextIndex: i };
+    }
+    if (!argv[i + 1] || argv[i + 1].startsWith('--')) throw new Error(`Missing value for ${f}`);
+    return { value: argv[i + 1], nextIndex: i + 1 };
+  };
   const pick = (s, ok, f, lc) => {
     const xs = s
       .split(',')
@@ -91,14 +129,45 @@ export function parseArgs(argv = process.argv.slice(2)) {
     return xs;
   };
   for (let i = 0; i < argv.length; i++) {
-    const a = argv[i];
-    if (a === '--') continue;
-    if (a === '--self-test') out.selfTest = true;
-    else if (a === '--out') out.outDir = path.resolve(val(i++, a));
-    else if (a === '--pages') out.pages = pick(val(i++, a), ALL_PAGES, '--pages');
-    else if (a === '--themes') out.themes = pick(val(i++, a), ALL_THEMES, '--themes', true);
-    else if (a === '--viewport') out.viewport = parseViewport(val(i++, a));
-    else throw new Error(`Unknown argument: ${a}`);
+    const raw = argv[i];
+    if (raw === '--') continue;
+    const eqIdx = raw.startsWith('--') ? raw.indexOf('=') : -1;
+    const flag = eqIdx > 0 ? raw.slice(0, eqIdx) : raw;
+    const inlineVal = eqIdx > 0 ? raw.slice(eqIdx + 1) : undefined;
+    if (flag === '--self-test') out.selfTest = true;
+    else if (flag === '--out') {
+      const r = val(i, flag, inlineVal);
+      i = r.nextIndex;
+      out.outDir = path.resolve(r.value);
+    } else if (flag === '--pages') {
+      const r = val(i, flag, inlineVal);
+      i = r.nextIndex;
+      out.pages = pick(r.value, ALL_PAGES, '--pages');
+    } else if (flag === '--themes') {
+      const r = val(i, flag, inlineVal);
+      i = r.nextIndex;
+      out.themes = pick(r.value, ALL_THEMES, '--themes', true);
+    } else if (flag === '--viewport') {
+      const r = val(i, flag, inlineVal);
+      i = r.nextIndex;
+      out.viewport = parseViewport(r.value);
+    } else if (flag === '--workers') {
+      const r = val(i, flag, inlineVal);
+      i = r.nextIndex;
+      const n = Number(r.value);
+      if (!Number.isInteger(n) || n !== 1) {
+        throw new Error(`Invalid --workers "${r.value}": only serial --workers=1 is permitted`);
+      }
+      out.workers = n;
+    } else if (flag === '--min-png-bytes') {
+      const r = val(i, flag, inlineVal);
+      i = r.nextIndex;
+      const n = Number(r.value);
+      if (!Number.isSafeInteger(n) || n < 1) {
+        throw new Error(`Invalid --min-png-bytes "${r.value}" (expected positive integer)`);
+      }
+      out.minPngBytes = n;
+    } else throw new Error(`Unknown argument: ${raw}`);
   }
   if (!out.selfTest && !out.outDir) throw new Error('Missing --out <dir> (or use --self-test)');
   return out;
@@ -113,7 +182,7 @@ const withTimeout = (p, ms, label) => {
     }),
   ]).finally(() => clearTimeout(t));
 };
-const findFreePort = () =>
+const bindFreePortOnce = () =>
   new Promise((res, rej) => {
     const s = net.createServer().on('error', rej);
     s.listen(0, '127.0.0.1', () => {
@@ -121,43 +190,75 @@ const findFreePort = () =>
       s.close(() => (p ? res(p) : rej(new Error('No free port'))));
     });
   });
-const killTree = (pid) =>
-  pid &&
-  safe(() =>
-    process.platform === 'win32'
-      ? execFileSync('taskkill', ['/PID', `${pid}`, '/T', '/F'], { stdio: 'ignore', timeout: 8000 })
-      : process.kill(pid, 'SIGKILL'),
+const findFreePort = async (maxAttempts = 24) => {
+  for (let i = 0; i < maxAttempts; i++) {
+    const p = await bindFreePortOnce();
+    if (isSafeCdpPort(p)) return p;
+  }
+  throw new Error(`Failed to allocate a safe non-blocked CDP port after ${maxAttempts} attempts`);
+};
+const killTree = (pid) => {
+  if (!pid) return;
+  if (process.platform === 'win32') {
+    safe(() =>
+      execFileSync('taskkill', ['/PID', `${pid}`, '/T', '/F'], { stdio: 'ignore', timeout: 8000 }),
+    );
+    return;
+  }
+  try {
+    process.kill(-pid, 'SIGKILL');
+  } catch (err) {
+    if (err?.code === 'EPERM' || err?.code === 'EINVAL' || err?.code === 'ESRCH') {
+      safe(() => process.kill(pid, 'SIGKILL'));
+    }
+  }
+};
+const normReal = (p) => {
+  const abs = path.resolve(p);
+  const real = fs.existsSync(abs)
+    ? typeof fs.realpathSync.native === 'function'
+      ? fs.realpathSync.native(abs)
+      : fs.realpathSync(abs)
+    : abs;
+  return process.platform === 'win32' ? real.toLowerCase() : real;
+};
+function assertProfileIsolation(profileDir) {
+  const adm = JSON.parse(
+    fs.readFileSync(path.join(profileDir, 'bootstrap-admission.json'), 'utf8'),
   );
+  const root = normReal(profileDir);
+  const rootPrefix = root.endsWith(path.sep) ? root : `${root}${path.sep}`;
+  const inRoot = (p) => Boolean(p) && (p === root || p.startsWith(rootPrefix));
+  const rawHome =
+    adm?.envRedirect?.[process.platform === 'win32' ? 'USERPROFILE' : 'HOME']?.to ||
+    adm?.envRedirect?.USERPROFILE?.to ||
+    '';
+  const rawUserData = adm?.appPaths?.userData || '';
+  const homeEnv = rawHome ? normReal(rawHome) : '';
+  const userData = rawUserData ? normReal(rawUserData) : '';
+  if (!inRoot(homeEnv) || !inRoot(userData))
+    throw new Error(`Isolation failed: home=${homeEnv} userData=${userData}`);
+  return { homeEnv, userData };
+}
 
-function writeScaffold(projectDir, now) {
+function writeScaffold(projectDir, now, includeAuthorial = false) {
   fs.mkdirSync(path.join(projectDir, 'chapters'), { recursive: true });
   fs.mkdirSync(path.join(projectDir, 'materials/.derived'), { recursive: true });
   fs.writeFileSync(
     path.join(projectDir, 'chapters/ch01.md'),
     '# 第 1 章 雾起旧港\n\n海雾漫过石阶。\n',
   );
+  const episodeYaml = includeAuthorial
+    ? `episode_outlines:\n  - id: ep-golden-01\n    index: 0\n    title: "雾起旧港"\n    summary: "开篇雾港相遇。"\n    character_progressions: []\n    emotional_beats: []\n    pacing_beats: []\n    foreshadowing: []\n    payoffs: []\n    dependsOn: []\n`
+    : `episode_outlines: []\n`;
   fs.writeFileSync(
     path.join(projectDir, 'project.yaml'),
-    `meta:\n  id: work-golden-visual\n  project_id: "${PROJECT_ID}"\n  version: 1\n  name: "雾城档案（黄金样本）"\n  type: novel\n  logline: "档案员与巡警追查消失的记录。"\n  genre: "悬疑"\n  target_audience: "adult"\n  distribution_profile: public_serialized\n  default_rating_track: all_ages\n  created_at: "${now}"\n  updated_at: "${now}"\noutline:\n  volumes: []\n  chapters:\n    - id: ch01\n      title: "雾起旧港"\n      sort_order: 0\n      episodeRefs: []\n      summary: "开篇雾港相遇。"\n      summary_source: user\n      status: final\n      word_count: 600\n      chapter_kind: mainline\n      display_number: "1"\n      distribution_mode: public_platform\n      canon_memory_policy: full_canon_merge\n      sections:\n        - id: ch01_main\n          sort_order: 0\n          content_file: chapters/ch01.md\n          word_count: 600\nepisode_outlines: []\nasset_cards: []\nstoryboard:\n  shots: []\nrelationship_graph:\n  nodes: []\n  edges: []\n`,
+    `meta:\n  id: work-golden-visual\n  project_id: "${PROJECT_ID}"\n  version: 1\n  name: "雾城档案（黄金样本）"\n  type: novel\n  logline: "档案员与巡警追查消失的记录。"\n  genre: "悬疑"\n  target_audience: "adult"\n  distribution_profile: public_serialized\n  default_rating_track: all_ages\n  created_at: "${now}"\n  updated_at: "${now}"\noutline:\n  volumes: []\n  chapters:\n    - id: ch01\n      title: "雾起旧港"\n      sort_order: 0\n      episodeRefs: []\n      summary: "开篇雾港相遇。"\n      summary_source: user\n      status: final\n      word_count: 600\n      chapter_kind: mainline\n      display_number: "1"\n      distribution_mode: public_platform\n      canon_memory_policy: full_canon_merge\n      sections:\n        - id: ch01_main\n          sort_order: 0\n          content_file: chapters/ch01.md\n          word_count: 600\n${episodeYaml}asset_cards: []\nstoryboard:\n  shots: []\nrelationship_graph:\n  nodes: []\n  edges: []\n`,
   );
 }
 
 function assertAndSeedDb(profileDir, projectDir, now) {
-  const adm = JSON.parse(
-    fs.readFileSync(path.join(profileDir, 'bootstrap-admission.json'), 'utf8'),
-  );
-  const normReal = (p) => {
-    const abs = path.resolve(p);
-    const real = fs.existsSync(abs) ? fs.realpathSync(abs) : abs;
-    return process.platform === 'win32' ? real.toLowerCase() : real;
-  };
-  const root = normReal(profileDir);
-  const rootPrefix = root.endsWith(path.sep) ? root : `${root}${path.sep}`;
-  const inRoot = (p) => p === root || p.startsWith(rootPrefix);
-  const homeEnv = normReal(adm?.envRedirect?.USERPROFILE?.to || '');
-  const userData = normReal(adm?.appPaths?.userData || '');
-  if (!inRoot(homeEnv) || !inRoot(userData))
-    throw new Error(`Isolation failed: home=${homeEnv} userData=${userData}`);
+  const { homeEnv, userData } = assertProfileIsolation(profileDir);
   const dbPath = path.join(profileDir, 'home/.closure/data/projects.db');
   if (!fs.existsSync(dbPath)) throw new Error(`Missing SQLite DB: ${dbPath}`);
   const Database = requireFromShell('better-sqlite3');
@@ -471,7 +572,7 @@ function createCdpClient(wsUrl) {
       if (await evalJs(expr).catch(() => null)) return true;
     return false;
   };
-  const screenshot = async (outFile) => {
+  const screenshot = async (outFile, minPngBytes = DEFAULT_MIN_PNG_BYTES) => {
     await evalJs(
       `(() => { if (document.getElementById('__cdp_viz_ticker')) return; const st = document.createElement('style'); st.textContent = '@keyframes __cdpViz{from{opacity:.004}to{opacity:.009}}#__cdp_viz_ticker{position:fixed;left:0;bottom:0;width:2px;height:2px;background:#888;pointer-events:none;z-index:2147483647;animation:__cdpViz 200ms linear infinite alternate}'; document.head.appendChild(st); const el = document.createElement('div'); el.id = '__cdp_viz_ticker'; el.setAttribute('aria-hidden', 'true'); document.body.appendChild(el); })()`,
     ).catch(() => {});
@@ -482,7 +583,10 @@ function createCdpClient(wsUrl) {
         '',
       'base64',
     );
-    if (!buf.length) throw new Error(`Empty screenshot: ${path.basename(outFile)}`);
+    if (buf.length < minPngBytes)
+      throw new Error(
+        `Blank/tiny screenshot: ${path.basename(outFile)} (${buf.length}B < min ${minPngBytes}B)`,
+      );
     fs.mkdirSync(path.dirname(outFile), { recursive: true });
     fs.writeFileSync(outFile, buf);
     return { file: outFile, bytes: buf.length };
@@ -525,6 +629,7 @@ async function launchElectron(profileDir, port, viewport, logName, pids) {
     env,
     stdio: ['ignore', fd, fd],
     windowsHide: true,
+    detached: process.platform !== 'win32',
   });
   safe(() => fs.closeSync(fd));
   pids.add(proc.pid);
@@ -581,15 +686,14 @@ async function dismissModals(cdp) {
 
 async function openWorkspace(cdp, projectDir, now, seedPack) {
   await dismissModals(cdp);
-  if (!(await cdp.waitFor('Boolean(document.querySelector(".icon-rail"))', 3500))) {
+  if (!(await cdp.waitFor(IN_WORKSPACE_EXPR, 3500))) {
     if (!(await cdp.waitFor('Boolean(document.querySelector("button.projects-card"))')))
       throw new Error('Bookshelf missing');
     await cdp.eval(
       '(() => { const cs = [...document.querySelectorAll("button.projects-card")]; (cs.find((c) => (c.textContent || "").includes("雾城档案")) || cs[0])?.click(); })()',
     );
   }
-  if (!(await cdp.waitFor('Boolean(document.querySelector(".icon-rail"))')))
-    throw new Error('Workspace missing');
+  if (!(await cdp.waitFor(IN_WORKSPACE_EXPR))) throw new Error('Workspace missing');
   await sleep(400);
   await dismissModals(cdp);
   if (seedPack) {
@@ -600,6 +704,355 @@ async function openWorkspace(cdp, projectDir, now, seedPack) {
       `window.closureDesktop.settings.savePack(${`{"packId":"${PACK_ID}","kind":"decon_bundle","name":"雾城长夜 · 拆书复用包（黄金样本）","description":"文风白描规范与双弧标尺。","genreTags":["悬疑"],"ratingScope":"general","sourceProjectName":"雾城档案（黄金样本）","projectPath":${j(projectDir)},"payload":{"bundleOrigin":"decon_bundle","deconJobId":"${JOB_ID}","materialRef":"${MAT_REF}","materialName":"雾城长夜（12章黄金样本）","tier":"fine","dimensions":["jiegou","renshe","style"],"canonCount":8,"craftCount":0,"styleSections":{"叙事视角":"第三人称限知。"},"plotRulerProfile":{"id":"ruler-golden","name":"双弧悬疑标尺","version":1,"createdAt":"${now}","updatedAt":"${now}","sourceLabel":"雾城长夜","arcs":[{"label":"起雾与暗契","share":0.5,"targetTension":68},{"label":"潮落真相","share":0.5,"targetTension":90}]}}}`})`,
     );
   }
+}
+
+async function openNavByLabel(cdp, re) {
+  await cdp.eval(
+    `(() => { const r = new RegExp(${j(re)}, 'i'); if (![...document.querySelectorAll('.icon-rail button.icon-rail-btn')].some((b) => r.test(b.getAttribute('aria-label') || '') || r.test(b.textContent || ''))) document.querySelector('[data-testid="sidenav-more-tools-toggle"]')?.click(); })()`,
+  );
+  await sleep(220);
+  await cdp.eval(
+    `(() => { const r = new RegExp(${j(re)}, 'i'); [...document.querySelectorAll('.icon-rail button.icon-rail-btn')].find((b) => r.test(b.getAttribute('aria-label') || '') || r.test(b.textContent || ''))?.click(); })()`,
+  );
+}
+
+async function captureAuthorialSurfaces(cdp, opts, theme, shots) {
+  const take = async (name, domFacts) => {
+    await sleep(320);
+    const audit = await cdp.eval(DOM_AUDIT_EXPR);
+    const snap = await cdp.screenshot(
+      path.join(opts.outDir, `${name}-${theme}.png`),
+      opts.minPngBytes,
+    );
+    shots.push({ page: name, theme, file: snap.file, bytes: snap.bytes, ...audit, domFacts });
+    console.error(`[cdp-visual-harness] ${name}/${theme} domFacts=${j(domFacts)}`);
+  };
+
+  await openNavByLabel(cdp, '总览|概览|Overview');
+  await cdp.waitFor(
+    'Boolean(document.querySelector(\'[data-testid="overview-philosophy-toggle-btn"]\'))',
+  );
+  await cdp.eval(
+    `(() => { const deck = document.querySelector('[data-testid="overview-deck-toggle-btn"]'); if (deck && deck.getAttribute('aria-expanded') !== 'true') deck.click(); const ph = document.querySelector('[data-testid="overview-philosophy-toggle-btn"]'); if (ph && ph.getAttribute('aria-expanded') !== 'true') ph.click(); })()`,
+  );
+  await cdp.waitFor(
+    'Boolean(document.querySelector(\'[data-testid="author-taste-profile-card"]\'))',
+  );
+  await cdp.eval(
+    `(() => { const tg = document.querySelector('[data-testid="author-taste-toggle"]'); if (tg && tg.getAttribute('aria-expanded') !== 'true') tg.click(); document.querySelector('[data-testid="author-taste-profile-card"]')?.scrollIntoView({ block: 'center', behavior: 'instant' }); })()`,
+  );
+  const tasteFacts = await cdp.eval(
+    `({ hasAuthorTasteCard: Boolean(document.querySelector('[data-testid="author-taste-profile-card"]')), tasteExpanded: document.querySelector('[data-testid="author-taste-toggle"]')?.getAttribute('aria-expanded') === 'true' })`,
+  );
+  await take('authorial-taste', tasteFacts);
+
+  await openNavByLabel(cdp, '写作|Writing');
+  await cdp.waitFor(
+    'Boolean(document.querySelector(\'[data-testid="writing-cocreation-menu-btn"]\'))',
+  );
+  await cdp.eval(`document.querySelector('[data-testid="writing-cocreation-menu-btn"]')?.click()`);
+  await cdp.waitFor(
+    'Boolean(document.querySelector(\'[data-testid="writing-cocreation-open-retro"]\'))',
+  );
+  await cdp.eval(
+    `document.querySelector('[data-testid="writing-cocreation-open-retro"]')?.click()`,
+  );
+  await cdp.waitFor('Boolean(document.querySelector(\'[data-testid="macro-review-center"]\'))');
+  const macroFacts = await cdp.eval(
+    `({ hasMacroReviewCenter: Boolean(document.querySelector('[data-testid="macro-review-center"]')) })`,
+  );
+  await take('authorial-macro-review', macroFacts);
+  await cdp.pressEscape();
+  await sleep(220);
+
+  await openNavByLabel(cdp, '大纲|Outline');
+  await sleep(450);
+  await cdp.eval(
+    `(() => { const el = document.querySelector('[data-testid="ep-author-pulse"], [data-author-pulse]'); el?.scrollIntoView({ block: 'center', behavior: 'instant' }); })()`,
+  );
+  const pulseFacts = await cdp.eval(
+    `({ hasAuthorPulseControl: Boolean(document.querySelector('[data-testid="ep-author-pulse"], [data-author-pulse]')) })`,
+  );
+  await take('authorial-pulse', pulseFacts);
+}
+
+function buildSeedTavernPresetJson() {
+  const prompts = [
+    {
+      identifier: 'main',
+      name: '核心叙事定调',
+      role: 'system',
+      content: '请以冷静克制的第三人称视角推进小说场景，避免空泛总结。',
+    },
+    { identifier: 'xml_open_user', name: '<user>', role: 'system', content: '<user>' },
+    {
+      identifier: 'xml_close_info',
+      name: '</user> / <info>',
+      role: 'system',
+      content: '</user>\n<info>',
+    },
+    {
+      identifier: 'worldInfoBefore',
+      name: 'World Info (before)',
+      role: 'system',
+      marker: true,
+      content: '',
+    },
+    {
+      identifier: 'charDescription',
+      name: 'Char Description',
+      role: 'system',
+      marker: true,
+      content: '',
+    },
+    {
+      identifier: 'prose_rhythm',
+      name: '长短句节奏与白描文风',
+      role: 'system',
+      content: '使用自然口语与短句白描控制叙述节奏，通过动作和物件呈现情绪变化，少用抽象形容词。',
+    },
+    {
+      identifier: 'general_logic',
+      name: '场景因果衔接',
+      role: 'system',
+      content:
+        '确保人物每次行动都有明确动机与前因后果，保持时间线一致。{{setvar::tone_bias::克制}}当前节奏：{{getvar::narrative_pace}}。',
+    },
+    {
+      identifier: 'dialogue_voice',
+      name: '人物对白声纹差异',
+      role: 'system',
+      content: '不同角色使用各自习惯的词汇、句式和停顿方式，避免全员同一腔调。',
+    },
+    {
+      identifier: 'rp_hijack',
+      name: '禁止抢话',
+      role: 'system',
+      content: '不要代替 {{user}} 说话或做决定，保持回合制互动等待回复。',
+    },
+    {
+      identifier: 'disabled_nsfw_draft',
+      name: '备用张力提示（已关闭）',
+      role: 'system',
+      content: '在需要强化戏剧张力时，可增加环境压迫感与节奏收紧细节，保持克制分寸。',
+    },
+    {
+      identifier: 'user_nudge',
+      name: '推进提示',
+      role: 'user',
+      content: '请结合上一场末尾的物件线索自然展开下一段剧情。',
+      injection_position: 1,
+      injection_depth: 2,
+      injection_order: 100,
+    },
+    {
+      identifier: 'empty_note',
+      name: '作者备注占位',
+      role: 'system',
+      content: '',
+    },
+    {
+      identifier: 'detached_extra',
+      name: '备用分支规则',
+      role: 'system',
+      content: '这是一条未加入当前顺序列表的预设自带词条，仅在展开全部后可见。',
+    },
+  ];
+  const order = prompts
+    .filter((p) => p.identifier !== 'detached_extra')
+    .map((p) => ({
+      identifier: p.identifier,
+      enabled: p.identifier !== 'disabled_nsfw_draft',
+    }));
+  for (let i = 1; i <= 10; i++) {
+    const id = `rule_extra_${i}`;
+    prompts.push({
+      identifier: id,
+      name: `叙事细节规则 ${String(i).padStart(2, '0')}`,
+      role: 'system',
+      content: `保持第 ${i} 组动作、环境光影与人物微表情的一致性，避免重复措辞。`,
+    });
+    order.push({ identifier: id, enabled: true });
+  }
+  return JSON.stringify({
+    prompts,
+    prompt_order: [{ character_id: 100001, order }],
+    temperature: 0.85,
+    top_p: 0.92,
+  });
+}
+
+async function captureTavernWorkbench(cdp, opts, theme, shots) {
+  await dismissModals(cdp);
+  const rawPreset = buildSeedTavernPresetJson();
+  await cdp.eval(`(async () => {
+    const s = window.closureDesktop.settings;
+    await s.tavernMutateAsset({
+      action: 'accept_disclaimer',
+      scope: 'module_unlock',
+      targetId: 'tavern-compat-module',
+      disclaimerVersion: '2026-12-v1',
+    });
+    const ov = await s.tavernQuery({ kind: 'overview' });
+    let presetId = ov?.presets?.[0]?.id ?? null;
+    if (!presetId) {
+      const imp = await s.tavernMutateAsset({
+        action: 'import_preset',
+        rawJson: ${j(rawPreset)},
+        originalFilename: 'demo-tavern-preset.json',
+      });
+      presetId = imp?.preset?.id ?? null;
+    }
+    if (presetId) {
+      const cur = await s.tavernQuery({ kind: 'global_binding' });
+      const base = cur?.binding ?? {
+        version: 1,
+        enabledTracks: { allAges: true, r18: false },
+        activationPolicy: 'on_refusal_escalation',
+        styleSovereignty: 'tavern_auto_yield',
+        routingMode: 'native_per_role',
+        activePresetId: null,
+        enabledScriptIds: [],
+        isolatedScriptIds: [],
+        enabledRegexIds: [],
+        sceneOverrides: {},
+        matrixUserOverrides: [],
+        derivedLeaderExcerpts: [],
+        modelOverrides: [],
+      };
+      const saveRes = await s.tavernSaveProjectBinding({
+        scope: 'global',
+        binding: {
+          ...base,
+          activePresetId: presetId,
+          enabledTracks: { ...(base.enabledTracks ?? {}), allAges: true, r18: Boolean(base.enabledTracks?.r18) },
+          tracks: {
+            ...(base.tracks ?? {}),
+            allAges: {
+              ...((base.tracks ?? {}).allAges ?? {}),
+              activePresetId: presetId,
+            },
+          },
+        },
+      });
+      if (!saveRes?.ok) {
+        throw new Error('tavernSaveProjectBinding failed: ' + JSON.stringify(saveRes));
+      }
+    }
+  })()`);
+  await navigatePage(cdp, 'model-roles');
+  if (
+    !(await cdp.waitFor(
+      'Boolean(document.querySelector(\'[data-testid="model-roles-subtab-enhanced"]\'))',
+      10000,
+    ))
+  ) {
+    throw new Error('Missing model-roles-subtab-enhanced');
+  }
+  await cdp.eval(`document.querySelector('[data-testid="model-roles-subtab-enhanced"]')?.click()`);
+  if (
+    !(await cdp.waitFor(
+      'Boolean(document.querySelector(\'[data-testid="enhanced-mode-card-tavern-compat"]\'))',
+      10000,
+    ))
+  ) {
+    throw new Error('Missing enhanced-mode-card-tavern-compat');
+  }
+  await cdp.eval(`(() => {
+    const card = document.querySelector('[data-testid="enhanced-mode-card-tavern-compat"]');
+    const input = card?.querySelector('input[type="radio"]');
+    if (input) input.click(); else card?.click();
+  })()`);
+  await sleep(350);
+  // Accept unlock disclaimer modal if it popped up before the overview store caught up.
+  if (
+    await cdp.eval('Boolean(document.querySelector(\'[data-testid="tavern-disclaimer-dialog"]\'))')
+  ) {
+    await cdp.eval(`document.querySelector('[data-testid="tavern-disclaimer-checkbox"]')?.click()`);
+    await sleep(150);
+    await cdp.eval(
+      `document.querySelector('[data-testid="tavern-disclaimer-confirm-btn"]')?.click()`,
+    );
+    await sleep(400);
+  }
+  if (
+    !(await cdp.waitFor(
+      'Boolean(document.querySelector(\'[data-testid="tavern-open-workbench-btn"]\'))',
+      10000,
+    ))
+  ) {
+    throw new Error('Missing tavern-open-workbench-btn');
+  }
+  await cdp.eval(`document.querySelector('[data-testid="tavern-open-workbench-btn"]')?.click()`);
+  if (
+    !(await cdp.waitFor(
+      'Boolean(document.querySelector(\'[data-testid="tavern-workbench-dialog"]\')) && Boolean(document.querySelector(\'[data-testid="tavern-preset-order-list"]\'))',
+      12000,
+    ))
+  ) {
+    throw new Error('Missing tavern-workbench-dialog or tavern-preset-order-list');
+  }
+  await sleep(600);
+  const facts = await cdp.eval(`(() => {
+    const list = document.querySelector('[data-testid="tavern-preset-order-list"]');
+    const rows = [...document.querySelectorAll('[data-testid^="tavern-preset-row-"]')];
+    const listRect = list?.getBoundingClientRect();
+    const visibleRows = listRect
+      ? rows.filter((el) => {
+          const r = el.getBoundingClientRect();
+          return r.bottom > listRect.top + 4 && r.top < listRect.bottom - 4;
+        }).length
+      : 0;
+    return {
+      totalRenderedRows: rows.length,
+      visibleRows,
+      listHeight: listRect ? Math.round(listRect.height) : 0,
+      hasHiddenNoiseBar: Boolean(document.querySelector('[data-testid="tavern-hidden-noise-bar"]')),
+    };
+  })()`);
+  const audit = await cdp.eval(DOM_AUDIT_EXPR);
+  const snap = await cdp.screenshot(
+    path.join(opts.outDir, `tavern-workbench-${theme}.png`),
+    opts.minPngBytes,
+  );
+  shots.push({
+    page: 'tavern-workbench',
+    theme,
+    file: snap.file,
+    bytes: snap.bytes,
+    ...audit,
+    domFacts: facts,
+  });
+  console.error(`[cdp-visual-harness] tavern-workbench/${theme} domFacts=${j(facts)}`);
+
+  if (theme === 'light') {
+    await cdp.eval(`document.querySelector('[data-testid="tavern-subview-params"]')?.click()`);
+    if (
+      !(await cdp.waitFor(
+        'Boolean(document.querySelector(\'[data-testid="tavern-preset-params-pane"]\'))',
+        10000,
+      ))
+    ) {
+      throw new Error('Missing tavern-preset-params-pane');
+    }
+    await sleep(350);
+    const paramsAudit = await cdp.eval(DOM_AUDIT_EXPR);
+    const paramsSnap = await cdp.screenshot(
+      path.join(opts.outDir, 'tavern-workbench-params-light.png'),
+      opts.minPngBytes,
+    );
+    shots.push({
+      page: 'tavern-workbench-params',
+      theme,
+      file: paramsSnap.file,
+      bytes: paramsSnap.bytes,
+      ...paramsAudit,
+    });
+  }
+  await cdp.pressEscape();
+  await sleep(220);
+  await cdp.pressEscape();
+  await sleep(220);
 }
 
 async function navigatePage(cdp, page) {
@@ -623,7 +1076,7 @@ async function navigatePage(cdp, page) {
       `(() => { const r = new RegExp(${j(re)}, 'i'); [...document.querySelectorAll('.icon-rail button.icon-rail-btn')].find((b) => r.test(b.getAttribute('aria-label') || '') || r.test(b.textContent || ''))?.click(); })()`,
     );
   };
-  if (page === 'overview') return openNav('概览|Overview');
+  if (page === 'overview') return openNav('总览|概览|Overview');
   if (page === 'decon') {
     await openNav('拆书|Decon');
     await wait('[data-decon-page="true"]');
@@ -649,11 +1102,10 @@ async function navigatePage(cdp, page) {
     await click('.icon-rail-bottom button.icon-rail-btn');
     await wait('[role="dialog"]');
   } else if (page === 'model-roles') {
-    if (!(await cdp.eval('Boolean(document.querySelector(\'[role="dialog"]\'))'))) {
+    if (!(await cdp.eval("Boolean(document.querySelector('.settings-dialog-nav-item'))"))) {
       await click('.icon-rail-bottom button.icon-rail-btn');
-      await wait('[role="dialog"]');
+      await wait('.settings-dialog-nav-item');
     }
-    await wait('.settings-dialog-nav-item');
     const clicked = await cdp.eval(
       `(() => { const b = [...document.querySelectorAll('.settings-dialog-nav-item')].find((el) => /模型分工|Model roles/i.test((el.textContent || '').trim())); if (!b) return false; b.click(); return true; })()`,
     );
@@ -688,18 +1140,71 @@ export function summarizeAuditResults({ shots, consoleErrors, pageErrors, httpEr
 
 export function runSelfTest() {
   const p = parseArgs(
-    '-- --out ./t --pages decon,craft --themes light --viewport 1440x900'.split(' '),
+    '-- --out ./t --pages decon,craft --themes light --viewport 1440x900 --workers=1 --min-png-bytes=8192'.split(
+      ' ',
+    ),
   );
   assert.deepEqual(
-    [p.pages, p.themes, p.viewport.width, p.viewport.height],
-    [['decon', 'craft'], ['light'], 1440, 900],
+    [p.pages, p.themes, p.viewport.width, p.viewport.height, p.workers, p.minPngBytes],
+    [['decon', 'craft'], ['light'], 1440, 900, 1, 8192],
   );
   assert.equal(parseArgs(['--', '--self-test']).selfTest, true);
+  assert.equal(parseArgs(['--out', './t', '--workers', '1']).minPngBytes, DEFAULT_MIN_PNG_BYTES);
   assert.deepEqual(parseArgs(['--out', './t', '--pages', 'model-roles']).pages, ['model-roles']);
+  assert.deepEqual(parseArgs(['--out', './t', '--pages', 'authorial-surfaces']).pages, [
+    'authorial-surfaces',
+  ]);
+  assert.deepEqual(parseArgs(['--out', './t', '--pages', 'tavern-workbench']).pages, [
+    'tavern-workbench',
+  ]);
+  assert.deepEqual(parseArgs(['--out', './t', '--pages', 'structure-v3']).pages, ['structure-v3']);
+  assert.deepEqual(parseArgs(['--out', './t', '--pages', 'world-sandbox']).pages, [
+    'world-sandbox',
+  ]);
+  assert.deepEqual(parseArgs(['--out', './t', '--pages', 'character-graph']).pages, [
+    'character-graph',
+  ]);
+  assert.deepEqual(parseArgs(['--out', './t', '--pages', 'deep-reading']).pages, ['deep-reading']);
+  assert.deepEqual(parseArgs(['--out', './t', '--pages', 'writing-director']).pages, [
+    'writing-director',
+  ]);
   assert.deepEqual(parseArgs(['--out', './t', '--pages', 'home-hub']).pages, ['home-hub']);
+  assert.equal(WORKSPACE_PAGES.includes('home-hub'), false);
+  assert.equal(WORKSPACE_PAGES.includes('authorial-surfaces'), false);
+  assert.equal(WORKSPACE_PAGES.includes('structure-v3'), false);
+  assert.equal(WORKSPACE_PAGES.includes('world-sandbox'), false);
+  assert.equal(WORKSPACE_PAGES.includes('character-graph'), false);
+  assert.equal(WORKSPACE_PAGES.includes('deep-reading'), false);
+  assert.equal(WORKSPACE_PAGES.includes('writing-director'), false);
+  assert.equal(OPTIONAL_WORKSPACE_PAGES.includes('authorial-surfaces'), true);
+  assert.equal(OPTIONAL_WORKSPACE_PAGES.includes('tavern-workbench'), true);
+  assert.equal(OPTIONAL_WORKSPACE_PAGES.includes('structure-v3'), true);
+  assert.equal(OPTIONAL_WORKSPACE_PAGES.includes('world-sandbox'), true);
+  assert.equal(OPTIONAL_WORKSPACE_PAGES.includes('character-graph'), true);
+  assert.equal(OPTIONAL_WORKSPACE_PAGES.includes('deep-reading'), true);
+  assert.equal(OPTIONAL_WORKSPACE_PAGES.includes('writing-director'), true);
+  assert.equal(ALL_PAGES.includes('home-hub'), true);
+  assert.equal(ALL_PAGES.includes('authorial-surfaces'), true);
+  assert.equal(ALL_PAGES.includes('tavern-workbench'), true);
+  assert.equal(ALL_PAGES.includes('structure-v3'), true);
+  assert.equal(ALL_PAGES.includes('world-sandbox'), true);
+  assert.equal(ALL_PAGES.includes('character-graph'), true);
+  assert.equal(ALL_PAGES.includes('deep-reading'), true);
+  assert.equal(ALL_PAGES.includes('writing-director'), true);
+  assert.throws(() => parseArgs(['--out', './t', '--workers=2']));
+  assert.throws(() => parseArgs(['--out', './t', '--workers', '0']));
+  assert.throws(() => parseArgs(['--out', './t', '--min-png-bytes=0']));
+  assert.throws(() => parseArgs(['--out', './t', '--min-png-bytes', '-10']));
   assert.throws(() => parseViewport('bad'));
   assert.throws(() => parseArgs([]));
   assert.throws(() => parseArgs(['--out', './t', '--pages', 'invalid']));
+  assert.equal(isSafeCdpPort(6669), false);
+  assert.equal(isSafeCdpPort(10080), false);
+  assert.equal(isSafeCdpPort(6000), false);
+  assert.equal(isSafeCdpPort(80), false);
+  assert.equal(isSafeCdpPort(65536), false);
+  assert.equal(isSafeCdpPort(9222), true);
+  assert.match(IN_WORKSPACE_EXPR, /!document\.querySelector\('\[data-testid="home-shell"\]'\)/);
   assert.match(MAT_ID, /^mat-[0-9a-f]{12}$/);
   assert.match(JOB_ID, /^decon-[0-9a-f]{12}$/);
   assert.equal(computeProjectMaterialId(PROJECT_ID, SOURCE_PATH), MAT_ID);
@@ -726,7 +1231,18 @@ export function runSelfTest() {
   return {
     passed: true,
     materialId: MAT_ID,
-    checks: ['cli-args', 'pnpm-dashdash', 'viewport', 'materialId', 'audit-summary', 'sanitized'],
+    checks: [
+      'cli-args',
+      'workers-serial',
+      'min-png-bytes',
+      'safe-cdp-port',
+      'workspace-expr',
+      'pnpm-dashdash',
+      'viewport',
+      'materialId',
+      'audit-summary',
+      'sanitized',
+    ],
   };
 }
 
@@ -765,23 +1281,7 @@ async function runHomeHub(opts) {
     await sleep(900);
     await cdp.waitFor('Boolean(document.querySelector(\'[data-testid="home-shell"]\'))');
     await dismissModals(cdp);
-    const adm = JSON.parse(
-      fs.readFileSync(path.join(profileDir, 'bootstrap-admission.json'), 'utf8'),
-    );
-    const normReal = (p) => {
-      const abs = path.resolve(p);
-      const real = fs.existsSync(abs) ? fs.realpathSync(abs) : abs;
-      return process.platform === 'win32' ? real.toLowerCase() : real;
-    };
-    const root = normReal(profileDir);
-    const rootPrefix = root.endsWith(path.sep) ? root : `${root}${path.sep}`;
-    const inRoot = (p) => p === root || p.startsWith(rootPrefix);
-    const isolation = {
-      homeEnv: normReal(adm?.envRedirect?.USERPROFILE?.to || ''),
-      userData: normReal(adm?.appPaths?.userData || ''),
-    };
-    if (!inRoot(isolation.homeEnv) || !inRoot(isolation.userData))
-      throw new Error(`Isolation failed: ${j(isolation)}`);
+    const isolation = assertProfileIsolation(profileDir);
     const homeFacts = () =>
       cdp.eval(
         `(() => { const rail = document.querySelector('.icon-rail'); const active = rail?.querySelector('[aria-current="page"]'); const ind = rail?.querySelector('.icon-rail-indicator'); const right = document.querySelector('.agent-panel, .workspace-agent, [data-testid="agent-panel"], .copilot-panel, .workbench-panel'); const txt = document.body.innerText || ''; return { hasHomeShell: Boolean(document.querySelector('[data-testid="home-shell"]')), hasRightAgentPanel: Boolean(right), hasNavIndicator: Boolean(ind), activeNav: (active?.getAttribute('aria-label') || active?.textContent || '').trim() || null, railWidth: rail ? Math.round(rail.getBoundingClientRect().width) : null, railExpanded: Boolean(rail?.classList.contains('icon-rail--labelled')), hasProjectScopeTab: Boolean(document.querySelector('[data-materials-scope-tab="project"]')), hasRecoveryBanner: /需要恢复|recovery-required|恢复全局资料库/.test(txt), hasDeconDagBtn: /深读共读\\s*DAG|共读\\s*DAG/.test(txt), hasGoMaterialsBtn: /前往材料|去材料库|导入材料|材料库/.test(txt), hasDoubleScrollbar: document.documentElement.scrollHeight > window.innerHeight + 2 && [...document.querySelectorAll('.workspace-main, .projects-page')].some((el) => el.scrollHeight > el.clientHeight + 2), theme: document.documentElement.dataset.theme || null, bodyLen: txt.trim().length }; })()`,
@@ -790,7 +1290,7 @@ async function runHomeHub(opts) {
       await sleep(350);
       const audit = await cdp.eval(DOM_AUDIT_EXPR);
       const domFacts = await homeFacts();
-      const snap = await cdp.screenshot(path.join(opts.outDir, filename));
+      const snap = await cdp.screenshot(path.join(opts.outDir, filename), opts.minPngBytes);
       shots.push({ page, theme, file: snap.file, bytes: snap.bytes, ...audit, domFacts });
       console.error(`[cdp-visual-harness] ${filename} domFacts=${j(domFacts)}`);
     };
@@ -816,11 +1316,20 @@ async function runHomeHub(opts) {
     await takeShot('04-home-craft-light.png', 'home-craft', 'light');
     await cdp.eval(`document.querySelector('[data-testid="home-nav-projects"]')?.click()`);
     await sleep(300);
-    await cdp.eval(`document.querySelector('[data-nav-toggle="true"] button')?.click()`);
-    await waitNav('.icon-rail:not(.icon-rail--labelled)');
-    await takeShot('05-home-rail-collapsed-light.png', 'home-rail-collapsed', 'light');
-    await cdp.eval(`document.querySelector('[data-nav-toggle="true"] button')?.click()`);
-    await waitNav('.icon-rail--labelled');
+    const isExpanded = await cdp.eval('Boolean(document.querySelector(".icon-rail--labelled"))');
+    if (!isExpanded) {
+      await takeShot('05-home-rail-collapsed-light.png', 'home-rail-collapsed', 'light');
+      await cdp.eval(`document.querySelector('[data-nav-toggle="true"] button')?.click()`);
+      await waitNav('.icon-rail--labelled');
+      await takeShot('05b-home-rail-expanded-light.png', 'home-rail-expanded', 'light');
+    } else {
+      await cdp.eval(`document.querySelector('[data-nav-toggle="true"] button')?.click()`);
+      await waitNav('.icon-rail:not(.icon-rail--labelled)');
+      await takeShot('05-home-rail-collapsed-light.png', 'home-rail-collapsed', 'light');
+      await cdp.eval(`document.querySelector('[data-nav-toggle="true"] button')?.click()`);
+      await waitNav('.icon-rail--labelled');
+      await takeShot('05b-home-rail-expanded-light.png', 'home-rail-expanded', 'light');
+    }
     await cdp.eval(
       `(async () => { const s = window.closureDesktop.settings; const p = await s.loadUserPreferences(); await s.saveUserPreferences({ ...p, theme: 'dark' }); })()`,
     );
@@ -872,8 +1381,7 @@ async function runHomeHub(opts) {
   }
 }
 
-async function runLive(opts) {
-  if (opts.pages.length === 1 && opts.pages[0] === 'home-hub') return runHomeHub(opts);
+async function runWorkspace(opts, workspacePages) {
   const [startedAt, now, pids, shots] = [Date.now(), new Date().toISOString(), new Set(), []];
   const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'closure-visual-harness-'));
   const projectDir = path.join(profileDir, 'documents/Closure/golden-visual');
@@ -894,14 +1402,19 @@ async function runLive(opts) {
   };
   process.once('SIGINT', onSigInt);
   process.once('SIGTERM', onSigTerm);
+  const wsTimeoutMs = workspacePages.includes('structure-v3') ? 240_000 : TOTAL_MS;
   const watchdog = setTimeout(() => {
     forceCleanup();
-    console.error('[cdp-visual-harness] HARD TIMEOUT (120s)');
+    console.error(`[cdp-visual-harness] HARD TIMEOUT (${Math.round(wsTimeoutMs / 1000)}s)`);
     process.exit(124);
-  }, TOTAL_MS);
+  }, wsTimeoutMs);
   watchdog.unref?.();
   try {
-    writeScaffold(projectDir, now);
+    if (workspacePages.includes('structure-v3')) {
+      writeStructureV3Scaffold(projectDir, PROJECT_ID, now);
+    } else {
+      writeScaffold(projectDir, now, workspacePages.includes('authorial-surfaces'));
+    }
     session = await withTimeout(
       launchElectron(profileDir, await findFreePort(), opts.viewport, 'p1.log', pids),
       35_000,
@@ -934,11 +1447,30 @@ async function runLive(opts) {
         );
         await openWorkspace(cdp, projectDir, now, false);
       }
-      for (const page of opts.pages) {
+      for (const page of workspacePages) {
+        if (page === 'authorial-surfaces') {
+          await captureAuthorialSurfaces(cdp, opts, theme, shots);
+          continue;
+        }
+        if (page === 'tavern-workbench') {
+          await captureTavernWorkbench(cdp, opts, theme, shots);
+          continue;
+        }
+        if (page === 'structure-v3') {
+          await captureStructureV3(cdp, opts, theme, shots, {
+            openNavByLabel,
+            domAuditExpr: DOM_AUDIT_EXPR,
+            sleep,
+          });
+          continue;
+        }
         const domFacts = await navigatePage(cdp, page);
         await sleep(320);
         const audit = await cdp.eval(DOM_AUDIT_EXPR);
-        const snap = await cdp.screenshot(path.join(opts.outDir, `${page}-${theme}.png`));
+        const snap = await cdp.screenshot(
+          path.join(opts.outDir, `${page}-${theme}.png`),
+          opts.minPngBytes,
+        );
         shots.push({
           page,
           theme,
@@ -967,7 +1499,7 @@ async function runLive(opts) {
       durationMs: Date.now() - startedAt,
       outDir: opts.outDir,
       viewport: `${opts.viewport.width}x${opts.viewport.height}`,
-      pages: opts.pages,
+      pages: workspacePages,
       themes: opts.themes,
       isolation,
       shots,
@@ -988,6 +1520,141 @@ async function runLive(opts) {
       fs.rmSync(profileDir, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 }),
     );
   }
+}
+
+async function runLive(opts) {
+  const wantsHomeHub = opts.pages.includes('home-hub');
+  const wantsDeepReading = opts.pages.some((p) => DEEP_READING_PAGES.includes(p));
+  const wantsWritingDirector = opts.pages.some((p) => WRITING_DIRECTOR_PAGES.includes(p));
+  const showcasePages = opts.pages.filter((p) => SHOWCASE_PAGES.includes(p));
+  const workspacePages = opts.pages.filter(
+    (p) =>
+      !SHOWCASE_PAGES.includes(p) &&
+      !DEEP_READING_PAGES.includes(p) &&
+      !WRITING_DIRECTOR_PAGES.includes(p) &&
+      (WORKSPACE_PAGES.includes(p) || OPTIONAL_WORKSPACE_PAGES.includes(p)),
+  );
+  const sharedEnv = {
+    fs,
+    os,
+    path,
+    withTimeout,
+    launchElectron,
+    stopElectron,
+    killTree,
+    findFreePort,
+    assertProfileIsolation,
+    dismissModals,
+    openNavByLabel,
+    domAuditExpr: DOM_AUDIT_EXPR,
+    inWorkspaceExpr: IN_WORKSPACE_EXPR,
+    summarizeAuditResults,
+    sleep,
+    safe,
+    projectId: PROJECT_ID,
+    writeScaffold,
+    openWorkspace,
+    requireFromShell,
+  };
+  if (
+    wantsWritingDirector &&
+    !workspacePages.length &&
+    !showcasePages.length &&
+    !wantsHomeHub &&
+    !wantsDeepReading
+  ) {
+    return runWritingDirector(opts, sharedEnv);
+  }
+  if (
+    wantsDeepReading &&
+    !workspacePages.length &&
+    !showcasePages.length &&
+    !wantsHomeHub &&
+    !wantsWritingDirector
+  ) {
+    return runDeepReading(opts, sharedEnv);
+  }
+  if (
+    showcasePages.length &&
+    !workspacePages.length &&
+    !wantsHomeHub &&
+    !wantsDeepReading &&
+    !wantsWritingDirector
+  ) {
+    return runShowcaseWorldCg(opts, showcasePages, sharedEnv);
+  }
+  if (
+    wantsHomeHub &&
+    !workspacePages.length &&
+    !showcasePages.length &&
+    !wantsDeepReading &&
+    !wantsWritingDirector
+  )
+    return runHomeHub(opts);
+  if (!wantsHomeHub && !showcasePages.length && !wantsDeepReading && !wantsWritingDirector)
+    return runWorkspace(opts, workspacePages);
+  const startedAt = Date.now();
+  const parts = [];
+  if (workspacePages.length) {
+    parts.push({
+      key: 'workspace',
+      res: await runWorkspace({ ...opts, pages: workspacePages }, workspacePages),
+    });
+  }
+  if (wantsWritingDirector) {
+    parts.push({
+      key: 'writingDirector',
+      res: await runWritingDirector({ ...opts, pages: [...WRITING_DIRECTOR_PAGES] }, sharedEnv),
+    });
+  }
+  if (wantsDeepReading) {
+    parts.push({
+      key: 'deepReading',
+      res: await runDeepReading({ ...opts, pages: [...DEEP_READING_PAGES] }, sharedEnv),
+    });
+  }
+  if (showcasePages.length) {
+    parts.push({
+      key: 'showcase',
+      res: await runShowcaseWorldCg({ ...opts, pages: showcasePages }, showcasePages, sharedEnv),
+    });
+  }
+  if (wantsHomeHub) {
+    parts.push({
+      key: 'homeHub',
+      res: await runHomeHub({ ...opts, pages: ['home-hub'] }),
+    });
+  }
+  const shots = parts.flatMap((p) => p.res.shots);
+  const consoleErrors = parts.flatMap((p) => p.res.consoleErrors);
+  const pageErrors = parts.flatMap((p) => p.res.pageErrors);
+  const httpErrors = parts.flatMap((p) => p.res.httpErrors);
+  const isolation = Object.fromEntries(parts.map((p) => [p.key, p.res.isolation]));
+  const globalLibraryStatus =
+    parts.find((p) => p.key === 'homeHub')?.res.globalLibraryStatus ?? null;
+  const { ok, leakedKeys, rawEmojis, overflowX } = summarizeAuditResults({
+    shots,
+    consoleErrors,
+    pageErrors,
+    httpErrors,
+  });
+  return {
+    ok,
+    durationMs: Date.now() - startedAt,
+    outDir: opts.outDir,
+    viewport: `${opts.viewport.width}x${opts.viewport.height}`,
+    pages: opts.pages,
+    themes: opts.themes,
+    isolation,
+    globalLibraryStatus,
+    shots,
+    consoleErrors,
+    pageErrors,
+    httpErrors,
+    leakedKeys,
+    rawEmojis,
+    overflowX,
+  };
 }
 
 async function main() {

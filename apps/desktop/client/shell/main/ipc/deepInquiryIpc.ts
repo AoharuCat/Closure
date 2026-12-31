@@ -1,5 +1,12 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync } from 'node:fs';
+import { existsSync, lstatSync, promises as fsPromises, readdirSync, readFileSync } from 'node:fs';
+import {
+  ensureDirAsync,
+  existsAsync,
+  lstatOrNullAsync,
+  readDirEntriesAsync,
+  readTextOrNullAsync,
+} from '@closure/storage-engine/fs/asyncAtomicFs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import * as yaml from 'yaml';
@@ -8,7 +15,7 @@ import {
   scanSkillOrProfileContent,
   type PendingInquiryBranchSummary,
 } from '@closure/desktop-agent';
-import { openManagedSqliteDatabase } from '../db';
+import { openManagedSqliteDatabase } from '@closure/storage-engine/db';
 import { BrowserWindow, ipcMain, type IpcMainInvokeEvent } from 'electron';
 import { z } from 'zod';
 import { loadProject } from '../sync';
@@ -24,6 +31,7 @@ import {
   DEEP_INQUIRY_CHANNELS,
   DEEP_INQUIRY_EVENT_CHANNEL,
   DEEP_INQUIRY_WAVE18_CHANNELS,
+  DEEP_READING_CHANNELS,
   deepInquiryAdoptSandboxInputSchema,
   deepInquiryConsultInputSchema,
   deepInquiryControlInputSchema,
@@ -71,7 +79,6 @@ import {
   type DeepInquirySteerResult,
   type DeepInquiryUpdateLimitsResult,
   type DeepReadingDetailResult,
-  type DeepReadingListResult,
   type ExpertProfileCatalogItem,
   type ExpertProfileRoleKind,
   type FactionWorldClock,
@@ -81,8 +88,8 @@ import {
   type WorldSimDashboardState,
   type WorldSimEdge,
 } from '@closure/shared-contracts';
-import { stripUtf8Bom } from '../db/craftMd';
-import { getProject } from '../db/projectRepository';
+import { stripUtf8Bom } from '@closure/storage-engine/db/craftMd';
+import { getProject } from '@closure/storage-engine/db/projectRepository';
 import {
   commitSimTickWithSafetyAnchor,
   getActorAgendaClockByActorId,
@@ -101,15 +108,19 @@ import {
   type DomainActionPathScopeConfig,
   type DomainActionRegistrar,
 } from '../security/domainAction';
-import { assertNoSecretLeakInDto } from '../security/strictSecretVault';
-import { assertStrictlyInside, assertWithinProject, assertWritableSafePath } from './pathGuard';
+import { assertNoSecretLeakInDto } from '@closure/shell-core/security/strictSecretVault';
+import {
+  assertStrictlyInside,
+  assertWithinProject,
+  assertWritableSafePath,
+} from '@closure/shell-core/core/pathGuard';
 import {
   assertNotShowcaseSandboxWrite,
   isShowcaseSandboxReadonlyError,
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
   resolveSenderWatchedProjectDirSafe,
-} from './showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   collectWorldSimAdultTrackScope,
   normalizeWorldSimDashboardStateForTrack,
@@ -118,9 +129,12 @@ import {
 import {
   canAuthorManageAdultInquiryRuns,
   isDualTrackHybridInquiryProject,
-} from '../runtime/deepInquiry/deepInquiryDualTrackGuard';
-import { emitDeepInquiryEvent, subscribeDeepInquiryEvents } from '../runtime/deepInquiry/eventBus';
-import { listExpertProfilesLayer1 } from '../runtime/deepInquiry/genreSisterTemplates';
+} from '@closure/creative-domains/runtime/deepInquiry/deepInquiryDualTrackGuard';
+import {
+  emitDeepInquiryEvent,
+  subscribeDeepInquiryEvents,
+} from '@closure/creative-domains/runtime/deepInquiry/eventBus';
+import { listExpertProfilesLayer1 } from '@closure/creative-domains/runtime/deepInquiry/genreSisterTemplates';
 import {
   applyInquiryPlanChange,
   controlInquiryRun,
@@ -140,12 +154,11 @@ import {
   stageInquiryApplyPlan,
   type WorldSandboxBranchPlan,
 } from '../runtime/deepInquiry/producerV2';
+import { registerDeepReadingIpcActions } from './deepReadingIpcActions';
 import {
   compareReadingTurns,
   forkReadingTurn,
-  getDeepReadingDetail,
   getReadingDagGraph,
-  listDeepReadingSessions,
   presupposePremises,
   promoteReadingNoteToInquiry,
   rereadWithLens,
@@ -165,7 +178,7 @@ import {
   isDeepInquiryStoreOpen,
   resolveInquiryDbPath,
   withExistingDeepInquiryStoreReadonly,
-} from '../runtime/deepInquiry/sqliteStore';
+} from '@closure/creative-domains/runtime/deepInquiry/sqliteStore';
 import {
   discardDeepInquiryBranch,
   dryRunDeepInquiryBranchMergeForTrack,
@@ -176,12 +189,12 @@ import {
   type DiscardDeepInquiryBranchResult,
   type ExecuteDeepInquiryBranchMergeResult,
 } from '../runtime/deepInquiry/branchMergeCoordinator';
-import { discardProjectBranchRef } from '../runtime/deepInquiry/branchGitPlumbing';
-import { readRunBranchMetadata } from '../runtime/deepInquiry/branchRunStoreHelpers';
+import { discardProjectBranchRef } from '@closure/creative-domains/runtime/deepInquiry/branchGitPlumbing';
+import { readRunBranchMetadata } from '@closure/creative-domains/runtime/deepInquiry/branchRunStoreHelpers';
 import {
   cleanupShadowBranchWorkspace,
   listActiveShadowWorkspacesForProject,
-} from '../runtime/deepInquiry/branchShadowWorkspace';
+} from '@closure/creative-domains/runtime/deepInquiry/branchShadowWorkspace';
 
 export const DEEP_INQUIRY_BRANCH_CHANNELS = {
   branchDryRun: 'deepInquiry:branch-dry-run',
@@ -240,10 +253,6 @@ const getRunDetailInputSchema = projectAndRunInputSchema.extend({
   includeApplyPlanCandidates: z.boolean().optional(),
 });
 const controlRunIpcInputSchema = deepInquiryControlInputSchema.extend(trackScopeFields);
-const readingDetailInputSchema = projectOnlyInputSchema.extend({
-  sessionId: safeInquiryIdSchema,
-  physicalPage: z.number().int().positive().optional(),
-});
 const getLivingGapTreeInputSchema = projectAndRunInputSchema.extend({
   includeCoverageAudit: z.boolean().optional(),
 });
@@ -691,18 +700,17 @@ async function safeTrashPath(
   const resolvedProject = path.resolve(projectPath);
   const resolvedTarget = path.resolve(absTarget);
   assertStrictlyInside(resolvedProject, resolvedTarget);
-  const targetStat = lstatSafe(resolvedTarget);
+  const targetStat = await lstatOrNullAsync(resolvedTarget);
   if (!targetStat) return;
-  if (targetStat.isSymbolicLink()) {
+  if (targetStat.isSymbolicLink())
     throw new Error(
       `DEEP_INQUIRY_SYMLINK_FORBIDDEN: ${path.relative(resolvedProject, resolvedTarget)}`,
     );
-  }
 
   const trashItem = await resolveElectronTrashItem();
   if (trashItem) {
     await trashItem(resolvedTarget);
-    if (!existsSync(resolvedTarget)) {
+    if (!(await existsAsync(resolvedTarget))) {
       return;
     }
   }
@@ -710,7 +718,7 @@ async function safeTrashPath(
   const wsRoot = path.join(resolvedProject, WORKSPACE_DIRECTORY_NAME);
   const trashRoot = path.join(wsRoot, 'trash');
   for (const ancestor of [wsRoot, trashRoot]) {
-    if (lstatSafe(ancestor)?.isSymbolicLink()) {
+    if ((await lstatOrNullAsync(ancestor))?.isSymbolicLink()) {
       throw new Error(
         `DEEP_INQUIRY_SYMLINK_FORBIDDEN: ${path.relative(resolvedProject, ancestor)}`,
       );
@@ -719,10 +727,10 @@ async function safeTrashPath(
   const safePrefix = labelPrefix.replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 64) || 'inquiry';
   const bucketDir = path.join(trashRoot, `${safePrefix}-${Date.now()}-${randomUUID().slice(0, 6)}`);
   assertStrictlyInside(resolvedProject, bucketDir);
-  mkdirSync(bucketDir, { recursive: true });
+  await ensureDirAsync(bucketDir);
   const dest = path.join(bucketDir, path.basename(resolvedTarget));
   assertStrictlyInside(resolvedProject, dest);
-  renameSync(resolvedTarget, dest);
+  await fsPromises.rename(resolvedTarget, dest);
 }
 
 function collectSafeInquiryArtifactCandidates(
@@ -838,28 +846,26 @@ async function removeStagedApplicationsForRun(
     const inquiryRoot = path.resolve(wsRoot, 'inquiry');
     const stagedDir = path.resolve(inquiryRoot, 'staged-applications');
     for (const ancestor of [wsRoot, inquiryRoot, stagedDir]) {
-      if (lstatSafe(ancestor)?.isSymbolicLink()) {
+      if ((await lstatOrNullAsync(ancestor))?.isSymbolicLink()) {
         throw new Error(`DEEP_INQUIRY_SYMLINK_FORBIDDEN: ${wsDir}/inquiry/staged-applications`);
       }
     }
-    const dirStat = lstatSafe(stagedDir);
+    const dirStat = await lstatOrNullAsync(stagedDir);
     if (!dirStat || !dirStat.isDirectory()) continue;
-    let entries: string[];
-    try {
-      entries = readdirSync(stagedDir);
-    } catch {
-      continue;
-    }
-    for (const name of entries) {
+    const dirents = await readDirEntriesAsync(stagedDir).catch(() => []);
+    for (const dirent of dirents) {
+      const name = dirent.name;
       if (!name.endsWith('.json')) continue;
       const fullPath = path.resolve(stagedDir, name);
       if (path.dirname(fullPath) !== stagedDir) continue;
       assertStrictlyInside(stagedDir, fullPath);
-      const st = lstatSafe(fullPath);
+      const st = await lstatOrNullAsync(fullPath);
       if (!st || st.isSymbolicLink() || !st.isFile()) continue;
       let parsed: unknown;
       try {
-        parsed = JSON.parse(readFileSync(fullPath, 'utf8'));
+        const raw = await readTextOrNullAsync(fullPath);
+        if (raw === null) continue;
+        parsed = JSON.parse(raw);
       } catch {
         continue;
       }
@@ -1006,7 +1012,7 @@ export async function deleteDeepInquiryRun(
     (r) => r.runId === runId,
   );
 
-  if (existsSync(dbPath)) {
+  if (await existsAsync(dbPath)) {
     // Read artifact_dir_rel_path & branchMetadata BEFORE deleting DB rows.
     if (isDeepInquiryStoreOpen(projectPath)) {
       const store = getDeepInquiryStore(projectPath);
@@ -1152,7 +1158,7 @@ export async function deleteDeepReadingSession(
   let removedDbRows = 0;
   let hadSessionRow = false;
 
-  if (existsSync(dbPath)) {
+  if (await existsAsync(dbPath)) {
     // Read artifact_dir_rel_path & validate workspace target BEFORE deleting DB rows.
     if (isDeepInquiryStoreOpen(projectPath)) {
       const store = getDeepInquiryStore(projectPath);
@@ -1738,6 +1744,7 @@ export function unregisterDeepInquiryIpc(): void {
   const channels: string[] = [
     ...Object.values(DEEP_INQUIRY_CHANNELS),
     ...Object.values(DEEP_INQUIRY_WAVE18_CHANNELS),
+    ...Object.values(DEEP_READING_CHANNELS),
     ...Object.values(DEEP_INQUIRY_BRANCH_CHANNELS),
     ...Object.values(DEEP_INQUIRY_DELETE_CHANNELS),
     WORLD_SIM_V2_IPC_CHANNELS.adoptSandboxToUndercurrent,
@@ -1969,35 +1976,12 @@ export function registerDeepInquiryIpc(): void {
         projectPath,
       }),
   });
-  projectAction({
-    channel: DEEP_INQUIRY_CHANNELS.listReadingSessions,
-    schema: projectOnlyInputSchema,
-    mode: 'read',
-    dualTrack: true,
-    handler: ({ projectPath, isShowcaseSandbox, allowAdult }): DeepReadingListResult => {
-      if (shouldShortCircuitEmptyInquiryRead(projectPath, isShowcaseSandbox))
-        return { ok: true, sessions: [] };
-      const res = listDeepReadingSessions({ projectPath });
-      return allowAdult
-        ? res
-        : { ...res, sessions: res.sessions.filter((s) => !payloadHasAdultOnlyContent(s)) };
-    },
-  });
-  projectAction({
-    channel: DEEP_INQUIRY_CHANNELS.getReadingDetail,
-    schema: readingDetailInputSchema,
-    mode: 'read',
-    dualTrack: true,
-    handler: ({ projectPath, isShowcaseSandbox, allowAdult }, parsed): DeepReadingDetailResult => {
-      const notFound: DeepReadingDetailResult = {
-        ok: false,
-        error: `未找到共读会话：${parsed.sessionId}`,
-        turns: [],
-      };
-      if (shouldShortCircuitEmptyInquiryRead(projectPath, isShowcaseSandbox)) return notFound;
-      const res = getDeepReadingDetail({ ...parsed, projectPath });
-      return !allowAdult && res.ok && payloadHasAdultOnlyContent(res) ? notFound : res;
-    },
+  registerDeepReadingIpcActions({
+    projectAction,
+    safeInquiryIdSchema,
+    assertSafeInquiryId,
+    shouldShortCircuitEmptyInquiryRead,
+    canAccessAdult,
   });
   projectAction({
     channel: DEEP_INQUIRY_CHANNELS.promoteNoteToInquiry,

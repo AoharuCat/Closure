@@ -1,7 +1,7 @@
 import path from 'node:path';
 import {
   applyPromiseLifecycleActions,
-  projectDocumentSchema,
+  requireProjectDocumentLenient,
   promiseRegistrySchema,
   sameSourceIdentity,
   sameSourceRevision,
@@ -10,7 +10,7 @@ import {
   type SourceRef,
 } from '@closure/shared-contracts';
 import { promiseAuthorCommitInputSchema } from '@closure/shared-contracts/server';
-import { assertSafePath, assertWithinProject } from '../ipc/pathGuard';
+import { assertSafePath, assertWithinProject } from '@closure/shell-core/core/pathGuard';
 import { observeSourceLive, resolveProjectWorkIdentity } from '../fs/sourceObserver';
 import { readNativeChapterProjectDocumentWithSha } from '../runtime/nativeChapterSourceReceipt';
 
@@ -34,7 +34,7 @@ export function readPromiseAuthorDocument(projectDir: string, expected?: SourceR
     throw new Error('promise-author/source-conflict');
   const raw = readNativeChapterProjectDocumentWithSha(projectDir);
   if (raw.sha256 !== source.contentHash) throw new Error('promise-author/source-conflict');
-  const document = projectDocumentSchema.parse(raw.doc);
+  const document = requireProjectDocumentLenient(raw.doc, 'readPromiseAuthorDocument');
   if (document.meta.id !== work.identity.workId) throw new Error('promise-author/work-conflict');
   return { source, document };
 }

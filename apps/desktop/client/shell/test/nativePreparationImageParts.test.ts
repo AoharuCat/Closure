@@ -14,7 +14,7 @@ vi.mock('@closure/model-protocols', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@closure/model-protocols')>()),
   generateText: mocks.rawGenerate,
 }));
-vi.mock('../main/logger', () => ({ getLogger: () => mocks.logger }));
+vi.mock('@closure/shell-core/logger', () => ({ getLogger: () => mocks.logger }));
 
 import {
   __clearImageRelayCacheForTest,
@@ -22,7 +22,7 @@ import {
   resolveImageParts,
 } from '../main/ipc/agentImageParts';
 import type { AgentImagePartsCore } from '../main/ipc/agentImageParts';
-import type { NativePreparationContext } from '../main/runtime/piDurable/nativePreparationWitness';
+import type { NativePreparationContext } from '@closure/pi-runtime-host/runtime/piDurable/nativePreparationWitness';
 
 const projectPath = mkdtempSync(join(tmpdir(), 'native-preparation-images-'));
 const bytes = Buffer.from('exact-private-image');

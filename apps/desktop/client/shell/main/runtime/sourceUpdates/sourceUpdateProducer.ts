@@ -36,8 +36,20 @@ import {
   waitForSummaryIndexQueue,
 } from '../../db/worldStateMaterialize';
 import { readChapterSummaryGeneration } from '../../db/worldStateRepository';
-import { queryMentionLedger, readMentionBasisJson } from '../../db/mentionLedgerRepository';
-import { getDb } from '../../db/index';
+import {
+  queryMentionLedger,
+  readMentionBasisJson,
+} from '@closure/storage-engine/db/mentionLedgerRepository';
+import {
+  readChapterDerivationStateMapReadOnly,
+  type ChapterDerivationStateEntry,
+} from '@closure/storage-engine/db/chapterDerivationState';
+import {
+  extractStaleSummaryDegradedNote,
+  isMentionReconciledByCleanSync,
+  maxConservativeMentionTimestampMs,
+} from './mentionReconcileState';
+import { getDb } from '@closure/storage-engine/db';
 import {
   readChapterSourceChecked,
   readChapterSynopsis,
@@ -52,7 +64,7 @@ import {
   type ChapterIndexStageReason,
   type ChapterIndexStageStatus,
 } from '../../db/chapterIndexQualification';
-import { getLogger } from '../../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import { qualifyDerived, resolveProjectWorkIdentity } from '../../fs/sourceObserver';
 import { readNativeChapterProjectDocumentWithSha } from '../nativeChapterSourceReceipt';
 import {
@@ -109,19 +121,6 @@ export interface SourceUpdateEpisodeStages {
   'story-sync': SourceUpdateStageState;
   atlas: SourceUpdateStageState;
   'world-sim': SourceUpdateStageState;
-}
-
-function summaryDegradedNoteOf(projectId: string, episodeId: string): string | undefined {
-  try {
-    const row = readChapterSummaryGeneration(projectId, episodeId);
-    if (!row) return undefined;
-    const parsed = JSON.parse(row.summaryJson) as { degradedNote?: unknown };
-    return typeof parsed?.degradedNote === 'string' && parsed.degradedNote.trim().length > 0
-      ? parsed.degradedNote.trim()
-      : undefined;
-  } catch {
-    return undefined;
-  }
 }
 
 function safeCheckTableRowExists(sql: string, ...params: unknown[]): boolean {
@@ -194,8 +193,8 @@ function qualifyExtendedStages(
   chapterId: string | undefined,
   world: SourceUpdateStageState,
   summary: SourceUpdateStageState,
+  derivationState?: ChapterDerivationStateEntry,
 ): Record<ExtendedSourceUpdateStage, SourceUpdateStageState> {
-  const degradedNote = summaryDegradedNoteOf(projectId, episodeId);
   const summaryRow = (() => {
     try {
       return readChapterSummaryGeneration(projectId, episodeId);
@@ -203,6 +202,7 @@ function qualifyExtendedStages(
       return undefined;
     }
   })();
+  const degradedNote = extractStaleSummaryDegradedNote(summaryRow?.summaryJson);
 
   const mention: SourceUpdateStageState = (() => {
     if (chapterId === undefined) {
@@ -221,11 +221,16 @@ function qualifyExtendedStages(
           detail: 'no mention ledger rows for episode',
         };
       }
-      const hasDegraded = rows.some((r) => r.source === 'conservative');
+      const conservativeMentionTs = maxConservativeMentionTimestampMs(rows);
+      const mentionReconciledByCleanSync = isMentionReconciledByCleanSync(
+        derivationState,
+        conservativeMentionTs,
+      );
+      const hasDegraded = conservativeMentionTs !== undefined && !mentionReconciledByCleanSync;
       if (
         hasDegraded ||
         degradedNote !== undefined ||
-        summary.status === 'stale' ||
+        derivationState?.stale === true ||
         world.status === 'stale'
       ) {
         return {
@@ -237,7 +242,10 @@ function qualifyExtendedStages(
         };
       }
       const basis = readMentionBasisJson(projectId, episodeId);
-      if (world.status === 'current' && (basis !== null || rows.some((r) => r.source === 'full'))) {
+      if (
+        world.status === 'current' &&
+        (basis !== null || rows.some((r) => r.source === 'full') || mentionReconciledByCleanSync)
+      ) {
         return { status: 'current', detail: `${rows.length} mention rows aligned` };
       }
       return {
@@ -263,7 +271,7 @@ function qualifyExtendedStages(
     if (world.status === 'unavailable') {
       return { status: 'unavailable', reason: world.reason, detail: world.detail };
     }
-    if (world.status === 'stale' || summary.status === 'stale' || degradedNote !== undefined) {
+    if (world.status === 'stale' || derivationState?.stale === true || degradedNote !== undefined) {
       return {
         status: 'stale',
         reason: 'dependencies-drifted',
@@ -291,17 +299,11 @@ function qualifyExtendedStages(
     'promise ledger aligned with current world generation',
   );
 
-  const hasArcAuditSummary = safeCheckTableRowExists(
-    'SELECT 1 FROM closure_arc_summary WHERE project_id = ? LIMIT 1',
-    projectId,
-  );
   const arc = deriveWorldDependent(
     'arc',
-    () => (hasArcAuditSummary || summaryRow !== undefined) && degradedNote === undefined,
+    () => summaryRow !== undefined && degradedNote === undefined,
     'arc ledger not yet verified for current chapter generation',
-    hasArcAuditSummary
-      ? 'arc audit summary aligned with current world generation'
-      : 'arc ledger aligned with current chapter generation (no arc boundary audit triggered yet)',
+    'arc ledger aligned with current chapter generation',
   );
 
   const storySync = deriveWorldDependent(
@@ -378,6 +380,12 @@ export async function readSourceUpdateStageState(
   const ids =
     episodeIds !== undefined ? [...new Set(episodeIds)] : await readOrderedEpisodeIds(projectPath);
   const identity = resolveProjectWorkIdentity(projectPath);
+  const derivationStateMap = readChapterDerivationStateMapReadOnly(projectPath);
+  const unmapped: SourceUpdateStageState = {
+    status: 'unavailable',
+    reason: 'episode-unmapped',
+    detail: 'no chapter mapping for episode',
+  };
   const out: SourceUpdateEpisodeStages[] = [];
   for (const episodeId of ids) {
     const chapterId = await resolveChapterIdForEpisodeInProject(projectPath, episodeId);
@@ -394,31 +402,13 @@ export async function readSourceUpdateStageState(
         summary: unresolved,
         index:
           chapterId === undefined
-            ? {
-                status: 'unavailable',
-                reason: 'episode-unmapped',
-                detail: 'no chapter mapping for episode',
-              }
+            ? unmapped
             : await indexStateOf(projectId, projectPath, chapterId),
         promise: unresolved,
         arc: unresolved,
-        mention:
-          chapterId === undefined
-            ? {
-                status: 'unavailable',
-                reason: 'episode-unmapped',
-                detail: 'no chapter mapping for episode',
-              }
-            : unresolved,
+        mention: chapterId === undefined ? unmapped : unresolved,
         'story-sync': unresolved,
-        atlas:
-          chapterId === undefined
-            ? {
-                status: 'unavailable',
-                reason: 'episode-unmapped',
-                detail: 'no chapter mapping for episode',
-              }
-            : unresolved,
+        atlas: chapterId === undefined ? unmapped : unresolved,
         'world-sim': unresolved,
       });
       continue;
@@ -455,6 +445,7 @@ export async function readSourceUpdateStageState(
       chapterId,
       worldState,
       summaryState,
+      chapterId !== undefined ? derivationStateMap.get(chapterId) : undefined,
     );
     out.push({
       episodeId,
@@ -462,13 +453,7 @@ export async function readSourceUpdateStageState(
       world: worldState,
       summary: summaryState,
       index:
-        chapterId === undefined
-          ? {
-              status: 'unavailable',
-              reason: 'episode-unmapped',
-              detail: 'no chapter mapping for episode',
-            }
-          : await indexStateOf(projectId, projectPath, chapterId),
+        chapterId === undefined ? unmapped : await indexStateOf(projectId, projectPath, chapterId),
       ...extended,
     });
   }
@@ -656,14 +641,9 @@ async function qualifySourceUpdateIndex(
 /** blocked reason 封闭词汇（S5 review CR-41：联合类型，机械可分诊——非自由文本）。 */
 export type SourceUpdateWorldBlockedReason = WorldBackfillBlocked['reason'];
 export type SourceUpdateSummaryBlockedReason =
-  | 'identity-unresolved'
-  | 'unknown-episode'
-  | 'qualification-failed';
+  'identity-unresolved' | 'unknown-episode' | 'qualification-failed';
 export type SourceUpdateIndexBlockedReason =
-  | 'episode-unmapped'
-  | 'chapter-file-absent'
-  | 'source-unavailable'
-  | 'qualification-failed';
+  'episode-unmapped' | 'chapter-file-absent' | 'source-unavailable' | 'qualification-failed';
 
 export interface SourceUpdateEpisodePlan {
   episodeId: string;

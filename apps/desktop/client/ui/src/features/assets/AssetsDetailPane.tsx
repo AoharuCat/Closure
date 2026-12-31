@@ -1,20 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { MediaUseTarget, VisualAssetRecord } from '@closure/shared-contracts';
-import {
-  Badge,
-  Button,
-  Combobox,
-  DangerButton,
-  Field,
-  FluentIcon,
-  Input,
-  MessageBar,
-  MessageBarBody,
-  Option,
-  Spinner,
-  Textarea,
-  Tooltip,
-} from '../../shared/components/fluent';
+import { Badge, Button, Combobox, DangerButton, Field, FluentIcon, Input, Option, Spinner, Textarea, Tooltip } from '../../shared/components/fluent';
 import { DetailPane, createDetailPaneStore } from '../../shared/components/detail-pane';
 import { CopyIconButton } from '../../shared/components/motion';
 import { isMacPlatform } from '../../shared/platform/macosShortcuts';
@@ -24,6 +10,7 @@ import type {
   VisualExtractedMetadataResult,
 } from '../../shared/api/visualStudioApi';
 import type { UnifiedVisualAsset } from './assetClustering';
+import { AlertBanner } from '../../shared/components/feedback';
 
 export const assetsDetailPaneStore = createDetailPaneStore<'all'>({
   tabs: ['all'],
@@ -279,9 +266,9 @@ export function AssetsDetailPane({
       </div>
 
       {detailError ? (
-        <MessageBar intent="error" data-asset-detail-error="true">
-          <MessageBarBody>{detailError}</MessageBarBody>
-        </MessageBar>
+        <AlertBanner intent="error" data-asset-detail-error="true">
+{detailError}
+</AlertBanner>
       ) : null}
 
       {/* Section 1: SHA-256 Deduplication & Derivation Lineage */}

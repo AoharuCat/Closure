@@ -5,6 +5,8 @@ import type {
   BrowserResearchUiSession,
 } from '@closure/shared-contracts/contracts/browser-research-ui';
 import { useAppStore } from '../../shared/store/appStore';
+import { useManagedTick } from '../../shared/hooks/useManagedTick';
+import { useDeepInquiryStore } from '../../shared/store/deepInquiryStore';
 import { useI18n } from '../../shared/i18n/useI18n';
 import {
   Badge,
@@ -18,14 +20,24 @@ import {
 import { AlertBanner, StatusIndicator } from '../../shared/components/feedback';
 import { AnimatedMetric } from '../../shared/components/motion';
 import { ShinyText } from '../../shared/components/react-bits/ShinyText';
-import { abortAgentRun } from '../../shared/api/agent';
+import { stopSessionOptimistic } from '../../shared/store/agentSession/sendMessageHelpers';
 import { deriveSessionBadge } from '../../shared/store/agentEvents';
-import { resolveChainRunTotalSteps } from '../../shared/store/chainStreamBuffer';
+import {
+  resolveChainRunTotalSteps,
+  resolveMonotonicCompletedCount,
+} from '../../shared/store/chainStreamBuffer';
 import { nodeDisplayName } from '../writing/chainTimelineView';
+import { openWritingRunView } from '../writing/writingRunNavigation';
 import { normalizeProjectPathForCompare, sameProjectPath } from '../../shared/store/projectRunBusy';
 import {
+  RECENT_DONE_MS,
+  TONE_BY_BG_STATUS,
   buildInquiryAndSessionCapsuleTasks,
   deriveCapsuleTriggerSummary,
+  selectVisibleCapsuleInterruptedItems,
+  type CapsuleTask,
+  type TaskGroup,
+  type TaskTone,
 } from './workbenchTaskRetryHelper';
 import {
   BG_TASK_RENDER_CAP,
@@ -40,7 +52,7 @@ import {
 } from './browserResearchClient';
 import { deriveChildActivity } from './messageGrouping';
 import { activeBrowserUrl, compactUrl } from './multimodalEvidence';
-import { roleLabel } from './toolMeta';
+import { formatChildHeaderRole } from '../../shared/store/agentRoleLabel';
 import { formatInterruptedWorkDetail } from './interruptedWorkFormat';
 import { renderAgentErrorMessage } from '../../shared/utils/agentErrorDisplay';
 import { useEnhancedGenerationRuntime } from '../../shared/hooks/useEnhancedGenerationRuntime';
@@ -51,6 +63,7 @@ import {
 } from '../../shared/store/enhancedGenerationRuntimeStore';
 import {
   OPEN_WORKBENCH_TASK_CAPSULE_EVENT,
+  requestScrollWritingPhaseTop,
   selectRecentFailedEnhancedGoals,
   useDismissedEnhancedGoalIds,
 } from '../../shared/components/enhanced';
@@ -58,34 +71,6 @@ import {
   buildEnhancedCapsuleTasks,
   WorkbenchEnhancedFailuresSection,
 } from './WorkbenchEnhancedFailuresSection';
-
-/** Finished background tasks stay listed this long (matches the footer copy). */
-const RECENT_DONE_MS = 10 * 60_000;
-type TaskGroup = 'waiting' | 'interrupted' | 'running' | 'unread' | 'done';
-type TaskTone = 'run' | 'warn' | 'ok' | 'err';
-type CapsuleTask = {
-  key: string;
-  group: TaskGroup;
-  tone: TaskTone;
-  kind: string;
-  name: string;
-  phase: string;
-  errorHint?: string;
-  meta?: string;
-  autoResumedBadge?: string;
-  open?: { label: string; disabled?: boolean; keepPopoverOpen?: boolean; run: () => void };
-  resume?: { label: string; disabled?: boolean; run: () => void };
-  stop?: () => void;
-  stopLabel?: string;
-  stopDisabled?: boolean;
-};
-const TONE_BY_BG_STATUS: Record<string, TaskTone> = {
-  running: 'run',
-  completed: 'ok',
-  failed: 'err',
-  interrupted: 'warn',
-  aborted: 'ok',
-};
 export interface WorkbenchTaskCapsuleProps {
   locale: string;
   triggerRef?: RefObject<HTMLButtonElement | null>;
@@ -102,11 +87,15 @@ export function WorkbenchTaskCapsule({
   onShowAll,
 }: WorkbenchTaskCapsuleProps) {
   const { t } = useI18n(locale);
-  const s = useAppStore(
+  const appS = useAppStore(
     useShallow((state) => ({
       bgTasks: state.bgTasksByChildSession,
       resumingBgTaskIds: state.resumingBgTaskIds,
       interruptedWorkItems: state.interruptedWorkItems,
+      interruptedBannerDismissed: state.interruptedBannerDismissed,
+      interruptedBannerDismissedByProject: state.interruptedBannerDismissedByProject,
+      runOutcomeBySession: state.runOutcomeBySession,
+      novelChapters: state.novelChapters,
       recoveringAll: state.recoveringInterruptedWork,
       recoveringItemIds: state.recoveringItemIds,
       projectPath: state.currentProject?.path,
@@ -118,11 +107,6 @@ export function WorkbenchTaskCapsule({
       sessions: state.agentSessions,
       chainRuns: state.chainRunBySession,
       chainAnchors: state.chainRunAnchorByProject,
-      diRuns: state.diRuns,
-      diCurrentRunId: state.diCurrentRunId,
-      diCurrentDetail: state.diCurrentDetail,
-      diReadingSessions: state.diReadingSessions,
-      diRequestOpenWorkbench: state.diRequestOpenWorkbench,
       modelRetryBySession: state.modelRetryBySession,
       switchAgentSession: state.switchAgentSession,
       resumeAgentBgTask: state.resumeAgentBgTask,
@@ -132,6 +116,16 @@ export function WorkbenchTaskCapsule({
       unreadReplyBySession: state.unreadReplyBySession,
     })),
   );
+  const diS = useDeepInquiryStore(
+    useShallow((state) => ({
+      diRuns: state.diRuns,
+      diCurrentRunId: state.diCurrentRunId,
+      diCurrentDetail: state.diCurrentDetail,
+      diReadingSessions: state.diReadingSessions,
+      diRequestOpenWorkbench: state.diRequestOpenWorkbench,
+    })),
+  );
+  const s = { ...appS, ...diS };
   const sessionBadges = useMemo(
     () => s.sessions.map((session) => deriveSessionBadge(s, session.id)),
     [s.sessions, s.agentRunStates, s.pendingQuestionsBySession],
@@ -151,10 +145,9 @@ export function WorkbenchTaskCapsule({
   const enhancedEntries = useEnhancedGenerationRuntimeStore((st) => st.entries);
   const enhancedControl = useEnhancedGenerationRuntimeStore((st) => st.control);
   const mergedEnhancedGoals = useMemo(() => {
-    const byKey = new Map<string, (typeof enhancedRuntime.goals)[number]>();
-    for (const item of enhancedRuntime.goals) {
-      byKey.set(enhancedRuntimeRefKey(item.goal.ref), item);
-    }
+    const byKey = new Map(
+      enhancedRuntime.goals.map((item) => [enhancedRuntimeRefKey(item.goal.ref), item]),
+    );
     if (projectWideSnapshot && !s.draftSession && !s.sessionSwitching) {
       for (const refKey of projectWideSnapshot.refs) {
         if (byKey.has(refKey)) continue;
@@ -238,21 +231,17 @@ export function WorkbenchTaskCapsule({
       if (!s.projectPath || !sameProjectPath(detail.projectPath, s.projectPath)) return;
       setBrowserError(null);
       setBrowserSessions((prev) => {
-        const exists = prev.some((item) => item.session.sessionId === detail.sessionId);
+        const nextItem = { session: detail.result.session, snapshot: detail.result.snapshot };
         if (detail.result.session.state === 'closed') {
           return prev.filter((item) => item.session.sessionId !== detail.sessionId);
         }
-        if (exists) {
-          return prev.map((item) =>
-            item.session.sessionId === detail.sessionId
-              ? {
-                  session: detail.result.session,
-                  snapshot: detail.result.snapshot ?? item.snapshot,
-                }
-              : item,
-          );
-        }
-        return [...prev, { session: detail.result.session, snapshot: detail.result.snapshot }];
+        return prev.some((item) => item.session.sessionId === detail.sessionId)
+          ? prev.map((item) =>
+              item.session.sessionId === detail.sessionId
+                ? { session: nextItem.session, snapshot: nextItem.snapshot ?? item.snapshot }
+                : item,
+            )
+          : [...prev, nextItem];
       });
     });
   }, [s.projectPath]);
@@ -260,10 +249,37 @@ export function WorkbenchTaskCapsule({
   const hasActiveBrowserSession = browserSessions.some((entry) => entry.session.state !== 'closed');
   useEffect(() => {
     if (!s.projectPath || (!open && !hasActiveBrowserSession)) return;
-    const timer = setInterval(() => {
+    let disposed = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const stop = () => {
+      if (timer !== null) {
+        clearTimeout(timer);
+        timer = null;
+      }
+    };
+    const schedule = () => {
+      stop();
+      if (disposed || (typeof document !== 'undefined' && document.hidden)) return;
+      timer = setTimeout(() => {
+        void Promise.resolve(refreshBrowserSessions()).finally(() => {
+          schedule();
+        });
+      }, 10_000);
+    };
+    const handleVisibility = () => {
+      if (typeof document === 'undefined') return;
+      if (document.hidden) return stop();
       void refreshBrowserSessions();
-    }, 10_000);
-    return () => clearInterval(timer);
+      schedule();
+    };
+    schedule();
+    const doc = typeof document === 'undefined' ? undefined : document;
+    doc?.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      disposed = true;
+      stop();
+      doc?.removeEventListener('visibilitychange', handleVisibility);
+    };
   }, [s.projectPath, open, hasActiveBrowserSession, refreshBrowserSessions]);
 
   const runBrowserCommand = useCallback(
@@ -303,17 +319,15 @@ export function WorkbenchTaskCapsule({
 
   const { tasks, overflow, retrySummary } = useMemo(() => {
     const list: CapsuleTask[] = [];
-    const openChain = (sid: string, review: boolean) => () => {
-      const store = useAppStore.getState();
-      store.setActivePage('writing');
-      store.setSelectedChainSessionId(sid);
-      if (review) store.setWritingPhase('review');
+    const open = (sid: string) => () => {
+      const st = useAppStore.getState();
+      if (st.agentExpanded) st.setAgentExpanded?.(false);
+      openWritingRunView(sid);
+      if (st.agentSessionId && st.agentSessionId !== sid) void st.switchAgentSession?.(sid);
+      requestScrollWritingPhaseTop();
     };
     const isActiveChain = (sid: string | null | undefined): sid is string =>
-      sid != null &&
-      (s.chainRuns[sid]?.status === 'running' ||
-        s.chainRuns[sid]?.status === 'paused' ||
-        s.chainRuns[sid]?.status === 'interrupted');
+      sid != null && ['running', 'paused', 'interrupted'].includes(s.chainRuns[sid]?.status ?? '');
     const anchorSid =
       s.projectPath !== undefined
         ? s.chainAnchors[normalizeProjectPathForCompare(s.projectPath)]
@@ -333,19 +347,19 @@ export function WorkbenchTaskCapsule({
         group: isChainInterrupted ? 'interrupted' : paused ? 'waiting' : 'running',
         tone: isChainInterrupted || paused ? 'warn' : 'run',
         kind: t('workbench.tasks.kindChain'),
-        name: node ? nodeDisplayName(node, t) : t('workbench.tasks.kindChain'),
+        name: node ? nodeDisplayName(node, t) : '',
         phase: isChainInterrupted
           ? t('agent.bgTaskInterrupted')
           : paused
             ? t('workbench.tasks.chainPaused')
             : t('agent.bgTaskRunning'),
         meta: t('workbench.tasks.chainStep', {
-          current: chain.completedNodes.length,
+          current: resolveMonotonicCompletedCount(chain),
           total: resolveChainRunTotalSteps(chain),
         }),
         open: {
           label: t(paused ? 'workbench.tasks.answer' : 'workbench.tasks.view'),
-          run: openChain(chainSid, paused),
+          run: open(chainSid),
         },
       });
     }
@@ -355,7 +369,7 @@ export function WorkbenchTaskCapsule({
         group: 'running',
         tone: 'run',
         kind: t('workbench.tasks.kindChild'),
-        name: roleLabel(role.role, t),
+        name: formatChildHeaderRole(role.role, () => '', t),
         phase: t('agent.bgTaskRunning'),
         open: { label: t('workbench.tasks.view'), run: () => onInspectChild(null) },
       });
@@ -388,7 +402,7 @@ export function WorkbenchTaskCapsule({
         group: isRunning ? 'running' : canResumeBg ? 'interrupted' : 'done',
         tone: TONE_BY_BG_STATUS[entry.status] ?? 'ok',
         kind: t('workbench.tasks.kindChild'),
-        name: roleLabel(entry.role, t),
+        name: formatChildHeaderRole(entry.role, () => '', t),
         phase: entry.digest
           ? `${t(bgTaskStatusPresentation(entry.status).key)} · ${entry.digest}`
           : t(bgTaskStatusPresentation(entry.status).key),
@@ -418,15 +432,19 @@ export function WorkbenchTaskCapsule({
               }
             : undefined,
         stop: isRunning
-          ? () => {
-              void abortAgentRun(entry.childSessionId);
-            }
+          ? () =>
+              stopSessionOptimistic(
+                useAppStore.getState,
+                useAppStore.setState,
+                entry.childSessionId,
+                entry.taskId ?? undefined,
+              )
           : undefined,
       });
     }
 
     // Interrupted work items (dialogue-turn / chapter-chain / decon / craft-distill) not already covered by bgEntries or chainRuns
-    for (const item of s.interruptedWorkItems ?? []) {
+    for (const item of selectVisibleCapsuleInterruptedItems(s)) {
       const kindStr = item.kind as string;
       if (kindStr === 'bg-task' || kindStr === 'bg_task') continue;
       if (
@@ -667,11 +685,7 @@ export function WorkbenchTaskCapsule({
     enhancedReadError;
 
   // Elapsed times and the recent-finish window are minute-grained; refresh while anything is listed.
-  useEffect(() => {
-    if (!visible) return;
-    const timer = setInterval(() => setNow(Date.now()), 30_000);
-    return () => clearInterval(timer);
-  }, [visible]);
+  useManagedTick(30_000, visible, () => setNow(Date.now()));
 
   if (!visible) return null;
 
@@ -715,7 +729,7 @@ export function WorkbenchTaskCapsule({
           aria-expanded={open}
           aria-controls={open ? popoverId : undefined}
           aria-label={ariaLabel}
-          title={t('workbench.tasks.title')}
+          title={ariaLabel}
         >
           <StatusIndicator
             status={capsuleStatus}
@@ -735,6 +749,7 @@ export function WorkbenchTaskCapsule({
               title={t('workbench.tasks.waitingDot', { count: warningDotCount })}
             />
           )}
+          <FluentIcon name="history" className="wb-task-capsule-icon" aria-hidden />
           <FluentIcon
             name="chevronDown"
             className={`wb-task-capsule-chevron${open ? ' is-open' : ''}`}
@@ -821,9 +836,11 @@ export function WorkbenchTaskCapsule({
                     />
                     <span className="wb-task-name">
                       <em>{task.kind}</em>
-                      <span className="wb-task-name-text" title={task.name}>
-                        {task.name}
-                      </span>
+                      {task.name && (
+                        <span className="wb-task-name-text" title={task.name}>
+                          {task.name}
+                        </span>
+                      )}
                       {task.autoResumedBadge && (
                         <span
                           className="wb-task-auto-resumed-badge"
@@ -891,13 +908,7 @@ export function WorkbenchTaskCapsule({
               ? t('agent.bgTaskOverflow', { count: overflow })
               : t('workbench.tasks.doneHint')}
           </span>
-          <Link
-            as="button"
-            onClick={() => {
-              setOpen(false);
-              onShowAll();
-            }}
-          >
+          <Link as="button" onClick={() => (setOpen(false), onShowAll())}>
             {t('workbench.tasks.showAll')}
           </Link>
         </div>

@@ -7,42 +7,44 @@ import {
 } from './read-context';
 import { sourceRefSchema } from './source-lifecycle';
 import { readEvidenceBudgetSchema } from './read-evidence';
+import { sceneGraphSchema } from './creativeFields/sceneGraph';
+import { promiseRegistrySchema } from './creativeFields/promiseRegistry';
+import { episodeOutlinesSchema } from './creativeFields/outlineV2SchemaAndHelpers';
 import {
-  sceneGraphSchema,
-  promiseRegistrySchema,
-  episodeOutlinesSchema,
   infoReleaseMapSchema,
   manipulationDirectiveSchema,
   emotionPointSchema,
   emotionCurveSchema,
-} from './creative-fields';
-import type { EmotionPoint, EmotionCurve } from './creative-fields';
+  type EmotionPoint,
+  type EmotionCurve,
+} from './creativeFields/curvesAndInfoRelease';
 import {
   type SettingPrefixInput,
   type SettingPrefixOptions,
   type PinnedPrefixItem,
 } from './setting-prefix';
-import type { NarrativePov } from './read-context';
 import { isSceneInEpisode } from './scene-graph-analytics';
 import { compileSettingContext } from './setting-assembly';
 import { estimateSettingsSegments } from './compile-report';
-import { chapterBriefSchema } from './chapter-brief';
-import type { ChapterBrief } from './chapter-brief';
-import { briefEmotionTargetSchema } from './chapter-brief';
-import type { BriefEmotionTarget } from './chapter-brief';
+import {
+  chapterBriefSchema,
+  briefEmotionTargetSchema,
+  type ChapterBrief,
+  type BriefEmotionTarget,
+} from './chapter-brief';
 import type { RevisionGuardArtifact } from './revision-guard';
 import type { ResearchSuspension } from './research-brief';
 import {
+  collectRelevantDecisions,
   storyDecisionDraftSchema,
   storyDecisionSchema,
+  type StoryDecision,
   type StoryDecisionDraft,
 } from './story-decision';
-import type { StoryDecision } from './story-decision';
 import { revisionIntentSchema } from './revision-intent';
-// 链流程重排 W4（R6 链外重提取）：story-sync 再提取产物 + PatchReview envelope 形态（ReExtractChapterResult）。
 import type { NovelStorySyncPayload } from './novel-orchestration';
 import type { FieldPatchEntry } from './project-patch';
-import { collectRelevantDecisions } from './story-decision';
+import { FINDING_BASIS_VALUES, isAuthenticityFindingLocator } from './chapter-integration';
 
 const chapterPromiseFields = {
   captureId: zValue.string().min(1),
@@ -201,158 +203,43 @@ export function chapterReviewContext(artifacts: Readonly<Record<string, unknown>
   };
 }
 
-// ── Story 4.0 写章战术链段：initialArtifacts 组装纯函数（design §4.8 / implement.md 6.1/6.2）──
-//
-// leader `write_chapter` tool（agent）+ dogfood `closure:run-chapter-chain` IPC（shell）两入口都需要把
-// project.yaml 的 scene_graph + 设定（2.3 compileSettingPrefix）+ ChapterBrief（leader 填）+ promise_registry
-// 组装成链段 initialArtifacts。本函数抽出共享组装逻辑（DRY），两入口各用各的方式拿 ProjectDocument
-// （agent 直读 project.yaml + js-yaml；shell 用 local-bff loadProject 带迁移），然后都调本函数。
-//
-// 范式判据（ADR-3 / .trellis/spec/core/creative-vs-mechanical）：组装 = 纯代码机械拼装（查询/汇编），
-// 非语义判断——scene_graph 透传 / 设定 prefix 编译已由 2.3 纯函数负责 / ChapterBrief 透传 leader 填的 LLM 段。
-// 不判「这张设定卡重不重要」「这段 brief 好不好」（归 LLM）。
-//
-// settings_context artifact shape：draft-writer 节点 `scalarOf(artifacts['settings_context'])` 直注 yaml
-// `{{projectContext}}` —— 故本函数把设定前缀的 PinnedPrefixItem[] 渲染成单个字符串（label + content 拼接）。
-// 4.0 用 `compileSettingPrefix`；4.1 升级为 `compileSettingContext`——拿 layout 契约标记（prefix|breakpoint|suffix）
-// + stablePrefix；dynamicSuffix 空（按需检索内容走写手自查工具循环〔8.4〕，非 settings_context；dynamicSuffix
-// 缓存接线 defer C3）。draft-writer 消费不变（仍注 `{{projectContext}}` 标量），但源升级为 layout 契约 + 为 C3 cache_control
-// wiring 准备（breakpoint 实际注入 = Epic C3）。
-//
-// ⚠️ 4.1 决策点 1（设定消费路线 = A：artifact 深化，保持单次 generate）：设定消费在链段 child session（短命，
-// 单次 generate），pinned 接入无跨场景 cache 收益（cache_control wiring 是 C3）→ 保持 artifact 注入路径，
-// 不转 session.pinnedContext。stablePrefix → pinnedContextItem 转 + cache_control wiring defer Epic C3
-// （context-management.md 4.1 wiring L62-70）。
-//
-// 落点 shared-contracts（design §5）：跨包共享（agent tool + shell IPC 都用）。纯函数（无 fs/db/LLM）→
-// 可 plain vitest 单测。零 migration（新文件）。
-//
-// expected_downstream_consumers:
-// - Story 4.0 Step 6.1：agent `tool/write-chapter.ts` 读 project.yaml 后调本函数 → runChapterChain。
-// - Story 4.0 Step 6.2：shell `ipc/closureChainIpc.ts` loadProject 后调本函数 → runtime.runChapterChain。
-// - Story 4.1：settings_context 升级为 compileSettingContext（layout 契约 + stablePrefix；pinned 转 + cache wiring defer C3）。
+// ── Story 4.0 initialArtifacts assembly helpers ──
 
-/** scene_graph zod schema 推导类型（creative-fields 已导出 SceneGraph；此处仅取 schema 做 safeParse）。 */
 type SceneGraph = z.infer<typeof sceneGraphSchema>;
-/** promise_registry zod schema 推导类型（creative-fields 已导出 PromiseRegistry；此处仅取 schema 做 safeParse）。 */
 type PromiseRegistry = z.infer<typeof promiseRegistrySchema>;
-/** episode_outlines zod schema 推导条目类型（episodeOutlineSchema 已导出，EpisodeOutline type 未显式导出）。 */
 type EpisodeOutline = z.infer<typeof episodeOutlinesSchema>[number];
-/** info_release_map zod schema 推导类型（creative-fields 已导出 InfoReleaseMap；此处仅取 schema 做 safeParse）。 */
 type InfoReleaseMap = z.infer<typeof infoReleaseMapSchema>;
 
-/**
- * Story 2.5：genreContract artifact commitments 条目的 element schema（per-element safeParse 防腐，
- * mirror storyDecisionSchema 同哲学 CR-4.1-07）。mirror creativeBriefSchema.commitments 的 element shape
- * （`{type:string.min(1), content:string.min(1)}`，creative-fields.ts:83-86）——独立定义非引用 shape，避免
- * schema 耦合（creativeBriefSchema 的其他必填字段如 rawRequirement 不影响 genreContract 抽取）。
- */
 const commitmentEntrySchema = zValue.object({
   type: zValue.string().min(1),
   content: zValue.string().min(1),
 });
 
-/**
- * Story 2.5：genreContract artifact shape（Reader-Audit `contract` 维数据源，design §2.2 / §4）。
- *
- * 三字段从 creative_brief / world_setting safeParse 后抽（mirror promise_registry 组装模式）：
- * - `commitments`：用户定的核心承诺（`{type,content}[]`，from `creative_brief.commitments`）。
- * - `genre_tags`：题材标签（`string[]`，from `creative_brief.genre_tags`）。
- * - `world_constitution`：世界 impossible list（`string[]`，from `world_setting.world_constitution`）。
- *
- * 范式判据（ADR-3 / `.trellis/spec/core/creative-vs-mechanical.md`）：本 artifact 是机械组装（查询/汇编），
- * 「正文是否违背用户定的核心承诺 / 世界规则」归 L2 LLM 语义裁判（multi-review-agent `contract` 维，
- * 砍旧硬 BLOCK 纯代码引擎假信心门，design §4.1「Subvert execution, not contract」）。graceful：三字段全空
- * → 注入空子段（review `?? ''` → 空串 → 跳过 contract 维不报，mirror promiseLedger empty 哲学）。
- *
- * expected_downstream_consumers:
- * - Story 2.5：Reader-Audit review 节点 `{{genreContract}}` templateVar → multi-review-agent.yaml
- *   `contract` 维判违背（`Contract.commitment-violation` 核心承诺 BLOCK / `Contract.world-rule-break`
- *   世界规则 WARN）。route 边界：`contract` 维 dim name 不含 narrative|discourse 等 hasNarrativeFeatureBlock
- *   正则词 → block 走 route LLM 判常 auto_revise（守 ADR-17，design §1）。
- * - Story 9.4（已兑现）：genreContract.genre_tags 是 Reader-Audit 节点代码侧 fetch query_craft
- *   （craft_type='playbook'、tags=genre_tags、k≤2，mirror fetchExistingPromises registry 直调）的数据源
- *   ——命中 playbook 注入 `{{playbookRefs}}` 对照材料，narrative-feature 维 `trope-staleness` 判定任务
- *   消费（只 warn 不 block）。genre 富信息 schema 扩展无消费者不做（genre_tags 已在 artifact）。
- */
+/** Reader-Audit `contract` dimension input assembled from creative_brief and world_setting. */
 export interface GenreContractArtifact {
-  /** 用户定的核心承诺（from creative_brief.commitments，2.4 additive optional / .default([])）。 */
   commitments: Array<{ type: string; content: string }>;
-  /** 题材标签（from creative_brief.genre_tags，自由值 string[]，2.4 additive optional / .default([])）。 */
   genre_tags: string[];
-  /** 世界 impossible list（from world_setting.world_constitution，2.4 additive optional）。 */
   world_constitution: string[];
 }
 
-/**
- * assembleChapterChainArtifacts 输入：ProjectDocument 中链段组装所需字段子集。
- *
- * 扩展 `SettingPrefixInput`（creative_brief/world_setting/asset_cards，2.3 稳定前缀源）加链段专属字段：
- * scene_graph（brief-compiler #6 汇编 + draft-writer storyPlan）/ promise_registry（brief-compiler #7
- * compilePromiseTasks 消费 + story-sync 读）/ episode_outlines（brief-compiler 连续性标注用 episode index）/
- * story_decisions（brief-compiler #8 openDecisions 消费，from project.yaml novel.story_decisions[]，4.1 Step 3）。
- *
- * 完整 ProjectDocument（loadProject 产出 / project.yaml 解析）结构上满足本类型（超集）。story_decisions
- * 在 project.yaml 中嵌于 novel 下，两入口（write-chapter / closureChainIpc）负责从 novel.story_decisions[]
- * 抽出填入此 flat 字段（assemble 统一从此读）。
- */
+/** Subset of ProjectDocument required to assemble chapter-chain initialArtifacts. */
 export type ChapterChainProjectInput = SettingPrefixInput & {
   scene_graph?: SceneGraph;
   promise_registry?: PromiseRegistry;
   episode_outlines?: EpisodeOutline[];
-  /** 创作决策 ADR（from project.yaml novel.story_decisions[]，4.1 Step 3；brief-compiler #8 消费）。 */
   story_decisions?: StoryDecision[];
-  /** InfoReleaseMap（from project.yaml info_release_map，6.1 creative field；brief-compiler #3 compileInfoRelease 消费）。 */
   info_release_map?: InfoReleaseMap;
-  /** EmotionCurve（from project.yaml emotion_curve，5.1 creative field；brief-compiler #10 compileEmotionTarget 消费，5.2）。 */
   emotion_curve?: EmotionCurve;
-  /**
-   * GrowthCurve（from project.yaml growth_curve，1.1 creative field）。Story 4.4 completeness-verify-node L1
-   * 候选汇编消费（角色弧 under-developed 数据源，design §4）。assemble **不注入此字段**进 artifact（4.4 节点
-   * 需直读 raw，caller fetch mirror world_state_snapshot/asset_cards optional 注入模式）。raw 形态多样
-   * （单条 / array / Record<id, curve>），readGrowthCurves 守卫统一归一为 GrowthCurve[]（arc-coverage.ts 单源，8.5 上提）。
-   */
   growth_curve?: unknown;
-  /**
-   * 项目级主题字符串（from project.yaml meta.theme）。Story 4.4 completeness-verify-node L1 主题候选汇编消费
-   * （design §4 主题挣得 missing 数据源）。assemble **不注入此字段**——caller fetch 注入 project_theme artifact
-   * （mirror growth_curve / world_state_snapshot optional 注入模式）。creative_brief.theme 作 sibling 声明主题源。
-   */
   project_theme?: string;
 };
 
-/**
- * 把 `compileSettingPrefix` 产的 PinnedPrefixItem[] 渲染成单个字符串供 draft-writer `{{projectContext}}` 注入。
- *
- * 渲染：每项 `label：\ncontent`，项间空行分隔。空 items → 空串（draft-writer 优雅消费空 projectContext）。
- * priority 降序已由 compileSettingPrefix 保证（core 设定靠前）。
- */
 function renderSettingPrefixToString(items: readonly PinnedPrefixItem[]): string {
   if (items.length === 0) return '';
   return items.map((item) => `${item.label}：\n${item.content}`).join('\n\n');
 }
 
-/**
- * 组装写章链段 initialArtifacts（design §4.8 / implement.md 6.1/6.2）。
- *
- * 产出 artifact keys（对齐链段节点 requiredArtifactKeys）：
- * - `scene_graph`：from project.scene_graph（缺 → 空图 {nodes:[],edges:[],lines:[]}，schema 默认）。
- * - `settings_context`：from compileSettingContext(project).stablePrefix 渲染成字符串（稳定前缀 + layout 契约；按需检索内容走写手自查工具循环〔8.4〕，dynamicSuffix 缓存接线 defer C3）。
- * - `chapter_brief_input`：`{episodeId, brief: chapterBrief ?? {}}`（brief-compiler 读此透传 LLM 段 #1-5,10）。
- * - `promise_registry`：from project.promise_registry（缺 → {promises:[],beats:[],version:0}，schema 默认；brief-compiler #7 compilePromiseTasks + story-sync 消费）。
- * - `info_release_map`：from project.info_release_map（缺 → {entries:[],version:0}，schema 默认；brief-compiler #3 compileInfoRelease 消费，6.3）。
- * - `emotion_curve`：from project.emotion_curve（缺 → 空 curve，schema 默认；brief-compiler #10 compileEmotionTarget 消费，5.2）。
- * - `episode_outlines`（optional）：from project.episode_outlines（brief-compiler 连续性标注用；缺则降级）。
- * - `story_decisions`：from project.story_decisions（4.1 Step 3；per-element safeParse 防腐，CR-4.1-07：
- *   坏条目单独丢弃不清空整个数组；brief-compiler #8 openDecisions filter status:'open' 消费）。
- * - `genreContract`：from creative_brief.{commitments,genre_tags} + world_setting.world_constitution（Story 2.5；
- *   safeParse 防御，失败 → 空子段；Reader-Audit `contract` 维数据源，graceful 空承诺 → review 跳过不报）。
- *
- * @param project       loaded ProjectDocument 子集（ChapterChainProjectInput）。
- * @param episodeId     本章目标 episode id（承载树原子，refs episode_outlines[].id）。
- * @param chapterBrief  leader 填的 ChapterBrief LLM 段（#1-5,10）；缺 → 空 brief（brief-compiler 填 #6）。
- * @returns  initialArtifacts record（注入 runChapterChain）。
- */
+/** Assemble deterministic initialArtifacts for `runChapterChain`. */
 function collectEpisodeActiveCardIds(
   sceneGraph: SceneGraph,
   episodeOutlines: readonly EpisodeOutline[] | undefined,
@@ -360,29 +247,19 @@ function collectEpisodeActiveCardIds(
   extraActiveCardIds?: readonly string[],
 ): string[] {
   const ids = new Set<string>();
+  const addId = (v: unknown) => {
+    if (typeof v === 'string' && v.trim().length > 0) ids.add(v.trim());
+  };
   const context =
     episodeOutlines && episodeOutlines.length > 0 ? { episodes: episodeOutlines } : undefined;
   for (const node of sceneGraph.nodes) {
-    if (!isSceneInEpisode(node, episodeId, context)) continue;
-    for (const ref of node.assetRefs ?? []) {
-      if (typeof ref === 'string' && ref.trim().length > 0) {
-        ids.add(ref.trim());
-      }
+    if (isSceneInEpisode(node, episodeId, context)) {
+      for (const ref of node.assetRefs ?? []) addId(ref);
     }
   }
   const matchedEpisode = episodeOutlines?.find((ep) => ep.id === episodeId);
-  if (matchedEpisode) {
-    for (const prog of matchedEpisode.character_progressions ?? []) {
-      if (typeof prog.characterId === 'string' && prog.characterId.trim().length > 0) {
-        ids.add(prog.characterId.trim());
-      }
-    }
-  }
-  for (const id of extraActiveCardIds ?? []) {
-    if (typeof id === 'string' && id.trim().length > 0) {
-      ids.add(id.trim());
-    }
-  }
+  for (const prog of matchedEpisode?.character_progressions ?? []) addId(prog.characterId);
+  for (const id of extraActiveCardIds ?? []) addId(id);
   return [...ids];
 }
 
@@ -392,14 +269,11 @@ export function assembleChapterChainArtifacts(
   chapterBrief?: ChapterBrief,
   settingOptions?: SettingPrefixOptions,
 ): Record<string, unknown> {
-  // scene_graph：safeParse 防御（project.yaml 可能带未来字段 / 坏 shape）；失败 → 空图降级（不阻塞链段）。
   const sceneResult = sceneGraphSchema.safeParse(project.scene_graph ?? {});
   const sceneGraph: SceneGraph = sceneResult.success
     ? sceneResult.data
     : sceneGraphSchema.parse({});
 
-  // promise_registry：safeParse 同理；失败 → 空 registry（story-sync rules 路径容忍空）。
-  // .parse({promises:[],beats:[],version:0}) 应用 schema defaults（updatedBy 等）——直写 literal 缺默认字段不满足输出类型。
   const registryResult = promiseRegistrySchema.safeParse(
     project.promise_registry ?? { promises: [], beats: [], version: 0 },
   );
@@ -407,8 +281,6 @@ export function assembleChapterChainArtifacts(
     ? registryResult.data
     : promiseRegistrySchema.parse({ promises: [], beats: [], version: 0 });
 
-  // info_release_map：safeParse 同理（mirror promise_registry，6.3）；失败 → 空 map（brief-compiler compileInfoRelease
-  // 降级 []，不阻塞链段）。.parse({entries:[],version:0}) 应用 schema defaults（updatedBy 等）。
   const infoReleaseResult = infoReleaseMapSchema.safeParse(
     project.info_release_map ?? { entries: [], version: 0 },
   );
@@ -416,11 +288,6 @@ export function assembleChapterChainArtifacts(
     ? infoReleaseResult.data
     : infoReleaseMapSchema.parse({ entries: [], version: 0 });
 
-  // emotion_curve：safeParse 同理（mirror info_release_map，5.2）；失败 → 空 curve（brief-compiler compileEmotionTarget
-  // 降级 undefined，不阻塞链段）。⚠ emotionCurveSchema.unit 无 .default()（required enum），fallback 须显式
-  // 给 unit:'scene'（D-5.1-1：Director per-scene 产 → unit=scene），否则 .parse({}) 抛违「不抛」契约。points/
-  // emotional_promises/catharsis_points 有 .default([])。emotionCurveSchema 无 version/updatedBy 字段（field 级
-  // sync version 在 field_metadata，mirror emotion_curve 简洁形态）。
   const emotionCurveResult = emotionCurveSchema.safeParse(
     project.emotion_curve ?? { unit: 'scene' },
   );
@@ -428,14 +295,6 @@ export function assembleChapterChainArtifacts(
     ? emotionCurveResult.data
     : emotionCurveSchema.parse({ unit: 'scene' });
 
-  // genreContract（Story 2.5）：creative_brief.commitments + creative_brief.genre_tags +
-  // world_setting.world_constitution 三字段组。**直接防御性字段抽取**（mirror compileSettingPrefix
-  // field access pattern——setting-prefix.ts buildCreativeBriefItem/buildWorldSettingItem 同样直读字段非 full
-  // schema safeParse）。理由：creativeBriefSchema.rawRequirement 是 required 无 default——full schema safeParse
-  // 会因无关字段缺失（如测试 fixture / partial yaml）失败，coupling genreContract 抽取到无关 schema 约束。
-  // genreContract 只消费 commitments/genre_tags/world_constitution 三字段，只校验这三字段（per-element safeParse
-  // mirror story_decisions CR-4.1-07 哲学）。范式判据（ADR-3 / design §4.1）：artifact 组装 = 纯代码机械
-  // （查询/汇编），「正文是否违背承诺」归 L2 LLM 语义裁判（砍旧硬 BLOCK 假信心门）。
   const briefRaw = project.creative_brief;
   const worldRaw = project.world_setting;
   const genreContract: GenreContractArtifact = {
@@ -459,16 +318,11 @@ export function assembleChapterChainArtifacts(
       : [],
   };
 
-  // story_decisions：per-element safeParse + filter（CR-4.1-07：旧 `storyDecisionSchema.array().safeParse`
-  // 是 all-or-nothing——一条坏决策（如缺必填 risk）清空整个数组 → brief #8 openDecisions 全丢，主笔收不到
-  // open 决策警告。改逐条 safeParse：坏条目单独丢弃 + 好条目保留）。shared-contracts 无 logger → silent
-  // filter（坏条目丢弃不记日志；brief-compiler #8 filter open 决策容忍空）。
   const storyDecisions: StoryDecision[] = (project.story_decisions ?? []).flatMap((d) => {
     const parsed = storyDecisionSchema.safeParse(d);
     return parsed.success ? [parsed.data] : [];
   });
 
-  // settings_context：稳定前缀直注 draft-writer；默认 chapter POV（'reader' 防剧透）+ 本集在场卡 + 透传 allowAdult/cardSchema。
   const activeCardIds = collectEpisodeActiveCardIds(
     sceneGraph,
     project.episode_outlines,
@@ -488,10 +342,6 @@ export function assembleChapterChainArtifacts(
     resolvedSettingOptions,
   );
   const settingsContext = renderSettingPrefixToString(prefixItems);
-  // Story 8.4 B1（design §2.1）：设定侧编译点段报告（逐 PinnedPrefixItem 一段，token 估算单源
-  // estimateTextTokens）——随 initialArtifacts 携带到链内，brief-compiler 节点（总额判定汇总点 D3）与
-  // brief 侧段报告汇总判档。**本编译点不判总额**（两编译点不各自判总额）；设定侧无 L1/L2 降级动作
-  // （铁律目录/指针 + 整体骨架单元，无机械子项通道——膨胀落 L3 人裁，见 estimateSettingsSegments 注释）。
   const settingsContextReport = estimateSettingsSegments(prefixItems);
 
   const artifacts: Record<string, unknown> = {
@@ -502,14 +352,10 @@ export function assembleChapterChainArtifacts(
     info_release_map: infoReleaseMap,
     emotion_curve: emotionCurve,
     story_decisions: storyDecisions,
-    // Story 2.5：Reader-Audit contract 维数据源（design §2.2 / §4）。review 节点 `{{genreContract}}`
-    // templateVar 消费 → multi-review-agent.yaml 判违背。graceful 空子段 → review 跳过 contract 维不报。
     genreContract,
-    // Story 8.4 B1：设定侧编译点段报告（brief-compiler 汇总点消费；见上 settingsContextReport 注释）。
     settings_context_report: settingsContextReport,
   };
 
-  // episode_outlines optional 注入（brief-compiler 连续性标注用；缺则连续性降级，场列表仍准确）。
   if (project.episode_outlines) {
     artifacts.episode_outlines = project.episode_outlines;
   }
@@ -517,22 +363,260 @@ export function assembleChapterChainArtifacts(
   return artifacts;
 }
 
-// ── CR-7：`closure:run-chapter-chain` IPC 入口 Zod 校验 ──
-//
-// write_chapter agent tool 有 chapterBriefSchema 校验（write-chapter.ts params），但 dogfood IPC 入口
-// 此前裸接收 RunChapterChainInput（无 Zod 守门）——两入口不一致。CR-7 补 IPC 入口校验：复用
-// chapterBriefSchema.optional()（单源真值，非重造）+ projectPath/episodeId required + sceneIds/chapterId
-// optional。handler（closureChainIpc.ts）入口 safeParse → 失败按 spec 模式 A 返 {status:'error', errors:[...]}。
-//
-// 零 migration：纯 additive（新导出 schema），不改 RunChapterChainInput type（结构兼容）。
+export const CHAPTER_CHECKPOINT_PROFILES = [
+  'autonomous',
+  'final_review',
+  'brief_and_final',
+] as const;
+export type ChapterCheckpointProfile = (typeof CHAPTER_CHECKPOINT_PROFILES)[number];
+export const chapterCheckpointProfileSchema = zValue.enum(CHAPTER_CHECKPOINT_PROFILES);
 
-/**
- * `closure:run-chapter-chain` IPC 请求体 Zod schema（CR-7）。
- *
- * 复用 chapterBriefSchema.optional()（leader 填的 LLM 段 #1-5,10，全 optional 容忍）。
- * projectPath/episodeId required（loadProject + brief-compiler 必需）；sceneIds/chapterId optional。
- * chapterId（4.1 Step 4）：用户工作台选章直传，绕过 episode.index→sort_order 映射推断（优先）。
- */
+export type FiveSignalAuditKey = 'goal' | 'polarity' | 'infoGap' | 'staging' | 'voice';
+export type FiveSignalAuditStatus = 'pass' | 'elevated' | 'drifted' | 'na';
+
+export type SceneCraftFindingSummary = {
+  sceneId?: string;
+  dimension: string;
+  severity: 'info' | 'warn' | 'block';
+  summary: string;
+  quote?: string;
+  suggestion?: string;
+};
+
+export type FiveSignalAuditSummary = {
+  fiveSignals: Record<FiveSignalAuditKey, FiveSignalAuditStatus>;
+  classification?: string;
+  recommendedAction?: string;
+  organicElevationHighlights: string[];
+  executionDriftBlockers: string[];
+  sceneCraftFindings: SceneCraftFindingSummary[];
+};
+
+export type NeedsVerificationItemSummary = {
+  id?: string;
+  claim: string;
+  reason?: string;
+  severity?: string;
+  quote?: string;
+};
+
+export interface ChainNodeArtifactFindingRow {
+  label: string;
+  severity: string;
+  quote: string;
+  note: string;
+}
+
+export type ChainNodeArtifactSummary =
+  | { kind: 'brief-card'; brief: Record<string, unknown> }
+  | { kind: 'items'; label: string; items: string[]; total: number }
+  | {
+      kind: 'findings';
+      verdict?: string;
+      summary: string;
+      findings: ChainNodeArtifactFindingRow[];
+      total: number;
+      fiveSignalAudit?: FiveSignalAuditSummary;
+      needsVerificationCount?: number;
+      needsVerification?: NeedsVerificationItemSummary[];
+    }
+  | {
+      kind: 'route-decision';
+      decision: string;
+      reason: string;
+      fiveSignalAudit?: FiveSignalAuditSummary;
+      needsVerificationCount?: number;
+      needsVerification?: NeedsVerificationItemSummary[];
+    }
+  | { kind: 'line'; line: string };
+
+const FIVE_SIGNAL_STATUS_SET: ReadonlySet<string> = new Set(['pass', 'elevated', 'drifted', 'na']);
+const FIVE_SIGNAL_TEXT_CAP = 200;
+const FIVE_SIGNAL_LIST_CAP = 20;
+const FIVE_SIGNAL_FINDINGS_CAP = 50;
+
+function trimCapped(raw: unknown, cap = FIVE_SIGNAL_TEXT_CAP): string {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  return trimmed.length > cap ? `${trimmed.slice(0, cap)}…` : trimmed;
+}
+
+function toSignalStatus(raw: unknown): FiveSignalAuditStatus {
+  const s = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+  return FIVE_SIGNAL_STATUS_SET.has(s) ? (s as FiveSignalAuditStatus) : 'na';
+}
+
+function collectCappedStrings(raw: unknown, maxItems = FIVE_SIGNAL_LIST_CAP): string[] {
+  if (!Array.isArray(raw)) return [];
+  const out: string[] = [];
+  for (const item of raw) {
+    if (out.length >= maxItems) break;
+    const text = trimCapped(item);
+    if (text) out.push(text);
+  }
+  return out;
+}
+
+const EVIDENCE_PARA_TAG_RE = /\[\s*P[1-9]\d*\s*\]/i;
+function extractQuoteFromEvidence(evidence: string): string | undefined {
+  for (const m of evidence.matchAll(/(?:「([^」]+)」|『([^』]+)』|“([^”]+)”|"([^"]+)")/g)) {
+    const q = (m[1] ?? m[2] ?? m[3] ?? m[4] ?? '').replace(/^\s*\[P\d+\]\s*/i, '').trim();
+    if (q.length >= 4) return q;
+  }
+  return undefined;
+}
+/** Defensively projects `screenwriting_prose_audit` (wrapped result or bare PlanVsDraftAuditVerdict) into FiveSignalAuditSummary. */
+export function projectFiveSignalAuditSummary(raw: unknown): FiveSignalAuditSummary | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const top = raw as Record<string, unknown>;
+  const verdict =
+    top.verdict && typeof top.verdict === 'object' && !Array.isArray(top.verdict)
+      ? (top.verdict as Record<string, unknown>)
+      : top;
+  const sig =
+    verdict.fiveSignals &&
+    typeof verdict.fiveSignals === 'object' &&
+    !Array.isArray(verdict.fiveSignals)
+      ? (verdict.fiveSignals as Record<string, unknown>)
+      : undefined;
+  if (!sig) return undefined;
+  const fiveSignals: Record<FiveSignalAuditKey, FiveSignalAuditStatus> = {
+    goal: toSignalStatus(sig.goalAndObstacleHonor ?? sig.goal),
+    polarity: toSignalStatus(sig.polarityTurnDelivered ?? sig.polarity),
+    infoGap: toSignalStatus(sig.infoGapAndIronyIntact ?? sig.infoGap),
+    staging: toSignalStatus(sig.stagingAndBlockingGrounded ?? sig.staging),
+    voice: toSignalStatus(sig.voiceAndProseCalibrationMatch ?? sig.voice),
+  };
+  const classification = trimCapped(verdict.classification, 64) || undefined;
+  const recommendedAction = trimCapped(verdict.recommendedAction, 64) || undefined;
+  const sceneCraftFindings: SceneCraftFindingSummary[] = [];
+  if (Array.isArray(verdict.sceneCraftFindings)) {
+    for (const entry of verdict.sceneCraftFindings) {
+      if (sceneCraftFindings.length >= FIVE_SIGNAL_FINDINGS_CAP) break;
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+      const rec = entry as Record<string, unknown>;
+      const dimension = trimCapped(rec.dimension, 64);
+      const explicitSummary = trimCapped(rec.summary);
+      const evidence = trimCapped(rec.evidence);
+      const suggestion = trimCapped(rec.suggestion) || trimCapped(rec.recommendation) || undefined;
+      const pTag =
+        explicitSummary && !EVIDENCE_PARA_TAG_RE.test(explicitSummary)
+          ? evidence.match(EVIDENCE_PARA_TAG_RE)?.[0]
+          : undefined;
+      const summary = pTag
+        ? trimCapped(`${pTag} ${explicitSummary}`)
+        : explicitSummary || evidence || suggestion || '';
+      if (!dimension || !summary) continue;
+      const sevRaw = typeof rec.severity === 'string' ? rec.severity.trim().toLowerCase() : '';
+      const classRaw =
+        typeof rec.classification === 'string' ? rec.classification.trim().toLowerCase() : '';
+      const severity: 'info' | 'warn' | 'block' =
+        sevRaw === 'error' || sevRaw === 'block'
+          ? 'block'
+          : sevRaw === 'warning' || sevRaw === 'warn'
+            ? 'warn'
+            : sevRaw === 'info' || classRaw === 'organic_elevation'
+              ? 'info'
+              : 'warn';
+      const sceneId = trimCapped(rec.sceneId, 80) || undefined;
+      const quote =
+        trimCapped(rec.quote) || trimCapped(rec.excerpt) || extractQuoteFromEvidence(evidence);
+      sceneCraftFindings.push({
+        ...(sceneId ? { sceneId } : {}),
+        dimension,
+        severity,
+        summary,
+        ...(quote ? { quote } : {}),
+        ...(suggestion ? { suggestion } : {}),
+      });
+    }
+  }
+  return {
+    fiveSignals,
+    ...(classification ? { classification } : {}),
+    ...(recommendedAction ? { recommendedAction } : {}),
+    organicElevationHighlights: collectCappedStrings(verdict.organicElevationHighlights),
+    executionDriftBlockers: collectCappedStrings(verdict.executionDriftBlockers),
+    sceneCraftFindings,
+  };
+}
+
+/** Projects authenticity `needs-verification` findings (or direct route list) into bounded summaries. */
+export function projectNeedsVerificationSummaries(
+  reviewLatest: unknown,
+  routeRec?: Record<string, unknown>,
+  fallbackList?: unknown,
+): { count: number; items: NeedsVerificationItemSummary[] } | undefined {
+  const review =
+    reviewLatest && typeof reviewLatest === 'object' && !Array.isArray(reviewLatest)
+      ? (reviewLatest as Record<string, unknown>)
+      : undefined;
+  const items: NeedsVerificationItemSummary[] = [];
+  let total = 0;
+  if (review && Array.isArray(review.dimensions)) {
+    for (const dim of review.dimensions) {
+      if (!dim || typeof dim !== 'object' || Array.isArray(dim)) continue;
+      const d = dim as Record<string, unknown>;
+      if (!Array.isArray(d.findings)) continue;
+      for (const f of d.findings) {
+        if (!f || typeof f !== 'object' || Array.isArray(f)) continue;
+        const finding = f as Record<string, unknown>;
+        if (finding.severity !== 'info' || finding.flag !== 'needs-verification') continue;
+        if (!isAuthenticityFindingLocator(d.name, finding.subClass)) continue;
+        const quote = trimCapped(finding.quote);
+        if (!quote) continue;
+        total += 1;
+        if (items.length >= 10) continue;
+        const basis = FINDING_BASIS_VALUES.find((v) => v === finding.basis);
+        const reason =
+          trimCapped(finding.explanation, 80) ||
+          trimCapped(finding.subClass, 80) ||
+          basis ||
+          undefined;
+        items.push({ claim: quote, ...(reason ? { reason } : {}), severity: 'info', quote });
+      }
+    }
+    if (total > 0) return { count: total, items };
+  }
+  const rawList = Array.isArray(routeRec?.needsVerification)
+    ? routeRec.needsVerification
+    : Array.isArray(fallbackList)
+      ? fallbackList
+      : undefined;
+  if (!rawList || rawList.length === 0) return undefined;
+  let validCount = 0;
+  for (const raw of rawList) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
+    const item = raw as Record<string, unknown>;
+    const quote = trimCapped(item.quote);
+    const claim = trimCapped(item.claim) || quote;
+    if (!claim) continue;
+    validCount += 1;
+    if (items.length >= 10) continue;
+    const id = trimCapped(item.id, 80) || undefined;
+    const reason = trimCapped(item.reason) || trimCapped(item.explanation) || undefined;
+    const severity = trimCapped(item.severity, 32) || undefined;
+    items.push({
+      ...(id ? { id } : {}),
+      claim,
+      ...(reason ? { reason } : {}),
+      ...(severity ? { severity } : {}),
+      ...(quote ? { quote } : {}),
+    });
+  }
+  if (validCount === 0) return undefined;
+  const declared =
+    typeof routeRec?.needsVerificationTotal === 'number' &&
+    Number.isFinite(routeRec.needsVerificationTotal)
+      ? routeRec.needsVerificationTotal
+      : typeof routeRec?.needsVerificationCount === 'number' &&
+          Number.isFinite(routeRec.needsVerificationCount)
+        ? routeRec.needsVerificationCount
+        : 0;
+  return { count: declared > validCount ? declared : validCount, items };
+}
+
+/** `closure:run-chapter-chain` IPC request schema. */
 export const runChapterChainInputSchema = zValue.object({
   actionId: zValue.string().trim().min(1).max(128),
   projectPath: zValue.string().min(1),
@@ -541,87 +625,41 @@ export const runChapterChainInputSchema = zValue.object({
   chapterBrief: chapterBriefSchema.optional(),
   sceneIds: zValue.array(zValue.string()).optional(),
   chapterId: zValue.string().optional(),
-  // Story 4.3：dogfood 跑链段的自治模式（design §3.5 / §4 映射）。默认 'auto'（全自动 = 4.0-4.6 端到端完成，
-  // 零回归——dogfood 是 dev/test 路径须跑完整章非交互）。传 'suggest'/'readonly' 可测半自动/微操 pause+resume。
-  // （leader write_chapter 路径不从这取——它读 session.permissionMode，KD1。）
+  postWriteMode: zValue.enum(['full_5axis', 'compact_budgeted']).optional(),
+  checkpointProfile: chapterCheckpointProfileSchema.optional(),
   autonomy: zValue.enum(['readonly', 'suggest', 'auto']).default('auto'),
 });
 
-// ── Story 4.3 Step 3：`closure:resume-chapter-chain` IPC 入口 Zod 校验（design §3.5 / controller resume 设计）──
-//
-// resume/redo/abort 走结构化 IPC（**非** leader LLM 解释用户消息）——mirror 4.6 PatchReview accept/reject 模式
-// （UI 直接调结构化入口）。理由（controller）：leader 已决策「写这章」（初始 write_chapter），resume/redo/abort
-// 是该决策的战术续跑，结构化可靠（ADR-17「leader 编排战略」不冲突——战略已定）。范式判据：mode 推导 + resume
-// 分派 = 纯代码机械（非 LLM）。
-//
-// action 三档（mirror write_chapter paused summary 的 resumeOptions）：
-// - continue：resume 续跑（跳已完成节点，design §3.3）。
-// - redo：resume + 移除 redo.nodeId 出 resumedCompletedNodes 让其重跑 + feedback 注入 draft-writer prompt（design §3.4）。
-// - abort：清 chainSnapshot（弃链段）。
-//
-// feedback 仅 redo 用（optional——redo 不带 feedback 也合法，等同「重跑无特殊指令」）。chapterId optional（UI
-// 透传，持久化映射用；与 run-chapter-chain 同语义）。sessionId required = chainSnapshot 所在 parent 会话
-// （leader session / dogfood stub parent）。
-
-/**
- * `closure:resume-chapter-chain` IPC 请求体 Zod schema（Story 4.3 Step 3）。
- *
- * projectPath/sessionId required（路径守卫 + chainSnapshot 读回键）；action 封闭 enum（continue/redo/abort，
- * 机械控制信号）；chapterId/feedback optional。redo 不强制 feedback（空 feedback = 无指令重跑）。
- *
- * Story 7.1 Route 1：加 `revisionIntent` optional（B trigger 选区精修，revision_intent artifact 注入；
- * revisionIntentSchema 守卫 shape）。与 feedback 可共存（feedback 补充说明 / revisionIntent 结构化意图）。
- */
+/** `closure:resume-chapter-chain` IPC request schema. */
 export const resumeChapterChainInputSchema = zValue
   .object({
     projectPath: zValue.string().min(1),
     sessionId: zValue.string().min(1),
     expectedRunId: zValue.string().min(1).optional(),
     chapterId: zValue.string().optional(),
-    // 链流程重排 W2：+ 'accept'（终稿 checkpoint 专属——接受终稿，可携 editedDraft；其余 stage 沿用
-    // continue/redo/abort）。机械控制信号封闭 enum。
     action: zValue.enum(['continue', 'accept', 'redo', 'abort']),
     feedback: zValue.string().optional(),
     revisionIntent: revisionIntentSchema.optional(),
-    // Story 7.2：art-mode force-accept（soft-violation pause 后作者强行放行）。**仅 action=redo 时透传**
-    // （IPC redoOpts 据 guardOverride 切 redo.nodeId=revision-guard-agent；soft-violation pause 时 guard 已在
-    // completedNodes，continue 会跳过 → splice 不发生，故 force-accept 必须 redo）。
+    revisionScope: zValue.enum(['surgical', 'local_patch', 'whole_chapter_reshape']).optional(),
     guardOverride: zValue.enum(['force-accept']).optional(),
-    // 链流程重排 W2（R3 终稿手改通道）：人手改正文**全文**（终稿卡编辑面产出）。resume 入口
-    // （shell）先 F1a 立即落正文（editedDraft 覆写 draft.initial.text + wordCount 机械重算）再续跑
-    // E 段——E 段对改后正文提取。**仅 action=accept 合法**（accept 是终稿 checkpoint 专属动作）。
-    // 与 revisionIntent/feedback 不同：editedDraft 是整稿直给非意图编译——人改不走 optimizer（人改
-    // 是最高权威，三层权威「用户原话硬」）。
     editedDraft: zValue.string().min(1).optional(),
   })
-  // BMad CR CR-001：guardOverride 仅 redo 合法。continue+guardOverride 会 silent drop（guard 在 completedNodes
-  // 被跳过，force-accept 不发生）—— schema refinement 拒，防 caller 误用（IPC handler 只 redo 透传）。
   .refine((v) => v.guardOverride === undefined || v.action === 'redo', {
     message:
       'guardOverride 仅 action=redo 合法（soft-violation pause 时 guard 已 completedNodes，continue 会跳过）',
     path: ['guardOverride'],
   })
-  // 链流程重排 W2：editedDraft 仅 accept 合法（终稿手改是 accept 的可选载荷；redo 回环的改稿意图走
-  // feedback/revisionIntent 通道，混入整稿覆写会绕过环内保义链）。mirror guardOverride refine 姿态。
   .refine((v) => v.editedDraft === undefined || v.action === 'accept', {
     message:
       'editedDraft 仅 action=accept 合法（终稿手改全文是接受动作的可选载荷；redo 改稿走 feedback/revisionIntent）',
     path: ['editedDraft'],
   })
-  // CR-13（09-13 CR 修复批）：空白串拒收——min(1) 放行 whitespace-only（F1a truthy 判会以空白覆写
-  // 正文 / workflow trim 判又静默丢编辑，两侧口径漂移）。schema 侧 trim 非空硬拒，两侧守卫同源。
   .refine((v) => v.editedDraft === undefined || v.editedDraft.trim().length > 0, {
     message: 'editedDraft 不能为空白串（终稿手改需有实质内容；清空正文请用 abort）',
     path: ['editedDraft'],
   });
 
-/**
- * `closure:compile-revision-intent` IPC 请求体 Zod schema（Story 7.1 Route 1）。
- *
- * B trigger 选区精修——UI 用户选段 + 粗指令 → 派 revision-optimizer 编译。projectPath/sessionId required
- * （路径守卫 + 派发 key）；selectedPassage/userInstruction required（核心入参）；chapterContext/auditFindings
- * optional（辅助）。
- */
+/** `closure:compile-revision-intent` IPC request schema. */
 export const compileRevisionIntentInputSchema = zValue.object({
   projectPath: zValue.string().min(1),
   sessionId: zValue.string().min(1),
@@ -629,51 +667,29 @@ export const compileRevisionIntentInputSchema = zValue.object({
   userInstruction: zValue.string().min(1),
   chapterContext: zValue.string().optional(),
   auditFindings: zValue.string().optional(),
-  // 🔑 F2（BMad CR 范式订正）：selectionFrom/selectionTo + draftText required——IPC 层纯代码构造
-  // scope.anchor（非 LLM 产）。anchorContextChars optional（default 50）。
   selectionFrom: zValue.number().int().min(0),
   selectionTo: zValue.number().int().min(0),
   draftText: zValue.string(),
   anchorContextChars: zValue.number().int().min(1).optional(),
+  revisionScope: zValue.enum(['surgical', 'local_patch', 'whole_chapter_reshape']).optional(),
 });
 
-// ── 链流程重排 W4（R6 链外重提取）：`closure:re-extract-chapter` + `closure:chapter-derivation-status` ──
-//
-// 落盘后手改正文（accept 落盘 → 编辑器改 md）此前零重提取机制（chapterChunkWatcher 只重建检索 chunk，
-// world/promise/arc/summary/mention/story-sync 衍生状态无「章改完」入口）；E 段失败章标（derivationStale）
-// 也只有 summary 瞬态信号。R6 = 重提取能力（盘上正文 → standalone E 段 → 幂等写）+ 查询面（章卡
-// 「重提取」按钮态数据源，UI 归子3）。
-
-/**
- * `closure:re-extract-chapter` IPC 请求体 Zod schema（链流程重排 W4 / R6）。
- *
- * projectPath/chapterId required（路径守卫 + 反向映射键）。autonomy = story-sync 反哺 patches 的档位
- * 分流（auto 直落 / suggest+readonly envelope PatchReview 人审，mirror applyStorySyncOnResume 判定）；
- * 重提取无自然 leader 会话可读 permissionMode，缺省 'suggest'（保守——补丁默认进人审）。
- */
+/** `closure:re-extract-chapter` IPC request schema. */
 export const reExtractChapterInputSchema = zValue.object({
   projectPath: zValue.string().min(1),
   chapterId: zValue.string().min(1),
   autonomy: zValue.enum(['readonly', 'suggest', 'auto']).default('suggest'),
 });
 
-/** 重提取统计（各段计数——context isolation：不灌全 artifacts，只汇总计数供 UI）。 */
+/** Re-extraction summary statistics. */
 export interface ReExtractChapterStats {
-  /** E1-E2 world 落表 slice 数。 */
   worldWrites: number;
-  /** E1-E2 总 patches 数。 */
   worldPatches: number;
-  /** E2 写表失败数（>0 → ok:false 反映）。 */
   worldWriteErrors: number;
-  /** E4 检出的 perspective gaps 数。 */
   promiseGaps: number;
-  /** E4 涌现产出的 Promise actions 数。 */
   promiseActions: number;
-  /** E5 弧节拍数（对终稿声明）。 */
   arcBeats: number;
-  /** E7 storyTime 漂移 warning 数。 */
   driftWarnings: number;
-  /** E3 情绪校验降级标注（数据源缺陷，如实带出）。 */
   emotionDegraded?: boolean;
 }
 
@@ -716,88 +732,33 @@ export const chapterDerivationStatusInputSchema = zValue.object({
   chapterId: zValue.string().optional(),
 });
 
-/** 单章衍生状态行。 */
+/** Chapter derivation freshness entry for UI re-extract status. */
 export interface ChapterDerivationStatusEntry {
   chapterId: string;
-  /** 反向映射出的 episode id（映射失败 → 缺省——该章无重提取通道）。 */
   episodeId?: string;
-  /** E6 章摘要是否已物化（false = 从未跑过提取段——链前旧章 / E 段失败中断）。 */
   summaryPresent: boolean;
-  /**
-   * 持久 stale 信号：章摘要 degradedNote 含「正文已修订」标注（degradeMentionLedgerForChapterFile 在
-   * 每次章正文写盘点 fire——手改/落盘后均标）。true = 正文在最近一次提取后被改过。
-   */
   synopsisStale: boolean;
-  /** 派生态：synopsisStale || !summaryPresent（重提取按钮态单字段消费）。 */
   stale: boolean;
 }
 
-/** `closure:chapter-derivation-status` 返回。 */
+/** `closure:chapter-derivation-status` result. */
 export interface ChapterDerivationStatusResult {
   chapters: ChapterDerivationStatusEntry[];
 }
 
-/**
- * Story 4.3 Step 3：write_chapter tool paused summary → `chapter_review` metadata shape（design §3.5 / §3.6）。
- *
- * leader write_chapter 收 paused summary 时产此 metadata 挂 tool result（mirror 4.6 chapter_accept→field_patch
- * metadata 模式）。UI（Step 4 chapterReviewSlice）据此渲染 review 面板 + 派发 resume/redo/abort 动作。
- *
- * - type='chapter_review' 判别符（UI 据此分支 chapter_review 渲染路径，区别于 field_patch / escalate）。
- * - stage：paused checkpoint（brief/draft/verdict），UI 决定 review 形态（draft→prose-review / brief→对话软门 /
- *   verdict→PatchReview，design §5）。
- * - chapterId：UI 跟踪用（来源 write_chapter params.chapterId；缺省→UI 从 active chapter 推）。
- * - draftContent/briefContent：review payload（豁免 context isolation 同 CR-15a prose 是 deliverable）。
- * - resumeOptions：UI 渲染三动作（continue/redo/abort）。封闭 readonly tuple（机械控制信号，非 LLM 判）。
- *
- * additive（新 metadata type，零 migration；不破既有 field_patch metadata）。
- */
+/** `write_chapter` paused summary metadata (`chapter_review`). */
 export type ChapterReviewMetadata = {
   incompleteOutput?: import('./chapter-review-presentation').IncompleteChapterOutput;
   type: 'chapter_review';
-  /** Exact displayed run locator; absence cannot be replaced with a latest-run guess. */
   chainRunId?: string;
-  /**
-   * checkpoint 阶段。Story 7.2 加 'revision-guard'（段落级改稿保义门 soft-violation pause → art-mode 卡）。
-   * 链流程重排 W2 加 'final'（终稿人审——route accept 后、E 段提取前；正文可编辑，accept 可携
-   * editedDraft 手改全文）。旧 'draft'/'verdict' 停点已随档位重映射退役（deriveCheckpointPolicy 输出
-   * 只含 brief/final；旧 stage paused 快照在 write_chapter 拦截门废弃）——枚举值保留兼容旧持久载荷。
-   */
   stage: 'brief' | 'draft' | 'final' | 'verdict' | 'revision-guard';
   chapterId?: string;
-  /** draft checkpoint pause 时的正文（review 载荷；brief/verdict pause 缺省）。 */
   draftContent?: string;
-  /** brief checkpoint pause 时的 chapter_brief artifact（review 载荷；draft/verdict pause 缺省）。 */
   briefContent?: unknown;
-  /**
-   * 链流程重排 W2（plan-review M5 字段级 additive 清单）：终稿 checkpoint（stage='final'）的审读摘要
-   * ——verdict（review.latest 审读结论）+ reasons（route 理由 + 审读 summary）+ loopCount（自审环迭代数）
-   * + capExhausted（环 cap 是否耗尽）。终稿卡据此呈现「AI 自审收敛了几轮、结论如何」。其他 stage 缺省。
-   */
   reviewSummary?: { verdict: string; reasons: string[]; loopCount: number; capExhausted: boolean };
-  /**
-   * 链流程重排 W2（R2 去味门禁）：终稿 checkpoint 的 lint 终态报告（去 AI 味静态扫描 digest——命中
-   * 计数 + 高优命中摘录）。终稿卡消费（UI 渲染归子3）。degraded（引擎缺位）时为占位说明串。其他
-   * stage 缺省。
-   */
   lintReport?: string;
-  /**
-   * Story 7.2：revision-guard pause（soft-violation）时的保义门载荷（findings + 改前/改后 + L1 幅度）。
-   * UI art-mode 卡据此展示，作者决定强行放行/改/取消。其他 stage 缺省。
-   */
   revisionGuard?: RevisionGuardArtifact;
-  /**
-   * Story 8.4 Step 4（A8）：draft pause 因出发核查挂起（矛盾/超限，非正文 review）时的挂起载荷
-   * （矛盾/偏离明细或缺漏清单）。UI 据此渲染决断卡（改任务卡/改设定/维持原案→redo，或放弃）；
-   * resumeOptions 不含 continue（挂起无正文可续——continue 会跳过 draft-writer 撞 DAG blocked）。
-   * 非挂起 pause 缺省。镜像 agent RunSnapshotSummary.researchSuspension（research-brief.ts 单源）。
-   */
   researchSuspension?: ResearchSuspension;
-  /**
-   * resumeOptions：UI 渲染动作按钮（机械控制信号，非 LLM 判）。'accept'（链流程重排 W2）= 终稿
-   * checkpoint 专属——接受终稿（可携 editedDraft 手改全文，经 resumeChapterChain action='accept'）；
-   * 其余 stage 沿用 continue/redo/abort。
-   */
   resumeOptions: readonly ('continue' | 'accept' | 'redo' | 'abort')[];
 };
 
@@ -852,54 +813,28 @@ function sliceOuterBraces(content: string): string | null {
 function sliceLastAnchorKeyObject(content: string, anchorKey: string): string | null {
   const keyIdx = content.lastIndexOf(anchorKey);
   if (keyIdx === -1) return null;
-
-  let openIdx = -1;
-  for (let i = keyIdx; i >= 0; i--) {
-    if (content[i] === '{') {
-      openIdx = i;
-      break;
-    }
-  }
+  const openIdx = content.lastIndexOf('{', keyIdx);
   if (openIdx === -1) return null;
-
   let depth = 0;
   for (let i = openIdx; i < content.length; i++) {
-    const ch = content[i];
-    if (ch === '{') depth++;
-    else if (ch === '}') {
-      depth--;
-      if (depth === 0) {
-        return content.slice(openIdx, i + 1);
-      }
-    }
+    if (content[i] === '{') depth++;
+    else if (content[i] === '}' && --depth === 0) return content.slice(openIdx, i + 1);
   }
   return null;
 }
 
-/**
- * 从末尾 `}` 逆向配对花括号，定位包含 `anchorSubstring` 的最内层闭合根对象切片
- * （保持 `storyDecisions` 含前置嵌套兄弟字段时的逆向扫描行为等价）。
- */
 function sliceBackwardBraceObjectContaining(
   content: string,
   anchorSubstring: string,
 ): string | null {
   const lastBrace = content.lastIndexOf('}');
   if (lastBrace === -1) return null;
-
   let depth = 0;
   for (let i = lastBrace; i >= 0; i -= 1) {
-    const ch = content[i];
-    if (ch === '}') depth += 1;
-    else if (ch === '{') {
-      depth -= 1;
-      if (depth === 0) {
-        const slice = content.slice(i, lastBrace + 1);
-        if (slice.includes(anchorSubstring)) {
-          return slice;
-        }
-        depth = 0;
-      }
+    if (content[i] === '}') depth += 1;
+    else if (content[i] === '{' && --depth === 0) {
+      const slice = content.slice(i, lastBrace + 1);
+      if (slice.includes(anchorSubstring)) return slice;
     }
   }
   return null;

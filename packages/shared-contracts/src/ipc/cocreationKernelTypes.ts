@@ -2,13 +2,12 @@
  * W3B Co-Creation Kernel IPC DTO Contracts (pure type-only zero-dep leaf).
  * Shared across `ClosureDesktopApi`, main-process handlers, and renderer consumers.
  */
-
 import type { EffectiveRatingTrack, RatingScope } from '../contracts/effective-rating-track';
+import type { StyleDiffTasteSuggestionDto } from '../contracts/author-taste-constants';
 
 export type CocreationPermissionMode = 'discussion' | 'execution' | 'readonly' | 'suggest' | 'auto';
 
 // ── #1 Style Learning (craft.*) ──────────────────────────────────────────────
-
 export type StylePairReviewStatusDto = 'pending' | 'approved' | 'rejected';
 
 export interface StylePreferenceSignalsDto {
@@ -71,6 +70,7 @@ export interface StyleDiffRecordResult {
   readonly recorded: boolean;
   readonly pair: StyleRevisionPairDto | null;
   readonly total: number;
+  readonly tasteSuggestion?: StyleDiffTasteSuggestionDto;
 }
 
 export interface StyleSampleReviewInput {

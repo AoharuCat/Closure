@@ -9,10 +9,15 @@ import {
   inferCreativePhilosophyCandidates,
   type CreativePhilosophy,
   type CreativePhilosophyDetectionCandidate,
+  type NativeReadContext,
 } from '@closure/shared-contracts';
 import { applyNativeCreativeField } from './nativeCreativeFieldApply';
 import { checkCreativeFieldWriteAllowedForTrack } from './creativeFieldDualTrackGuard';
-import { getLogger } from '../../logger';
+import {
+  isRestrictedJsonRecord,
+  pruneRestrictedJsonValue,
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
+import { getLogger } from '@closure/shell-core/logger';
 
 /**
  * 本工具的 updates allowlist（字段级 set 语义；undefined 不覆盖）。
@@ -44,7 +49,72 @@ const BRIEF_UPDATE_FIELDS = [
   'structure_strictness',
   'selling_point_keywords',
   'creative_philosophy',
+  'author_taste_profile',
+  'commitment_revisions',
 ] as const;
+
+const ADULT_PRUNE_OPTS = { stripAuthorOnly: false, stripAdultOnly: true } as const;
+
+const AUTHOR_PLAN_BRIEF_FIELDS = [
+  'author_taste_profile',
+  'commitment_revisions',
+  'creative_philosophy',
+  'plot_ruler_profile',
+  'structure_strictness',
+  'selling_point_keywords',
+  'primary_plot_modes',
+  'reader_desire_substitute',
+  'core_selling_point',
+  'shuangdian_preferences',
+  'emotion_arc_template',
+  'commitments',
+  'taboos',
+  'userConstraints',
+] as const;
+
+function stripAdultItemsFromArray(items: unknown): unknown {
+  if (!Array.isArray(items)) return items;
+  return items.filter(
+    (item) =>
+      !(
+        isPlainObject(item) &&
+        (item.ratingScope === 'adult_only' || isRestrictedJsonRecord(item, ADULT_PRUNE_OPTS))
+      ),
+  );
+}
+
+/**
+ * Sanitizes a `creative_brief` projection for read callers:
+ * - `!allowAdult`: silently drops `adult_only` items from `obsessions`, `structuredTaboos`,
+ *   and `commitment_revisions` (zero existence leak), plus prunes restricted JSON blocks.
+ * - `readContext.pov.kind !== 'author'`: strips author-plan fields to prevent spoiler leakage.
+ */
+export function sanitizeCreativeBriefForReadContext(
+  brief: Record<string, unknown>,
+  opts: { allowAdult: boolean; readContext?: NativeReadContext },
+): Record<string, unknown> {
+  let out: Record<string, unknown> = { ...brief };
+  if (!opts.allowAdult) {
+    if (isPlainObject(out.author_taste_profile)) {
+      const taste: Record<string, unknown> = { ...out.author_taste_profile };
+      if ('obsessions' in taste) taste.obsessions = stripAdultItemsFromArray(taste.obsessions);
+      if ('structuredTaboos' in taste) {
+        taste.structuredTaboos = stripAdultItemsFromArray(taste.structuredTaboos);
+      }
+      out.author_taste_profile = taste;
+    }
+    if ('commitment_revisions' in out) {
+      out.commitment_revisions = stripAdultItemsFromArray(out.commitment_revisions);
+    }
+    out = pruneRestrictedJsonValue(out, ADULT_PRUNE_OPTS);
+  }
+  if (opts.readContext && opts.readContext.pov.kind !== 'author') {
+    for (const key of AUTHOR_PLAN_BRIEF_FIELDS) {
+      delete out[key];
+    }
+  }
+  return out;
+}
 
 /** genre_contract_update 领地字段——updates 混入时忽略 + 路由提示（防双写通道）。commitments 与 genre_tags 已入 BRIEF_UPDATE_FIELDS，此处仅留 world_constitution。 */
 const GENRE_CONTRACT_FIELDS = ['world_constitution'] as const;
@@ -167,6 +237,15 @@ async function computeMergedBrief(
           ...value,
           ...(nextTriage !== undefined ? { triageNotes: nextTriage } : {}),
         };
+      } else if (
+        field === 'author_taste_profile' &&
+        isPlainObject(existing.author_taste_profile) &&
+        isPlainObject(value)
+      ) {
+        merged[field] = {
+          ...existing.author_taste_profile,
+          ...value,
+        };
       } else {
         merged[field] = value;
       }
@@ -287,6 +366,10 @@ export const creativeBriefUpdateHandler: ToolHandler = async (ctx) => {
   }
 
   const detectedPhilosophyCandidates = detectUnconfirmedBriefPhilosophyCandidates(result.brief);
+  const safeBrief = sanitizeCreativeBriefForReadContext(result.brief, {
+    allowAdult: trackGuard.allowAdult,
+    readContext: ctx.readContext,
+  });
   return {
     title: 'creative_brief_update',
     output:
@@ -296,7 +379,7 @@ export const creativeBriefUpdateHandler: ToolHandler = async (ctx) => {
       type: 'field_patch',
       field: 'creative_brief',
       action: 'set',
-      data: result.brief,
+      data: safeBrief,
       ...(detectedPhilosophyCandidates.length > 0 ? { detectedPhilosophyCandidates } : {}),
     },
   };

@@ -69,7 +69,7 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
   },
 }));
 
-import { closeDb, getDb } from '../main/db/index';
+import { closeDb, getDb } from '@closure/storage-engine/db';
 import {
   backfillMaterials,
   captureMaterialDeleteProof,
@@ -81,8 +81,11 @@ import {
   setMaterialDeletePending,
 } from '../main/db/materialIndexer';
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
-import { ensureProject, getProject } from '../main/db/projectRepository';
-import { isSqliteVecAvailable, resetSqliteVecState } from '../main/db/sqliteVecLoader';
+import { ensureProject, getProject } from '@closure/storage-engine/db/projectRepository';
+import {
+  isSqliteVecAvailable,
+  resetSqliteVecState,
+} from '@closure/storage-engine/db/sqliteVecLoader';
 import { rmBestEffort } from './rmBestEffort';
 import {
   bindTestGlobalMaterialOwner,

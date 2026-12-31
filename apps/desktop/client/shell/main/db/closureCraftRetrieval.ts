@@ -1,12 +1,16 @@
 import { createHash } from 'node:crypto';
-import { qualifyWriterEntries, searchWriterVectors, type VectorSource } from './vectorIntegration';
+import { qualifyWriterEntries, type VectorSource } from './vectorIntegration';
+import { runCraftRerankWithTimeout, searchCraftDenseWithColdStartBudget } from './craftDenseBudget';
 import type {
   RerankEvidence,
   RerankRequestIdentity,
   RerankTrace,
-} from '../model/localReranker/types';
+} from '@closure/shell-core/model/localReranker/types';
 import { findEvidenceMatch } from './retrievalEvidenceAssembly';
-import { RetrievalQuerySession, currentRetrievalQuerySession } from './retrievalQuerySession';
+import {
+  RetrievalQuerySession,
+  currentRetrievalQuerySession,
+} from '@closure/storage-engine/db/retrievalQuerySession';
 import {
   CRAFT_CARD_TO_DOC_TYPE_MAP,
   CRAFT_DOC_TO_CARD_CATEGORY_MAP,
@@ -16,16 +20,17 @@ import {
   type CraftCardCategory,
   type CraftHit,
 } from '@closure/shared-contracts';
-
-import { getDb } from './index';
+import { getDb } from '@closure/storage-engine/db';
 import {
   craftCardHasCurrentMediaEvidence,
   decodeCardCraftId,
   getCraftCard,
   reconcileCraftMediaEvidence,
 } from './closureCraftCardRepository';
-import { listBundledSkillReferenceDocs, type BundledSkillReferenceDoc } from './craftKbPaths';
-
+import {
+  listBundledSkillReferenceDocs,
+  type BundledSkillReferenceDoc,
+} from '@closure/storage-engine/db/craftKbPaths';
 import {
   buildLexicalQueryPlan,
   computeRrfScore,
@@ -36,9 +41,8 @@ import {
   type RetrievalDeps,
 } from './closureRetrieval';
 import { rerankCandidates } from './closureRerank';
-import { isProjectLocalOnly, localOnlyVectorIds } from '../model/embeddingLocalOnlyGuard';
-
-import { getLogger } from '../logger';
+import { isProjectLocalOnly } from '@closure/pi-runtime-host/model/embeddingLocalOnlyGuard';
+import { getLogger } from '@closure/shell-core/logger';
 
 /** Global craft KB hybrid retrieval (FTS5 + vec0 + RRF + dual-vector + rerank). */
 
@@ -69,33 +73,24 @@ function rowToCraftHit(r: CraftRow): CraftHit {
     score: r.score,
     ftsRank: r.fts_rank ?? undefined,
     vecDistance: r.vec_distance ?? undefined,
-    // Story 8.7: summary is doc-level (present on every arm's SELECT); the
-    // vector kind is only set when the vec arm surfaced this hit.
     summaryText: r.summary_text ?? undefined,
     vectorKind: r.vector_kind ?? undefined,
   };
 }
 
-function buildCraftTypeFilterCandidates(rawCraftType: string): {
-  docTypes: string[];
-  cardCategories: string[];
-} {
+function buildCraftTypeFilterCandidates(rawCraftType: string) {
   const trimmed = rawCraftType.trim();
   const normalizedDocType = normalizeCraftDocType(trimmed);
   const docTypes = new Set<string>([trimmed, normalizedDocType]);
   const cardCategories = new Set<string>([trimmed]);
-
   if (normalizedDocType in CRAFT_DOC_TO_CARD_CATEGORY_MAP) {
-    for (const cat of CRAFT_DOC_TO_CARD_CATEGORY_MAP[normalizedDocType as CanonicalCraftDocType]) {
+    for (const cat of CRAFT_DOC_TO_CARD_CATEGORY_MAP[normalizedDocType as CanonicalCraftDocType])
       cardCategories.add(cat);
-    }
   }
   const lower = trimmed.toLowerCase();
   if (lower in CRAFT_CARD_TO_DOC_TYPE_MAP) {
     cardCategories.add(lower);
-    for (const dt of CRAFT_CARD_TO_DOC_TYPE_MAP[lower as CraftCardCategory]) {
-      docTypes.add(dt);
-    }
+    for (const dt of CRAFT_CARD_TO_DOC_TYPE_MAP[lower as CraftCardCategory]) docTypes.add(dt);
   }
   return { docTypes: [...docTypes], cardCategories: [...cardCategories] };
 }
@@ -301,16 +296,10 @@ export function searchBundledSkillReferenceDocs(
   const plan = extractSkillRefQueryTokens(trimmedQuery);
   if (plan.exactPhrases.length === 0 && plan.tokens.length === 0) return [];
   const ranked = filtered
-    .map((doc) => {
+    .flatMap((doc) => {
       const scored = scoreSkillRefDoc(doc, plan);
-      return scored ? { doc, ...scored } : null;
+      return scored ? [{ doc, ...scored }] : [];
     })
-    .filter(
-      (
-        item,
-      ): item is { doc: BundledSkillReferenceDoc; score: number; exactTitleOrTagHit: boolean } =>
-        item !== null,
-    )
     .sort((a, b) => b.score - a.score || a.doc.craftId.localeCompare(b.doc.craftId))
     .slice(0, limit);
   return ranked.map((entry, idx) => ({
@@ -346,6 +335,10 @@ export async function searchCraft(
     onRerankTrace?: (trace: RerankTrace) => void;
     projectPath?: string;
     localOnly?: boolean;
+    includeMaterialChunks?: boolean;
+    coldStartDenseBudgetMs?: number;
+    warmDenseBudgetMs?: number;
+    rerankTimeoutMs?: number;
   },
   deps?: RetrievalDeps,
 ): Promise<CraftHit[]> {
@@ -369,17 +362,22 @@ export async function searchCraft(
   const tags = [
     ...new Set((opts?.tags ?? []).map((tag) => tag.trim().replace(/^#/, '')).filter(Boolean)),
   ];
+  const includeMaterialChunks =
+    opts?.includeMaterialChunks === true || opts?.craftType?.trim() === 'material';
   const cardGate = allowAdult
     ? `card.status='verified'`
     : `card.status='verified' AND card.rating_scope='general'`;
+  const materialChunkGate = allowAdult
+    ? `m.scope='global' AND m.project_id IS NULL AND m.status IN ('ready','low-confidence')`
+    : `m.scope='global' AND m.project_id IS NULL AND m.status IN ('ready','low-confidence') AND m.rating_scope='general'`;
   const filters = [
     `(c.source_kind!='craft_card' OR EXISTS (SELECT 1 FROM closure_craft_card card WHERE c.craft_id='card:' || card.card_id AND ${cardGate}))`,
-    `c.source_kind!='material_chunk'`,
+    includeMaterialChunks
+      ? `(c.source_kind!='material_chunk' OR (json_valid(c.source_proof_json) AND EXISTS (SELECT 1 FROM closure_material m JOIN json_each(c.source_proof_json,'$.refs') ref ON json_extract(ref.value,'$.domain')='material' AND json_extract(ref.value,'$.sourceId')=m.material_id WHERE ${materialChunkGate})))`
+      : `c.source_kind!='material_chunk'`,
   ];
   const parameters: unknown[] = [];
-  if (!allowAdult) {
-    filters.push("c.rating_scope = 'general'");
-  }
+  if (!allowAdult) filters.push("c.rating_scope = 'general'");
   if (opts?.craftType !== undefined) {
     const trimmedCraftType = opts.craftType.trim();
     if (trimmedCraftType.length > 0) {
@@ -431,7 +429,8 @@ export async function searchCraft(
   opts?.signal?.throwIfAborted();
   const term = sanitizeFtsTerm(query);
   const lexicalPlan = buildLexicalQueryPlan([query]);
-  const archiveFilters = filters.slice(2).join(' AND ') || '1=1';
+  const archiveFilters =
+    (includeMaterialChunks ? filters.slice(2) : filters.slice(1)).join(' AND ') || '1=1';
   const likeClauses = lexicalPlan.shortCjkTerms.map(
     () => `(c.name LIKE ? ESCAPE '\\' OR c.body_text LIKE ? ESCAPE '\\')`,
   );
@@ -501,22 +500,18 @@ export async function searchCraft(
     lexicalPlan,
     limit,
   ).map((row) => ({ craft_id: row.id }));
-  let dense: Awaited<ReturnType<typeof searchWriterVectors>> = [];
-  let vectorSelection: { basis: unknown; assertCurrent: () => void } | undefined;
+  const { dense, vectorSelection, coldStartDegraded } = await searchCraftDenseWithColdStartBudget({
+    query,
+    ids,
+    limit,
+    localOnly: rerankLocalOnly,
+    session,
+    signal: opts?.signal,
+    captureArchiveSelection: Boolean(opts?.onArchiveSelection),
+    coldStartBudgetMs: opts?.coldStartDenseBudgetMs,
+    warmBudgetMs: opts?.warmDenseBudgetMs,
+  });
   let rerankStage: { basis: unknown; assertCurrent: () => void } | undefined;
-  try {
-    const vectorIds = await localOnlyVectorIds(rerankLocalOnly, ids, session.diagnostics.fallbacks);
-    dense = await searchWriterVectors(query, 'craft', vectorIds, limit, {
-      signal: opts?.signal,
-      session,
-      onArchiveSelection: opts?.onArchiveSelection
-        ? (basis, assertCurrent) => void (vectorSelection = { basis, assertCurrent })
-        : undefined,
-    });
-  } catch (error) {
-    opts?.signal?.throwIfAborted();
-    getLogger().warn({ err: String(error) }, 'craft Lance search degraded to FTS');
-  }
   const currentIds = new Set(await qualifyWriterEntries('craft', ids, opts?.signal));
   const currentRows = new Map(
     readRows()
@@ -569,7 +564,11 @@ export async function searchCraft(
     const primarySpan = match
       ? { start: match.found.index, end: match.found.index + match.found[0].length }
       : { start: 0, end: hit.bodyText.length };
-    if (row.source_kind === 'craft_card' || row.source_kind === 'document_parse') {
+    if (
+      row.source_kind === 'craft_card' ||
+      row.source_kind === 'material_chunk' ||
+      row.source_kind === 'document_parse'
+    ) {
       let sourceRevision: string | undefined;
       if (row.source_proof_json) {
         try {
@@ -621,93 +620,92 @@ export async function searchCraft(
   const allQualified = validIndices.length === candidates.length;
   const hasAnyQualified = validIndices.length > 0;
   let selected: CraftHit[];
-  if (identity && !hasAnyQualified) {
+  if (coldStartDegraded && !deps?.rerank) {
+    rerankStage = {
+      basis: { recipe: 'rrf-cold-start-lexical-fallback:v1' },
+      assertCurrent: () => opts?.signal?.throwIfAborted(),
+    };
+    selected = candidates.slice(0, k);
+  } else if (identity && !hasAnyQualified) {
     session.diagnostics.rerank.push('evidence-window-unavailable');
     rerankStage = {
       basis: { recipe: 'rrf-evidence-unavailable:v1' },
       assertCurrent: () => opts?.signal?.throwIfAborted(),
     };
     selected = candidates.slice(0, k);
-  } else if (!identity || allQualified) {
-    const qualifiedEvidence = allQualified ? (evidence as RerankEvidence[]) : undefined;
-    selected = await rerankCandidates(query, candidates, k, {
-      resolveModel: deps?.resolveRerankModel,
-      rerank: deps?.rerank,
-      projectPath: rerankProjectPath,
-      localOnly: rerankLocalOnly,
-      taskType: 'craft-rerank',
-      signal: opts?.signal,
-      identity,
-      evidence: qualifiedEvidence,
-      onArchiveStage: opts?.onArchiveSelection
-        ? (basis, assertCurrent) => {
-            rerankStage = { basis, assertCurrent };
-          }
-        : undefined,
-      onTrace: (trace) => {
-        session.recordRerankTrace(trace);
-        opts?.onRerankTrace?.(trace);
-      },
-      revalidate: async (signal = opts?.signal) => {
-        signal?.throwIfAborted();
-        await opts?.revalidate?.();
-        signal?.throwIfAborted();
-        const qualified = new Set(
-          await qualifyWriterEntries(
-            'craft',
-            candidates.map((hit) => hit.craftId),
-            signal,
-          ),
-        );
-        signal?.throwIfAborted();
-        const current = new Map(readRows().map((row) => [row.craft_id, JSON.stringify(row)]));
-        return candidates.every(
-          (hit) =>
-            qualified.has(hit.craftId) && current.get(hit.craftId) === snapshots.get(hit.craftId),
-        );
-      },
-    });
   } else {
-    const validCandidates = validIndices.map((idx) => candidates[idx]);
-    const validEvidence = validIndices.map((idx) => evidence[idx]!);
-    const rerankedSubset = await rerankCandidates(query, validCandidates, validCandidates.length, {
-      resolveModel: deps?.resolveRerankModel,
-      rerank: deps?.rerank,
-      projectPath: rerankProjectPath,
-      localOnly: rerankLocalOnly,
-      taskType: 'craft-rerank',
-      signal: opts?.signal,
-      identity,
-      evidence: validEvidence,
-      onArchiveStage: opts?.onArchiveSelection
-        ? (basis, assertCurrent) => {
-            rerankStage = { basis, assertCurrent };
-          }
-        : undefined,
-      onTrace: (trace) => {
-        session.recordRerankTrace(trace);
-        opts?.onRerankTrace?.(trace);
-      },
-      revalidate: async (signal = opts?.signal) => {
-        signal?.throwIfAborted();
-        await opts?.revalidate?.();
-        signal?.throwIfAborted();
-        const qualified = new Set(
-          await qualifyWriterEntries(
-            'craft',
-            validCandidates.map((hit) => hit.craftId),
-            signal,
-          ),
-        );
-        signal?.throwIfAborted();
-        const current = new Map(readRows().map((row) => [row.craft_id, JSON.stringify(row)]));
-        return validCandidates.every(
-          (hit) =>
-            qualified.has(hit.craftId) && current.get(hit.craftId) === snapshots.get(hit.craftId),
-        );
-      },
-    });
-    selected = mergePartialRerankedHits(candidates, rerankedSubset, (hit) => hit.craftId, k);
+    const runBoundedRerank = (
+      targetCandidates: CraftHit[],
+      targetLimit: number,
+      targetEvidence: RerankEvidence[] | undefined,
+      fallback: () => CraftHit[],
+    ) =>
+      runCraftRerankWithTimeout({
+        timeoutMs: opts?.rerankTimeoutMs,
+        signal: opts?.signal,
+        fallback,
+        onTimeout: () => {
+          rerankStage = {
+            basis: { recipe: 'rrf-rerank-timeout-fallback:v1' },
+            assertCurrent: () => opts?.signal?.throwIfAborted(),
+          };
+        },
+        run: (rerankSignal) =>
+          rerankCandidates(query, targetCandidates, targetLimit, {
+            resolveModel: deps?.resolveRerankModel,
+            rerank: deps?.rerank,
+            projectPath: rerankProjectPath,
+            localOnly: rerankLocalOnly,
+            taskType: 'craft-rerank',
+            signal: rerankSignal,
+            identity,
+            evidence: targetEvidence,
+            onArchiveStage: opts?.onArchiveSelection
+              ? (basis, assertCurrent) => {
+                  rerankStage = { basis, assertCurrent };
+                }
+              : undefined,
+            onTrace: (trace) => {
+              session.recordRerankTrace(trace);
+              opts?.onRerankTrace?.(trace);
+            },
+            revalidate: async (signal = rerankSignal) => {
+              signal?.throwIfAborted();
+              await opts?.revalidate?.();
+              signal?.throwIfAborted();
+              const qualified = new Set(
+                await qualifyWriterEntries(
+                  'craft',
+                  targetCandidates.map((hit) => hit.craftId),
+                  signal,
+                ),
+              );
+              signal?.throwIfAborted();
+              const current = new Map(readRows().map((row) => [row.craft_id, JSON.stringify(row)]));
+              return targetCandidates.every(
+                (hit) =>
+                  qualified.has(hit.craftId) &&
+                  current.get(hit.craftId) === snapshots.get(hit.craftId),
+              );
+            },
+          }),
+      });
+    if (!identity || allQualified) {
+      const qualifiedEvidence = allQualified ? (evidence as RerankEvidence[]) : undefined;
+      selected = await runBoundedRerank(candidates, k, qualifiedEvidence, () =>
+        candidates.slice(0, k),
+      );
+    } else {
+      const validCandidates = validIndices.map((idx) => candidates[idx]);
+      const validEvidence = validIndices.map((idx) => evidence[idx]!);
+      const rerankedSubset = await runBoundedRerank(
+        validCandidates,
+        validCandidates.length,
+        validEvidence,
+        () => validCandidates,
+      );
+      selected = mergePartialRerankedHits(candidates, rerankedSubset, (hit) => hit.craftId, k);
+    }
   }
   await opts?.revalidate?.();
   opts?.signal?.throwIfAborted();
@@ -804,7 +802,7 @@ export async function searchCraft(
       {
         recipe: 'craft-hybrid-selection:v1',
         query,
-        filters: { craftType: opts.craftType, tags, allowAdult, k, limit },
+        filters: { craftType: opts.craftType, tags, allowAdult, includeMaterialChunks, k, limit },
         vector: vector.basis,
         rerank: rerankStage.basis,
         lexical: archiveRows,

@@ -57,10 +57,10 @@ import {
   formatDeconSkippedReportPrefix,
   renderDeconHeadingTableForScale,
   splitDeconP5GroupsDynamic,
-} from '../main/decon/p5PromptBudget';
+} from '@closure/creative-domains/decon/p5PromptBudget';
 import { runP5ReportBatch } from '../main/decon/p5UnitBatchRunner';
-import { closeDb, getDb } from '../main/db/index';
-import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { resetSqliteVecState } from '@closure/storage-engine/db/sqliteVecLoader';
 import {
   deleteDeconProductsByMaterial,
   getDeconJob,
@@ -71,7 +71,7 @@ import {
   upsertDeconJob,
   upsertDeconProduct,
   upsertDeconReport,
-} from '../main/db/closure-decon';
+} from '@closure/storage-engine/db/closure-decon';
 import { bindGlobalMaterialOwner, upsertMaterialRow } from '../main/db/materialIndexer';
 import { boot } from './piDurable/globalMaterialOwnerFixture';
 import { createDeconJob, startDeconJob, transitionDeconJob } from '../main/decon/deconJob';
@@ -106,7 +106,7 @@ import {
 import {
   buildChapterHeadings as buildDeconChapterHeadingInfos,
   parseChapterHeadingNumber as parseDeconChapterNumber,
-} from '../main/db/chapterHeadings';
+} from '@closure/storage-engine/db/chapterHeadings';
 import { splitDeconArcGroups } from '../main/decon/p4Craft';
 import { composeDerivedText, splitParagraphBlocks } from '../main/ipc/toolHandlers/materialIngest';
 

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type * as C from '@closure/shared-contracts';
-import * as Merge from './cloudSyncMergeResolver';
-import * as Policy from './cloudSyncPolicyGuard';
+import * as Merge from '@closure/creative-domains/cloudSync/cloudSyncMergeResolver';
+import * as Policy from '@closure/creative-domains/cloudSync/cloudSyncPolicyGuard';
 import * as Pull from './cloudSyncPullApplier';
 import type {
   CloudSyncRemoteAdapter,
@@ -9,9 +9,9 @@ import type {
   RemoteProjectTarget,
 } from './cloudSyncRemoteAdapter';
 import * as Snap from './cloudSyncSnapshotService';
-import type { StoredCloudSyncConfig } from './cloudSyncVaultStore';
-import * as Tree from './portableSyncTree';
-import * as T from './types';
+import type { StoredCloudSyncConfig } from '@closure/creative-domains/cloudSync/cloudSyncVaultStore';
+import * as Tree from '@closure/creative-domains/cloudSync/portableSyncTree';
+import * as T from '@closure/creative-domains/cloudSync/types';
 
 const sha256Hex = (d: Uint8Array) => createHash('sha256').update(d).digest('hex');
 

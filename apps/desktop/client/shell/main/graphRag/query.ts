@@ -1,13 +1,17 @@
 import type { NarrativeReadScope } from '../db/narrativeReadQualification';
 import type { SdkNwmSettingsErrorCode } from '@closure/shared-contracts';
-import { getDb } from '../db';
-import { resolveAuthoritativeProjectId } from '../db/projectDatabase';
-import { SdkNwmApplicationError } from './configuration';
-import { assertSdkNwmGenerationActive } from './generationRepository';
+import { getDb } from '@closure/storage-engine/db';
+import { resolveAuthoritativeProjectId } from '@closure/storage-engine/db/projectDatabase';
+import { SdkNwmApplicationError } from '@closure/storage-engine/graphRag/configuration';
+import { assertSdkNwmGenerationActive } from '@closure/storage-engine/graphRag/generationRepository';
+import {
+  ensureLocalEmbeddingReadyForRead,
+  publishedVectorIntegrationOwner,
+} from '../db/vectorIntegration';
 import { retrieveSdkNwmEvidence, type SdkNwmRetrievalSelection } from './retrieval';
 import { tryQueryThreeWayProjectRetrieval } from './threeWayProductionBridge';
-import type { ThreeWayPovContext } from './threeWayGenCache';
-import type { ThreeWayRetrievalResult } from './threeWayRetrieval';
+import type { ThreeWayPovContext } from '@closure/storage-engine/graphRag/threeWayGenCache';
+import type { ThreeWayRetrievalResult } from '@closure/storage-engine/graphRag/threeWayRetrieval';
 
 export function deriveThreeWayPovContextFromScope(
   context: NarrativeReadScope['context'] | undefined,
@@ -57,6 +61,12 @@ export async function withSdkNwmStoryChannel<T>(
   const { scope } = input,
     signal = scope.host.abort;
   signal.throwIfAborted();
+  // Wake an idle-unloaded local embedding runtime before three-way/SDK-NWM/reranker start,
+  // avoiding carrier contention or stale sdk-nwm/embedding-changed aborts after 5-min idle unload.
+  if (!publishedVectorIntegrationOwner()) {
+    await ensureLocalEmbeddingReadyForRead(signal);
+    signal.throwIfAborted();
+  }
   let threeWay: ThreeWayRetrievalResult | null = null;
   if (scope.host?.projectDir && scope.chapterOrdinalById && scope.effectiveRatingTrack) {
     const chapterOrder = [...scope.chapterOrdinalById.entries()]
@@ -76,7 +86,12 @@ export async function withSdkNwmStoryChannel<T>(
       targetTrack: scope.effectiveRatingTrack.track,
       topK: input.topK,
       povContext,
-    }).catch(() => null);
+      signal,
+    }).catch((err) => {
+      if (signal.aborted) throw err;
+      return null;
+    });
+    signal.throwIfAborted();
   }
   const consumeWithThreeWay = (channel: Omit<SdkNwmStoryChannel, 'threeWay'>): Promise<T> =>
     consume({ ...channel, ...(threeWay ? { threeWay } : {}) });
@@ -110,10 +125,9 @@ export async function withSdkNwmStoryChannel<T>(
     });
   }
   const { captureSdkNwmProjectBasis, withSdkNwmQueryAuthority } = await import('./nativeAuthority');
-  let enteredProject = false;
-  try {
-    return await application.withProject(scope.projectId, async (project) => {
-      enteredProject = true;
+  let consumeStarted = false;
+  const runProjectRead = () =>
+    application.withProject(scope.projectId, async (project) => {
       const ownedSignal = AbortSignal.any([signal, project.signal]);
       const basis = captureSdkNwmProjectBasis({
         projectId: scope.projectId,
@@ -136,6 +150,7 @@ export async function withSdkNwmStoryChannel<T>(
           scope,
           branchId: basis.branchId,
           recipes: basis.recipes,
+          preparedCapture: availability.capture,
         });
         if (superset.state === 'ready') {
           availability = superset;
@@ -158,6 +173,7 @@ export async function withSdkNwmStoryChannel<T>(
         }
         // Query tools do not create persistent indexes inline. Report the missing view
         // while the still-qualified existing retrieval channels remain usable.
+        consumeStarted = true;
         const result = await consumeWithThreeWay({
           signal: ownedSignal,
           status: { state: 'index-required', reason: availability.reason },
@@ -200,6 +216,7 @@ export async function withSdkNwmStoryChannel<T>(
             const candidates = { multipath: 0, neighbors: 0 };
             for (const channel of selection.channels)
               candidates[channel.kind] = channel.chunks.length;
+            consumeStarted = true;
             const result = await consumeWithThreeWay({
               signal: ownedSignal,
               selection,
@@ -214,11 +231,25 @@ export async function withSdkNwmStoryChannel<T>(
         lease.release();
       }
     });
-  } catch (error) {
-    // Only startup refusal leaves the qualified baseline available. Once the
-    // project callback starts, never repeat retrieval/assembly after an error.
-    if (enteredProject || !(error instanceof SdkNwmApplicationError)) throw error;
-    signal.throwIfAborted();
-    return consume({ signal, status: { state: 'unavailable', reason: error.code } });
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      return await runProjectRead();
+    } catch (error) {
+      // Never repeat retrieval/assembly once consume() has begun.
+      if (consumeStarted || !(error instanceof SdkNwmApplicationError)) throw error;
+      signal.throwIfAborted();
+      if (
+        attempt === 0 &&
+        (error.code === 'embedding-changed' || error.code === 'embedding-unavailable') &&
+        (await ensureLocalEmbeddingReadyForRead(signal))
+      ) {
+        continue;
+      }
+      return consumeWithThreeWay({ signal, status: { state: 'unavailable', reason: error.code } });
+    }
   }
+  return consumeWithThreeWay({
+    signal,
+    status: { state: 'unavailable', reason: 'embedding-unavailable' },
+  });
 }

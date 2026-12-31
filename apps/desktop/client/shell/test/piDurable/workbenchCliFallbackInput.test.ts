@@ -20,23 +20,25 @@ vi.mock('electron', () => ({
     },
   },
 }));
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  handleGenerateText: () => {
-    throw new Error('unexpected HTTP');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('unexpected HTTP');
-  },
-  resolveModel: () => {
-    throw new Error('inject exact fixture selection');
-  },
-}));
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    handleGenerateText: () => {
+      throw new Error('unexpected HTTP');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('unexpected HTTP');
+    },
+    resolveModel: () => {
+      throw new Error('inject exact fixture selection');
+    },
+  })),
+);
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
-import { registerCliProviderAdapter } from '../../main/runtime/cliBridge/providerRegistry';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { registerCliProviderAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry';
 const hosts: ClosureDialogueHost[] = [],
   unregister: Array<() => void> = [],
   cleanup: Array<() => void> = [];

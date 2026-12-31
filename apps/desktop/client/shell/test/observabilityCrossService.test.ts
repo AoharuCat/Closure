@@ -6,7 +6,7 @@ import Database from 'better-sqlite3';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { SafeLogRecord } from '@closure/shared-contracts';
 import { ObservationService } from '../main/observability/service';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { createWorker } from '../../../../diagnostics-worker/src/index';
 import type {
   Database as D1Database,

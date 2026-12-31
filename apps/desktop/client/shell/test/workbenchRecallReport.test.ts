@@ -14,7 +14,7 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
     throw new Error('unexpected provider');
   },
 }));
-vi.mock('../main/ipc/configIpc', async () => {
+vi.mock('@closure/shell-core/config/modelConfigReaders', async () => {
   const { createSyntheticTextModelConfig } = await import('./piDurable/preWriteReadyFixture');
   return {
     readModelConfigFromDisk: () =>
@@ -30,20 +30,20 @@ import {
   type NativeDialoguePorts,
   type PiNativeOperationRoleConfig,
 } from '@closure/shared-contracts';
-import { ensureProject } from '../main/db/projectRepository';
-import { closeDb } from '../main/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { closeDb } from '@closure/storage-engine/db';
 import { closeDb as closeAgentPersistence } from '../../../agent/src/agent/persistence';
 import { messagesForScript } from './durableGatewayNativeWorkflowFixture';
 import { finiteWriterPrelude } from '../../../agent/test/finiteChapterWorkflowFixture';
 import type { GenerateFn } from '../../../agent/src/nodes/llm-node';
 import { createWorkflowRuntime } from '@closure/desktop-agent';
 import { openClosureDialogueHost } from '../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../main/runtime/piDurable/modelsGateway';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import { createNativeChapterSourceValidator } from '../main/runtime/nativeChapterSourceReceipt';
-import { currentNativePreparationContext } from '../main/runtime/piDurable/nativePreparationWitness';
+import { currentNativePreparationContext } from '@closure/pi-runtime-host/runtime/piDurable/nativePreparationWitness';
 
-import { allowPath } from '../main/ipc/pathGuard';
-import { captureNativeOperation } from '../main/runtime/piDurable/nativeOperation';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
+import { captureNativeOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { readWorkbenchRecallSnapshot } from '../main/runtime/piDurable/workbenchRecallRead';
 import { writeChapterTool } from '../../../agent/src/tool/write-chapter';
 import { setTaskSlotResolver } from '@closure/desktop-agent';

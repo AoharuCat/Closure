@@ -4,14 +4,14 @@ import {
   IMAGE_PLANNING_ROLE,
   type ImagePlanningInput,
   type ImagePlanningNativePorts,
-} from '../main/imageStudio/imageOperationPlanning';
+} from '@closure/media-research/imageStudio/imageOperationPlanning';
 import {
   DEFAULT_IMAGE_INTERVAL,
   imageIntervalPreferences,
   imageOperationPacing,
   type ConnectionGateView,
   type EffectiveVisualPlan,
-} from '../main/imageStudio/imageOperationPacing';
+} from '@closure/media-research/imageStudio/imageOperationPacing';
 import type {
   PiNativeOneShotResult,
   PiNativeOperationCapture,

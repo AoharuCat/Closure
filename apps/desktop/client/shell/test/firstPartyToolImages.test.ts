@@ -20,8 +20,8 @@ vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn() },
   safeStorage: { isEncryptionAvailable: () => false },
 }));
-vi.mock('../main/ipc/configIpc', async (original) => ({
-  ...(await original<typeof import('../main/ipc/configIpc')>()),
+vi.mock('@closure/shell-core/config/modelConfigReaders', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@closure/shell-core/config/modelConfigReaders')>()),
   readModelConfigFromDisk: () => settings.config,
 }));
 vi.mock('../main/ipc/modelGatewayIpc', () => ({
@@ -40,19 +40,19 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
     throw new Error('uninjected model request');
   },
 }));
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }),
 }));
 
 import { captureToolImages, qualifyToolImageReferences } from '../main/ipc/toolImageReferences';
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
 import {
   installAgentImagePartsCore,
   __setAgentImagePartsCoreForTest,
   __getAgentImagePartsCoreForTest,
 } from '../main/ipc/agentImageParts';
-import { prepareVisionImage, prepareOriginalVisionImage } from '../main/research/visionAnalysis';
-import { pruneMediaDirBestEffort } from '../main/research/renderCapture';
+import { prepareVisionImage, prepareOriginalVisionImage } from '@closure/media-research/research/visionAnalysis';
+import { pruneMediaDirBestEffort } from '@closure/media-research/research/renderCapture';
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
@@ -60,10 +60,10 @@ import {
 import {
   createGatewayModels,
   type GatewayDispatchCall,
-} from '../main/runtime/piDurable/modelsGateway';
-import { generatePiTextAttempt } from '../main/runtime/piDurable/piTextCarrier';
+} from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { generatePiTextAttempt } from '@closure/pi-runtime-host/runtime/piDurable/piTextCarrier';
 import { readNativeToolImageDeliveryForProject } from '../main/runtime/piDurable/dialogueHostRegistry';
-import { oneShotResultToTextResponse } from '../main/runtime/piDurable/nativeOneShotRouting';
+import { oneShotResultToTextResponse } from '@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting';
 import { rmBestEffort } from './rmBestEffort';
 
 const root = mkdtempSync(join(tmpdir(), 'first-party-tool-images-'));

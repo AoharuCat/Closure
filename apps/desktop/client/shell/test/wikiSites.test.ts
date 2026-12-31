@@ -17,7 +17,7 @@ import {
   resolveConfiguredWikiSites,
   resolveEnabledWikiPresetIds,
   type WikiSite,
-} from '../main/research/wikiSites';
+} from '@closure/media-research/research/wikiSites';
 
 const PRESET_IDS = [
   'moegirl-cn',

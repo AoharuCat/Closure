@@ -33,14 +33,14 @@ vi.mock('electron', () => ({
   dialog: { showOpenDialog: async () => ({ canceled: true, filePaths: [] }) },
 }));
 
-import { allowPath } from '../main/ipc/pathGuard';
-import { closeDb, getDb } from '../main/db/index';
-import { ensureProject, getProject } from '../main/db/projectRepository';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { ensureProject, getProject } from '@closure/storage-engine/db/projectRepository';
 import { reindexAssetCards } from '../main/db/assetCardsIndexer';
 import { reindexRelationGraph } from '../main/db/relationIndexer';
 import { qualifyRelationGraphIndex } from '../main/db/relationIndexQualification';
 import { NarrativeReadScope } from '../main/db/narrativeReadQualification';
-import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
+import { resetSqliteVecState } from '@closure/storage-engine/db/sqliteVecLoader';
 import { observeSourceLive, resolveProjectWorkIdentity } from '../main/fs/sourceObserver';
 import { queryRelationsHandler } from '../main/ipc/toolHandlers/closureHandlers';
 import type { ToolHandlerContext } from '../main/ipc/toolHandlers/types';

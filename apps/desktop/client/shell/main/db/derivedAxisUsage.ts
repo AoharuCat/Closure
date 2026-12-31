@@ -24,46 +24,23 @@ import {
   qualifySource,
   resolveProjectWorkIdentity,
 } from '../fs/sourceObserver';
-import { assertSafePath } from '../ipc/pathGuard';
-import { readNativeConsumedFile } from '../runtime/nativeConsumedFiles';
-import { nativeSourceHash } from '../runtime/piDurable/nativeOperationTool';
+import { assertSafePath } from '@closure/shell-core/core/pathGuard';
+import { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
+import { readNativeChapterProjectDocumentWithShaReadonly } from '@closure/storage-engine/fs/nativeProjectDocument';
+import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
+import { requireNativeDialoguePort } from '@closure/shell-core/core/nativeDialoguePorts';
 import { readChapterSourceChecked, resolveEpisodeMetaForChapter } from './chapterChunkIndexer';
-
-function stripBudgetUnitsFromUsage(usage: PiNativeOperationUsage): PiNativeOperationUsage {
-  const {
-    budgetUnits: _top,
-    byCallKey,
-    ...rest
-  } = usage as PiNativeOperationUsage & { budgetUnits?: unknown };
-  return {
-    ...rest,
-    byCallKey: byCallKey.map((group) => {
-      const {
-        budgetUnits: _g,
-        attempts,
-        ...gRest
-      } = group as typeof group & { budgetUnits?: unknown };
-      return {
-        ...gRest,
-        attempts: attempts.map((attempt) => {
-          const { budgetUnits: _a, ...aRest } = attempt as typeof attempt & {
-            budgetUnits?: unknown;
-          };
-          return aRest;
-        }),
-      };
-    }),
-  };
-}
-
-/** Read-side native seam, never an IPC/model proof parameter. The runtime owner
- * must reopen its existing sourceUpdateAnswerInTx and source validator, including
- * the actual complete native stop outcome; an answer ID or an accounting
- * settlement alone cannot construct this result. */
+import {
+  isRetiredCliObservedAttempt,
+  isUsageGroupUnsettled,
+  stripBudgetUnitsFromUsage,
+} from './derivedAxisUsageHelpers';
+/** Read-side native seam, never an IPC/model proof parameter. */
 export interface DerivedAxisUsageNativeCompletions {
   operation: PiNativeOperationRef;
   packetHash: string;
   chapterId: string;
+  accountedProjectDocumentSha256?: string;
   steps: {
     stepId: string;
     invocationKey: string;
@@ -122,19 +99,11 @@ async function recipeMatches(packet: WorkbenchSourceUpdatePacket): Promise<boole
 }
 
 function viewWitness(view: WorkbenchSourceUpdateView) {
-  // Facts are paginated and are not used as substitutes for completed native
-  // input/answer qualification. Pin the original and current action/result head.
   const { facts: _facts, nextCursor: _cursor, ...head } = view;
   return head;
 }
 
-/** A bounded diagnostic for one exact selected chapter of an existing native
- * source-update action. This is accounting/text-source provenance, not an as-of-T
- * world fact, source anchor, write grant, re-extraction or recovery action.
- *
- * The original native owner supplies completion and its final read assertion.
- * Missing proof keeps known telemetry visible and the derivation unverified.
- * The admitted diagnostic consumes readonly originals without opening a Host. */
+/** Bounded diagnostic for one selected chapter of an existing native source-update action. */
 export async function readDerivedAxisUsage(
   input: {
     projectId: string;
@@ -175,8 +144,9 @@ export async function readDerivedAxisUsage(
     throw new Error('axis-usage-work-mismatch');
   const ports =
     suppliedPorts ??
-    ((await import('../runtime/piDurable/dialogueHostRegistry'))
-      .nativeDialoguePorts as DerivedAxisUsageNativePorts);
+    (requireNativeDialoguePort('readNativeDialoguePorts')(
+      operation.projectPath,
+    ) as DerivedAxisUsageNativePorts);
   const diagnostic: DerivedAxisUsageDiagnostic = {
     projection: 'native-axis-usage',
     operation,
@@ -200,8 +170,6 @@ export async function readDerivedAxisUsage(
   let assertNativeCurrent: (() => void) | undefined;
   const finalize = () => {
     checkSources();
-    // A known stale source may still expose historical charges. Only a reply
-    // whose source remains eligible can consume the owner's current proof.
     if (!diagnostic.gaps.includes('source-not-current')) assertNativeCurrent?.();
     projectRows();
     diagnostic.gaps = unique(diagnostic.gaps);
@@ -212,14 +180,14 @@ export async function readDerivedAxisUsage(
     captureFinalRead?.(finalize);
     return result;
   };
-  if (!ports.readNativeSourceUpdate) {
+  if (!input.expectedNativeView && !ports.readNativeSourceUpdate) {
     diagnostic.gaps.push('native-read-unavailable');
     return finish();
   }
   let view: WorkbenchSourceUpdateView;
   try {
     view = workbenchSourceUpdateViewSchema.parse(
-      await ports.readNativeSourceUpdate({ operation, limit: 1 }),
+      input.expectedNativeView ?? (await ports.readNativeSourceUpdate!({ operation, limit: 1 })),
     );
   } catch {
     assertRead();
@@ -241,11 +209,14 @@ export async function readDerivedAxisUsage(
   }
 
   let sourceCurrent = true;
+  let projectDocRefStale = false;
   const chapterFile = path.join(operation.projectPath, 'chapters', `${chapterId}.md`);
   const projectFile = path.join(operation.projectPath, 'project.yaml');
   let chapterWitness: ReturnType<typeof readNativeConsumedFile>['source'] | undefined;
   let projectWitness: ReturnType<typeof readNativeConsumedFile>['source'] | undefined;
+  let projectDocSha256: string | undefined;
   const sourceWitnesses: SourceQualification[] = [];
+  const nonProjectDocWitnesses: SourceQualification[] = [];
   try {
     for (const ref of selected.sourceRefs) {
       const qualification = await qualifySource({
@@ -254,7 +225,12 @@ export async function readDerivedAxisUsage(
         signal: input.signal,
       });
       sourceWitnesses.push(qualification);
-      sourceCurrent &&= qualification.status === 'current';
+      if (ref.domain !== 'project-document') nonProjectDocWitnesses.push(qualification);
+      if (qualification.status !== 'current') {
+        if (ref.domain === 'project-document' && qualification.reason === 'source-changed')
+          projectDocRefStale = true;
+        else sourceCurrent = false;
+      }
     }
     const mapping = await resolveEpisodeMetaForChapter(operation.projectPath, chapterId);
     const source = readChapterSourceChecked(
@@ -275,6 +251,10 @@ export async function readDerivedAxisUsage(
     if (source.kind === 'text') {
       chapterWitness = readNativeConsumedFile(chapterFile, operation.projectPath).source;
       projectWitness = readNativeConsumedFile(projectFile, operation.projectPath).source;
+      if (projectDocRefStale)
+        projectDocSha256 = readNativeChapterProjectDocumentWithShaReadonly(
+          operation.projectPath,
+        ).sha256;
       sourceCurrent &&=
         chapterWitness.sha256 === selected.rawChapterSha256 && chapterWitness.fingerprint !== null;
     }
@@ -330,13 +310,17 @@ export async function readDerivedAxisUsage(
     }
   }
   let after: WorkbenchSourceUpdateView | undefined;
-  try {
-    after = workbenchSourceUpdateViewSchema.parse(
-      await ports.readNativeSourceUpdate({ operation, limit: 1 }),
-    );
-  } catch {
-    assertRead();
+  if (!ports.readNativeSourceUpdate) {
     diagnostic.gaps.push('native-read-unavailable');
+  } else {
+    try {
+      after = workbenchSourceUpdateViewSchema.parse(
+        await ports.readNativeSourceUpdate({ operation, limit: 1 }),
+      );
+    } catch {
+      assertRead();
+      diagnostic.gaps.push('native-read-unavailable');
+    }
   }
   if (after) {
     if (!same(viewWitness(view), viewWitness(after))) {
@@ -393,34 +377,37 @@ export async function readDerivedAxisUsage(
   if (
     completions &&
     (!usage || !completionUsage || !same(usage, stripBudgetUnitsFromUsage(completionUsage)))
-  ) {
+  )
     throw new Error('axis-usage-native-usage-changed');
+  if (
+    projectDocRefStale &&
+    !(
+      completions?.accountedProjectDocumentSha256 !== undefined &&
+      projectDocSha256 === completions.accountedProjectDocumentSha256
+    )
+  ) {
+    sourceCurrent = false;
+    diagnostic.gaps.push('source-not-current');
   }
-  // Incomplete proof paths still need the same action head as the admitted
-  // outer response. This read grants no completion or replay permission.
-  if (input.expectedNativeView) {
-    const finalHead = workbenchSourceUpdateViewSchema.parse(
-      await ports.readNativeSourceUpdate({ operation, limit: 1 }),
-    );
-    assertRead();
-    if (!same(viewWitness(input.expectedNativeView), viewWitness(finalHead)))
-      throw new Error('axis-usage-native-head-mismatch');
-  }
-  // The admitted IPC read retains this exact finalizer through its own last
-  // await. It reuses these witnesses and row projection; it mints no proof.
   checkSources = () => {
     assertExpectedWork();
     try {
       const fresh = resolveProjectWorkIdentity(operation.projectPath);
       if (!fresh.ok || !sameWorkIdentity(identity.identity, fresh.identity))
         diagnostic.gaps.push('source-not-current');
-      if (sourceCurrent) assertQualifiedSourceReadsCurrent(sourceWitnesses);
+      if (sourceCurrent)
+        assertQualifiedSourceReadsCurrent(
+          projectDocRefStale ? nonProjectDocWitnesses : sourceWitnesses,
+        );
       assertSafePath(operation.projectPath);
       if (
         !chapterWitness?.fingerprint ||
         !same(chapterWitness, readNativeConsumedFile(chapterFile, operation.projectPath).source) ||
         !projectWitness?.fingerprint ||
-        !same(projectWitness, readNativeConsumedFile(projectFile, operation.projectPath).source)
+        !same(projectWitness, readNativeConsumedFile(projectFile, operation.projectPath).source) ||
+        (projectDocRefStale &&
+          readNativeChapterProjectDocumentWithShaReadonly(operation.projectPath).sha256 !==
+            projectDocSha256)
       )
         diagnostic.gaps.push('source-not-current');
     } catch {
@@ -430,6 +417,11 @@ export async function readDerivedAxisUsage(
   };
   assertRead();
   projectRows = () => {
+    const hasUnretiredUnknown =
+      Boolean(usage?.hasUnknown) &&
+      (!usage?.byCallKey.length ||
+        usage.byCallKey.some(isUsageGroupUnsettled) ||
+        !usage.byCallKey.some((group) => group.attempts.some(isRetiredCliObservedAttempt)));
     diagnostic.rows = steps.map((step) => {
       const nativeCalls =
         usage?.byCallKey.filter(
@@ -439,25 +431,12 @@ export async function readDerivedAxisUsage(
         ? 'unavailable'
         : !nativeCalls.length
           ? 'not-recorded'
-          : nativeCalls.some(
-                (group) =>
-                  group.hasUnknown ||
-                  group.hasViolation ||
-                  group.heldTokens !== 0 ||
-                  !group.attempts.length ||
-                  group.attempts.some(
-                    (attempt) =>
-                      attempt.status !== 'settled' ||
-                      attempt.tokens === undefined ||
-                      attempt.heldTokens !== 0 ||
-                      attempt.violation !== undefined,
-                  ),
-              )
+          : nativeCalls.some(isUsageGroupUnsettled)
             ? 'unknown'
             : 'settled';
       const gaps = [...diagnostic.gaps];
       if (accounting === 'not-recorded') gaps.push('axis-usage-not-recorded');
-      if (accounting === 'unknown' || usage?.hasUnknown || usage?.hasViolation)
+      if (accounting === 'unknown' || hasUnretiredUnknown || usage?.hasViolation)
         gaps.push('axis-usage-unsettled');
       const proof = completions?.steps.find((item) => item.stepId === step.id);
       const proofMatches =

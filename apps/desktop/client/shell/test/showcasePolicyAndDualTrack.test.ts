@@ -62,13 +62,13 @@ vi.mock('../main/ipc/projectIpc', () => ({
   getSenderWatchedProjectDir: (senderId: number) => testState.senderProjectById.get(senderId),
 }));
 
-import { closeDb, getDb } from '../main/db/index';
+import { closeDb, getDb } from '@closure/storage-engine/db';
 import {
   SHOWCASE_SANDBOX_PROJECT_ID,
   clearEphemeralShowcaseProject,
   ensureProject,
   registerEphemeralShowcaseProject,
-} from '../main/db/projectRepository';
+} from '@closure/storage-engine/db/projectRepository';
 import {
   ensureClosureEntryRatingScopeColumn,
   reindexChapter,
@@ -80,7 +80,11 @@ import {
   upsertMaterialRow,
 } from '../main/db/materialIndexer';
 import { resolveAssetCardForReadContext } from '../main/db/narrativeReadQualification';
-import { allowPath, allowReadableStaticRoot, assertWritableSafePath } from '../main/ipc/pathGuard';
+import {
+  allowPath,
+  allowReadableStaticRoot,
+  assertWritableSafePath,
+} from '@closure/shell-core/core/pathGuard';
 import {
   SHOWCASE_SANDBOX_READONLY_ERROR,
   ShowcaseSandboxReadonlyError,
@@ -92,7 +96,7 @@ import {
   registerShowcaseSenderProjectResolver,
   resolveExecutionPolicy,
   resolveProjectEffectiveRatingTrack,
-} from '../main/ipc/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { purgeShowcaseGlobalSqliteData } from '../main/ipc/showcaseSandboxIpc';
 import {
   registerCraftKbAndPresetHubIpc,

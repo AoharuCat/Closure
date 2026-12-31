@@ -35,6 +35,7 @@ export interface TavernSamplingParamsSectionProps {
   policyDisabled?: boolean;
   disabled?: boolean;
   saving?: boolean;
+  defaultExpanded?: boolean;
   onSave: (next: TavernSamplingParams) => Promise<void> | void;
   onSamplingPolicyChange?: (next: TavernSamplingOverridePolicy) => Promise<void> | void;
   onDirtyChange?: (dirty: boolean) => void;
@@ -92,6 +93,7 @@ export function TavernSamplingParamsSection({
   policyDisabled,
   disabled = false,
   saving = false,
+  defaultExpanded = false,
   onSave,
   onSamplingPolicyChange,
   onDirtyChange,
@@ -164,7 +166,7 @@ export function TavernSamplingParamsSection({
 
   return (
     <SettingsExpander
-      defaultExpanded={false}
+      defaultExpanded={defaultExpanded}
       icon={<FluentIcon name="settings" />}
       header={t('tavernCompat.sampling.sectionTitle')}
       description={t('tavernCompat.sampling.customizedCount', { count: customizedCount })}

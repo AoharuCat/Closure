@@ -14,7 +14,7 @@ import {
   requireAgyRuntimeReleaseAudit,
   retireAgyNativeReleasePermit,
   retireAgyRuntimeReleaseAudits,
-} from '../main/runtime/cliBridge/agyRuntimeReleaseGuard';
+} from '@closure/pi-runtime-host/runtime/cliBridge/agyRuntimeReleaseGuard';
 
 const roots: string[] = [];
 afterEach(() => {

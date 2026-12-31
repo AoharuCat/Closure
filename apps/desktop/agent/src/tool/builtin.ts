@@ -22,10 +22,8 @@ import {
   outlineV2ActionSchema,
   outlineV2Schema,
   pacingCurveActionSchema,
-  plotRulerProfileSchema,
   promiseLifecycleActionSchema,
   ratingCeilingPairSchema,
-  recordArcAuditRequestSchema,
   recordEpisodeMentionsRequestSchema,
   sceneGraphActionSchema,
   screenwritingBlueprintCommitInputSchema,
@@ -35,8 +33,6 @@ import {
   storyDecisionActionSchema,
   storyDecisionSourceSchema,
   storyUnitSchema,
-  structurePatternSchema,
-  structureStrictnessSchema,
   settingMdActionSchema,
   worldGuardrailsSchema,
   worldPatchInputSchema,
@@ -58,6 +54,7 @@ import { atlasOperationTool } from './atlas-operation';
 import { registry } from './registry';
 import { workbenchRequestExecutionTool } from './workbench';
 import { executeRemoteTool, remoteToolProxy } from './remote';
+import { createCreativeBriefUpdateTool } from './creativeBriefUpdateTool';
 import { createCreativePreferencesUpdateTool } from './creativePreferencesTool';
 import { browserResearchTools, mediaResearchTools } from './browser-research';
 import { attachOutlineQualityGates, outlineUpdateWithQualityGates } from './outline-quality-gates';
@@ -81,6 +78,7 @@ import { writeChapterTool } from './write-chapter';
 import { requestWorldAmendmentTool } from './request-world-amendment';
 import { dispatchResearcherTool } from './dispatch-researcher';
 import { dispatchEpisodePlannerTool, dispatchStoryPlannerTool } from './dispatch-planners';
+import { dispatchAssetArchitectTool } from './dispatch-asset-architect';
 import { dispatchCouncilMemberTool, planCouncilDiscussionTool } from './dispatch-council';
 import { dispatchStyleAnalyzerTool } from './dispatch-style-analyzer';
 import { presentResultTool } from './present-result';
@@ -992,20 +990,6 @@ export function registerBuiltinTools() {
     }),
   );
 
-  // query_arc_summary：读物化弧审快照（closure_arc_summary DERIVED——关口大审/停滞专注审产物），缺省每弧
-  // 最新一行。读工具。
-
-  // record_arc_audit：arc-audit-agent 产物落 closure_arc_summary DERIVED 表（write_chapter post-settle
-  // 程序化调用，非 LLM 直接调；autoApply 语义——DERIVED 快照可 drop 重建，无人审语义）。
-  registry.register(
-    remoteToolProxy({
-      id: 'record_arc_audit',
-      description:
-        'Store a volume or arc audit summary and its six-dimension findings (idempotent upsert by arc_ref, audit_kind, and to_episode_index). Called automatically during chapter post-settlement.',
-      parameters: recordArcAuditRequestSchema,
-    }),
-  );
-
   // growth_curve_update：编辑角色成长弧（每角色一条：出发状态/创伤缺憾/想要与需要/转折点/终点）。
   registry.register(
     remoteToolProxy({
@@ -1109,89 +1093,7 @@ export function registerBuiltinTools() {
     }),
   );
 
-  // creative_brief_update：灵感入档 + 创作基调 + 商业核心卖点 + 对读者的核心承诺（冷启动第一问与商业定盘的写入端）。
-  // commitments 双通道（e9-followup D-B1）：本工具灵感对话期字段级写入；深化重构走 genre_contract_update。
-  // Wave 8 P0-02 + V3：放行 core_selling_point / reader_desire_substitute / primary_plot_modes /
-  // structure_strictness / plot_ruler_profile（单源分布区间 schema）/ selling_point_keywords。
-  registry.register(
-    remoteToolProxy({
-      id: 'creative_brief_update',
-      description:
-        'Record or update the project creative brief and positioning: rawRequirement (verbatim author inspiration), genre, genre_tags, theme, tone, audience, length, structure_pattern, core_selling_point, reader_desire_substitute, primary_plot_modes (1-3 core progression modes), selling_point_keywords, structure_strictness (commercial_tight, balanced_organic, or literary_freeform), plot_ruler_profile, taboos, userConstraints, and reader commitments. Updates only provided fields while preserving others; use genre_contract_update for world_constitution or full contract refactors. Changes are presented for author approval by default and apply directly under authorized execution.',
-      parameters: z.object({
-        updates: z
-          .object({
-            genre: z.string().optional().describe('Primary genre'),
-            genre_tags: z
-              .array(z.string().min(1))
-              .optional()
-              .describe('Complete list of genre tags (replaces existing tags; pass [] to clear)'),
-            theme: z.string().optional().describe('Central theme of the story'),
-            tone: z.string().optional().describe('Overall narrative tone'),
-            audience: z.string().optional().describe('Target readership'),
-            length: z.string().optional().describe('Planned story length'),
-            structure_pattern: structurePatternSchema
-              .optional()
-              .describe(
-                'Story structure skeleton: anchor-single, lotus-converging, main-sub-dual, progressive-jigsaw, parallel-weak, triple-interactive, webnovel-prerequisite-ladder, webnovel-dual-interleave, webnovel-mystery-foreshadow-web, webnovel-ensemble-faction-weave, or blank. Omit if undecided.',
-              ),
-            rawRequirement: z
-              .string()
-              .optional()
-              .describe('Verbatim initial author inspiration preserved without rewriting'),
-            core_selling_point: z
-              .string()
-              .optional()
-              .describe('One-sentence core selling point and hook'),
-            reader_desire_substitute: z
-              .string()
-              .optional()
-              .describe(
-                'Core emotional wish or fantasy readers experience through the protagonist',
-              ),
-            primary_plot_modes: z
-              .array(z.string().min(1))
-              .optional()
-              .describe('1-3 primary plot progression modes'),
-            selling_point_keywords: z
-              .array(z.string().min(1))
-              .optional()
-              .describe('Optional reminder keywords for core selling points'),
-            structure_strictness: structureStrictnessSchema
-              .optional()
-              .describe(
-                'Structural pacing strictness: commercial_tight, balanced_organic (default), or literary_freeform',
-              ),
-            plot_ruler_profile: plotRulerProfileSchema
-              .optional()
-              .describe(
-                'Optional flexible pacing distribution profile (min/p25/p75/max and variance_note)',
-              ),
-            taboos: z
-              .array(z.string())
-              .optional()
-              .describe('Content explicitly forbidden in this story'),
-            userConstraints: z.array(z.string()).optional().describe('Special author constraints'),
-            commitments: z
-              .array(
-                z.object({
-                  type: z.string().min(1).describe(COMMITMENT_TYPE_DESC),
-                  content: z.string().min(1).describe('One-sentence promise to readers'),
-                }),
-              )
-              .optional()
-              .describe('Full replacement list of core reader commitments'),
-          })
-          .describe('Fields to update; omitted fields remain unchanged'),
-        autoApply: z
-          .boolean()
-          .optional()
-          .describe(
-            'Controlled by active execution authorization; cannot grant permission on its own.',
-          ),
-      }),
-    }),
-  );
+  registry.register(createCreativeBriefUpdateTool());
 
   // creative_preferences_update：作者工作方式偏好五轴 + 备注（含写后同步深度）。
   registry.register(createCreativePreferencesUpdateTool());
@@ -1759,9 +1661,9 @@ export function registerBuiltinTools() {
   // + runAgentWithExplicitSystem allowedTools 白名单（研究只读工具，无写权限）。
   // 快查（单点事实）leader 直调 wiki_*/web_* 工具，不经此 tool（DEFAULT_CLOSURE_PROMPT Research 段）。
   registry.register(dispatchResearcherTool);
-
   registry.register(dispatchStoryPlannerTool);
   registry.register(dispatchEpisodePlannerTool);
+  registry.register(dispatchAssetArchitectTool);
 
   // ── 9.8 创作模式 W2（design §2.1-§2.2 / D2/D5）：议会成员派发工具（local tool）──
   // 多模型多视角设定讨论的成员派发件：leader 按协议段形态库选定形态后，同一条消息对每位成员
@@ -1772,7 +1674,6 @@ export function registerBuiltinTools() {
   // 写动作可外溢，ask_author 挂起中拉人合法）。
   registry.register(planCouncilDiscussionTool);
   registry.register(dispatchCouncilMemberTool);
-
   registry.register(dispatchStyleAnalyzerTool);
 
   // save_craft_doc：研究结论策展入全局 craft KB（~/.orison/craft-kb/，跨项目参考库非项目数据）。
@@ -1828,13 +1729,13 @@ export function registerBuiltinTools() {
     remoteToolProxy({
       id: 'asset_cards_update',
       description:
-        'Apply bounded edits (add_card, update_card, remove_card, set_card_lock, accept_ai_supplement, revert_ai_supplement) to project setting cards (character, location, prop, organization, rule, visual_motif, lore, golden_finger) under host-authorized direct execution. Requires host-recorded execution authorization; edits are indexed immediately and respect card locks (core_identity or full_card return LOCKED_CARD_PROTECTED on protected edits). add_card requires id, type, and name (store character relationships in relationship_graph rather than inside cards); update_card shallow-merges fields; remove_card is idempotent; set_card_lock may only tighten protection (unlocking or downgrading full_card to core_identity requires manual author UI action).',
+        'Apply bounded edits (add_card, update_card, remove_card, set_card_lock, accept_ai_supplement, revert_ai_supplement) to project setting cards (character, location, prop, organization, rule, visual_motif, lore, golden_finger) under host-authorized direct execution. Requires host-recorded execution authorization; edits are indexed immediately and respect card locks (core_identity or full_card return LOCKED_CARD_PROTECTED on protected edits). add_card requires id, type, and name (store character relationships in relationship_graph rather than inside cards); update_card shallow-merges fields; remove_card is idempotent; set_card_lock may only tighten protection (unlocking or downgrading full_card to core_identity requires manual author UI action). For character cards, use canonical nested paths (basics.aliases, basics.race, appearance.idleActions, namingProfile including deprecatedNames/addressMatrix, masqueradeIdentities). Reserve details strictly for concise Chinese free-form key-value notes (primitives or string arrays only); never put structured card fields, English camelCase keys, or nested JSON objects in details.',
       parameters: z.object({
         actions: z
           .array(assetCardActionSchema)
           .min(1)
           .describe(
-            'Ordered bounded edits: add_card (id, type, name required; duplicate id refused), update_card (cardId + shallow patch; id/type immutable), remove_card (cardId; refuses locked cards), set_card_lock (tighten lock only; unlocking requires author UI), accept_ai_supplement (cardId), or revert_ai_supplement (cardId).',
+            'Ordered bounded edits: add_card (id, type, name required; duplicate id refused), update_card (cardId + shallow patch; id/type immutable; use basics.aliases, basics.race, appearance.idleActions, namingProfile, masqueradeIdentities for character fields and keep details for concise Chinese primitive/string[] notes only), remove_card (cardId; refuses locked cards), set_card_lock (tighten lock only; unlocking requires author UI), accept_ai_supplement (cardId), or revert_ai_supplement (cardId).',
           ),
         autoApply: z
           .boolean()

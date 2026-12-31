@@ -3,17 +3,20 @@ import path from 'node:path';
 import { ALLOW_PUBLIC_GIT_REPO_CONFIRM_TOKEN } from '@closure/shared-contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createGitRemoteAdapter } from '../../main/cloudSync/gitBackend';
-import { createCloudSyncGitHttpClient } from '../../main/cloudSync/gitHttpClient';
-import { parseGitHubOwnerRepo } from '../../main/cloudSync/cloudSyncKeyGuard';
+import { createCloudSyncGitHttpClient } from '@closure/creative-domains/cloudSync/gitHttpClient';
+import { parseGitHubOwnerRepo } from '@closure/creative-domains/cloudSync/cloudSyncKeyGuard';
 import {
   assertCloudSyncUrlSafe,
   classifyEndpoint,
-} from '../../main/cloudSync/cloudSyncNetworkGuard';
-import { toCloudSyncErrorInfo } from '../../main/cloudSync/cloudSyncPolicyGuard';
-import { readLocalSyncState, writeLocalSyncState } from '../../main/cloudSync/portableSyncTree';
-import { CLOUD_SYNC_HINDSIGHT_JSONL_REL_PATH } from '../../main/cloudSync/types';
+} from '@closure/creative-domains/cloudSync/cloudSyncNetworkGuard';
+import { toCloudSyncErrorInfo } from '@closure/creative-domains/cloudSync/cloudSyncPolicyGuard';
+import { readLocalSyncState, writeLocalSyncState } from '@closure/creative-domains/cloudSync/portableSyncTree';
+import { CLOUD_SYNC_HINDSIGHT_JSONL_REL_PATH } from '@closure/creative-domains/cloudSync/types';
 import { broadcastCloudSyncEvent } from '../../main/ipc/cloudSyncIpc';
-import { closeAllHindsightDbs, openProjectHindsightDb } from '../../main/runtime/hindsight/store';
+import {
+  closeAllHindsightDbs,
+  openProjectHindsightDb,
+} from '@closure/storage-engine/runtime/hindsight/store';
 import {
   DEFAULT_TEST_SCOPES,
   InMemoryS3Backend,

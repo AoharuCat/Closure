@@ -2,8 +2,9 @@ import { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { WORKBENCH_EXECUTION_QUESTION_PREFIX } from '@closure/shared-contracts';
 import { useAppStore } from '../../shared/store/appStore';
+import { OtherSessionBusyBanner } from './OtherSessionBusyBanner';
 import { useI18n } from '../../shared/i18n/useI18n';
-import { AlertBanner } from '../../shared/components/feedback';
+import { AlertBanner, InlineNotice } from '../../shared/components/feedback';
 import { useToastStore } from '../../shared/store/toastStore';
 import { GlidingTextareaOverlay, useSparkleBurst } from '../../shared/components/motion';
 import {
@@ -12,9 +13,11 @@ import {
 } from '../cocreation/AgentCocreationSlot';
 import { AgentPassageResolveCard } from './AgentPassageResolveCard';
 import { CandidateQuestionCard } from './CandidateQuestionCard';
+import { AuthorGateBannerContent } from './AuthorGateBanner';
+import { selectComposerAuthorGate } from './authorGateState';
 import { AgentFluentIcon } from './fluentAgentIcons';
 import { useWorkbenchMessages, type WorkbenchOutgoingMessage } from './useWorkbenchMessages';
-import { WorkbenchMessageReceipts } from './WorkbenchMessageReceipts';
+import { isRecoveryDismissible, WorkbenchMessageReceipts } from './WorkbenchMessageReceipts';
 import { useComposerBeamStyle } from './composer/composerBeamPalettes';
 import { BorderBeamOverlay } from './composer/BorderBeamOverlay';
 import { ComposerAttachmentChips } from './composer/ComposerAttachmentChips';
@@ -34,8 +37,8 @@ import {
   useLeaderChatHandoff,
 } from './composer/useAgentInputHooks';
 import { canContinueAbortedTurn, resolveContinueTargetUserMessageId } from './turnResumeState';
+import { Button } from '../../shared/components/fluent';
 let boundaryHintShownInWindow = false;
-
 export function resetBoundaryHintShownForTest(): void {
   boundaryHintShownInWindow = false;
 }
@@ -54,16 +57,13 @@ export function AgentInput({ stateControl, tavernExtensionMenu }: AgentInputProp
       activeSessionRunning: state.activeSessionRunning,
       sessionSwitching: state.sessionSwitching,
       sessionPhaseRunning: state.agentSessionId
-        ? state.agentRunStates[state.agentSessionId]?.phase === 'running'
+        ? state.agentRunStates[state.agentSessionId]?.phase === 'running' ||
+          state.chainRunBySession?.[state.agentSessionId]?.status === 'running'
         : false,
       hasPassageResolve: state.agentSessionId
         ? state.pendingPassageResolveBySession[state.agentSessionId] !== undefined
         : false,
-      hasPendingQuestion: state.agentSessionId
-        ? (state.pendingQuestionsBySession[state.agentSessionId]?.some(
-            (question) => !question.questionId.startsWith(WORKBENCH_EXECUTION_QUESTION_PREFIX),
-          ) ?? false)
-        : false,
+      ...selectComposerAuthorGate(state, WORKBENCH_EXECUTION_QUESTION_PREFIX),
       resolvedLocale: state.resolvedLocale,
       chapters: state.novelChapters,
       openFiles: state.openFiles,
@@ -110,23 +110,22 @@ export function AgentInput({ stateControl, tavernExtensionMenu }: AgentInputProp
       agentCreationMode: state.agentCreationMode,
       setAgentCreationMode: state.setAgentCreationMode,
       agentSkills: state.agentSkills,
+      workbenchFocusSeq: state.workbenchFocusSeq,
     })),
   );
+  const { resolvedLocale, projectPath, sessionId, agentMessages, agentViewReadonly } = s;
   const {
     sendAgentMessage,
     cancelAgent,
     activeSessionRunning,
     sessionSwitching,
-    resolvedLocale,
     hasPendingQuestion,
+    hasActiveEscalate,
     pendingAttachments,
     attachmentUploadStates,
-    projectPath,
-    sessionId,
-    agentMessages,
-    agentViewReadonly,
     returnToParentSession,
   } = s;
+  const hasAuthorGate = hasPendingQuestion || hasActiveEscalate;
 
   const [beamStyle] = useComposerBeamStyle();
   const showToast = useToastStore((s) => s.showToast);
@@ -155,9 +154,8 @@ export function AgentInput({ stateControl, tavernExtensionMenu }: AgentInputProp
   );
   const inputBusy = sessionSwitching;
   const isRunning = activeSessionRunning || s.sessionPhaseRunning;
-  // Strict anti-false-glow truth value: turns on in lockstep with live running state and turns off immediately
-  // while awaiting a human question card, viewing readonly child sessions, or switching sessions.
-  const isWorkingGlow = isRunning && !agentViewReadonly && !hasPendingQuestion && !sessionSwitching;
+  // Active only while running in an editable non-question, non-switching view.
+  const isWorkingGlow = isRunning && !agentViewReadonly && !hasAuthorGate && !sessionSwitching;
   const { burst: burstSendSparkle, node: sendSparkleNode } = useSparkleBurst();
   const { t } = useI18n(resolvedLocale);
   const { projectLocalOnly, setProjectLocalOnly } = useProjectLocalOnly();
@@ -169,7 +167,6 @@ export function AgentInput({ stateControl, tavernExtensionMenu }: AgentInputProp
   );
   const [showBoundaryHint, setShowBoundaryHint] = useState(false);
   const hasInputText = text.trim().length > 0;
-
   useEffect(() => {
     if (!activeSessionRunning || !hasInputText) {
       setShowBoundaryHint(false);
@@ -183,14 +180,11 @@ export function AgentInput({ stateControl, tavernExtensionMenu }: AgentInputProp
   }, [activeSessionRunning, hasInputText]);
   const sendPendingRef = useRef(false);
   const [sendPending, setSendPending] = useState(false);
-  const unresolvedSameMessage = supplements.items.some(
-    (item) =>
-      item.input.text === text.trim() &&
-      (item.unconfirmed ||
-        item.recoveryReason ||
-        item.receipt?.state === 'recovery' ||
-        item.receipt?.parentNotification === 'recovery'),
-  );
+  const unresolvedSameMessage =
+    activeSessionRunning &&
+    supplements.items.some(
+      (item) => item.input.text === text.trim() && isRecoveryDismissible(item),
+    );
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const uploadChips = Object.entries(attachmentUploadStates).filter(
@@ -203,13 +197,18 @@ export function AgentInput({ stateControl, tavernExtensionMenu }: AgentInputProp
   const { onResizeHandlePointerDown, onResizeHandlePointerMove, onResizeHandlePointerUp } =
     useComposerTextareaResize(textareaRef, text, inputBusy);
 
+  const lastWorkbenchFocusSeqRef = useRef(s.workbenchFocusSeq);
   useEffect(() => {
-    const preset = s.draftPreset;
-    if (preset === null) return;
-    updateText((prev) => (prev.trim().length > 0 ? `${prev}\n${preset}` : preset));
-    s.consumeDraft();
-    textareaRef.current?.focus();
-  }, [s.draftPreset, s.consumeDraft, updateText]);
+    if (s.draftPreset !== null) {
+      updateText((prev) => (prev.trim().length > 0 ? `${prev}\n${s.draftPreset}` : s.draftPreset!));
+      s.consumeDraft();
+      textareaRef.current?.focus();
+    }
+    if (s.workbenchFocusSeq !== lastWorkbenchFocusSeqRef.current) {
+      lastWorkbenchFocusSeqRef.current = s.workbenchFocusSeq;
+      textareaRef.current?.focus();
+    }
+  }, [s.draftPreset, s.consumeDraft, s.workbenchFocusSeq, updateText]);
 
   const {
     blockedAdultHandoff,
@@ -360,11 +359,10 @@ export function AgentInput({ stateControl, tavernExtensionMenu }: AgentInputProp
     void s.uploadChatImages(imageFiles);
   };
 
-  const handleCompactContext = useCallback(async () => {
-    if (!sessionId || s.isCompacting) return;
-    await s.compactAgentContext(sessionId);
-  }, [sessionId, s.isCompacting, s.compactAgentContext]);
-
+  const handleCompactContext = useCallback(
+    () => (sessionId && !s.isCompacting ? void s.compactAgentContext(sessionId) : undefined),
+    [sessionId, s.isCompacting, s.compactAgentContext],
+  );
   const handleOpenSettingsPresets = useCallback(
     () => s.openSettingsSection('agent'),
     [s.openSettingsSection],
@@ -426,7 +424,9 @@ export function AgentInput({ stateControl, tavernExtensionMenu }: AgentInputProp
         <div className="agent-input-readonly-banner" role="status">
           <AgentFluentIcon name="visibility" />
           <span className="agent-input-readonly-text">{t('agent.childViewReadonlyBanner')}</span>
-          <button
+          <Button
+            appearance="transparent"
+            size="small"
             type="button"
             className="agent-input-readonly-back"
             onClick={returnToParentSession}
@@ -434,7 +434,7 @@ export function AgentInput({ stateControl, tavernExtensionMenu }: AgentInputProp
           >
             <AgentFluentIcon name="undo" />
             {t('agent.childViewBack')}
-          </button>
+          </Button>
         </div>
       </div>
     );
@@ -465,13 +465,15 @@ export function AgentInput({ stateControl, tavernExtensionMenu }: AgentInputProp
           {t('agent.handoffBlockedAdultToPublic')}
         </AlertBanner>
       )}
-      {!hasPendingQuestion && (
+      <OtherSessionBusyBanner />
+      {!hasAuthorGate && (
         <WorkbenchMessageReceipts
           variant="drawer"
           locale={resolvedLocale}
           items={supplements.items}
           error={supplements.error}
           targetUnavailable={supplements.targetUnavailable}
+          suppressAutoExpand={Boolean(s.agentError || s.agentSessionStatus === 'interrupted')}
           historyError={supplements.historyError}
           historyBusy={supplements.historyBusy}
           sendBusy={supplements.busy || sendPending}
@@ -493,19 +495,14 @@ export function AgentInput({ stateControl, tavernExtensionMenu }: AgentInputProp
         <BorderBeamOverlay active={isWorkingGlow} style={beamStyle} />
         {s.hasPassageResolve && <AgentPassageResolveCard />}
         {hasPendingQuestion && <CandidateQuestionCard />}
-        {hasPendingQuestion ? (
+        {hasAuthorGate ? (
           <div className="agent-input-question-banner" role="status">
-            <AgentFluentIcon name="pending_actions" />
-            <span className="agent-input-question-text">{t('agent.questionAwaitingBanner')}</span>
-            <button
-              type="button"
-              className="agent-input-readonly-back"
-              onClick={cancelAgent}
-              title={t('agent.stop')}
-            >
-              <AgentFluentIcon name="stop" />
-              {t('agent.stop')}
-            </button>
+            <AuthorGateBannerContent
+              hasPendingQuestion={hasPendingQuestion}
+              sessionId={sessionId}
+              onStop={cancelAgent}
+              t={t}
+            />
           </div>
         ) : (
           <>
@@ -522,13 +519,19 @@ export function AgentInput({ stateControl, tavernExtensionMenu }: AgentInputProp
             )}
             <div className="closure-composer-inner">
               {showBoundaryHint && activeSessionRunning && (
-                <div className="workbench-input-hint closure-workbench-input-hint" role="status">
+                <InlineNotice
+                  intent="neutral"
+                  compact
+                  animated={false}
+                  className="workbench-input-hint closure-workbench-input-hint"
+                  role="status"
+                >
                   {t(
                     pendingAttachments.length > 0
                       ? 'workbench.messages.attachmentsWaiting'
                       : 'workbench.messages.boundaryHint',
                   )}
-                </div>
+                </InlineNotice>
               )}
               <div
                 className="agent-input-resize"
@@ -557,9 +560,7 @@ export function AgentInput({ stateControl, tavernExtensionMenu }: AgentInputProp
                   ref={textareaRef}
                   className="agent-input-textarea"
                   placeholder={
-                    activeSessionRunning
-                      ? t('workbench.messages.placeholder')
-                      : t('agent.placeholder')
+                    isRunning ? t('workbench.messages.placeholder') : t('agent.placeholder')
                   }
                   value={text}
                   onChange={(e) => {
@@ -571,11 +572,8 @@ export function AgentInput({ stateControl, tavernExtensionMenu }: AgentInputProp
                   onCompositionStart={() => (composingRef.current = true)}
                   onCompositionEnd={() => (composingRef.current = false)}
                   onBlur={(e) => {
-                    // Tabster shifts focus onto a hidden <i data-tabster-dummy> sentinel during
-                    // capture-phase Tab handling before React's bubble onKeyDown fires; ignore
-                    // that transient sentinel blur so IME state & autocomplete are not disrupted.
-                    const nextTarget = e.relatedTarget as HTMLElement | null;
-                    if (nextTarget?.hasAttribute('data-tabster-dummy')) return;
+                    if ((e.relatedTarget as HTMLElement | null)?.hasAttribute('data-tabster-dummy'))
+                      return;
                     composingRef.current = false;
                     if (skillAutocompleteOpen) setDismissedSkillText(text);
                   }}

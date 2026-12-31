@@ -7,6 +7,7 @@ import { useAppStore } from '../../store/appStore';
 import { useToastStore } from '../../store/toastStore';
 import { isSandboxShowcaseMeta } from '../../../features/tour/sandboxGuard';
 import './external-mcp-discovery.css';
+import { callDesktop, getDesktopNamespace, hasDesktopMethod } from '../../api/callDesktop';
 
 export interface ExternalMcpServerView {
   name: string;
@@ -215,7 +216,7 @@ export function ExternalMcpDiscoverySection({ t, onImportServers }: Props) {
     const isCurrentScan = () =>
       mountedRef.current && scanSeqRef.current === seq && scopeKeyRef.current === capturedScope;
 
-    const discover = window.closureDesktop?.mcp?.discoverExternalConfigs;
+    const discover = getDesktopNamespace('mcp')?.discoverExternalConfigs;
     if (typeof discover !== 'function') {
       if (!isCurrentScan()) return;
       setUnavailable(true);
@@ -233,8 +234,8 @@ export function ExternalMcpDiscoverySection({ t, onImportServers }: Props) {
     try {
       const [found, existing] = await Promise.all([
         discover(),
-        projectPath && !isSandbox && typeof window.closureDesktop?.mcp?.listServers === 'function'
-          ? window.closureDesktop.mcp.listServers(projectPath).catch(() => [])
+        projectPath && !isSandbox && hasDesktopMethod('mcp', 'listServers')
+          ? callDesktop('mcp', 'listServers', projectPath).catch(() => [])
           : Promise.resolve([]),
       ]);
       if (!isCurrentScan()) return;

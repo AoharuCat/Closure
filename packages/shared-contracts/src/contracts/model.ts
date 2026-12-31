@@ -12,11 +12,11 @@ import {
 import { decisionRoutingConfigSchema, decisionRoutingConfigIssues } from './decisionRouting';
 import { usageCurrencySchema, usagePriceComponentsSchema } from './usage';
 import { isLoopbackEndpoint, type TaskPresetLocalViolation } from './local-model';
+import { REQUEST_TIMEOUT_POLICIES, type RequestTimeoutPolicy } from './modelTimeoutPolicy';
 
-// `rerank` is the cross-encoder rerank capability (Story 2.1 KB retrieval stage).
-// A model whose capability === 'rerank' is auto-detected by resolveRerankModel
-// (mirror of embedding auto-detect). Adding the value is backward-compatible:
-// existing configs (text/image/video/embedding) still parse unchanged.
+export const requestTimeoutPolicySchema = z.enum(REQUEST_TIMEOUT_POLICIES);
+
+// `rerank` is the cross-encoder rerank capability (Story 2.1 KB retrieval stage); backward-compatible.
 export const modelCapabilitySchema = z.enum([
   'text',
   'image',
@@ -25,12 +25,6 @@ export const modelCapabilitySchema = z.enum([
   'rerank',
   'decision',
 ]);
-/**
- * Third member `antigravity-cli` (09-12 agy provider, design §2): the key is a
- * CLI-form provider — no baseUrl/apiKey, `cliExecutable` instead. Existing
- * HTTP keys parse unchanged (enum addition is backward-compatible); the
- * form-mutual-exclusion lives on the entry/save faces (see apiKeyEntrySchema).
- */
 export const modelProtocolSchema = z.enum([
   'openai-compatible',
   'anthropic-compatible',
@@ -749,7 +743,6 @@ function apiKeyFormRefine(saveFace: boolean) {
         'cliConfigRef',
         'customHeaders',
         'clientIdentity',
-        'timeoutSeconds',
         'streamingDisabled',
         'verifySsl',
       ] as const) {
@@ -844,6 +837,7 @@ export const modelConfigSchema = z.object({
   visionModel: modelRefSchema.optional(),
   taskModels: taskModelRecordSchema.optional(),
   pools: taskModelPoolRecordSchema.optional(),
+  requestTimeoutPolicy: requestTimeoutPolicySchema.optional(),
   /** Active task-model preset name; written only by `taskPresets:apply` and stripped on manual save. */
   activePreset: z.string().min(1).optional(),
 });
@@ -885,6 +879,7 @@ export const modelConfigSaveSchema = z
     taskModels: taskModelRecordSchema.optional(),
     /** Model pools (9.8 创作模式 W1) — mirror of modelConfigSchema.pools. */
     pools: taskModelPoolRecordSchema.optional(),
+    requestTimeoutPolicy: requestTimeoutPolicySchema.optional(),
   })
   .superRefine((config, ctx) => {
     if (config.enhancedGeneration) {
@@ -1033,6 +1028,8 @@ export type ResolvedModel = {
   defaultPresencePenalty?: number;
   /** Per-key first-event window override (seconds). Value-source replacement of the lane default; disposition unchanged. */
   timeoutSeconds?: number;
+  /** Global request timeout policy propagated from model config. */
+  requestTimeoutPolicy?: RequestTimeoutPolicy;
   /** Skip TLS verification for this key (per-key undici dispatcher; ABSENT = verify ON). */
   verifySsl?: boolean;
   /** SSE fuse — shell gateway short-circuits streaming to the non-streaming path when true. */

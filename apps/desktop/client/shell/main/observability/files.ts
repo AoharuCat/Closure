@@ -17,7 +17,7 @@ import {
   type AttachmentItem,
   type DiagnosticAttachmentView,
 } from '@closure/shared-contracts';
-import { assertSafePath, assertWithinProject } from '../ipc/pathGuard';
+import { assertSafePath, assertWithinProject } from '@closure/shell-core/core/pathGuard';
 import type { CachedFile, ObservationRepository } from './repository';
 
 export function sha256(bytes: string | Uint8Array): string {

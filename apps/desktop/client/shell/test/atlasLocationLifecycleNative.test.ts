@@ -15,7 +15,7 @@ import {
   type SpatialObject,
 } from '@closure/shared-contracts/atlas';
 import { fixture, domain } from './atlasLocationLifecycleCold.fixture';
-import { withProjectLock } from '../main/fs/projectWriteLock';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import { readNativeChapterProjectDocumentWithSha } from '../main/runtime/nativeChapterSourceReceipt';
 import { nativeSourceHash } from '../main/runtime/piDurable/nativeOperationTool';
 import { readAtlasBindingCatalog } from '../main/atlas/bindingTargets';
@@ -28,9 +28,9 @@ import {
   type AtlasLocationLifecycleDelivery,
 } from '../main/atlas/nativeActions';
 import { resolveProjectWorkIdentity } from '../main/fs/sourceObserver';
-import type { BetterSqliteTransactionContext } from '../main/runtime/piDurable/sqliteAdapter';
-import { withNativeReadonlySnapshot } from '../main/runtime/piDurable/nativeReadonlySnapshot';
-import { PiAdmissionAuthorityError } from '../main/runtime/piDurable/authority';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
+import { withNativeReadonlySnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlySnapshot';
+import { PiAdmissionAuthorityError } from '@closure/pi-runtime-host/runtime/piDurable/authority';
 
 type Fixture = Awaited<ReturnType<typeof fixture>>;
 const card = (id: string, name = id) =>

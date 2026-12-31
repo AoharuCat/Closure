@@ -6,6 +6,7 @@ import type {
   BgTaskInitiator,
   ChainModelHistory,
   ChapterDerivationStatusResult,
+  ClosureDesktopApi,
   CompileRevisionIntentInput,
   CompileRevisionIntentResult,
   CurrentChapterReview,
@@ -86,7 +87,7 @@ export type {
 };
 
 // Preserves legacy module-load fallback when a test pre-populates window.closureDesktop once.
-const initialApi = typeof window !== 'undefined' ? window.closureDesktop : undefined;
+const initialApi = typeof window !== 'undefined' ? getDesktopBridge() : undefined;
 const agentBridge = () => getDesktopNamespace('agent') ?? initialApi?.agent;
 const chapterBridge = () => getDesktopNamespace('chapter') ?? initialApi?.chapter;
 
@@ -474,11 +475,9 @@ export function streamAgentMessage(
   sessionId: string,
   content: string,
   attachments?: Attachment[],
-  options?: Pick<
-    Parameters<
-      import('@closure/shared-contracts').ClosureDesktopApi['agent']['streamAgentMessage']
-    >[0],
-    'childRoundTarget' | 'childRoundActionId' | 'resumeTurn'
+  options?: Omit<
+    Parameters<ClosureDesktopApi['agent']['streamAgentMessage']>[0],
+    'sessionId' | 'content' | 'attachments'
   >,
 ): Promise<StreamAgentMessageResult> {
   return (getDesktopBridge()?.agent ?? initialApi!.agent).streamAgentMessage({

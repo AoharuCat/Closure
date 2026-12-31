@@ -38,9 +38,9 @@ async function collectAll(iter: AsyncIterable<TurnEvent>): Promise<TurnEvent[]> 
 }
 
 describe('P1-2 HTTP SSE first-byte & inter-chunk idle watchdog', () => {
-  it('exports default 120s first-byte and 90s inter-chunk idle timeouts', () => {
-    expect(DEFAULT_SSE_FIRST_BYTE_TIMEOUT_MS).toBe(120_000);
-    expect(DEFAULT_SSE_CHUNK_IDLE_TIMEOUT_MS).toBe(90_000);
+  it('exports default 180s first-byte and 180s inter-chunk idle timeouts', () => {
+    expect(DEFAULT_SSE_FIRST_BYTE_TIMEOUT_MS).toBe(180_000);
+    expect(DEFAULT_SSE_CHUNK_IDLE_TIMEOUT_MS).toBe(180_000);
   });
 
   it('aborts hanging fetchFn on first-byte timeout and throws a retryable ProtocolTimeoutError', async () => {

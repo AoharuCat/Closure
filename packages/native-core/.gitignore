@@ -1,0 +1,8 @@
+# Rust build artifacts & native binaries (never commit compiled binaries or target/)
+target/
+*.node
+*.pdb
+*.exp
+*.lib
+dist/
+*.tsbuildinfo*

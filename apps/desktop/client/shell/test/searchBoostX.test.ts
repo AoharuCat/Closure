@@ -27,22 +27,22 @@ vi.mock('node:dns', () => ({
   promises: { lookup: async () => [{ address: '8.8.8.8', family: 4 }] },
 }));
 vi.mock('node:dns/promises', () => ({ lookup: async () => [{ address: '8.8.8.8', family: 4 }] }));
-vi.mock('../main/logger', () => ({ getLogger: () => logger }));
-vi.mock('../main/ipc/configIpc', () => ({
+vi.mock('@closure/shell-core/logger', () => ({ getLogger: () => logger }));
+vi.mock('@closure/shell-core/config/configPathsAndSecrets', () => ({
   getModelDir: () => 'unused-test-profile',
   encrypt: (v: string) => v,
   decrypt: (v: string) => v,
 }));
 
-import { createSearchResultCache, EngineGate } from '../main/research/netGuard';
-import { createSearchBoostRunBounds, searchBoostHttp } from '../main/research/searchBoostTransport';
+import { createSearchResultCache, EngineGate } from '@closure/shell-core/research/netGuard';
+import { createSearchBoostRunBounds, searchBoostHttp } from '@closure/media-research/research/searchBoostTransport';
 import {
   createXPipeline,
   normalizePosts,
   snowflakeDate,
   xSourceIdentity,
   type XPost,
-} from '../main/research/searchBoostXPipeline';
+} from '@closure/media-research/research/searchBoostXPipeline';
 import {
   createStrictXSecretCodec,
   strictXSecretCodec,
@@ -55,8 +55,8 @@ import {
   refreshGrokSessionSingleFlight,
   resetGrokRefreshFlightsForTest,
   type XGrokSessionEntry,
-} from '../main/research/searchBoostXAuth';
-import { buildXToolConfig, runOfficialXSearchOnce } from '../main/research/searchBoostXSearch';
+} from '@closure/media-research/research/searchBoostXAuth';
+import { buildXToolConfig, runOfficialXSearchOnce } from '@closure/media-research/research/searchBoostXSearch';
 import {
   fallbackXSearch,
   parseOEmbedHtml,
@@ -64,14 +64,14 @@ import {
   parseTweets,
   resetGuestTokenForTest,
   type XDiscoveryState,
-} from '../main/research/searchBoostXFallback';
-import { mergeCommunityResults } from '../main/research/searchBoostXCommunity';
-import { fusedSearch } from '../main/research/searchBoostFusion';
+} from '@closure/media-research/research/searchBoostXFallback';
+import { mergeCommunityResults } from '@closure/media-research/research/searchBoostXCommunity';
+import { fusedSearch } from '@closure/media-research/research/searchBoostFusion';
 import {
   runXSearch,
   resetXFlightsForTest,
   type XSearchOutcome,
-} from '../main/research/searchBoostXRunner';
+} from '@closure/media-research/research/searchBoostXRunner';
 import { createWebSearchHandler } from '../main/ipc/toolHandlers/searchHandlers';
 import { createWebFetchHandler } from '../main/ipc/toolHandlers/fetchHandlers';
 import { fetchOnlinePageAsMarkdown } from '../main/ipc/toolHandlers/onlineMaterial';

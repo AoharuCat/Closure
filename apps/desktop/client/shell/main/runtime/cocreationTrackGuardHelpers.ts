@@ -13,13 +13,14 @@ import {
   type EntityRenameFileChangeDto,
 } from '@closure/shared-contracts';
 import { isShowcaseSandboxPath, stripStructuredRestrictedBlocks } from '@closure/desktop-agent';
-import { parseSettingMd, resolveSettingMdRatingScope } from '../db/settingMd';
-import { assertWithinProject } from '../ipc/pathGuard';
+import { parseSettingMd, resolveSettingMdRatingScope } from '@closure/storage-engine/db/settingMd';
+import { isCanonShardFilePath } from '@closure/storage-engine/sync/projectCanonShards';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
 import {
   buildProjectChapterTrackMap,
   readProjectChapterTrackMetadata,
   resolveProjectEffectiveRatingTrack,
-} from '../ipc/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   collectProjectAdultMaterialRelKeys,
   collectProjectAdultVisualAssetRelKeys,
@@ -29,10 +30,10 @@ import {
   isProjectFileAdultRestricted,
   isRestrictedAdultRelativePath,
   isRestrictedJsonRecord,
-} from '../ipc/toolHandlers/restrictedBlockSanitizer';
-import { notifyUI } from '../ipc/toolNotify';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
+import { notifyUI } from '@closure/shell-core/core/toolNotify';
 import { invalidateParsedProjectDocumentCache } from '../sync';
-import type { ResolvedSecurityScope } from '../security/securityAndScopeMiddleware';
+import type { ResolvedSecurityScope } from '@closure/shell-core/security/securityAndScopeMiddleware';
 import { resolveSafeRelativeTarget } from './cocreationKernelRuntimeHelpers';
 
 const RESTRICTED_RENAME_PATH_RE = /(?:^|\/)(?:r18|adult|adult_only|nsfw)(?:\/|$)/i;
@@ -129,8 +130,8 @@ export async function assertMutationAllowedForTrack(input: {
   const cleanRel = relPath.replace(/\\/g, '/').replace(/^\/+/, '').trim();
   const lowerRel = cleanRel.toLowerCase();
 
-  if (lowerRel === 'project.yaml' && allowProjectYaml) {
-    // Allow public-track undo of project.yaml only when adult-only records are untouched.
+  if ((lowerRel === 'project.yaml' || isCanonShardFilePath(lowerRel)) && allowProjectYaml) {
+    // Allow public-track undo of project.yaml or canon/*.yaml only when adult-only records are untouched.
     const absYaml = path.resolve(projectPath, cleanRel);
     let diskRaw: string | undefined;
     try {
@@ -177,7 +178,7 @@ export async function assertMutationAllowedForTrack(input: {
     };
     if (extractAdultDigest(diskRaw) !== extractAdultDigest(incomingContent)) {
       throw new Error(
-        `${operationName}: rating-track-blocked (cannot modify adult_only project.yaml entries under "${track}")`,
+        `${operationName}: rating-track-blocked (cannot modify adult_only ${cleanRel} entries under "${track}")`,
       );
     }
     return;
@@ -203,7 +204,8 @@ export async function assertMutationAllowedForTrack(input: {
   }
 
   const absTarget = resolveSafeRelativeTarget(projectPath, cleanRel, assertWritablePath, {
-    allowProtectedCore: lowerRel === 'project.yaml' && allowProjectYaml === true,
+    allowProtectedCore:
+      (lowerRel === 'project.yaml' || isCanonShardFilePath(lowerRel)) && allowProjectYaml === true,
   });
   if (
     existsSync(absTarget) &&
@@ -220,8 +222,8 @@ export async function assertMutationAllowedForTrack(input: {
       : path.resolve(projectPath);
     const resolvedTarget = existsSync(absTarget) ? realpathSync.native(absTarget) : absTarget;
     const [{ getDb, isDbOpen }, { getProject, listProjects }] = await Promise.all([
-      import('../db/index'),
-      import('../db/projectRepository'),
+      import('@closure/storage-engine/db'),
+      import('@closure/storage-engine/db/projectRepository'),
     ]);
     const dbDeps = isDbOpen() ? { getDb, getProject, listProjects } : undefined;
     if (
@@ -317,7 +319,11 @@ export function notifyProjectFilesMutated(
       /* Headless tests. */
     }
   };
-  if (normalized.some((p) => p.toLowerCase() === 'project.yaml'))
+  if (
+    normalized.some(
+      (p) => p.toLowerCase() === 'project.yaml' || isCanonShardFilePath(p.toLowerCase()),
+    )
+  )
     emit({ type: 'outline:changed', projectPath });
   const chapterIds = new Set<string>();
   for (const rel of normalized) {
@@ -335,7 +341,7 @@ export function triggerSettingAndCardReindexBestEffort(
   const normalized = mutatedPaths.map((p) =>
     p.replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase(),
   );
-  if (normalized.some((p) => p === 'project.yaml')) {
+  if (normalized.some((p) => p === 'project.yaml' || p === 'canon/cards.yaml')) {
     void import('../db/assetCardsIndexer')
       .then((m) => m.reindexAssetCards(projectPath))
       .catch(() => undefined);

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { PiNativeAuthorOperationInput } from '@closure/shared-contracts';
-import type { RunBudgetPlan } from '../../main/runtime/piDurable/runPlanStore';
+import type { RunBudgetPlan } from '@closure/pi-runtime-host/runtime/piDurable/runPlanStore';
 
 // This boundary fixture has no accounts, model execution, source reads or DB.
 vi.mock('@closure/desktop-agent', () => ({
@@ -8,14 +8,18 @@ vi.mock('@closure/desktop-agent', () => ({
   assignmentThinkingControl: () => undefined,
   resolveTaskModel: () => ({ keyId: 'fixture', modelId: 'writer' }),
 }));
-vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({ keys: [] }) }));
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: (ref: { keyId: string; modelId: string }) => ({
-    ...ref,
-    protocol: 'openai-compatible',
-    capability: 'text',
-  }),
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: () => ({ keys: [] }),
 }));
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: (ref: { keyId: string; modelId: string }) => ({
+      ...ref,
+      protocol: 'openai-compatible',
+      capability: 'text',
+    }),
+  })),
+);
 vi.mock('../../main/runtime/nativeChapterSourceReceipt', () => ({
   NATIVE_CHAPTER_SOURCE_TOOL_IDS: [],
   NATIVE_CHAPTER_SOURCE_READ_TOOL_IDS: [],
@@ -26,7 +30,7 @@ import {
   captureNativeOperation,
   parseNativeOperationSnapshot,
   readNativeOperationCapture,
-} from '../../main/runtime/piDurable/nativeOperation';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 
 const projectPath = 'C:/synthetic-explicit-budget';
 const author: PiNativeAuthorOperationInput = {

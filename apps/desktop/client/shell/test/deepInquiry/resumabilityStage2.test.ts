@@ -7,7 +7,7 @@ import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 
 const registeredProjectsForTest: Array<{ projectId: string; path: string; name: string }> = [];
 
-vi.mock('../../main/ipc/configIpc', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [], defaultModel: undefined }),
 }));
 
@@ -17,7 +17,7 @@ vi.mock('../../main/ipc/modelGatewayIpc', () => ({
   handleGenerateTextStream: vi.fn(),
 }));
 
-vi.mock('../../main/db/projectRepository', () => ({
+vi.mock('@closure/storage-engine/db/projectRepository', () => ({
   getProject: (p: string) =>
     registeredProjectsForTest.find((item) => path.resolve(item.path) === path.resolve(p)) ?? null,
   listProjects: () => [...registeredProjectsForTest],
@@ -30,12 +30,12 @@ import {
 import {
   buildWorkspaceArtifactRelDir,
   sealCardDeliveryOnDisk,
-} from '../../main/runtime/deepInquiry/markdownProjector';
+} from '@closure/creative-domains/runtime/deepInquiry/markdownProjector';
 import {
   setDeepInquiryModelDriverForTests,
   type InquiryModelCallInput,
   type InquiryModelCallResult,
-} from '../../main/runtime/deepInquiry/modelDriver';
+} from '@closure/creative-domains/runtime/deepInquiry/modelDriver';
 import {
   listInterruptedDeepWorkForProject,
   reconcileAllStaleDeepInquiryWorkOnStartup,
@@ -45,7 +45,7 @@ import {
   closeAllDeepInquiryStores,
   getDeepInquiryStore,
   INQUIRY_DB_USER_VERSION,
-} from '../../main/runtime/deepInquiry/sqliteStore';
+} from '@closure/creative-domains/runtime/deepInquiry/sqliteStore';
 
 const tempDirs: string[] = [];
 

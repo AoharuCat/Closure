@@ -3,6 +3,7 @@ import {
   readAtlasAgentOperationResult,
   captureAtlasAgentOperationParent,
 } from '../atlas/agentOperation';
+import { isAuthorizedInternalReExtractWrite } from '../runtime/piDurable/syncChapterStateParentScope';
 import {
   assertNativeEnhancedToolVisible,
   currentNativeEnhancedSolverVisibility,
@@ -14,13 +15,24 @@ import {
 } from '../atlas/agentOperationProof';
 /** Tool Execution Layer — unified entry point for all Agent tool calls. */
 import { acceptNativeChapterCandidateHandler } from './nativeChapterCandidateApply';
-import { currentRetrievalQuerySession } from '../db/retrievalQuerySession';
+import { currentRetrievalQuerySession } from '@closure/storage-engine/db/retrievalQuerySession';
 import {
   classifyTool,
   currentChainNodeScope,
   currentNativeChapterOperation,
   type NativeTurnReference,
 } from '@closure/desktop-agent';
+import { sanitizeToolExecutionParams, throwIfAborted } from './toolExecutionSanitizer';
+import {
+  clearUnboundReadContextRefusal,
+  READ_CONTEXT_SOURCE_CHANGED_GUIDANCE,
+  READ_CONTEXT_SOURCE_CHANGED_REASON,
+  resolveReadContextRefusalPresentation,
+} from './readContextRefusalGuidance';
+import {
+  isReadContextDeliveryRefusalError,
+  isReadContextSourceChangedError,
+} from './readContextErrorClassify';
 import { existsSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import {
@@ -32,7 +44,6 @@ import {
   isToolAllowedInShadowBranch,
   shouldExcludeChapterFromTrack,
   type NativeReadContext,
-  type ChapterAcceptArtifact,
   type NarrativeReadUsage,
 } from '@closure/shared-contracts';
 import {
@@ -41,17 +52,24 @@ import {
   readProjectChapterTrackMetadata,
   resolveProjectEffectiveRatingTrack,
   runWithShadowRatingTrackClamp,
-} from './showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { chapterIdOfChapterFilePath } from '../db/mentionLedgerDegrade';
 import { narrativeReadUsage } from '../graphRag/narrativeReadUsage';
-import { isColdStartZeroChapterProject } from './toolHandlers/authorReferenceRead';
+import {
+  handleColdStartStaticAtlasRead,
+  isColdStartStaticPrepReadTool,
+  isColdStartZeroChapterProject,
+} from './toolHandlers/coldStartStaticRead';
 import { resolveSessionTrackScope } from './dualTrackShellHelpers';
 import { applyWorkbenchDescription, usesWorkbenchDescription } from './workbenchApply';
-import { assertWorkbenchSourceEffectSupported, workbenchEffectTargets } from './workbenchEffects';
-import { withWorkbenchWriteGuard } from '../runtime/piDurable/workbenchWriteGuard';
-import { assertSafePath } from './pathGuard';
+import {
+  assertWorkbenchSourceEffectSupported,
+  workbenchEffectTargets,
+} from '@closure/shell-core/core/workbenchEffects';
+import { withWorkbenchWriteGuard } from '@closure/shell-core/core/workbenchWriteGuard';
+import { assertSafePath } from '@closure/shell-core/core/pathGuard';
 import { browserResearchHost } from '../research/browserHost';
-import { getLogger } from '../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import {
   workbenchReadDiscussionHandler,
   workbenchReadHandler,
@@ -141,12 +159,7 @@ import {
   promiseLedgerUpdateHandler,
   queryPromiseHandler,
 } from './toolHandlers/promiseLedgerHandlers';
-import {
-  arcLedgerUpdateHandler,
-  queryArcHandler,
-  queryArcSummaryHandler,
-  recordArcAuditHandler,
-} from './toolHandlers/arcLedgerHandlers';
+import { arcLedgerUpdateHandler, queryArcHandler } from './toolHandlers/arcLedgerHandlers';
 import { fitSourceOccurrenceOutputBudget } from './toolHandlers/groundedBeatOccurrences';
 import {
   amendWorldStateHandler,
@@ -209,6 +222,10 @@ import {
   handleDeepInquiryMerge,
 } from './toolHandlers/deepInquiryHandlers';
 import {
+  deepReadingReadHandler,
+  deepReadingStartHandler,
+} from './toolHandlers/deepReadingHandlers';
+import {
   safeEntityRenameHandler,
   drawVariantsHandler,
 } from './toolHandlers/cocreationToolHandlers';
@@ -218,13 +235,14 @@ import {
   handleRecordAuthorOpinionTool,
   queryHindsightSummaryForReadFacade,
 } from './toolHandlers/hindsightToolHandlers';
-import { isShowcaseSandboxReadonlyError } from './showcaseExecutionPolicy';
+import { isShowcaseSandboxReadonlyError } from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { effectApplied } from './toolHandlers/effectEvidence';
+import { syncChapterStateHandler } from './syncChapterStateToolHandler';
 import { wrapToolExecutionWithCocreationHooks } from '../runtime/cocreationRuntimeHooks';
 import {
   resolveShadowWorkspaceContext,
   type ShadowWorkspaceRegistration,
-} from '../runtime/deepInquiry/branchShadowWorkspace';
+} from '@closure/creative-domains/runtime/deepInquiry/branchShadowWorkspace';
 import {
   applyShadowPatchResponse,
   assertShadowWriteFileAllowed,
@@ -448,20 +466,9 @@ register('query_promise', queryPromiseHandler);
 register('promise_ledger_update', promiseLedgerUpdateHandler);
 
 // Story 8.2 arc ledger（长程连贯 audit，design §2/§5）。arc_registry creative field（写手 LLM 写时
-// 声明的弧节拍 advance/close，mirror promise_registry 归属——非 closure_* 派生表）+ closure_arc_summary
-// DERIVED 弧审快照。Mirror promise_ledger_update：query_arc 读 beats（episodeId/arcRef 收窄 + 最近窗
-// cap 200）；arc_ledger_update bounded action（add_beat，同 episodeId+arcRef+action 幂等覆盖）经
-// applyArcLedgerActions 投影 → autoApply 双档（emergence 直落 / field_patch envelope 人审）；
-// query_arc_summary 读物化弧审（每弧最新，project registry id 解析 mirror query_chapter_summary）。
-// agent 侧 builtin（remoteToolProxy 三件）+ toolPolicy / agentDiffSlice WRITE_TOOLS 登记归 Step 3
-// （B01 三处同步 checklist——本文件是第 1 处）。
+// 声明的弧节拍 advance/close，mirror promise_registry 归属——非 closure_* 派生表）。
 register('query_arc', queryArcHandler);
 register('arc_ledger_update', arcLedgerUpdateHandler);
-register('query_arc_summary', queryArcSummaryHandler);
-// record_arc_audit：arc-audit-agent 产物（ArcAuditResult）upsert closure_arc_summary DERIVED 表（关口
-// 大审/停滞专注审收尾，write_chapter post-settle 程序化调用非 LLM 直接调——autoApply 语义，无人审：
-// DERIVED 快照可 drop 重跑重建，mirror materialize_chapter_summary 链内写工具定位，不进 toolPolicy 门）。
-register('record_arc_audit', recordArcAuditHandler);
 
 // Story 7.4 cross-chapter feedback ledger (ADR-3 / design §2.2). Independent
 // persistence layer (NOT project.yaml) relaying chain artifacts across chapter
@@ -590,6 +597,8 @@ register('run_audit_rescue', runAuditRescueHandler);
 // Wave 6 Macro-Block 6B Part 1 (Plan B) + Wave 18B: DeepInquiry v2 Leader dialogue & live command tools.
 register('deep_inquiry_start', deepInquiryStartHandler);
 register('deep_inquiry_read', deepInquiryReadHandler);
+register('deep_reading_start', deepReadingStartHandler);
+register('deep_reading_read', deepReadingReadHandler);
 register('deep_inquiry_apply', deepInquiryApplyHandler);
 register('deep_inquiry_steer', deepInquirySteerHandler);
 register('deep_inquiry_plan_change', deepInquiryPlanChangeHandler);
@@ -608,72 +617,7 @@ register('card_schema_read', cardSchemaReadHandler);
 register('card_schema_update', cardSchemaUpdateHandler);
 register('relationship_graph_update', relationshipGraphUpdateHandler);
 register('relationship_graph_apply', relationshipGraphApplyHandler);
-register('sync_chapter_state', async (ctx) => {
-  const { executeSyncChapterStateForTool } = await import('./closureChainIpc');
-  const { getAgentRuntime } = await import('./agentIpc');
-  const chapterId =
-    typeof ctx.params.chapterId === 'string' && ctx.params.chapterId.trim()
-      ? ctx.params.chapterId.trim()
-      : undefined;
-  const episodeId =
-    typeof ctx.params.episodeId === 'string' && ctx.params.episodeId.trim()
-      ? ctx.params.episodeId.trim()
-      : undefined;
-  const autoApply = ctx.params.autoApply === true;
-  let permissionMode: import('@closure/desktop-agent').SessionPermissionMode | undefined;
-  try {
-    permissionMode = getAgentRuntime().getSession(ctx.sessionId, ctx.projectDir)?.permissionMode;
-  } catch {
-    permissionMode = undefined;
-  }
-  const res = await executeSyncChapterStateForTool({
-    projectPath: ctx.projectDir,
-    sessionId: ctx.sessionId,
-    ...(chapterId ? { chapterId } : {}),
-    ...(episodeId ? { episodeId } : {}),
-    autoApply,
-    ...(permissionMode ? { permissionMode } : {}),
-    signal: ctx.abort,
-  });
-  if (!res.ok) {
-    return {
-      title: `sync_chapter_state${res.chapterId ? `: ${res.chapterId}` : ''}`,
-      output: res.reason ?? '章节状态同步未完成，请核对章节 ID 或稍后重试。',
-      metadata: {
-        ok: false,
-        isError: true,
-        ...(res.chapterId ? { chapterId: res.chapterId } : {}),
-        ...(res.episodeId ? { episodeId: res.episodeId } : {}),
-        ...(res.staleChapters ? { staleChapters: res.staleChapters } : {}),
-        ...(res.result ? { result: res.result } : {}),
-      },
-    };
-  }
-  const stats = res.result?.stats;
-  const summaryParts: string[] = [
-    `已完成章节 ${res.chapterId} 的衍生状态同步，并清除该章的过期待同步标记。`,
-  ];
-  if (stats) {
-    summaryParts.push(
-      `统计：世界写入 ${stats.worldWrites} 条（补丁 ${stats.worldPatches}）、伏笔动作 ${stats.promiseActions}、弧节拍 ${stats.arcBeats}、时间漂移告警 ${stats.driftWarnings}。`,
-    );
-  }
-  if (res.result?.storySyncDraft) {
-    summaryParts.push('同步同时产出了设定反哺草稿，已呈交作者审阅。');
-  }
-  return {
-    title: `sync_chapter_state: ${res.chapterId}`,
-    output: summaryParts.join('\n'),
-    metadata: {
-      ok: true,
-      chapterId: res.chapterId,
-      ...(res.episodeId ? { episodeId: res.episodeId } : {}),
-      staleCleared: true,
-      ...(res.result ? { result: res.result } : {}),
-    },
-    ...effectApplied('sync_chapter_state'),
-  };
-});
+register('sync_chapter_state', syncChapterStateHandler);
 register('review_existing_chapter', async (ctx) => {
   const { reviewExistingChapterForProject } = await import('./closureChainIpc');
   const rawChId = typeof ctx.params.chapterId === 'string' ? ctx.params.chapterId : '';
@@ -688,7 +632,8 @@ register('review_existing_chapter', async (ctx) => {
   }
   const episodeId = typeof ctx.params.episodeId === 'string' ? ctx.params.episodeId.trim() : '';
   const rs = ctx.params.revisionScope;
-  const revisionScope = rs === 'whole_chapter_reshape' || rs === 'surgical' ? rs : undefined;
+  const revisionScope =
+    rs === 'whole_chapter_reshape' || rs === 'surgical' || rs === 'local_patch' ? rs : undefined;
   const res = await reviewExistingChapterForProject({
     projectPath: ctx.projectDir,
     sessionId: ctx.sessionId,
@@ -735,9 +680,11 @@ register('screenwriting_blueprint_commit', async (ctx) => {
   const meta = res.metadata;
   const didMutate =
     meta?.ok === true &&
-    (meta.projectSaved === true ||
-      meta.writingRulesUpdated === true ||
-      (Array.isArray(meta.retainedPreferences) && meta.retainedPreferences.length > 0));
+    Boolean(
+      meta.projectSaved ||
+        meta.writingRulesUpdated ||
+        (Array.isArray(meta.retainedPreferences) && meta.retainedPreferences.length > 0),
+    );
   return didMutate ? { ...res, ...effectApplied('screenwriting_blueprint_commit') } : res;
 });
 function normalizeProjectDirForSessionMatch(dir: string): string {
@@ -785,7 +732,7 @@ register('record_author_opinion', async (ctx) => {
         }
       | undefined;
     try {
-      const { getAgentRuntime } = await import('./agentIpc');
+      const { getAgentRuntime } = await import('./agentIpc/runLeaseRegistry');
       liveSession = getAgentRuntime().getSession(ctx.sessionId);
     } catch {
       liveSession = undefined;
@@ -908,7 +855,6 @@ const hindsightReadSummaryHandler: ToolHandler = async (ctx) => {
 const WORKBENCH_DERIVED_WRITES = new Set([
   'materialize_chapter_summary',
   'build_world_snapshot',
-  'record_arc_audit',
   'feedback_ledger_write',
   'promote_research_cache',
 ]);
@@ -952,32 +898,29 @@ const NON_MUTATING_PROPOSAL_OR_READ_TOOLS = new Set([
   'hindsight_read_summary',
   'review_existing_chapter',
   'deep_inquiry_start',
+  'deep_reading_start',
   ...DEEP_INQUIRY_COMMAND_TOOL_IDS,
 ]);
+const BEST_EFFORT_WRITE_SCOPE_TOOLS = new Set(
+  'chapter_write rewrite_passage setting_md_update write_file run_audit_rescue propose_visual_generation deep_inquiry_apply deep_inquiry_merge deep_inquiry_discard_branch deep_inquiry_start deep_reading_start deep_inquiry_steer deep_inquiry_plan_change deep_inquiry_decide promote_research_cache outline_update episode_outlines_update scene_graph_update promise_ledger_update story_decisions_update genre_contract_update creative_brief_update creative_preferences_update overview_update emotion_curve_update growth_curve_update pacing_curve_update info_release_map_update arc_ledger_update story_sync_apply memory_update world_table_define world_table_mutate screenwriting_blueprint_commit record_author_opinion'.split(
+    ' ',
+  ),
+);
+const CHAIN_FORBIDDEN_DEEP_TOOLS = new Set<string>([
+  ...ALL_DEEP_INQUIRY_TOOL_IDS,
+  'deep_inquiry_merge',
+  'deep_inquiry_discard_branch',
+  'deep_reading_start',
+  'deep_reading_read',
+]);
 const NARRATIVE_READ_TOOLS = new Set(
-  'query_story query_relations query_world_state query_world_slice query_cognition query_cognition_graph build_world_snapshot query_chapter_summary query_mentions query_promise query_arc query_arc_summary find_world_refs catalog_entries get_entry chapter_archive_read review_existing_chapter review_episode_batch outline_read emotion_curve_read info_release_map_read feedback_ledger_read memory_query growth_curve_read pacing_curve_read'.split(
+  'query_story query_relations query_world_state query_world_slice query_cognition query_cognition_graph build_world_snapshot query_chapter_summary query_mentions query_promise query_arc find_world_refs catalog_entries get_entry chapter_archive_read review_existing_chapter review_episode_batch outline_read emotion_curve_read info_release_map_read feedback_ledger_read memory_query growth_curve_read pacing_curve_read'.split(
     ' ',
   ),
 );
 const CRAFT_BEST_EFFORT_READ_TOOLS = new Set(
   'craft_catalog_read craft_doc_read query_craft craft_terms_read decon_canon_read'.split(' '),
 );
-const READ_CONTEXT_SOURCE_CHANGED_REASON = 'read-context-unavailable:source-changed';
-const READ_CONTEXT_SOURCE_CHANGED_GUIDANCE =
-  '项目元数据已更新，当前旧会话的阅读范围已作废；请勿继续并行重试其他读工具，立即调用 ask_author（传 readContextChoices）重新确认阅读范围。';
-const READ_CONTEXT_MISSING_GUIDANCE =
-  '本次阅读范围尚未确定或依据已变化。请通过作者问题选择目标章、视角与时间后再查证。';
-const READ_CONTEXT_COLD_START_NO_CHAPTERS_GUIDANCE =
-  '当前项目尚无已写章节（0 章节冷启动筹备态），暂无可检索的章节正文范围，无需为此追问作者选定章节范围；如需查看项目设定、考据参考材料、大纲或写作规则，请直接读取对应静态域。';
-
-function isReadContextSourceChangedError(reason: unknown): boolean {
-  const text = reason instanceof Error ? reason.message : typeof reason === 'string' ? reason : '';
-  return (
-    text === READ_CONTEXT_SOURCE_CHANGED_REASON ||
-    text === 'read-context-source-changed' ||
-    text.includes('source-changed')
-  );
-}
 
 // Turn-scoped memo of last qualified narrative read context per session (keyed by session +
 // originalRequestId; FIFO-capped at QUALIFIED_READ_CONTEXT_MEMO_LIMIT). Only genuinely qualified
@@ -1043,15 +986,7 @@ async function handleToolExecuteInner(req: ToolExecuteRequest): Promise<ToolExec
     : undefined;
   const narrativeRead =
     NARRATIVE_READ_TOOLS.has(toolId) ||
-    // Author-plan surface (wiring macro 2026-10-23, root grant message227): plan reads/previews on
-    // scene_graph_read and plan commits on scene_graph_update join the same native read-context
-    // acquisition/revalidation as the narrative query tools. scene_graph_update remains a mutating
-    // tool below — the commit still needs the native workbench write authority path.
-    // Raw-read scope macro (2026-10-23): the DEFAULT scene_graph_read projection exposes the whole
-    // scene graph (summaries/edges/counts of every episode incl. the future) — it joins the same
-    // blanket acquisition/refusal; the handler's default branch then derives the bounded projection.
-    // BUG-P1-02: `atlas_capabilities` only queries whether the project has an atlas & tool capabilities;
-    // it runs via `bestEffortScopeRead` below so it is never blocked before story-time readContext is bound.
+    // Author-plan & default scene_graph_read join native read-context gating; `atlas_capabilities` uses bestEffortScopeRead.
     ((ATLAS_READ_TOOL_IDS as readonly string[]).includes(toolId) &&
       toolId !== 'atlas_capabilities') ||
     toolId === 'scene_graph_read' ||
@@ -1065,76 +1000,75 @@ async function handleToolExecuteInner(req: ToolExecuteRequest): Promise<ToolExec
     }
     const ref = req.nativeTurnReference;
     if (!ref?.originalRequestId) throw new Error('read-context-original-required');
-    // Native operation tools (scene_graph_update planChange commit, chapter_read) execute inside
-    // their own live source occurrence. Since the granted exact-live-occurrence host branch
-    // (native-ownership release 2026-10-23), the ordinary leg of the host's validateSource routes
-    // the occurrence through its own assertCurrent() — the real armed validator scoped by the
-    // occurrence's sourceGuard — so a genuine mid-occurrence resolve() replay no longer trips over
-    // its own unsettled row. The context itself is resolved LIVE through the real port below: the
-    // newest answered selection for this operation wins, and the expected hash (this turn's own
-    // memo/request hash) turns a superseded scope into an honest 'source-changed' refusal. Only a
-    // genuinely qualified resolve() result is ever stored; a memo alone is never authority.
+    // Live occurrence routes through assertCurrent() + live readNativeReadContext; memo never replaces authority.
     const { currentNativeToolOccurrence } = await import(
       '../runtime/piDurable/nativeOperationTool'
     );
+    const memoKey = ref.sessionId ?? sessionId;
     const occurrence = currentNativeToolOccurrence();
+    const memo = occurrence ? qualifiedReadContexts.get(memoKey) : undefined;
+    const memoContext =
+      memo?.originalRequestId === ref.originalRequestId ? memo.context : undefined;
     if (occurrence) {
       await occurrence.assertCurrent();
       abort.throwIfAborted();
-      const memo = qualifiedReadContexts.get(ref.sessionId ?? sessionId);
-      const expected =
-        readContext?.contextSha256 ??
-        req.readContext?.contextSha256 ??
-        (memo && memo.originalRequestId === ref.originalRequestId
-          ? memo.context.contextSha256
-          : undefined);
-      const { nativeDialoguePorts } = await import('../runtime/piDurable/dialogueHostRegistry');
-      const resolved = await nativeDialoguePorts.readNativeReadContext?.({
+    }
+    const episodeId =
+      readContext?.target?.episodeId ??
+      req.readContext?.target?.episodeId ??
+      memoContext?.target.episodeId;
+    const pinnedExpectedSha256 = readContext?.contextSha256 ?? req.readContext?.contextSha256;
+    const memoFallback = pinnedExpectedSha256 === undefined ? memoContext : undefined;
+    const { nativeDialoguePorts } = await import('../runtime/piDurable/dialogueHostRegistry');
+    const query = (expectedHash: string | undefined) =>
+      nativeDialoguePorts.readNativeReadContext?.({
         projectPath: projectDir,
-        sessionId: ref.sessionId ?? sessionId,
+        sessionId: memoKey,
         source: 'ordinary',
         originalRequestId: ref.originalRequestId,
         toolOccurrence: ref.toolOccurrence,
-        ...(expected !== undefined ? { expectedContextSha256: expected } : {}),
+        ...(episodeId !== undefined ? { episodeId } : {}),
+        ...(expectedHash !== undefined ? { expectedContextSha256: expectedHash } : {}),
       });
-      abort.throwIfAborted();
-      if (resolved?.status !== 'qualified')
-        throw new Error(
-          `read-context-unavailable:${resolved?.reason ?? 'legacy-missing-evidence'}`,
-        );
-      readContext = resolved.context;
-      // Delete-before-set refreshes insertion order; trim the oldest session key at the cap.
-      qualifiedReadContexts.delete(ref.sessionId ?? sessionId);
-      if (qualifiedReadContexts.size >= QUALIFIED_READ_CONTEXT_MEMO_LIMIT) {
-        const oldest = qualifiedReadContexts.keys().next().value;
-        if (oldest !== undefined) qualifiedReadContexts.delete(oldest);
-      }
-      qualifiedReadContexts.set(ref.sessionId ?? sessionId, {
-        originalRequestId: ref.originalRequestId,
-        context: resolved.context,
-      });
-      return;
-    }
-    const { nativeDialoguePorts } = await import('../runtime/piDurable/dialogueHostRegistry');
-    const resolved = await nativeDialoguePorts.readNativeReadContext?.({
-      projectPath: projectDir,
-      sessionId: ref.sessionId ?? sessionId,
-      source: 'ordinary',
-      originalRequestId: ref.originalRequestId,
-      toolOccurrence: ref.toolOccurrence,
-      expectedContextSha256: readContext?.contextSha256 ?? req.readContext?.contextSha256,
-    });
+    let resolved = await query(pinnedExpectedSha256 ?? memoContext?.contextSha256);
     abort.throwIfAborted();
+    if (
+      resolved?.status === 'unavailable' &&
+      resolved.reason === 'source-changed' &&
+      memoFallback?.binding
+    ) {
+      const rebound = await query(undefined);
+      abort.throwIfAborted();
+      const scopeKey = ({ binding: b, target, h, t, pov, presentationOrder }: NativeReadContext) =>
+        JSON.stringify([
+          b?.originalBindingHash,
+          b?.answerEntryId,
+          b?.question?.entryId,
+          b?.question?.sha256,
+          target,
+          h,
+          t,
+          pov,
+          presentationOrder,
+        ]);
+      if (
+        rebound?.status === 'qualified' &&
+        rebound.context.binding &&
+        rebound.context.binding.inputEntryId !== memoFallback.binding.inputEntryId &&
+        scopeKey(rebound.context) === scopeKey(memoFallback)
+      )
+        resolved = rebound;
+    }
     if (resolved?.status !== 'qualified')
       throw new Error(`read-context-unavailable:${resolved?.reason ?? 'legacy-missing-evidence'}`);
     readContext = resolved.context;
-    // Delete-before-set refreshes insertion order; trim the oldest session key at the cap.
-    qualifiedReadContexts.delete(ref.sessionId ?? sessionId);
+    clearUnboundReadContextRefusal(memoKey, ref.originalRequestId);
+    qualifiedReadContexts.delete(memoKey);
     if (qualifiedReadContexts.size >= QUALIFIED_READ_CONTEXT_MEMO_LIMIT) {
       const oldest = qualifiedReadContexts.keys().next().value;
       if (oldest !== undefined) qualifiedReadContexts.delete(oldest);
     }
-    qualifiedReadContexts.set(ref.sessionId ?? sessionId, {
+    qualifiedReadContexts.set(memoKey, {
       originalRequestId: ref.originalRequestId,
       context: resolved.context,
     });
@@ -1168,7 +1102,8 @@ async function handleToolExecuteInner(req: ToolExecuteRequest): Promise<ToolExec
       (normalizedReason === 'read-context-unavailable:ancestor-unavailable' ||
         normalizedReason === 'ancestor-unavailable' ||
         normalizedReason === 'read-context-unavailable:legacy-missing-evidence' ||
-        normalizedReason === 'legacy-missing-evidence');
+        normalizedReason === 'legacy-missing-evidence' ||
+        normalizedReason === 'read-context-original-required');
     let coldStartNoChapters = false;
     let scopePending = false;
     let gap = 'read-context-unavailable';
@@ -1181,20 +1116,22 @@ async function handleToolExecuteInner(req: ToolExecuteRequest): Promise<ToolExec
         ? 'read-context-cold-start-no-chapters'
         : 'read-context-scope-pending';
     }
-    const output = sourceChanged
-      ? READ_CONTEXT_SOURCE_CHANGED_GUIDANCE
-      : coldStartNoChapters
-        ? READ_CONTEXT_COLD_START_NO_CHAPTERS_GUIDANCE
-        : READ_CONTEXT_MISSING_GUIDANCE;
+    const presentation = resolveReadContextRefusalPresentation({
+      sessionId: req.nativeTurnReference?.sessionId ?? sessionId,
+      originalRequestId: req.nativeTurnReference?.originalRequestId,
+      sourceChanged,
+      coldStartNoChapters,
+    });
     return {
       title: toolId,
-      output,
+      output: presentation.output,
       metadata: {
         ok: false,
         reason: normalizedReason,
         readContextStatus: 'unavailable',
         coldStartNoChapters,
         scopePending,
+        ...presentation.metadataExtra,
         ...(kind
           ? {
               narrativeReadUsage: narrativeReadUsage(kind, undefined, {
@@ -1206,7 +1143,6 @@ async function handleToolExecuteInner(req: ToolExecuteRequest): Promise<ToolExec
       },
     };
   };
-  const isColdStartStaticAssetCatalogTool = toolId === 'catalog_entries' || toolId === 'get_entry';
   let coldStartStaticBypass = false;
   if (narrativeRead) {
     try {
@@ -1215,29 +1151,15 @@ async function handleToolExecuteInner(req: ToolExecuteRequest): Promise<ToolExec
       abort.throwIfAborted();
       const refusal = readGuidanceRefusal(error);
       if (
-        isColdStartStaticAssetCatalogTool &&
+        isColdStartStaticPrepReadTool(toolId) &&
         !isReadContextSourceChangedError(error) &&
         refusal.metadata?.coldStartNoChapters === true
-      ) {
+      )
         coldStartStaticBypass = true;
-      } else {
-        return refusal;
-      }
+      else return refusal;
     }
   }
-  // ── Raw narrative operand tools (raw-read scope macro 2026-10-23, required behaviors 1–3) ──
-  // read_file / search touch raw bytes by path; chapter_read reads whole chapters by id;
-  // list_files lists names (r4 P7: silent eligible-only listing — the leak is the name itself).
-  // They are NOT blanket narrativeRead: eligibility is per-operand in the handlers
-  // (fileHandlers classify + sceneGraphHandlers default projection), with chapter_read gated
-  // here because its operand IS the chapter itself — so acquisition here is best-effort and
-  // a scope-less call still reaches the handler's own per-operand refusal. r6: no operand
-  // domain is scope-free (settings/** reclassified as narrative material by root ruling —
-  // settingMdPaths indexes project long-form setting prose); best-effort acquisition only
-  // means "don't fail the call at the wrapper", never "eligibility without a live check".
-  // list_files joins the same best-effort acquisition (a derivable scope makes the listing
-  // eligible-set bigger, not smaller) and never refuses at the wrapper — it is a silent
-  // filter tool.
+  // Raw narrative operand tools: per-operand eligibility in handlers, best-effort scope acquisition here.
   const rawRead =
     toolId === 'read_file' ||
     toolId === 'search' ||
@@ -1293,7 +1215,7 @@ async function handleToolExecuteInner(req: ToolExecuteRequest): Promise<ToolExec
       '../runtime/piDurable/nativeOperationTool'
     );
     const { resolveDelegatedReadChaptersParams } = await import(
-      '../runtime/piDurable/nativeResearchManifest'
+      '@closure/pi-runtime-host/runtime/piDurable/nativeResearchManifest'
     );
     // Inside a live native operation occurrence with no derivable scope, the native operation /
     // receipt / replay channel governs the read (writer chains; no answered scope exists to bypass);
@@ -1376,7 +1298,7 @@ async function handleToolExecuteInner(req: ToolExecuteRequest): Promise<ToolExec
     const { computeChapterGateFromReadContext } = await import('./toolHandlers/closureHandlers');
     const { enrichFactsWithEpisodeRefs } = await import('../db/narrativeReadQualification');
     const { readReadContextProjectFacts } = await import(
-      '../runtime/piDurable/readContextProjectFacts'
+      '@closure/storage-engine/fs/readContextProjectFacts'
     );
     const gate = computeChapterGateFromReadContext(
       readContext,
@@ -1414,7 +1336,7 @@ async function handleToolExecuteInner(req: ToolExecuteRequest): Promise<ToolExec
     const { computeChapterGateFromReadContext } = await import('./toolHandlers/closureHandlers');
     const { enrichFactsWithEpisodeRefs } = await import('../db/narrativeReadQualification');
     const { readReadContextProjectFacts } = await import(
-      '../runtime/piDurable/readContextProjectFacts'
+      '@closure/storage-engine/fs/readContextProjectFacts'
     );
     const gate = computeChapterGateFromReadContext(
       readContext,
@@ -1469,6 +1391,7 @@ async function handleToolExecuteInner(req: ToolExecuteRequest): Promise<ToolExec
     toolId === 'world_sim_read' ||
     toolId === 'material_library_read' ||
     toolId === 'deep_inquiry_read' ||
+    toolId === 'deep_reading_read' ||
     (toolId === 'deep_inquiry_control' && params?.action === 'living_tree_snapshot') ||
     toolId === 'web_fetch' ||
     toolId === 'wiki_read' ||
@@ -1476,41 +1399,8 @@ async function handleToolExecuteInner(req: ToolExecuteRequest): Promise<ToolExec
     toolId === 'studio_prompt_edit' ||
     toolId === 'hindsight_read_summary';
   const bestEffortWriteScope =
-    toolId === 'chapter_write' ||
-    toolId === 'rewrite_passage' ||
-    toolId === 'setting_md_update' ||
-    toolId === 'write_file' ||
-    toolId === 'run_audit_rescue' ||
-    toolId === 'propose_visual_generation' ||
-    toolId === 'deep_inquiry_apply' ||
-    toolId === 'deep_inquiry_merge' ||
-    toolId === 'deep_inquiry_discard_branch' ||
-    toolId === 'deep_inquiry_start' ||
-    toolId === 'deep_inquiry_steer' ||
-    toolId === 'deep_inquiry_plan_change' ||
-    toolId === 'deep_inquiry_decide' ||
-    (toolId === 'deep_inquiry_control' && params?.action !== 'living_tree_snapshot') ||
-    toolId === 'promote_research_cache' ||
-    toolId === 'outline_update' ||
-    toolId === 'episode_outlines_update' ||
-    toolId === 'scene_graph_update' ||
-    toolId === 'promise_ledger_update' ||
-    toolId === 'story_decisions_update' ||
-    toolId === 'genre_contract_update' ||
-    toolId === 'creative_brief_update' ||
-    toolId === 'creative_preferences_update' ||
-    toolId === 'overview_update' ||
-    toolId === 'emotion_curve_update' ||
-    toolId === 'growth_curve_update' ||
-    toolId === 'pacing_curve_update' ||
-    toolId === 'info_release_map_update' ||
-    toolId === 'arc_ledger_update' ||
-    toolId === 'story_sync_apply' ||
-    toolId === 'memory_update' ||
-    toolId === 'world_table_define' ||
-    toolId === 'world_table_mutate' ||
-    toolId === 'screenwriting_blueprint_commit' ||
-    toolId === 'record_author_opinion';
+    BEST_EFFORT_WRITE_SCOPE_TOOLS.has(toolId) ||
+    (toolId === 'deep_inquiry_control' && params?.action !== 'living_tree_snapshot');
   let bestEffortAcquireError: unknown;
   if (
     (bestEffortScopeRead || bestEffortWriteScope || toolId === 'draw_variants') &&
@@ -1530,6 +1420,7 @@ async function handleToolExecuteInner(req: ToolExecuteRequest): Promise<ToolExec
       toolId === 'session_history_read' ||
       toolId === 'world_sim_read' ||
       toolId === 'deep_inquiry_read' ||
+      toolId === 'deep_reading_read' ||
       (toolId === 'deep_inquiry_control' && params?.action === 'living_tree_snapshot')) &&
     readContext === undefined &&
     isReadContextSourceChangedError(bestEffortAcquireError)
@@ -1550,39 +1441,33 @@ async function handleToolExecuteInner(req: ToolExecuteRequest): Promise<ToolExec
       await solverRawReadScope.assertCurrent();
       throwIfAborted(abort);
     }
+    const sanitizedParams = await sanitizeToolExecutionParams(toolId, params, {
+      projectDir,
+      sessionId,
+    });
+    const blockedResult = (output: string, blockedReason: string): ToolExecuteResponse => ({
+      title: toolId,
+      output,
+      metadata: { ok: false, blockedReason, reason: blockedReason },
+    });
     if (verifiedShadowContext) {
       if (toolId === 'write_file') {
-        const writeCheck = assertShadowWriteFileAllowed(verifiedShadowContext, params);
-        if (!writeCheck.ok) {
-          return {
-            title: toolId,
-            output: writeCheck.output,
-            metadata: {
-              ok: false,
-              blockedReason: writeCheck.blockedReason,
-              reason: writeCheck.blockedReason,
-            },
-          };
-        }
+        const writeCheck = assertShadowWriteFileAllowed(verifiedShadowContext, sanitizedParams);
+        if (!writeCheck.ok) return blockedResult(writeCheck.output, writeCheck.blockedReason);
       }
       const intercepted = await executeShadowInterceptedTool(
         verifiedShadowContext,
         toolId,
-        params,
+        sanitizedParams,
         readContext ?? buildShadowReadContext(verifiedShadowContext),
         abort,
       );
       if (intercepted !== null) return intercepted;
-      if (mutating && isShadowPayloadDualTrackBlocked(verifiedShadowContext, params)) {
-        return {
-          title: toolId,
-          output: `影子分支处于非成人轨（${verifiedShadowContext.effectiveRatingTrack}），禁止在 ${toolId} 中写入成人向受限内容。`,
-          metadata: {
-            ok: false,
-            blockedReason: 'shadow-dual-track-denied',
-            reason: 'shadow-dual-track-denied',
-          },
-        };
+      if (mutating && isShadowPayloadDualTrackBlocked(verifiedShadowContext, sanitizedParams)) {
+        return blockedResult(
+          `影子分支处于非成人轨（${verifiedShadowContext.effectiveRatingTrack}），禁止在 ${toolId} 中写入成人向受限内容。`,
+          'shadow-dual-track-denied',
+        );
       }
     }
     let effectiveProjectDir = projectDir;
@@ -1590,29 +1475,21 @@ async function handleToolExecuteInner(req: ToolExecuteRequest): Promise<ToolExec
       const readDirResolution = resolveShadowReadOnlyProjectDir(
         verifiedShadowContext,
         toolId,
-        params,
+        sanitizedParams,
       );
       if (!readDirResolution.ok) {
-        return {
-          title: toolId,
-          output: readDirResolution.output,
-          metadata: {
-            ok: false,
-            blockedReason: readDirResolution.blockedReason,
-            reason: readDirResolution.blockedReason,
-          },
-        };
+        return blockedResult(readDirResolution.output, readDirResolution.blockedReason);
       }
       effectiveProjectDir = readDirResolution.effectiveProjectDir;
       if (effectiveProjectDir !== projectDir) assertSafePath(effectiveProjectDir);
     }
     const effectiveParams = verifiedShadowContext
       ? mutating && !DIRECT_PARAMS_MUTATING_TOOLS.has(toolId) && toolId !== 'write_file'
-        ? { ...params, autoApply: false }
-        : params
+        ? { ...sanitizedParams, autoApply: false }
+        : sanitizedParams
       : mutating && !DIRECT_PARAMS_MUTATING_TOOLS.has(toolId)
-        ? { ...params, autoApply: true }
-        : params;
+        ? { ...sanitizedParams, autoApply: true }
+        : sanitizedParams;
     const context: ToolHandlerContext = {
       params: effectiveParams,
       projectDir: effectiveProjectDir,
@@ -1630,9 +1507,11 @@ async function handleToolExecuteInner(req: ToolExecuteRequest): Promise<ToolExec
     };
     const rawResult = verifiedShadowContext
       ? await handler(context)
-      : usesWorkbenchDescription(toolId)
-        ? await applyWorkbenchDescription(toolId, context, handler)
-        : await handler(context);
+      : coldStartStaticBypass && toolId === 'atlas_read'
+        ? await handleColdStartStaticAtlasRead(context)
+        : usesWorkbenchDescription(toolId)
+          ? await applyWorkbenchDescription(toolId, context, handler)
+          : await handler(context);
     const result =
       verifiedShadowContext && mutating
         ? await applyShadowPatchResponse(verifiedShadowContext, toolId, rawResult)
@@ -1703,6 +1582,7 @@ async function handleToolExecuteInner(req: ToolExecuteRequest): Promise<ToolExec
       assertSourceOccurrenceDelivery?.();
     } catch (error) {
       abort.throwIfAborted();
+      if (!isReadContextDeliveryRefusalError(error)) throw error;
       return fitSourceOccurrenceOutputBudget(toolId, params, readGuidanceRefusal(error));
     }
     try {
@@ -1794,14 +1674,8 @@ async function handleToolExecuteInner(req: ToolExecuteRequest): Promise<ToolExec
       executeHandler,
     );
   };
-  if (
-    (ALL_DEEP_INQUIRY_TOOL_IDS.includes(toolId as (typeof ALL_DEEP_INQUIRY_TOOL_IDS)[number]) ||
-      toolId === 'deep_inquiry_merge' ||
-      toolId === 'deep_inquiry_discard_branch') &&
-    currentChainNodeScope() != null
-  ) {
+  if (CHAIN_FORBIDDEN_DEEP_TOOLS.has(toolId) && currentChainNodeScope() != null)
     throw new Error('deep-inquiry-tools-forbidden-in-chapter-chain');
-  }
   const mutating =
     !NON_MUTATING_PROPOSAL_OR_READ_TOOLS.has(toolId) &&
     !isConditionalReadonlyToolInvocation(toolId, params) &&
@@ -1818,9 +1692,7 @@ async function handleToolExecuteInner(req: ToolExecuteRequest): Promise<ToolExec
     assertNotShowcaseSandboxBilling({ projectDir });
   if (!mutating) return execute();
   assertNotShowcaseSandboxWrite(projectDir);
-  if (verifiedShadowContext) {
-    return execute();
-  }
+  if (verifiedShadowContext) return execute();
   const isAtlasBootstrap = toolId === 'atlas_operation' && isAtlasBootstrapOperationInput(params);
   if (toolId === 'atlas_operation' || toolId === 'atlas_edit') {
     const hasRootStep = hasCurrentRootAtlasStep(req);
@@ -1828,9 +1700,8 @@ async function handleToolExecuteInner(req: ToolExecuteRequest): Promise<ToolExec
       const retained = await readAtlasAgentOperationResult(req);
       if (retained !== undefined) return retained;
     }
-    if ((toolId === 'atlas_operation' && !isAtlasBootstrap) || hasRootStep) {
+    if ((toolId === 'atlas_operation' && !isAtlasBootstrap) || hasRootStep)
       await captureAtlasAgentOperationParent(req);
-    }
   }
   if (toolId === 'atlas_edit' && !hasCurrentRootAtlasStep(req)) {
     const retained = await readAtlasAgentEditResult(req);
@@ -1844,6 +1715,11 @@ async function handleToolExecuteInner(req: ToolExecuteRequest): Promise<ToolExec
       throw new Error('atlas-operation-root-gate-required');
   }
   assertWorkbenchSourceEffectSupported(toolId, params, projectDir);
+  if (
+    !req.nativeTurnReference?.toolOccurrence &&
+    isAuthorizedInternalReExtractWrite(toolId, projectDir)
+  )
+    return execute();
   const { nativeDialoguePorts } = await import('../runtime/piDurable/dialogueHostRegistry');
   let origin = req.nativeTurnReference?.originalRequestId;
   let authoritySessionId = sessionId;
@@ -1972,185 +1848,25 @@ async function handleToolExecuteInner(req: ToolExecuteRequest): Promise<ToolExec
     };
     await qualifyLedger();
   } else if (toolId === 'materialize_chapter_summary' && !req.nativeTurnReference?.toolOccurrence) {
-    const operation = currentNativeChapterOperation(),
-      scope = currentChainNodeScope();
-    const execution = scope?.nativeExecution;
-    if (
-      !operation ||
-      !scope ||
-      !execution ||
-      scope.chainNodeId !== 'chapter-summary-node' ||
-      execution.nodeId !== scope.chainNodeId ||
-      scope.projectPath !== projectDir ||
-      operation.projectPath !== projectDir ||
-      scope.parentSessionId !== sessionId ||
-      execution.runId !== operation.executionKey ||
-      !scope.chainRunId ||
-      !Number.isSafeInteger(execution.attempt) ||
-      execution.attempt < 1 ||
-      !nativeDialoguePorts.readNativeManualChapter ||
-      !nativeDialoguePorts.readNativeChapterCheckpoint ||
-      !nativeDialoguePorts.readNativeManualChapterLanding
-    )
-      throw new Error('workbench-summary-current-chain-required');
-    const runId = scope.chainRunId,
-      attempt = execution.attempt;
-    const original = await operation.checkpointOperation();
-    if (
-      !original ||
-      original.projectPath !== projectDir ||
-      original.sessionId !== sessionId ||
-      origin !== original.originalRequestId ||
-      req.nativeTurnReference?.sessionId !== sessionId
-    )
-      throw new Error('workbench-summary-original-required');
-    const { nativeSourceHash } = await import('../runtime/piDurable/nativeOperationTool');
-    const { withNativeReadonlySnapshot } = await import(
-      '../runtime/piDurable/nativeReadonlySnapshot'
-    );
-    qualifyManualSummary = async () => {
-      throwIfAborted(abort);
-      if (
-        currentNativeChapterOperation() !== operation ||
-        currentChainNodeScope() !== scope ||
-        scope.chainRunId !== runId ||
-        scope.nativeExecution?.attempt !== attempt ||
-        scope.nativeExecution.runId !== operation.executionKey ||
-        scope.nativeExecution.nodeId !== 'chapter-summary-node'
-      )
-        throw new Error('workbench-summary-current-chain-changed');
-      const actual = await operation.checkpointOperation();
-      if (nativeSourceHash(actual) !== nativeSourceHash(original))
-        throw new Error('workbench-summary-original-changed');
-      const manual = await nativeDialoguePorts.readNativeManualChapter!({ operation: original });
-      if (
-        manual.cancelled ||
-        manual.result ||
-        manual.author.operation.projectPath !== projectDir ||
-        manual.author.operation.sessionId !== sessionId ||
-        manual.author.operation.originalRequestId !== origin ||
-        params.episodeId !== manual.request.episodeId
-      )
-        throw new Error('workbench-summary-manual-original-required');
-      // Read the current running/claimed checkpoint as evidence only. The active
-      // operation above still performs normal source, cancellation and budget checks.
-      const checkpoint = await nativeDialoguePorts.readNativeChapterCheckpoint!({
-        projectPath: projectDir,
-        parentSessionId: sessionId,
-        forCancellation: true,
-      });
-      const snapshot = checkpoint?.snapshot as
-        | {
-            runId: string;
-            status: string;
-            currentNodeId: string | null;
-            artifacts: Record<string, unknown>;
-          }
-        | undefined;
-      const candidate = snapshot?.artifacts.chapter_accept as ChapterAcceptArtifact | undefined;
-      const landing = snapshot?.artifacts.native_manual_pre_extraction_landing as
-        | { candidate?: unknown; result?: { metadata?: { type?: string; applied?: boolean } } }
-        | undefined;
-      const native = snapshot?.artifacts.native_chain_execution as
-        | {
-            executionKey: string;
-            parentSessionId: string;
-            nodes: Record<string, { attempt: number; completed: boolean }>;
-          }
-        | undefined;
-      const previous = native?.nodes['chapter-summary-node'];
-      const stopped = snapshot?.currentNodeId;
-      // A later presentation run retains the original accepted body. Only the
-      // exact consumed native checkpoint can qualify that explicit derived retry.
-      const retry =
-        !!checkpoint &&
-        snapshot?.status === 'paused' &&
-        runId !== snapshot.runId &&
-        (stopped === 'world-merge-node' || stopped === 'chapter-summary-node') &&
-        native?.nodes[stopped]?.completed === false &&
-        withNativeReadonlySnapshot(projectDir, (tx) => {
-          const row = tx.getSync<{
-            status: string;
-            claim_id: string | null;
-            run_id: string;
-            revision: number;
-            snapshot_hash: string;
-          }>(
-            'SELECT status,claim_id,run_id,revision,snapshot_hash FROM closure_pi_chapter_current WHERE project_path=? AND parent_session_id=?',
-            projectDir,
-            sessionId,
-          );
-          return (
-            row?.status === 'consumed' &&
-            !!row.claim_id &&
-            row.run_id === checkpoint.ref.runId &&
-            row.revision === checkpoint.ref.revision &&
-            row.snapshot_hash === checkpoint.ref.snapshotHash
-          );
-        });
-      const resumedFromBodyRun =
-        !!checkpoint &&
-        !!candidate &&
-        snapshot?.status === 'running' &&
-        snapshot.runId === runId &&
-        candidate.runId !== snapshot.runId &&
-        native?.nodes['route-agent']?.completed === true &&
-        withNativeReadonlySnapshot(projectDir, (tx) => {
-          const prior = tx.getSync<{ operation_json: string }>(
-            'SELECT operation_json FROM closure_pi_chapter_checkpoints WHERE project_path=? AND parent_session_id=? AND run_id=? ORDER BY revision DESC LIMIT 1',
-            projectDir,
-            sessionId,
-            candidate.runId,
-          );
-          return (
-            !!prior &&
-            nativeSourceHash(JSON.parse(prior.operation_json)) === nativeSourceHash(original)
-          );
-        });
-      if (
-        !checkpoint ||
-        !snapshot ||
-        !candidate ||
-        !native ||
-        !['running', 'paused'].includes(snapshot.status) ||
-        nativeSourceHash(checkpoint.operation) !== nativeSourceHash(original) ||
-        checkpoint.ref.runId !== snapshot.runId ||
-        (candidate.runId !== snapshot.runId && !retry && !resumedFromBodyRun) ||
-        candidate.chapterId !== manual.chapterId ||
-        native.executionKey !== execution.runId ||
-        native.parentSessionId !== sessionId ||
-        attempt !==
-          (previous
-            ? previous.attempt +
-              (previous.completed || (retry && stopped === 'chapter-summary-node') ? 1 : 0)
-            : 1) ||
-        nativeSourceHash(landing?.candidate ?? null) !== nativeSourceHash(candidate) ||
-        landing?.result?.metadata?.type !== 'workbench-chapter-landed' ||
-        landing.result.metadata.applied !== true ||
-        nativeSourceHash(snapshot.artifacts.chapter_creation_plan ?? null) !==
-          nativeSourceHash(manual.createPlan ?? null)
-      )
-        throw new Error('workbench-summary-current-candidate-required');
-      const receipt = await nativeDialoguePorts.readNativeManualChapterLanding!({
-        author: manual.author,
-        params: {
-          chapterId: candidate.chapterId,
-          runId: candidate.runId,
-          candidate: candidate.candidate,
-          ...(candidate.storyDecisions?.length ? { storyDecisions: candidate.storyDecisions } : {}),
-          ...(manual.createPlan
-            ? { createPlan: manual.createPlan, episodeId: manual.request.episodeId }
-            : {}),
-        },
-      });
-      if (!receipt) throw new Error('workbench-summary-body-receipt-required');
-    };
-    await qualifyManualSummary();
+    const { createChapterSummaryQualifier } = await import('./chapterResumeAuthorityHelper');
+    const summaryQualification = await createChapterSummaryQualifier({
+      projectDir,
+      sessionId,
+      params,
+      abort,
+      nativeTurnReference: req.nativeTurnReference,
+      nativeDialoguePorts,
+    });
+    origin = summaryQualification.origin;
+    authoritySessionId = summaryQualification.authoritySessionId;
+    qualifyManualSummary = summaryQualification.qualify;
   } else if (!origin || !req.nativeTurnReference?.toolOccurrence) {
     const { currentNativeToolOccurrence, nativeSourceHash } = await import(
       '../runtime/piDurable/nativeOperationTool'
     );
-    const { parseNativeOperationSnapshot } = await import('../runtime/piDurable/nativeOperation');
+    const { parseNativeOperationSnapshot } = await import(
+      '@closure/pi-runtime-host/runtime/piDurable/nativeOperation'
+    );
     const current = currentNativeToolOccurrence();
     if (
       ![
@@ -2161,7 +1877,6 @@ async function handleToolExecuteInner(req: ToolExecuteRequest): Promise<ToolExec
         'promise_ledger_update',
         'arc_ledger_update',
         'record_episode_mentions',
-        'record_arc_audit',
         'relationship_graph_update',
         'relationship_graph_apply',
       ].includes(toolId) ||
@@ -2234,14 +1949,7 @@ async function handleToolExecuteInner(req: ToolExecuteRequest): Promise<ToolExec
   });
 }
 
-function throwIfAborted(signal: AbortSignal): void {
-  if (!signal.aborted) return;
-  throw signal.reason instanceof Error ? signal.reason : new DOMException('Aborted', 'AbortError');
-}
-
-/**
- * List all registered tool IDs (for Shell capability reporting).
- */
+/** List all registered tool IDs (for Shell capability reporting). */
 export function listRegisteredTools(): string[] {
   return [...handlers.keys()];
 }

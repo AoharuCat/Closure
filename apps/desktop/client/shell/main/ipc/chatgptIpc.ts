@@ -9,12 +9,12 @@ import type {
   ChatGPTActionResult,
   ChatGPTDesktopApi,
 } from '@closure/shared-contracts/contracts/chatgpt';
-import { getDesktopChatGPTService, type ChatGPTService } from '../auth/chatgpt/service';
+import { getDesktopChatGPTService, type ChatGPTService } from '@closure/pi-runtime-host/auth/chatgpt/service';
 import {
   publicError,
   reportChatGPTFailure,
   type ChatGPTFailurePhase,
-} from '../auth/chatgpt/errors';
+} from '@closure/pi-runtime-host/auth/chatgpt/errors';
 import { defineGuardedIpcDomain } from '../security/guardedIpc';
 import { canonicalDocumentUrl as documentUrl } from './rendererDocumentUrl';
 

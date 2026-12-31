@@ -10,12 +10,12 @@ import {
   isDeconSlotAntigravityAcp,
   runDeconP4AdaptiveBisect,
   shouldTriggerDeconAdaptiveSplit,
-} from './deconAcpBudget';
+} from '@closure/creative-domains/decon/deconAcpBudget';
 import {
   buildDeconStaticPrefixPrompt,
   type DeconGenerateText,
   type DeconNamedEntityRef,
-} from './deconLlmCore';
+} from '@closure/creative-domains/decon/deconLlmCore';
 import { toDeconAttemptFailure, type DeconUnitAttemptResult } from './deconPassUnitRunner';
 import { applyDeconCostUpdate, runDeconLlmCall, type DeconCostUpdatePayload } from './deconRun';
 import type { DeconP4AnchorWindow, DeconP4FindingsResponse } from './p4Craft';

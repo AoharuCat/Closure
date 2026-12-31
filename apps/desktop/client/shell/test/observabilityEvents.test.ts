@@ -7,7 +7,7 @@ import {
 import {
   classifyObservationFailureKind,
   classifyUnknownErrorFailureKind,
-} from '../main/observability/incidentSink';
+} from '@closure/shell-core/observability/incidentSink';
 
 let off: (() => void) | undefined;
 afterEach(() => {

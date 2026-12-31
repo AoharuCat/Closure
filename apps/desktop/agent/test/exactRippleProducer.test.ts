@@ -13,7 +13,7 @@ import {
 import {
   onFieldEdited,
   prepareSceneGraphStructureEdit,
-} from '../../client/shell/main/sync/fieldSyncBridge';
+} from '@closure/storage-engine/sync/fieldSyncBridge';
 import type { ToolContext } from '../src/types';
 const { get } = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock('../src/tool/registry', () => ({ registry: { get } }));
@@ -37,7 +37,7 @@ function parseCandidateScenesKv(raw: string): {
   };
 
   for (const row of rows) {
-    if (row === 'scenes: []') {
+    if (row === 'scenes: []' || row === 'lines: []') {
       flushLine();
       section = 'none';
       continue;
@@ -45,11 +45,6 @@ function parseCandidateScenesKv(raw: string): {
     if (row === 'scenes:') {
       flushLine();
       section = 'scenes';
-      continue;
-    }
-    if (row === 'lines: []') {
-      flushLine();
-      section = 'none';
       continue;
     }
     if (row === 'lines:') {

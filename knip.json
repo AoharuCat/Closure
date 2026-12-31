@@ -7,7 +7,11 @@
       "ignore": ["src/**/*.test.ts"]
     },
     "apps/desktop/client/shell": {
-      "entry": ["main/index.ts", "preload/index.ts", "renderer/main.tsx"],
+      "entry": [
+        "main/index.ts",
+        "preload/index.ts",
+        "renderer/main.tsx"
+      ],
       "project": ["main/**/*.ts", "preload/**/*.ts", "renderer/**/*.{ts,tsx}"],
       "ignore": ["**/*.test.ts"]
     },
@@ -84,6 +88,11 @@
       "project": "src/**/*.ts",
       "ignore": ["src/**/*.test.ts"]
     },
+    "packages/native-core": {
+      "entry": ["index.js", "index.d.ts", "scripts/build-native.mjs"],
+      "project": ["**/*.{ts,js,mjs}"],
+      "ignore": ["test/**/*.ts"]
+    },
     "packages/novelai-core": {
       "entry": [
         "src/index.ts",
@@ -117,6 +126,46 @@
     },
     "packages/story-sync": {
       "entry": ["src/index.ts"],
+      "project": "src/**/*.ts",
+      "ignore": ["src/**/*.test.ts"]
+    },
+    "packages/shell-core": {
+      "entry": ["src/index.ts", "src/platform/adapter/index.ts", "src/stubs/nodeSqlite.ts"],
+      "project": "src/**/*.ts",
+      "ignore": ["src/**/*.test.ts"]
+    },
+    "packages/storage-engine": {
+      "entry": ["src/index.ts", "src/db/index.ts", "src/runtime/hindsight/index.ts"],
+      "project": "src/**/*.ts",
+      "ignore": ["src/**/*.test.ts"]
+    },
+    "packages/pi-runtime-host": {
+      "entry": [
+        "src/index.ts",
+        "src/mcp/index.ts",
+        "src/runtime/chatgptPlan/index.ts",
+        "src/runtime/codeMode/index.ts",
+        "src/runtime/lcm/index.ts",
+        "src/model/localEmbedding/owner/embeddingUtilityEntry.ts",
+        "src/model/localEmbedding/owner/ortNodeEntry.ts"
+      ],
+      "project": "src/**/*.ts",
+      "ignore": ["src/**/*.test.ts"]
+    },
+    "packages/media-research": {
+      "entry": ["src/index.ts"],
+      "project": "src/**/*.ts",
+      "ignore": ["src/**/*.test.ts"]
+    },
+    "packages/creative-domains": {
+      "entry": [
+        "src/index.ts",
+        "src/runtime/tavernCompat/l1/index.ts",
+        "src/runtime/tavernCompat/compiler/index.ts",
+        "src/runtime/tavernCompat/sandbox/index.ts",
+        "src/runtime/tavernCompat/carrier/index.ts",
+        "src/runtime/tavernCompat/store/index.ts"
+      ],
       "project": "src/**/*.ts",
       "ignore": ["src/**/*.test.ts"]
     }

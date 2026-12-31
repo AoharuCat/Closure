@@ -25,8 +25,9 @@ const turboCli = path.join(
   'turbo',
 );
 
-// 合成 profile：真实系统 tmp 下 mkdtemp（先取真实 tmpdir 再覆写 TEMP，避免自嵌套）。
+// 合成 profile：真实系统 tmp 下 mkdtemp（先取真实 tmpdir/homedir 再覆写 TEMP/HOME，避免自嵌套与丢工具链）。
 const realTmpdir = os.tmpdir();
+const realHome = os.homedir();
 const profile = mkdtempSync(path.join(realTmpdir, 'closure-test-profile-'));
 const synthetic = {
   HOME: path.join(profile, 'home'),
@@ -54,7 +55,13 @@ for (const directory of [
 }
 console.log(`[run-tests] synthetic profile: ${profile}`);
 
-const childEnv = { ...process.env, ...synthetic };
+const childEnv = {
+  ...process.env,
+  ...synthetic,
+  // 保留真实 Rust/Cargo 工具链根目录，避免 HOME/USERPROFILE 重定向导致 rustup 找不到默认 toolchain。
+  RUSTUP_HOME: process.env.RUSTUP_HOME?.trim() || path.join(realHome, '.rustup'),
+  CARGO_HOME: process.env.CARGO_HOME?.trim() || path.join(realHome, '.cargo'),
+};
 const forward = (signal) => {
   for (const child of running) child.kill(signal);
 };

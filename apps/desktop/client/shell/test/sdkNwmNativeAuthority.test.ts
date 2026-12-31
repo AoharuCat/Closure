@@ -2,8 +2,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PiNativeOperationOneShotInput, SdkNwmCommand } from '@closure/shared-contracts';
 import type { NarrativeReadScope } from '../main/db/narrativeReadQualification';
 import type { VectorIntegrationOwner } from '../main/db/vectorIntegration';
-import type { EmbeddingInput, EmbeddingRequestContext } from '../main/model/localEmbedding/types';
-import { createRecipe, describeEmbeddingRecipe } from '../main/model/localEmbedding/recipe';
+import type {
+  EmbeddingInput,
+  EmbeddingRequestContext,
+} from '@closure/pi-runtime-host/model/localEmbedding/types';
+import {
+  createRecipe,
+  describeEmbeddingRecipe,
+} from '@closure/pi-runtime-host/model/localEmbedding/recipe';
 import { createSdkNwmNativeAuthority } from '../main/runtime/piDurable/sdkNwmNative';
 
 const native = vi.hoisted(() => vi.fn(async () => ({ content: 'scoped answer' })));
@@ -11,7 +17,7 @@ const published = vi.hoisted(() => ({ current: undefined as VectorIntegrationOwn
 vi.mock('../main/db/vectorIntegration', () => ({
   publishedVectorIntegrationOwner: () => published.current,
 }));
-vi.mock('../main/runtime/piDurable/nativeOneShotRouting', () => ({
+vi.mock('@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting', () => ({
   runRoutedNativeOperationOneShot: native,
 }));
 
@@ -295,5 +301,94 @@ describe('native SDK callback admission lifetime', () => {
     ).toThrow('remote-embedding-budget-unavailable');
     expect(f.embed).not.toHaveBeenCalled();
     await f.authority.close();
+  });
+
+  it('deduplicates index revalidate and passes lightweight assertCurrent into embed while keeping query revalidate intact', async () => {
+    const idx = fixture('index');
+    const idxRevalidate = vi.fn(async () => {});
+    const idxAuthority = createSdkNwmNativeAuthority({
+      kind: 'index',
+      binding,
+      embedding: idx.embedding,
+      scope: idx.scope,
+      signal: idx.cancellation.signal,
+      assertCurrent: idx.assertCurrent,
+      revalidate: idxRevalidate,
+    });
+    vi.mocked(idx.assertCurrent).mockClear();
+    vi.mocked(idx.scope.assertSourcesCurrent).mockClear();
+    vi.mocked(idx.scope.revalidate).mockClear();
+    expect(idxAuthority.revalidatedScope).toBe(idx.scope);
+    await idxAuthority.revalidate();
+    expect(idx.scope.revalidate).toHaveBeenCalledTimes(1);
+    expect(idxRevalidate).not.toHaveBeenCalled();
+    expect(idx.assertCurrent).toHaveBeenCalledTimes(2);
+    expect(idx.scope.assertSourcesCurrent).not.toHaveBeenCalled();
+
+    vi.mocked(idx.assertCurrent).mockClear();
+
+    idx.embed.mockImplementation(async (context, inputs) => {
+      const beforeCalls = vi.mocked(idx.scope.assertSourcesCurrent).mock.calls.length;
+      const beforeAssertCurrent = vi.mocked(idx.assertCurrent).mock.calls.length;
+      // Simulate multiple mid-inference checks inside LocalEmbeddingRuntime.infer().
+      const checkCurrent = context.assertCurrent;
+      expect(checkCurrent).toBeTypeOf('function');
+      checkCurrent!();
+      checkCurrent!();
+      checkCurrent!();
+      checkCurrent!();
+      expect(idx.scope.assertSourcesCurrent).toHaveBeenCalledTimes(beforeCalls);
+      expect(idx.assertCurrent).toHaveBeenCalledTimes(beforeAssertCurrent + 4);
+      return {
+        projectId: context.projectId,
+        requestId: context.requestId,
+        indexGeneration: context.indexGeneration,
+        selectionRevision: context.selectionRevision,
+        recipe: { id: descriptor.recipeId },
+        vectors: inputs.map(vector),
+      };
+    });
+    await idxAuthority.callback({ kind: 'embed', role: 'document', texts: ['chunk'] }, idx.call);
+    // 1x on callback entry + 1x after embed returns; 0x during embed.
+    expect(idx.scope.assertSourcesCurrent).toHaveBeenCalledTimes(2);
+    // 1x entry + 2x revalidate (pre/post assertAuthorityLive) + 4x mid-embed + 1x post-embed.
+    expect(idx.assertCurrent).toHaveBeenCalledTimes(8);
+    await idxAuthority.close();
+
+    const qry = fixture('query');
+    const qryRevalidate = vi.fn(async () => {});
+    const qryAuthority = createSdkNwmNativeAuthority({
+      kind: 'query',
+      binding,
+      embedding: qry.embedding,
+      scope: qry.scope,
+      signal: qry.cancellation.signal,
+      assertCurrent: qry.assertCurrent,
+      revalidate: qryRevalidate,
+      model,
+    });
+    await qryAuthority.revalidate();
+    expect(qryRevalidate).toHaveBeenCalledTimes(1);
+    expect(qry.scope.revalidate).toHaveBeenCalledTimes(1);
+    await qryAuthority.close();
+
+    // Closing or revoking during await scope.revalidate() must fail closed before returning.
+    const closingIdx = fixture('index');
+    const closeAuthority = createSdkNwmNativeAuthority({
+      kind: 'index',
+      binding,
+      embedding: closingIdx.embedding,
+      scope: closingIdx.scope,
+      signal: closingIdx.cancellation.signal,
+      assertCurrent: closingIdx.assertCurrent,
+      revalidate: async () => {},
+    });
+    vi.mocked(closingIdx.scope.revalidate).mockImplementationOnce(async () => {
+      closingIdx.assertCurrent.mockImplementation(() => {
+        throw new Error('revoked-during-revalidate');
+      });
+    });
+    await expect(closeAuthority.revalidate()).rejects.toThrow('revoked-during-revalidate');
+    await closeAuthority.close();
   });
 });

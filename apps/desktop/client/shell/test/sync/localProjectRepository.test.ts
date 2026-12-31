@@ -20,13 +20,13 @@ import {
   readProjectDocumentReadOnly,
   quarantineCorruptProjectFile,
   loadProjectWithQuarantine,
-  migrateLegacyProjectJsonWithQuarantine,
   applyFieldPatches,
   applyFieldPatchesWithSkipped,
-  bootstrapProjectFromMeta,
-  migrateLegacyProjectJson,
 } from '../../main/sync';
-import { quarantineProjectDir, salvageYamlPrefix } from '../../main/sync/corruptRecovery';
+import {
+  quarantineProjectDir,
+  salvageYamlPrefix,
+} from '@closure/storage-engine/sync/corruptRecovery';
 import type { ProjectFieldPatch } from '@closure/shared-contracts';
 import YAML from 'yaml';
 
@@ -63,109 +63,6 @@ describe('local project repository helpers', () => {
     expect(project.meta.name).toBe('Orison Demo');
     expect(project.meta.type).toBe('novel');
     expect(project.storyboard.shots).toEqual([]);
-  });
-
-  it('bootstrapProjectFromMeta 从 project.json 重建文档并保留全部 meta 字段', () => {
-    mkdirSync(TEST_PROJECT_DIR, { recursive: true });
-    writeFileSync(
-      path.join(TEST_PROJECT_DIR, 'project.json'),
-      JSON.stringify({
-        name: '剧本项目',
-        type: 'script',
-        logline: 'L',
-        synopsis: 'S',
-        genre: 'G',
-        theme: 'T',
-        writing_style: 'W',
-        tone: 'TN',
-      }),
-      'utf8',
-    );
-
-    const doc = bootstrapProjectFromMeta(TEST_PROJECT_DIR);
-
-    expect(doc.meta.name).toBe('剧本项目');
-    expect(doc.meta.type).toBe('script');
-    expect(doc.meta.logline).toBe('L');
-    expect(doc.meta.synopsis).toBe('S');
-    expect(doc.meta.genre).toBe('G');
-    expect(doc.meta.theme).toBe('T');
-    expect(doc.meta.writing_style).toBe('W');
-    expect(doc.meta.tone).toBe('TN');
-    // 纯内存构造，不应自行落盘。
-    expect(existsSync(path.join(TEST_PROJECT_DIR, 'project.yaml'))).toBe(false);
-  });
-
-  it('bootstrapProjectFromMeta 无 project.json 时用目录名兜底', () => {
-    mkdirSync(TEST_PROJECT_DIR, { recursive: true });
-
-    const doc = bootstrapProjectFromMeta(TEST_PROJECT_DIR);
-
-    expect(doc.meta.name).toBe(path.basename(TEST_PROJECT_DIR));
-    expect(doc.meta.type).toBe('novel');
-  });
-
-  it('migrateLegacyProjectJson 把 project.json 收敛进 project.yaml（含 coverImage/projectId）并删除 json', () => {
-    mkdirSync(TEST_PROJECT_DIR, { recursive: true });
-    writeFileSync(
-      path.join(TEST_PROJECT_DIR, 'project.json'),
-      JSON.stringify({
-        name: '迁移项目',
-        type: 'script',
-        logline: 'L',
-        synopsis: 'S',
-        coverImage: 'assets/cover.png',
-        projectId: '12345',
-      }),
-      'utf8',
-    );
-
-    const doc = migrateLegacyProjectJson(TEST_PROJECT_DIR);
-
-    expect(doc).not.toBeNull();
-    expect(doc!.meta.name).toBe('迁移项目');
-    expect(doc!.meta.type).toBe('script');
-    expect(doc!.meta.logline).toBe('L');
-    expect(doc!.meta.synopsis).toBe('S');
-    expect(doc!.meta.cover_image).toBe('assets/cover.png');
-    expect(doc!.meta.project_id).toBe('12345');
-    // json 被删除，yaml 成为唯一真相源
-    expect(existsSync(path.join(TEST_PROJECT_DIR, 'project.json'))).toBe(false);
-    expect(existsSync(path.join(TEST_PROJECT_DIR, 'project.yaml'))).toBe(true);
-    // 重新加载一致
-    const reloaded = loadProject(TEST_PROJECT_DIR);
-    expect(reloaded!.meta.cover_image).toBe('assets/cover.png');
-    expect(reloaded!.meta.project_id).toBe('12345');
-  });
-
-  it('migrateLegacyProjectJson 已有 project.yaml 时仅补缺字段，不覆盖 yaml 既有值', () => {
-    mkdirSync(TEST_PROJECT_DIR, { recursive: true });
-    // yaml 已有 logline，json 带不同 logline + 额外 coverImage
-    saveProject(
-      TEST_PROJECT_DIR,
-      createEmptyProjectDocument('Yaml 名', 'novel', { logline: 'yaml-logline' }),
-    );
-    writeFileSync(
-      path.join(TEST_PROJECT_DIR, 'project.json'),
-      JSON.stringify({ name: 'Json 名', logline: 'json-logline', coverImage: 'c.png' }),
-      'utf8',
-    );
-
-    const doc = migrateLegacyProjectJson(TEST_PROJECT_DIR);
-
-    expect(doc!.meta.name).toBe('Yaml 名'); // yaml 既有 name 不被覆盖
-    expect(doc!.meta.logline).toBe('yaml-logline'); // yaml 既有 logline 不被覆盖
-    expect(doc!.meta.cover_image).toBe('c.png'); // yaml 缺失的字段从 json 补齐
-    expect(existsSync(path.join(TEST_PROJECT_DIR, 'project.json'))).toBe(false);
-  });
-
-  it('migrateLegacyProjectJson 无 json 时返回现有 yaml（或 null），不做写删', () => {
-    mkdirSync(TEST_PROJECT_DIR, { recursive: true });
-    expect(migrateLegacyProjectJson(TEST_PROJECT_DIR)).toBeNull();
-
-    saveProject(TEST_PROJECT_DIR, createEmptyProjectDocument('仅 yaml', 'novel'));
-    const doc = migrateLegacyProjectJson(TEST_PROJECT_DIR);
-    expect(doc!.meta.name).toBe('仅 yaml');
   });
 
   it('saveProject / loadProject 往返一致', () => {
@@ -480,7 +377,7 @@ describe('local project repository helpers', () => {
             open_questions: [],
           },
           fieldVersion: 1,
-          generatedBy: 'asset-loader-agent',
+          generatedBy: 'asset-architect-agent',
         },
         {
           field: 'asset_cards',
@@ -499,7 +396,7 @@ describe('local project repository helpers', () => {
             },
           ],
           fieldVersion: 1,
-          generatedBy: 'asset-loader-agent',
+          generatedBy: 'asset-architect-agent',
         },
       ],
     };
@@ -2041,24 +1938,6 @@ describe('loadProjectWithQuarantine 判腐事实透出（quarantine-notify）', 
     expect(result.quarantined!.recovered).toBe(false);
     expect(typeof result.quarantined!.reason).toBe('string');
     expect(existsSync(result.quarantined!.backupPath!)).toBe(true);
-  });
-
-  it('migrateLegacyProjectJsonWithQuarantine（无 project.json）→ 透传 loadProject 的隔离事实', () => {
-    const base = createEmptyProjectDocument('Migrate Quarantine');
-    const bad = { ...base, meta: { ...base.meta, name: '' } };
-    mkdirSync(TEST_PROJECT_DIR, { recursive: true });
-    writeFileSync(path.join(TEST_PROJECT_DIR, 'project.yaml'), YAML.stringify(bad), 'utf8');
-
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    try {
-      const result = migrateLegacyProjectJsonWithQuarantine(TEST_PROJECT_DIR);
-
-      expect(result.document).toBeNull();
-      expect(result.quarantined).not.toBeNull();
-      expect(result.quarantined!.backupPath).toMatch(/\.corrupt-/);
-    } finally {
-      warn.mockRestore();
-    }
   });
 });
 

@@ -7,6 +7,7 @@
 | 文件 | 用途 |
 |---|---|
 | [multilingual-contract.md](multilingual-contract.md) | 0.5.0 10 语清单、16 域 YAML 结构与 `scripts/i18n-sync.mjs` 保注释 AST 同步/死键检测、UI 零硬编码与编译期预编译懒加载、用户可见新文档/手艺指南 10 语镜像同步红线、内部文档分界、0.5.0 `orison_` 存储兼容键正式退役事实（决策 #1）及 CI 自检命令 |
+| [tone-and-plain-language-contract.md](tone-and-plain-language-contract.md) | 自然人话沟通准则、内部代号→用户可见白话强制映射表、正面示例净水红线、CI 三层防复发门禁 `check-tone-hygiene.mjs` 与审查自检 |
 
 ## 一句话铁律
 

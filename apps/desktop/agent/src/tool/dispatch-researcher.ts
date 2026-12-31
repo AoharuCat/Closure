@@ -2,6 +2,11 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
 import { compileSharedStoryContext, formatRadarWatermark } from '../context/sharedStoryContext';
+import {
+  readLeaderPersonaConfig,
+  sanitizePersonaQuirksFromText,
+  type LeaderPersonaConfigInput,
+} from '../prompt/leaderPersona';
 import { defineTool } from './define';
 import { logger } from '../logger';
 import {
@@ -169,14 +174,51 @@ export function createSearchBoostReportNormal(
   return () => runSearchBoostParallelNormal(input, ctx);
 }
 
+function sanitizeResearchParams(
+  params: z.infer<typeof dispatchResearcherParams>,
+  persona?: LeaderPersonaConfigInput | null,
+): z.infer<typeof dispatchResearcherParams> {
+  const clean = (value?: string): string | undefined =>
+    value === undefined ? undefined : sanitizePersonaQuirksFromText(value, persona).text;
+  return {
+    ...params,
+    researchQuestion: sanitizePersonaQuirksFromText(params.researchQuestion, persona).text,
+    ...(params.creativeContext !== undefined
+      ? { creativeContext: clean(params.creativeContext) }
+      : {}),
+    ...(params.knownAndHypotheses !== undefined
+      ? { knownAndHypotheses: clean(params.knownAndHypotheses) }
+      : {}),
+    ...(params.constraints !== undefined ? { constraints: clean(params.constraints) } : {}),
+    ...(params.expectedOutput !== undefined
+      ? { expectedOutput: clean(params.expectedOutput) }
+      : {}),
+    ...(params.tasks !== undefined
+      ? {
+          tasks: params.tasks.map((task) => sanitizePersonaQuirksFromText(task, persona).text),
+        }
+      : {}),
+  };
+}
+
 export const dispatchResearcherTool = defineTool({
   id: 'dispatch_researcher',
   description:
     'Dispatch the dedicated researcher agent for multi-source, multi-step external verification across canon wikis, web sources, documents, and images, returning a cited distilled report with confidence levels and conflicting canon candidates. For single-item lookups, call wiki_search or web_fetch directly. If the brief is ambiguous, the researcher returns a clarification request. When findings are worth keeping, suggest curating them via save_craft_doc or asset_cards_update.',
   parameters: dispatchResearcherParams,
   async execute(params, ctx) {
-    if (params.workflow !== undefined || params.tasks !== undefined) {
-      const input = parallelInput(params);
+    let persona: LeaderPersonaConfigInput | null = null;
+    try {
+      persona = await readLeaderPersonaConfig({
+        projectPath: ctx.projectPath,
+        sessionId: ctx.sessionId,
+      });
+    } catch {
+      persona = null;
+    }
+    const cleanParams = sanitizeResearchParams(params, persona);
+    if (cleanParams.workflow !== undefined || cleanParams.tasks !== undefined) {
+      const input = parallelInput(cleanParams);
       if (!input) {
         return {
           title: 'dispatch_researcher',
@@ -198,7 +240,7 @@ export const dispatchResearcherTool = defineTool({
       };
     }
 
-    let brief = renderResearchBrief(params);
+    let brief = renderResearchBrief(cleanParams);
     if (
       !ctx.nativeTurnReference &&
       ctx.projectPath &&
@@ -268,7 +310,7 @@ export const dispatchResearcherTool = defineTool({
       return {
         title: 'dispatch_researcher',
         output: result.content,
-        metadata: { ok: true, researchQuestion: params.researchQuestion },
+        metadata: { ok: true, researchQuestion: cleanParams.researchQuestion },
       };
     } catch (err) {
       // Preserve the original cancellation cause and native control state. A

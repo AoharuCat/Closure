@@ -7,7 +7,7 @@
  * atomic write），fixture 是磁盘上真 project.yaml，回读断言用真 loadProject。唯一 mock = logger
  * （telemetry 非数据路径，mirror 既有 handler 套件）。
  *
- * 真跑命令（Story 8.1 testing-discipline Pattern，mirror arcSummaryRepository.test.ts）：
+ * 真跑命令：
  *   ELECTRON_RUN_AS_NODE=1 <electron.exe> node_modules/vitest/vitest.mjs run test/arcPipelineRealrun.test.ts
  * （cwd = shell 包）。本 suite 无 native addon 依赖（纯 yaml/FS I/O），plain-Node vitest 同样可跑
  * （无 ABI skip 门——不造新门，mirror 8.2 哲学：只有 native 依赖才需要门）。
@@ -18,7 +18,7 @@ import { rmBestEffort } from './rmBestEffort';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { projectDocumentSchema } from '@closure/shared-contracts';
 
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() }),
 }));
 vi.mock('../main/ipc/toolHandlers/nativeCreativeFieldApply', () => ({
@@ -39,7 +39,7 @@ vi.mock('../main/ipc/toolHandlers/nativeCreativeFieldApply', () => ({
       pacing_curve_update: 'pacing_curve',
       episode_outlines_update: 'episode_outlines',
     };
-    const { withProjectLock } = await import('../main/fs/projectWriteLock');
+    const { withProjectLock } = await import('@closure/storage-engine/fs/projectWriteLock');
     const { onFieldEdited } = await import('../main/sync');
     return withProjectLock(ctx.projectDir, async () => {
       const projection = await project();
@@ -65,7 +65,7 @@ vi.mock('../main/ipc/toolHandlers/nativeCreativeFieldApply', () => ({
 }));
 
 import { loadProject, saveProject } from '../main/sync';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import {
   growthCurveUpdateHandler,
   pacingCurveUpdateHandler,

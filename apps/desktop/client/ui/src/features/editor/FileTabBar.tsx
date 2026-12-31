@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ImageRegular } from '@fluentui/react-icons';
 import { useAppStore } from '../../shared/store/appStore';
 import { useShallow } from 'zustand/react/shallow';
@@ -11,6 +11,7 @@ import { useRetainedOpenValue } from '../../shared/hooks/useDialogExitLifecycle'
 import { ConfirmCloseDialog } from './ConfirmCloseDialog';
 import type { FileTab } from '../../shared/store/fileTabsSlice';
 import './file-editor/editor-overhaul.css';
+import { callDesktopOptional } from '../../shared/api/callDesktop';
 
 /**
  * F5（09-27-fluent2）：tab 类型图标——旧 Material ligature（data_object/article/draft）的
@@ -74,6 +75,22 @@ export function FileTabBar() {
   const [ctx, setCtx] = useState<CtxMenuState>(null);
   const dragIndexRef = useRef<number | null>(null);
   const [dropTarget, setDropTarget] = useState<number | null>(null);
+  const tabBarRef = useRef<HTMLElement | null>(null);
+  const [overflowEnd, setOverflowEnd] = useState(false);
+
+  const syncOverflow = useCallback(() => {
+    const el = tabBarRef.current;
+    setOverflowEnd(Boolean(el && el.scrollWidth - el.clientWidth - el.scrollLeft > 2));
+  }, []);
+
+  useEffect(() => {
+    syncOverflow();
+    const el = tabBarRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(syncOverflow);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [openFiles, syncOverflow]);
 
   if (openFiles.length === 0 && !pendingCloseConfirm) return null;
 
@@ -139,7 +156,7 @@ export function FileTabBar() {
       label: t(isMacPlatform() ? 'fileEditor.showInFinder' : 'fileEditor.showInExplorer'),
       icon: 'folder_open',
       onClick: () => {
-        window.closureDesktop?.system?.showItemInFolder?.(tab.path);
+        callDesktopOptional('system', 'showItemInFolder', tab.path);
       },
     },
     { type: 'separator' },
@@ -179,9 +196,12 @@ export function FileTabBar() {
       {openFiles.length > 0 && (
         <div className="file-tab-bar-wrapper">
           <nav
-            className="file-tab-bar"
+            ref={tabBarRef}
+            className={`file-tab-bar${overflowEnd ? ' has-overflow-end' : ''}`}
+            data-overflow-end={overflowEnd ? 'true' : undefined}
             role="tablist"
             aria-label={t('editor.openFiles')}
+            onScroll={syncOverflow}
             onWheel={(e) => {
               // Translate vertical wheel into horizontal scroll so the mouse
               // wheel can reveal off-screen tabs. Only intercept when the row
@@ -246,14 +266,16 @@ export function FileTabBar() {
                     </span>
                   )}
                   {!isPinned && (
-                    <button
+                    <Button
+                      appearance="transparent"
+                      size="small"
                       type="button"
                       className="file-tab-close"
                       aria-label={t('editor.closeTab', { name: file.name })}
                       onClick={(e) => handleCloseClick(e, file)}
                     >
                       <FluentIcon name="close" />
-                    </button>
+                    </Button>
                   )}
                 </div>
               );

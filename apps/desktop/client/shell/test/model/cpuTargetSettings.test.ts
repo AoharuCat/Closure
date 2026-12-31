@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { expect, it, vi } from 'vitest';
 import { targets, withTarget } from './cpuTargetFixtures';
-import { createLocalResources } from '../../main/runtime/localResources';
+import { createLocalResources } from '@closure/shell-core/core/localResources';
 import { EmbeddingSettings } from '../../main/model/embeddingSettings';
 
 vi.mock('../../main/db/vectorIntegration', () => ({
@@ -14,13 +14,13 @@ vi.mock('../../main/ipc/modelGatewayIpc', () => ({
     throw new Error('TEST no remote model');
   },
 }));
-vi.mock('../../main/logger', () => ({ getLogger: () => ({ warn: vi.fn() }) }));
+vi.mock('@closure/shell-core/logger', () => ({ getLogger: () => ({ warn: vi.fn() }) }));
 vi.mock('@closure/model-protocols', () => ({
   generateEmbeddings: () => {
     throw new Error('TEST HTTP must not execute');
   },
 }));
-vi.mock('../../main/model/localEmbedding/artifactStore', () => ({
+vi.mock('@closure/pi-runtime-host/model/localEmbedding/artifactStore', () => ({
   ArtifactStore: class {
     subscribe() {
       return () => {};

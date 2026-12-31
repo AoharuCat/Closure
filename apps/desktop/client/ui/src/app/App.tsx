@@ -1,6 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { useAppStore } from '../shared/store/appStore';
-import { normalizeProjectPathForCompare } from '../shared/store/projectRunBusy';
 import { TopBar } from '../features/top-bar/TopBar';
 import { HomeShell } from '../pages/home/HomeShell';
 import { CommandPalette } from '../features/command-palette/CommandPalette';
@@ -10,11 +9,10 @@ import { CloseBehaviorDialog, TraySystemBridge } from '../shared/components/Clos
 import { ErrorBoundary } from '../shared/components/ErrorBoundary';
 import { PageSkeleton } from '../shared/components/PageSkeleton';
 import { ContentTransition } from '../shared/components/motion';
-import { useI18n } from '../shared/i18n/useI18n';
+import { ensureI18nDomains, useI18n } from '../shared/i18n/useI18n';
 import { useToolEvents } from '../shared/hooks/useToolEvents';
 import { useCloseGuard } from '../shared/hooks/useCloseGuard';
 import { useFirstOpenMount } from '../shared/hooks/useDialogExitLifecycle';
-import { useProjectSurfaceVisibility } from '../shared/hooks/createProjectResource';
 import { useAgyBridgeStore } from '../shared/store/agyBridgeStore';
 import { useTavernCompatStore } from '../shared/store/tavernCompatStore';
 import { useTavernCompatEventBridge } from '../features/tavern-compat/useTavernCompatEventBridge';
@@ -35,19 +33,25 @@ export { sanitizeWallpaperUrl };
 const WorkspacePage = lazy(() =>
   import('../pages/workspace/WorkspacePage').then((m) => ({ default: m.WorkspacePage })),
 );
-const GuideHub = lazy(() =>
-  import('../features/onboarding/GuideHub').then((m) => ({ default: m.GuideHub })),
-);
+const GuideHub = lazy(async () => {
+  const [, m] = await Promise.all([
+    ensureI18nDomains(['guide']),
+    import('../features/onboarding/GuideHub'),
+  ]);
+  return { default: m.GuideHub };
+});
 const StaleChapterLeaveDialog = lazy(() =>
   import('../features/writing/StaleChapterLeaveDialog').then((m) => ({
     default: m.StaleChapterLeaveDialog,
   })),
 );
-const DiagnosticReportDialog = lazy(() =>
-  import('../features/observability/DiagnosticReportDialog').then((m) => ({
-    default: m.DiagnosticReportDialog,
-  })),
-);
+const DiagnosticReportDialog = lazy(async () => {
+  const [, m] = await Promise.all([
+    ensureI18nDomains(['settings']),
+    import('../features/observability/DiagnosticReportDialog'),
+  ]);
+  return { default: m.DiagnosticReportDialog };
+});
 const StyleInputDialog = lazy(async () => {
   const [, mod] = await Promise.all([
     import('../features/agent-panel/style-input-dialog.css'),
@@ -64,11 +68,13 @@ const AgyBridgeConsentDialog = lazy(async () => {
   return { default: mod.AgyBridgeConsentDialog };
 });
 // App-level blocking modal for sandbox plugin outbound network allowlist approvals (0 B boot delta).
-const TavernAllowlistApprovalDialog = lazy(() =>
-  import('../features/tavern-compat/TavernAllowlistApprovalDialog').then((m) => ({
-    default: m.TavernAllowlistApprovalDialog,
-  })),
-);
+const TavernAllowlistApprovalDialog = lazy(async () => {
+  const [, m] = await Promise.all([
+    ensureI18nDomains(['models']),
+    import('../features/tavern-compat/TavernAllowlistApprovalDialog'),
+  ]);
+  return { default: m.TavernAllowlistApprovalDialog };
+});
 
 export function App() {
   useOnboardingActionBridge();
@@ -82,32 +88,9 @@ export function App() {
   const [modelConfigLoaded, setModelConfigLoaded] = useState(false);
   const loadAppVersion = useAppStore((s) => s.loadAppVersion);
   const subscribeUpdateEvents = useAppStore((s) => s.subscribeUpdateEvents);
-  const subscribeWorldEvents = useAppStore((s) => s.subscribeWorldEvents);
-  const subscribeMaterialEvents = useAppStore((s) => s.subscribeMaterialEvents);
-  const subscribeCraftEvents = useAppStore((s) => s.subscribeCraftEvents);
-  const subscribeDeconEvents = useAppStore((s) => s.subscribeDeconEvents);
   const initObservability = useAppStore((s) => s.initObservability);
   const restoreLastProject = useAppStore((s) => s.restoreLastProject);
-  // Event-gated surfaces refresh on closed->open transitions so hidden panels drop intermediate push events safely.
-  const activeSidebarPanel = useAppStore((s) => s.activeSidebarPanel);
-  const onWorldPanelVisibility = useAppStore((s) => s.onWorldPanelVisibility);
-  const worldPanelVisible = activeSidebarPanel === 'world';
-  const currentProjectKey =
-    currentProject !== null ? normalizeProjectPathForCompare(currentProject.path) : null;
   const projectOpenEpoch = useAppStore((s) => s.projectOpenEpoch);
-  const activePage = useAppStore((s) => s.activePage);
-  const homeSection = useAppStore((s) => s.homeSection);
-  const onMaterialsPageVisibility = useAppStore((s) => s.onMaterialsPageVisibility);
-  const materialsPageVisible =
-    currentProject !== null ? activePage === 'materials' : homeSection === 'materials';
-  const onCraftSurfacesVisibility = useAppStore((s) => s.onCraftSurfacesVisibility);
-  const craftSurfacesVisible =
-    currentProject !== null
-      ? activePage === 'craft' || activePage === 'materials'
-      : homeSection === 'craft' || homeSection === 'materials';
-  const onDeconPageVisibility = useAppStore((s) => s.onDeconPageVisibility);
-  const deconPageVisible =
-    currentProject !== null ? activePage === 'decon' : homeSection === 'decon';
   const wallpaperUrl = useAppStore((s) => s.wallpaperUrl);
   const safeWallpaperUrl = sanitizeWallpaperUrl(wallpaperUrl);
   const wallpaperLoadStatus = useAppStore((s) => s.wallpaperLoadStatus);
@@ -126,6 +109,7 @@ export function App() {
   const tavernAllowlistMounted = useFirstOpenMount(tavernAllowlistCount > 0);
   const guideOpen = useAppStore((s) => s.guideOpen);
   const guideMounted = useFirstOpenMount(guideOpen);
+  const newProjectDialogOpen = useAppStore((s) => s.newProjectDialogOpen);
   const reportDialogOpen = useAppStore((s) => s.reportDialogOpen);
   const reportDialogMounted = useFirstOpenMount(reportDialogOpen);
   const pendingStaleLeavePrompt = useAppStore((s) => s.pendingStaleLeavePrompt);
@@ -163,10 +147,6 @@ export function App() {
     void loadAppVersion();
     restoreLastProject();
     subscribeUpdateEvents();
-    subscribeWorldEvents();
-    subscribeMaterialEvents();
-    subscribeCraftEvents();
-    subscribeDeconEvents();
     void useAgyBridgeStore.getState().refreshStatus();
     return () => {
       alive = false;
@@ -177,13 +157,14 @@ export function App() {
     loadAppVersion,
     restoreLastProject,
     subscribeUpdateEvents,
-    subscribeWorldEvents,
-    subscribeMaterialEvents,
-    subscribeCraftEvents,
-    subscribeDeconEvents,
   ]);
 
   useEffect(() => initObservability(), [initObservability]);
+
+  useEffect(() => {
+    if (!newProjectDialogOpen) return;
+    void ensureI18nDomains(['outline', 'models'], resolvedLocale);
+  }, [newProjectDialogOpen, resolvedLocale]);
 
   // Lightweight wallpaper availability check: if the file was deleted externally
   // or corrupted, auto-revoke html[data-wallpaper="on"] so panels degrade to solid
@@ -216,22 +197,6 @@ export function App() {
       probe.onerror = null;
     };
   }, [safeWallpaperUrl, setWallpaperLoadStatus]);
-
-  useProjectSurfaceVisibility(
-    [
-      {
-        key: 'world',
-        visible: worldPanelVisible,
-        onVisibility: onWorldPanelVisibility,
-        projectScoped: false,
-      },
-      { key: 'materials', visible: materialsPageVisible, onVisibility: onMaterialsPageVisibility },
-      { key: 'craft', visible: craftSurfacesVisible, onVisibility: onCraftSurfacesVisibility },
-      { key: 'decon', visible: deconPageVisible, onVisibility: onDeconPageVisibility },
-    ],
-    currentProjectKey,
-    projectOpenEpoch,
-  );
 
   return (
     <>

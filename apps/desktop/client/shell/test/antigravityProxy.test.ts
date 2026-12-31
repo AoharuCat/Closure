@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 // Each resolver case provides its exact network configuration; loading the
 // unrelated settings/host graph must not become part of this local proxy test.
-vi.mock('../main/ipc/configIpc', () => ({
+vi.mock('../main/config/userPreferencesStore', () => ({
   readResearchNetConfig: () => {
     throw new Error('Expected explicit test network configuration');
   },
@@ -17,13 +17,40 @@ import {
   resetAntigravityProxyCacheForTest,
   resolveAntigravityOutboundProxy,
   resolveAntigravityProxyEnvironment,
-} from '../main/runtime/cliBridge/antigravityProxy';
+} from '@closure/pi-runtime-host/runtime/cliBridge/antigravityProxy';
 import {
-  detectLinuxSystemProxyUrl,
   parseGnomeGsettingsProxy,
   parseKdeKioslavercProxy,
-  resetLinuxSystemProxyCacheForTest,
-} from '../main/runtime/cliBridge/linuxSystemProxy';
+  resetLinuxShellAndProxyCacheForTest as resetLinuxSystemProxyCacheForTest,
+  resolveLinuxSystemProxy,
+} from '@closure/shell-core/platform/adapter/linux/shellAndProxy';
+
+const detectLinuxSystemProxyUrl = async (opts?: {
+  platform?: NodeJS.Platform;
+  env?: NodeJS.ProcessEnv;
+  skipEnv?: boolean;
+  homedir?: () => string;
+  getShellProxyEnv?: () => Readonly<Record<string, string | undefined>>;
+  readFileText?: (p: string) => Promise<string | undefined>;
+  execFileAsync?: (
+    file: string,
+    args: readonly string[],
+    options: { timeout: number; maxBuffer: number; env: NodeJS.ProcessEnv },
+  ) => Promise<{ stdout: string; stderr: string }>;
+}) =>
+  (
+    await resolveLinuxSystemProxy(
+      'https://api.openai.com',
+      { skipEnv: true, env: opts?.env, bypassCache: true },
+      {
+        env: opts?.env,
+        homeDir: opts?.homedir?.(),
+        getShellProxyEnv: opts?.getShellProxyEnv,
+        readFileTextFn: opts?.readFileText,
+        execFileFn: opts?.execFileAsync,
+      },
+    )
+  )?.url;
 
 afterEach(() => {
   resetAntigravityProxyCacheForTest();

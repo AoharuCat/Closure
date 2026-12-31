@@ -12,9 +12,6 @@ import {
   Checkbox,
   FluentIcon,
   Input,
-  MessageBar,
-  MessageBarBody,
-  MessageBarTitle,
   Select,
   Spinner,
   Switch,
@@ -30,6 +27,13 @@ import { isMacPlatform } from '../../shared/platform/macosShortcuts';
 import { useToastStore } from '../../shared/store/toastStore';
 import { KeyInputRow } from './KeyInputRow';
 import { MineruLocalRuntimeCard } from './MineruLocalRuntimeCard';
+import { getDesktopNamespace } from '../../shared/api/callDesktop';
+import {
+  AlertBanner,
+  FieldError,
+  InlineNotice,
+  StatusIndicator,
+} from '../../shared/components/feedback';
 
 type T = (key: string, vars?: Record<string, string | number>) => string;
 const BUILTIN_FORMAT_CAPS = ['pdf', 'docx', 'xlsx', 'pptx', 'epub', 'html', 'subtitle'] as const;
@@ -46,7 +50,6 @@ const useStyles = makeStyles({
     minWidth: 0,
   },
   ocrHeader: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px', minWidth: 0 },
-  ocrBadgeIcon: { fontSize: '13px', flexShrink: 0 },
   ocrHintRow: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px', minWidth: 0 },
   ocrHintLabel: {
     fontSize: tokens.fontSizeBase200,
@@ -243,7 +246,7 @@ export function buildMineruSave(draft: MineruDraft): DocParserV2Save | undefined
 
 function isLinuxPlatform(): boolean {
   const explicit =
-    typeof window !== 'undefined' ? window.closureDesktop?.system?.platform : undefined;
+    typeof window !== 'undefined' ? getDesktopNamespace('system')?.platform : undefined;
   if (typeof explicit === 'string' && explicit.length > 0)
     return explicit.toLowerCase() === 'linux';
   return (
@@ -337,8 +340,6 @@ function NativeOcrCapabilityBlock({
       : isWarning
         ? 'research-status-badge--warning'
         : 'research-status-badge--neutral';
-  const iconName: 'check' | 'warning' | 'info' =
-    status === 'ready' ? 'check' : isWarning ? 'warning' : 'info';
   const missingLangs = capability?.missingLanguages?.filter(Boolean) ?? [];
   const description =
     status === 'ready'
@@ -361,15 +362,19 @@ function NativeOcrCapabilityBlock({
 
   return (
     <div className={styles.ocrSection} data-testid="native-ocr-capability-row">
-      <div className={styles.ocrHeader} role="status">
+      <div className={styles.ocrHeader}>
         <span className="research-block-title">{t('researchSettings.nativeOcrTitle')}</span>
         <span
           className={`research-status-badge ${toneClass}`}
           data-testid="native-ocr-capability-badge"
           data-status={status}
         >
-          <FluentIcon name={iconName} className={styles.ocrBadgeIcon} />
-          <span>{t(`researchSettings.nativeOcrStatus_${status}`)}</span>
+          <StatusIndicator
+            status={status === 'ready' ? 'success' : isWarning ? 'warning' : 'idle'}
+            visual="icon"
+            role="status"
+            label={t(`researchSettings.nativeOcrStatus_${status}`)}
+          />
         </span>
       </div>
       <p className="research-block-desc">{description}</p>
@@ -536,9 +541,15 @@ export function MineruConfigSection({
 
       {!draft ? (
         <SettingsCard className="research-field-card">
-          <p role="status" className="research-block-desc">
+          <InlineNotice
+            intent="neutral"
+            compact
+            animated={false}
+            role="status"
+            className="research-block-desc"
+          >
             {t('researchSettings.mineruUnavailable')}
-          </p>
+          </InlineNotice>
         </SettingsCard>
       ) : (
         <SettingsCard className="research-field-card">
@@ -584,9 +595,15 @@ export function MineruConfigSection({
 
           {draft.view.readiness === 'config-invalid' ? (
             <div className="research-mineru-pane" data-testid="mineru-invalid-box">
-              <p role="status" className="research-inline-warn">
+              <InlineNotice
+                intent="neutral"
+                compact
+                animated={false}
+                role="status"
+                className="research-inline-warn"
+              >
                 {t('researchSettings.mineruReadiness_config-invalid')}
-              </p>
+              </InlineNotice>
               <Checkbox
                 disabled={disabled}
                 checked={draft.migrate}
@@ -717,9 +734,15 @@ export function MineruConfigSection({
           ) : draft.mode === 'online' ? (
             <div className="research-mineru-pane" data-testid="mineru-pane-online">
               {draft.view.mode === 'online' ? (
-                <p className="form-field-hint" role="status">
+                <InlineNotice
+                  intent="neutral"
+                  compact
+                  animated={false}
+                  className="form-field-hint"
+                  role="status"
+                >
                   {t(`researchSettings.mineruReadiness_${draft.view.readiness}`)}
-                </p>
+                </InlineNotice>
               ) : null}
 
               <KeyInputRow
@@ -848,7 +871,10 @@ export function MineruConfigSection({
           ) : (
             <div className="research-mineru-pane" data-testid="mineru-pane-self-hosted">
               {draft.view.mode === 'self_hosted' ? (
-                <div
+                <InlineNotice
+                  intent="neutral"
+                  compact
+                  animated={false}
                   className="research-tool-title-line"
                   role="status"
                   data-testid="mineru-self-hosted-readiness"
@@ -871,7 +897,7 @@ export function MineruConfigSection({
                       ? t('researchSettings.mineruReadiness_self-hosted-ready')
                       : t(`researchSettings.mineruReadiness_${draft.view.readiness}`)}
                   </span>
-                </div>
+                </InlineNotice>
               ) : null}
 
               <p className="research-block-desc">{t('researchSettings.mineruSelfHostedDesc')}</p>
@@ -894,13 +920,13 @@ export function MineruConfigSection({
               </label>
               <p className="form-field-hint">{t('researchSettings.mineruSelfHostedUrlHint')}</p>
               {selfHostedUrlInvalid ? (
-                <p
+                <FieldError
                   role="alert"
                   className={styles.selfHostedErrorText}
                   data-testid="mineru-self-hosted-url-error"
                 >
                   {t('researchSettings.mineruSelfHostedUrlInvalid')}
-                </p>
+                </FieldError>
               ) : null}
 
               <KeyInputRow
@@ -963,37 +989,27 @@ export function MineruConfigSection({
               </div>
 
               {probeState.status === 'ok' ? (
-                <MessageBar
+                <AlertBanner
                   intent="success"
-                  layout="multiline"
                   className={styles.probeResultBar}
                   data-testid="mineru-self-hosted-probe-result"
                   data-status="ok"
+                  title={<>{t('researchSettings.mineruSelfHostedProbeOkTitle')}</>}
                 >
-                  <MessageBarBody>
-                    <MessageBarTitle>
-                      {t('researchSettings.mineruSelfHostedProbeOkTitle')}
-                    </MessageBarTitle>
-                    {t('researchSettings.mineruSelfHostedProbeOk', {
-                      url: `${savedSelfHostedBaseUrl}/v1/health`,
-                    })}
-                  </MessageBarBody>
-                </MessageBar>
+                  {t('researchSettings.mineruSelfHostedProbeOk', {
+                    url: `${savedSelfHostedBaseUrl}/v1/health`,
+                  })}
+                </AlertBanner>
               ) : probeState.status === 'error' ? (
-                <MessageBar
+                <AlertBanner
                   intent="error"
-                  layout="multiline"
                   className={styles.probeResultBar}
                   data-testid="mineru-self-hosted-probe-result"
                   data-status="error"
+                  title={<>{t('researchSettings.mineruSelfHostedProbeFailedTitle')}</>}
                 >
-                  <MessageBarBody>
-                    <MessageBarTitle>
-                      {t('researchSettings.mineruSelfHostedProbeFailedTitle')}
-                    </MessageBarTitle>
-                    {formatSelfHostedProbeError(probeState.detail, probeState.bridgeUnavailable, t)}
-                  </MessageBarBody>
-                </MessageBar>
+                  {formatSelfHostedProbeError(probeState.detail, probeState.bridgeUnavailable, t)}
+                </AlertBanner>
               ) : null}
             </div>
           )}

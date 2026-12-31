@@ -17,8 +17,6 @@ import {
   Checkbox,
   Field,
   FluentIcon,
-  MessageBar,
-  MessageBarBody,
   Select,
   ToggleButton,
 } from '../../shared/components/fluent';
@@ -27,6 +25,7 @@ import { CollapseMotion } from '../../shared/components/motion';
 import { PanelBody, PanelHeader, PanelLoading, PanelShell } from '../../shared/components/panel';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
+import { useWorldStateStore } from '../../shared/store/worldStateStore';
 import { AtlasCanvas } from './AtlasCanvas';
 import { fitCamera } from './editorModel';
 import { projectAtlasUndercurrentLayer, readWorldSimCanvasColors } from './paintAtlas';
@@ -41,6 +40,7 @@ import {
   type ReadingCollection,
   type ReadingPages,
 } from './atlasReadingModel';
+import { AlertBanner, InlineNotice } from '../../shared/components/feedback';
 
 function Evidence({
   value,
@@ -131,8 +131,8 @@ export function AtlasReadingPanel({
 }) {
   const r = m.reading;
   const resolvedLocale = useAppStore((s) => s.resolvedLocale);
-  const worldSimDashboard = useAppStore((s) => s.worldSimDashboard);
-  const loadWorldSimDashboard = useAppStore((s) => s.loadWorldSimDashboard);
+  const worldSimDashboard = useWorldStateStore((s) => s.worldSimDashboard);
+  const loadWorldSimDashboard = useWorldStateStore((s) => s.loadWorldSimDashboard);
   const appTheme = useAppStore((s) => s.theme);
   const appThemePalette = useAppStore((s) => s.themePalette);
   const [themeRevision, setThemeRevision] = useState(0);
@@ -432,16 +432,10 @@ export function AtlasReadingPanel({
         <p id={help} className="atlas-reading-help">
           {r.help}
         </p>
-        {!enabled && (
-          <MessageBar intent="warning">
-            <MessageBarBody>{r.unavailable}</MessageBarBody>
-          </MessageBar>
-        )}
+        {!enabled && <AlertBanner intent="warning">{r.unavailable}</AlertBanner>}
         {optionsLoading && enabled && <PanelLoading label={r.loadingOptions} rows={2} />}
         {error && enabled && (
-          <MessageBar intent="warning" layout="multiline">
-            <MessageBarBody>{m.linkLabel(r.error, error)}</MessageBarBody>
-          </MessageBar>
+          <AlertBanner intent="warning">{m.linkLabel(r.error, error)}</AlertBanner>
         )}
         <div className="atlas-reading-scope-bar">
           <div className="atlas-reading-scope-fields">
@@ -542,7 +536,11 @@ export function AtlasReadingPanel({
         {enabled && optionsToken === invalidationToken && options && (
           <Evidence value={options} messages={m} />
         )}
-        {busy && <p role="status">{r.loading}</p>}
+        {busy && (
+          <InlineNotice intent="neutral" compact animated={false} role="status">
+            {r.loading}
+          </InlineNotice>
+        )}
         {!current && !busy && (
           <div className="atlas-reading-empty-guide">
             <FluentIcon name="book" />
@@ -551,9 +549,7 @@ export function AtlasReadingPanel({
         )}
         {current && (
           <section aria-label={r.result}>
-            <MessageBar intent="info">
-              <MessageBarBody>{r.readonly}</MessageBarBody>
-            </MessageBar>
+            <AlertBanner intent="info">{r.readonly}</AlertBanner>
             <div className="atlas-reading-collections">
               {readingCollections.map((collection) => {
                 const page: ReadPage<unknown> | undefined = pages[collection];

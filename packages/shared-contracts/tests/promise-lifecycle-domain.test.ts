@@ -7,7 +7,7 @@ import {
   sceneGraphSchema,
   applyPromiseActions,
   promiseActionSchema,
-} from '../src/contracts/creative-fields';
+} from '../src';
 import {
   normalizePromiseProjectInput,
   normalizePromiseRegistryInput,

@@ -6,6 +6,7 @@ import {
   collectAllStoryUnits,
   normalizeUnitPhase,
   resolveEpisodeUnitRef,
+  resolveSceneDriftStoryTime,
   selectScenesForEpisode,
   worldPatchAxisSchema,
   worldPatchInputSchema,
@@ -27,7 +28,11 @@ import {
   type WorldSubject,
   stripChapterFrontmatter,
 } from '@closure/shared-contracts';
-import { sourceAnnotationCandidateSchema } from '@closure/shared-contracts/server';
+import {
+  attachWorldPatchEvidence,
+  parseAndRealignSourceAnnotations,
+} from './worldExtractorSourceAnnotations';
+export { attachWorldPatchEvidence };
 import { shouldTriggerAutoWorldSimTick } from '../worldSim/worldClockEngine';
 import { createLlmNode, isAbortError, type LlmNodeDeps } from './llm-node';
 import { currentNativeChapterOperation } from './native-chapter-operation';
@@ -87,7 +92,7 @@ const extractionRootSchema = z.object({
   title: z.string().min(1),
   subjects: z.array(z.unknown()).default([]),
   patches: z.array(z.unknown()).default([]),
-  sourceAnnotations: z.array(sourceAnnotationCandidateSchema).max(512).optional(),
+  sourceAnnotations: z.array(z.unknown()).max(512).optional(),
 });
 
 /** 单轴最多提取 patches 数（程序兜底，防 misbehaving 提取器灌超量 patch 拖累 merge + 写表）。 */
@@ -104,7 +109,11 @@ const MAX_SUBJECTS_PER_AXIS = 50;
  * @throws root JSON.parse / shape 校验失败（触发 createLlmNode 重试→兜底 error artifact）。
  * @returns    AxisExtraction（subjects/patches 已 safeParse + cap；全坏条目 → 空数组，非抛）。
  */
-export function parseAxisExtraction(content: string, axis: WorldPatchAxis): AxisExtraction {
+export function parseAxisExtraction(
+  content: string,
+  axis: WorldPatchAxis,
+  prose?: string,
+): AxisExtraction {
   const root = extractionRootSchema.parse(JSON.parse(extractJson(content)));
 
   const subjects: ExtractedSubject[] = [];
@@ -129,10 +138,11 @@ export function parseAxisExtraction(content: string, axis: WorldPatchAxis): Axis
     patches.push(patch);
   }
 
+  const sourceAnnotations = parseAndRealignSourceAnnotations(root.sourceAnnotations, prose);
   // A timed target names the original answer array; dropping/capping members
   // cannot silently rebase that index onto another accepted patch.
   if (
-    root.sourceAnnotations?.some((row) => row.worldPatchTime || row.worldPatch) &&
+    sourceAnnotations?.some((row) => row.worldPatchTime || row.worldPatch) &&
     patches.length !== root.patches.length
   )
     throw new Error('source-annotation-patch-array-unqualified');
@@ -165,32 +175,8 @@ export function parseAxisExtraction(content: string, axis: WorldPatchAxis): Axis
     title: root.title,
     patches,
     subjects,
-    ...(root.sourceAnnotations === undefined ? {} : { sourceAnnotations: root.sourceAnnotations }),
+    ...(sourceAnnotations === undefined ? {} : { sourceAnnotations }),
   };
-}
-
-/** Grounding already expresses the model's claim. Locate only unique verbatim
- * quotes mechanically; repeated text requires the model's explicit UTF-16 span. */
-export function attachWorldPatchEvidence(
-  extraction: AxisExtraction,
-  prose: string,
-  axis: WorldPatchAxis,
-): AxisExtraction {
-  prose = stripChapterFrontmatter(prose.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n'));
-  const rows = [...(extraction.sourceAnnotations ?? [])];
-  extraction.patches.forEach((patch, patchIndex) => {
-    if (rows.some((row) => row.worldPatch?.patchIndex === patchIndex)) return;
-    const quote = patch.grounding;
-    if (!quote) return;
-    const start = prose.indexOf(quote);
-    if (start < 0 || prose.indexOf(quote, start + 1) !== -1) return;
-    rows.push({
-      id: `${axis}:patch:${patchIndex}`,
-      source: { quote, bodyStart: start, bodyEnd: start + quote.length },
-      worldPatch: { patchIndex, domain: 'unknown' },
-    });
-  });
-  return rows.length ? { ...extraction, sourceAnnotations: rows } : extraction;
 }
 
 export function worldGenerationAnnotationCandidates(
@@ -269,45 +255,35 @@ function extractorContract(axis: WorldPatchAxis): ReusableAgentNodeContract {
   };
 }
 
-/**
- * 从 scene_graph 本章场取首个 storyTime 数值（CR-E3 failed-extraction 兜底用）。
- *
- * 提取器失败时无 LLM 输出 storyTime，故从 scene_graph 推本章代表 storyTime 作占位（失败 artifact 的 patches/
- * subjects 均空，storyTime 仅占位——CR-E8 跳空组使该值不进 timeline）。scene_graph 缺/场无 storyTime → undefined
- * （caller 退 0）。
- */
-function resolveSceneStoryTime(
-  sceneGraph: SceneGraph | undefined,
-  episodeId: string | undefined,
-): number | undefined {
-  const scenes = selectScenesForEpisode(sceneGraph, episodeId);
-  for (const s of scenes) {
+function fullNodesForEpisode(sceneGraph: SceneGraph | undefined, episodeId: string | undefined) {
+  const byId = new Map((sceneGraph?.nodes ?? []).map((n) => [n.id, n]));
+  return selectScenesForEpisode(sceneGraph, episodeId).map((s) => byId.get(s.id) ?? s);
+}
+function resolveSceneStoryTime(sg?: SceneGraph, ep?: string): number | undefined {
+  for (const s of fullNodesForEpisode(sg, ep)) {
+    if ('literaryTime' in s && s.literaryTime) return resolveSceneDriftStoryTime(s);
     if (typeof s.storyTime === 'number') return s.storyTime;
   }
   return undefined;
 }
-
-/**
- * 构造 storyTime 提示串（from scene_graph 本章场的 storyTimeLabel/storyTime）。
- *
- * 提取器 prompt 用 `{{storyTime}}` 注入本章场的故事时间线索，供 LLM 判断 patches 所属 storyTime。
- * 优先 storyTimeLabel（语义标签如「day 3 dusk」）；缺省退 storyTime 数值；全缺 → 占位提示。
- */
-function buildStoryTimeHint(
-  sceneGraph: SceneGraph | undefined,
-  episodeId: string | undefined,
-): string {
-  const scenes = selectScenesForEpisode(sceneGraph, episodeId);
+function buildStoryTimeHint(sg?: SceneGraph, ep?: string): string {
+  const scenes = fullNodesForEpisode(sg, ep);
   if (scenes.length === 0) return '（scene_graph 未提供本章场的故事时间线索）';
   const labels = scenes
-    .map((s) => s.storyTimeLabel)
-    .filter((l): l is string => typeof l === 'string' && l.length > 0);
+    .map((s) => {
+      const lt = 'literaryTime' in s ? s.literaryTime : undefined;
+      return lt?.rawLabel?.trim() || lt?.fuzzyLabel?.trim() || s.storyTimeLabel?.trim();
+    })
+    .filter((l): l is string => Boolean(l));
   if (labels.length > 0) return labels.join(' / ');
-  const times = scenes.map((s) => s.storyTime).filter((t): t is number => typeof t === 'number');
+  const times = scenes
+    .map((s) =>
+      'literaryTime' in s && s.literaryTime ? resolveSceneDriftStoryTime(s) : s.storyTime,
+    )
+    .filter((t): t is number => typeof t === 'number' && Number.isFinite(t));
   return times.length > 0 ? `storyTime ${times.join(', ')}` : '（scene_graph 未提供故事时间线索）';
 }
 
-/** Shared extraction prompt projection cache entry (reused across 5 axes for identical chapter input). */
 interface WorldExtractionPromptCacheEntry {
   prose: string;
   episodeId: string | undefined;
@@ -331,18 +307,22 @@ export function worldExtractionPromptVariables(
   const calendarsLen = sceneGraph?.narrativeTime?.calendars?.length ?? 0;
   const anchorsLen = sceneGraph?.narrativeTime?.anchors?.length ?? 0;
   for (let i = worldExtractionPromptCache.length - 1; i >= 0; i--) {
-    const entry = worldExtractionPromptCache[i]!;
+    const e = worldExtractionPromptCache[i]!;
     if (
-      entry.prose === prose &&
-      entry.episodeId === episodeId &&
-      entry.sceneGraph === sceneGraph &&
-      entry.nodesLen === nodesLen &&
-      entry.calendarsLen === calendarsLen &&
-      entry.anchorsLen === anchorsLen
-    ) {
-      return { ...entry.vars };
-    }
+      e.prose === prose &&
+      e.episodeId === episodeId &&
+      e.sceneGraph === sceneGraph &&
+      e.nodesLen === nodesLen &&
+      e.calendarsLen === calendarsLen &&
+      e.anchorsLen === anchorsLen
+    )
+      return { ...e.vars };
   }
+  const byId = new Map((sceneGraph?.nodes ?? []).map((n) => [n.id, n]));
+  const alignedScenes = selectScenesForEpisode(sceneGraph, episodeId).map((s) => {
+    const full = byId.get(s.id);
+    return full ? { ...s, storyTime: resolveSceneDriftStoryTime(full) } : s;
+  });
   const vars: Record<string, string> = {
     sourceAnnotationContext: JSON.stringify({
       coordinateSpace: 'chapter-body-bom-stripped-crlf-lf',
@@ -357,7 +337,7 @@ export function worldExtractionPromptVariables(
       rule: 'Use exact source assertions and independent event/acquisition/disclosure times. Omit unsupported dimensions. This context is not a publication credential.',
     }),
     draftText: stripChapterFrontmatter(prose.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n')),
-    sceneGraph: formatCompactPromptKv(selectScenesForEpisode(sceneGraph, episodeId)),
+    sceneGraph: formatCompactPromptKv(alignedScenes),
     episodeId: episodeId ?? '（未提供）',
     storyTime: buildStoryTimeHint(sceneGraph, episodeId),
   };
@@ -377,10 +357,10 @@ export function worldExtractionPromptVariables(
   return { ...frozenVars };
 }
 
-export const DEFAULT_WORLD_EXTRACTOR_MAX_CONCURRENCY = 2;
+export const DEFAULT_WORLD_EXTRACTOR_MAX_CONCURRENCY = 3;
 
 export interface BoundedWorldExtractionOptions {
-  /** 受控并发上限（默认 2；防 API 429）。 */
+  /** 受控并发上限（默认 3；5 轴从 3 轮收敛至 2 轮，仍防 API 429）。 */
   maxConcurrency?: number;
   /** 原生运行模式（currentNativeChapterOperation 在场）强制降为串行 1，保持逐轴 invocationKey 契约（默认 true）。 */
   respectNativeSerialGate?: boolean;
@@ -389,7 +369,7 @@ export interface BoundedWorldExtractionOptions {
 
 /**
  * 5 轴世界状态提取器的受控并发执行池（P2-1）：
- * - 非原生/批量独立提取：按 `maxConcurrency`（默认 2）有界并发运行，避免无界 5 并发打爆 API 429；
+ * - 非原生/批量独立提取：按 `maxConcurrency`（默认 3）有界并发运行，避免无界 5 并发打爆 API 429；
  * - 原生 `chapter-operation` 模式（`respectNativeSerialGate !== false` 且 `currentNativeChapterOperation()` 活跃）：
  *   自动门控为严格串行（concurrency = 1），保留 `native-chapter-operation` 的每轴独立 `nodeKey` / `invocationKey` 与时序契约。
  */
@@ -466,8 +446,10 @@ export function createWorldExtractorNode(axis: WorldPatchAxis, deps: LlmNodeDeps
           sceneGraph,
         );
       },
-      parseOutput: (content: string) => {
-        const extraction = parseAxisExtraction(content, axis);
+      parseOutput: (content: string, run: RunSnapshot) => {
+        const draft = artifactAsRecord(run, 'draft.initial');
+        const prose = chapterFinalSourceText(run.artifacts, scalarOf(draft?.text)) ?? '';
+        const extraction = parseAxisExtraction(content, axis, prose);
         return { stateKey: `world_events.${axis}`, artifact: extraction };
       },
     },
@@ -935,37 +917,40 @@ function deriveStoryTimeDeltaDaysFromSceneGraph(
   episodeId: string | undefined,
 ): number {
   if (!sceneGraph || !episodeId) return 0;
-  const currScenes = selectScenesForEpisode(sceneGraph, episodeId);
+  const currScenes = fullNodesForEpisode(sceneGraph, episodeId);
   if (currScenes.length === 0) return 0;
-
+  const labelOf = (sc: (typeof currScenes)[number]) => {
+    const lt = 'literaryTime' in sc ? sc.literaryTime : undefined;
+    return lt?.rawLabel?.trim() || lt?.fuzzyLabel?.trim() || sc.storyTimeLabel;
+  };
+  const absDayOf = (sc: (typeof currScenes)[number]) => {
+    const lt = 'literaryTime' in sc ? sc.literaryTime : undefined;
+    return typeof lt?.dayOffset === 'number' && Number.isFinite(lt.dayOffset)
+      ? lt.dayOffset
+      : parseAbsoluteDayFromLabel(labelOf(sc));
+  };
   let maxRelativeJump = 0;
   let currMaxAbsDay: number | undefined;
   for (const sc of currScenes) {
-    const rel = parseRelativeJumpDaysFromLabel(sc.storyTimeLabel);
+    const rel = parseRelativeJumpDaysFromLabel(labelOf(sc));
     if (rel !== undefined && rel > maxRelativeJump) maxRelativeJump = rel;
-    const abs = parseAbsoluteDayFromLabel(sc.storyTimeLabel);
-    if (abs !== undefined && (currMaxAbsDay === undefined || abs > currMaxAbsDay)) {
+    const abs = absDayOf(sc);
+    if (abs !== undefined && (currMaxAbsDay === undefined || abs > currMaxAbsDay))
       currMaxAbsDay = abs;
-    }
   }
   if (maxRelativeJump > 0) return maxRelativeJump;
-
   if (currMaxAbsDay !== undefined && Array.isArray(episodeOutlines) && episodeOutlines.length > 0) {
     const sorted = [...episodeOutlines].sort((a, b) => a.index - b.index);
     const currIdx = sorted.findIndex((e) => e.id === episodeId);
     if (currIdx > 0) {
-      const prevEp = sorted[currIdx - 1]!;
-      const prevScenes = selectScenesForEpisode(sceneGraph, prevEp.id);
       let prevMaxAbsDay: number | undefined;
-      for (const sc of prevScenes) {
-        const abs = parseAbsoluteDayFromLabel(sc.storyTimeLabel);
-        if (abs !== undefined && (prevMaxAbsDay === undefined || abs > prevMaxAbsDay)) {
+      for (const sc of fullNodesForEpisode(sceneGraph, sorted[currIdx - 1]!.id)) {
+        const abs = absDayOf(sc);
+        if (abs !== undefined && (prevMaxAbsDay === undefined || abs > prevMaxAbsDay))
           prevMaxAbsDay = abs;
-        }
       }
-      if (prevMaxAbsDay !== undefined && currMaxAbsDay >= prevMaxAbsDay) {
+      if (prevMaxAbsDay !== undefined && currMaxAbsDay >= prevMaxAbsDay)
         return currMaxAbsDay - prevMaxAbsDay;
-      }
     }
   }
   return 0;

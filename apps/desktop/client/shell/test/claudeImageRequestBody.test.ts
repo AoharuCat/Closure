@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   createClaudeImageBodyBinding,
   type ClaudeOriginalImage,
-} from '../main/runtime/cliBridge/claudeCode/imageRequestBody';
+} from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/imageRequestBody';
 
 const image = (data = 'iVBORw0KGgo='): ClaudeOriginalImage => ({
   image: { type: 'image', source: { type: 'base64', media_type: 'image/png', data } },

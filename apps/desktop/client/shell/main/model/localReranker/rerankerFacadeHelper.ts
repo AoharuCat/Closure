@@ -1,10 +1,14 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import type { ArtifactStoreOptions } from '../localEmbedding/artifactStore';
+import type { ArtifactStoreOptions } from '@closure/pi-runtime-host/model/localEmbedding/artifactStore';
 import type { EmbeddingSettings } from '../embeddingSettings';
-import { GTE_FILES } from './catalog';
-import type { LocalRerankerProvider } from './provider';
-import { LocalRerankCleanupError, type LocalRerankSession, type RerankIdentity } from './types';
+import { GTE_FILES } from '@closure/pi-runtime-host/model/localReranker/catalog';
+import type { LocalRerankerProvider } from '@closure/pi-runtime-host/model/localReranker/provider';
+import {
+  LocalRerankCleanupError,
+  type LocalRerankSession,
+  type RerankIdentity,
+} from '@closure/shell-core/model/localReranker/types';
 
 export function hasRerankerFilesOnDiskSync(packageRoot: string, writableRoot: string): boolean {
   const hasAll = (root: string): boolean => {
@@ -40,6 +44,61 @@ export interface CallableRerankerFacadeEntry {
   provider?: LocalRerankerProvider;
   proxy: LocalRerankerProvider;
   invalidated: boolean;
+}
+
+const SHARED_CARRIER_TRANSITION_MESSAGES = new Set<string>([
+  'Embedding carrier is opening or retiring',
+  'Embedding activation owns carrier creation',
+  'Shared runtime carrier changed',
+  'Shared carrier changed',
+]);
+
+export function isSharedCarrierTransitionError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  if (
+    'transientCarrierContention' in error &&
+    (error as { transientCarrierContention?: unknown }).transientCarrierContention === true
+  ) {
+    return true;
+  }
+  return error instanceof Error && SHARED_CARRIER_TRANSITION_MESSAGES.has(error.message);
+}
+
+export function computeRerankerSnapshotErrorAndState(input: {
+  failure: string | undefined;
+  activeAction: 'inspect' | 'download' | 'load' | 'unload' | undefined;
+  artifactsPhase: string;
+  artifactsErrorCode: string | null | undefined;
+  current: boolean;
+  phase: 'idle' | 'loading' | 'unloading';
+  loaded: boolean;
+  files: string;
+}): {
+  error: string | undefined;
+  state: 'checking' | 'missing' | 'downloading' | 'ready' | 'loading' | 'loaded' | 'error';
+} {
+  const error =
+    input.failure ??
+    (!input.activeAction && input.artifactsPhase === 'failed'
+      ? (input.artifactsErrorCode ?? 'artifact-operation-failed')
+      : undefined) ??
+    (!input.current ? 'shared-runtime-retired' : undefined);
+  if (error) return { error, state: 'error' };
+  if (input.phase === 'loading') return { error, state: 'loading' };
+  if (input.phase === 'unloading') return { error, state: 'checking' };
+  if (input.artifactsPhase === 'downloading') return { error, state: 'downloading' };
+  if (input.artifactsPhase === 'verifying') return { error, state: 'checking' };
+  if (input.activeAction === 'download') {
+    return { error, state: input.artifactsPhase === 'downloaded' ? 'checking' : 'downloading' };
+  }
+  if (input.artifactsPhase === 'unknown' || input.artifactsPhase === 'verification-required') {
+    return { error, state: 'checking' };
+  }
+  if (input.activeAction === 'inspect') return { error, state: 'checking' };
+  if (input.activeAction === 'load') return { error, state: 'loading' };
+  if (input.loaded && input.current) return { error, state: 'loaded' };
+  if (input.artifactsPhase === 'downloaded') return { error, state: 'ready' };
+  return { error, state: input.files === 'missing' ? 'missing' : 'checking' };
 }
 
 export function extractRerankerErrorCode(error: unknown): string {

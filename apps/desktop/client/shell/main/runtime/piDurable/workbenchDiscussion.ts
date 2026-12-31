@@ -4,7 +4,7 @@ import {
   resolveSessionTrackScope,
   sanitizeValueForFactsOnlyCanon,
 } from '../../ipc/dualTrackShellHelpers';
-import type { BetterSqliteTransactionContext } from './sqliteAdapter';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 
 function isAuthorityRowAdult(
   tx: BetterSqliteTransactionContext,

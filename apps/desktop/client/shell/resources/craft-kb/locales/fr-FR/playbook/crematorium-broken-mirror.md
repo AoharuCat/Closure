@@ -46,7 +46,7 @@ Proscrivez dix chapitres lents depuis leur rencontre avant d'entrer dans la cris
 - **Rythme anti-lassitude de mi-parcours** :
   - Un crématorium ne vit pas de simples lamentations statiques ! Entrelacez **triomphes professionnels de l'héroïne, pression extérieure de concurrence amoureuse (prétendants de qualité ou second héros) et dénouement progressif des secrets anciens**.
 
-## Écueils fatals et règles d'airain anti-effondrement
+## Écueils fatals et règles d'airain pratiques
 
 - **Écueil 1 : cent mille mots à martyriser l'héroïne et deux chapitres et demi de repentir expédié**. Si après l'avoir humiliée longtemps il suffit qu'il prenne un coup de couteau ou pleure « j'ai eu tort » pour qu'elle pardonne au bout de trois chapitres, le public hurle à l'arnaque ! **Règle d'airain** : **l'ampleur et la dureté du repentir doivent durer au moins 2 à 3 fois la durée des souffrances infligées** ; la clé du pardon reste à 100 % entre les mains d'elle, et même la réconciliation exige une longue période probatoire d'égal à égal.
 - **Écueil 2 : héroïne incapable de survivre seule après la rupture, sauvée uniquement par un autre homme**. Cela remplace juste une cage par une autre. **Règle d'airain** : elle possède un vrai socle d'autonomie (chirurgie de pointe, artisanat rare, sens des affaires ou sens politique) ; le second héros accompagne à hauteur d'épaule, jamais en sauveur paternaliste.
@@ -71,12 +71,3 @@ Graines suggérées de règles du monde :
   3. **Effondrement en public** : lors d'une rencontre forcée, elle le traite avec la courtoisie distante réservée à un étranger, et il perd pour la première fois contenance devant témoins.
   4. **Contrecoup de la vérité** : affleurent les sacrifices tus d'avant son départ ou le mensonge enfoui, frappant pile le nerf le plus vif de l'ancien maître.
 - **Clé pratique de plume** : la plus haute intensité douce-amère passe par **la retenue et l'objet muet** — évitez les rafales de points d'exclamation ; montrez-le tard dans la nuit lisser puis froisser ce papier signé jusqu'à blanchir ses jointures, et elle le croiser sans accélérer d'un demi-souffle.
-
-## Recommandations d'implémentation Wave 7–9B
-
-- **Hiérarchie S/A/B/C et budget de contexte** : placez au **rang S** l'héroïne, le partenaire dominant initial (cœur du repentir) et le second héros si changement de cap (avec `growth_curve` à polarités inversées et `oocAnchors` interdisant la faiblesse soudaine) ; aînés familiaux pressants, magnats rivaux ou « lune blanche » (dotée d'intérêts propres) au **rang A** (`npcAutonomy` propre) ; partenaires professionnels et confidentes au **rang B** ; invités curieux et assistants au **rang C**.
-- **Tables suggérées dans `CustomSystemTables`** : facultativement `emotional_leverage_tracker` (`mode: "singleton_kv"`, `category: "rule_tracker"`) suivant autonomie professionnelle/patrimoniale d'elle, distance publique verrouillée et pression de manque obsessionnel de lui (`bounded_meter` 0–100), empêchant par code tout déblocage de réconciliation avant passage des seuils d'épreuve.
-- **Squelettes `StoryUnit` et `PATTERN_SEEDS`** : **`main-sub-dual`** (essor professionnel autonome × mise à nu et règlement du passé convergeant aux sommets ou cérémonies). Découpez en pics de **5–8 chapitres**, axant le quadruple règlement sur **libération morale** (dignité restaurée) et **réactions stratifiées** (fissure publique du puissant).
-- **Topologie spatiale `Atlas` et coût de déplacement** : séparez strictement « ancienne demeure commune (coupure froide) → studio/labo/demeure propre d'elle (espace chaleureux ordonné) → sommets sectoriels/galas (arène publique forcée) », empêchant les cohabitations absurdes post-rupture.
-- **Horloges de faction dans `WorldSim V2`** : **`undercurrent_auto`** ou discret **`passive_ledger`**. Modélisez les pièces enfouies du passé (preuve du vieux sauvetage, fraude de la rivale, faillite du clan allié) en **`FactionWorldClock`** silencieux afin que, sans qu'elle lève le petit doigt, lui percute marche après marche la cruelle vérité.
-- **Ancres visuelles dans `BookStyleKit`** : photographie cinématographique urbaine contrastant froid et chaleur (silhouette isolée sous néon bleu glacé et vitre mouillée de pluie contre posture détendue et libre dans un atelier baigné de lumière matinale), cadrant distance physique et regards décalés.

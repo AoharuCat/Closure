@@ -3,28 +3,36 @@ import type { TavernPromptOrderGroup } from '@closure/shared-contracts';
 import {
   Badge,
   Button,
-  DangerButton,
   FluentIcon,
   Input,
-  Select,
+  Menu,
+  MenuDivider,
+  MenuItem,
+  MenuList,
+  MenuPopover,
+  MenuTrigger,
 } from '../../shared/components/fluent';
 import { SegmentedControl } from '../../shared/components/SegmentedControl';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
 
-export type PromptFilterMode = 'all' | 'enabled' | 'marker' | 'in_chat';
-export type PresetPromptViewMode = 'grouped' | 'flat';
+export type PromptFilterMode =
+  'effective' | 'attention' | 'all' | 'novelize' | 'disable' | 'enabled' | 'marker' | 'isolated';
+
+export type PresetSubViewMode = 'entries' | 'params';
 
 export interface TavernPresetToolbarProps {
+  subView: PresetSubViewMode;
+  onSubViewChange: (mode: PresetSubViewMode) => void;
   hasPreset: boolean;
   isSandboxShowcase: boolean;
   effectiveGroups: readonly TavernPromptOrderGroup[];
   safeGroupIdx: number;
   search: string;
   filterMode: PromptFilterMode;
-  viewMode: PresetPromptViewMode;
   overrideCount: number;
   canResetOverrides: boolean;
+  hidePresetManageMenu?: boolean;
   onImportClick: () => void;
   onExportClick: () => void;
   onNewEntryClick: () => void;
@@ -32,20 +40,21 @@ export interface TavernPresetToolbarProps {
   onGroupIdxChange: (idx: number) => void;
   onSearchChange: (value: string) => void;
   onFilterModeChange: (mode: PromptFilterMode) => void;
-  onViewModeChange: (mode: PresetPromptViewMode) => void;
   onResetOverridesClick: () => void;
 }
 
 export function TavernPresetToolbar({
+  subView,
+  onSubViewChange,
   hasPreset,
   isSandboxShowcase,
   effectiveGroups,
   safeGroupIdx,
   search,
   filterMode,
-  viewMode,
   overrideCount,
   canResetOverrides,
+  hidePresetManageMenu = false,
   onImportClick,
   onExportClick,
   onNewEntryClick,
@@ -53,84 +62,93 @@ export function TavernPresetToolbar({
   onGroupIdxChange,
   onSearchChange,
   onFilterModeChange,
-  onViewModeChange,
   onResetOverridesClick,
 }: TavernPresetToolbarProps) {
   const locale = useAppStore((s) => s.resolvedLocale ?? 'zh-CN');
   const { t } = useI18n(locale);
 
+  const subViewOptions = useMemo(
+    () => [
+      {
+        value: 'entries' as const,
+        label: t('tavernCompat.presets.subViewEntries'),
+        testId: 'tavern-subview-entries',
+      },
+      {
+        value: 'params' as const,
+        label: t('tavernCompat.presets.subViewParams'),
+        testId: 'tavern-subview-params',
+      },
+    ],
+    [t],
+  );
+
   const filterOptions = useMemo(
     () => [
-      { value: 'all' as const, label: t('tavernCompat.presets.filterAll') },
-      { value: 'enabled' as const, label: t('tavernCompat.presets.filterEnabled') },
-      { value: 'marker' as const, label: t('tavernCompat.presets.filterMarker') },
-      { value: 'in_chat' as const, label: t('tavernCompat.presets.filterInChat') },
+      {
+        value: 'effective' as const,
+        label: t('tavernCompat.presets.filterEffective'),
+        testId: 'tavern-filter-effective',
+      },
+      {
+        value: 'attention' as const,
+        label: t('tavernCompat.presets.filterAttention'),
+        testId: 'tavern-filter-attention',
+      },
+      {
+        value: 'all' as const,
+        label: t('tavernCompat.presets.filterAll'),
+        testId: 'tavern-filter-all',
+      },
     ],
     [t],
   );
 
-  const viewOptions = useMemo(
-    () => [
-      {
-        value: 'grouped' as const,
-        label: t('tavernCompat.presets.viewGrouped'),
-        testId: 'tavern-preset-view-grouped',
-      },
-      {
-        value: 'flat' as const,
-        label: t('tavernCompat.presets.viewFlat'),
-        testId: 'tavern-preset-view-flat',
-      },
-    ],
-    [t],
-  );
+  const segmentedFilterValue: PromptFilterMode =
+    filterMode === 'effective' || filterMode === 'attention' || filterMode === 'all'
+      ? filterMode
+      : 'all';
 
   return (
-    <div className="tavern-toolbar">
+    <div className="tavern-toolbar tavern-toolbar--slim">
       <div className="tavern-toolbar__group">
-        <Button
-          appearance="primary"
-          size="small"
-          icon={<FluentIcon name="upload" />}
-          disabled={isSandboxShowcase}
-          onClick={onImportClick}
-          data-testid="tavern-import-preset-btn"
-        >
-          {t('tavernCompat.presets.importJson')}
-        </Button>
-        <Button
-          appearance="secondary"
-          size="small"
-          icon={<FluentIcon name="download" />}
-          disabled={!hasPreset}
-          onClick={onExportClick}
-        >
-          {t('tavernCompat.presets.exportJson')}
-        </Button>
-        <Button
-          appearance="subtle"
-          size="small"
-          icon={<FluentIcon name="add" />}
-          disabled={!hasPreset || isSandboxShowcase}
-          data-testid="tavern-new-prompt-btn"
-          onClick={onNewEntryClick}
-        >
-          {t('tavernCompat.presets.newEntry')}
-        </Button>
-        {hasPreset ? (
-          <DangerButton
-            appearance="subtle"
-            size="small"
-            icon={<FluentIcon name="delete" />}
-            disabled={isSandboxShowcase}
-            onClick={onDeletePresetClick}
-          >
-            {t('tavernCompat.presets.deletePreset')}
-          </DangerButton>
+        <SegmentedControl
+          variant="compact"
+          size="sm"
+          aria-label={t('tavernCompat.presets.subViewLabel')}
+          options={subViewOptions}
+          value={subView}
+          onChange={onSubViewChange}
+        />
+        {subView === 'entries' ? (
+          <>
+            <Input
+              size="small"
+              className="tavern-search-input"
+              contentBefore={<FluentIcon name="search" />}
+              placeholder={t('tavernCompat.presets.searchPlaceholder')}
+              value={search}
+              onChange={(_, data) => onSearchChange(data.value)}
+              data-testid="tavern-preset-search-input"
+            />
+            <SegmentedControl
+              variant="compact"
+              size="sm"
+              aria-label={t('tavernCompat.presets.filterLabel')}
+              options={filterOptions}
+              value={segmentedFilterValue}
+              onChange={onFilterModeChange}
+            />
+          </>
         ) : null}
         {hasPreset && overrideCount > 0 ? (
           <div className="closure-row--tight" data-testid="tavern-preset-overrides-summary">
-            <Badge appearance="tint" color="brand" size="small">
+            <Badge
+              appearance="tint"
+              color="informative"
+              size="small"
+              className="tavern-badge-neutral"
+            >
               {t('tavernCompat.presets.overridesCount', { count: overrideCount })}
             </Badge>
             {canResetOverrides ? (
@@ -147,47 +165,71 @@ export function TavernPresetToolbar({
           </div>
         ) : null}
       </div>
+
       <div className="tavern-toolbar__group">
-        {hasPreset ? (
-          <SegmentedControl
-            variant="compact"
-            size="sm"
-            aria-label={t('tavernCompat.presets.viewModeAria')}
-            options={viewOptions}
-            value={viewMode}
-            onChange={onViewModeChange}
-          />
-        ) : null}
-        {effectiveGroups.length > 1 ? (
-          <Select
+        {subView === 'entries' ? (
+          <Button
+            appearance="subtle"
             size="small"
-            aria-label={t('tavernCompat.presets.orderGroupLabel')}
-            value={String(safeGroupIdx)}
-            onChange={(_, data) => onGroupIdxChange(Number(data.value))}
+            icon={<FluentIcon name="add" />}
+            disabled={!hasPreset || isSandboxShowcase}
+            data-testid="tavern-new-prompt-btn"
+            onClick={onNewEntryClick}
           >
-            {effectiveGroups.map((grp, idx) => (
-              <option key={`${grp.character_id}-${idx}`} value={String(idx)}>
-                {t('tavernCompat.presets.orderGroupItem', { name: String(grp.character_id) })}
-              </option>
-            ))}
-          </Select>
+            {t('tavernCompat.presets.newEntry')}
+          </Button>
         ) : null}
-        <Input
+        <Button
+          appearance={hasPreset ? 'secondary' : 'primary'}
           size="small"
-          className="tavern-search-input"
-          contentBefore={<FluentIcon name="search" />}
-          placeholder={t('tavernCompat.presets.searchPlaceholder')}
-          value={search}
-          onChange={(_, data) => onSearchChange(data.value)}
-          data-testid="tavern-preset-search-input"
-        />
-        <SegmentedControl
-          variant="compact"
-          size="sm"
-          options={filterOptions}
-          value={filterMode}
-          onChange={onFilterModeChange}
-        />
+          icon={<FluentIcon name="upload" />}
+          disabled={isSandboxShowcase}
+          onClick={onImportClick}
+          data-testid="tavern-import-preset-btn"
+        >
+          {t('tavernCompat.presets.importJson')}
+        </Button>
+        {!hidePresetManageMenu && hasPreset ? (
+          <Menu positioning="below-end">
+            <MenuTrigger disableButtonEnhancement>
+              <Button
+                appearance="subtle"
+                size="small"
+                icon={<FluentIcon name="more" />}
+                aria-label={t('tavernCompat.presets.manageMenuLabel')}
+                data-testid="tavern-preset-manage-menu-btn"
+              />
+            </MenuTrigger>
+            <MenuPopover>
+              <MenuList>
+                {effectiveGroups.length > 1
+                  ? effectiveGroups.map((grp, idx) => (
+                      <MenuItem
+                        key={`${grp.character_id}-${idx}`}
+                        icon={idx === safeGroupIdx ? <FluentIcon name="check" /> : undefined}
+                        onClick={() => onGroupIdxChange(idx)}
+                      >
+                        {t('tavernCompat.presets.orderGroupItem', {
+                          name: String(grp.character_id),
+                        })}
+                      </MenuItem>
+                    ))
+                  : null}
+                {effectiveGroups.length > 1 ? <MenuDivider /> : null}
+                <MenuItem icon={<FluentIcon name="download" />} onClick={onExportClick}>
+                  {t('tavernCompat.presets.exportJson')}
+                </MenuItem>
+                <MenuItem
+                  icon={<FluentIcon name="delete" />}
+                  disabled={isSandboxShowcase}
+                  onClick={onDeletePresetClick}
+                >
+                  {t('tavernCompat.presets.deletePreset')}
+                </MenuItem>
+              </MenuList>
+            </MenuPopover>
+          </Menu>
+        ) : null}
       </div>
     </div>
   );

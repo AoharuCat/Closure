@@ -54,7 +54,7 @@ vi.mock('../main/windowMaterialRuntime', () => ({
   computeWindowMaterialState: vi.fn(() => ({ effective: 'opaque' })),
   installReducedTransparencyWatcher: vi.fn(),
 }));
-vi.mock('../main/ipc/configIpc', () => ({
+vi.mock('../main/config/userPreferencesStore', () => ({
   readUserPreferencesFromDisk: vi.fn(() => ({})),
 }));
 vi.mock('../main/ipc/projectLifecycle', () => ({
@@ -81,21 +81,21 @@ import {
   issueTransientFileGrant,
   registerShowcaseWriteGuard,
   revokePath,
-} from '../main/ipc/pathGuard';
+} from '@closure/shell-core/core/pathGuard';
 import { registerProjectFileIpc } from '../main/ipc/projectFileIpc';
 import { registerWindowIpc } from '../main/ipc/windowIpc';
-import { executeSafeDelete } from '../main/ipc/safeDeleteCoordinator';
+import { executeSafeDelete } from '../main/ipc/safeDelete/executeEntityAndAssetDelete';
 import {
   dismissStaleFieldsHandler,
   saveProjectWithLockGuard,
 } from '../main/ipc/toolHandlers/projectHandlers';
-import { isProjectLockHeld, withProjectLock } from '../main/fs/projectWriteLock';
+import { isProjectLockHeld, withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import {
   ArtifactIntegrityError,
   ArtifactSecurityError,
   VerifiedArtifactDownloader,
   extractVerifiedZipArchive,
-} from '../main/tools/verifiedArtifactDownloader';
+} from '@closure/shell-core/tools/verifiedArtifactDownloader';
 import { createEmptyProjectDocument, loadProject, saveProject } from '../main/sync';
 
 function makeMainFrameEvent(senderId = 42) {

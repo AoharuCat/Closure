@@ -7,21 +7,21 @@ import {
   nativeGlobalMaterialScopeSchema,
 } from '@closure/shared-contracts';
 import { z } from 'zod';
-import type { ClosurePiDurableRuntime } from '../runtime/piDurable/factory';
+import type { ClosurePiDurableRuntime } from '@closure/pi-runtime-host/runtime/piDurable/factory';
 import type { GlobalMaterialOwnerRuntime } from '../runtime/piDurable/globalMaterialOwner';
-import { publicationRowIsAfter } from '../runtime/piDurable/globalMaterialPublication';
-import { readNativeConsumedFile } from '../runtime/nativeConsumedFiles';
-import type { DocumentParseJob, DocumentParseOriginal } from '../research/documentParseJob';
-import type { DocumentParseNativeStore } from '../research/documentParseNativeStore';
-import { DOCUMENT_PARSE_KEY_SEPARATOR } from '../research/documentParseNativeStore';
-import { assertDocumentParserConfigCurrent } from '../research/docParserConfigV2';
-import { documentParseIndexInput } from '../research/documentParseIndexInput';
-import { readDocumentParseSource } from '../research/documentParseSource';
+import { publicationRowIsAfterViaPort } from '@closure/shell-core/core/dbRuntimePorts';
+import { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
+import type { DocumentParseJob, DocumentParseOriginal } from '@closure/media-research/research/documentParseJob';
+import type { DocumentParseNativeStore } from '@closure/media-research/research/documentParseNativeStore';
+import { DOCUMENT_PARSE_KEY_SEPARATOR } from '@closure/media-research/research/documentParseNativeStore';
+import { assertDocumentParserConfigCurrent } from '@closure/media-research/research/docParserConfigV2';
+import { documentParseIndexInput } from '@closure/media-research/research/documentParseIndexInput';
+import { readDocumentParseSource } from '@closure/media-research/research/documentParseSource';
 import {
   documentParseManifestHash,
   readDocumentParseArtifact,
   type DocumentParseArtifact,
-} from '../research/documentParseArtifacts';
+} from '@closure/media-research/research/documentParseArtifacts';
 import { observeSourceLive } from '../fs/sourceObserver';
 import {
   derivedRelPathForMaterial,
@@ -43,7 +43,7 @@ import {
   readVectorOriginal,
   type VectorSource,
 } from './vectorIntegration';
-import { vectorDigest } from './vectorStore';
+import { vectorDigest } from '@closure/storage-engine/db/vectorStore';
 
 export interface DocumentParseIndexLocator {
   namespace: DocumentParseOriginal['namespace'];
@@ -491,7 +491,7 @@ export function createDocumentParseIndexConsumer(ports: DocumentParseIndexConsum
                 original.sourcePath !== job.original.sourcePath ||
                 vectorDigest(original.locator.scope) !== vectorDigest(namespace) ||
                 original.rawSourceWitness !== job.original.sourceByteHash ||
-                !publicationRowIsAfter(original, publicationRowJson) ||
+                !publicationRowIsAfterViaPort(original, publicationRowJson) ||
                 sha(Buffer.from(publication.after.derivedText, 'utf8')) !==
                   job.publicationIntent!.derivedSha256 ||
                 publication.before.derived.source.sha256 !== job.original.derivedBeforeHash

@@ -38,7 +38,7 @@ import {
   resolveWindowMaterial,
   type MaterialEnv,
   type WindowMaterialResolution,
-} from '../main/windowMaterial';
+} from '@closure/shell-core/windowMaterial';
 
 type Platform = { name: string; platform: string; osBuild: number | null };
 

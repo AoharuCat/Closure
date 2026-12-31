@@ -13,7 +13,7 @@ import {
   type DeepInquiryStreamEvent,
 } from '@closure/shared-contracts';
 
-vi.mock('../main/ipc/configIpc', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [], defaultModel: undefined }),
 }));
 
@@ -23,16 +23,16 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
   handleGenerateTextStream: vi.fn(),
 }));
 
-vi.mock('../main/db/projectRepository', () => ({
+vi.mock('@closure/storage-engine/db/projectRepository', () => ({
   SHOWCASE_SANDBOX_PROJECT_ID: '00000',
   getProject: () => null,
   listProjects: () => [],
 }));
 
-import { openManagedSqliteDatabase } from '../main/db';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { openManagedSqliteDatabase } from '@closure/storage-engine/db';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
-import { subscribeDeepInquiryEvents } from '../main/runtime/deepInquiry/eventBus';
+import { subscribeDeepInquiryEvents } from '@closure/creative-domains/runtime/deepInquiry/eventBus';
 import {
   applyInquiryPlanChange,
   controlInquiryRun,
@@ -53,7 +53,7 @@ import {
   setDeepInquiryModelDriverForTests,
   type InquiryModelCallInput,
   type InquiryModelCallResult,
-} from '../main/runtime/deepInquiry/modelDriver';
+} from '@closure/creative-domains/runtime/deepInquiry/modelDriver';
 import {
   closeAllDeepInquiryStores,
   closeDeepInquiryStoreForProject,
@@ -62,7 +62,7 @@ import {
   hasInquiryDbOnDisk,
   INQUIRY_DB_USER_VERSION,
   resolveInquiryDbPath,
-} from '../main/runtime/deepInquiry/sqliteStore';
+} from '@closure/creative-domains/runtime/deepInquiry/sqliteStore';
 
 const tempDirs: string[] = [];
 

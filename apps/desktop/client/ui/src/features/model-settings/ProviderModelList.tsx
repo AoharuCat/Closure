@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
-import type { CliDiscoveryResult, ModelCapabilityProbeProfile } from '@closure/shared-contracts';
+import type {
+  CliDiscoveryResult,
+  ModelCapability,
+  ModelCapabilityProbeProfile,
+} from '@closure/shared-contracts';
 import { callDesktop, hasDesktopMethod } from '../../shared/api/callDesktop';
 import {
   Badge,
   Button,
   FluentIcon,
   Input,
-  MessageBar,
-  MessageBarActions,
-  MessageBarBody,
   Select,
   Spinner,
   Switch,
@@ -20,9 +21,11 @@ import {
 } from '../../shared/components/settings/SettingsCard';
 import { ModelCapabilityProbeControl } from './ModelCapabilityProbeControl';
 import { ModelDefaultsPanel } from './ModelDefaultsPanel';
+import { ProviderManualModelForm } from './ProviderManualModelForm';
 import { CAPABILITY_LABEL_KEYS } from './providerLabels';
 import type { KeyDraft, KeyDraftModel } from './utils';
 import { cliModelOutputLimitSupported } from './utils';
+import { AlertBanner } from '../../shared/components/feedback';
 
 /** 超过此数出现筛选框（大供应商几十个模型；dogfood 2026-08-21 起的折叠阈值沿用）。 */
 export const MODEL_FILTER_THRESHOLD = 10;
@@ -39,7 +42,7 @@ type Props = {
   onUpdateModel: (index: number, values: Partial<KeyDraftModel>) => void;
   onRemoveModel: (index: number) => void;
   onFillNovelAiPreset?: () => void;
-  onAddDecisionModel?: (id: string, alias: string) => void;
+  onAddModel?: (id: string, alias: string, capability: ModelCapability) => void;
   savedKeyId?: string | null;
   dirty?: boolean;
   t: (key: string, vars?: Record<string, string | number>) => string;
@@ -62,23 +65,24 @@ export function ProviderModelList({
   onUpdateModel,
   onRemoveModel,
   onFillNovelAiPreset,
-  onAddDecisionModel,
+  onAddModel,
   savedKeyId = null,
   dirty = false,
   t,
 }: Props) {
   const [filter, setFilter] = useState('');
-  const [decisionModelId, setDecisionModelId] = useState('');
-  const [decisionModelAlias, setDecisionModelAlias] = useState('');
-  const [decisionAddError, setDecisionAddError] = useState<string | null>(null);
+  const [manualAddOpen, setManualAddOpen] = useState(false);
   const [probeProfiles, setProbeProfiles] = useState<
     Readonly<Record<string, ModelCapabilityProbeProfile>>
   >({});
   const imageApiId = useId();
-  const decisionModelIdInputId = useId();
-  const decisionModelAliasInputId = useId();
   const isDecision = Boolean(draft.decision);
+  const canManualAddStandard = !isDecision && !isCli && draft.protocol !== 'openai-chatgpt';
   const hasTextModels = !isDecision && draft.models.some((m) => m.capability === 'text');
+
+  useEffect(() => {
+    setManualAddOpen(false);
+  }, [draft.id, draft.protocol]);
 
   useEffect(() => {
     if (!savedKeyId || !hasTextModels || !hasDesktopMethod('models', 'listCapabilityProbes'))
@@ -119,19 +123,6 @@ export function ProviderModelList({
       candidates[0] ??
       null
     );
-  };
-
-  const handleAddDecisionModel = () => {
-    const trimmedId = decisionModelId.trim();
-    if (!trimmedId) return;
-    if (draft.models.some((m) => m.id === trimmedId)) {
-      setDecisionAddError(t('settings.decisionDuplicateModel', { id: trimmedId }));
-      return;
-    }
-    onAddDecisionModel?.(trimmedId, decisionModelAlias.trim());
-    setDecisionModelId('');
-    setDecisionModelAlias('');
-    setDecisionAddError(null);
   };
 
   // 展示顺序：启用在前（组内保持发现序，稳定排序）。只在花名册变化（切供应商 / 获取
@@ -200,6 +191,18 @@ export function ProviderModelList({
               {t('settings.fillNovelAiPreset')}
             </Button>
           ) : null}
+          {canManualAddStandard ? (
+            <Button
+              type="button"
+              appearance="secondary"
+              className="provider-manual-add-toggle"
+              icon={<FluentIcon name="add" />}
+              aria-expanded={manualAddOpen}
+              onClick={() => setManualAddOpen((open) => !open)}
+            >
+              {t('settings.manualAddModelAction')}
+            </Button>
+          ) : null}
           {!isDecision ? (
             <Button
               type="button"
@@ -215,30 +218,35 @@ export function ProviderModelList({
       }
     >
       {refreshError ? (
-        <MessageBar layout="multiline" intent="error" role="alert" className="provider-message">
-          <MessageBarBody>{`${t('settings.refreshFailedBanner')} — ${refreshError}`}</MessageBarBody>
-        </MessageBar>
+        <AlertBanner
+          intent="error"
+          role="alert"
+          className="provider-message"
+          action={
+            canManualAddStandard && !manualAddOpen
+              ? {
+                  label: t('settings.manualAddModelAction'),
+                  icon: <FluentIcon name="add" />,
+                  onClick: () => setManualAddOpen(true),
+                }
+              : undefined
+          }
+        >
+          {canManualAddStandard
+            ? `${t('settings.refreshFailedBanner')} — ${refreshError} ${t('settings.refreshFailedManualHint')}`
+            : `${t('settings.refreshFailedBanner')} — ${refreshError}`}
+        </AlertBanner>
       ) : null}
       {notice ? (
-        <MessageBar
-          layout="multiline"
+        <AlertBanner
           intent={isCli ? 'info' : 'success'}
           role="status"
           className="provider-message"
+          onDismiss={onDismissNotice}
+          dismissLabel={t('settings.dismiss')}
         >
-          <MessageBarBody>{notice}</MessageBarBody>
-          <MessageBarActions
-            containerAction={
-              <Button
-                appearance="transparent"
-                size="small"
-                icon={<FluentIcon name="close" />}
-                aria-label={t('settings.dismiss')}
-                onClick={onDismissNotice}
-              />
-            }
-          />
-        </MessageBar>
+          {notice}
+        </AlertBanner>
       ) : null}
       {isCli &&
       draft.models.some((model) => {
@@ -251,76 +259,21 @@ export function ProviderModelList({
         }
         return true;
       }) ? (
-        <MessageBar layout="multiline" intent="warning" role="status" className="provider-message">
-          <MessageBarBody>{t('settings.cliSavedModelsNeedCheck')}</MessageBarBody>
-        </MessageBar>
+        <AlertBanner intent="warning" role="status" className="provider-message">
+          {t('settings.cliSavedModelsNeedCheck')}
+        </AlertBanner>
       ) : null}
 
-      {isDecision ? (
-        <SettingsCard
-          className="provider-decision-manual-add"
-          icon={<FluentIcon name="add" />}
-          header={t('settings.decisionManualModelTitle')}
-          description={t('settings.decisionManualModelsOnly')}
-        >
-          <div className="provider-decision-manual-grid">
-            <div className="provider-param-field">
-              <label className="provider-param-label" htmlFor={decisionModelIdInputId}>
-                {t('settings.decisionModelIdLabel')}
-              </label>
-              <Input
-                id={decisionModelIdInputId}
-                className="provider-param-input"
-                value={decisionModelId}
-                placeholder={t('settings.decisionModelIdPlaceholder')}
-                onChange={(e) => {
-                  setDecisionModelId(e.target.value);
-                  setDecisionAddError(null);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
-                    e.preventDefault();
-                    handleAddDecisionModel();
-                  }
-                }}
-              />
-            </div>
-            <div className="provider-param-field">
-              <label className="provider-param-label" htmlFor={decisionModelAliasInputId}>
-                {t('settings.decisionModelAliasLabel')}
-              </label>
-              <Input
-                id={decisionModelAliasInputId}
-                className="provider-param-input"
-                value={decisionModelAlias}
-                placeholder={t('settings.decisionModelAliasPlaceholder')}
-                onChange={(e) => setDecisionModelAlias(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
-                    e.preventDefault();
-                    handleAddDecisionModel();
-                  }
-                }}
-              />
-            </div>
-            <div className="provider-param-field provider-param-field--action">
-              <Button
-                type="button"
-                appearance="secondary"
-                icon={<FluentIcon name="add" />}
-                disabled={!decisionModelId.trim()}
-                onClick={handleAddDecisionModel}
-              >
-                {t('settings.decisionAddModelAction')}
-              </Button>
-            </div>
-          </div>
-          {decisionAddError ? (
-            <p className="provider-param-hint provider-decision-manual-error" role="alert">
-              {decisionAddError}
-            </p>
-          ) : null}
-        </SettingsCard>
+      {isDecision || (canManualAddStandard && manualAddOpen) ? (
+        <ProviderManualModelForm
+          key={`${draft.id ?? 'new'}:${draft.protocol}:${isDecision ? 'decision' : 'std'}`}
+          protocol={draft.protocol}
+          isDecision={isDecision}
+          existingModels={draft.models}
+          onAddModel={(id, alias, capability) => onAddModel?.(id, alias, capability)}
+          onClose={canManualAddStandard ? () => setManualAddOpen(false) : undefined}
+          t={t}
+        />
       ) : null}
 
       {draft.models.length === 0 ? (
@@ -328,6 +281,18 @@ export function ProviderModelList({
           className="provider-models-empty"
           description={t(isDecision ? 'settings.decisionNoModelsHint' : 'settings.noModelsHint')}
           icon={<FluentIcon name="info" />}
+          action={
+            canManualAddStandard && !manualAddOpen ? (
+              <Button
+                type="button"
+                appearance="secondary"
+                icon={<FluentIcon name="add" />}
+                onClick={() => setManualAddOpen(true)}
+              >
+                {t('settings.manualAddModelAction')}
+              </Button>
+            ) : undefined
+          }
         />
       ) : (
         <div className="model-entry-list provider-model-list">

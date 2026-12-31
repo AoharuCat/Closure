@@ -12,21 +12,22 @@ import type {
   TextGenerationResponse,
 } from '@closure/shared-contracts';
 import { z } from '../../../../agent/node_modules/zod';
-
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: (ref: ModelRef) => ({
-    ...ref,
-    protocol: 'openai-compatible',
-    baseUrl: 'https://finite-author.invalid',
-    apiKey: 'synthetic',
-  }),
-  handleGenerateText: () => {
-    throw new Error('unowned provider forbidden');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('unowned provider forbidden');
-  },
-}));
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: (ref: ModelRef) => ({
+      ...ref,
+      protocol: 'openai-compatible',
+      baseUrl: 'https://finite-author.invalid',
+      apiKey: 'synthetic',
+    }),
+    handleGenerateText: () => {
+      throw new Error('unowned provider forbidden');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('unowned provider forbidden');
+    },
+  })),
+);
 vi.mock('../../../../agent/src/nodes/chapter-chain', async (original) => {
   const actual = await original<typeof import('../../../../agent/src/nodes/chapter-chain')>();
   const loops = actual.CHAPTER_CHAIN_LOOPS.slice(0, 1);
@@ -64,14 +65,14 @@ import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
-import { captureNativeOperation } from '../../main/runtime/piDurable/nativeOperation';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { captureNativeOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { captureNativeOrdinarySource } from '../../main/runtime/piDurable/nativeOrdinarySource';
 import { createNativeChapterSourceValidator } from '../../main/runtime/nativeChapterSourceReceipt';
 import { rmBestEffort } from './piDurableFixture';
-import { registerCliProviderAdapter } from '../../main/runtime/cliBridge/providerRegistry';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
-import { _setModelConfigDirForTest } from '../../main/ipc/configIpc';
+import { registerCliProviderAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
+import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
 import {
   PRE_WRITE_READY_CREATIVE_PHILOSOPHY,
   PRE_WRITE_READY_STYLE_MARKDOWN,
@@ -79,7 +80,6 @@ import {
   PRE_WRITE_STYLE_MARKDOWN_PATH,
   withPreWriteReadyProtagonist,
 } from './preWriteReadyFixture';
-
 const parentModel = { keyId: 'finite-normal-author', modelId: 'parent' };
 const planModel = { keyId: 'finite-normal-plan', modelId: 'plan' };
 const directorModel = { keyId: 'finite-normal-director', modelId: 'director' };

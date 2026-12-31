@@ -11,7 +11,7 @@ import {
   type SourceRef,
   type WorkSourceManifest,
 } from '@closure/shared-contracts';
-import { readNativeConsumedFile } from '../runtime/nativeConsumedFiles';
+import { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
 import {
   assertDocumentParseIndexReadback,
   assertDocumentParseIndexSqlReadback,
@@ -20,10 +20,10 @@ import {
 import { readFileSync, readdirSync } from 'node:fs';
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises';
 import path from 'node:path';
-import { vectorDigest } from './vectorStore';
-import { listCraftMdFiles } from './craftKbPaths';
+import { vectorDigest } from '@closure/storage-engine/db/vectorStore';
+import { listCraftMdFiles } from '@closure/storage-engine/db/craftKbPaths';
 import { getCraftCard, reindexAllCards } from './closureCraftCardRepository';
-import { readNativeChapterProjectDocumentWithSha } from '../runtime/nativeChapterSourceReceipt';
+import { readNativeChapterProjectDocumentWithShaReadonly } from '@closure/storage-engine/fs/nativeProjectDocument';
 import { reindexCraftDoc } from './closureCraftIndexer';
 import { reindexChapter } from './chapterChunkIndexer';
 import {
@@ -40,8 +40,8 @@ import {
   captureWorkSourceManifest,
   observeSourceLive,
 } from '../fs/sourceObserver';
-import { listSettingMdFiles } from './settingMdPaths';
-import { inspectVectorMigrationInputs } from './vectorMigration';
+import { listSettingMdFiles } from '@closure/storage-engine/db/settingMdPaths';
+import { inspectVectorMigrationInputs } from '@closure/storage-engine/db/vectorMigration';
 import { reindexAll } from './closureIndexer';
 import { reindexAssetCards } from './assetCardsIndexer';
 import { reindexAllSettingMd } from './settingMdIndexer';
@@ -59,8 +59,8 @@ import {
   derivedRelPathForMaterial,
 } from './materialIndexer';
 import { reindexAllCraft, scanAndReindexCraftKb } from './closureCraftIndexer';
-import { getProjectById } from './projectRepository';
-import { isSandboxVectorProbeTarget } from './vectorSpaceProbe';
+import { getProjectById } from '@closure/storage-engine/db/projectRepository';
+import { isSandboxVectorProbeTarget } from '@closure/storage-engine/db/vectorSpaceProbe';
 import { vectorWriterDb as getDb } from './vectorIntegration';
 import {
   hasCurrentVectorProjection,
@@ -618,7 +618,7 @@ export async function captureVectorGenerationInputs(
     });
   const baseline = vectorDigest([craftOriginals(), cards()]);
   const projectDocuments = works.map(
-    (work) => readNativeChapterProjectDocumentWithSha(work.projectPath).sha256,
+    (work) => readNativeChapterProjectDocumentWithShaReadonly(work.projectPath).sha256,
   );
   // The final synchronous CAS includes zero-output originals and additions,
   // not only sources for which a writer happened to produce a vector.
@@ -664,7 +664,7 @@ export async function captureVectorGenerationInputs(
         vectorDigest(sourceInventory()) !== inventoryBaseline ||
         works.some(
           (work, index) =>
-            readNativeChapterProjectDocumentWithSha(work.projectPath).sha256 !==
+            readNativeChapterProjectDocumentWithShaReadonly(work.projectPath).sha256 !==
             projectDocuments[index],
         )
       )
@@ -735,7 +735,7 @@ export async function rebuildTargetVectorSources(
     if (assets.failures.length || assets.reindexed !== expectedAssets)
       throw new Error('vector-generation/asset-writer-incomplete');
     signal?.throwIfAborted();
-    const doc = readNativeChapterProjectDocumentWithSha(projectPath).doc;
+    const doc = readNativeChapterProjectDocumentWithShaReadonly(projectPath).doc;
     const cards = await reindexAssetCards(projectPath, options);
     if (cards.reindexed !== (Array.isArray(doc.asset_cards) ? doc.asset_cards.length : 0))
       throw new Error('vector-generation/card-writer-incomplete');

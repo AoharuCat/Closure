@@ -8,6 +8,7 @@ import { createBriefReviewerNode } from './brief-reviewer-node';
 import { createRevisionOptimizerNode } from './revision-optimizer-node';
 import { createRevisionGuardNode, createRouteNode } from './chapter-nodes';
 import { createMultiReviewNode as createReaderAuditNode } from './multi-review-node';
+import type { WriterSubphaseLabel } from './writerNodeSubphaseAndFailure';
 import { createWriterNode, type WriterNodeDeltaPayload, type WriterNodeDeps } from './writer-node';
 import { createResearchVerifier } from './research-verifier';
 import { createStorySyncNode } from './story-sync-agent';
@@ -59,8 +60,8 @@ export {
 };
 import { currentChainNodeScope } from '../runtime/chainNodeScope';
 import type { NativeTurnReference } from '../types';
+import { buildBoundedWorldExtractorChainNodes } from './worldExtractorBoundedChain';
 import {
-  createWorldExtractorNode,
   createWorldMergeNode,
   evaluateWorldSimTickTrigger,
   getPostWorldMergeUndercurrentReconciler,
@@ -154,14 +155,12 @@ export {
 };
 
 export interface ChapterChainOptions {
-  /** 写后提取预算档：'full_5axis'（默认完整 5 轴 E1–E10）或 'compact_budgeted'（P1..P30 回忆隔离 + <=2 LLM + 3 档预算闸）。 */
+  /** 写后提取预算档：'full_5axis'（默认完整 5 轴 E1–E10）或 'compact_budgeted'（<=2 LLM + 3 档预算闸）。 */
   postWriteMode?: ChapterChainPostWriteMode;
-  /** 项目级写后同步深度偏好（creative_preferences.post_write_depth）：'full' 硬锁 'full_5axis'；'adaptive' 默认 'full_5axis' 并允许按章显式传 'compact_budgeted'；缺省兼容老项目。 */
   projectPostWriteDepth?: PostWriteDepthAxis;
-  /** 历史兼容参数：`true` 自动归一为 `postWriteMode: 'compact_budgeted'`，`false` 归一为 `'full_5axis'`。 */
   compactMode?: boolean;
-  /** 写后动态三档预算闸（仅在 `postWriteMode === 'compact_budgeted'` 生效）。 */
   postWriteBudgetPolicy?: PostWriteBudgetPolicy;
+  onChainPhase?: (phaseLabel: WriterSubphaseLabel) => void;
 }
 export type ChapterChainConfig = ChapterChainOptions;
 
@@ -310,44 +309,9 @@ export function buildExtractionSegment(deps: ExtractionSegmentDeps): ChainNodeDe
       : d;
   return [
     // ── E 提取段（对最终稿一次，零 checkpoint；route accept 后自然前进；redo 重跑幂等覆盖）──
-    // E1 五轴 world-state 提取（LLM，物理串行顺序跑）：axis 强制注入每条 patch（不信 LLM 标注）。
-    // 09-13 子2 W2a：开流（五轴提取 reasoning 思考流；role=event-extractor-<axis>——工厂 config 的
-    // yaml prompt 名，与节点 id world-extractor-<axis> 有意区分）。
-    {
-      id: 'world-extractor-physical',
-      node: createWorldExtractorNode(
-        'physical',
-        streamWrap('world-extractor-physical', 'event-extractor-physical', deps.llmDeps),
-      ),
-    },
-    {
-      id: 'world-extractor-cognitive',
-      node: createWorldExtractorNode(
-        'cognitive',
-        streamWrap('world-extractor-cognitive', 'event-extractor-cognitive', deps.llmDeps),
-      ),
-    },
-    {
-      id: 'world-extractor-emotional',
-      node: createWorldExtractorNode(
-        'emotional',
-        streamWrap('world-extractor-emotional', 'event-extractor-emotional', deps.llmDeps),
-      ),
-    },
-    {
-      id: 'world-extractor-relational',
-      node: createWorldExtractorNode(
-        'relational',
-        streamWrap('world-extractor-relational', 'event-extractor-relational', deps.llmDeps),
-      ),
-    },
-    {
-      id: 'world-extractor-factional',
-      node: createWorldExtractorNode(
-        'factional',
-        streamWrap('world-extractor-factional', 'event-extractor-factional', deps.llmDeps),
-      ),
-    },
+    // E1 五轴只读 world-state 提取：非原生模式按 maxConcurrency=3 有界并发并按原确定性顺序落 artifact；
+    // 原生 chapter-operation 模式自动门控回串行 1（runWorldExtractorsBounded）。
+    ...buildBoundedWorldExtractorChainNodes({ llmDeps: deps.llmDeps, streamWrap }),
     // E2 merge 写表（纯代码）：五轴 world_events 机械组装 + write_world_events 落表（幂等替换）。
     // task2 S4/F3：publisher 注入时 merge 节点走 envelope 整章发布（单口完整替换 + 轴结局门），
     // writeWorldEvents 保留给未注入调用方（legacy per-slice）。
@@ -690,13 +654,13 @@ export function createChapterChainNodes(
           ...d,
         })
     : undefined;
+  const planReviewDeps = llmDepsFor('plan-review');
   const defs: ChainNodeDef[] = [
-    // A 规划环：[brief-compiler..brief-reviewer] cap 2
-    { id: 'brief-compiler-node', node: createBriefCompilerNode() },
+    { id: 'brief-compiler-node', node: createBriefCompilerNode({ llmDeps: planReviewDeps }) },
     {
       id: 'brief-reviewer-node',
       node: createBriefReviewerNode(
-        withNodeStreaming('brief-reviewer-node', 'brief-reviewer-agent', llmDepsFor('plan-review')),
+        withNodeStreaming('brief-reviewer-node', 'brief-reviewer-agent', planReviewDeps),
       ),
       checkpointStage: CHAPTER_CHECKPOINT_STAGES['brief-reviewer-node'],
     },
@@ -722,6 +686,7 @@ export function createChapterChainNodes(
           selfcheckFallbacks: selfcheckFallbackChain,
           ...(draftNodeFallbackEmit ? { onModelFallback: draftNodeFallbackEmit } : {}),
           ...(draftNodeToolCallEmit ? { onToolCall: draftNodeToolCallEmit } : {}),
+          ...(options?.onChainPhase ? { onChainPhase: options.onChainPhase } : {}),
           ...(draftWindowTokens !== undefined ? { contextWindowTokens: draftWindowTokens } : {}),
           ...(selfcheckWindowTokens !== undefined
             ? { selfcheckContextWindowTokens: selfcheckWindowTokens }

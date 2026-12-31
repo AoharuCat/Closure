@@ -17,7 +17,7 @@ vi.mock('electron', () => ({
   app: { getPath: () => TEST_HOME, isPackaged: false },
 }));
 
-import { closeDb, getDb } from '../main/db/index';
+import { closeDb, getDb } from '@closure/storage-engine/db';
 import { searchRelations } from '../main/db/relationRetrieval';
 import { reindexRelationGraph } from '../main/db/relationIndexer';
 

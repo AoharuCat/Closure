@@ -1,13 +1,21 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import {
-  projectDocumentSchema,
-  relationshipGraphSchema,
-  relationshipEdgeSchema,
-  relationshipNodeSchema,
   canonical,
+  relationshipEdgeSchema,
+  relationshipGraphSchema,
+  relationshipNodeSchema,
   type RelationshipGraph,
 } from '@closure/shared-contracts';
+import {
+  applyGraphLockInverseCore,
+  assertGraphEdgeLockState,
+  graphLockDeltaSchema,
+  isFullCardLocked,
+  planGraphLockDeltaCore,
+  type GraphLockDelta,
+} from './lockCommands';
+export { graphLockDeltaSchema, type GraphLockDelta } from './lockCommands';
 import type {
   CardRelationCommand,
   CardRelationMutationRequest,
@@ -31,36 +39,39 @@ import type {
   GraphCharacterAdmissionCommand,
   CardRelationsReadResult,
 } from '@closure/shared-contracts/contracts/character-graph-bridge';
-import { getProjectById } from '../db/projectRepository';
+import { getProjectById } from '@closure/storage-engine/db/projectRepository';
 import { reindexRelationGraph } from '../db/relationIndexer';
-import { getLogger } from '../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import { resolveProjectWorkIdentity } from '../fs/sourceObserver';
-import { withProjectLock } from '../fs/projectWriteLock';
-import { assertSafePath, normalizeProjectKey } from '../ipc/pathGuard';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
+import { assertSafePath, normalizeProjectKey } from '@closure/shell-core/core/pathGuard';
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../ipc/showcaseExecutionPolicy';
-import { BYTE_LIMIT } from '../runtime/nativeConsumedFiles';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { BYTE_LIMIT } from '@closure/storage-engine/fs/nativeConsumedFiles';
+import { readCharacterGraphProjectDoc } from './readonlyLenientDocCache';
 import {
   assertNativeChapterSourceCurrent,
   nativeChapterCreativeMutations,
   nativeChapterSourceMutationSchema,
   observeNativeChapterCreativeSource,
-  readNativeChapterProjectDocumentWithSha,
 } from '../runtime/nativeChapterSourceReceipt';
 import {
   currentNativeToolOccurrence,
-  nativeSourceHash,
   nativeToolSessionId,
   parseNativeToolProducer,
   NATIVE_TOOL_PRODUCER_REVISION,
   type NativeToolProducer,
 } from '../runtime/piDurable/nativeOperationTool';
-import { withNativeReadonlySnapshot } from '../runtime/piDurable/nativeReadonlySnapshot';
+import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
+import { withNativeReadonlySnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlySnapshot';
 import { filterCardsAndGraphForRatingTrack, graphProjectSourceRevision } from './context';
-import { createDefaultGraphLayout, readCharacterGraphIdentityState } from './readonlyGraphState';
-import type { BetterSqliteTransactionContext } from '../runtime/piDurable/sqliteAdapter';
+import {
+  createDefaultGraphLayout,
+  readCharacterGraphIdentityState,
+} from '@closure/creative-domains/characterGraph/readonlyGraphState';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 
 const id = z.string().min(1).max(256);
 const revision = z.number().int().nonnegative();
@@ -116,6 +127,17 @@ export const graphSemanticCommandSchema = z
     ]),
   })
   .strict();
+export const graphLockCommandSchema = z
+  .object({
+    operationId: id,
+    context: graphContextSchema,
+    expectedSemanticRevision: revision,
+    authority: authoritySchema,
+    delta: graphLockDeltaSchema,
+  })
+  .strict();
+export type GraphLockCommand = z.infer<typeof graphLockCommandSchema>;
+
 export const graphUndoCommandSchema = z
   .object({
     operationId: id,
@@ -242,6 +264,12 @@ const inverseSchema = z.discriminatedUnion('kind', [
       after: restorePatchSchema,
     })
     .strict(),
+  z
+    .object({ kind: z.literal('node-lock'), nodeId: id, before: z.boolean(), after: z.boolean() })
+    .strict(),
+  z
+    .object({ kind: z.literal('edge-lock'), edgeId: id, before: z.boolean(), after: z.boolean() })
+    .strict(),
 ]);
 export type GraphInverse = z.infer<typeof inverseSchema>;
 const receiptSchema = z
@@ -251,6 +279,7 @@ const receiptSchema = z
     requestHash: id,
     request: z.union([
       graphSemanticCommandSchema,
+      graphLockCommandSchema,
       graphUndoCommandSchema,
       graphLayoutCommandSchema,
       graphCharacterAdmissionSchema,
@@ -264,6 +293,7 @@ const receiptSchema = z
 export type NativeGraphReceipt = z.infer<typeof receiptSchema>;
 export type NativeGraphRequest =
   | GraphMutationRequest
+  | GraphLockCommand
   | GraphLayoutCommand
   | GraphCharacterAdmissionCommand
   | CardRelationMutationRequest;
@@ -284,7 +314,7 @@ export interface NativeCharacterGraphOwner {
   resolveContext(projectId: string): Promise<GraphContext>;
   /** Actual current author action/execution qualification; renderer authority is only a locator. */
   inspectAuthority(
-    request: GraphMutationRequest | CardRelationMutationRequest,
+    request: GraphMutationRequest | GraphLockCommand | CardRelationMutationRequest,
   ): Promise<GraphAuthority>;
   run(
     toolId: string,
@@ -319,7 +349,7 @@ const toolOf = (request: NativeGraphRequest) =>
       : CHARACTER_GRAPH_TOOLS.apply;
 
 /** Registered original document only; no quarantine/bootstrap or renderer path authority. */
-export function readCharacterGraphWriteState(projectId: string) {
+export function readCharacterGraphWriteState(projectId: string, readonly = false) {
   const registered = getProjectById(projectId);
   requireGraph(
     registered?.path && !registered.deletedAt && !registered.identityBackfillPending,
@@ -332,18 +362,13 @@ export function readCharacterGraphWriteState(projectId: string) {
     identity.ok && identity.identity.registryId === projectId,
     'registered-work-unavailable',
   );
-  const raw = readNativeChapterProjectDocumentWithSha(projectPath);
-  const document = projectDocumentSchema.parse(raw.doc);
+  const { raw, document } = readCharacterGraphProjectDoc(projectPath, readonly);
   requireGraph(document.meta.id === identity.identity.workId, 'registered-work-changed');
   const graph = document.relationship_graph ?? relationshipGraphSchema.parse({});
-  requireGraph(
-    new Set(graph.edges.map((edge) => edge.id)).size === graph.edges.length,
-    'ambiguous-edge-id',
-  );
-  requireGraph(
-    new Set(graph.nodes.map((node) => node.id)).size === graph.nodes.length,
-    'ambiguous-node-id',
-  );
+  const uniq = (items: ReadonlyArray<{ id: string }>) =>
+    new Set(items.map((x) => x.id)).size === items.length;
+  requireGraph(uniq(graph.edges), 'ambiguous-edge-id');
+  requireGraph(uniq(graph.nodes), 'ambiguous-node-id');
   return {
     projectId,
     projectPath,
@@ -359,65 +384,9 @@ function assertLockedState(
   edge: RelationshipGraph['edges'][number],
   allCardTypes = false,
   isRemoveEdge = false,
+  authorityKind: GraphAuthority['kind'] = 'user',
 ): void {
-  requireGraph(!state.document.field_metadata?.relationship_graph?.locked, 'field-locked');
-  requireGraph(!edge.locked, 'edge-locked');
-  for (const endpoint of [edge.from, edge.to]) {
-    const node = state.graph.nodes.find((item) => item.id === endpoint);
-    if (isRemoveEdge) {
-      if (node) {
-        requireGraph(!node.locked, 'endpoint-locked');
-        const cards = (state.document.asset_cards ?? []).filter(
-          (card) => card.id === node.assetCardId,
-        );
-        if (cards.length === 1 && cards[0].status !== 'deprecated') {
-          requireGraph(
-            !state.document.field_metadata?.asset_cards?.locked &&
-              !cards[0].locked &&
-              cards[0].status !== 'locked',
-            'endpoint-locked',
-          );
-        }
-      }
-      continue;
-    }
-    requireGraph(node, 'endpoint-missing');
-    const cards = (state.document.asset_cards ?? []).filter((card) => card.id === node.assetCardId);
-    requireGraph(
-      cards.length === 1 &&
-        (allCardTypes || cards[0].type === 'character') &&
-        cards[0].type === node.type &&
-        cards[0].status !== 'deprecated',
-      'endpoint-card-unavailable',
-    );
-    requireGraph(
-      state.graph.nodes.filter((item) => item.assetCardId === node.assetCardId).length === 1,
-      'endpoint-node-mapping-ambiguous',
-    );
-    requireGraph(
-      !node.locked &&
-        !state.document.field_metadata?.asset_cards?.locked &&
-        !cards[0].locked &&
-        cards[0].status !== 'locked',
-      'endpoint-locked',
-    );
-  }
-  if (edge.perspectiveCardId) {
-    const cards = (state.document.asset_cards ?? []).filter(
-      (card) => card.id === edge.perspectiveCardId,
-    );
-    if (isRemoveEdge) {
-      if (cards.length === 1 && cards[0].status !== 'deprecated') {
-        requireGraph(!cards[0].locked && cards[0].status !== 'locked', 'perspective-card-locked');
-      }
-    } else {
-      requireGraph(
-        cards.length === 1 && cards[0].status !== 'deprecated',
-        'perspective-card-unavailable',
-      );
-      requireGraph(!cards[0].locked && cards[0].status !== 'locked', 'perspective-card-locked');
-    }
-  }
+  assertGraphEdgeLockState(state, edge, requireGraph, allCardTypes, isRemoveEdge, authorityKind);
 }
 function assertActualitySupported(value: unknown): void {
   if (value && typeof value === 'object' && Object.hasOwn(value, 'actuality')) {
@@ -450,13 +419,14 @@ function planGraphDelta(
   state: CharacterGraphWriteState,
   delta: GraphDelta,
   allCardTypes: boolean,
+  authorityKind: GraphAuthority['kind'] = 'user',
 ): { graph: RelationshipGraph; inverse: GraphInverse } {
   const graph = structuredClone(state.graph);
   if (delta.op === 'add-edge') {
     assertActualitySupported(delta.edge);
     const edge = relationshipEdgeSchema.parse(delta.edge);
     requireGraph(!graph.edges.some((item) => item.id === edge.id), 'edge-already-exists');
-    assertLockedState(state, edge, allCardTypes);
+    assertLockedState(state, edge, allCardTypes, false, authorityKind);
     graph.edges.push(edge);
     return { graph, inverse: { kind: 'remove-added', edge: structuredClone(edge) } };
   }
@@ -464,11 +434,11 @@ function planGraphDelta(
   requireGraph(index >= 0, 'edge-missing');
   const edge = graph.edges[index];
   if (delta.op === 'remove-edge') {
-    assertLockedState(state, edge, allCardTypes, true);
+    assertLockedState(state, edge, allCardTypes, true, authorityKind);
     graph.edges.splice(index, 1);
     return { graph, inverse: { kind: 'restore-removed', edge: structuredClone(edge), index } };
   }
-  assertLockedState(state, edge, allCardTypes);
+  assertLockedState(state, edge, allCardTypes, false, authorityKind);
   const keys = Object.keys(delta.patch);
   requireGraph(keys.length > 0, 'empty-patch');
   const next = patchedEdge(edge, delta.patch);
@@ -477,7 +447,7 @@ function planGraphDelta(
     !keys.includes('originalRelationType')
   )
     keys.push('originalRelationType');
-  assertLockedState(state, next, allCardTypes);
+  assertLockedState(state, next, allCardTypes, false, authorityKind);
   graph.edges[index] = next;
   return {
     graph,
@@ -490,8 +460,21 @@ function planGraphDelta(
   };
 }
 
-export function planCharacterGraphDelta(state: CharacterGraphWriteState, delta: GraphDelta) {
-  return planGraphDelta(state, delta, false);
+export function planCharacterGraphDelta(
+  state: CharacterGraphWriteState,
+  delta: GraphDelta,
+  authorityKind: GraphAuthority['kind'] = 'user',
+) {
+  return planGraphDelta(state, delta, false, authorityKind);
+}
+
+/** Author-only node/edge lock toggle; AI authorities are unconditionally refused. */
+export function planCharacterGraphLockDelta(
+  state: CharacterGraphWriteState,
+  delta: GraphLockDelta,
+  authority: GraphAuthority,
+): { graph: RelationshipGraph; inverse: GraphInverse } {
+  return planGraphLockDeltaCore(state, delta, authority, requireGraph);
 }
 
 /** Card IDs resolve only through persistent graph node mappings. New mappings
@@ -499,6 +482,7 @@ export function planCharacterGraphDelta(state: CharacterGraphWriteState, delta: 
 export function planCardRelationDelta(
   state: CharacterGraphWriteState,
   input: CardRelationCommand['delta'],
+  authorityKind: GraphAuthority['kind'] = 'user',
 ) {
   requireGraph(state.document.narrative_domain?.version === 1, 'domain-upgrade-required');
   if (input.op !== 'add-relation')
@@ -508,7 +492,9 @@ export function planCardRelationDelta(
         ? { op: 'remove-edge', edgeId: input.edgeId }
         : { op: 'update-edge', edgeId: input.edgeId, patch: input.patch },
       true,
+      authorityKind,
     );
+  const isUser = authorityKind === 'user';
   const graph = structuredClone(state.graph);
   const resolve = (cardId: string) => {
     const cards = (state.document.asset_cards ?? []).filter((card) => card.id === cardId);
@@ -516,16 +502,17 @@ export function planCardRelationDelta(
       cards.length === 1 && cards[0].status !== 'deprecated',
       'endpoint-card-unavailable',
     );
-    requireGraph(
-      !cards[0].locked &&
-        cards[0].status !== 'locked' &&
-        !state.document.field_metadata?.asset_cards?.locked,
-      'endpoint-locked',
-    );
+    if (!isUser) {
+      requireGraph(
+        !isFullCardLocked(cards[0]) && !state.document.field_metadata?.asset_cards?.locked,
+        'endpoint-locked',
+      );
+    }
     const nodes = graph.nodes.filter((node) => node.assetCardId === cardId);
     requireGraph(nodes.length <= 1, 'endpoint-node-mapping-ambiguous');
     if (nodes[0]) {
-      requireGraph(nodes[0].type === cards[0].type && !nodes[0].locked, 'endpoint-locked');
+      requireGraph(nodes[0].type === cards[0].type, 'endpoint-card-unavailable');
+      if (!isUser) requireGraph(!nodes[0].locked, 'endpoint-locked');
       return nodes[0].id;
     }
     const node = relationshipNodeSchema.parse({
@@ -555,6 +542,7 @@ export function planCardRelationDelta(
     { ...state, graph },
     { op: 'add-edge', edge: { ...proposed, actuality: proposed.actuality ?? 'unknown' } },
     true,
+    authorityKind,
   );
 }
 
@@ -568,11 +556,7 @@ export function planCharacterGraphCharacterAdmission(
     new Set(command.assetCardIds).size === command.assetCardIds.length,
     'duplicate-character-admission',
   );
-  requireGraph(
-    !state.document.field_metadata?.relationship_graph?.locked &&
-      !state.document.field_metadata?.asset_cards?.locked,
-    'field-locked',
-  );
+  requireGraph(!state.document.field_metadata?.relationship_graph?.locked, 'field-locked');
   const graph = structuredClone(state.graph);
   let added = false;
   for (const cardId of command.assetCardIds) {
@@ -582,11 +566,10 @@ export function planCharacterGraphCharacterAdmission(
       'endpoint-card-unavailable',
     );
     const card = cards[0];
-    requireGraph(card.status !== 'locked' && !card.locked, 'endpoint-locked');
     const existing = graph.nodes.filter((node) => node.assetCardId === cardId);
     requireGraph(existing.length <= 1, 'character-node-mapping-ambiguous');
     if (existing.length) {
-      requireGraph(existing[0].type === 'character' && !existing[0].locked, 'endpoint-locked');
+      requireGraph(existing[0].type === 'character', 'endpoint-card-unavailable');
     } else {
       graph.nodes.push(
         relationshipNodeSchema.parse({
@@ -608,15 +591,19 @@ function planGraphInverse(
   state: CharacterGraphWriteState,
   input: GraphInverse,
   allCardTypes: boolean,
+  authorityKind: GraphAuthority['kind'] = 'user',
 ): RelationshipGraph {
-  const inverse = inverseSchema.parse(input),
-    graph = structuredClone(state.graph);
+  const inverse = inverseSchema.parse(input);
+  if (inverse.kind === 'node-lock' || inverse.kind === 'edge-lock') {
+    return applyGraphLockInverseCore(state, inverse, authorityKind, requireGraph);
+  }
+  const graph = structuredClone(state.graph);
   if (inverse.kind === 'restore-removed') {
     requireGraph(
       !graph.edges.some((edge) => edge.id === inverse.edge.id),
       'undo-edge-already-exists',
     );
-    assertLockedState(state, inverse.edge, allCardTypes);
+    assertLockedState(state, inverse.edge, allCardTypes, false, authorityKind);
     graph.edges.splice(Math.min(inverse.index, graph.edges.length), 0, inverse.edge);
   } else {
     const index = graph.edges.findIndex(
@@ -624,7 +611,7 @@ function planGraphInverse(
     );
     requireGraph(index >= 0, 'undo-edge-missing');
     const edge = graph.edges[index];
-    assertLockedState(state, edge, allCardTypes);
+    assertLockedState(state, edge, allCardTypes, inverse.kind === 'remove-added', authorityKind);
     if (inverse.kind === 'remove-added') {
       requireGraph(canonical(edge) === canonical(inverse.edge), 'undo-target-changed');
       graph.edges.splice(index, 1);
@@ -634,7 +621,7 @@ function planGraphInverse(
         'undo-fields-changed',
       );
       const restored = patchedEdge(edge, inverse.before);
-      assertLockedState(state, restored, allCardTypes);
+      assertLockedState(state, restored, allCardTypes, false, authorityKind);
       graph.edges[index] = restored;
     }
   }
@@ -643,8 +630,9 @@ function planGraphInverse(
 export function planCharacterGraphInverse(
   state: CharacterGraphWriteState,
   input: GraphInverse,
+  authorityKind: GraphAuthority['kind'] = 'user',
 ): RelationshipGraph {
-  return planGraphInverse(state, input, false);
+  return planGraphInverse(state, input, false, authorityKind);
 }
 
 export function readCharacterGraphLayout(
@@ -874,7 +862,10 @@ export async function executeCharacterGraphCommand(
           ? graphLayoutCommandSchema.parse(input)
           : 'originalOperationId' in input
             ? graphUndoCommandSchema.parse(input)
-            : graphSemanticCommandSchema.parse(input);
+            : 'delta' in input &&
+                (input.delta.op === 'set-node-lock' || input.delta.op === 'set-edge-lock')
+              ? graphLockCommandSchema.parse(input)
+              : graphSemanticCommandSchema.parse(input);
   const projectId = projectOf(request),
     kind = 'expectedLayoutRevision' in request ? 'layout' : 'semantic';
   let writing = false;
@@ -1015,11 +1006,13 @@ export async function executeCharacterGraphCommand(
             'surface' in request === 'surface' in original.request,
             'undo-surface-mismatch',
           );
-          graph = planGraphInverse(state, original.inverse, 'surface' in request);
+          graph = planGraphInverse(state, original.inverse, 'surface' in request, authority.kind);
         } else if ('surface' in request) {
-          ({ graph, inverse } = planCardRelationDelta(state, request.delta));
+          ({ graph, inverse } = planCardRelationDelta(state, request.delta, authority.kind));
+        } else if (request.delta.op === 'set-node-lock' || request.delta.op === 'set-edge-lock') {
+          ({ graph, inverse } = planCharacterGraphLockDelta(state, request.delta, authority));
         } else {
-          ({ graph, inverse } = planCharacterGraphDelta(state, request.delta));
+          ({ graph, inverse } = planCharacterGraphDelta(state, request.delta, authority.kind));
         }
         assertSameState(state);
         const editOpts = {
@@ -1129,7 +1122,7 @@ export function createCardRelationsPort(owner: NativeCharacterGraphOwner) {
           'authored-context-unavailable',
         );
         await owner.assertCurrent();
-        const state = readCharacterGraphWriteState(projectId);
+        const state = readCharacterGraphWriteState(projectId, true);
         requireGraph(state.document.narrative_domain?.version === 1, 'domain-upgrade-required');
         requireGraph(
           context.semanticRevision === state.semanticRevision &&
@@ -1247,10 +1240,10 @@ export function createCharacterGraphWritePort(owner: NativeCharacterGraphOwner):
   };
   const dispatch = (request: NativeGraphRequest) => dispatchNativeGraphRequest(owner, request);
   return {
-    async inspect(request: GraphMutationRequest): Promise<GraphWriteInspection> {
+    async inspect(request: GraphMutationRequest | GraphLockCommand): Promise<GraphWriteInspection> {
       await owner.assertCurrent();
       const projectId = projectOf(request),
-        state = readCharacterGraphWriteState(projectId);
+        state = readCharacterGraphWriteState(projectId, true);
       const context = await owner.resolveContext(projectId);
       let reason: string | undefined;
       let authorized = false;
@@ -1265,7 +1258,11 @@ export function createCharacterGraphWritePort(owner: NativeCharacterGraphOwner):
         );
         if ('context' in request) {
           requireGraph(canonical(context) === canonical(request.context), 'context-changed');
-          planCharacterGraphDelta(state, request.delta);
+          if (request.delta.op === 'set-node-lock' || request.delta.op === 'set-edge-lock') {
+            planCharacterGraphLockDelta(state, request.delta, authority);
+          } else {
+            planCharacterGraphDelta(state, request.delta, authority.kind);
+          }
         }
       } catch (error) {
         reason = message(error);
@@ -1274,14 +1271,14 @@ export function createCharacterGraphWritePort(owner: NativeCharacterGraphOwner):
         projectId,
         semanticRevision: state.semanticRevision,
         fieldLocked: state.document.field_metadata?.relationship_graph?.locked ?? false,
-        blockedByLock: !!reason?.includes('locked'),
+        blockedByLock: !!reason?.includes('locked') || !!reason?.includes('lock-mutation'),
         authorized: authorized && !reason,
         targetDomain: context.mode === 'authored' ? 'authored' : context.mode,
         ...(reason ? { reason } : {}),
       };
     },
-    async apply(input: GraphSemanticCommand) {
-      const request = graphSemanticCommandSchema.parse(input);
+    async apply(input: GraphSemanticCommand | GraphLockCommand) {
+      const request = z.union([graphSemanticCommandSchema, graphLockCommandSchema]).parse(input);
       await dispatch(request);
       const result = await reconcile({
         projectId: request.context.projectId,

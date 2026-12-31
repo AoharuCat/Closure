@@ -18,12 +18,12 @@ import {
   markDeconPassStateForceSkipped,
   resetSkippedDeconPassStates,
   updateDeconJobStatus,
-} from '../db/closure-decon';
+} from '@closure/storage-engine/db/closure-decon';
 import {
   computeTargetChaptersCharCount,
   isFullBookScope,
   resolveJobTargetChapters,
-} from '../decon/deconScope';
+} from '@closure/creative-domains/decon/deconScope';
 import {
   deconFingerprintMismatch,
   extractMaterialId,

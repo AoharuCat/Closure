@@ -14,18 +14,18 @@ import {
   type VisualOperationProposal,
   type VisualProductionPlan,
 } from '@closure/shared-contracts';
-import { getProject } from '../../db/projectRepository';
+import { getProject } from '@closure/storage-engine/db/projectRepository';
 import {
   listAllVisualAssetUses,
   listVisualAssets,
   type VisualAssetUseRecord,
-} from '../../db/visualRegistryRepository';
+} from '@closure/storage-engine/db/visualRegistryRepository';
 import {
   applyLockedStylePackToRawPrompt,
   resolveLockedVisualStylePack,
-} from '../../imageStudio/lockedStylePackHelper';
-import { hasAdultDocumentMarkers } from '../../imageStudio/personalCodexImporter';
-import { hasConservativeAdultPromptSignal } from '../../imageStudio/visualDualTrackGuard';
+} from '@closure/media-research/imageStudio/lockedStylePackHelper';
+import { hasAdultDocumentMarkers } from '@closure/media-research/imageStudio/personalCodexImporter';
+import { hasConservativeAdultPromptSignal } from '@closure/media-research/imageStudio/visualDualTrackGuard';
 import {
   assessVisualOpportunities,
   type CharacterTier,
@@ -36,18 +36,18 @@ import {
   type DirectorVolumeInput,
   type VisualDirectorAssessmentInput,
   type VisualProductionPlanWithPrompts,
-} from '../../imageStudio/visualDirectorEngine';
-import { getSharedVisualPipelineService } from '../../imageStudio/visualPipelineService';
-import { detectRatingScopeFromText } from '../../imageStudio/visualProfileDb';
-import { loadProject } from '../../sync/localProjectRepository';
+} from '@closure/media-research/imageStudio/visualDirectorEngine';
+import { getSharedVisualPipelineService } from '@closure/media-research/imageStudio/visualPipelineService';
+import { detectRatingScopeFromText } from '@closure/media-research/imageStudio/visualProfileDb';
+import { loadProject } from '@closure/storage-engine/sync/localProjectRepository';
 import { resolveSessionTrackScope } from '../dualTrackShellHelpers';
-import { assertSafePath } from '../pathGuard';
+import { assertSafePath } from '@closure/shell-core/core/pathGuard';
 import {
   assertNotShowcaseSandboxWrite,
   resolveProjectEffectiveRatingTrack,
-} from '../showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { broadcastVisualEvent, isProposalAdultOnly } from '../visualDirectorAuthHelpers';
-import { isRestrictedAdultRelativePath } from './restrictedBlockSanitizer';
+import { isRestrictedAdultRelativePath } from '@closure/shell-core/core/restrictedBlockSanitizer';
 import type { ToolHandler } from './types';
 
 function resolveProjectIdSafe(projectDir: string, explicitProjectId?: string): string {

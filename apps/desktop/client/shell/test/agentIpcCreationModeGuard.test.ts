@@ -27,7 +27,7 @@ vi.mock('electron', () => ({
   },
 }));
 
-vi.mock('../main/logger', () => ({ getLogger: () => ({ warn, info }) }));
+vi.mock('@closure/shell-core/logger', () => ({ getLogger: () => ({ warn, info }) }));
 
 // Partial mock of the agent package（mirror agentIpcTaskSlotWiring 的形态）：seam
 // 函数保持真实现，仅 runtime 工厂换成上述 stub。
@@ -62,8 +62,8 @@ vi.mock('../main/ipc/dualTrackShellHelpers', async (importOriginal) => {
     }),
   };
 });
-vi.mock('../main/ipc/pathGuard', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../main/ipc/pathGuard')>();
+vi.mock('@closure/shell-core/core/pathGuard', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@closure/shell-core/core/pathGuard')>();
   return {
     ...actual,
     assertWritableSafePath: vi.fn(),

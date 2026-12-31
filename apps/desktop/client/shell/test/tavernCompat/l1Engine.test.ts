@@ -17,10 +17,9 @@ import {
   parseTavernStandaloneScriptJson,
   resolvePromptOrder,
   serializeTavernPresetToRawJson,
-  stripWidgets,
   TAVERN_REGEX_PLACEMENT,
   TAVERN_REGEX_SUBSTITUTE,
-} from '../../main/runtime/tavernCompat/l1';
+} from '@closure/creative-domains/runtime/tavernCompat/l1';
 
 const HULUHULU_PATH = process.env.CLOSURE_TAVERN_HULUHULU_PATH ?? '';
 
@@ -214,7 +213,7 @@ describe('tavernCompat L1 macroEngine', () => {
         '{{setvar::score::10}}{{addvar::score::5}}Score={{getvar::score}}',
         '{{setvar::tag::alpha}}{{addvar::tag::-beta}}Tag={{getvar::tag}}',
         'Pick={{random::sword::spear::bow}}',
-        'A   {{trim}}   B',
+        'A\n\n{{trim}}\n\nB',
       ].join('\n'),
       {
         user: 'Qingyu',
@@ -555,15 +554,10 @@ describe('tavernCompat L1 promptManager', () => {
       { role: 'tool' as const, tool_call_id: 'call_1', content: '{"ok":true}' },
     ];
 
-    for (const mode of [
-      'none',
-      'merge',
-      'semi',
-      'strict',
-      'merge_tools',
-      'semi_tools',
-      'strict_tools',
-    ] as const) {
+    // SillyTavern prompt-converters.js parity:
+    // - *_tools modes and `none` strictly preserve assistant(tool_calls) -> tool adjacency.
+    // - Non-*_tools modes (`merge`/`semi`/`strict`) strip `tool_calls` and convert `tool` -> `user`.
+    for (const mode of ['none', 'merge_tools', 'semi_tools', 'strict_tools'] as const) {
       const res = compileTavernPrompt(asset, {
         markers: { chatHistory: historyWithTools },
         postProcessing: mode,
@@ -573,14 +567,19 @@ describe('tavernCompat L1 promptManager', () => {
       expect(callIdx).toBeGreaterThan(-1);
       expect(res.messages[callIdx + 1]?.role).toBe('tool');
       expect(res.messages[callIdx + 1]?.tool_call_id).toBe('call_1');
-      if (
-        mode === 'semi' ||
-        mode === 'strict' ||
-        mode === 'semi_tools' ||
-        mode === 'strict_tools'
-      ) {
+      if (mode === 'semi_tools' || mode === 'strict_tools')
         expect(res.kvCacheHint.postHistorySystemCount).toBe(0);
-      }
+    }
+    for (const mode of ['merge', 'semi', 'strict'] as const) {
+      const res = compileTavernPrompt(asset, {
+        markers: { chatHistory: historyWithTools },
+        postProcessing: mode,
+      });
+      expect(res.messages.some((m) => m.role === 'tool' || Boolean(m.tool_calls?.length))).toBe(
+        false,
+      );
+      if (mode === 'semi' || mode === 'strict')
+        expect(res.kvCacheHint.postHistorySystemCount).toBe(0);
     }
 
     const strictStart = compileTavernPrompt(asset, {
@@ -802,53 +801,6 @@ describe('tavernCompat L1 paramAdapter', () => {
     expect(o3.assistantPrefill).toBeNull();
     expect(o3.clippedParams.some((c) => c.param === 'openai_max_tokens')).toBe(true);
     expect(o3.clippedParams.some((c) => c.param === 'top_k')).toBe(true);
-  });
-});
-
-describe('tavernCompat L1 widgetStripper', () => {
-  it('strips think/scene_status/mini_theater/ta_choices including nested blocks without touching prose', () => {
-    const input = [
-      '<think>spatial geometry <think>nested check</think> done</think>',
-      '',
-      '雨点敲在窗棂上，她推开了木门。',
-      '',
-      '“你迟到了。”她轻声说道。',
-      '',
-      '<scene_status>地点：旧书斋 | 时间：子时</scene_status>',
-      '<mini_theater>番外：<think>旁白</think>猫跳上桌案。</mini_theater>',
-      '<ta_choices>1. 追问\n2. 沉默</ta_choices>',
-    ].join('\n');
-
-    const res = stripWidgets(input);
-    expect(res.hadWidgets).toBe(true);
-    expect(res.cleanProse).toBe('雨点敲在窗棂上，她推开了木门。\n\n“你迟到了。”她轻声说道。');
-    expect(res.extractedWidgets.map((w) => w.tag)).toEqual([
-      'think',
-      'scene_status',
-      'mini_theater',
-      'ta_choices',
-    ]);
-    expect(res.extractedWidgets[0]!.nestedTags).toContain('think');
-    expect(res.extractedWidgets[2]!.nestedTags).toContain('think');
-    expect(res.extractedWidgets.every((w) => !w.unclosed)).toBe(true);
-  });
-
-  it('tolerates unclosed trailing widgets and orphan closing tags without swallowing prose', () => {
-    const r1 = stripWidgets('第一章正文保持完整。\n\n<scene_status>地点：港口 | 体力：80');
-    expect(r1.cleanProse).toBe('第一章正文保持完整。');
-    expect(r1.extractedWidgets).toHaveLength(1);
-    expect(r1.extractedWidgets[0]!.unclosed).toBe(true);
-
-    const r2 = stripWidgets('前段正文仍在</think>后段正文不丢失。');
-    expect(r2.cleanProse).toBe('前段正文仍在后段正文不丢失。');
-    expect(r2.extractedWidgets).toHaveLength(0);
-
-    const r3 = stripWidgets('<think>未闭合思考\n<scene_status>状态栏</scene_status>\n最终正文。');
-    expect(r3.cleanProse).toBe('最终正文。');
-    expect(r3.extractedWidgets.map((w) => ({ tag: w.tag, unclosed: w.unclosed }))).toEqual([
-      { tag: 'think', unclosed: true },
-      { tag: 'scene_status', unclosed: false },
-    ]);
   });
 });
 

@@ -37,6 +37,8 @@ import type {
 import type { AgentMessage } from '../src/shared/store/agentSlice';
 import { translate } from '../src/shared/i18n/useI18n';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useCraftStore } from '../src/shared/store/craftStore';
+import { useMaterialsStore } from '../src/shared/store/materialsStore';
 import { hasExplicitIconMapping } from '../src/features/agent-panel/fluentAgentIcons';
 import { groupTurns, type AssistantTurnBlock } from '../src/features/agent-panel/messageGrouping';
 import { toolIconNames, toolLabel, toolPresentation } from '../src/features/agent-panel/toolMeta';
@@ -166,6 +168,8 @@ describe('toolMeta registration & icon coverage for all 8 multimodal tools', () 
   });
 });
 
+const TEST_PROJECT = { path: 'C:/Projects/TestNovel', name: 'TestNovel', projectId: 'proj-01' };
+
 describe('AssistantTurnTrace multimodal browser handoff & auxiliary tool cards', () => {
   let browserResearchControlMock: ReturnType<typeof vi.fn>;
 
@@ -189,7 +193,7 @@ describe('AssistantTurnTrace multimodal browser handoff & auxiliary tool cards',
     useAppStore.setState({
       resolvedLocale: 'zh-CN',
       activePage: 'workbench',
-      currentProject: { path: 'C:/Projects/TestNovel', name: 'TestNovel', projectId: 'proj-01' },
+      currentProject: TEST_PROJECT,
     } as never);
   });
 
@@ -460,15 +464,13 @@ describe('MaterialsPage scope-aware 512MB local video vs 50MB docs/subtitles', (
         rootPath: 'C:/Users/Test/.closure/materials-library',
       }),
     };
-    useAppStore.setState({
-      resolvedLocale: 'zh-CN',
-      currentProject: { path: 'C:/Projects/TestNovel', name: 'TestNovel', projectId: 'proj-01' },
+    useAppStore.setState({ resolvedLocale: 'zh-CN', currentProject: TEST_PROJECT } as never);
+    useMaterialsStore.setState({
       materialsScope: 'project',
       materialsList: [],
       materialsListLoading: false,
       materialsListError: null,
       loadMaterialsList: vi.fn().mockResolvedValue(undefined),
-      loadCraftDistillLedgers: vi.fn().mockResolvedValue(undefined),
       materialsImporting: false,
       materialsImportProgress: null,
       materialsImportFeedback: {
@@ -481,7 +483,10 @@ describe('MaterialsPage scope-aware 512MB local video vs 50MB docs/subtitles', (
       },
       materialDetailId: null,
       materialDetail: null,
-      craftDistillLedgers: {},
+    } as never);
+    useCraftStore.setState({
+      loadCraftDistillLedgers: vi.fn().mockResolvedValue(undefined),
+      craftDistillLedgers: [],
       craftDistillProgress: {},
     } as never);
   });
@@ -512,9 +517,10 @@ describe('MaterialsPage scope-aware 512MB local video vs 50MB docs/subtitles', (
     expect(rejectedList).toHaveTextContent('oversized-lore.pdf — 超过 50MB');
 
     // Switch to global library scope: local video extensions are excluded and project-only reason is shown.
-    useAppStore.setState({
+    useMaterialsStore.setState({
       materialsScope: 'global',
       materialsImportFeedback: {
+        ok: true,
         imported: [],
         rejected: [{ name: 'ep01-cut.mkv', kind: 'unsupported-format' }],
         failed: [],
@@ -523,7 +529,7 @@ describe('MaterialsPage scope-aware 512MB local video vs 50MB docs/subtitles', (
     rerender(<MaterialsPage />);
 
     await waitFor(() => {
-      expect(dropzone).toHaveTextContent('本地视频仅支持导入「本项目」');
+      expect(dropzone).toHaveTextContent('打开项目后支持导入本地视频');
     });
     expect(fileInput.accept).not.toContain('.mp4');
     expect(container.querySelector('[data-rejected-list="true"]')).toHaveTextContent(
@@ -546,10 +552,7 @@ describe('CraftMediaTeachingView stale recheck honesty & SHA-256 anchor image ve
     (window as unknown as { closureDesktop: Record<string, unknown> }).closureDesktop = {
       fs: { readFileBinary: readFileBinaryMock },
     };
-    useAppStore.setState({
-      resolvedLocale: 'zh-CN',
-      currentProject: { path: 'C:/Projects/TestNovel', name: 'TestNovel', projectId: 'proj-01' },
-    } as never);
+    useAppStore.setState({ resolvedLocale: 'zh-CN', currentProject: TEST_PROJECT } as never);
 
     const makeTeaching = (imageHash: string, stale: boolean): CraftMediaTeaching => ({
       evidenceKind: 'media',
@@ -805,10 +808,7 @@ describe('MaterialMediaEvidenceSection global & project transcriptMappingData co
     (window as unknown as { closureDesktop: Record<string, unknown> }).closureDesktop = {
       fs: { readFile: readFileMock },
     };
-    useAppStore.setState({
-      resolvedLocale: 'zh-CN',
-      currentProject: { path: 'C:/Projects/TestNovel', name: 'TestNovel', projectId: 'proj-01' },
-    } as never);
+    useAppStore.setState({ resolvedLocale: 'zh-CN', currentProject: TEST_PROJECT } as never);
     const t = (k: string, v?: Record<string, string | number>) => translate('zh-CN', k, v);
 
     const { container } = render(
@@ -866,10 +866,7 @@ describe('MaterialMediaEvidenceSection global & project transcriptMappingData co
     (window as unknown as { closureDesktop: Record<string, unknown> }).closureDesktop = {
       fs: { readFile: readFileMock },
     };
-    useAppStore.setState({
-      resolvedLocale: 'zh-CN',
-      currentProject: { path: 'C:/Projects/TestNovel', name: 'TestNovel', projectId: 'proj-01' },
-    } as never);
+    useAppStore.setState({ resolvedLocale: 'zh-CN', currentProject: TEST_PROJECT } as never);
     const t = (k: string, v?: Record<string, string | number>) => translate('zh-CN', k, v);
 
     const { container } = render(

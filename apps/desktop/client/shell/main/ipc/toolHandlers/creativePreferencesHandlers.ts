@@ -7,7 +7,7 @@ import type { ToolHandler } from './types';
 import { creativePreferencesSchema } from '@closure/shared-contracts';
 import { applyNativeCreativeField } from './nativeCreativeFieldApply';
 import { checkCreativeFieldWriteAllowedForTrack } from './creativeFieldDualTrackGuard';
-import { getLogger } from '../../logger';
+import { getLogger } from '@closure/shell-core/logger';
 
 /** updates allowlist（五轴 + 自由备注；字段级 set，undefined 不覆盖）。 */
 const PREFERENCES_UPDATE_FIELDS = [
@@ -128,6 +128,16 @@ export const creativePreferencesUpdateHandler: ToolHandler = async (ctx) => {
       output:
         '创作偏好更新已跳过：没有提供可更新字段。请在 updates 中至少提供 ' +
         `${PREFERENCES_UPDATE_FIELDS.join(' / ')} 之一。`,
+      ...(autoApply
+        ? {
+            metadata: {
+              ok: false,
+              applied: false,
+              reason: 'no_change',
+              nativeLeafDisposition: { status: 'failed-no-effect' },
+            },
+          }
+        : {}),
     };
   }
 

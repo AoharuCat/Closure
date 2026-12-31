@@ -1,8 +1,4 @@
-/**
- * setting_md_update tool handler and accept-IPC persist core for `<project>/settings/*.md`.
- * Enforces safe slug/path boundaries, dual-track adult isolation, section-lock blind references,
- * and surgical span guards across suggest, autoApply, and `closure:accept-setting-md` replay.
- */
+/** setting_md_update tool handler and accept-IPC persist core for `<project>/settings/*.md`. */
 import { existsSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
@@ -19,161 +15,47 @@ import {
   describeGuardedSettingMdFailure,
   findForbiddenUpdateMetaKey,
 } from './settingMdSurgicalGuardBridge';
-import { isSafePath } from '../pathGuard';
-import { resolveProjectEffectiveRatingTrack } from '../showcaseExecutionPolicy';
-import { getDb } from '../../db/index';
-import { getProject, listProjects } from '../../db/projectRepository';
+import { isSafePath } from '@closure/shell-core/core/pathGuard';
+import { resolveProjectEffectiveRatingTrack } from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { getDb } from '@closure/storage-engine/db';
+import { getProject, listProjects } from '@closure/storage-engine/db/projectRepository';
+import { preWriteRefusal } from './preWriteNoEffect';
 import {
   collectProjectAdultMaterialRelKeys,
   collectProjectAdultVisualAssetRelKeys,
   hasRestrictedFrontmatterDocument,
   isProjectFileAdultRestricted,
   stripRestrictedTextBlocks,
-} from './restrictedBlockSanitizer';
-import { getLogger } from '../../logger';
-import { listSettingMdFiles } from '../../db/settingMdPaths';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
+import { getLogger } from '@closure/shell-core/logger';
+import { listSettingMdFiles } from '@closure/storage-engine/db/settingMdPaths';
+import {
+  isSafeSettingSlug,
+  pickConflictFreeSettingSlug,
+  registerSettingMdListFilesFn,
+  resolveSettingMdTarget,
+  slugifySettingDoc,
+} from '@closure/shell-core/core/settingSlug';
+export {
+  isSafeSettingSlug,
+  pickConflictFreeSettingSlug,
+  resolveSettingMdTarget,
+  slugifySettingDoc,
+};
+registerSettingMdListFilesFn(listSettingMdFiles);
 import { reindexSettingMd } from '../../db/settingMdIndexer';
 import type { ToolHandler } from './types';
-import { readNativeConsumedFile } from '../../runtime/nativeConsumedFiles';
+import { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
 import { nativeSettingFileMutation } from '../../runtime/nativeChapterSourceReceipt';
 import { applyNativeFormalSource } from './nativeFormalSourceApply';
-import { isProjectLockHeld, withProjectLock } from '../../fs/projectWriteLock';
-import { snapshotToLocalHistory } from '../../fs/localHistory';
+import { isProjectLockHeld, withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
+import { snapshotToLocalHistory } from '@closure/storage-engine/fs/localHistory';
 import { registerSelfWrite } from '../../fs/projectWatcher';
 import { scheduleBestEffortSdkNwmPostWriteRefresh } from '../../graphRag/applicationProduction';
-import { notifyUI } from '../toolNotify';
+import { notifyUI } from '@closure/shell-core/core/toolNotify';
+import { registerPiDurableHostPorts } from '@closure/shell-core/core/piDurableHostPorts';
 import { confirmProjectWritingStyleSync } from './styleConfirmationSync';
-import type { DocSummaryNativeContext } from '../../db/docSummaryNativeRoute';
-
-/** Slug length cap (Windows MAX_PATH headroom for <project>/settings/<slug>.md). */
-const SETTING_SLUG_MAX_LEN = 80;
-
-/** Max -2/-3/… conflict suffix attempts before falling back to a timestamped slug. */
-const MAX_CONFLICT_ATTEMPTS = 100;
-
-/** Windows reserved device names — a bare reserved slug would fail/unlink weirdly on win32. */
-const WINDOWS_RESERVED = new Set([
-  'con',
-  'prn',
-  'aux',
-  'nul',
-  'com1',
-  'com2',
-  'com3',
-  'com4',
-  'com5',
-  'com6',
-  'com7',
-  'com8',
-  'com9',
-  'lpt1',
-  'lpt2',
-  'lpt3',
-  'lpt4',
-  'lpt5',
-  'lpt6',
-  'lpt7',
-  'lpt8',
-  'lpt9',
-]);
-
-/**
- * Strict whitelist slugify for DERIVED slugs (title → filename): ASCII letters
- * / digits / `_` / `-` + CJK unified ideographs. Everything else collapses to
- * '-' so no path separator / traversal can survive (mirror slugifyCraftDoc,
- * Story 3.6 lesson). Empty result falls back to 'untitled'; Windows reserved
- * names get a suffix.
- */
-export function slugifySettingDoc(input: string): string {
-  const stem = input.replace(/\.md$/i, '');
-  let slug = stem
-    .replace(/[^\w一-鿿-]+/g, '-')
-    .replace(/-{2,}/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, SETTING_SLUG_MAX_LEN)
-    .replace(/^-+|-+$/g, '');
-  if (!slug) slug = 'untitled';
-  if (WINDOWS_RESERVED.has(slug.toLowerCase())) slug = `${slug}-doc`;
-  return slug;
-}
-
-/**
- * Validate an EXPLICIT settingId against the safe charset (reject, never
- * mangle — a mangled id would silently miss the existing target doc). Blocks
- * path separators, traversal ('..'), control chars + NUL (Story 3.6 lesson),
- * leading dots (hidden files), Windows reserved names, over-length slugs.
- */
-export function isSafeSettingSlug(input: string): boolean {
-  const s = input.trim();
-  if (!s || s.length > SETTING_SLUG_MAX_LEN) return false;
-  if (s !== input) return false; // surrounding whitespace → let the caller trim + retry
-  if (s.startsWith('.')) return false;
-  if (s.includes('..')) return false;
-  // Control chars + NUL (Story 3.6 lesson). Code-point loop, not a regex with unicode
-  // escapes (a literal NUL byte in source makes git treat the file as binary).
-  for (const ch of s) {
-    const code = ch.codePointAt(0) ?? 0;
-    if (code <= 0x1f || code === 0x7f) return false;
-  }
-  if (WINDOWS_RESERVED.has(s.toLowerCase())) return false;
-  // CR-08-16-013：'.' 不在白名单——派生 slugify 把 '.' 折成 '-'（slugifySettingDoc），显式 id 若
-  // 放行 '.' 同一 settingId 会经两路径落到不同文件（magic.system.md vs magic-system.md），身份空间
-  // 分叉。两处字符集保持一致（注释「same safe charset」如今为真）。
-  return /^[\w一-鿿][\w一-鿿-]*$/.test(s);
-}
-
-/**
- * Pick a conflict-free slug for create_file (never overwrite — mirror
- * pickConflictFreeSlug two faces): (a) same settingId anywhere under
- * settings/ (listSettingMdFiles resolves frontmatter ids + subfolders — a
- * same-id doc in settings/magic/ would shadow the new flat file), (b) an
- * existing file at the target path (catches unparseable docs the scan
- * skipped). Suffix -2/-3/… up to MAX, then a timestamped fallback.
- */
-export function pickConflictFreeSettingSlug(projectDir: string, baseSlug: string): string {
-  let existingIds: Set<string>;
-  try {
-    existingIds = new Set(listSettingMdFiles(projectDir).map((f) => f.settingId));
-  } catch (err) {
-    getLogger().warn(
-      { err: err instanceof Error ? err.message : String(err), projectDir },
-      '[setting_md] settings scan failed — falling back to file-existence conflict check',
-    );
-    existingIds = new Set();
-  }
-  const settingsDir = path.join(projectDir, 'settings');
-  const taken = (slug: string): boolean =>
-    existingIds.has(slug) || existsSync(path.join(settingsDir, `${slug}.md`));
-  if (!taken(baseSlug)) return baseSlug;
-  for (let n = 2; n <= MAX_CONFLICT_ATTEMPTS; n += 1) {
-    const candidate = `${baseSlug}-${n}`;
-    if (!taken(candidate)) return candidate;
-  }
-  return `${baseSlug}-${Date.now()}`;
-}
-
-/** Same concrete target algorithm for the native grant boundary and held-lock writer. */
-export function resolveSettingMdTarget(
-  projectDir: string,
-  params: Record<string, unknown>,
-): string {
-  const parsed = settingMdUpdateRequestSchema.parse(params);
-  if (parsed.settingId !== undefined) {
-    if (!isSafeSettingSlug(parsed.settingId)) throw new Error('workbench-setting-id-invalid');
-    const expectedPath = path.resolve(projectDir, 'settings', `${parsed.settingId}.md`);
-    if (
-      listSettingMdFiles(projectDir).some(
-        (file) =>
-          file.settingId === parsed.settingId && path.resolve(file.filePath) !== expectedPath,
-      )
-    )
-      throw new Error('workbench-setting-id-path-conflict');
-    return parsed.settingId;
-  }
-  const create = parsed.actions.find((action) => action.op === 'create_file');
-  if (!create || create.op !== 'create_file') throw new Error('workbench-setting-target-required');
-  return pickConflictFreeSettingSlug(projectDir, slugifySettingDoc(create.title));
-}
+import type { DocSummaryNativeContext } from '@closure/storage-engine/db/docSummaryNativeRoute';
 
 /**
  * Read the current doc text. Result-object (CR-08-16-110) — `ok:true` with
@@ -183,8 +65,7 @@ export function resolveSettingMdTarget(
  * a read error). Never throws (mirror the handler never-throws contract).
  */
 type ReadSettingMdResult =
-  | { ok: true; content?: string; byteSha256?: string }
-  | { ok: false; reason: string };
+  { ok: true; content?: string; byteSha256?: string } | { ok: false; reason: string };
 function readSettingMdFile(filePath: string): ReadSettingMdResult {
   try {
     if (!existsSync(filePath)) return { ok: true };
@@ -264,46 +145,39 @@ export async function applyAndPersistSettingMd(
     guardMode?: SurgicalGuardMode;
   },
 ): Promise<AcceptSettingMdResult> {
-  const persist = async (): Promise<AcceptSettingMdResult> => {
+  const persist = async () => {
     const settingsDir = path.join(projectDir, 'settings');
     const filePath = path.join(settingsDir, `${settingId}.md`);
-    if (!isSafePath(settingsDir, filePath)) {
-      return { ok: false, reason: `目标路径越出了设定文档目录（${filePath}）` };
-    }
-
+    if (!isSafePath(settingsDir, filePath))
+      return { ok: false as const, reason: `目标路径越出了设定文档目录（${filePath}）` };
     const read = readSettingMdFile(filePath);
-    if (!read.ok) {
+    if (!read.ok)
       return {
-        ok: false,
+        ok: false as const,
         reason: `无法读取当前文档（${read.reason}）——请检查文件权限，或确认它是常规文件`,
       };
-    }
-    const current = read.content;
-    const result = applySettingMdActionsGuarded(current, actions, {
+    const result = applySettingMdActionsGuarded(read.content, actions, {
       settingId,
       mode: hooks?.guardMode,
     });
-    if (!result.ok) {
+    if (!result.ok)
       return {
-        ok: false,
+        ok: false as const,
         reason: `${describeGuardedSettingMdFailure(result)}——文档可能与提议时已发生变化；请重新读取后再重新提议`,
       };
-    }
-
-    const effectiveAllowAdult =
+    const allowAdult =
       hooks?.allowAdult ?? resolveProjectEffectiveRatingTrack(projectDir).allowAdult;
     if (
-      !effectiveAllowAdult &&
+      !allowAdult &&
       (hasRestrictedFrontmatterDocument(result.content, SETTING_ADULT_STRIP_OPTS) ||
         hasInlineAdultRestrictedBlock(result.content))
     ) {
       return {
-        ok: false,
+        ok: false as const,
         reason:
           'dual-track-adult-write-denied: 目标设定文档包含限制级内容，当前全龄/公开轨道禁止写入',
       };
     }
-
     mkdirSync(settingsDir, { recursive: true });
     await hooks?.beforeWrite?.();
     snapshotToLocalHistory(projectDir, filePath, result.content);
@@ -311,47 +185,49 @@ export async function applyAndPersistSettingMd(
     atomicWriteFileSync(filePath, result.content, 'utf-8');
     if (settingId === 'style') await confirmProjectWritingStyleSync(projectDir);
     await hooks?.afterWrite?.();
-    let indexed: boolean;
-    try {
-      indexed = await reindexSettingMd(projectDir, filePath, {
-        nativeSummaryContext: hooks?.nativeSummaryContext,
-      });
-    } catch (err) {
-      if (
-        hooks?.nativeSummaryContext?.enhancedArmed ||
-        hooks?.nativeSummaryContext?.abortSignal.aborted
-      )
-        throw err;
-      indexed = false;
-      getLogger().warn(
-        { err: err instanceof Error ? err.message : String(err), filePath },
-        '[setting_md] direct reindex failed — file saved, watcher will recover the index',
-      );
-    }
-    try {
-      const { publishDerivedSourceFileBestEffort } = await import('../projectFileIpc');
-      await publishDerivedSourceFileBestEffort(projectDir, filePath, result.content);
-    } catch {
-      /* Best-effort derived bus publication */
-    }
-    const relSettingPath = path.relative(projectDir, filePath).replace(/\\/g, '/');
-    try {
-      notifyUI({ type: 'file:changed', projectPath: projectDir, path: relSettingPath });
-    } catch {
-      // non-fatal when running headless without Electron BrowserWindow
-    }
-    try {
-      scheduleBestEffortSdkNwmPostWriteRefresh({
-        projectPath: projectDir,
-        reason: 'setting_md_update',
-      });
-    } catch {
-      // best-effort
-    }
-    return { ok: true, settingId, filePath, appliedCount: result.appliedCount, indexed };
+    return { ok: true as const, filePath, n: result.appliedCount, content: result.content };
   };
-
-  return isProjectLockHeld(projectDir) ? persist() : withProjectLock(projectDir, persist);
+  const p = isProjectLockHeld(projectDir)
+    ? await persist()
+    : await withProjectLock(projectDir, persist);
+  if (!p.ok) return p;
+  const ns = hooks?.nativeSummaryContext;
+  let indexed: boolean;
+  try {
+    indexed = await reindexSettingMd(projectDir, p.filePath, { nativeSummaryContext: ns });
+  } catch (err) {
+    if (ns?.enhancedArmed || ns?.abortSignal.aborted) throw err;
+    indexed = false;
+    getLogger().warn(
+      { err: err instanceof Error ? err.message : String(err), filePath: p.filePath },
+      '[setting_md] direct reindex failed — file saved, watcher will recover the index',
+    );
+  }
+  const safe = (fn: () => unknown) =>
+    Promise.resolve()
+      .then(fn)
+      .catch(() => undefined);
+  await safe(async () =>
+    (await import('../projectFileIpc')).publishDerivedSourceFileBestEffort(
+      projectDir,
+      p.filePath,
+      p.content,
+    ),
+  );
+  await safe(() =>
+    notifyUI({
+      type: 'file:changed',
+      projectPath: projectDir,
+      path: path.relative(projectDir, p.filePath).replace(/\\/g, '/'),
+    }),
+  );
+  await safe(() =>
+    scheduleBestEffortSdkNwmPostWriteRefresh({
+      projectPath: projectDir,
+      reason: 'setting_md_update',
+    }),
+  );
+  return { ok: true, settingId, filePath: p.filePath, appliedCount: p.n, indexed };
 }
 
 function isSettingTargetAdultRestricted(
@@ -423,26 +299,27 @@ function isSettingTargetAdultRestricted(
  */
 export const settingMdUpdateHandler: ToolHandler = async (ctx) => {
   const { params, projectDir } = ctx;
+  const rawAutoApply = (params as Record<string, unknown> | undefined)?.autoApply === true;
+  const refuse = (output: string, reason: string) =>
+    preWriteRefusal('setting_md_update', output, rawAutoApply, reason);
   const rawActions = Array.isArray((params as Record<string, unknown>)?.actions)
     ? ((params as Record<string, unknown>).actions as unknown[])
     : [];
   const forbiddenMeta = findForbiddenUpdateMetaKey(rawActions);
-  if (forbiddenMeta) {
-    return {
-      title: 'setting_md_update',
-      output: `设定文档更新被拒：[frontmatter_span_forbidden] update_meta 禁止修改受保护元数据键 "${forbiddenMeta.key}"（第 ${forbiddenMeta.index + 1} 项操作）。`,
-    };
-  }
+  if (forbiddenMeta)
+    return refuse(
+      `设定文档更新被拒：[frontmatter_span_forbidden] update_meta 禁止修改受保护元数据键 "${forbiddenMeta.key}"（第 ${forbiddenMeta.index + 1} 项操作）。`,
+      'frontmatter_span_forbidden',
+    );
   const parsed = settingMdUpdateRequestSchema.safeParse(params);
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
-    return {
-      title: 'setting_md_update',
-      output:
-        `设定文档更新被拒：请求格式无效（${issue?.path.join('.') ?? '?'}：${issue?.message ?? '未知'}）。` +
+    return refuse(
+      `设定文档更新被拒：请求格式无效（${issue?.path.join('.') ?? '?'}：${issue?.message ?? '未知'}）。` +
         '请提供 settingId（区间编辑 / update_meta 必填；create_file 会从标题派生）+ 非空 actions 数组' +
         '（操作：create_file / replace_span / insert_after / remove_span / update_meta）。',
-    };
+      'invalid-action-schema',
+    );
   }
   const rawSettingId = parsed.data.settingId;
   const actions = parsed.data.actions;
@@ -452,15 +329,13 @@ export const settingMdUpdateHandler: ToolHandler = async (ctx) => {
   const hasCreate = actions.some((a) => a.op === 'create_file');
   let settingId: string;
   if (rawSettingId !== undefined) {
-    if (!isSafeSettingSlug(rawSettingId)) {
-      return {
-        title: 'setting_md_update',
-        output:
-          `设定文档更新被拒：settingId "${rawSettingId.slice(0, 40)}" 不是安全的标识符` +
+    if (!isSafeSettingSlug(rawSettingId))
+      return refuse(
+        `设定文档更新被拒：settingId "${rawSettingId.slice(0, 40)}" 不是安全的标识符` +
           '（路径分隔符 / ".." / 控制字符 / 前导点 / Windows 保留名会被拒绝）。' +
           '请使用简单标识符，如 "magic-system"（字母 / 数字 / 中文 / "-" / "_"）。',
-      };
-    }
+        'unsafe-setting-id',
+      );
     // Explicit id honored verbatim (create_file with an explicit id does NOT
     // get a -2 suffix — silently renaming an explicitly requested id would
     // contradict the request; a collision fails the apply loudly instead).
@@ -469,32 +344,25 @@ export const settingMdUpdateHandler: ToolHandler = async (ctx) => {
     const create = actions.find(
       (a): a is Extract<SettingMdAction, { op: 'create_file' }> => a.op === 'create_file',
     );
-    if (!create) {
-      // Unreachable (hasCreate just matched) — defensive, mirror the projector
-      // backstop convention: fail friendly instead of crashing on undefined.
-      return {
-        title: 'setting_md_update',
-        output: '设定文档更新被拒：解析标识符时缺少 create_file 操作。',
-      };
-    }
+    if (!create)
+      return refuse(
+        '设定文档更新被拒：解析标识符时缺少 create_file 操作。',
+        'missing-create-action',
+      );
     settingId = pickConflictFreeSettingSlug(projectDir, slugifySettingDoc(create.title));
   } else {
-    return {
-      title: 'setting_md_update',
-      output:
-        '设定文档更新被拒：区间编辑和 update_meta 必须提供 settingId' +
+    return refuse(
+      '设定文档更新被拒：区间编辑和 update_meta 必须提供 settingId' +
         '（只有 create_file 可以从标题派生）。请传入目标文档 id，如 "magic-system"。',
-    };
+      'missing-setting-id',
+    );
   }
 
   const settingsDir = path.join(projectDir, 'settings');
   const filePath = path.join(settingsDir, `${settingId}.md`);
   if (!isSafePath(settingsDir, filePath)) {
     getLogger().warn({ filePath }, '[setting_md] resolved path escaped settings root — refusing');
-    return {
-      title: 'setting_md_update',
-      output: `设定文档更新被拒：目标路径越出了设定文档目录（${filePath}）。`,
-    };
+    return refuse(`设定文档更新被拒：目标路径越出了设定文档目录（${filePath}）。`, 'path-escaped');
   }
 
   const ratingTrack = resolveProjectEffectiveRatingTrack(projectDir, {
@@ -504,11 +372,13 @@ export const settingMdUpdateHandler: ToolHandler = async (ctx) => {
     !ratingTrack.allowAdult &&
     isSettingTargetAdultRestricted(projectDir, filePath, settingId, actions)
   ) {
-    return {
-      title: 'setting_md_update',
-      output: `设定文档更新被拒：目标设定文档 "${settingId}" 属于限制级轨道内容，当前全龄/公开轨道禁止写入或提议修改。`,
-      metadata: { ok: false, applied: false, reason: 'dual-track-adult-write-denied', settingId },
-    };
+    return preWriteRefusal(
+      'setting_md_update',
+      `设定文档更新被拒：目标设定文档 "${settingId}" 属于限制级轨道内容，当前全龄/公开轨道禁止写入或提议修改。`,
+      autoApply,
+      'dual-track-adult-write-denied',
+      { extraMetadata: { settingId } },
+    );
   }
 
   // ── autoApply path: direct persist under the project lock ──
@@ -589,13 +459,9 @@ export const settingMdUpdateHandler: ToolHandler = async (ctx) => {
   // ── suggest path (default): project only, never write ──
   const read = readSettingMdFile(filePath);
   if (!read.ok) {
-    // CR-08-16-110：suggest 路径无外层 catch（autoApply 有），读失败在此友好拒——绝不抛穿
-    // never-throws 契约，也绝不把「读不了」当「不存在」（create_file 语义保护）。
     return {
       title: 'setting_md_update',
-      output:
-        `设定文档更新被拒：无法读取 ${filePath} 的当前内容（${read.reason}）。` +
-        '请检查文件权限、确认它是常规文件后重试。',
+      output: `设定文档更新被拒：无法读取 ${filePath} 的当前内容（${read.reason}）。请检查文件权限、确认它是常规文件后重试。`,
     };
   }
   const current = read.content;
@@ -639,3 +505,6 @@ export const settingMdUpdateHandler: ToolHandler = async (ctx) => {
     },
   };
 };
+registerPiDurableHostPorts({
+  settingMdApply: { applyAndPersistSettingMd: applyAndPersistSettingMd as never },
+});

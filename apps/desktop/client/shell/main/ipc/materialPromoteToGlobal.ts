@@ -5,23 +5,23 @@ import path from 'node:path';
 import type Database from 'better-sqlite3';
 import type { IpcMainInvokeEvent } from 'electron';
 import * as contracts from '@closure/shared-contracts';
-import { getDb } from '../db/index';
-import { derivedRelPathFor, materialIdFor } from '../db/materialId';
+import { getDb } from '@closure/storage-engine/db';
+import { derivedRelPathFor, materialIdFor } from '@closure/storage-engine/db/materialId';
 import * as indexer from '../db/materialIndexer';
-import * as projectRepo from '../db/projectRepository';
-import { isSqliteVecAvailable } from '../db/sqliteVecLoader';
+import * as projectRepo from '@closure/storage-engine/db/projectRepository';
+import { isSqliteVecAvailable } from '@closure/storage-engine/db/sqliteVecLoader';
 import { VECTOR_POLICIES } from '../db/vectorIntegration';
-import { isDeconPipelineInflight } from '../decon/deconInflight';
-import { getLogger } from '../logger';
+import { isDeconPipelineInflight } from '@closure/creative-domains/decon/deconInflight';
+import { getLogger } from '@closure/shell-core/logger';
 import {
   defineDomainAction,
   type DefineDomainActionOptions,
   type DomainActionContext,
 } from '../security/domainAction';
 import { canManageAuthorDualTrackProject } from './dualTrackShellHelpers';
-import { sendMaterialChanged } from './materialNotify';
-import { assertWithinProject } from './pathGuard';
-import { materialSourcePath } from './toolHandlers/materialIngest';
+import { sendMaterialChanged } from '@closure/shell-core/core/materialNotify';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
+import { materialSourcePath } from '@closure/shell-core/core/materialPaths';
 
 const DECON_TABLES = [
   'closure_decon_job',

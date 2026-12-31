@@ -16,24 +16,24 @@ vi.mock('electron', () => ({
   },
   app: { getPath: () => `${process.cwd()}/test-tmp-user-data-local-only-sentinel` },
 }));
-vi.mock('../main/ipc/configIpc', async (importOriginal) => ({
-  ...(await importOriginal<Record<string, unknown>>()),
+vi.mock('@closure/shell-core/config/modelConfigReaders', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@closure/shell-core/config/modelConfigReaders')>()),
   readModelConfigFromDisk: () => state.config,
 }));
 
-import { createEmptyProjectDocument } from '../main/sync/projectMigrations';
-import { saveProject } from '../main/sync/localProjectRepository';
+import { createEmptyProjectDocument } from '@closure/storage-engine/sync/projectMigrations';
+import { saveProject } from '@closure/storage-engine/sync/localProjectRepository';
 import {
   LocalOnlyModelBlockedError,
   resolveModelForProject,
-} from '../main/runtime/modelGateway/localOnlyPolicy';
+} from '@closure/pi-runtime-host/runtime/modelGateway/localOnlyPolicy';
 import {
   nativeInputForProject,
   resolveNativeModelRefForProject,
   resolveUnifiedLocalOnlyTarget,
-} from '../main/runtime/modelGateway/localOnlyAdapters';
-import { ModelResolutionError, resolveModel } from '../main/runtime/modelGateway/modelResolution';
-import type { UnifiedSlotOneShotParams } from '../main/runtime/piDurable/slotOneShotSupport';
+} from '@closure/pi-runtime-host/runtime/modelGateway/localOnlyAdapters';
+import { ModelResolutionError, resolveModel } from '@closure/pi-runtime-host/runtime/modelGateway/modelResolution';
+import type { UnifiedSlotOneShotParams } from '@closure/pi-runtime-host/runtime/piDurable/slotOneShotSupport';
 
 const root = mkdtempSync(join(tmpdir(), 'closure-local-only-sentinel-'));
 

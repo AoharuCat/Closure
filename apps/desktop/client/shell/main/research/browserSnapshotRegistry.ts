@@ -8,18 +8,18 @@ import type {
 } from '@closure/shared-contracts/contracts/browser-research';
 import { getMaterialRow, upsertMaterialRow } from '../db/materialIndexer';
 import { resolveProjectWorkIdentity } from '../fs/sourceObserver';
-import { assertWithinProject } from '../ipc/pathGuard';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
 import {
   assertNotShowcaseSandboxWrite,
   resolveProjectEffectiveRatingTrack,
-} from '../ipc/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { resolveConservativeArtifactRatingScope } from '../ipc/dualTrackShellHelpers';
-import { derivedRelPathFor, materialIdFor } from '../ipc/toolHandlers/materialIngest';
+import { derivedRelPathFor, materialIdFor } from '@closure/shell-core/core/materialPaths';
 import {
   BrowserSnapshotStore,
   type BrowserSnapshotRegistration,
   type BrowserSnapshotRegistry,
-} from './browser/snapshotStore';
+} from '@closure/media-research/research/browser/snapshotStore';
 
 const hash = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
 const sourcePattern = /^materials\/\.browser\/([0-9a-f-]{36})\/([0-9a-f-]{36})\/evidence\.json$/;

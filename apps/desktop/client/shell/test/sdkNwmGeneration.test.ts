@@ -1,7 +1,7 @@
 import Database from 'better-sqlite3';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Json, SdkNwmOperationResult, SourceRef } from '@closure/shared-contracts';
-import { canonicalJsonHash } from '../main/runtime/storeRuntimeCore';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import {
   acquireSdkNwmLease,
   activateSdkNwmGeneration,
@@ -16,7 +16,7 @@ import {
   releaseSdkNwmLease,
   stageSdkNwmGeneration,
   type SdkNwmGenerationPayload,
-} from '../main/graphRag/generationRepository';
+} from '@closure/storage-engine/graphRag/generationRepository';
 import { SdkNwmGenerations } from '../main/graphRag/generation';
 import { prepareSdkNwmIndexView } from '../main/graphRag/indexProjection';
 import type { NarrativeReadScope } from '../main/db/narrativeReadQualification';

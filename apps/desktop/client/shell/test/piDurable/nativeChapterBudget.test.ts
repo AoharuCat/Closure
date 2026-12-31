@@ -9,7 +9,6 @@ import {
   type NativeReadContext,
   type TextGenerationResponse,
 } from '@closure/shared-contracts';
-
 const fixtureScope = vi.hoisted(() => ({
   current: {
     projectPath: '',
@@ -23,29 +22,31 @@ vi.mock('../../../../agent/src/runtime/chainNodeScope', () => ({
     chainNodeId: fixtureScope.current.nativeExecution.nodeId,
   }),
 }));
-vi.mock('../../main/ipc/modelGatewayIpc', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../main/ipc/modelGatewayIpc')>();
-  const config = {
-    keys: ['writer', 'review', 'verify'].map((id) => ({
-      id,
-      name: id,
-      protocol: 'openai-compatible' as const,
-      baseUrl: 'https://chapter-fixture.invalid/v1',
-      apiKey: 'synthetic',
-      models: [{ id: `${id}-native`, alias: id, capability: 'text' as const, enabled: true }],
-    })),
-  };
-  return {
-    resolveModel: (ref: { keyId: string; modelId: string }) => actual.resolveModel(ref, config),
-    handleGenerateText: async () => {
-      throw new Error('real transport forbidden');
-    },
-    handleGenerateTextStream: async () => {
-      throw new Error('real transport forbidden');
-    },
-  };
-});
-vi.mock('../../main/ipc/configIpc', () => ({
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, async (importOriginal) => {
+    const actual = await importOriginal<typeof import('../../main/ipc/modelGatewayIpc')>();
+    const config = {
+      keys: ['writer', 'review', 'verify'].map((id) => ({
+        id,
+        name: id,
+        protocol: 'openai-compatible' as const,
+        baseUrl: 'https://chapter-fixture.invalid/v1',
+        apiKey: 'synthetic',
+        models: [{ id: `${id}-native`, alias: id, capability: 'text' as const, enabled: true }],
+      })),
+    };
+    return {
+      resolveModel: (ref: { keyId: string; modelId: string }) => actual.resolveModel(ref, config),
+      handleGenerateText: async () => {
+        throw new Error('real transport forbidden');
+      },
+      handleGenerateTextStream: async () => {
+        throw new Error('real transport forbidden');
+      },
+    };
+  }),
+);
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({
     keys: ['writer', 'review', 'verify'].map((id) => ({
       id,
@@ -56,6 +57,8 @@ vi.mock('../../main/ipc/configIpc', () => ({
       models: [{ id: `${id}-native`, alias: id, capability: 'text', enabled: true }],
     })),
   }),
+}));
+vi.mock('@closure/shell-core/config/configPathsAndSecrets', () => ({
   encrypt: () => {
     throw new Error('credentials forbidden');
   },
@@ -63,8 +66,9 @@ vi.mock('../../main/ipc/configIpc', () => ({
     throw new Error('credentials forbidden');
   },
 }));
-vi.mock('../../main/ipc/projectIpc', () => ({ getSenderWatchedProjectDir: () => undefined }));
-
+vi.mock('@closure/shell-core/core/watchedProjectRegistry', () => ({
+  getSenderWatchedProjectDir: () => undefined,
+}));
 import { setTaskSlotResolver } from '@closure/desktop-agent';
 import {
   createNativeChapterOperation,
@@ -78,9 +82,9 @@ import {
 import {
   createGatewayModels,
   type GatewayDispatchCall,
-} from '../../main/runtime/piDurable/modelsGateway';
-import { captureNativeOperation } from '../../main/runtime/piDurable/nativeOperation';
-import { currentNativePreparationContext } from '../../main/runtime/piDurable/nativePreparationWitness';
+} from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { captureNativeOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
+import { currentNativePreparationContext } from '@closure/pi-runtime-host/runtime/piDurable/nativePreparationWitness';
 import { rmBestEffort } from './piDurableFixture';
 import {
   createNativeChapterSourceValidator,
@@ -90,7 +94,6 @@ import { readChapterSource } from '../../main/db/chapterChunkIndexer';
 import { chapterReadHandler } from '../../main/ipc/toolHandlers/chapterHandlers';
 import { createHash } from 'node:crypto';
 import { spawn, execFileSync } from 'node:child_process';
-
 const rootDir = mkdtempSync(join(tmpdir(), 'chapter-original-native-'));
 const coldPhase = process.env.ORISON_BOOK_COLD_PHASE;
 const hosts: ClosureDialogueHost[] = [];
@@ -322,7 +325,6 @@ afterEach(async () => {
   while (hosts.length) await hosts.pop()!.close();
 });
 afterAll(() => rmBestEffort(rootDir));
-
 describe.skipIf(coldPhase !== undefined)(
   'native original chapter budget and cold controls (local fake provider)',
   () => {

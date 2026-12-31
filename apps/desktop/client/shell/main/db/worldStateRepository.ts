@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
-import * as yaml from 'yaml';
+import { readProjectDocumentRecordReadonlyCached } from '@closure/storage-engine/sync/projectShardedReader';
 import {
   applyPatches,
   assembleWorldSnapshot,
@@ -43,17 +43,20 @@ import {
   sourceBoundAnnotationsSchema,
   worldPublicationEvidenceSchema,
 } from '@closure/shared-contracts/server';
-import { getDb } from './index';
-import { canonicalJsonHash } from '../runtime/storeRuntimeCore';
-import { invalidateSdkNwmProject } from './sdkNwmSchema';
-import { buildProjectChapterTrackMap } from '../ipc/showcaseExecutionPolicy';
+import { getDb } from '@closure/storage-engine/db';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
+import { invalidateSdkNwmProject } from '@closure/storage-engine/db/sdkNwmSchema';
+import { buildProjectChapterTrackMap } from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   isRestrictedJsonRecord,
   pruneRestrictedJsonValue,
   stripRestrictedTextBlocks,
-} from '../ipc/toolHandlers/restrictedBlockSanitizer';
-import { rewriteSubjectRefsInValue } from './worldSubjectIdMigration';
-import { decodeEpistemicMetaJson, encodeEpistemicMetaJson } from './worldPatchEpistemicCodec';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
+import { rewriteSubjectRefsInValue } from '@closure/storage-engine/db/worldSubjectIdMigration';
+import {
+  decodeEpistemicMetaJson,
+  encodeEpistemicMetaJson,
+} from '@closure/storage-engine/db/worldPatchEpistemicCodec';
 import {
   DERIVED_BASIS_REPLAY_DEPTH_CAP,
   REPLAY_BASIS_JSON_MAX_CHARS,
@@ -61,7 +64,7 @@ import {
   SOURCE_BASIS_MAX_REFS,
   readChapterSummaryGeneration,
   type ChapterSummaryGenerationRow,
-} from './worldStateBasisConstants';
+} from '@closure/storage-engine/db/worldStateBasisConstants';
 
 export {
   DERIVED_BASIS_REPLAY_DEPTH_CAP,
@@ -87,7 +90,7 @@ export function scheduleEpistemicVectorSync(projectId: string): void {
     try {
       do {
         epistemicSyncPending.delete(pid);
-        const { getProjectById } = await import('./projectRepository');
+        const { getProjectById } = await import('@closure/storage-engine/db/projectRepository');
         const rec = getProjectById(pid);
         if (!rec?.path || rec.deletedAt || !existsSync(rec.path)) break;
         const { resolveProductionThreeWayEmbedder } = await import(
@@ -95,9 +98,15 @@ export function scheduleEpistemicVectorSync(projectId: string): void {
         );
         const embedder = await resolveProductionThreeWayEmbedder(pid);
         if (!embedder) break;
-        const { openProjectSqliteDatabase } = await import('./projectDatabase');
-        const { syncEpistemicBeliefVectors } = await import('./epistemicDistortedVectorIndex');
-        const { resolveEquivalentSpaceKeys } = await import('./vectorSpaceProbe');
+        const { openProjectSqliteDatabase } = await import(
+          '@closure/storage-engine/db/projectDatabase'
+        );
+        const { syncEpistemicBeliefVectors } = await import(
+          '@closure/storage-engine/db/epistemicDistortedVectorIndex'
+        );
+        const { resolveEquivalentSpaceKeys } = await import(
+          '@closure/storage-engine/db/vectorSpaceProbe'
+        );
         const projectDb = openProjectSqliteDatabase(rec.path);
         await syncEpistemicBeliefVectors({
           db: projectDb,
@@ -1520,11 +1529,7 @@ export function resetWorldState(projectId: string): void {
     // 检索行跨会话存活同样违 DERIVED 契约）。
     deleteChapterSummaryRetrievalRows(projectId, 'project_id = ?', [projectId]);
     db.prepare('DELETE FROM closure_chapter_summary WHERE project_id = ?').run(projectId);
-    // ── Story 8.2：弧摘要级联清理（mirror 8.1 summary 级联点位，design §4）──
-    // 正文重写（reset = 全量重提取）则弧审读的正文失真 → 摘要/findings 全失依据，保守清弧摘要行
-    // （DERIVED 可重跑大审重建）。beats 本体住 project.yaml arc_registry——归用户/写手管理，不自动清。
-    db.prepare('DELETE FROM closure_arc_summary WHERE project_id = ?').run(projectId);
-    // ── Story 8.7：mention 账级联清理（mirror 8.1 summary / 8.2 弧摘要同点位）──
+    // ── Story 8.7：mention 账级联清理（mirror 8.1 summary 同点位）──
     // patches/slices 全删 → 在场升格/状态对拍两通道依据清零（申报通道本就章级，重提取后下次写章重收）
     // → 留着即 stale。保守清全账（DERIVED：record_episode_mentions 保守重扫 / 下次写章重收重建）。
     db.prepare('DELETE FROM closure_mention WHERE project_id = ?').run(projectId);
@@ -2241,16 +2246,10 @@ const chapterEpRefs = (ch: Record<string, unknown>): string[] => [
         .map((v) => v.trim())
     : []),
 ];
-const readProjectYamlForRadar = (projectPath?: string): Record<string, unknown> | undefined => {
-  if (!projectPath?.trim()) return undefined;
-  const yamlPath = path.resolve(projectPath, 'project.yaml');
-  if (!existsSync(yamlPath)) return undefined;
-  try {
-    return asObj(yaml.parse(readFileSync(yamlPath, 'utf8').replace(/^\uFEFF/, '')));
-  } catch {
-    return undefined;
-  }
-};
+const readProjectYamlForRadar = (projectPath?: string) =>
+  projectPath?.trim()
+    ? (readProjectDocumentRecordReadonlyCached(path.resolve(projectPath)) ?? undefined)
+    : undefined;
 const isAdultWorldText = (text?: string): boolean =>
   Boolean(text && stripRestrictedTextBlocks(text, WORLD_RADAR_ADULT_PRUNE) !== text);
 

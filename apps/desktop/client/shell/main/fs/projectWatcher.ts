@@ -14,12 +14,22 @@ import {
   hasMacosSystemJunkSegment,
   normalizeUnicodePath,
 } from '@closure/shared-contracts';
-import { watchDir, type DirWatcher } from './watchFactory';
-import { projectWriteKey } from './projectWriteLock';
-import { assertSafePath } from '../ipc/pathGuard';
-import { notifyUI } from '../ipc/toolNotify';
-import { getLogger } from '../logger';
+import { watchDir, type DirWatcher } from '@closure/storage-engine/fs/watchFactory';
+import { projectWriteKey } from '@closure/storage-engine/fs/projectWriteLock';
+import { assertSafePath } from '@closure/shell-core/core/pathGuard';
+import { invalidateChapterTrackCache } from '@closure/shell-core/core/ratingTrackPolicy';
+import { notifyUI } from '@closure/shell-core/core/toolNotify';
+import { getLogger } from '@closure/shell-core/logger';
 import { reportExternalChangeObservation } from './sourceObserver';
+import {
+  invalidateCanonShardSerializationCache,
+  isCanonShardFilePath,
+  setCanonShardSelfWriteNotifier,
+} from '@closure/storage-engine/sync/projectCanonShards';
+import {
+  PROJECT_FILE,
+  invalidateParsedProjectDocumentCache,
+} from '@closure/storage-engine/sync/projectDocumentCache';
 
 let activeWatcher: DirWatcher | null = null;
 let activeDir: string | null = null;
@@ -113,8 +123,39 @@ function scheduleNotify() {
     if (!projectPath) return;
     // task2 source lifecycle（S3）：外改 intake——watcher 面只承载未被自写抑制吞掉的变更
     // （best-effort 输入，不是保证每个事件到达；重开对账兜底）。intake 内部 try/catch，
-    // 观察失败永不阻断 UI 刷新主流程。只映射 project.yaml 与 chapters/*.md 两个 owned 域。
-    for (const rel of paths) reportExternalChangeObservation(projectPath, rel);
+    // 观察失败永不阻断 UI 刷新主流程。只映射 project.yaml（含 canon/*.yaml 分片）与 chapters/*.md 两个 owned 域。
+    let projectDocChanged = false;
+    let observedProjectDoc = false;
+    let chapterTrackChanged = false;
+    for (const rel of paths) {
+      const normalized = rel.replace(/\\/g, '/').replace(/^\/+/, '');
+      if (normalized === PROJECT_FILE || isCanonShardFilePath(normalized)) {
+        projectDocChanged = true;
+        if (!observedProjectDoc) {
+          observedProjectDoc = true;
+          invalidateParsedProjectDocumentCache(path.join(projectPath, PROJECT_FILE));
+          invalidateCanonShardSerializationCache(projectPath);
+          reportExternalChangeObservation(projectPath, PROJECT_FILE);
+        }
+        continue;
+      }
+      if (
+        normalized.startsWith('chapters/') ||
+        normalized === 'settings/writing-rules.json' ||
+        normalized === 'settings/chapter-rule-overrides.json' ||
+        normalized === '.closure/writing-rules.json' ||
+        normalized === '.closure/chapter-rule-overrides.json' ||
+        normalized === '.orison/writing-rules.json' ||
+        normalized === '.orison/chapter-rule-overrides.json'
+      ) {
+        chapterTrackChanged = true;
+      }
+      reportExternalChangeObservation(projectPath, rel);
+    }
+    if (chapterTrackChanged) invalidateChapterTrackCache(projectPath);
+    if (projectDocChanged) {
+      notifyUI({ type: 'outline:changed', projectPath });
+    }
     // Emit the concrete changed paths so the renderer can reload exactly the
     // affected open tabs (and detect external edits/deletes). An empty `paths`
     // (filename unavailable on some platforms) still triggers a tree rescan.
@@ -128,6 +169,7 @@ export function watchProject(projectDir: string): void {
   if (activeDir === resolved && activeWatcher) return;
 
   unwatchProject();
+  setCanonShardSelfWriteNotifier(registerSelfWrite);
 
   try {
     activeWatcher = watchDir(resolved, (_event, filename) => {

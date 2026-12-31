@@ -1,81 +1,19 @@
 # ── worldState ──
 worldState:
-  title: "世界状態"
-  noProject: "世界状態を表示するにはプロジェクトを開いてください。"
-  segmentLabel: "世界ビュー"
-  segmentTime: "時点"
-  segmentSubject: "主体"
-  searchPlaceholder: "主体を検索…"
-  searchTimePlaceholder: "時点を検索…"
-  noMatch: "一致する主体がありません"
-  noMatchQuery: "「{query}」に一致する主体がありません"
-  noMatchTimeQuery: "「{query}」に一致する時点がありません"
-  subjectsEmpty: "主体がまだありません"
-  activeStripLabel: "直近の登場・アクティブ"
+  title: 世界サンドボックス
+  noProject: プロジェクトを開くと世界サンドボックスを表示できます。
   timePoint: "第 {t} 時点"
   timePointNamed: "{label} · 第 {t} 時点"
-  anchorActivity: "{subjects} 主体 · {patches} 変更"
-  anchorSceneTitle: "「{title}」"
-  lastChangeAt: "最終変化：第 {t} 時点"
-  neverWritten: "登録済み・変更なし"
-  totalCounts: "{subjects} 主体 · {patches} 変更 · {anchors} 時点"
-  emptyTitle: "本文から世界状態がまだ抽出されていません"
-  emptyDescription: "1 章書き終えると、世界状態が自動的に生成されてここに表示されます。"
   loading: "世界状態を読み込み中…"
   errorTitle: "世界状態の読み込みに失敗しました"
   retry: "再試行"
-  extracting: "世界を抽出中…"
-  refresh: "更新"
   back: "戻る"
-  backToTime: "時点一覧へ戻る"
-  backToSubject: "主体一覧へ戻る"
-  rawHint: "原文：{raw}"
-  axesFilterLabel: "軸で絞り込み"
-  sceneTitle: "シーン「{title}」"
-  sliceSummary: "{subjects} 主体 · {patches} 変更"
   sliceNoChanges: "この時点に変更はありません。"
-  axisFilteredEmpty: "現在の軸フィルターに一致する変更はありません。"
-  groupPatchesCount: "{count} 件の変更"
-  enterSubject: "この主体の変更をすべて表示"
-  replayTargetNow: "リプレイ：現在"
-  replayTargetAt: "リプレイ：{target}"
-  replayTargetLabel: "{label} · 第 {t} 時点"
-  replayTargetBare: "第 {t} 時点"
-  replayHint: "時点横の丸点またはハサミボタンをクリックするとその時点からリプレイできます"
-  replayBackHint: "クリックで現在に戻る"
-  cutHere: "この時点からリプレイ"
-  cutHereAt: "第 {t} 時点へ切り戻す"
-  snapshotTitle: "スナップショット"
-  snapshotScopeLatest: "最新状態"
-  snapshotScopeAt: "第 {t} 時点の状態"
-  snapshotCount: "{count} 項目"
-  snapshotDrillHint: "項目をクリックして変更履歴を追跡"
   snapshotEmpty: "この時点ではまだ状態がありません（すべての変更より前）。"
-  pathDrillLabel: "絞り込み："
-  pathDrillHint: "この項目の全変更履歴"
-  clearPathFilter: "クリア"
-  laterFolded: "リプレイ時点より後の {count} 件の変更を非表示中 — クリックで現在に戻る"
-  subjectNoChanges: "この主体にはまだ変更記録がありません。"
   jumpToScene: "シーンへ移動"
-  jumpToSceneNoChapter: "このシーンに対応する章が見つかりません"
   clearSearch: "検索をクリア"
-  resetFilters: "フィルターをリセット"
   openSettingCard: "設定カードを開く"
-  openSettingCardMissing: "関連する設定カードが存在しません"
   locateOnAtlas: "世界図鑑で位置を特定"
-  spatialSync:
-    cardTitle: "地図空間同期の通知"
-    syncAction: "図鑑で一括同期"
-    targetsCount: "{count} 箇所の地図要素に関係"
-    disposition:
-      impact: "変更要確認"
-      locked: "保護ロック中"
-      stale: "根拠が期限切れ"
-      unknown: "状態要確認"
-  issueLabels:
-    broken-relative: "基準欠落"
-    invalid-op: "無効な操作"
-    spatial-sync: "空間同期待ち"
   valueLayers:
     objective: "客観"
     reader_perceived: "読者認識"
@@ -89,6 +27,10 @@ worldState:
     location: "地点"
     organization: "組織"
     entity: "未登録主体"
+    golden_finger: 特殊能力
+    rule: ルール
+    lore: 設定
+    concept: 概念
   axisLabels:
     physical: "物理"
     cognitive: "認識"
@@ -131,113 +73,88 @@ worldState:
     military_strength: "戦力"
     faction: "所属勢力"
     group: "所属グループ"
-  modeLabel: "世界状態タブ"
-  modeStateStream: "推移タイムライン"
-  modeSystemTables: "システム表"
-  modeUndercurrent: "暗流クロック"
-  origins:
-    amendment: "作者修正"
-    undercurrent: "暗流変化"
+    injury: 負傷
+    health: 体調
+    goal: 目標
+    secret: 秘密
+    affiliation: 所属
+    weapon: 武器
+    defense: 防御
+    effect: 効果
+    power: 力
+    state: 状態
   sim:
-    subtitle: "自律キャラ {actors} 名アクティブ · {ripples} 件待機中"
-    loading: "暗流クロックを読み込み中…"
-    errorTitle: "暗流クロックの読み込みに失敗しました"
-    bridgeUnavailableTitle: "暗流クロックは未接続です"
-    bridgeUnavailableDesc: "現在の実行環境に世界シミュレーションサービスがまだ接続されていません。しばらくしてから再試行するか、アプリを再起動してください。"
-    autonomyLabel: "世界の自律度"
-    modePassive: "台帳記録のみ"
+    loading: 舞台裏の動きを読み込み中…
+    errorTitle: 舞台裏の動きを読み込めませんでした
+    autonomyLabel: 進行モード
+    modePassive: 事実のみ記録
     modePassiveTip: "本文からの客観状態抽出のみを行い、舞台裏の自動推論はすべて一時停止します（手動推論と履歴閲覧は維持）。"
-    modeAuto: "暗流自律進化"
-    modeAutoTip: "推奨既定値：ストーリーユニットの節目や大きな場面転換時に自律キャラとマクロクロックを自動推論し、自動チェックと安全アンカー保存のうえ静かに記録します。"
-    modeEmergent: "高創発モード"
+    modeAuto: 舞台裏を自動進行
+    modeAutoTip: 推奨：章の区切りや大きな時間経過で主要人物や勢力イベントを自動進行し、検証後に安全な記録点を静かに保存します。
+    modeEmergent: 自由展開
     modeEmergentTip: "複数キャラの裏での同盟、資源争奪、変動の激しさを許容します。群像権謀劇や多勢力抗争の章に適しています。"
-    passivePausedHint: "現在は台帳記録のみモードのため、舞台裏の自動変化は停止中です。"
-    legacySilentHint: "現在はサイレント互換モードです。「暗流自律進化」に切り替えると自動進行が有効になります。"
-    runUnitBtn: "このユニットの暗流を推論"
+    passivePausedHint: 事実のみ記録モードです。執筆後の自動進行は停止していますが、手動で1回実行できます。
+    runUnitBtn: 手動で1回実行
     runningUnitBtn: "推論中…"
-    runningStatusBar: "このユニットの舞台裏の暗流と因果の波紋を推論中…"
-    rollbackBtn: "前回をロールバック"
-    rollbackTipAvailable: "章の原稿には一切触れず、直前の推論前に保存された安全アンカーへ状態を戻します。"
-    rollbackTipAnchor: "章の原稿には触れず、安全アンカー #{anchor} より前の状態へ戻します。"
+    rollbackBtn: 前回を取り消す
+    rollbackTipAvailable: 執筆済みの本文には触れず、直前の舞台裏記録のみを取り消します。
     rollbackTipEmpty: "ロールバック可能な推論スナップショットがありません"
-    rollbackConfirmTitle: "前回の暗流推論を取り消しますか？"
-    rollbackConfirmDesc: "直前の舞台裏推論で書き込まれたキャラの行動・因果の波紋・裏関係・システム表連動値を取り消します。本文の章原稿は変更されません。"
-    rollbackConfirmOk: "ロールバックを確定"
-    rollbackSuccess: "前回の暗流推論をロールバックしました"
-    rollbackFailed: "ロールバック失敗：{reason}"
-    runSuccess: "このユニットの暗流推論を完了し、安全アンカーに保存しました"
-    runFailed: "暗流推論に失敗：{reason}"
-    modeSaved: "世界の自律度を「{mode}」に切り替えました"
-    modeFailed: "自律度の切り替えに失敗：{reason}"
-    overrideSuccess: "この暗流の処理状態を更新しました"
-    overrideFailed: "暗流状態の更新に失敗：{reason}"
-    sectionActorsTitle: "自律キャラアジェンダ"
-    sectionActorsInfo: "中核のアクティブキャラのみを追跡し（他の脇役は干渉せず）、認識盲点と保護ロックの境界を厳守します。"
-    actorsEmpty: "現在アクティブな中核キャラのアジェンダはありません。"
-    showMoreActors: "残り {count} 名のキャラを表示"
-    collapseMoreActors: "その他のキャラを折りたたむ"
-    actorLockedTip: "保護ロック有効：暗流推論は中核設定を勝手に変更しません"
-    actorStatusNearFlip: "離反間近"
+    rollbackConfirmTitle: 前回の舞台裏進行を取り消しますか？
+    rollbackConfirmDesc: 舞台裏の記録（人物計画、連鎖反応、関係変化、ルール表の連動値）のみを戻します。本文は変更されません。
+    rollbackConfirmOk: 取り消す
+    rollbackSuccess: 前回の進行を取り消しました
+    rollbackFailed: 取り消し失敗：{reason}
+    runSuccess: 舞台裏の進行を完了し、安全アンカーに保存しました
+    runFailed: 進行失敗：{reason}
+    modeFailed: 進行モードの切り替えに失敗：{reason}
+    overrideSuccess: 対応状態を更新しました
+    overrideFailed: 状態の更新に失敗：{reason}
+    sectionActorsTitle: 主要人物の舞台裏計画
+    actorsEmpty: 進行中の主要人物の計画はありません。
+    actorLockedTip: 編集ロック保護中：核となる人物設定は変更されません
+    actorStatusNearFlip: 決裂寸前
     actorStatusFlipped: "一線突破"
-    actorStatusAdvancing: "順調に進行"
-    actorProgressAria: "{name} のアジェンダと離反圧力 {pct}%"
-    flipThreshold: "離反臨界 {pct}%"
+    actorProgressAria: "{name} の離反リスク {pct}%"
+    flipThreshold: 離反リスク {pct}%
     actorStepProgress: "進捗 {done}/{total} ステップ"
-    nextCollisionAt: "次の交差地点：約 {episode}"
-    nextCollisionUnknown: "交差章は未確定"
-    focusOnGraph: "相関ボードでフォーカス"
-    openActorCard: "設定カードを開く"
-    sectionMacroTitle: "マクロ勢力と世界カウントダウン"
-    macroEmpty: "現在進行中のマクロカウントダウンや勢力アラートはありません。"
+    nextCollisionAt: 衝突予定：{episode}頃
+    nextCollisionUnknown: 衝突章は未確定
+    focusOnGraph: 相関図で表示
+    openActorCard: 設定を編集
+    sectionMacroTitle: 勢力・大事件カウントダウン
+    macroEmpty: 進行中の勢力・大事件カウントダウンはありません。
     clockRemaining: "残り {remaining} マス"
     clockTriggered: "発動済み"
-    openSystemTable: "システム表を見る"
-    openAtlas: "図鑑を見る"
-    macroTableAlertTitle: "システム表の臨界警告"
+    openSystemTable: ルール表を見る
+    openAtlas: 地図で見る
+    macroTableAlertTitle: ルール表しきい値アラート
     macroAtlasPressureTitle: "図鑑情勢圧力"
-    macroPressureBadge: "圧力 {pct}%"
-    sectionFeedTitle: "直近の暗流と因果の波紋"
-    feedEmpty: "到着待ちの因果の波紋や最近の舞台裏アクションはありません。"
-    auditBlockedBanner: "{count} 件の暗流は作者ロックまたは制約に触れたため適用を保留中です"
-    ripplesSubheading: "まもなく到着する因果の波紋"
-    recentMovesSubheading: "最近の舞台裏アクション"
+    sectionFeedTitle: 連鎖反応と今後のイベント
+    feedEmpty: 発生待ちの連鎖反応や最近の動きはありません。
+    auditBlockedBanner: 作者ロックや制約により {count} 件の舞台裏変化が保留中です
     rippleEtaEpisode: "{episode} 頃に到着予定"
     rippleArrived: "到着済み"
-    rippleManifested: "本文反映済み"
+    rippleManifested: 本文に反映済み
     rippleChannelLabel: "伝達経路：{channel}"
     rippleChannels:
       instant_magical: "秘法通信"
       express_courier: "早馬急便"
       merchant_rumor: "商路の噂"
       heavy_logistics: "重装輜重"
-    showReason: "理由を表示"
-    hideReason: "理由を閉じる"
-    showMoreFeed: "残り {count} 件の更新を表示"
-    collapseMoreFeed: "更新を折りたたむ"
-    deferOrIgnore: "この暗流を延期／無視"
-    deferNextUnit: "次のストーリーユニットへ延期"
-    deferCustomEpisode: "指定した章へ延期…"
-    deferCustomPlaceholder: "例：第 26 章"
-    deferCustomApply: "延期を確定"
-    ignoreItem: "この暗流を静かに無視"
+    deferNextUnit: 次の章へ延期
+    ignoreItem: この連鎖を無視
     restoreItem: "追跡を再開"
-    mutedGroupTitle: "無視／延期済み（{count}）"
-    undercurrentOverlayTitle: "舞台裏の暗流累積記録"
     episodeFallback: "第 {id} 章"
-    starterPackBtn: "ジャンルスターター"
-    starterPackTitle: "題材別に世界シミュレーションスターターを一括適用"
-    starterPackDesc: "推奨の自律度モードへ自動調整し、題材特有の勢力カウントダウンと自律キャラアジェンダ雛形を事前読み込みします。"
+    starterPackBtn: ジャンル別テンプレート
+    starterPackTitle: ジャンル別テンプレートを適用
+    starterPackDesc: 推奨モードに合わせ、代表的な勢力カウントダウンと主要人物の計画テンプレートを読み込みます。
     starterPackRecommendedBadge: "作品に適合"
-    starterPackMeta: "勢力クロック {clocks} 件 · 自律キャラ雛形 {actors} 件"
-    actionFailed: "操作に失敗しました"
-    starterPackAppliedToast: "スターターパック「{name}」を適用しました：勢力クロック {clocks} 件、アクタークロック {actors} 件を作成しました。"
-    starterPackAlreadyAppliedToast: "スターターパック「{name}」は既に適用済みです（重複 {skipped} 件をスキップしました）。"
-    starterPackFailedToast: "スターターパックの適用に失敗しました：{error}"
+    starterPackMeta: 大事件 {clocks} 件 · 人物計画テンプレート {actors} 件
+    starterPackAppliedToast: テンプレート「{name}」を適用：勢力 {clocks} 件、人物計画 {actors} 件を作成しました。
+    starterPackAlreadyAppliedToast: テンプレート「{name}」は適用済みです（重複 {skipped} 件をスキップ）。
+    starterPackFailedToast: テンプレート適用に失敗：{error}
   systemTables:
-    tablesSubtitle: "{tables} 表 · {rows} 行"
     createTable: "新規システム表"
-    openWideEditor: "ワイド画面で編集"
-    openWideEditorHint: "設定ページのワイドビューでカスタムシステム表・列定義・履歴スナップショットを編集"
     editTableSchema: "表構造を編集"
     deleteTable: "表を削除"
     deleteTableConfirmTitle: "カスタムシステム表を削除しますか？"
@@ -340,7 +257,7 @@ worldState:
       timeScrubNow: "現在の最新"
       timeScrubPoint: "第 {t} 時点"
       timeScrubCustomPlaceholder: "時点番号"
-      timeScrubApply: "断面を表示"
+      timeScrubApply: 章ごとに確認
       timeScrubBanner: "第 {t} 時点の過去スナップショットを表示中（{applied} 件の変更を適用済み、以降の {future} 件を非表示）"
       returnToLive: "最新状態に戻る"
       dataSection: "データ編集エリア"
@@ -368,7 +285,7 @@ worldState:
       resetDraftBtn: "未確定の変更を破棄"
       dryRunBtn: "ドライラン試算"
       commitBtn: "変更を確定"
-      mutationCommitted: "システム表の変更を確定して保存しました"
+      mutationCommitted: "システム表の変更を保存しました"
       dryRunPassedTitle: "ドライラン合格（データベース未書き込み）"
       dryRunFailedTitle: "ドライランで阻止：{count} 件の不変条件に違反"
       dryRunNoChanges: "この操作による数値変化はありません。"
@@ -400,14 +317,158 @@ worldState:
       noMetricColumn: "投影可能な指標列が現在の表にありません"
       configureHint: "関連地点列が未指定の場合は行キーで地図地点との照合を試みます。「表構造を編集」で明示的に紐付け可能です。"
       emptyRows: "地点別に集計できるデータ行がまだありません。"
-  sandboxReadonlyBanner: デモサンドボックスの読み取り専用モード：閲覧は自由ですが、編集と手動ティックはロックされています。
   tables:
-    sandboxReadonlyBanner: デモサンドボックスの読み取り専用モード：システム表・時点履歴・HUD プレビュー・監査ログは自由に閲覧できます（新規作成・編集・削除はロックされています）。
-  undercurrent:
-    sandboxReadonlyBanner: デモサンドボックスの読み取り専用モード：アクター・勢力クロック・因果リップルは自由に閲覧できます（手動ティック・ロールバック・自律度変更はロックされています）。
-  deepInquiryGap: 前後の因果欠落を追及
-  deepInquirySlicePrompt: 世界状態の時点「{anchor}」を軸に、その前後の因果連鎖、情報格差の変化、未解消の抜け漏れを段階的に追及してください。
-  deepInquirySubjectPrompt: 世界状態の主体「{name}」（種別：{category}）について、各時点での変遷における因果の断絶、動機の欠落、前後への波及を深掘りしてください。
+    sandboxReadonlyBanner: サンプル本（閲覧専用）：ルール表、履歴、執筆参考、変更記録は自由に閲覧できます。作成・編集・削除はロックされています。
+  epistemic:
+    tier:
+      actor: 当事者
+      witness: 目撃
+      inferred: 推論
+      hearsay: 伝聞
+      rumorFalse: 誤った噂
+    tierTooltip: 認識の出所：{tier}
+    defaultTierNote: 信頼度が未設定のため、既定の区分で表示しています
+    conflictCountNote: 矛盾する噂が {count} 件あります
+    bannerTitle: 噂の矛盾 {conflicts} · 古い認識 {outdated}
+    collapse: 折りたたむ
+    expandDetails: 詳細を表示
+    conflictGroupTitle: 噂の矛盾 ({count})
+    outdatedGroupTitle: 古い認識 ({count})
+    knownTruthPrefix: 既知の事実：
+    rumorClaimPrefix: 噂の内容：
+    staleBeliefPrefix: 人物の古い認識：
+    currentWorldPrefix: 現在の事実：
+    stripAria: 認識区分で絞り込み
+# ── worldSandbox ──
+# 世界沙盘整页（Wave A1）
+worldSandbox:
+  tabsLabel: 世界サンドボックスのタブ
+  tabUndercurrent: 舞台裏の動き
+  tabEpistemic: 情報格差
+  tabTables: 数値・ルール表
+  tabHistory: 変化記録
+  readonlyPill: サンプル本（閲覧専用）
+  feedFilterAll: すべて
+  feedFilterInFlight: 進行中
+  feedFilterArrived: 反映済み
+  promoteActor: 主要人物に追加
+  promoteActorTitle: 人物を舞台裏計画の追跡対象に追加
+  promoteActorEmpty: 追加できる他の人物はいません
+  promoteActorSearch: 人物を検索…
+  actorSafe: 安定（制御下）
+  actorSurfacePrefix: 表向き：
+  actorHiddenPrefix: 水面下：
+  actorDeferBtn: 行動を保留
+  epistemic:
+    filterAll: すべて
+    searchPlaceholder: 人物や事実を検索…
+    onlyGapSwitch: 認識差のみ表示
+    alertsFalseTitle: 誤った噂を信じている
+    alertsOutdatedTitle: 情報が古い
+    alertsEmptyTitle: 認識は一致しています
+    alertsEmptyDesc: 現在、すべての人物の情報は最新状況と一致しています。
+    believedWrongPrefix: 認識：
+    truthPrefix: 真相：
+    stalePrefix: 旧情報：
+    latestPrefix: 最新：
+    compareOnGraph: 相関図で視点を比較
+    matrixCorner: 重要な事実 \ 人物
+    matrixEmptyTitle: 情報格差の記録はまだありません
+    matrixEmptyDesc: 執筆して事実を抽出すると、各人物の把握度合いがここに一覧表示されます。
+    badgeFalse: 誤認
+    badgeOutdated: 古い
+    inspectorPlaceholder: セルをクリックすると根拠と情報源を表示します。
+    inspectorSource: 情報源：{tier}
+    inspectorFocusGraph: 根拠を確認
+    highlightInMatrix: マトリクスで表示
+    factTitles:
+      identity_blue_rose_vigil: 蒼薔薇の夜番の正体
+      world_echo_canal_retreat: 19年前の反響水路封鎖
+      event_greenhouse_silver_glow: 第三温室の銀青の光
+      rumor_belltower_13th_chime: 十三番目の夜鐘の噂
+      event_greenhouse_light_cause: 温室の発光の真因
+  tables:
+    quickShorthandBtn: 速記で作成
+    detailDesignerBtn: 詳細作成
+    spatialLinked: 地図連動
+    chipNum: 数値 num
+    chipStr: 文字 str
+    chipBool: 真偽 bool
+    chipEnum: 選択 enum
+    chipList: タグ list
+    chipProg: 進捗 prog
+    presetCultivationSpec: realm:enum(練気|築基|金丹|元嬰)=練気 境界 | level:num>=1=1 レベル | hp:num(0..100)[pt]=100 体力 | exp:prog(lv->level;100,300,800) 経験値 | tags:list 状態タグ
+    presetFactionSpec: name:str 勢力名 | treasury:num>=0[万両] 財源 | morale:num(0..100)[%] 士気 | stance:enum(同盟|中立|敵対)=中立 態度 | active:bool=true 稼働
+    presetCluesSpec: clue:str 手がかり概要 | progress:num(0..100)[%] 解明度 | verified:bool=false 確認済み | holder:str 所持者 | tags:list タグ
+    shorthandErr:
+      empty: 列速記は空にできません
+      missing_colon: '{col} 列目：":" 区切りがありません'
+      duplicate_key: "{col} 列目：列キー「{key}」が重複しています"
+      invalid_key: "{col} 列目：列キー「{key}」が無効です"
+      enum_empty: "{col} 列目：enum() の選択肢は空にできません"
+      calc_empty: "{col} 列目：calc() の計算式は空にできません"
+      invalid_level_ref: "{col} 列目：levelColRef「{key}」が無効です"
+      invalid_prog_thresholds: "{col} 列目：prog のしきい値が無効です"
+      invalid_max_ref: "{col} 列目：maxColRef が無効です"
+      invalid_range: "{col} 列目：数値範囲が無効です"
+      unknown_spec: "{col} 列目：型指定「{raw}」を認識できません"
+      invalid_default: "{col} 列目：「{key}」の初期値「{raw}」が無効です"
+    shorthandSectionCopy: 速記行をコピー
+    shorthandCopied: 速記定義をコピーしました
+    shorthandDialogTitle: 6要素速記テーブル作成
+    shorthandDialogDesc: 1行の簡潔な書式でステータスカードや管理表を作成し、列をリアルタイムに確認できます。
+    shorthandTableName: 表の名前
+    shorthandTableNamePlaceholder: 例：主人公ステータス
+    shorthandTableId: 表ID
+    shorthandTableIdPlaceholder: 例：hero_vitals
+    shorthandModeLabel: 表の形式
+    typeShortText: 文字
+    typeShortNum: 数値
+    typeShortCurrency: 通貨
+    typeShortBool: 切替
+    typeShortEnum: 選択
+    typeShortList: タグ
+    typeShortCooldown: 待機
+    typeShortProg: 進捗
+    typeShortFormula: 計算
+    shorthandModeCard: カード型
+    shorthandModeTable: 複数行表
+    shorthandChipsLabel: 要素を挿入
+    shorthandPresetsLabel: 定番テンプレート
+    shorthandPresetCultivation: 修練ステータス
+    shorthandPresetFaction: 勢力リソース表
+    shorthandPresetClues: 手がかり進捗表
+    shorthandInputLabel: 列速記（| または改行で区切り）
+    shorthandPreviewTitle: 列プレビュー（{count} 列）
+    shorthandPreviewEmpty: 上の要素チップを押すか入力すると列構成を確認できます。
+    shorthandPreviewColKey: キー名
+    shorthandPreviewColLabel: 表示名
+    shorthandPreviewColType: 種別
+    shorthandPreviewColExtra: 範囲 / 選択肢 / 単位
+    shorthandSubmit: ルール表を作成
+    shorthandReadonlyHint: サンプル本は閲覧専用です。構文プレビューは可能ですが作成はロックされています。
+    listSearchPlaceholder: 表を絞り込み…
+    groupRuleTracker: ルール追跡
+    groupAttributeSheet: 人物カード
+    groupFaction: 勢力と資源
+    groupOther: その他台帳
+  history:
+    viewBySubject: 人物・対象別
+    viewByTime: 時系列別
+    searchPlaceholder: 人物・場所・道具を検索…
+    searchTimePlaceholder: 章や時点を検索…
+    rewindLabel: 巻き戻し：
+    rewindNow: 最新状態
+    rewindAt: 第 {t} 時点
+    snapshotTitle: 当時の状態
+    changesTitle: 変化の内訳
+    selectHintTitle: 左から項目を選択
+    selectHintDesc: 人物・場所・時点を選ぶと、当時の状態と変化明細を並べて表示します。
+    axisAll: すべて
+    originUndercurrent: 舞台裏から
+    changesCount: "{count} 件の変化"
+    sliceEntitiesCount: "{subjects} 対象 · {patches} 件の変化"
+    emptyTimeline: 変化記録はまだありません。1章執筆すると自動抽出されます。
 
 # ── characterGraph ──
 characterGraph:
@@ -687,8 +748,8 @@ characterGraph:
     amendmentOrigin: "作者による改訂"
     deferRelated: "関連する暗流を保留／無視"
   chessDetail:
-    paneLabel: "自律キャラ詳細"
-    tierBadge: "{tier} 級自律キャラ"
+    paneLabel: "キャラ行動の詳細"
+    tierBadge: "{tier} 級重要キャラ"
     tabMoves: "キャラ動向"
     tabRelations: "盤面関係"
     agendaSection: "現在の独立アジェンダ"
@@ -724,6 +785,34 @@ characterGraph:
     exportFailed: キャラポスターパックの書き出しに失敗しました：{error}
     exportingBtn: ポスター書き出し中...
     exportBtn: キャラポスターパック書き出し
+  v2:
+    timelineToggle: 章タイムライン
+    searchPlaceholder: 人物や関係を検索…
+    savedDot: 保存済み
+    tableView: 表
+    exportJson: 関係データを書き出し (JSON)
+    historyBtn: 操作履歴
+    historyTitle: 操作と取り消し履歴
+    historyEmpty: 記録された編集操作はありません
+    zoomOut: 縮小
+    zoomIn: 拡大
+    isolatedShown: 孤立人物：表示 ({count})
+    isolatedHidden: 孤立人物：非表示 ({count})
+    legendBtn: 凡例
+    legendBaseline: 作者基準（実線）
+    legendEvolved: 変化後の関係（実線）
+    tierGroupS: 中心人物 · S
+    tierGroupA: 主要人物 · A
+    tierGroupOther: 脇役・未接続
+    relationFilterLabel: 関係を絞り込み
+    filterAll: すべて ({count})
+    filterDiscrepancy: 認識差あり
+    filterUndercurrent: 舞台裏の動き
+    colEndpoints: 関連人物
+    colRelation: 関係と説明
+    colTrack: 状態
+    noActiveAgenda: 進行中の計画はありません
+    relationCountShort: "{count} 件の関連"
 
 # ── timeline ──
 timeline:
@@ -826,6 +915,13 @@ timeline:
   createAndSwitchConfirmMsg: "ノード {oid} を基点に IF ブランチ「{to}」を作成して即座に切り替えます。「{from}」上の未保存変更は自動で安全に退避されます。"
   branchSwitched: "ブランチ「{branch}」へ切り替えました"
   branchSwitchedAutoSaved: "元のブランチを自動保存して「{branch}」へ切り替えました"
+  commitStatus:
+    aiTaskEnded: "AI タスク終了"
+    completed: "完了"
+    error: "エラー"
+    aborted: "中止"
+    interrupted: "中断"
+    paused: "一時停止"
   milestoneCategories:
     chapter-settle: "章の確定"
     safety-anchor: "安全アンカー"

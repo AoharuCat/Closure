@@ -29,11 +29,16 @@ import {
 } from '../writing-rules/writingRulesApi';
 import { AutoGrowTextarea } from './AutoGrowTextarea';
 import { OutlineHint } from './OutlineSectionHeading';
+import {
+  deriveVolumeRuleMode as deriveRuleMode,
+  saveWritingRulesClearingPhase,
+  shouldClearOverrideBeforeWrite,
+  type VolumeTitleRuleMode,
+} from './phaseTitleRuleHelpers';
 import './outlineMirrorPrecheck.css';
 
 type Translate = (key: string, vars?: Record<string, string | number>) => string;
-
-export type VolumeTitleRuleMode = 'follow_default' | 'preset_hook' | 'custom_pattern';
+export type { VolumeTitleRuleMode };
 
 export interface PhaseTitleRuleQuickCardProps {
   phaseId: string;
@@ -69,9 +74,7 @@ const RULE_MODE_ORDER: readonly VolumeTitleRuleMode[] = [
   'custom_pattern',
 ];
 
-/**
- * 解析样题输入：仅按换行、中英文逗号、顿号或分号切分，绝不切碎样题内部的破折号 `——` 或冒号 `：/:`。
- */
+/** 解析样题输入：仅按换行、中英文逗号、顿号或分号切分，绝不切碎样题内部的破折号 `——` 或冒号 `：/:`。 */
 export function parseSampleTitlesInput(raw: string): string[] {
   return raw
     .split(/[\r\n,，、;；]+/)
@@ -79,12 +82,6 @@ export function parseSampleTitlesInput(raw: string): string[] {
     .filter((item) => item.length > 0)
     .map((item) => (item.length > 60 ? item.slice(0, 60) : item))
     .slice(0, 5);
-}
-
-function deriveRuleMode(override: VolumeChapterTitleRule | undefined): VolumeTitleRuleMode {
-  if (!override || override.enabled === false) return 'follow_default';
-  if (override.presetCardId && !override.customRulePrompt?.trim()) return 'preset_hook';
-  return 'custom_pattern';
 }
 
 export function PhaseTitleRuleQuickCard({
@@ -221,13 +218,18 @@ export function PhaseTitleRuleQuickCard({
   }, [config, phaseId, projectPath]);
 
   const flushPersist = useCallback(
-    async (nextConfig: WritingRulesConfig, seq: number) => {
+    async (nextConfig: WritingRulesConfig, seq: number, resetPhaseId?: string) => {
       if (!projectPath) return;
       inFlightCountRef.current += 1;
       setSavingState('saving');
       try {
-        const saved = await saveProjectWritingRules(projectPath, nextConfig);
-        if (seq === persistSeqRef.current && !saveTimerRef.current) {
+        const saved = await saveWritingRulesClearingPhase(
+          projectPath,
+          nextConfig,
+          resetPhaseId,
+          () => seq === persistSeqRef.current,
+        );
+        if (saved && seq === persistSeqRef.current && !saveTimerRef.current) {
           setConfig(saved);
           latestConfigRef.current = saved;
           setSavingState('saved');
@@ -244,7 +246,7 @@ export function PhaseTitleRuleQuickCard({
   );
 
   const schedulePersist = useCallback(
-    (nextConfig: WritingRulesConfig, immediate = false) => {
+    (nextConfig: WritingRulesConfig, immediate = false, resetPhaseId?: string) => {
       userMutatedRef.current = true;
       const seq = ++persistSeqRef.current;
       setConfig(nextConfig);
@@ -257,13 +259,12 @@ export function PhaseTitleRuleQuickCard({
         saveTimerRef.current = undefined;
       }
       if (!projectPath) return;
-      if (immediate) {
-        void flushPersist(nextConfig, seq);
-      } else {
+      if (immediate) void flushPersist(nextConfig, seq, resetPhaseId);
+      else {
         setSavingState('saving');
         saveTimerRef.current = setTimeout(() => {
           saveTimerRef.current = undefined;
-          void flushPersist(latestConfigRef.current, seq);
+          void flushPersist(latestConfigRef.current, seq, resetPhaseId);
         }, SAVE_DEBOUNCE_MS);
       }
     },
@@ -293,20 +294,19 @@ export function PhaseTitleRuleQuickCard({
       storeProjectRules ??
       latestConfigRef.current;
     const prevOverrides = { ...baseConfig.chapterTitlePolicy.volumeOverrides };
-    const nextRule = updater(prevOverrides[phaseId]);
-    if (nextRule === null) {
-      delete prevOverrides[phaseId];
-    } else {
-      prevOverrides[phaseId] = nextRule;
-    }
+    const prevRule = prevOverrides[phaseId];
+    const nextRule = updater(prevRule);
+    if (nextRule === null) delete prevOverrides[phaseId];
+    else prevOverrides[phaseId] = nextRule;
     const nextConfig: WritingRulesConfig = {
       ...baseConfig,
-      chapterTitlePolicy: {
-        ...baseConfig.chapterTitlePolicy,
-        volumeOverrides: prevOverrides,
-      },
+      chapterTitlePolicy: { ...baseConfig.chapterTitlePolicy, volumeOverrides: prevOverrides },
     };
-    schedulePersist(nextConfig, immediate);
+    schedulePersist(
+      nextConfig,
+      immediate,
+      shouldClearOverrideBeforeWrite(prevRule, nextRule) ? phaseId : undefined,
+    );
   };
 
   const handleModeSwitch = (mode: VolumeTitleRuleMode) => {
@@ -408,7 +408,7 @@ export function PhaseTitleRuleQuickCard({
 
   const handleFillDemoSample = () => {
     if (locked) return;
-    const demoRaw = '沉沦——The Revolution, 灰烬——The Awakening';
+    const demoRaw = '序幕：转生猫娘, 逃亡——先活过今晚';
     setSampleInputText(demoRaw);
     updateVolumeOverride(
       (prev) => ({
@@ -607,8 +607,8 @@ export function PhaseTitleRuleQuickCard({
             />
           </div>
 
-          <ContentTransition transitionKey={activeMode}>
-            {/* 2A. 流派钩子模板（8 类内置钩子，R18 按项目尺度显隐） */}
+          <ContentTransition transitionKey={activeMode} className="outline-title-rule-transition">
+            {/* 2A. 流派钩子模板（9 类内置模板，含 minimal_punch，R18 按项目尺度显隐） */}
             {activeMode === 'preset_hook' && (
               <div className="outline-title-rule-row">
                 <span className="outline-title-rule-label">
@@ -660,7 +660,7 @@ export function PhaseTitleRuleQuickCard({
               </div>
             )}
 
-            {/* 2B. 自然语言规律 + 示范样题（支持「沉沦——The Revolution」触发自动标点与长度豁免） */}
+            {/* 2B. 自然语言规律 + 示范样题（支持冒号/破折号自动标点与长度豁免） */}
             {activeMode === 'custom_pattern' && (
               <div className="outline-title-rule-custom-grid">
                 <div className="outline-title-rule-row">

@@ -6,6 +6,7 @@ import {
   type WorkbenchDiscussionPlan,
 } from '@closure/shared-contracts';
 import { z } from 'zod';
+import { readLeaderPersonaConfig, sanitizePersonaQuirksFromText } from '../prompt/leaderPersona';
 import { defineTool } from './define';
 import { registry } from './registry';
 import { logger } from '../logger';
@@ -128,10 +129,15 @@ export function buildCouncilMemberVars(
   perspective: string,
   instruction?: string,
 ): Record<string, string> {
+  const cleanTopic = sanitizePersonaQuirksFromText(topic).text;
+  const cleanPerspective = sanitizePersonaQuirksFromText(perspective).text;
+  const cleanInstruction = instruction?.trim()
+    ? sanitizePersonaQuirksFromText(instruction).text
+    : '（无特别指令，按常规议事）';
   return {
-    topic,
-    perspective,
-    instruction: instruction?.trim() ? instruction : '（无特别指令，按常规议事）',
+    topic: cleanTopic,
+    perspective: cleanPerspective,
+    instruction: cleanInstruction,
     round: COUNCIL_ROUND_V1,
     othersOutput: COUNCIL_OTHERS_OUTPUT_V1,
   };
@@ -143,7 +149,27 @@ export const planCouncilDiscussionTool = defineTool({
     'Create an immutable council discussion plan specifying goal, method, 1-3 members, per-member perspective/instruction, and target models. When discussing workbench drafts, include the exact version refs returned by workbench_read_draft in draftRefs so each member reviews the frozen text verbatim. Use interpreted-current-author-request (quoting an exact verbatim excerpt from the current author turn or ask_author reply in basis.excerpt) only when the author explicitly requested this council format in the current turn; otherwise use proposal and wait for author selection. Execution mode alone does not imply council consent, and any revision or new round requires a new plan.',
   parameters: workbenchDiscussionRequestSchema,
   async execute(raw, ctx) {
-    const params = workbenchDiscussionRequestSchema.parse(raw);
+    const parsed = workbenchDiscussionRequestSchema.parse(raw);
+    let persona = null;
+    try {
+      persona = await readLeaderPersonaConfig({
+        projectPath: ctx.projectPath,
+        sessionId: ctx.sessionId,
+      });
+    } catch {
+      persona = null;
+    }
+    // 保留 basis.excerpt 原文引证不做任何改写，仅清洗发往议会子代理的议题/目标/席位指令。
+    const params = {
+      ...parsed,
+      topic: sanitizePersonaQuirksFromText(parsed.topic, persona).text,
+      objective: sanitizePersonaQuirksFromText(parsed.objective, persona).text,
+      members: parsed.members.map((member) => ({
+        ...member,
+        perspective: sanitizePersonaQuirksFromText(member.perspective, persona).text,
+        instruction: sanitizePersonaQuirksFromText(member.instruction, persona).text,
+      })),
+    };
     if (
       !ctx.skillExecutor?.planWorkbenchDiscussion ||
       !ctx.skillExecutor.readWorkbenchDiscussion ||
@@ -260,7 +286,6 @@ export const dispatchCouncilMemberTool = defineTool({
       const {
         content,
         terminal: _terminal,
-        nativeArcLocator: _arc,
         nativeAtlasSyncReviewLocator: _atlas,
         ...identity
       } = result;

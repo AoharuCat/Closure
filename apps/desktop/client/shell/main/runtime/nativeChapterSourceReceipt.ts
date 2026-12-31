@@ -1,22 +1,35 @@
-import type {
-  PiNativeChapterSourceReceipt,
-  PiNativeOperationRef,
-  PiNativeConsumedFileState,
-  PiNativeSettingSource,
-  AuthorProfileTargetWitness,
+import {
+  PI_NATIVE_CHAPTER_SOURCE_WRITE_TOOL_IDS,
+  type PiNativeChapterSourceReceipt,
+  type PiNativeOperationRef,
+  type PiNativeConsumedFileState,
+  type PiNativeSettingSource,
+  type AuthorProfileTargetWitness,
 } from '@closure/shared-contracts';
-import { isUtf8 } from 'node:buffer';
 import { createHash } from 'node:crypto';
 import { closeSync, openSync, readSync } from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
+export {
+  NativeChapterSourceReceiptError,
+  readNativeChapterProjectDocument,
+  readNativeChapterProjectDocumentWithSha,
+  readNativeChapterProjectDocumentWithShaReadonly,
+  type NativeChapterProjectDocumentRead,
+} from '@closure/storage-engine/fs/nativeProjectDocument';
 import {
-  readNativeProjectDocumentCached,
-  readNativeProjectDocumentFresh,
-} from './nativeProjectDocumentCache';
+  NativeChapterSourceReceiptError,
+  readNativeChapterProjectDocumentWithShaReadonly,
+  type NativeChapterProjectDocumentRead,
+} from '@closure/storage-engine/fs/nativeProjectDocument';
+import {
+  creativeSourceSchema,
+  observeNativeChapterCreativeSource,
+  observeCreativeFieldBaseline,
+  OVERVIEW_META_KEYS,
+} from '@closure/shell-core/core/creativeFieldBaseline';
 import {
   sha256,
-  creativeSourceSchema,
   nativeChapterSourceMutationSchema,
   nativeChapterSourceTargetIdentity,
   type NativeChapterCreativeSource,
@@ -24,41 +37,44 @@ import {
   type NativeChapterSourceTarget,
 } from './nativeChapterSourceSchemas';
 export {
+  observeNativeChapterCreativeSource,
+  nativeConsumedFileStateSchema,
   nativeChapterSourceMutationSchema,
   nativeChapterSourceTargetIdentity,
   type NativeChapterCreativeSource,
   type NativeChapterSourceMutation,
   type NativeChapterSourceTarget,
-} from './nativeChapterSourceSchemas';
-import { getProject } from '../db/projectRepository';
+};
+import { getProject } from '@closure/storage-engine/db/projectRepository';
 import { readWorldSourceProjection, type WorldSourceProjection } from '../db/worldStateRepository';
-import { isProjectLockHeld, withProjectLock } from '../fs/projectWriteLock';
-import { assertWithinProject } from '../ipc/pathGuard';
+import { isProjectLockHeld, withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
+import { nativeConsumedFileStateSchema } from '@closure/storage-engine/fs/nativeConsumedFiles';
+import { readNativeConsumedFileMetadataCached } from '@closure/storage-engine/fs/nativeConsumedFileCache';
 import {
-  observeCreativeFieldBaseline,
-  OVERVIEW_META_KEYS,
-} from './researchAuthor/authorApplicationState';
-import {
-  captureNativeSettingSources,
-  readNativeConsumedFile,
-  nativeConsumedFileStateSchema,
-} from './nativeConsumedFiles';
-import { qualifyAuthorProfileTarget } from './researchAuthor/authorProfileScope';
-import { canonicalJsonHash } from './storeRuntimeCore';
-import type { BetterSqliteTransactionContext } from './piDurable/sqliteAdapter';
-/** Main-only transport from the actual native callback; renderer metadata cannot supply it. */
+  assertPriorChaptersCurrent,
+  getCachedProjectedSource,
+  parseAndVerifyCachedSourceProjection,
+  readCachedWorldSourceHash,
+  readStyleSourceCached,
+} from './nativeChapterSourceProjectionCache';
+import { captureNativeSettingSources } from '@closure/storage-engine/db/settingMdConsumedSources';
+import { getPiDurableHostPorts } from '@closure/shell-core/core/piDurableHostPorts';
+import { registerDbRuntimePorts } from '@closure/shell-core/core/dbRuntimePorts';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
+import { isActiveBackgroundCompactionOccurrenceRow } from '@closure/pi-runtime-host/runtime/piDurable/derivedSummaryRegistry';
+import { shouldDeferLiveSyncProjectionDrift } from './piDurable/syncChapterStateParentScope';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 export async function assertNativeChapterSourceCurrent(projectPath: string) {
   const { currentNativeToolOccurrence } = await import('./piDurable/nativeOperationTool');
   const current = currentNativeToolOccurrence();
   if (current === undefined) return undefined;
-  if (path.resolve(current.operation.projectPath) !== path.resolve(projectPath)) {
+  if (path.resolve(current.operation.projectPath) !== path.resolve(projectPath))
     throw new NativeChapterSourceReceiptError('native-chapter-source-effect-project-mismatch');
-  }
   await current.assertCurrent();
   return current;
 }
 const hashSourceFact = (value: unknown) => canonicalJsonHash(JSON.parse(JSON.stringify(value)));
-export { nativeConsumedFileStateSchema } from './nativeConsumedFiles';
 export interface NativeProjectDocumentTransition {
   readonly before: NativeChapterProjectDocumentRead;
   readonly after: NativeChapterProjectDocumentRead;
@@ -80,16 +96,6 @@ function documentTarget(
   };
 }
 
-export function observeNativeChapterCreativeSource(
-  doc: Record<string, unknown>,
-  field: string,
-): NativeChapterCreativeSource {
-  const observed = observeCreativeFieldBaseline(doc, field);
-  if (observed === undefined) throw new Error('native-chapter-source-field-unsupported');
-  const key = field === 'outline' ? 'outline_v2' : field;
-  return creativeSourceSchema.parse({ ...observed, present: Object.hasOwn(doc, key) });
-}
-
 export function nativeChapterWorldSource(projection: WorldSourceProjection): {
   valueSha256: string;
 } {
@@ -97,7 +103,9 @@ export function nativeChapterWorldSource(projection: WorldSourceProjection): {
 }
 
 export function readNativeChapterWorldSource(projectId: string): { valueSha256: string } {
-  return nativeChapterWorldSource(readWorldSourceProjection(projectId));
+  return readCachedWorldSourceHash(projectId, (id) =>
+    nativeChapterWorldSource(readWorldSourceProjection(id)),
+  );
 }
 
 /** Call before and after the synchronous writer, while holding its existing project lock. */
@@ -270,8 +278,7 @@ export interface NativeChapterSourceReadReceipt {
   readonly delivered: { readonly sha256: string; readonly bytes: number };
 }
 export type NativeChapterSourceReceipt =
-  | NativeChapterSourceMutationReceipt
-  | NativeChapterSourceReadReceipt;
+  NativeChapterSourceMutationReceipt | NativeChapterSourceReadReceipt;
 
 export interface NativeChapterSourceOccurrenceRow {
   readonly occurrence_key: string;
@@ -335,36 +342,11 @@ export interface NativeChapterSourceOccurrenceRow {
  *   setting_md_update → 实际 setting-file before/after，同步推进 style.md 已有 style guard。
  *   author_profile_update 仍属专用 append/排他/unknown 车道，不进 generic writer 列表；
  *     经真实专用 receipt reader 资格化后，只投影其 own author-profile source transition。
+ *   'relationship_graph_update' / screenwriting_blueprint_commit / dismiss_stale_fields / deep_inquiry_apply /
+ *     sync_chapter_state / safe_entity_rename 均纳入 PI_NATIVE_CHAPTER_SOURCE_WRITE_TOOL_IDS 单源白名单并记录真实 before/after 变更收据。
  * 新 ordinary basis.document 启用严格 raw 文档 guard；历史缺原始 witness 不补造，
  * 新四类写入必须具备完整原始 basis。SourceObservation 从不替代这些 mutation proof。 */
-const sourceToolIds = [
-  'write_world_events',
-  'amend_world_state',
-  'chapter_write',
-  'story_sync_apply',
-  'promise_ledger_update',
-  'arc_ledger_update',
-  'info_release_map_update',
-  'emotion_curve_update',
-  'accept_chapter_candidate',
-  'rewrite_passage',
-  'outline_update',
-  'scene_graph_update',
-  'genre_contract_update',
-  'asset_cards_update',
-  'creative_brief_update',
-  'creative_preferences_update',
-  'growth_curve_update',
-  'pacing_curve_update',
-  'episode_outlines_update',
-  'overview_update',
-  'story_decisions_update',
-  'setting_md_update',
-  'relationship_graph_update',
-  'relationship_graph_apply',
-  'relationship_graph_undo',
-  'relationship_graph_layout',
-] as const;
+const sourceToolIds = PI_NATIVE_CHAPTER_SOURCE_WRITE_TOOL_IDS;
 export const NATIVE_CHAPTER_SOURCE_TOOL_IDS: readonly string[] = sourceToolIds;
 const readSourceToolIds = ['chapter_read', 'read_chapters'] as const;
 export const NATIVE_CHAPTER_SOURCE_READ_TOOL_IDS: readonly string[] = readSourceToolIds;
@@ -397,13 +379,6 @@ const readReceiptSchema = receiptSchema
     delivered: z.object({ sha256, bytes: z.number().int().nonnegative() }).strict(),
   })
   .strict();
-
-export class NativeChapterSourceReceiptError extends Error {
-  constructor(readonly code: string) {
-    super(code);
-    this.name = 'NativeChapterSourceReceiptError';
-  }
-}
 
 /** The host supplies already-qualified native family IDs and rechecks each actual producer in this transaction. */
 export function readNativeChapterSourceReceiptsInTx(
@@ -439,17 +414,32 @@ export function readNativeChapterSourceReceiptsInTx(
   if (rows.length > 4096)
     throw new NativeChapterSourceReceiptError('native-chapter-source-receipt-window-exhausted');
   const receipts: NativeChapterSourceReceipt[] = [];
+  const authSchema = z
+    .object({ actor: z.literal(scope.actor), projectPath: z.literal(scope.projectPath) })
+    .passthrough();
+  const bindingMatches = (
+    receipt: NativeChapterSourceReceipt,
+    row: NativeChapterSourceOccurrenceRow,
+  ) =>
+    receipt.occurrenceKey === row.occurrence_key &&
+    receipt.toolId === row.tool_id &&
+    receipt.paramsHash === row.params_hash &&
+    receipt.manifestRevision === row.manifest_revision &&
+    receipt.operation.projectPath === scope.operation.projectPath &&
+    receipt.operation.sessionId === scope.operation.sessionId &&
+    receipt.operation.originalRequestId === scope.operation.originalRequestId;
   for (const row of rows) {
     if (!scope.qualifyOccurrence(row)) continue;
-    const authority = z
-      .object({ actor: z.literal(scope.actor), projectPath: z.literal(scope.projectPath) })
-      .passthrough()
-      .safeParse(parseJson(row.authority_json));
+    const authority = authSchema.safeParse(parseJson(row.authority_json));
     if (!authority.success)
       throw new NativeChapterSourceReceiptError(
         'native-chapter-source-occurrence-authority-damaged',
       );
-    if (row.status === 'failed-no-effect') continue;
+    if (
+      row.status === 'failed-no-effect' ||
+      isActiveBackgroundCompactionOccurrenceRow(row, authority.data, hashSourceFact)
+    )
+      continue;
     if (row.status !== 'confirmed')
       throw new NativeChapterSourceReceiptError('native-chapter-source-occurrence-unsettled');
     if (row.tool_id === 'chapter_read' || row.tool_id === 'read_chapters') {
@@ -459,15 +449,7 @@ export function readNativeChapterSourceReceiptsInTx(
           'native-chapter-source-read-receipt-missing-or-damaged',
         );
       const receipt = parsedRead.data;
-      if (
-        receipt.occurrenceKey !== row.occurrence_key ||
-        receipt.toolId !== row.tool_id ||
-        receipt.paramsHash !== row.params_hash ||
-        receipt.manifestRevision !== row.manifest_revision ||
-        receipt.operation.projectPath !== scope.operation.projectPath ||
-        receipt.operation.sessionId !== scope.operation.sessionId ||
-        receipt.operation.originalRequestId !== scope.operation.originalRequestId
-      )
+      if (!bindingMatches(receipt, row))
         throw new NativeChapterSourceReceiptError('native-chapter-source-read-binding-mismatch');
       const result = parseJson(row.result_json) as {
         output?: unknown;
@@ -494,15 +476,7 @@ export function readNativeChapterSourceReceiptsInTx(
     if (!parsed.success)
       throw new NativeChapterSourceReceiptError('native-chapter-source-receipt-missing-or-damaged');
     const receipt = parsed.data;
-    if (
-      receipt.occurrenceKey !== row.occurrence_key ||
-      receipt.toolId !== row.tool_id ||
-      receipt.paramsHash !== row.params_hash ||
-      receipt.manifestRevision !== row.manifest_revision ||
-      receipt.operation.projectPath !== scope.operation.projectPath ||
-      receipt.operation.sessionId !== scope.operation.sessionId ||
-      receipt.operation.originalRequestId !== scope.operation.originalRequestId
-    ) {
+    if (!bindingMatches(receipt, row)) {
       throw new NativeChapterSourceReceiptError('native-chapter-source-receipt-binding-mismatch');
     }
     const result = parseJson(row.result_json) as {
@@ -731,34 +705,6 @@ function readSourceFile(projectPath: string, relativePath: string): Buffer {
 }
 const bytesHash = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
 
-export function readNativeChapterProjectDocument(projectPath: string): Record<string, unknown> {
-  return readNativeChapterProjectDocumentWithSha(projectPath).doc;
-}
-
-export interface NativeChapterProjectDocumentRead {
-  readonly doc: Record<string, unknown>;
-  readonly source: PiNativeConsumedFileState;
-  /**
-   * 同一次读取的原始字节 SHA-256（含 BOM 的全量 read 字节——与观察账 project-document
-   * contentHash 同钟）。单读变体的存在理由（root 2026-10-21 producer-proof）：解析出的
-   * doc 与内容指纹不得来自两次独立读——外改窗口内 version A + bytes B 会铸成假身份。
-   */
-  readonly sha256: string;
-}
-
-const readProjectDoc = (p: string, cached: boolean): NativeChapterProjectDocumentRead => {
-  try {
-    return cached ? readNativeProjectDocumentCached(p) : readNativeProjectDocumentFresh(p);
-  } catch {
-    throw new NativeChapterSourceReceiptError('native-chapter-source-project-unreadable');
-  }
-};
-/** 单读变体：一次有界读同时产出解析 doc 与原始字节指纹（doc/指纹同源，无 TOCTOU 窗口）。 */
-export const readNativeChapterProjectDocumentWithSha = (p: string) => readProjectDoc(p, false);
-/** 只读缓存变体：stat+dirIno+nlink=1+非符号链接+100ms racy-write 保护 + 深冻结 LRU。 */
-export const readNativeChapterProjectDocumentWithShaReadonly = (p: string) =>
-  readProjectDoc(p, true);
-
 export function nativeChapterCandidateMutation(transition: {
   readonly chapterId: string;
   readonly relativePath: string;
@@ -855,10 +801,12 @@ export async function createNativeChapterSourceValidator(input: {
       !sha256.safeParse(expectedHash).success
     )
       throw new NativeChapterSourceReceiptError('native-chapter-source-original-map-unavailable');
-    const parsed = sourceProjectionSchema.safeParse(parseJson(encoded));
-    if (!parsed.success || canonicalJsonHash(parsed.data) !== expectedHash)
+    const parsed = parseAndVerifyCachedSourceProjection(encoded, expectedHash, (raw) =>
+      sourceProjectionSchema.safeParse(parseJson(raw)),
+    );
+    if (parsed === null)
       throw new NativeChapterSourceReceiptError('native-chapter-source-original-map-damaged');
-    original = parsed.data;
+    original = parsed;
     sourceRevisions = Object.freeze({
       [NATIVE_CHAPTER_SOURCE_BASIS]: encoded,
       [NATIVE_CHAPTER_SOURCE_BASIS_HASH]: expectedHash,
@@ -930,10 +878,30 @@ export function assertNativeChapterSourceReceiptsCurrent(
     Buffer.byteLength(encoded, 'utf8') > SOURCE_PROJECTION_BYTE_LIMIT
   )
     throw new NativeChapterSourceReceiptError('native-chapter-source-original-map-unavailable');
-  const parsed = sourceProjectionSchema.safeParse(parseJson(encoded));
-  if (!parsed.success || canonicalJsonHash(parsed.data) !== expected)
+  const parsed = parseAndVerifyCachedSourceProjection(encoded, expected, (raw) =>
+    sourceProjectionSchema.safeParse(parseJson(raw)),
+  );
+  if (!parsed)
     throw new NativeChapterSourceReceiptError('native-chapter-source-original-map-damaged');
-  validateSourceProjectionCurrent(projectPath, parsed.data, receipts);
+  validateSourceProjectionCurrent(projectPath, parsed, receipts);
+}
+
+function isValidNestedSettingPath(relativePath: string, projectPath: string): boolean {
+  if (
+    !relativePath.startsWith('settings/') ||
+    !relativePath.toLowerCase().endsWith('.md') ||
+    relativePath.includes('\\')
+  )
+    return false;
+  const segments = relativePath.split('/');
+  if (segments.length < 2 || segments.length > 18) return false;
+  if (segments.some((s) => !s || s === '.' || s === '..')) return false;
+  try {
+    assertWithinProject(projectPath, path.resolve(projectPath, relativePath));
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function validateSourceProjectionCurrent(
@@ -1089,7 +1057,7 @@ function validateSourceProjectionCurrent(
         expectedDecisions = target.after.decisionsSha256;
       else if (target.kind === 'setting-file') {
         if (
-          target.relativePath !== `settings/${target.settingId}.md` ||
+          !isValidNestedSettingPath(target.relativePath, projectPath) ||
           target.after.sha256 === null ||
           [...expectedSettings!.values()].some(
             (setting) =>
@@ -1140,96 +1108,83 @@ function validateSourceProjectionCurrent(
     )
       throw new NativeChapterSourceReceiptError('native-chapter-source-read-unmatched');
   }
+  const fail: (code: string) => never = (code) => {
+    throw new NativeChapterSourceReceiptError(code);
+  };
   const readCurrent = () => {
-    const document = readNativeChapterProjectDocumentWithSha(projectPath);
-    const current = projectSource(document.doc);
+    const deferSelfSync = shouldDeferLiveSyncProjectionDrift(projectPath);
+    const document = readNativeChapterProjectDocumentWithShaReadonly(projectPath);
+    const { projected: current, fieldsCanonicalHash } = getCachedProjectedSource(
+      document.doc,
+      projectSource,
+    );
     if (
+      !deferSelfSync &&
       expectedDocument !== undefined &&
       hashSourceFact(document.source) !== hashSourceFact(expectedDocument)
     )
-      throw new NativeChapterSourceReceiptError('native-source-project-document-drift');
+      fail('native-source-project-document-drift');
     if (
-      current.immutable !== expectedImmutable ||
-      (expectedOverview !== undefined && current.overviewSha256 !== expectedOverview) ||
       current.chaptersSha256 !== expectedChapters ||
-      current.decisionsSha256 !== expectedDecisions ||
-      canonicalJsonHash(JSON.parse(JSON.stringify(current.fields))) !==
-        canonicalJsonHash(JSON.parse(JSON.stringify(expectedFields)))
-    ) {
-      throw new NativeChapterSourceReceiptError('native-chapter-source-project-drift');
-    }
-    let style: NativeChapterSourceBasis['style'];
-    try {
-      const styleBytes = readSourceFile(projectPath, 'settings/style.md');
-      if (!isUtf8(styleBytes)) throw new Error('style document is not UTF-8');
-      style = { state: 'present', sha256: bytesHash(styleBytes) };
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT')
-        throw new NativeChapterSourceReceiptError('native-chapter-source-style-unreadable');
-      style = { state: 'absent' };
-    }
-    if (canonicalJsonHash(style) !== canonicalJsonHash(expectedStyle))
-      throw new NativeChapterSourceReceiptError('native-chapter-source-style-drift');
-    if (expectedSettings !== undefined) {
-      const actual = captureNativeSettingSources(projectPath);
-      const sorted = (settings: readonly PiNativeSettingSource[]) =>
-        [...settings].sort((a, b) => a.relativePath.localeCompare(b.relativePath));
-      if (hashSourceFact(sorted(actual)) !== hashSourceFact(sorted([...expectedSettings.values()])))
-        throw new NativeChapterSourceReceiptError('native-setting-source-drift');
+      (!deferSelfSync &&
+        (current.immutable !== expectedImmutable ||
+          (expectedOverview !== undefined && current.overviewSha256 !== expectedOverview) ||
+          current.decisionsSha256 !== expectedDecisions ||
+          fieldsCanonicalHash !== canonicalJsonHash(JSON.parse(JSON.stringify(expectedFields)))))
+    )
+      fail('native-chapter-source-project-drift');
+    if (!deferSelfSync) {
+      let style: NativeChapterSourceBasis['style'];
+      try {
+        style = readStyleSourceCached(projectPath, readSourceFile, bytesHash);
+      } catch {
+        fail('native-chapter-source-style-unreadable');
+      }
+      if (canonicalJsonHash(style) !== canonicalJsonHash(expectedStyle))
+        fail('native-chapter-source-style-drift');
+      if (expectedSettings !== undefined) {
+        const actual = captureNativeSettingSources(projectPath);
+        const sorted = (settings: readonly PiNativeSettingSource[]) =>
+          [...settings].sort((a, b) => a.relativePath.localeCompare(b.relativePath));
+        if (
+          hashSourceFact(sorted(actual)) !== hashSourceFact(sorted([...expectedSettings.values()]))
+        )
+          fail('native-setting-source-drift');
+      }
     }
     if (original.profile !== undefined) {
-      qualifyAuthorProfileTarget(original.profile.target);
-      const profile = readNativeConsumedFile(original.profile.target.profilePath);
+      const qualifyProfile = getPiDurableHostPorts().authorProfileScope?.qualifyAuthorProfileTarget;
+      if (typeof qualifyProfile !== 'function')
+        throw new Error(
+          'core-port-unregistered:piDurableHostPorts.authorProfileScope.qualifyAuthorProfileTarget',
+        );
+      qualifyProfile(original.profile.target);
+      const profile = readNativeConsumedFileMetadataCached(original.profile.target.profilePath);
       if (hashSourceFact(profile.source) !== hashSourceFact(expectedProfile))
-        throw new NativeChapterSourceReceiptError('native-profile-source-drift');
+        fail('native-profile-source-drift');
     }
-    const registeredProject = getProject(path.resolve(projectPath));
-    if (original.world.state === 'absent') {
-      if (registeredProject !== undefined)
-        throw new NativeChapterSourceReceiptError('native-chapter-source-world-drift');
-    } else if (
-      registeredProject?.projectId !== original.world.projectId ||
-      canonicalJsonHash(readNativeChapterWorldSource(original.world.projectId)) !==
-        canonicalJsonHash(expectedWorld)
-    ) {
-      throw new NativeChapterSourceReceiptError('native-chapter-source-world-drift');
-    }
-    let totalChapterBytes = 0;
-    for (const [relativePath, chapter] of expectedFiles) {
-      let bytes: Buffer;
-      let actualFileSource: PiNativeConsumedFileState | undefined;
-      try {
-        if (chapter.fileSource) {
-          const consumed = readNativeConsumedFile(
-            path.resolve(projectPath, relativePath),
-            projectPath,
-          );
-          if (consumed.bytes === null)
-            throw new NativeChapterSourceReceiptError(
-              'native-chapter-source-prior-chapter-unreadable',
-            );
-          bytes = consumed.bytes;
-          actualFileSource = consumed.source;
-        } else bytes = readSourceFile(projectPath, relativePath);
-      } catch {
-        throw new NativeChapterSourceReceiptError('native-chapter-source-prior-chapter-unreadable');
-      }
-      totalChapterBytes += bytes.length;
-      if (totalChapterBytes > 64 * 1024 * 1024)
-        throw new NativeChapterSourceReceiptError(
-          'native-chapter-source-prior-chapter-window-exhausted',
-        );
-      if (bytesHash(bytes) !== chapter.sha256)
-        throw new NativeChapterSourceReceiptError('native-chapter-source-prior-chapter-drift');
-      if (
-        chapter.fileSource &&
-        (actualFileSource === undefined ||
-          hashSourceFact(actualFileSource) !== hashSourceFact(chapter.fileSource))
+    if (!deferSelfSync) {
+      const registeredProject = getProject(path.resolve(projectPath));
+      if (original.world.state === 'absent') {
+        if (registeredProject !== undefined) fail('native-chapter-source-world-drift');
+      } else if (
+        registeredProject?.projectId !== original.world.projectId ||
+        canonicalJsonHash(readNativeChapterWorldSource(original.world.projectId)) !==
+          canonicalJsonHash(expectedWorld)
       )
-        throw new NativeChapterSourceReceiptError(
-          'native-chapter-source-prior-file-identity-drift',
-        );
+        fail('native-chapter-source-world-drift');
     }
+    assertPriorChaptersCurrent(
+      projectPath,
+      expectedFiles,
+      readSourceFile,
+      bytesHash,
+      hashSourceFact,
+      fail,
+    );
   };
   readCurrent();
 }
+registerDbRuntimePorts({
+  assertNativeChapterSourceCurrent: assertNativeChapterSourceCurrent as never,
+});

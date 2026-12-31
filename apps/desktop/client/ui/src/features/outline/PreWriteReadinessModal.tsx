@@ -12,8 +12,6 @@ import {
   DialogSurface,
   DialogTitle,
   FluentIcon,
-  MessageBar,
-  MessageBarBody,
 } from '../../shared/components/fluent';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
@@ -23,7 +21,10 @@ import { useDialogMotion } from '../../shared/components/settings/useDialogMotio
 import { useRetainedOpenValue } from '../../shared/hooks/useDialogExitLifecycle';
 import { useModalStackRegistration } from '../../shared/store/modalStackStore';
 import { closurePaletteThemes, resolveTheme } from '../../shared/themes/fluentTheme';
-import { openOrCreateChapterForEpisode } from './episodeWritingBridge';
+import {
+  dispatchWorkbenchPromptWithDraftFallback,
+  openOrCreateChapterForEpisode,
+} from './episodeWritingBridge';
 import { isSandboxShowcaseMeta } from '../tour/sandboxGuard';
 import { PreWriteSkipConfirmSection } from './PreWriteSkipConfirmSection';
 import {
@@ -38,6 +39,8 @@ import {
   formatPreWriteResultSummary,
 } from './preWriteReadinessI18n';
 import './outlineMirrorPrecheck.css';
+import { callDesktop, getDesktopNamespace } from '../../shared/api/callDesktop';
+import { AlertBanner } from '../../shared/components/feedback';
 
 let explicitValveMountCount = 0;
 let valvePortalRoot: Root | null = null;
@@ -71,14 +74,10 @@ export function ensurePreWriteReadinessPortalMounted(): void {
 }
 
 export function unmountPreWriteReadinessPortal(): void {
-  if (valvePortalRoot) {
-    valvePortalRoot.unmount();
-    valvePortalRoot = null;
-  }
-  if (valvePortalContainer) {
-    valvePortalContainer.remove();
-    valvePortalContainer = null;
-  }
+  valvePortalRoot?.unmount();
+  valvePortalRoot = null;
+  valvePortalContainer?.remove();
+  valvePortalContainer = null;
 }
 
 registerPreWriteReadinessPortalEnsurer(ensurePreWriteReadinessPortalMounted);
@@ -103,13 +102,11 @@ function isTechnicalValveSchemaParen(inner: string): boolean {
   if (parts.length === 0) return false;
   return parts.every((part) => {
     if (KNOWN_VALVE_SCHEMA_PAREN_TOKENS.has(part.toLowerCase())) return true;
-    // snake_case identifier (optionally prefixed with a single lowercase qualifier like "open story_decisions")
-    if (/^(?:[a-z]+\s+)?[a-z][a-z0-9]*(?:_[a-z0-9]+)+$/i.test(part)) return true;
-    // camelCase schema field (e.g. rawRequirement, targetEpisodeId)
-    if (/^[a-z][a-z0-9]*[A-Z][a-zA-Z0-9]*$/.test(part)) return true;
-    // config/data filename (e.g. writing-rules.json, project.yaml)
-    if (/^[a-z0-9_-]+\.(?:json|ya?ml|md)$/i.test(part)) return true;
-    return false;
+    return (
+      /^(?:[a-z]+\s+)?[a-z][a-z0-9]*(?:_[a-z0-9]+)+$/i.test(part) ||
+      /^[a-z][a-z0-9]*[A-Z][a-zA-Z0-9]*$/.test(part) ||
+      /^[a-z0-9_-]+\.(?:json|ya?ml|md)$/i.test(part)
+    );
   });
 }
 
@@ -145,7 +142,6 @@ function PreWriteReadinessModalInner() {
   const setAgentPanelOpen = useAppStore((s) => s.setAgentPanelOpen);
   const openSettingsSection = useAppStore((s) => s.openSettingsSection);
   const currentProject = useAppStore((s) => s.currentProject);
-  const sendAgentMessage = useAppStore((s) => s.sendAgentMessage);
   const { t } = useI18n(resolvedLocale);
 
   const open = usePreWriteReadinessStore((s) => s.open);
@@ -183,16 +179,18 @@ function PreWriteReadinessModalInner() {
     t,
   );
 
-  const handleAutoRemediate = () => {
+  const handleAutoRemediate = async () => {
     if (autoChecks.length === 0) return;
     const prompt = buildLeaderAutoRemediatePrompt({
       episode,
       checks: autoChecks,
       locale: resolvedLocale,
     });
-    setAgentPanelOpen(true);
-    void sendAgentMessage(prompt);
-    useToastStore.getState().showToast(t('outlinePage.readinessValve.autoDispatchedToast'), 'info');
+    if (await dispatchWorkbenchPromptWithDraftFallback(prompt, t)) {
+      useToastStore
+        .getState()
+        .showToast(t('outlinePage.readinessValve.autoDispatchedToast'), 'info');
+    }
     closeValveModal();
   };
 
@@ -213,7 +211,7 @@ function PreWriteReadinessModalInner() {
 
   const handleRecheck = async () => {
     if (rechecking) return;
-    if (!window.closureDesktop?.chapter?.checkPreWriteReadiness) {
+    if (!getDesktopNamespace('chapter')?.checkPreWriteReadiness) {
       closeValveModal();
       void openOrCreateChapterForEpisode({
         episode,
@@ -226,7 +224,7 @@ function PreWriteReadinessModalInner() {
 
     setRechecking(true);
     try {
-      const next = await window.closureDesktop.chapter.checkPreWriteReadiness({
+      const next = await callDesktop('chapter', 'checkPreWriteReadiness', {
         projectPath,
         episodeId: episode.id,
         ...(chapterId ? { chapterId } : {}),
@@ -304,9 +302,9 @@ function PreWriteReadinessModalInner() {
               <span className="outline-valve-summary">{localizedResultSummary}</span>
             </div>
 
-            <MessageBar intent="info" layout="multiline">
-              <MessageBarBody>{t('outlinePage.readinessValve.zeroOrphanPromise')}</MessageBarBody>
-            </MessageBar>
+            <AlertBanner intent="info">
+              {t('outlinePage.readinessValve.zeroOrphanPromise')}
+            </AlertBanner>
 
             {/* Track A: Auto-Remediable by Leader */}
             {autoChecks.length > 0 && (
@@ -343,16 +341,7 @@ function PreWriteReadinessModalInner() {
                       className="outline-valve-item"
                       data-valve-check={check.checkId}
                     >
-                      <div
-                        className="outline-valve-item__main"
-                        title={
-                          check.suggestedTools.length > 0
-                            ? t('outlinePage.readinessValve.suggestedToolsLabel', {
-                                tools: check.suggestedTools.join(', '),
-                              })
-                            : undefined
-                        }
-                      >
+                      <div className="outline-valve-item__main">
                         <Badge appearance="outline" className="outline-valve-item__badge">
                           {t(`outlinePage.readinessValve.domain_${check.domain}`)}
                         </Badge>

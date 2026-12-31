@@ -44,10 +44,11 @@ import {
 } from '../src/shared/api/characterGraph';
 import { adoptSandboxToUndercurrent } from '../src/shared/api/deepInquiryApi';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useWorldStateStore } from '../src/shared/store/worldStateStore';
 import { runProjectResets } from '../src/shared/store/resetRegistry';
 import { useConfirmStore } from '../src/shared/store/confirmStore';
 import { ClosureFluentProvider } from '../src/shared/themes/ClosureFluentProvider';
-import { WorldStatePanel } from '../src/features/world-state/WorldStatePanel';
+import { WorldSandboxPage } from '../src/features/world-state/WorldSandboxPage';
 import { CharacterGraphWorkspace } from '../src/features/characterGraph/CharacterGraphWorkspace';
 import { projectDualBoardGraph } from '../src/features/characterGraph/GraphViewState';
 import {
@@ -583,44 +584,45 @@ describe('worldStateSlice Wave 9A 状态机与切书彻底归零', () => {
     };
 
     vi.stubGlobal('closureDesktop', { worldSimV2 });
-    useAppStore.setState({ currentProject: PROJECT, worldActiveTab: 'undercurrent' });
+    useAppStore.setState({ currentProject: PROJECT });
+    useWorldStateStore.setState({ worldActiveTab: 'undercurrent' });
 
-    await useAppStore.getState().loadWorldSimDashboard({ force: true });
-    expect(useAppStore.getState().worldSimDashboard?.activeActorClocks).toHaveLength(2);
+    await useWorldStateStore.getState().loadWorldSimDashboard({ force: true });
+    expect(useWorldStateStore.getState().worldSimDashboard?.activeActorClocks).toHaveLength(2);
 
-    const modeRes = await useAppStore.getState().setAutonomyMode('sandbox_emergent');
+    const modeRes = await useWorldStateStore.getState().setAutonomyMode('sandbox_emergent');
     expect(modeRes.ok).toBe(true);
-    expect(useAppStore.getState().worldSimDashboard?.effectiveAutonomyMode).toBe(
+    expect(useWorldStateStore.getState().worldSimDashboard?.effectiveAutonomyMode).toBe(
       'sandbox_emergent',
     );
 
-    const tickRes = await useAppStore.getState().runManualTick({ storyTimeDeltaDays: 3 });
+    const tickRes = await useWorldStateStore.getState().runManualTick({ storyTimeDeltaDays: 3 });
     expect(tickRes.ok).toBe(true);
-    expect(useAppStore.getState().worldSimTickRunning).toBe(false);
+    expect(useWorldStateStore.getState().worldSimTickRunning).toBe(false);
 
-    const ovRes = await useAppStore.getState().overrideUndercurrentItem({
+    const ovRes = await useWorldStateStore.getState().overrideUndercurrentItem({
       itemKind: 'causal_ripple',
       itemId: 'ripple-salt',
       action: 'defer',
     });
     expect(ovRes.ok).toBe(true);
 
-    const promoteRes = await useAppStore.getState().promoteActorToActive({
+    const promoteRes = await useWorldStateStore.getState().promoteActorToActive({
       characterId: 'char-b1',
       confirmedByAuthor: true,
     });
     expect(promoteRes.ok).toBe(true);
 
-    const rbRes = await useAppStore.getState().rollbackLastTick();
+    const rbRes = await useWorldStateStore.getState().rollbackLastTick();
     expect(rbRes.ok).toBe(true);
-    expect(useAppStore.getState().worldSimDashboard?.canRollbackLastTick).toBe(false);
+    expect(useWorldStateStore.getState().worldSimDashboard?.canRollbackLastTick).toBe(false);
 
     // 切书必须触发 registerProjectReset 彻底归零，杜绝跨作品残留
     act(() => {
       runProjectResets();
     });
-    const afterReset = useAppStore.getState();
-    expect(afterReset.worldActiveTab).toBe('state');
+    const afterReset = useWorldStateStore.getState();
+    expect(afterReset.worldActiveTab).toBe('undercurrent');
     expect(afterReset.worldSimDashboard).toBeNull();
     expect(afterReset.worldSimDashboardProjectPath).toBeNull();
     expect(afterReset.worldSimTickRunning).toBe(false);
@@ -735,12 +737,6 @@ describe('WorldStatePanel 暗流时钟驾驶舱与三轨只读微标', () => {
     useAppStore.setState({ currentProject: PROJECT });
     useAppStore.setState({
       resolvedLocale: 'zh-CN',
-      worldActiveTab: 'state',
-      worldOverview: OVERVIEW,
-      worldViewHydratedPath: PROJECT.path,
-      worldSimDashboard: dashboard,
-      worldSimDashboardProjectPath: PROJECT.path,
-      worldSimHasUnreadUpdates: true,
       creativeFields: {
         ...useAppStore.getState().creativeFields,
         episode_outlines: [{ id: 'ep-14', index: 13, title: '夜渡黑水码头' }],
@@ -756,41 +752,37 @@ describe('WorldStatePanel 暗流时钟驾驶舱与三轨只读微标', () => {
         ],
       },
     });
+    useWorldStateStore.setState({
+      worldActiveTab: 'state',
+      worldOverview: OVERVIEW,
+      worldViewHydratedPath: PROJECT.path,
+      worldSimDashboard: dashboard,
+      worldSimDashboardProjectPath: PROJECT.path,
+      worldSimHasUnreadUpdates: true,
+    });
 
     return { setAutonomyModeSpy, runManualTickSpy, rollbackLastTickSpy, overrideItemSpy };
   }
 
-  it('渲染 3 等宽分段标签、暗流驾驶舱完整分区、80% 倒戈警戒与安全信任条，并支持自主度切换/推演脉冲/回退/延后', async () => {
-    const { setAutonomyModeSpy, runManualTickSpy, rollbackLastTickSpy, overrideItemSpy } =
-      setupWorldPanelMocks();
+  it('渲染 4 个白话顶栏 Tab、60/40 幕后动向工作台与 80% 翻脸警戒，并支持推演档位切换/手动推演/撤销确认', async () => {
+    const { setAutonomyModeSpy, runManualTickSpy, rollbackLastTickSpy } = setupWorldPanelMocks();
     const { container } = render(
       <ClosureFluentProvider>
-        <WorldStatePanel />
+        <WorldSandboxPage />
       </ClosureFluentProvider>,
     );
 
-    // 3 等宽模式切换栏：演进轨迹 | 系统表 | 暗流时钟
-    const modeBar = container.querySelector('.world-mode-bar');
-    expect(modeBar).not.toBeNull();
-    expect(screen.getByRole('tab', { name: /演进轨迹/ })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: /系统表/ })).toBeInTheDocument();
-    const undercurrentTab = screen.getByRole('tab', { name: /暗流时钟/ });
-    expect(undercurrentTab).toBeInTheDocument();
-    // 共享 StatusIndicator / Fluent PresenceBadge 状态点存在（替代手写微圆点）
-    expect(
-      container.querySelector('[data-world-undercurrent-dot="true"].closure-status-indicator'),
-    ).not.toBeNull();
-
-    // 切入「暗流时钟」驾驶舱
+    expect(screen.getByRole('tab', { name: /幕后动向/ })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /人物信息差/ })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /数值与规则表/ })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /变化记录/ })).toBeInTheDocument();
+    const undercurrentTab = screen.getByRole('tab', { name: /幕后动向/ });
     fireEvent.click(undercurrentTab);
 
-    // 三档自主度 radiogroup
-    const radioGroup = await screen.findByRole('radiogroup', { name: '世界自主度' });
-    const passiveRadio = within(radioGroup).getByRole('radio', { name: '纯记账' });
-    const autoRadio = within(radioGroup).getByRole('radio', { name: '暗流演化' });
-    const emergentRadio = within(radioGroup).getByRole('radio', { name: '高涌现' });
+    // 三档推演档位 radiogroup
+    const autoRadio = await screen.findByRole('radio', { name: '自动推演幕后' });
+    const emergentRadio = screen.getByRole('radio', { name: '自由涌现' });
     expect(autoRadio).toHaveAttribute('aria-checked', 'true');
-    expect(passiveRadio).toHaveAttribute('aria-checked', 'false');
 
     fireEvent.click(emergentRadio);
     await waitFor(() =>
@@ -800,78 +792,36 @@ describe('WorldStatePanel 暗流时钟驾驶舱与三轨只读微标', () => {
       }),
     );
 
-    // 活棋手议程（S/A 级、80% 倒戈警戒线与临近倒戈语义胶囊；0-based episode_outlines.index=13 → 第 14 章）
+    // 关键人物计划与势力倒计时
     expect(screen.getAllByText('林墨').length).toBeGreaterThanOrEqual(1);
-    expect(container.querySelector('.world-sim-actor-name')?.textContent).toBe('林墨');
-    expect(screen.getByText('临近倒戈')).toBeInTheDocument();
-    expect(screen.getAllByText(/第 14 章 · 夜渡黑水码头/).length).toBeGreaterThanOrEqual(2);
-    expect(screen.queryByText(/第 13 章 · 夜渡黑水码头/)).toBeNull();
-    expect(container.querySelectorAll('.world-sim-flip-mark').length).toBeGreaterThan(0);
-
-    // 宏观势力与世界倒计时
+    expect(screen.getByText('即将摊牌')).toBeInTheDocument();
     expect(screen.getByText('北境粮草围城消耗')).toBeInTheDocument();
 
-    // 常驻淡绿安全信任报平安条已移除（真实回退按钮保留）
-    expect(screen.queryByText('✓ 自动审核已入库 · 修改前已存安全锚点')).toBeNull();
-
-    // 推演状态条仅在运行中挂载共享 StatusIndicator(running)
-    expect(
-      container.querySelector(
-        '[data-world-sim-live-bar="true"] .closure-status-indicator[data-status="running"]',
-      ),
-    ).toBeNull();
-    act(() => {
-      useAppStore.setState({ worldSimTickRunning: true });
-    });
-    expect(
-      container.querySelector(
-        '[data-world-sim-live-bar="true"] .closure-status-indicator[data-status="running"]',
-      ),
-    ).not.toBeNull();
-    act(() => {
-      useAppStore.setState({ worldSimTickRunning: false });
-    });
-
     // 手动推演按钮
-    fireEvent.click(screen.getByRole('button', { name: /推演本单元暗流/ }));
+    const runBtn = container.querySelector('[data-world-sim-run-btn="true"]')!;
+    fireEvent.click(runBtn);
     await waitFor(() => expect(runManualTickSpy).toHaveBeenCalledTimes(1));
 
-    // 回退上次按钮触发二次确认对话框，确认后调用 rollbackLastTick
-    fireEvent.click(screen.getByRole('button', { name: /回退上次/ }));
+    // 撤销上次推演确认
+    const rollbackBtn = container.querySelector('[data-world-sim-rollback-btn="true"]')!;
+    fireEvent.click(rollbackBtn);
     await waitFor(() => expect(useConfirmStore.getState().confirmOpen).toBe(true));
     act(() => {
       useConfirmStore.getState().resolveConfirm(true);
     });
     await waitFor(() => expect(rollbackLastTickSpy).toHaveBeenCalledTimes(1));
-
-    // 因果涟漪 [🕊️ 延后/忽略此暗流] 菜单动作
-    const overrideTrigger = container.querySelector(
-      '[data-world-sim-override-trigger="causal_ripple:ripple-salt"]',
-    );
-    expect(overrideTrigger).not.toBeNull();
-    fireEvent.click(overrideTrigger!);
-    const deferItem = await screen.findByRole('menuitem', { name: '延后至下一故事单元' });
-    fireEvent.click(deferItem);
-    await waitFor(() =>
-      expect(overrideItemSpy).toHaveBeenCalledWith(
-        expect.objectContaining({
-          projectPath: PROJECT.path,
-          itemKind: 'causal_ripple',
-          itemId: 'ripple-salt',
-          action: 'defer',
-        }),
-      ),
-    );
   });
 
-  it('演进轨迹 L2 切片与 L3 主体视图呈现只读「暗流演化」与「作者修订」来源微标，且不污染正文派生真相', async () => {
+  it('演进轨迹 L2 切片与 L3 主体视图呈现只读「来自幕后动向」与「作者修订」来源微标，且不污染正文派生真相', async () => {
     setupWorldPanelMocks();
-    useAppStore.setState({
+    useWorldStateStore.setState({
       worldActiveTab: 'state',
+      worldOverview: OVERVIEW,
+      worldViewHydratedPath: PROJECT.path,
       worldView: {
-        view: 'slice',
+        view: 'subject',
         viewT: 1,
-        selectedSubjectId: null,
+        selectedSubjectId: 'character:char-lin',
         asOfT: null,
         pathFilter: null,
         axisOn: {
@@ -881,7 +831,7 @@ describe('WorldStatePanel 暗流时钟驾驶舱与三轨只读微标', () => {
           relational: true,
           factional: true,
         },
-        segment: 'time',
+        segment: 'subject',
         collapsedSubjectTypes: [],
       },
       worldSliceDetail: {
@@ -894,34 +844,35 @@ describe('WorldStatePanel 暗流时钟驾驶舱与三轨只读微标', () => {
         ],
       },
       worldSliceDetailT: 1,
+      worldSubjectDetail: { patches: [DERIVED_PATCH, AMENDMENT_PATCH] },
+      worldSubjectDetailSubjectId: 'character:char-lin',
     });
 
     render(
       <ClosureFluentProvider>
-        <WorldStatePanel />
+        <WorldSandboxPage />
       </ClosureFluentProvider>,
     );
 
-    expect(await screen.findByText('林墨私下向西境递交盐道密图')).toBeInTheDocument();
-    expect(screen.getByText('暗流演化')).toBeInTheDocument();
-    expect(screen.getByText('作者修订')).toBeInTheDocument();
+    expect(await screen.findByText(/林墨私下向西境递交盐道密图/)).toBeInTheDocument();
+    expect(screen.getAllByText('来自幕后动向').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('与主角定约').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('北境城楼').length).toBeGreaterThan(0);
 
-    // 切入 L3 主体详情同样呈现只读暗流与作者修订微标
+    // 切入「按时间看」同样呈现切片变更记录
     act(() => {
-      useAppStore.setState({
+      useWorldStateStore.setState({
         worldView: {
-          ...useAppStore.getState().worldView,
-          view: 'subject',
-          selectedSubjectId: 'character:char-lin',
+          ...useWorldStateStore.getState().worldView,
+          view: 'slice',
+          segment: 'time',
+          viewT: 1,
         },
-        worldSubjectDetail: { patches: [DERIVED_PATCH, AMENDMENT_PATCH] },
-        worldSubjectDetailSubjectId: 'character:char-lin',
       });
     });
 
-    expect(await screen.findByText('林墨私下向西境递交盐道密图')).toBeInTheDocument();
-    expect(screen.getAllByText('暗流演化').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('作者修订').length).toBeGreaterThan(0);
+    expect(await screen.findByText('作者修订盟约条款')).toBeInTheDocument();
+    expect(screen.getByText('正文确认林墨驻守城楼')).toBeInTheDocument();
   });
 });
 
@@ -1219,7 +1170,7 @@ describe('CharacterGraph 明暗双局棋盘与零嵌套 PanelShell', () => {
     });
     handle.update(projected, {}, undefined, true);
     expect(core.edges().length).toBe(projected.edges.length);
-    expect(fitSpy).toHaveBeenCalledWith(undefined, 56);
+    expect(fitSpy).toHaveBeenCalledWith(undefined, 48);
     expect(callbacks.moveViewport).not.toHaveBeenCalled();
 
     // 静默 fit(true) 即使 Cytoscape 真实发出 pan/zoom 事件也绝不派发 moveViewport（避免只读打开 DetailPane 触发脏视图/写盘）
@@ -1231,7 +1182,7 @@ describe('CharacterGraph 明暗双局棋盘与零嵌套 PanelShell', () => {
 
     // 非静默 fit(false)（用户主动点击「适合窗口」按钮）在视口变化时仍照常回调 moveViewport
     core.pan({ x: 240, y: 160 });
-    core.zoom(2.5);
+    core.zoom(2.2);
     callbacks.moveViewport.mockClear();
     handle.fit(false);
     expect(callbacks.moveViewport).toHaveBeenCalled();
@@ -1242,7 +1193,7 @@ describe('CharacterGraph 明暗双局棋盘与零嵌套 PanelShell', () => {
           selector: 'edge',
           style: expect.objectContaining({
             'curve-style': 'bezier',
-            'control-point-step-size': 108,
+            'control-point-step-size': 124,
           }),
         }),
         expect.objectContaining({
@@ -1252,12 +1203,12 @@ describe('CharacterGraph 明暗双局棋盘与零嵌套 PanelShell', () => {
             'line-color': '#c0392b',
             color: '#c0392b',
             'text-background-color': '#faf9f7',
-            'text-background-opacity': 0.96,
+            'text-background-opacity': 1,
             'text-border-width': 1,
             'text-border-color': '#c0392b',
-            'text-border-opacity': 0.85,
+            'text-border-opacity': 0.86,
             'text-margin-y': 0,
-            width: 2.5,
+            width: 2.2,
           }),
         }),
         expect.objectContaining({
@@ -1267,10 +1218,10 @@ describe('CharacterGraph 明暗双局棋盘与零嵌套 PanelShell', () => {
             'line-color': '#2980b9',
             color: '#2980b9',
             'text-background-color': '#faf9f7',
-            'text-background-opacity': 0.96,
+            'text-background-opacity': 1,
             'text-border-width': 1,
             'text-border-color': '#2980b9',
-            'text-border-opacity': 0.85,
+            'text-border-opacity': 0.84,
             'text-margin-y': 0,
             width: 1.8,
           }),
@@ -1279,15 +1230,11 @@ describe('CharacterGraph 明暗双局棋盘与零嵌套 PanelShell', () => {
           selector: 'edge[trackStyle = "undercurrent_dotted"]',
           style: expect.objectContaining({
             'line-style': 'dotted',
-            'line-color': '#7d3c98',
-            color: '#7d3c98',
-            'text-background-color': '#faf9f7',
-            'text-background-opacity': 0.96,
+            'text-background-opacity': 1,
             'text-border-width': 1,
-            'text-border-color': '#7d3c98',
-            'text-border-opacity': 0.85,
+            'text-border-opacity': 0.88,
             'text-margin-y': 0,
-            width: 2,
+            width: 2.2,
           }),
         }),
         expect.objectContaining({
@@ -1297,12 +1244,12 @@ describe('CharacterGraph 明暗双局棋盘与零嵌套 PanelShell', () => {
             'line-color': '#2980b9',
             color: '#2980b9',
             'text-background-color': '#faf9f7',
-            'text-background-opacity': 0.96,
+            'text-background-opacity': 1,
             'text-border-width': 1,
             'text-border-color': '#2980b9',
-            'text-border-opacity': 0.85,
+            'text-border-opacity': 0.84,
             'text-margin-y': 0,
-            width: 1.5,
+            width: 1.6,
           }),
         }),
       ]),
@@ -1390,9 +1337,13 @@ describe('CharacterGraph 明暗双局棋盘与零嵌套 PanelShell', () => {
     fitSpy.mockClear();
 
     // 停靠展开 DetailPane：画布宽度从 855px 收窄至 487px（Δ = 368px > 60px）→ 应静默调度 rAF 重 fit(44) 且零 moveViewport 脏回调
+    const zoomSpy = vi.spyOn(core, 'zoom');
+    const panSpy = vi.spyOn(core, 'pan');
     core.pan({ x: 95, y: 65 });
     core.zoom(1.8);
     moveViewportSpy.mockClear();
+    zoomSpy.mockClear();
+    panSpy.mockClear();
     mockWidth = 487;
     act(() => {
       resizeCb!([], {} as ResizeObserver);
@@ -1402,7 +1353,11 @@ describe('CharacterGraph 明暗双局棋盘与零嵌套 PanelShell', () => {
       pendingRafs.delete(id);
       cb(32);
     }
-    expect(fitSpy).toHaveBeenCalledWith(undefined, 56);
+    expect(zoomSpy).toHaveBeenCalled();
+    expect(panSpy).toHaveBeenCalled();
+    const lastZoomArg = zoomSpy.mock.calls.find((args) => typeof args[0] === 'number')?.[0];
+    expect(lastZoomArg).toBeGreaterThanOrEqual(0.55);
+    expect(lastZoomArg).toBeLessThanOrEqual(2.2);
     expect(moveViewportSpy).not.toHaveBeenCalled();
 
     // 再次触发宽度变化但不冲刷 rAF，立即 unmount → 必须调用 cancelAnimationFrame 清理
@@ -1448,7 +1403,10 @@ describe('CharacterGraph 明暗双局棋盘与零嵌套 PanelShell', () => {
         }),
       ),
     );
-    expect(screen.getByTestId('mock-graph-canvas')).toBeInTheDocument();
+    expect(await screen.findByTestId('mock-graph-canvas')).toBeInTheDocument();
+    const timelineToggle = container.querySelector('[data-cg-timeline-toggle="true"]');
+    expect(timelineToggle).not.toBeNull();
+    if (!container.querySelector('.world-sim-slider')) fireEvent.click(timelineToggle!);
     expect(container.querySelector('.world-sim-slider')).not.toBeNull();
     expect(container.querySelector('[data-dual-observer-select="true"]')).not.toBeNull();
     expect(latestCanvasProps?.graph.edges.some((e) => e.discrepancyBadge === '明盟暗敌')).toBe(

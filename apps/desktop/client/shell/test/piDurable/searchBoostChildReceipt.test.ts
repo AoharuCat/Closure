@@ -6,16 +6,20 @@ import { createEmptyProjectDocument, saveProject } from '../../main/sync';
 import type { PiNativeChildInput, PiNativeToolExecute } from '@closure/shared-contracts';
 import { finiteHttpModelResolver } from './finiteModelResolver';
 
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  handleGenerateText: vi.fn(() => {
-    throw new Error('raw live model forbidden');
-  }),
-  handleGenerateTextStream: vi.fn(() => {
-    throw new Error('raw live model forbidden');
-  }),
-}));
-vi.mock('../../main/ipc/configIpc', () => ({
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    handleGenerateText: vi.fn(() => {
+      throw new Error('raw live model forbidden');
+    }),
+    handleGenerateTextStream: vi.fn(() => {
+      throw new Error('raw live model forbidden');
+    }),
+  })),
+);
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
+}));
+vi.mock('@closure/shell-core/config/configPathsAndSecrets', () => ({
   encrypt: () => {
     throw new Error('credentials forbidden');
   },
@@ -28,14 +32,14 @@ import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import { createWorkflowRuntime } from '../../../../agent/src/runtime/workflow';
 import { setTaskSlotResolver } from '../../../../agent/src/runtime/taskModelRouting';
 import { registerBuiltinTools } from '../../../../agent/src/tool/builtin';
 import { setExecuteToolFn } from '../../../../agent/src/tool/remote';
 import { closeAllDbs } from '../../../../agent/src/agent/persistence';
-import { closeDb as closeShellDb } from '../../main/db';
-import { ensureProject } from '../../main/db/projectRepository';
+import { closeDb as closeShellDb } from '@closure/storage-engine/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
 import { createResearchToolBudget } from '../../../../agent/src/tool/searchBoostParallel';
 
 const ref = { keyId: 'offline-search-boost', modelId: 'offline-model' };

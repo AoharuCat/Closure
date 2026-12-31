@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import * as yaml from 'yaml';
+import { readProjectDocumentRecordSync } from '@closure/storage-engine/sync/projectShardedReader';
 import type { WorkflowRuntime } from '@closure/desktop-agent';
 import {
   resolveChapterIdForEpisode,
@@ -13,13 +13,13 @@ import type {
   StorySyncSettingMdPatchFailure,
   StorySyncSettingMdPatchProposal,
 } from '@closure/story-sync';
-import { markChapterDerivationStale } from '../../db/chapterDerivationState';
-import { resolveNarrativeOrderMap } from '../../db/projectLedgerTemporal';
+import { markChapterDerivationStale } from '@closure/storage-engine/db/chapterDerivationState';
+import { resolveNarrativeOrderMap } from '@closure/storage-engine/db/projectLedgerTemporal';
 import {
   loadReadonlyTemporalFactsForLag,
   loadReadonlyWorldPatchesForChainArtifact,
 } from '../../db/projectLedgerTemporalLag';
-import { getProject } from '../../db/projectRepository';
+import { getProject } from '@closure/storage-engine/db/projectRepository';
 import {
   hasDocumentAdultFrontmatter,
   hasDocumentAuthorOnlyFrontmatter,
@@ -27,13 +27,13 @@ import {
   isSettingWholeDocLocked,
   parseSettingMd,
   resolveSettingMdRatingScope,
-} from '../../db/settingMd';
-import { listSettingMdFiles } from '../../db/settingMdPaths';
+} from '@closure/storage-engine/db/settingMd';
+import { listSettingMdFiles } from '@closure/storage-engine/db/settingMdPaths';
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../showcaseExecutionPolicy';
-import { stripRestrictedTextBlocks } from './restrictedBlockSanitizer';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { stripRestrictedTextBlocks } from '@closure/shell-core/core/restrictedBlockSanitizer';
 import { findForbiddenUpdateMetaKey } from './settingMdSurgicalGuardBridge';
 import {
   captureStorySyncBaselinesFromDisk,
@@ -315,13 +315,8 @@ function readProjectChapterContextReadOnly(
   explicitChapterId: string | undefined,
 ): { readonly targetChapterId?: string; readonly orderedChapterIds?: readonly string[] } {
   try {
-    const yamlPath = path.join(projectPath, 'project.yaml');
-    if (!existsSync(yamlPath)) {
-      return explicitChapterId ? { targetChapterId: explicitChapterId } : {};
-    }
-    const raw = readFileSync(yamlPath, 'utf8').replace(/^\uFEFF/, '');
-    const doc = yaml.parse(raw) as Record<string, unknown> | null;
-    if (!doc || typeof doc !== 'object') {
+    const doc = readProjectDocumentRecordSync(projectPath);
+    if (!doc) {
       return explicitChapterId ? { targetChapterId: explicitChapterId } : {};
     }
     if (!isShowcaseSandboxTarget({ projectDir: projectPath })) {

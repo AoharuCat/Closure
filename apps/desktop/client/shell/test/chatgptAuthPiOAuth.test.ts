@@ -5,14 +5,14 @@ import {
   validateChatGPTAttempt,
   validateChatGPTAuthorizationURL,
   type ChatGPTPiOAuthPort,
-} from '../main/auth/chatgpt/piOAuth';
-import { AUTHORIZE_URL, RESOURCE } from '../main/auth/chatgpt/types';
-import { reportChatGPTFailure, type ChatGPTOAuthFailureFacts } from '../main/auth/chatgpt/errors';
+} from '@closure/pi-runtime-host/auth/chatgpt/piOAuth';
+import { AUTHORIZE_URL, RESOURCE } from '@closure/pi-runtime-host/auth/chatgpt/types';
+import { reportChatGPTFailure, type ChatGPTOAuthFailureFacts } from '@closure/pi-runtime-host/auth/chatgpt/errors';
 
 const logger = vi.hoisted(() => ({ warn: vi.fn() }));
-vi.mock('../main/logger', () => ({ getLogger: () => logger }));
+vi.mock('@closure/shell-core/logger', () => ({ getLogger: () => logger }));
 // This pure OAuth-port file never opens a registry DB; retain the shared close hook without cold-loading one.
-vi.mock('../main/db/index', () => ({ closeDb: () => undefined }));
+vi.mock('@closure/storage-engine/db', () => ({ closeDb: () => undefined }));
 
 function attempt() {
   const verifier = randomBytes(32).toString('base64url');

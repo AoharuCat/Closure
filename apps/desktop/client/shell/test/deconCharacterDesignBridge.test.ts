@@ -10,9 +10,9 @@ import {
   loadDeconEntityRefsForAnonymization,
   projectDeconCharacterToSoulLens,
   sanitizeRensheCraftTextWithEntityGuard,
-} from '../main/decon/deconCharacterDesignBridge';
-import * as p1ScopedStore from '../main/decon/p1ScopedStore';
-import { buildDeconP4SystemPrompt } from '../main/decon/p4Questionnaires';
+} from '@closure/creative-domains/decon/deconCharacterDesignBridge';
+import * as p1ScopedStore from '@closure/creative-domains/decon/p1ScopedStore';
+import { buildDeconP4SystemPrompt } from '@closure/creative-domains/decon/p4Questionnaires';
 
 afterEach(() => {
   vi.restoreAllMocks();

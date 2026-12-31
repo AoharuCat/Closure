@@ -44,20 +44,26 @@ agent:
   compactFailed: "Compaction request failed"
   nativeResponseFailed: "Response failed"
   prewriteGate:
-    blockedBannerTitle: "Chapter {chapter} blocked by pre-write gate"
-    skipBannerTitle: "Chapter {chapter} requires your confirmation to skip guardrails"
+    blockedBannerTitle: "Chapter {chapter} pre-write checks did not pass"
+    blockedBannerTitleCurrent: "Current chapter pre-write checks did not pass"
+    skipBannerTitleCurrent: "Confirm skipping pre-write checks for the current chapter"
+    skipBannerTitle: "Confirm skipping pre-write checks for Chapter {chapter}"
     blockedBannerDesc: "Key prerequisites are not ready yet. Use the quick actions below to complete them."
-    noModelBlockedDesc: "No usable text generation model is configured. This foundation requirement cannot be skipped."
-    sandboxBlockedDesc: "The 00000 showcase sandbox is protected and forbids skipping pre-write guardrails."
+    noModelBlockedDesc: "No usable text generation model is configured. This required setup step cannot be skipped."
+    sandboxBlockedDesc: "The 00000 showcase sandbox is read-only and does not allow skipping pre-write checks."
     sameTurnRejectedDesc: "Same-turn auto-skip was blocked. Review the missing checks and risks below, then confirm explicitly if you want to proceed."
     unknownCheckFallback: "A pre-write prerequisite still needs attention"
     openDeconLightweightBtn: "Extract Exemplars in Book Study"
-    skipRiskHint: "For non-model gaps, you may explicitly confirm to bypass guardrails for this turn."
-    skipBtn: "Accept risk & skip guardrails"
-    skipConfirmTitle: "Skip pre-write guardrails for Chapter {chapter}?"
+    skipRiskHint: "For non-model gaps, you may confirm to skip this check for the current turn."
+    skipBtn: "Accept risk & skip checks"
+    skipConfirmTitle: "Skip pre-write checks for Chapter {chapter}?"
     skipConfirmBody: "{count} pre-write check(s) have not passed. Skipping may lead to unestablished voice, setting drift, or missing anchors. Draft anyway?"
-    skipAuthorMessage: "I understand the risks and confirm skipping pre-write guardrails for Chapter {chapter}. Please start drafting."
-    skipAuthorMessageWithToken: "I understand the risks and confirm skipping pre-write guardrails for Chapter {chapter} (token: {token}). Please start drafting."
+    skipAuthorMessage: "I understand the risks and confirm skipping pre-write checks for Chapter {chapter}. Please start drafting."
+    skipAuthorMessageWithToken: "I understand the risks and confirm skipping pre-write checks for Chapter {chapter} (token: {token}). Please start drafting."
+    skipConfirmTitleCurrent: "Skip pre-write checks for the current chapter?"
+    skipConfirmBodyCurrent: "{count} pre-write check(s) have not passed. Skipping may lead to unestablished voice, setting drift, or missing anchors. Draft anyway?"
+    skipAuthorMessageCurrent: "I understand the risks and confirm skipping pre-write checks for the current chapter. Please start drafting."
+    skipAuthorMessageWithTokenCurrent: "I understand the risks and confirm skipping pre-write checks for the current chapter (token: {token}). Please start drafting."
   nativeResponseAborted: "Response interrupted"
   nativeResponseUnavailable: "Response status unavailable"
   errorChatgptPlanInterrupted: "ChatGPT sign-in channel timed out or disconnected briefly. Click Continue from checkpoint or Retry to resume."
@@ -107,13 +113,13 @@ agent:
   emptyChipOutlineStart: "Draft the first chapter"
   emptyChipOutlineDiscuss: "Discuss an outline change"
   screenwritingStarters:
-    label: "Screenwriting Studio Starters"
-    sceneConceptionLabel: "Conceive Scene (Screenwriting)"
-    sceneConceptionPrompt: "@screenwriting-craft Help me conceive the next core scene using polarity turns and a 3-scenario pivot:"
-    openingAuditLabel: "Audit Opening 3 Chapters"
-    openingAuditPrompt: "@opening-three-chapters-optimizer Audit my opening three chapters against signing standards for hooks, payoffs, and pacing:"
-    writersRoomLabel: "Writers' Room Revision"
-    writersRoomPrompt: "@writers-room-revision-coach Run a writers' room table read to diagnose my current draft and plan targeted rewrites:"
+    label: "Quick writing starters"
+    sceneConceptionLabel: "Plan the next scene together"
+    sceneConceptionPrompt: "@screenwriting-craft Help me plan the next key scene from a few different angles and turns:"
+    openingAuditLabel: "Check opening chapters"
+    openingAuditPrompt: "[Opening Three-Chapter Audit] Review my first three chapters for hooks, conflict, and pacing:"
+    writersRoomLabel: "Diagnose & revise draft"
+    writersRoomPrompt: "@writers-room-revision-coach Review my current draft from multiple angles and suggest targeted revisions:"
   opinionReceipt:
     headerSummary: "Remembered {count} preference(s)"
     retractedHeader: "Preference retracted"
@@ -122,7 +128,7 @@ agent:
     scopeChapterAction: "Chapter only"
     promoteGlobalAction: "Promote cross-book"
     viewAction: "View"
-    retractedToast: "Preference retracted with an anti-relearn tombstone"
+    retractedToast: "Preference removed — it will not be remembered automatically again"
     scopedChapterToast: "Narrowed preference scope to this chapter only"
     promotedGlobalToast: "Promoted preference to cross-book global memory"
     adultGlobalBlocked: "Adult-only (R18) preferences cannot be promoted to global cross-book memory"
@@ -143,6 +149,7 @@ agent:
   role:
     story-planner-agent: "Story Planner"
     episode-planner-agent: "Episode Planner"
+    asset-architect-agent: "Asset Architect"
     researcher-agent: "Researcher"
     style-analyzer-agent: "Style Analyzer"
     draft-writer-agent: "Draft Writer"
@@ -150,20 +157,16 @@ agent:
     revision-guard-agent: "Revision Guard"
     revision-optimizer-agent: "Revision Optimizer"
     adjudicator-agent: "Adjudicator"
-    arc-audit-agent: "Arc Audit"
+    macro-prose-reader-judge: "Long-Form Literary Reviewer"
     arc-emergence-agent: "Arc Emergence"
     promise-emergence-agent: "Promise Emergence"
-    asset-loader-agent: "Asset Loader"
-    chapter-task-agent: "Chapter Task"
     completeness-verify-agent: "Completeness Verify"
-    continuity-memory-agent: "Continuity Memory"
     director-agent: "Director"
     event-extractor-cognitive: "Cognitive Extractor"
     event-extractor-emotional: "Emotional Extractor"
     event-extractor-factional: "Factional Extractor"
     event-extractor-physical: "Physical Extractor"
     event-extractor-relational: "Relational Extractor"
-    intake-agent: "Intake"
     retrieval-agent: "Retrieval"
     ripple-diagnosis-agent: "Ripple Diagnosis"
     route-agent: "Router"
@@ -191,29 +194,28 @@ agent:
   batchReportNoRows: "No structured tool records for this batch."
   batchReportExpandFull: "Show full output"
   batchReportCollapse: "Collapse"
-  # Story 3.1 WP4: direction-first pattern affordance.
-  attachPattern: "Structure Pattern"
   reviewContinue: "Continue"
   reviewAbort: "Abort"
   reviewAcceptFinal: "Accept final draft"
+  reviewAcceptingFinal: "Saving final draft…"
   guardAnchorNote: "Zero edits outside the anchor — the diff covers only the anchored passage; the rest of the prose is preserved byte-for-byte."
   reviewResuming: "Resuming..."
   reviewWordCount: "{count} characters"
-  reviewFinalAccepted: "Final draft accepted: \"{title}\" saved to chapters/"
-  reviewFinalAcceptedReview: "Final draft accepted: \"{title}\" — chapter candidate pending review (see review card)"
+  reviewFinalAccepted: "Final draft saved: \"{title}\""
+  reviewFinalAcceptedReview: "Final draft accepted: \"{title}\" — awaiting confirmation before saving (see review card)"
   # CR-8: silent-path fallback for the accept terminal state (no envelope, not persisted, not the
   # skip copy) — warn instead of faking success.
-  reviewAcceptNoOutcome: "Final-draft accept was submitted, but the chain returned no chapter candidate and no save confirmation — check whether the chapter landed in the Writing page outcome area"
+  reviewAcceptNoOutcome: "Final draft accepted, but no candidate or save confirmation was returned — check the Writing page to confirm it was saved"
   reviewFinalFallback: "this chapter"
   reviewChapterReference: "chapter {id}"
   reviewCompletedTitle: "\"{title}\""
   reviewCompletedWordCount: " ({count} characters)"
-  reviewCompletedPending: "Chapter complete: {title}{wordCount} — chapter candidate pending review before saving"
-  reviewCompletedEscalated: "Chapter complete: {title}{wordCount} — decision required: accept the review card as canon or reject for revision"
-  reviewCompletedPersisted: "Chapter complete: {title}{wordCount} — saved directly to chapters/ (automatic mode)"
+  reviewCompletedPending: "Chapter complete: {title}{wordCount} — candidate pending review before saving"
+  reviewCompletedEscalated: "Chapter complete: {title}{wordCount} — review needed: accept to save, or reject to revise"
+  reviewCompletedPersisted: "Chapter complete: {title}{wordCount} — saved automatically"
   reviewCompletedNoCandidate: "Chapter completed without a candidate: {errors}"
-  reviewStorySyncPending: "Story updates ({note}): {count} setting patches pending review"
-  reviewStorySyncLanded: "Story updates ({note}): {fields} saved automatically"
+  reviewStorySyncPending: "Setting sync ({note}): {count} update(s) pending review"
+  reviewStorySyncLanded: "Setting sync ({note}): {fields} saved automatically"
   reviewStorySyncFieldSeparator: ", "
   reviewResumeFailed: "Chapter resume failed: {error}"
   # Story 7.1 B1：selection-driven revision intent UI (ChapterReviewPanel draft stage).
@@ -426,7 +428,7 @@ agent:
     basisSourceGrounded: "Source-backed"
     # #2 ReviewFindingsCard group-header route badge (write_chapter metadata.findings.route).
     routeAutoRevise: "Auto-revise"
-    routeEscalate: "Escalated to user"
+    routeEscalate: "Needs review"
     applyFindingPrompt: "Please revise this chapter to address this Reader-Audit finding: \"{quote}\" — {explanation}"
     applyFindingPreset: "Please revise this chapter to address this Reader-Audit finding: \"{quote}\" — {explanation}
 
@@ -459,7 +461,32 @@ agent:
   errorNativeOriginal: "The original authorization or state of this call needs reconciliation. This step cannot continue. Check the run records and permissions."
   errorHarnessClosed: "The model connection channel was closed — retry shortly or check your connection in Settings → Models."
   errorAuthorityRevoked: "This conversation was stopped or execution authority was revoked — send a new request to continue."
+  errorAdmissionPolicyDenied: "This action was blocked by safety or policy checks and paused. Verify project permissions and content rating, then try again."
+  errorNativeLiveRecordCorrupt: "The local live record for this task appears damaged or invalid, so execution stopped to protect your data. Start a new request or restart the app to verify your files."
+  errorNativeChapterOriginalMismatch: "The original chapter context for this task no longer matches, so it cannot resume safely. Refresh the chapter state and start again."
+  errorChainResumeRefused: "This chapter run cannot be resumed from its checkpoint right now. Check the chapter and chat status, then start a new run."
+  errorFinalAcceptFailed: "Could not save the final draft. Your draft is still here — check the chapter status and try again, or discard and start a new run."
+  errorNativeCheckpointCurrentUnavailable: "An earlier chapter checkpoint state is missing for this conversation. Writing was paused to prevent duplicates. Click \"Reset broken checkpoint\" below or start a new conversation with \"+\" in the top-right corner."
+  errorWriterToolThreeConsecutiveRounds: "Tool calls failed for three consecutive rounds; this subtask was stopped."
+  errorAtlasReadBudget: "World atlas check timed out. Click Continue to retry."
+  errorMissingRequiredTools: "Required pre-write checks ({dims}) returned no valid results, so chapter writing paused. Click Continue to retry."
+  errorMissingRequiredToolsGeneric: "Required pre-write checks returned no valid results, so chapter writing paused. Click Continue to retry."
+  errorReadonlyToolFailure: "Pre-write lookups failed repeatedly, so chapter writing paused. Check your chapter and settings, then click Continue to retry."
+  errorPhase1ParseFailed: "Failed to organize pre-write research notes, so chapter writing paused. Click Continue to retry."
+  errorTurnAssignmentConflict: "The checkpoint resume signature is no longer valid (version or context changed). Reset the checkpoint or start the chapter run again."
+  chainErrorDimSeparator: ", "
+  chainErrorDimAtlas: "world atlas & locations"
+  chainErrorDimCognition: "character knowledge & information gaps"
+  chainErrorDimPromise: "foreshadowing ledger"
+  chainErrorDimWorld: "world state"
+  chainErrorDimPlot: "outline & scenes"
+  chainErrorDimRecall: "prior chapter recall"
+  chainErrorDimCraft: "writing craft"
+  errorNativeChildRunAborted: "The supporting subtask was interrupted"
+  errorPreWriteConsultationTimedOut: "The pre-write consultation timed out. Existing preparation is kept; try again later or adjust your model settings."
   errorChapterUnresolved: "Could not resolve the target chapter file — sync or create the chapter first, then retry."
+  errorReadContextCharacterUnstable: "Character details or appearances changed while reading, so the target character could not be confirmed. Check the character card and retry."
+  errorReadContextUnresolved: "The required story context could not be resolved or has changed. Sync the relevant chapter or settings and retry."
   errorReadContextInvalidSelection: "Reading scope option validation failed (invalid prompt skipped)"
   errorAskAuthorAborted: "Author prompt aborted"
   errorToolAborted: "Tool call aborted"
@@ -481,6 +508,15 @@ agent:
   chainFailed: "Failed"
   chainWorking: "Working: {node}"
   chainPreparing: "Preparing"
+  chainPreparingPrewriteConsultation: "Checking story notes and planning before drafting…"
+  chainPreparingPrewriteDirector: "Coordinating pre-write checks…"
+  chainPreparingPrewriteResearch: "Verifying prior details and canon notes…"
+  chainPreparingPrewriteCouncil: "Synthesizing multi-angle review checks…"
+  chainPreparingWriterResearch: "Pre-write check"
+  chainPreparingWriterVerify: "Brief verification"
+  chainPreparingWriterDrafting: "Drafting prose"
+  chainInterruptedNoNode: "Chapter writing stopped"
+  chainFailedNoNode: "Could not start chapter writing"
   chainStreaming: "{node} is writing"
   # dogfood T1 CR-T1-048: chain-card resume entry for the dogfood-lane pause.
   chainResume: "Resume"
@@ -491,7 +527,6 @@ agent:
   # dogfood R2 #105 缓① (08-30): toast when a passive resume interruption keeps the review
   # panel — the retained payload is the stale snapshot from your last review (restart point).
   reviewInterruptedKept: "Chain resume was interrupted — the review panel is kept; you can continue or redo again (restart point is the snapshot from your last review)"
-  reviewInterruptedKeptWithReason: "Chain resume was interrupted ({reason}) — the review panel is kept; you can continue or redo again (restart point is the snapshot from your last review)"
   # Story 2.2 WP-B: setting_md_patch review card.
   settingMd:
     retry: "Retry proposal recovery"
@@ -540,7 +575,7 @@ agent:
     author_profile_update: "Note an author observation"
     start_batch: "Start batch"
     batch_status: "Batch status"
-    end_batch: "End batch"
+    end_batch: "End batch writing"
     set_participation_gear: "Set participation gear"
     outline_read: "Read outline"
     outline_update: "Update outline"
@@ -575,8 +610,6 @@ agent:
     promise_ledger_update: "Update promise ledger"
     query_arc: "Query arc beats"
     arc_ledger_update: "Update arc beats"
-    query_arc_summary: "Query arc audits"
-    record_arc_audit: "Record arc audit"
     # Retrieval / query tools
     query_story: "Query story KB"
     query_relations: "Query relations"
@@ -627,6 +660,7 @@ agent:
     # Dispatch / closing / skill-resource tools
     dispatch_story_planner: "Dispatch story planner"
     dispatch_episode_planner: "Dispatch episode planner"
+    dispatch_asset_architect: "Dispatch asset architect"
     dispatch_researcher: "Dispatch researcher"
     dispatch_style_analyzer: "Dispatch style analyzer"
     dispatch_council_member: "Dispatch council member"
@@ -673,6 +707,8 @@ agent:
     search_craft: "Search craft & decon KB"
     deep_inquiry_start: "Start deep inquiry"
     deep_inquiry_read: "Read deep inquiry report"
+    deep_reading_start: "Start deep reading"
+    deep_reading_read: "Read deep reading notes"
     deep_inquiry_apply: "Apply deep inquiry"
     request_deep_research: "Request in-chain research"
     consult_plot_council: "Consult plot council"
@@ -759,6 +795,7 @@ agent:
   modelSelectionNoticeFailed: "Council member failed with {model}"
   modelSelectionNoticeAborted: "Council member aborted with {model}"
   modelSelectionNoticeHistorical: "Selected {model}"
+  modelSelectionNoticeGroupSummary: "{count} model assignments recorded"
   councilMemberDefaultRole: "Council Member"
   councilStatusReason: "Reason: {reason}"
   councilHostBadge: "Council Host & Proposal Lead"
@@ -838,6 +875,9 @@ agent:
   # same mandatory card; prefill-then-edit counts as write-in (D5); details collapsed by
   # default (D11); aborting the run means giving up the turn, not skipping the question.
   questionCardLabel: "Methodology question"
+  planEscalateCardLabel: "Writing plan confirmation"
+  researchSuspendCardLabel: "Pre-write research confirmation"
+  draftReviewCardLabel: "Chapter draft review"
   toolPhaseProgress: "{count} tool calls done, still working (~{seconds}s)…"
   # CR-09-27-fluent2-workbench-4 (§7.6): pill shown when new content arrives while the
   # reader is scrolled up (click jumps to bottom; clears once back at bottom).
@@ -850,6 +890,8 @@ agent:
   questionSubmit: "Submit answer"
   questionSubmitBusy: "Submitting…"
   questionAwaitingBanner: "Waiting for your choice — the run continues after you submit"
+  escalateAwaitingBanner: "Waiting for your review decision before continuing"
+  escalateGoToReview: "Review"
   questionResolveFailed: "Answer not delivered (the session may have ended or the question expired) — restored, please retry"
   # CR-1 batch B (D15): restart-recovery path — the answer is recorded into session history
   # with no live run to resume; guide the user to send the next message to continue.
@@ -863,6 +905,7 @@ agent:
     ordinalBoundUnlabeled: "Story-time cutoff: {domainId} {point} (rev. {revision})"
     legacyCeiling: "Truncated by legacy record order at #{ceiling} (not limited by story time)"
     unbound: "Time range: no story-time cutoff"
+    upToCurrentChapter: "Time range: before this chapter only"
     timeNotProvided: "Time range: no time-point info provided"
     noRegisteredDomain: "No story timeline scale is set up for this book yet, so content won't be cut off by story time."
     registrationUnavailable: "Couldn't read the story timeline scale right now, so content won't be cut off by story time."
@@ -891,7 +934,7 @@ agent:
   skillCharacterNaming: "Character & World Namer"
   skillNarrativeDepthArchitect: "Narrative Depth & Theme Architect"
   skillSceneStorycraftDirector: "Scene Storycraft & Ensemble Director"
-  skillCharacterCraftArchitect: "Character Soul & Visual Prose Architect"
+  skillCharacterCraftArchitect: "Character Craft & Prose Guide"
   methodDetails: "Method details"
   skillDetails: "Skill details"
   methodIdentifier: "Skill identifier"
@@ -935,22 +978,22 @@ agent:
     actualTime_partial: "Time partial"
     actualTime_unverified: "Time unverified"
     actualTimeUnverifiedStoryNote: "Selecting an actual T bound does not qualify story reads (remains unverified)"
-    sdkBadgeNotRecorded: "SDK delivery not recorded"
-    sdkBadgeDisabled: "SDK disabled"
-    sdkBadgeReadyDelivered: "SDK {count} delivered"
-    sdkBadgeReadyZero: "SDK ready · 0 delivered (no SDK evidence)"
-    sdkBadgeIndexRequired: "SDK index required"
-    sdkBadgeUnavailable: "SDK unavailable"
-    sdkDetailNotRecorded: "SDK delivery not recorded"
-    sdkDetailDisabled: "SDK retrieval disabled"
-    sdkDetailReadyDelivered: "SDK delivered {delivered} hits (candidates: multipath {multipath} / neighbors {neighbors})"
-    sdkDetailReadyZero: "SDK ready · 0 delivered hits (no SDK evidence contributed; candidates multipath {multipath} / neighbors {neighbors} are not delivered)"
-    sdkDetailIndexRequired: "SDK index required (reason: {reason})"
-    sdkDetailUnavailable: "SDK unavailable (reason: {reason})"
+    sdkBadgeNotRecorded: "No knowledge lookup recorded"
+    sdkBadgeDisabled: "Knowledge lookup disabled"
+    sdkBadgeReadyDelivered: "{count} knowledge hit(s)"
+    sdkBadgeReadyZero: "Knowledge ready · 0 hits"
+    sdkBadgeIndexRequired: "Knowledge index needed"
+    sdkBadgeUnavailable: "Knowledge lookup unavailable"
+    sdkDetailNotRecorded: "No knowledge lookup recorded"
+    sdkDetailDisabled: "Knowledge lookup is disabled"
+    sdkDetailReadyDelivered: "{delivered} knowledge hit(s) returned (candidates: linked paths {multipath} / nearby {neighbors})"
+    sdkDetailReadyZero: "Knowledge lookup ready with 0 hits (candidate paths {multipath} / nearby {neighbors} not used as evidence)"
+    sdkDetailIndexRequired: "Build the knowledge index first (reason: {reason})"
+    sdkDetailUnavailable: "Knowledge lookup temporarily unavailable (reason: {reason})"
     scopeNotReported: "Read scope not reported"
-    scopeLabelH: "Horizon H"
-    scopeLabelT: "Time T"
-    scopeLabelPov: "POV"
+    scopeLabelH: "Chapter range"
+    scopeLabelT: "Story time"
+    scopeLabelPov: "Perspective"
     scopeLabelWork: "Work & context"
     scopeHChapterBounded: "Chapter bound #{ordinal}"
     scopeHFlagPreEdit: "incl. pre-edit"
@@ -968,8 +1011,8 @@ agent:
     countsLabel: "Established counts"
     sourceCountValue: "Sources {count}"
     sourceCountUnknown: "Sources unestablished"
-    assertionCountValue: "Assertions {count}"
-    assertionCountUnknown: "Assertions unestablished"
+    assertionCountValue: "Facts {count}"
+    assertionCountUnknown: "Facts pending"
     gapsLabel: "Gaps & limitations ({count})"
     malformedReceipt: "Invalid narrative read receipt (failed contract validation)"
     legacyToolBadge: "Read status not recorded"
@@ -1104,6 +1147,7 @@ agent:
     refusalRollbackClean: "Discarded refused draft and read-only steps, regenerating ({attempt}/{max})…"
   sdkActionBuildNow: "Build Graph Now →"
   inquiryProposalTitle: "This spans multiple story threads—hand it to the Deep Creative expert team?"
+  inquiryProposalTitleRead: "This document is well suited for Deep Reading—open it in the reader and sync insights back to chat?"
   inquiryProposalMeta: "Est. ~{minutes} min · {sisters} parallel experts · runs in background"
   inquiryProposalDocsBadge: "{count} related docs"
   inquiryProposalPreset_auto: "Auto Formation"
@@ -1112,9 +1156,11 @@ agent:
   inquiryProposalPreset_niche-lore-archivist: "Lore Archivist"
   inquiryProposalPreset_mystery-asymmetry: "Continuity & Asymmetry"
   inquiryProposalConfirm: "Launch in Deep Workbench"
+  inquiryProposalConfirmRead: "Start Deep Reading"
   inquiryProposalStarting: "Launching…"
   inquiryProposalDismiss: "Keep chatting here"
   inquiryProposalStarted: "Running in Deep Creative Workbench"
+  inquiryProposalStartedRead: "Opened in Deep Reading"
   inquiryProposalDismissed: "Kept in normal chat"
   inquiryProposalOpenWorkbench: "View progress →"
   inlineKanbanTitle: "Parallel Task Board · {done}/{total} done"
@@ -1236,7 +1282,7 @@ agent:
     candidateCreatedBadge: "{count} card(s) staged"
     candidateSkippedBadge: "{count} skipped by exact teachingId"
     candidateStagingHonestyNote: "Zero extra model calls during staging: only exact teachingId idempotency and pending_review staging ran (no semantic KNN dedup or auto-merge). Cards require author verification before retrieval."
-    candidateArtifactTitle: "Staged candidate artifact"
+    candidateArtifactTitle: "Saved staging receipt"
     openCraftQueueBtn: "Open Craft review queue"
     candidateCreatedIds: "Created pending card(s): {ids}"
     candidateSkippedIds: "Skipped existing teachingId(s): {ids}"
@@ -1280,7 +1326,7 @@ agent:
     unavailableError: "Proposal unavailable: {error}"
   retrievalChannels:
     channel_fts: "FTS"
-    channel_sqlite-vec: "sqlite-vec"
+    channel_sqlite-vec: "Local vector search"
     channel_sdk-nwm: "NWM"
     channel_onnx-rerank: "ONNX Rerank"
     detailChannels: "Retrieval channels: {channels}"
@@ -1312,7 +1358,7 @@ agent:
     recall_story_materials_search: "Search materials"
     recall_story_material_kind_report: "Deep Inquiry Report"
     recall_story_material_kind_audit: "Red-Team Audit Report"
-    recall_story_material_kind_landing: "Landing Report"
+    recall_story_material_kind_landing: "Saved report"
     recall_story_material_kind_card: "Inquiry Expert Card"
     recall_story_chapter_archive: "Chapter research archive"
     recall_story_sessions: "Session history"
@@ -1338,7 +1384,6 @@ agent:
     inspect_plot_scene_graph: "Scene graph"
     inspect_plot_promise: "Promise ledger"
     inspect_plot_arc: "Arc ledger"
-    inspect_plot_arc_summary: "Arc audit summary"
     inspect_plot_emotion_curve: "Emotion curve"
     inspect_plot_growth_curve: "Growth curve"
     inspect_plot_pacing_curve: "Pacing curve"
@@ -1421,7 +1466,7 @@ agent:
     stalledWarning: "Waiting for a response for over {seconds}s — it may be queued or slow. You can keep waiting or click Stop to retry."
   composerThinkingLabel: "Thinking"
   contextUsageAria: "Context usage {percent} ({summary}); click for details and compaction"
-  contextUsageRedline: "Auto-compaction redline: {percent}%"
+  contextUsageRedline: "Auto-compaction threshold: {percent}%"
   runtimeIncident:
     regionLabel: "Runtime incidents and recovery notices"
     savedProgressLabel: "Saved progress"
@@ -1488,16 +1533,38 @@ agent:
       provider: "Model Provider"
       dialogue: "Main Chat"
       sandbox: "Tutorial Sandbox"
-      tool-gateway: "Tool Gateway"
+      tool-gateway: "Write Protection"
   gatewayClaimUnlock:
     regionLabel: "Write lock verification and unlock notices"
     title: "Write lock awaiting verification"
-    subtitle: "Tool Gateway"
+    subtitle: "Write Protection"
     scopeLabel: "Scope"
     updatedAtLabel: "Locked at"
     scopeProjectMutation: "All project write operations"
     scopeFile: "File: {path}"
     scopeField: "Setting field: {field}"
+    scopeDerived: "Chapter derived data"
+    scopeDerivedChapter: "Chapter derived data (Ch. {n})"
+    multiSummary: "Write protection checks · {count} pending"
+    unlockAllAction: "Unlock all"
+    collapseAction: "Collapse"
+    expandAction: "Expand"
+    unlockAllSuccess: "Verified and released all {count} write protections."
+    unlockAllPartial: "Released {succeeded}; {failed} could not be released. Check the card details."
+    fieldLabels:
+      arc_registry: "Character arcs"
+      promise_registry: "Foreshadowing ledger"
+      relationship_graph: "Relationship graph"
+      chapter_summary: "Chapter summary"
+      outline: "Outline"
+      episode_outlines: "Episode outlines"
+      world_setting: "World setting"
+      creative_brief: "Creative brief"
+      creative_preferences: "Creative preferences"
+      story_decisions: "Story decisions"
+      asset_cards: "Setting cards"
+      scene_graph: "Scene structure"
+      writing_rules: "Writing rules"
     scopeBatch: "Batch writing state"
     scopeMedia: "Media processing task"
     scopeGeneric: "Protected resource: {resource}"
@@ -1543,7 +1610,7 @@ enhancedRuntime:
     normal: Generating
     validating: Validating goal
     tagged: Generating via alternate route
-    tvd: Structured verification (TVD)
+    tvd: Running strict verification
     resource-paused: Paused · Awaiting continue
     cancelled: Cancelled
     published: Published
@@ -1559,13 +1626,13 @@ enhancedRuntime:
     no-progress: Stopped after making no effective progress
     yield: Batch paused; ready to continue
     cancelled: Goal cancelled by author
-    goal-incomplete: Confirmed changes were saved, but the original goal was not yet fulfilled
+    goal-incomplete: "Changes were saved, but the original goal was not yet fulfilled"
     fallback: Runtime state updated
   notices:
     holdAndUnknown: Original goal and pending budget holds are preserved; continuing will not replay unconfirmed writes.
     budgetHoldOnly: "Includes pending in-flight usage; reconciled automatically on completion."
     publicationUnknownOnly: Write receipt is reconciling; continuing will not duplicate unconfirmed writes.
-    originalWorkflowPending: Current goal is completed and confirmed; follow-up steps in the original workflow await continuation (the completed goal will not be re-run).
+    originalWorkflowPending: Current goal is completed and saved; remaining steps in the original workflow are waiting to continue (the completed goal will not run again).
   actions:
     continue: Continue
     continueWorkflow: Continue workflow
@@ -1592,6 +1659,7 @@ enhancedRuntime:
     explicit-multi-unit-required: This run plan only supports adding Tokens in place. Configure multi-unit caps in Model Roles for other dimensions.
     model-changed: The associated model or decision configuration changed. Start a new run instead of resuming in place.
     writer-busy: Another write is currently active for this chapter or workspace. Please wait a moment and try again.
+    source-drifted: "The chapter or settings changed after this task paused. Click \"Verify result\" to close the old task, then start a fresh sync."
   backendErrors:
     dialogueGoalPending: This reply is paused in Enhanced Generation. Use the status strip above to continue or cancel.
     selectionUnavailable: The enhanced direct generation target is unavailable. Check Model Roles settings for your uncensored/direct model.
@@ -1625,7 +1693,7 @@ enhancedRuntime:
     newCapPreview: "Original cap {cap} + add {delta} = new cap {next}"
   process:
     modeDirect: Direct route
-    modeTvd: TVD verification
+    modeTvd: Strict verification
     modelLabel: "Model: {model}"
     attemptLabel: "Attempt #{attempt}"
     triggerLabel: "Trigger: {reason}"
@@ -1642,18 +1710,16 @@ enhancedRuntime:
   capsule:
     standby: "Enhanced: Standby"
     direct: "Enhanced: Direct"
-    tvd: "Enhanced: TVD"
+    tvd: "Enhanced: Strict check"
     runningDirect: "Enhanced: Direct active"
-    runningTvd: "Enhanced: TVD active"
+    runningTvd: "Enhanced: Checking"
     standbyShort: Standby
     directShort: Direct
-    tvdShort: TVD
+    tvdShort: Check
     tavernShort: "Tavern"
     runningDirectShort: Direct active
-    runningTvdShort: TVD active
+    runningTvdShort: Checking
     runningTavernShort: "Tavern active"
-    unconfigured: "Connect model"
-    tooltipUnconfigured: "No model provider configured yet. Click to configure in Settings."
   interrupted:
     breakdownEnhanced: "{count} paused enhanced goal(s)"
     singleEnhancedTitle: "1 paused enhanced generation goal ({family}) awaiting continuation"
@@ -1694,16 +1760,16 @@ enhancedRuntime:
     sexAxis: Sexual content
     violenceAxis: Violence
     sexLevels:
-      S0: S0 · None
-      S1: S1 · Mild hint
-      S2: S2 · Implied
-      S3: S3 · Explicit
-      S4: S4 · Graphic
+      S0: None
+      S1: Mild hint
+      S2: Implied
+      S3: Explicit
+      S4: Graphic
     violenceLevels:
-      V0: V0 · None
-      V1: V1 · Mild conflict
-      V2: V2 · Moderate injury/conflict
-      V3: V3 · Graphic or severe violence
+      V0: None
+      V1: Mild conflict
+      V2: Moderate injury/conflict
+      V3: Graphic or severe violence
     statusSummary:
       currentComplete: Complete automatic rating for the current source revision.
       currentPartial: Only partial units or modalities were covered; not equivalent to a full low rating.
@@ -1750,7 +1816,7 @@ enhancedRuntime:
     persistedManualTag: Manual tag
     persistedAutoTag: Auto-saved tag
     persistedSummaryManual: Persisted manual content rating tag (remains valid across edits).
-    persistedSummaryAuto: Persisted content rating written automatically after chapter publication.
+    persistedSummaryAuto: Content rating saved automatically after chapter completion.
     persistedStaleHint: Chapter text changed since tagging; will be re-verified automatically when needed.
     persistedR18Tag: Marked R18
     persistedUpdatedAt: "Saved {time}"
@@ -1984,12 +2050,12 @@ observability:
 agentPanorama:
   focusStrip:
     runningLabel: "Deep Inquiry Running"
-    awaitingLabel: "Branch Awaiting Ruling"
+    awaitingLabel: "Branch awaiting confirmation"
     progressMeta: "Depth {depth}/{maxDepth} · {done}/{total} nodes"
     roundMeta: "Round {round} · {sisters} experts"
     openPanoramaBtn: "Open Gap Tree"
     replyInChatBtn: "Reply in Chat"
-    replyPromptAwaiting: "Regarding pending branch '{nodeTitle}' ({summary}) in deep inquiry '{runTitle}', let's weigh our options against the current story."
+    replyPromptAwaiting: "Regarding branch '{nodeTitle}' ({summary}) awaiting confirmation in deep inquiry '{runTitle}', let's discuss how to proceed based on the story so far."
     replyPromptRunning: "Please share the latest progress and key findings from deep inquiry '{runTitle}'—I have a few directions to add."
     runIdAnchor: "(Linked inquiry ID: {runId})"
     moreRunsSwitcherAria: "Switch among {count} other active deep inquiry runs"

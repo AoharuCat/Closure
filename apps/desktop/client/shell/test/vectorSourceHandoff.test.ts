@@ -12,7 +12,7 @@ import {
   type CraftCard,
   type ResolvedModel,
 } from '@closure/shared-contracts';
-import { resolveClosureDataDir } from '../main/bootstrap/closureUserDirs';
+import { resolveClosureDataDir } from '@closure/shell-core/bootstrap/closureUserDirs';
 
 const state = vi.hoisted(() => ({
   home: '',
@@ -42,8 +42,8 @@ vi.mock('node:fs', async (original) => {
     },
   };
 });
-vi.mock('../main/db/settingMd', async (original) => {
-  const actual = await original<typeof import('../main/db/settingMd')>();
+vi.mock('@closure/storage-engine/db/settingMd', async (original) => {
+  const actual = await original<typeof import('@closure/storage-engine/db/settingMd')>();
   return {
     ...actual,
     parseSettingMd: (text: string) => {
@@ -64,7 +64,9 @@ vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn() },
   BrowserWindow: { getAllWindows: () => [] },
 }));
-vi.mock('../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({}) }));
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: () => ({}),
+}));
 vi.mock('../main/ipc/modelGatewayIpc', () => ({
   resolveEmbeddingModel: () => null,
   resolveSummaryModel: () => null,
@@ -77,13 +79,17 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
   },
 }));
 
-import { closeDb, getDb } from '../main/db';
+import { closeDb, getDb } from '@closure/storage-engine/db';
 import { closeVectorIntegration, installVectorIntegration } from '../main/db/vectorIntegration';
-import { registeredAssetEntryId } from '../main/db/registeredAssetIdentity';
-import { createRecipe, describeEmbeddingRecipe } from '../main/model/localEmbedding/recipe';
-import { createLocalResources } from '../main/runtime/localResources';
-import { archiveProject, ensureProject, listProjects } from '../main/db/projectRepository';
-import { upsertAsset, updateAsset, listAssets } from '../main/db/assetRepository';
+import { registeredAssetEntryId } from '@closure/storage-engine/db/registeredAssetIdentity';
+import { createRecipe, describeEmbeddingRecipe } from '@closure/pi-runtime-host/model/localEmbedding/recipe';
+import { createLocalResources } from '@closure/shell-core/core/localResources';
+import {
+  archiveProject,
+  ensureProject,
+  listProjects,
+} from '@closure/storage-engine/db/projectRepository';
+import { upsertAsset, updateAsset, listAssets } from '@closure/storage-engine/db/assetRepository';
 import { reindexAsset } from '../main/db/closureIndexer';
 import { reindexAssetCards } from '../main/db/assetCardsIndexer';
 import { reindexSettingMd, settingEntryId } from '../main/db/settingMdIndexer';
@@ -103,7 +109,7 @@ import {
 } from '../main/db/worldStateMaterialize';
 import { recordEpisodeMentionsCore } from '../main/db/mentionLedgerMaterialize';
 import { reindexCraftDoc } from '../main/db/closureCraftIndexer';
-import { _setCraftKbBundledDirForTest } from '../main/db/craftKbPaths';
+import { _setCraftKbBundledDirForTest } from '@closure/storage-engine/db/craftKbPaths';
 import {
   insertCraftCard,
   reviewCraftCard,
@@ -125,8 +131,8 @@ import {
   qualifyDerived,
   validateExpectedSources,
 } from '../main/fs/sourceObserver';
-import { withProjectLock } from '../main/fs/projectWriteLock';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 
 const roots: string[] = [];
 const resourcesDescriptor = Object.getOwnPropertyDescriptor(process, 'resourcesPath');

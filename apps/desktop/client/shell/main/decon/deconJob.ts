@@ -24,7 +24,7 @@ import {
   deconModelOverridesSchema,
   isDeconStyleOnlyDimensions,
 } from '@closure/shared-contracts';
-import { getProjectById } from '../db/projectRepository';
+import { getProjectById } from '@closure/storage-engine/db/projectRepository';
 import {
   derivedRelPathForMaterial,
   getGlobalMaterialsRoot,
@@ -38,12 +38,12 @@ import {
   updateDeconJobBudget,
   updateDeconJobStatus,
   upsertDeconJob,
-} from '../db/closure-decon';
-import { getDb } from '../db/index';
-import { getLogger } from '../logger';
-import { isDeconPipelineInflight } from './deconInflight';
-import { validateDeconDimensions } from './deconBudget';
-import { normalizeAndPinDeconScope } from './deconScope';
+} from '@closure/storage-engine/db/closure-decon';
+import { getDb } from '@closure/storage-engine/db';
+import { getLogger } from '@closure/shell-core/logger';
+import { isDeconPipelineInflight } from '@closure/creative-domains/decon/deconInflight';
+import { validateDeconDimensions } from '@closure/creative-domains/decon/deconBudget';
+import { normalizeAndPinDeconScope } from '@closure/creative-domains/decon/deconScope';
 import { applyScopedDeconP1Inheritance, tryCarryoverDeconFacts } from './deconJobSupport';
 
 // ── E10.3a W2：拆解 job 状态机 + 断点重入底座 ──

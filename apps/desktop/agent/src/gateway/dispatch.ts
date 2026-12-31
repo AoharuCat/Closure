@@ -651,6 +651,17 @@ export async function executeGrantedTool(
     let nativeDisposition:
       | { status: 'confirmed' | 'failed-no-effect' | 'unknown'; evidence?: unknown }
       | undefined;
+    const expectedNoEffect =
+      native === undefined
+        ? undefined
+        : {
+            kind: 'native-tool-no-effect',
+            operation: native.operation,
+            occurrenceKey: native.occurrenceKey,
+            toolId: native.toolId,
+            paramsHash: native.paramsHash,
+            manifestRevision: native.manifestRevision,
+          };
     let effectSettled = true;
     if (
       effects.length > 0 &&
@@ -786,7 +797,11 @@ export async function executeGrantedTool(
           input.toolId,
         );
         nativeDisposition =
-          applied && settled && !uncertain && (!sourceTool || mutation !== undefined)
+          applied &&
+          !firstPartyNoOp &&
+          settled &&
+          !uncertain &&
+          (!sourceTool || mutation !== undefined)
             ? {
                 status: 'confirmed',
                 evidence: sourceTool
@@ -813,14 +828,6 @@ export async function executeGrantedTool(
         const noEffect = result.metadata?.nativeLeafDisposition as
           | { status?: unknown; evidence?: unknown }
           | undefined;
-        const expectedNoEffect = {
-          kind: 'native-tool-no-effect',
-          operation: native.operation,
-          occurrenceKey: native.occurrenceKey,
-          toolId: native.toolId,
-          paramsHash: native.paramsHash,
-          manifestRevision: native.manifestRevision,
-        };
         const explicitUnknownDisposition =
           noEffect?.status === 'unknown' || result.metadata?.profileEffect === 'unknown';
         const mismatchedNoEffectEvidence =
@@ -834,7 +841,10 @@ export async function executeGrantedTool(
           !mismatchedNoEffectEvidence &&
           (evidence === undefined || firstPartyNoOp) &&
           mutation === undefined &&
+          result.metadata?.nativeMentionByteAssembly === undefined &&
+          result.metadata?.profileReceipt === undefined &&
           result.metadata?.applied !== true &&
+          result.metadata?.changed !== true &&
           result.metadata?.possiblePartialEffect !== true &&
           (handlerCertifiedNoEffect ||
             firstPartyNoOp ||
@@ -844,10 +854,20 @@ export async function executeGrantedTool(
           externalManifest === undefined &&
           settled &&
           !uncertain &&
-          !applied &&
+          (!applied || (firstPartyNoOp && mutation === undefined)) &&
           cleanPreWriteRefusal
         ) {
-          nativeDisposition = { status: 'failed-no-effect', evidence: expectedNoEffect };
+          let occurrenceStillClean = true;
+          if (firstPartyNoOp) {
+            try {
+              await native.assertCurrent();
+            } catch {
+              occurrenceStillClean = false;
+            }
+          }
+          if (occurrenceStillClean) {
+            nativeDisposition = { status: 'failed-no-effect', evidence: expectedNoEffect };
+          }
         }
       }
     }
@@ -869,14 +889,6 @@ export async function executeGrantedTool(
         (result as { isError?: unknown }).isError === true ||
         result.metadata?.ok === false ||
         result.output.startsWith('Error:');
-      const expectedNoEffect = {
-        kind: 'native-tool-no-effect',
-        operation: native.operation,
-        occurrenceKey: native.occurrenceKey,
-        toolId: native.toolId,
-        paramsHash: native.paramsHash,
-        manifestRevision: native.manifestRevision,
-      };
       // Clean read-guard / parameter refusal before any chapter bytes were read:
       // no descriptor means no chapter content was exposed, so classify as controlled
       // `failed-no-effect` instead of poisoning subsequent model admission with `unknown`.
@@ -892,41 +904,28 @@ export async function executeGrantedTool(
         descriptor === undefined &&
         (descriptors === undefined || descriptors.length === 0) &&
         !hasAnySucceededSubResult;
+      const readEvidence = (read: unknown, reads?: unknown[]) => ({
+        kind: 'native-chapter-source-read',
+        version: 1,
+        operation: native.operation,
+        occurrenceKey: native.occurrenceKey,
+        toolId: native.toolId,
+        paramsHash: native.paramsHash,
+        manifestRevision: native.manifestRevision,
+        read,
+        ...(reads !== undefined ? { reads } : {}),
+      });
       if (input.toolId === 'chapter_read') {
         nativeDisposition =
           externalManifest === undefined && !failed && descriptor !== undefined
-            ? {
-                status: 'confirmed',
-                evidence: {
-                  kind: 'native-chapter-source-read',
-                  version: 1,
-                  operation: native.operation,
-                  occurrenceKey: native.occurrenceKey,
-                  toolId: native.toolId,
-                  paramsHash: native.paramsHash,
-                  manifestRevision: native.manifestRevision,
-                  read: descriptor,
-                },
-              }
+            ? { status: 'confirmed', evidence: readEvidence(descriptor) }
             : cleanControlledReadRefusal
               ? { status: 'failed-no-effect', evidence: expectedNoEffect }
               : { status: 'unknown' };
       } else if (descriptor !== undefined) {
         nativeDisposition =
           externalManifest === undefined && !failed
-            ? {
-                status: 'confirmed',
-                evidence: {
-                  kind: 'native-chapter-source-read',
-                  version: 1,
-                  operation: native.operation,
-                  occurrenceKey: native.occurrenceKey,
-                  toolId: native.toolId,
-                  paramsHash: native.paramsHash,
-                  manifestRevision: native.manifestRevision,
-                  read: descriptor,
-                },
-              }
+            ? { status: 'confirmed', evidence: readEvidence(descriptor) }
             : { status: 'unknown' };
       } else if (
         descriptors &&
@@ -936,17 +935,7 @@ export async function executeGrantedTool(
       ) {
         nativeDisposition = {
           status: 'confirmed',
-          evidence: {
-            kind: 'native-chapter-source-read',
-            version: 1,
-            operation: native.operation,
-            occurrenceKey: native.occurrenceKey,
-            toolId: native.toolId,
-            paramsHash: native.paramsHash,
-            manifestRevision: native.manifestRevision,
-            read: descriptors[0],
-            reads: descriptors,
-          },
+          evidence: readEvidence(descriptors[0], descriptors),
         };
       } else {
         nativeDisposition = cleanControlledReadRefusal
@@ -954,38 +943,19 @@ export async function executeGrantedTool(
           : { status: 'unknown' };
       }
     }
-    if (native !== undefined && input.toolId === 'record_arc_audit') {
-      // This derived writer carries its own main-owned publication, rather than
-      // a creative-field effect. Preserve it for the native owner's strict
-      // publication/result/producer check; never turn a real write into no-effect.
-      const publication = result.metadata?.nativeArcPublication;
-      const disposition = result.metadata?.nativeLeafDisposition as
-        | { status?: unknown; evidence?: unknown }
+    if (native !== undefined && nativeDisposition === undefined) {
+      const prevDisposition = result.metadata?.nativeLeafDisposition as
+        | { status?: unknown }
         | undefined;
-      const expected = {
-        kind: 'native-arc-audit-publication',
-        version: 1,
-        operation: native.operation,
-        occurrenceKey: native.occurrenceKey,
-        toolId: native.toolId,
-        paramsHash: native.paramsHash,
-        manifestRevision: native.manifestRevision,
-        publication,
-      };
       nativeDisposition =
-        effectSettled &&
         externalManifest === undefined &&
-        result.metadata?.ok === true &&
-        result.metadata.recorded === true &&
-        result.metadata.qualified === true &&
-        publication !== undefined &&
-        disposition?.status === 'confirmed' &&
-        canonicalJsonString(disposition.evidence) === canonicalJsonString(expected)
-          ? { status: 'confirmed', evidence: expected }
+        prevDisposition?.status !== 'unknown' &&
+        result.metadata?.profileEffect !== 'unknown' &&
+        result.metadata?.nativeChapterSourceMutationUncertain !== true &&
+        result.metadata?.possiblePartialEffect !== true
+          ? { status: 'failed-no-effect', evidence: expectedNoEffect }
           : { status: 'unknown' };
     }
-    if (native !== undefined && nativeDisposition === undefined)
-      nativeDisposition = { status: 'failed-no-effect' };
     return nativeDisposition === undefined
       ? result
       : {

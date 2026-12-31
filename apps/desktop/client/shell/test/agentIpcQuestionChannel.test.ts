@@ -38,7 +38,7 @@ vi.mock('electron', () => ({
   },
 }));
 
-vi.mock('../main/logger', () => ({ getLogger: () => ({ warn, info }) }));
+vi.mock('@closure/shell-core/logger', () => ({ getLogger: () => ({ warn, info }) }));
 
 // Mutable stub runtime（mirror compact-session 测试——agentIpc 注册期捕获 createWorkflowRuntime
 // 返回值进模块级 runtime，per-test 改 shape 免重注册）。

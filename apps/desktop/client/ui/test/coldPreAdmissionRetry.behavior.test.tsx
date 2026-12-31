@@ -15,6 +15,7 @@ vi.hoisted(() => {
 });
 
 import { useAppStore } from '../src/shared/store/appStore';
+import { useChapterReviewStore } from '../src/shared/store/chapterReviewStore';
 import { __clearAgentEventTracks } from '../src/shared/store/agentEvents';
 import { nativeForkTarget } from '../src/shared/store/agentSessionSlice';
 import { AgentMessages } from '../src/features/agent-panel/AgentMessages';
@@ -124,12 +125,12 @@ beforeEach(() => {
     pendingQuestionsBySession: {},
     pendingToolConfirmBySession: {},
     pendingDiffsBySession: {},
-    pausedReviewBySession: {},
     pendingAttachments: [],
     attachmentUploadStates: {},
     draftPreset: null,
     projectDocumentHydrated: false,
   });
+  useChapterReviewStore.setState({ pausedReviewBySession: {} });
 });
 afterEach(cleanup);
 

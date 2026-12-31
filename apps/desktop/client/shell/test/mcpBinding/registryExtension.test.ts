@@ -13,7 +13,7 @@ import path from 'node:path';
 import { fauxAssistantMessage, fauxToolCall } from '@earendil-works/pi-ai';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import type { Extension, ToolExecutionApi } from '@earendil-works/pi-durable';
-import { extensionOccurrenceKey } from '../../main/mcp/durableBinding';
+import { extensionOccurrenceKey } from '@closure/pi-runtime-host/mcp/durableBinding';
 import {
   countServerToolCalls,
   dbPathIn,
@@ -28,7 +28,7 @@ import {
   stdioServerEntry,
 } from './bindingFixture';
 import type { ClosurePiDurableRuntime } from '../../main/runtime/piDurable';
-import type { McpProjectService } from '../../main/mcp/service';
+import type { McpProjectService } from '@closure/pi-runtime-host/mcp/service';
 
 const SERVER_ID = 'reg-srv';
 const EXTENSION_NAME = `closure.mcp.${SERVER_ID}`;

@@ -16,6 +16,8 @@ import {
   type AtlasWorkspaceHost,
 } from '../src/features/atlas/atlasWorkspaceHost';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useSettingStore } from '../src/shared/store/settingStore';
+import { useWorldStateStore } from '../src/shared/store/worldStateStore';
 import { runProjectResets } from '../src/shared/store/resetRegistry';
 import { ClosureFluentProvider } from '../src/shared/themes/ClosureFluentProvider';
 import { translate } from '../src/shared/i18n/useI18n';
@@ -208,6 +210,8 @@ function seedProjectStore() {
         updatedBy: 'user',
       },
     },
+  });
+  useWorldStateStore.setState({
     worldCustomTables: [
       {
         tableId: 'tbl-garrison',
@@ -250,25 +254,20 @@ function seedProjectStore() {
 
 function makeHostFromChain(chain: ReturnType<typeof sharedUiChain>): AtlasWorkspaceHost {
   const openDetail = vi.fn(async (obj) => {
-    const state = useAppStore.getState();
+    const settingState = useSettingStore.getState();
     if (obj.locationId) {
-      state.setSettingTab('cards');
-      state.selectSettingCard(obj.locationId);
-      state.requestSettingDetailOpen();
+      settingState.setSettingTab('cards');
+      settingState.selectSettingCard(obj.locationId);
+      settingState.requestSettingDetailOpen();
     }
-    state.navigateFromAtlas(project.path, {
+    useAppStore.getState().navigateFromAtlas(project.path, {
       host: 'setting',
       ...(obj.locationId ? { assetCardId: obj.locationId } : {}),
       cardType: 'location',
       objectId: obj.objectId,
     });
   });
-  return {
-    port: {
-      ...chain.port,
-      openDetail,
-    },
-  };
+  return { port: { ...chain.port, openDetail } };
 }
 
 beforeEach(() => {
@@ -444,7 +443,7 @@ describe('AtlasInspectorDrawer single-layer shell and 3 creator tabs', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '设定卡' }));
     expect(useAppStore.getState().activePage).toBe('setting');
-    expect(useAppStore.getState().settingView.selectedCardId).toBe('loc-frosthold');
+    expect(useSettingStore.getState().settingView.selectedCardId).toBe('loc-frosthold');
 
     // Fog visibility + surface facade + promise binding save
     fireEvent.click(screen.getByRole('switch', { name: '纳入迷雾隐藏' }));
@@ -794,8 +793,8 @@ describe('atlasWorkspaceHost openDetail and sourceNavigation wiring', () => {
       new AbortController().signal,
     );
     expect(useAppStore.getState().activePage).toBe('setting');
-    expect(useAppStore.getState().settingView.selectedCardId).toBe('loc-frosthold');
-    expect(useAppStore.getState().settingDetailOpenPending).toBe(true);
+    expect(useSettingStore.getState().settingView.selectedCardId).toBe('loc-frosthold');
+    expect(useSettingStore.getState().settingDetailOpenPending).toBe(true);
     expect(useAppStore.getState().atlasHostTarget?.target).toMatchObject({
       host: 'setting',
       assetCardId: 'loc-frosthold',

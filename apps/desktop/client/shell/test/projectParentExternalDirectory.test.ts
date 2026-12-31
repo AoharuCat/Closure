@@ -21,8 +21,8 @@ const mocks = vi.hoisted(() => ({
   darwinCaseInsensitiveOverride: undefined as boolean | undefined,
 }));
 
-vi.mock('../main/platform/macosPath', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../main/platform/macosPath')>();
+vi.mock('@closure/shell-core/platform/macosPath', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@closure/shell-core/platform/macosPath')>();
   return {
     ...actual,
     isCaseInsensitiveVolumeSync: (targetPath: string, deps?: any) => {
@@ -66,7 +66,7 @@ import {
   initProjectsRoot,
   issueTransientFileGrant,
   revokePath,
-} from '../main/ipc/pathGuard';
+} from '@closure/shell-core/core/pathGuard';
 import {
   resolveCreateParent,
   validateNewProjectParent,
@@ -76,7 +76,7 @@ import {
   clearSenderProjectBootstrapGrants,
   grantSenderProjectBootstrapDir,
   hasSenderProjectBootstrapGrant,
-} from '../main/ipc/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 
 let tmpBase = '';
 let projectsRoot = '';

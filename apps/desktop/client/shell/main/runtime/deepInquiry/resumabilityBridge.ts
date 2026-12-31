@@ -6,27 +6,27 @@ import type {
   RecoverInterruptedWorkFailure,
   RecoverInterruptedWorkResult,
 } from '@closure/shared-contracts';
-import { listProjects } from '../../db/projectRepository';
+import { listProjects } from '@closure/storage-engine/db/projectRepository';
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../../ipc/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { sanitizeIncidentText } from '../../observability/runtimeIncidentInbox';
 import {
   rehydrateShadowWorkspaceRegistration,
   resolveShadowWorkspaceContext,
-} from './branchShadowWorkspace';
+} from '@closure/creative-domains/runtime/deepInquiry/branchShadowWorkspace';
 import { controlInquiryRun } from './inquiryGraphV20';
 import {
   isNonRecoverableInterruptedCardReason,
   rehydrateProjectShadowWorkspacesFromStore,
-} from './inquiryRecoveryHelpers';
+} from '@closure/creative-domains/runtime/deepInquiry/inquiryRecoveryHelpers';
 import {
   closeDeepInquiryStore,
   getDeepInquiryStore,
   hasInquiryDbOnDisk,
   isDeepInquiryStoreOpen,
-} from './sqliteStore';
+} from '@closure/creative-domains/runtime/deepInquiry/sqliteStore';
 
 /**
  * Startup Crash Reconciliation across all registered projects that already

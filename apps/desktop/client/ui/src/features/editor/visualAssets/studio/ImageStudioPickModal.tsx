@@ -1,17 +1,12 @@
 import { useEffect, useState } from 'react';
 import type { EvolutionAdoptionBadge } from '@closure/shared-contracts';
-import {
-  Badge,
-  Button,
-  FluentIcon,
-  MessageBar,
-  MessageBarBody,
-} from '../../../../shared/components/fluent';
+import { Badge, Button, FluentIcon } from '../../../../shared/components/fluent';
 import { AppDialog } from '../../../../shared/components/shells';
 import { SafeVisualImage } from './SafeVisualImage';
 import { studioMediaUrl } from './studioMediaUrl';
 import { invokeVisualAssetFavorite } from './visualStudioWave6Helpers';
 import { studioEvolutionBridge, type EvolutionGraphNode } from './studioEvolutionBridge';
+import { AlertBanner } from '../../../../shared/components/feedback';
 
 export interface ImageStudioPickModalProps {
   open: boolean;
@@ -124,9 +119,9 @@ export function ImageStudioPickModal({
     >
       <div className="vs-stack">
         {notice && (
-          <MessageBar intent={notice.intent} data-testid="vs-pick-modal-notice">
-            <MessageBarBody>{notice.text}</MessageBarBody>
-          </MessageBar>
+          <AlertBanner intent={notice.intent} data-testid="vs-pick-modal-notice">
+{notice.text}
+</AlertBanner>
         )}
 
         {candidates.length === 0 ? (

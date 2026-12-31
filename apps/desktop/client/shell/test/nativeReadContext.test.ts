@@ -13,7 +13,9 @@ vi.mock('electron', () => ({
     },
   },
 }));
-vi.mock('../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({}) }));
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: () => ({}),
+}));
 vi.mock('../main/ipc/modelGatewayIpc', () => ({
   resolveModel: (ref: ModelRef) => ({
     ...ref,
@@ -30,16 +32,16 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
   },
 }));
 import { setTaskSlotResolver } from '@closure/desktop-agent';
-import { captureNativeOperation } from '../main/runtime/piDurable/nativeOperation';
+import { captureNativeOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { captureNativeManualChapterAction } from '../main/runtime/piDurable/nativeManualChapterAction';
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../main/runtime/piDurable/modelsGateway';
-import { allowPath } from '../main/ipc/pathGuard';
-import { ensureProject } from '../main/db/projectRepository';
-import { closeDb } from '../main/db';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { closeDb } from '@closure/storage-engine/db';
 import { episodeOutlinesSchema } from '@closure/shared-contracts';
 const hosts: ClosureDialogueHost[] = [];
 afterEach(async () => {

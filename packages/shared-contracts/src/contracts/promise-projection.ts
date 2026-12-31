@@ -2,14 +2,13 @@
  * accepts permissions, stages publications or decides literary meaning. Package B must produce these facts
  * by reopening actual sources/receipts; caller-supplied objects are never native authorization. */
 import { z } from 'zod';
+import { applyPromiseActions, promiseActionSchema } from './creativeFields/promiseActions';
 import {
-  applyPromiseActions,
-  promiseActionSchema,
   promiseEntrySchema,
   promiseRegistrySchema,
   promiseArrangementSchema,
   promiseOccurrenceSchema,
-} from './creative-fields';
+} from './creativeFields/promiseRegistry';
 import { publishedSourceSpanSchema } from './grounded-beat';
 import type {
   PromiseEntry,
@@ -17,9 +16,9 @@ import type {
   PromiseArrangement,
   PromiseOccurrence,
   PromiseBeatKind,
-  SceneGraph,
-  EpisodeOutline,
-} from './creative-fields';
+} from './creativeFields/promiseRegistry';
+import type { SceneGraph } from './creativeFields/sceneGraph';
+import type { EpisodeOutline } from './creativeFields/outlineV2SchemaAndHelpers';
 import { isSceneInEpisode } from './scene-graph-analytics';
 import { chapterReadEligibility, sameReadOrdinalDomain } from './read-context';
 import type { NativeReadContext, NativeReadContextResolution } from './read-context';

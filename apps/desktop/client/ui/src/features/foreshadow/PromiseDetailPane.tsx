@@ -14,11 +14,9 @@ import {
   MenuPopover,
   MenuList,
   MenuItem,
-  MessageBar,
-  MessageBarBody,
 } from '../../shared/components/fluent';
 import { useAppStore } from '../../shared/store/appStore';
-import { isSceneGraphLike } from '../structure/layout';
+import { isSceneGraphLike } from '../structure/stream/sceneGraphGuards';
 import { TwistFairnessCard } from '../structure/TwistFairnessCard';
 import { auditTwistFairness } from '../structure/twistFairnessModel';
 import { PromiseArrangementEditor } from './PromiseArrangementEditor';
@@ -27,6 +25,7 @@ import { ownDraft } from './promiseDraftState';
 import type { PromiseUiModel, PromiseUiRow } from './promiseUiModel';
 import { formatPromiseSourceLabel, type PromiseText } from './promiseMessages';
 import type { locatePromiseOccurrence } from '../../shared/api/promiseWorkspace';
+import { AlertBanner, FieldError } from '../../shared/components/feedback';
 
 type PromiseSourceAction = {
   label?: string;
@@ -69,55 +68,53 @@ export function PromiseDraftRecovery({
         ? value
         : JSON.stringify(value, null, 2);
   return (
-    <MessageBar intent="warning" layout="multiline">
-      <MessageBarBody className="closure-foreshadow__cell">
-        <p>{t('changedSource')}</p>
-        {!project.sourceConflicts.length && (
-          <Button size="small" onClick={() => controller.reconcileSource()}>
-            {t('reconcileSource')}
-          </Button>
-        )}
-        {project.sourceConflicts.map((conflict) => (
-          <div key={conflict.key} data-draft-conflict={conflict.key}>
-            <Collapsible
-              defaultOpen
-              header={`${conflict.id}${t('separator')}${fieldLabel(conflict.field)}${t('separator')}${t(conflict.target === 'subjectInput' || conflict.target === 'arrangementInput' ? 'retainedInput' : 'retainedPreview')}`}
-            >
-              <p>{t('conflictHelp')}</p>
-              <p>
-                {t('previousSource')}
-                {t('separator')}
-                {show(conflict.baseline)}
-              </p>
-              <p>
-                {t('localValue')}
-                {t('separator')}
-                {show(conflict.local)}
-              </p>
-              <p>
-                {t('latestSource')}
-                {t('separator')}
-                {show(conflict.latest)}
-              </p>
-              <div className="closure-foreshadow__actions">
-                <Button
-                  size="small"
-                  onClick={() => controller.resolveSourceConflict(conflict.key, 'local')}
-                >
-                  {t('keepLocal')}
-                </Button>
-                <Button
-                  size="small"
-                  onClick={() => controller.resolveSourceConflict(conflict.key, 'latest')}
-                >
-                  {t('useLatest')}
-                </Button>
-              </div>
-            </Collapsible>
-          </div>
-        ))}
-      </MessageBarBody>
-    </MessageBar>
+    <AlertBanner intent="warning">
+      <p>{t('changedSource')}</p>
+      {!project.sourceConflicts.length && (
+        <Button size="small" onClick={() => controller.reconcileSource()}>
+          {t('reconcileSource')}
+        </Button>
+      )}
+      {project.sourceConflicts.map((conflict) => (
+        <div key={conflict.key} data-draft-conflict={conflict.key}>
+          <Collapsible
+            defaultOpen
+            header={`${conflict.id}${t('separator')}${fieldLabel(conflict.field)}${t('separator')}${t(conflict.target === 'subjectInput' || conflict.target === 'arrangementInput' ? 'retainedInput' : 'retainedPreview')}`}
+          >
+            <p>{t('conflictHelp')}</p>
+            <p>
+              {t('previousSource')}
+              {t('separator')}
+              {show(conflict.baseline)}
+            </p>
+            <p>
+              {t('localValue')}
+              {t('separator')}
+              {show(conflict.local)}
+            </p>
+            <p>
+              {t('latestSource')}
+              {t('separator')}
+              {show(conflict.latest)}
+            </p>
+            <div className="closure-foreshadow__actions">
+              <Button
+                size="small"
+                onClick={() => controller.resolveSourceConflict(conflict.key, 'local')}
+              >
+                {t('keepLocal')}
+              </Button>
+              <Button
+                size="small"
+                onClick={() => controller.resolveSourceConflict(conflict.key, 'latest')}
+              >
+                {t('useLatest')}
+              </Button>
+            </div>
+          </Collapsible>
+        </div>
+      ))}
+    </AlertBanner>
   );
 }
 export function PromiseDetailPane({
@@ -398,7 +395,7 @@ export function PromiseDetailPane({
                     }
                   />
                 </Field>
-                {subjectError && <p role="alert">{t('invalidSubject')}</p>}
+                {subjectError && <FieldError role="alert">{t('invalidSubject')}</FieldError>}
                 <div className="closure-foreshadow__actions">
                   <Button
                     type="button"
@@ -485,13 +482,11 @@ export function PromiseDetailPane({
                     {locating?.pending ? t('locating') : (action?.label ?? t('locate'))}
                   </Button>
                   {locating?.error && (
-                    <MessageBar intent="error" layout="multiline">
-                      <MessageBarBody>
-                        {t('locateFailed')}
-                        {t('separator')}
-                        {locating.error}
-                      </MessageBarBody>
-                    </MessageBar>
+                    <AlertBanner intent="error">
+                      {t('locateFailed')}
+                      {t('separator')}
+                      {locating.error}
+                    </AlertBanner>
                   )}
                 </section>
               );

@@ -1,24 +1,19 @@
-import {
-  assertScenePlanStateUnchanged,
-  parseScenePlanTimeQuery,
-  queryScenePlanTime,
-  resolveSceneTimePlan,
-  sameSourceIdentity,
-  sameSourceRevision,
-  serializeScenePlanTimeQueryOutput,
-  structureOnlyProjection,
-} from '@closure/shared-contracts';
-import { authorCalendarReceiptOutput } from '@closure/shared-contracts/server';
 /** Scene-graph tool handlers — scene_graph_read, scene_graph_update (Story 1.3 / 7.4). */
-import type { ToolExecuteResponse, ToolHandler, ToolHandlerContext } from './types';
 import {
   applySceneGraphActions,
+  assertScenePlanStateUnchanged,
   buildCascadeCleanupForScene,
   chapterReadEligibility,
   expandForkBranch,
+  parseScenePlanTimeQuery,
+  queryScenePlanTime,
+  sameSourceIdentity,
+  sameSourceRevision,
   scanDeleteImpactForScene,
   sceneGraphActionSchema,
   sceneGraphSchema,
+  serializeScenePlanTimeQueryOutput,
+  structureOnlyProjection,
   type CreativeFieldKey,
   type DeleteImpactProjectSnapshot,
   type DeleteImpactScanSummary,
@@ -26,8 +21,14 @@ import {
   type SceneGraph,
   type SceneGraphAction,
 } from '@closure/shared-contracts';
+import { authorCalendarReceiptOutput } from '@closure/shared-contracts/server';
+import type { ToolExecuteResponse, ToolHandler, ToolHandlerContext } from './types';
+import {
+  buildColdStartSceneGraphResponse,
+  isColdStartZeroChapterProject,
+} from './coldStartStaticRead';
 import { collectAdultProjectEpisodeIds } from '../../db/worldStateRepository';
-import { withProjectLock } from '../../fs/projectWriteLock';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import { resolveProjectWorkIdentity } from '../../fs/sourceObserver';
 import {
   changeScenePlans,
@@ -38,18 +39,33 @@ import {
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { effectApplied } from './effectEvidence';
+import { READ_CONTEXT_UNBOUND_GUIDANCE } from '../readContextRefusalGuidance';
 import { commitPreparedFieldEdit, preflightAndApplyFieldPatches } from './nativeCreativeFieldApply';
-import { isRestrictedJsonRecord, pruneRestrictedJsonValue } from './restrictedBlockSanitizer';
+import {
+  isRestrictedJsonRecord,
+  pruneRestrictedJsonValue,
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
 import { pruneNarrativeTimeForDroppedNodes } from './sceneGraphNarrativePrune';
+import {
+  applyOptionalEpisodeFilterPayload,
+  buildAuthorPlanSceneRows,
+  buildBoundedTimeHorizonSceneRows,
+  collectAnchorIdsDeep,
+  extractEpisodeIdParam,
+  filterBoundedGraphByEpisode,
+  projectBoundedTimeHorizonGraph,
+} from './sceneGraphEpisodeFilter';
+
+export { projectBoundedTimeHorizonGraph };
 import {
   assertNativeChapterSourceCurrent,
   nativeChapterCreativeMutations,
   nativeChapterSourceMutationSchema,
   readNativeChapterProjectDocumentWithSha,
 } from '../../runtime/nativeChapterSourceReceipt';
-import { getLogger } from '../../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import { checkCreativeFieldWriteAllowedForTrack } from './creativeFieldDualTrackGuard';
 
 const ADULT_PRUNE_OPTS = { stripAuthorOnly: false, stripAdultOnly: true } as const;
@@ -100,23 +116,7 @@ async function readSceneGraph(projectDir: string): Promise<SceneGraphReadResult>
   }
 }
 
-/**
- * ── Author calendar/time-plan branches (wiring macro 2026-10-23) ──
- *
- * `scene_graph_read {authorPlans:true | planPreview}` / `scene_graph_update {planChange}` ride the
- * SAME host-qualified read context as narrative evidence reads (narrativeRead seam in
- * toolExecution): the frozen context must be h=whole-book-author-plan AND pov=author, bound to
- * this project's work. A caller flag alone can never widen a chapter/reader/character scope;
- * missing seam, narrow H/POV, revoked/expired context or a foreign work all fail CLOSED before
- * any plan data is exposed (mirror NarrativeReadScope.open discipline). validateReadContext
- * proves read scope only — the write side stays gated by the wrapper's native workbench-effect
- * authorization (nativeTurnReference), which this handler never bypasses; the commit goes through
- * changeScenePlans (source CAS + project lock + FIFO), never raw onFieldEdited. planPreview stays
- * on the read tool: it acquires no write grant, no source-effect checkpoint and writes nothing —
- * scene_graph_update planChange is the only commit. Plan responses
- * deliberately use author_time_plan_* metadata types (no `applied`/`data` keys), so neither the
- * wrapper's patch-refusal list nor the agent-side dangling-gates reconciliation fires on them.
- */
+/** Author calendar/time-plan branches ride the host-qualified read context (h=whole-book-author-plan, pov=author). */
 type AuthorPlanGate = Pick<
   ToolHandlerContext,
   'projectDir' | 'abort' | 'readContext' | 'validateReadContext'
@@ -127,15 +127,11 @@ async function openAuthorPlanScope(
 ): Promise<
   { ok: true; revalidate: () => Promise<void> } | { ok: false; code: string; message: string }
 > {
-  // Security-relevant refusals (missing/forged/narrow scope, foreign work, infra failure) leave a
-  // structured warn trail — code only, never plan payload data — so a fail-closed gate is auditable.
   const refused = (code: string, message: string): { ok: false; code: string; message: string } => {
     if (code !== 'cancelled') getLogger().warn(`[scene-graph author-plan] scope refused: ${code}`);
     return { ok: false, code, message };
   };
   if (gate.abort.aborted) {
-    // Cancellation is not a scope problem — classify it as its own refusal so an aborted
-    // request is never misreported as an unavailable host read context.
     return refused('cancelled', '请求已取消；未执行作者时间计划操作。');
   }
   try {
@@ -275,130 +271,6 @@ async function openBoundedTimeHorizonScope(
   }
 }
 
-function collectAnchorIdsDeep(value: unknown, out: Set<string>): void {
-  if (!value || typeof value !== 'object') return;
-  if (Array.isArray(value)) {
-    for (const item of value) collectAnchorIdsDeep(item, out);
-    return;
-  }
-  const rec = value as Record<string, unknown>;
-  if (typeof rec.anchorId === 'string' && rec.anchorId.length > 0) {
-    out.add(rec.anchorId);
-  }
-  for (const child of Object.values(rec)) collectAnchorIdsDeep(child, out);
-}
-
-/**
- * 写手章内安全时间投影（P1-2）：
- * 当处于 `chapter-bounded` 时，保留 `narrativeTime.calendars` 与仅限 `ordinal <= targetOrdinal`
- * 场景的时间计划及可传递依赖锚点；严格剥离所有未来章节节点、未来场计划、未来锚点与剧情剧透字段。
- */
-export function projectBoundedTimeHorizonGraph(
-  graph: SceneGraph,
-  readContext: NativeReadContext,
-): SceneGraph {
-  if (readContext.h.kind === 'whole-book-author-plan' && readContext.pov.kind === 'author') {
-    return structuredClone(graph);
-  }
-  if (readContext.h.kind !== 'chapter-bounded') {
-    return sceneGraphSchema.parse({ version: graph.version, updatedBy: graph.updatedBy });
-  }
-
-  const targetOrdinal = readContext.h.targetOrdinal;
-  const eligible = new Set<string>();
-  readContext.presentationOrder.orderedEpisodeIds.forEach((episodeId, ordinal) => {
-    if (ordinal <= targetOrdinal) eligible.add(episodeId);
-  });
-
-  const anchorsOf = (node: SceneGraph['nodes'][number]): string[] => {
-    return [
-      node.episodeId,
-      ...(
-        (node as { presentationSpans?: ReadonlyArray<{ episodeId?: string }> }).presentationSpans ??
-        []
-      ).map((span) => span.episodeId),
-    ].filter((value): value is string => typeof value === 'string' && value.length > 0);
-  };
-
-  const keptNodes = graph.nodes
-    .filter((node) => {
-      const anchors = anchorsOf(node);
-      return anchors.length > 0 && anchors.every((episodeId) => eligible.has(episodeId));
-    })
-    .map((node) => {
-      const {
-        lineTags: _dropLines,
-        origin_ref: _dropOrigin,
-        art_overrides: _dropArt,
-        ...safe
-      } = node as typeof node & {
-        origin_ref?: unknown;
-        art_overrides?: unknown;
-      };
-      return { ...structuredClone(safe), lineTags: [] } as SceneGraph['nodes'][number];
-    });
-
-  const keptIds = new Set(keptNodes.map((n) => n.id));
-  const keptEdges = structuredClone(
-    graph.edges.filter((edge) => keptIds.has(edge.from) && keptIds.has(edge.to)),
-  );
-
-  const nt = graph.narrativeTime;
-  if (!nt) {
-    return {
-      version: graph.version,
-      updatedBy: graph.updatedBy,
-      art_overrides: [],
-      nodes: keptNodes,
-      edges: keptEdges,
-      lines: [],
-    };
-  }
-
-  const keptPlanIds = new Set(
-    keptNodes
-      .map((n) => n.timePlanRef?.planId)
-      .filter((id): id is string => typeof id === 'string' && id.length > 0),
-  );
-  const keptPlans = structuredClone(nt.plans.filter((p) => keptPlanIds.has(p.planId)));
-
-  const referencedAnchorIds = new Set<string>();
-  for (const plan of keptPlans) collectAnchorIdsDeep(plan, referencedAnchorIds);
-  const anchorById = new Map(nt.anchors.map((a) => [a.anchorId, a] as const));
-  const queue = [...referencedAnchorIds];
-  while (queue.length > 0) {
-    const id = queue.pop()!;
-    const anchor = anchorById.get(id);
-    if (!anchor) continue;
-    const nested = new Set<string>();
-    collectAnchorIdsDeep(anchor, nested);
-    for (const nextId of nested) {
-      if (!referencedAnchorIds.has(nextId)) {
-        referencedAnchorIds.add(nextId);
-        queue.push(nextId);
-      }
-    }
-  }
-  const keptAnchors = structuredClone(
-    nt.anchors.filter((a) => referencedAnchorIds.has(a.anchorId)),
-  );
-
-  return {
-    version: graph.version,
-    updatedBy: graph.updatedBy,
-    art_overrides: [],
-    nodes: keptNodes,
-    edges: keptEdges,
-    lines: [],
-    narrativeTime: {
-      ...structuredClone(nt),
-      calendars: structuredClone(nt.calendars),
-      plans: keptPlans,
-      anchors: keptAnchors,
-    },
-  };
-}
-
 /** Filter out adult-track scenes, dangling edges, and adult-only narrativeTime plans/anchors when `!allowAdult`. */
 function filterSceneGraphForRatingTrack(
   graph: SceneGraph,
@@ -435,7 +307,10 @@ function filterSceneGraphForRatingTrack(
   );
 }
 
-async function runBoundedTimeHorizonRead(gate: AuthorPlanGate): Promise<ToolExecuteResponse> {
+async function runBoundedTimeHorizonRead(
+  gate: AuthorPlanGate,
+  episodeId?: string,
+): Promise<ToolExecuteResponse> {
   const scope = await openBoundedTimeHorizonScope(gate);
   if (!scope.ok) return authorPlanRefusal('scene_graph_read', scope.code, scope.message);
   const docResult = await readScenePlanDocument(gate.projectDir, {
@@ -461,32 +336,12 @@ async function runBoundedTimeHorizonRead(gate: AuthorPlanGate): Promise<ToolExec
     gate.projectDir,
     scope.context,
   );
-  const boundedGraph = projectBoundedTimeHorizonGraph(trackGraph, scope.context);
-  const scenes = boundedGraph.nodes.map((node) => ({
-    sceneId: node.id,
-    ...(node.title !== undefined ? { title: node.title } : {}),
-    ...(node.summary !== undefined ? { summary: node.summary } : {}),
-    ...(node.episodeId !== undefined ? { episodeId: node.episodeId } : {}),
-    role: node.role,
-    ...(node.outcomeType !== undefined ? { outcomeType: node.outcomeType } : {}),
-    ...(node.pacingRole !== undefined ? { pacingRole: node.pacingRole } : {}),
-    ...(node.assetRefs !== undefined ? { assetRefs: [...node.assetRefs] } : {}),
-    ...(node.location_refs !== undefined ? { location_refs: [...node.location_refs] } : {}),
-    ...(node.spatialTransition !== undefined ? { spatialTransition: node.spatialTransition } : {}),
-    ...(node.craftBlueprint !== undefined ? { craftBlueprint: node.craftBlueprint } : {}),
-    ...(node.craftBlueprint?.authoredBy !== undefined
-      ? { authoredBy: node.craftBlueprint.authoredBy }
-      : {}),
-    storyTime: node.storyTime,
-    ...(node.storyTimeLabel !== undefined ? { storyTimeLabel: node.storyTimeLabel } : {}),
-    presentationOrder: { ...node.presentationOrder },
-    ...(node.timePlanRef
-      ? {
-          timePlanRef: { ...node.timePlanRef },
-          authorTimePlan: resolveSceneTimePlan(boundedGraph, node.timePlanRef),
-        }
-      : { timeStatus: 'unknown' as const }),
-  }));
+  const rawBoundedGraph = projectBoundedTimeHorizonGraph(trackGraph, scope.context);
+  const epFiltered = episodeId
+    ? filterBoundedGraphByEpisode(rawBoundedGraph, episodeId, collectAnchorIdsDeep)
+    : undefined;
+  const boundedGraph = epFiltered ? epFiltered.graph : rawBoundedGraph;
+  const scenes = buildBoundedTimeHorizonSceneRows(boundedGraph);
   const targetOrdinal =
     scope.context.h.kind === 'chapter-bounded' ? scope.context.h.targetOrdinal : undefined;
   return {
@@ -495,6 +350,7 @@ async function runBoundedTimeHorizonRead(gate: AuthorPlanGate): Promise<ToolExec
       {
         sourceBasis: docResult.source,
         ...(targetOrdinal !== undefined ? { boundedProjection: { targetOrdinal } } : {}),
+        ...(epFiltered ? { episodeFilter: epFiltered.episodeFilter } : {}),
         ...(boundedGraph.narrativeTime ? { narrativeTime: boundedGraph.narrativeTime } : {}),
         scenes,
       },
@@ -505,6 +361,12 @@ async function runBoundedTimeHorizonRead(gate: AuthorPlanGate): Promise<ToolExec
       type: 'chapter_time_horizon_read',
       ok: true,
       sceneCount: scenes.length,
+      ...(epFiltered
+        ? {
+            episodeId: epFiltered.episodeFilter.episodeId,
+            totalSceneCount: epFiltered.episodeFilter.totalScenes,
+          }
+        : {}),
       hasNarrativeTime: boundedGraph.narrativeTime !== undefined,
       ...(targetOrdinal !== undefined ? { targetOrdinal } : {}),
     },
@@ -590,14 +452,17 @@ async function runBoundedTimeHorizonQuery(
   };
 }
 
-async function runAuthorPlanRead(gate: AuthorPlanGate): Promise<ToolExecuteResponse> {
+async function runAuthorPlanRead(
+  gate: AuthorPlanGate,
+  episodeId?: string,
+): Promise<ToolExecuteResponse> {
   const scope = await openAuthorPlanScope(gate);
   if (!scope.ok) return authorPlanRefusal('scene_graph_read', scope.code, scope.message);
   const allowAdult =
     !isShowcaseSandboxTarget({ projectDir: gate.projectDir }) &&
     resolveProjectEffectiveRatingTrack(gate.projectDir, { readContext: gate.readContext })
       .allowAdult;
-  if (!allowAdult) {
+  if (!allowAdult || episodeId) {
     const docRes = await readScenePlanDocument(gate.projectDir, {
       source: 'agent',
       signal: gate.abort,
@@ -615,29 +480,25 @@ async function runAuthorPlanRead(gate: AuthorPlanGate): Promise<ToolExecuteRespo
       const failure = scopeFailure(gate, error);
       return authorPlanRefusal('scene_graph_read', failure.code, failure.message);
     }
-    const fg = filterSceneGraphForRatingTrack(
-      docRes.graph ?? sceneGraphSchema.parse({}),
-      gate.projectDir,
-      gate.readContext,
-    );
-    const safeScenes = fg.nodes.map((node) => ({
-      sceneId: node.id,
-      storyTime: node.storyTime,
-      ...(node.storyTimeLabel !== undefined ? { storyTimeLabel: node.storyTimeLabel } : {}),
-      presentationOrder: { ...node.presentationOrder },
-      ...(node.timePlanRef
-        ? {
-            timePlanRef: { ...node.timePlanRef },
-            authorTimePlan: resolveSceneTimePlan(fg, node.timePlanRef),
-          }
-        : { timeStatus: 'unknown' as const }),
-    }));
-    const safeNt = fg.narrativeTime;
+    const baseGraph = allowAdult
+      ? (docRes.graph ?? sceneGraphSchema.parse({}))
+      : filterSceneGraphForRatingTrack(
+          docRes.graph ?? sceneGraphSchema.parse({}),
+          gate.projectDir,
+          gate.readContext,
+        );
+    const epFiltered = episodeId
+      ? filterBoundedGraphByEpisode(baseGraph, episodeId, collectAnchorIdsDeep)
+      : undefined;
+    const targetGraph = epFiltered ? epFiltered.graph : baseGraph;
+    const safeScenes = buildAuthorPlanSceneRows(targetGraph);
+    const safeNt = targetGraph.narrativeTime;
     return {
       title: 'scene_graph_read',
       output: JSON.stringify(
         {
           sourceBasis: docRes.source,
+          ...(epFiltered ? { episodeFilter: epFiltered.episodeFilter } : {}),
           ...(safeNt ? { narrativeTime: safeNt } : {}),
           scenes: safeScenes,
         },
@@ -648,6 +509,12 @@ async function runAuthorPlanRead(gate: AuthorPlanGate): Promise<ToolExecuteRespo
         type: 'author_time_plan_read',
         ok: true,
         sceneCount: safeScenes.length,
+        ...(epFiltered
+          ? {
+              episodeId: epFiltered.episodeFilter.episodeId,
+              totalSceneCount: epFiltered.episodeFilter.totalScenes,
+            }
+          : {}),
         hasNarrativeTime: safeNt !== undefined,
       },
     };
@@ -1078,6 +945,7 @@ export const sceneGraphReadHandler: ToolHandler = async ({
   const chapterTimeHorizonFlag = (params as { chapterTimeHorizon?: unknown }).chapterTimeHorizon;
   const planPreview = (params as { planPreview?: unknown }).planPreview;
   const timeQuery = (params as { timeQuery?: unknown }).timeQuery;
+  const episodeId = extractEpisodeIdParam(params);
   if (chapterTimeHorizonFlag !== undefined && typeof chapterTimeHorizonFlag !== 'boolean') {
     return authorPlanRefusal(
       'scene_graph_read',
@@ -1098,7 +966,10 @@ export const sceneGraphReadHandler: ToolHandler = async ({
           { projectDir, abort, readContext, validateReadContext },
           timeQuery,
         )
-      : runBoundedTimeHorizonRead({ projectDir, abort, readContext, validateReadContext });
+      : runBoundedTimeHorizonRead(
+          { projectDir, abort, readContext, validateReadContext },
+          episodeId,
+        );
   }
   // authorPlans===true activates the existing wrapper's native author-plan scope gate.
   // A bare query must never fall through to the default structural read.
@@ -1117,41 +988,35 @@ export const sceneGraphReadHandler: ToolHandler = async ({
     );
   }
   if (authorPlansFlag !== undefined) {
-    // The handler is the trust boundary — the agent-side zod boolean does not excuse a
-    // truthy non-boolean silently falling through to the ungated structural read.
-    if (authorPlansFlag !== true) {
+    if (authorPlansFlag !== true)
       return authorPlanRefusal(
         'scene_graph_read',
         'invalid-input',
         'authorPlans 只接受布尔 true（普通结构读取请不要传该参数）；已拒绝。',
       );
-    }
     return timeQuery !== undefined
       ? runAuthorTimeQuery({ projectDir, abort, readContext, validateReadContext }, timeQuery)
-      : runAuthorPlanRead({ projectDir, abort, readContext, validateReadContext });
+      : runAuthorPlanRead({ projectDir, abort, readContext, validateReadContext }, episodeId);
   }
-  if (planPreview !== undefined) {
-    // Preview rides the read tool: same qualified author-plan scope and source CAS as the
-    // commit, but the read tool never enters the wrapper's write-authority/effect path.
+  if (planPreview !== undefined)
     return runAuthorPlanPreview(
       { projectDir, abort, readContext, validateReadContext },
       planPreview,
     );
-  }
   const result = await readSceneGraph(projectDir);
-  if (result.status === 'absent') {
+  if (result.status === 'absent')
     return { title: 'scene_graph_read', output: '项目尚未建立场景结构（scene_graph 为空）。' };
-  }
-  if (result.status === 'corrupt') {
+  if (result.status === 'corrupt')
     return { title: 'scene_graph_read', output: `场景结构无法读取：${result.reason}` };
-  }
-  // Raw-read behavior 4: absent/corrupt carry no scene data and stay honest above; a PRESENT
-  // graph is projected by the qualified scope the wrapper acquired (see boundedSceneProjection).
   if (!readContext) {
-    return sceneGraphRefusal(
-      'read-context-missing',
-      '本次阅读范围尚未确定或依据已变化。请通过作者问题选择目标章、视角与时间后再查证。',
-    );
+    if (isColdStartZeroChapterProject(projectDir)) {
+      const projected = structureOnlyProjection(
+        filterSceneGraphForRatingTrack(result.graph, projectDir, undefined),
+      );
+      const { payload } = applyOptionalEpisodeFilterPayload(projected, episodeId);
+      return buildColdStartSceneGraphResponse(payload);
+    }
+    return sceneGraphRefusal('read-context-missing', READ_CONTEXT_UNBOUND_GUIDANCE);
   }
   if (readContext.pov.kind === 'character') {
     return sceneGraphRefusal(
@@ -1166,21 +1031,42 @@ export const sceneGraphReadHandler: ToolHandler = async ({
       readContext.h,
       readContext.presentationOrder,
     );
+    const { payload, episodeFilter } = applyOptionalEpisodeFilterPayload(projected, episodeId, {
+      boundedProjection: { targetOrdinal: readContext.h.targetOrdinal },
+    });
     return {
       title: 'scene_graph_read',
-      output: JSON.stringify(
-        { ...projected, boundedProjection: { targetOrdinal: readContext.h.targetOrdinal } },
-        null,
-        2,
-      ),
-      metadata: textualReferenceMetadata(readContext),
+      output: JSON.stringify(payload, null, 2),
+      metadata: {
+        ...textualReferenceMetadata(readContext),
+        ...(episodeFilter
+          ? {
+              episodeId: episodeFilter.episodeId,
+              matchedSceneCount: episodeFilter.matchedScenes,
+              totalSceneCount: episodeFilter.totalScenes,
+            }
+          : {}),
+      },
     };
   }
   if (readContext.h.kind === 'whole-book-author-plan' && readContext.pov.kind === 'author') {
+    const { payload, episodeFilter } = applyOptionalEpisodeFilterPayload(
+      structureOnlyProjection(safeGraph),
+      episodeId,
+    );
     return {
       title: 'scene_graph_read',
-      output: JSON.stringify(structureOnlyProjection(safeGraph), null, 2),
-      metadata: textualReferenceMetadata(readContext),
+      output: JSON.stringify(payload, null, 2),
+      metadata: {
+        ...textualReferenceMetadata(readContext),
+        ...(episodeFilter
+          ? {
+              episodeId: episodeFilter.episodeId,
+              matchedSceneCount: episodeFilter.matchedScenes,
+              totalSceneCount: episodeFilter.totalScenes,
+            }
+          : {}),
+      },
     };
   }
   return sceneGraphRefusal(
@@ -1189,19 +1075,26 @@ export const sceneGraphReadHandler: ToolHandler = async ({
   );
 };
 
-/** 绑定集 diff（nodeId → planId）：当前图 vs 投影图。 */
+/** 绑定集 diff（nodeId → planId）：对齐顶层 timePlanRef 与 literaryTime.timePlanRef。 */
 function planBindingChanges(current: SceneGraph, projected: SceneGraph): string[] {
-  const before = new Map<string, string>();
-  for (const node of current.nodes)
-    if (node.timePlanRef) before.set(node.id, node.timePlanRef.planId);
-  const after = new Map<string, string>();
-  for (const node of projected.nodes)
-    if (node.timePlanRef) after.set(node.id, node.timePlanRef.planId);
+  const effectivePlanId = (n: SceneGraph['nodes'][number]) =>
+    n.timePlanRef?.planId ?? n.literaryTime?.timePlanRef?.planId;
+  const before = new Map(
+    current.nodes.flatMap((n) => {
+      const p = effectivePlanId(n);
+      return p ? [[n.id, p] as const] : [];
+    }),
+  );
+  const after = new Map(
+    projected.nodes.flatMap((n) => {
+      const p = effectivePlanId(n);
+      return p ? [[n.id, p] as const] : [];
+    }),
+  );
   const changes: string[] = [];
-  for (const [id, planId] of after) {
+  for (const [id, planId] of after)
     if (!before.has(id)) changes.push(`scene ${id}：新增绑定`);
     else if (before.get(id) !== planId) changes.push(`scene ${id}：绑定被替换`);
-  }
   for (const id of before.keys()) if (!after.has(id)) changes.push(`scene ${id}：绑定被移除`);
   return changes;
 }
@@ -1242,15 +1135,26 @@ async function computeProjectedGraph(
     return undefined;
   };
   const duplicateId = firstDuplicateId(current.nodes) ?? firstDuplicateId(validated.data.nodes);
-  if (
-    duplicateId !== undefined &&
-    [...current.nodes, ...validated.data.nodes].some((n) => n.timePlanRef)
-  ) {
+  const hasProtected = (n: SceneGraph['nodes'][number]) =>
+    Boolean(
+      n.timePlanRef || n.literaryTime?.timePlanRef || n.literaryTime?.lockedByAuthor === true,
+    );
+  if (duplicateId !== undefined && [...current.nodes, ...validated.data.nodes].some(hasProtected))
     return {
       ok: false,
       message: `场景结构更新被拒：场景图存在重复节点 id（${duplicateId}），绑定比对在重复 id 上不可靠（损坏数据）。请先修复重复 id 后再执行结构操作。`,
     };
-  }
+  const conflict = validated.data.nodes.find(
+    (n) =>
+      n.timePlanRef &&
+      n.literaryTime?.timePlanRef &&
+      n.timePlanRef.planId !== n.literaryTime.timePlanRef.planId,
+  );
+  if (conflict)
+    return {
+      ok: false,
+      message: `场景结构更新被拒：场景 ${conflict.id} 的 literaryTime.timePlanRef（${conflict.literaryTime!.timePlanRef!.planId}）与顶层 timePlanRef（${conflict.timePlanRef!.planId}）不一致。`,
+    };
   const bindingChanges = planBindingChanges(current, validated.data);
   if (bindingChanges.length > 0) {
     const shown = bindingChanges.slice(0, 8);

@@ -39,7 +39,7 @@ import {
   assertProjectRestoreAdmissionOpen,
   projectWriteKey,
   withProjectLock,
-} from '../fs/projectWriteLock';
+} from '@closure/storage-engine/fs/projectWriteLock';
 import { resolveProjectWorkIdentity } from '../fs/sourceObserver';
 import {
   assertAtlasSessionRevisionCurrent,
@@ -47,25 +47,31 @@ import {
   getAtlasSessionRevisionEpoch,
   registerAtlasRestoreGateListener,
 } from '../ipc/gitRestoreCoordinator';
-import { captureAuthorizedNativeProject } from '../ipc/nativeProjectAuthority';
+import { captureAuthorizedNativeProject } from '../core/nativeProjectAuthority';
 import { createSceneAuthorCapture } from '../ipc/sceneAuthorContext';
 import {
   isShowcaseSandboxTarget,
   SHOWCASE_SANDBOX_READONLY_ERROR,
   ShowcaseSandboxReadonlyError,
-} from '../ipc/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { AcceptedPatchTimeUnavailable } from '../narrativeTime/acceptedPatchTimes';
 import { ensureDialogueHost } from '../runtime/piDurable/dialogueHostRegistry';
-import { nativeSourceHash } from '../runtime/piDurable/nativeOperationTool';
-import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '../runtime/piDurable/nativeSessionPresentationWitness';
+import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
+import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '@closure/pi-runtime-host/runtime/piDurable/nativeSessionPresentationWitness';
 import {
   projectReadContextFacts,
   readReadContextProjectFacts,
-} from '../runtime/piDurable/readContextProjectFacts';
-import { readNativeConsumedFile } from '../runtime/nativeConsumedFiles';
-import { readNativeChapterProjectDocumentWithSha } from '../runtime/nativeChapterSourceReceipt';
+} from '@closure/storage-engine/fs/readContextProjectFacts';
+import { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
+import { readNativeChapterProjectDocumentWithShaReadonly } from '../runtime/nativeChapterSourceReceipt';
+import {
+  captureAtlasFileSnapshot,
+  primeAtlasSlotSnapshot,
+  type AtlasCachedSnapshot,
+} from './atlasFileSnapshotHelper';
+import './nativeActions';
 import type { installAtlasNativeHost } from './nativeActions';
-import { createAtlasProjectStorageHost } from './projectStorageHost';
+import { createAtlasProjectStorageHost } from '@closure/creative-domains/atlas/projectStorageHost';
 import { createAtlasAuthoredQualification } from './qualification';
 import { readAtlasBindingPage, resolveAtlasEntry } from './bindingTargets';
 import {
@@ -81,11 +87,15 @@ import {
   saveAtlasPng,
   type AtlasArchiveOpenResult,
   type AtlasBaseImageResult,
-} from './fileIo';
-import { ATLAS_IMAGE_LIMITS, readManagedAtlasAsset, type AtlasFileCapture } from './managedAssets';
+} from '@closure/creative-domains/atlas/fileIo';
+import {
+  ATLAS_IMAGE_LIMITS,
+  readManagedAtlasAsset,
+  type AtlasFileCapture,
+} from '@closure/creative-domains/atlas/managedAssets';
 import { resolveAtlasAuthorSourceNavigation } from './sourceNavigation';
 import { atlasArchiveRequestSchema, atlasArchiveDiscoverySchema } from './archiveAdoption';
-import { atlasManagedImageRequestSchema } from './managedImageAdoption';
+import { atlasManagedImageRequestSchema } from '@closure/creative-domains/atlas/managedImageAdoption';
 import {
   listAtlasStoryEvents,
   qualifyAtlasStoryCommand,
@@ -101,7 +111,6 @@ import {
 } from './syncAutoReflow';
 export { registerAtlasSyncConflictInboxIpc } from './syncConflictInboxIpc';
 export { registerAtlasEcosystemIpc } from './atlasEcosystemIpc';
-
 type NativeAtlas = ReturnType<typeof installAtlasNativeHost>;
 type Capture = ReturnType<ReturnType<typeof createSceneAuthorCapture>>;
 
@@ -136,7 +145,7 @@ function createShowcaseReadonlyNativeAtlas(input: {
     checkLive();
     return withProjectLock(projectPath, async () => {
       checkLive();
-      const project = readNativeChapterProjectDocumentWithSha(projectPath);
+      const project = readNativeChapterProjectDocumentWithShaReadonly(projectPath);
       const raw = await storageHost.storage.readRaw(projectId);
       checkLive();
       const workspace =
@@ -147,6 +156,11 @@ function createShowcaseReadonlyNativeAtlas(input: {
               if (parsed.status !== 'ok') throw new Error(`atlas:${parsed.status}`);
               return parsed.workspace;
             })();
+      const atlasPath = path.join(projectPath, 'maps', 'atlas.json');
+      const consumedAtlas = readNativeConsumedFile(atlasPath, projectPath);
+      if ((consumedAtlas.bytes === null ? null : consumedAtlas.bytes.toString('utf8')) !== raw)
+        throw new Error('atlas:authored-read-changed');
+      const atlasStamp = nativeSourceHash(consumedAtlas.source);
       const facts = readReadContextProjectFacts(projectPath);
       if (!facts || facts.workId !== workId)
         throw new Error('atlas:authored-project-facts-unavailable');
@@ -154,21 +168,22 @@ function createShowcaseReadonlyNativeAtlas(input: {
         sourceHash = nativeSourceHash(project.source);
       const assertSourcesCurrent = (): void => {
         checkLive();
-        const curProj = readNativeChapterProjectDocumentWithSha(projectPath);
-        const curAtlas = readNativeConsumedFile(
-          path.join(projectPath, 'maps', 'atlas.json'),
-          projectPath,
-        );
+        const curProj = readNativeChapterProjectDocumentWithShaReadonly(projectPath);
+        const curAtlas = readNativeConsumedFile(atlasPath, projectPath);
         let curFacts: ReturnType<typeof readReadContextProjectFacts>;
-        try {
-          curFacts = projectReadContextFacts(curProj.doc);
-        } catch {
-          curFacts = undefined;
+        if (curProj.doc === project.doc) {
+          curFacts = facts;
+        } else {
+          try {
+            curFacts = projectReadContextFacts(curProj.doc);
+          } catch {
+            curFacts = undefined;
+          }
         }
         if (
           nativeSourceHash(curProj.source) !== sourceHash ||
           (curAtlas.bytes === null ? null : curAtlas.bytes.toString('utf8')) !== raw ||
-          nativeSourceHash(curFacts) !== factsHash
+          (curFacts !== facts && nativeSourceHash(curFacts) !== factsHash)
         )
           throw new Error('atlas:authored-read-changed');
       };
@@ -176,8 +191,6 @@ function createShowcaseReadonlyNativeAtlas(input: {
         signal.throwIfAborted();
         await withProjectLock(projectPath, async () => {
           assertSourcesCurrent();
-          if ((await storageHost.storage.readRaw(projectId)) !== raw)
-            throw new Error('atlas:authored-read-changed');
         });
       };
       return {
@@ -186,6 +199,7 @@ function createShowcaseReadonlyNativeAtlas(input: {
         workId,
         facts,
         source: project.source,
+        atlasStamp,
         original: { conversationId: '0', actionEntryId: '0', operationId: 'showcase-readonly' },
         assertCurrent: validate,
         assertSourcesCurrent,
@@ -332,6 +346,7 @@ export function registerAtlasWorkspaceIpc(options: {
     selected?: { id: string; context: AtlasSelectedContext };
     selectionRequest?: string;
     previewRequest?: string;
+    lastSnapshot?: AtlasCachedSnapshot;
     preview?: {
       id: string;
       capture: AtlasFileCapture;
@@ -648,6 +663,14 @@ export function registerAtlasWorkspaceIpc(options: {
     const read = await native.openAuthoredRead();
     await read.assertCurrent();
     signal.throwIfAborted();
+    primeAtlasSlotSnapshot(
+      slot,
+      native.projectPath,
+      read.workId,
+      read.source.sha256,
+      read.workspace,
+      read.atlasStamp,
+    );
     return {
       session: session(native, slot),
       workspace: read.workspace,
@@ -657,51 +680,12 @@ export function registerAtlasWorkspaceIpc(options: {
       }),
     };
   };
-  const fileSnapshot = async (native: NativeAtlas, slot: Slot, signal: AbortSignal) => {
-    const workspace = await native.read();
-    slot.assertCurrent();
-    signal.throwIfAborted();
-    const identity = resolveProjectWorkIdentity(native.projectPath);
-    if (!identity.ok || identity.identity.registryId !== native.projectId)
-      throw new Error('atlas:file-work-unavailable');
-    const project = readNativeChapterProjectDocumentWithSha(native.projectPath);
-    const file = path.join(native.projectPath, 'maps', 'atlas.json');
-    const atlas = readNativeConsumedFile(file, native.projectPath);
-    const stored =
-      atlas.bytes === null
-        ? { status: 'ok' as const, workspace: createEmptyAtlas(native.projectId) }
-        : readAtlasDocument(atlas.bytes.toString('utf8'));
-    if (
-      stored.status !== 'ok' ||
-      serializeAtlasDocument(stored.workspace) !== serializeAtlasDocument(workspace)
-    )
-      throw new Error('atlas:file-snapshot-changed');
-    const atlasStamp = nativeSourceHash(atlas.source);
-    const capture: AtlasFileCapture = {
-      projectId: native.projectId,
-      workId: identity.identity.workId,
-      projectPath: native.projectPath,
-      assertCurrent() {
-        // Retained work uses the original live authority witness. Future RPCs
-        // must still pass the slot's separate admission/delivery check.
-        slot.assertAuthorityCurrent();
-        const current = resolveProjectWorkIdentity(native.projectPath);
-        if (
-          !current.ok ||
-          current.identity.registryId !== native.projectId ||
-          current.identity.workId !== identity.identity.workId
-        )
-          throw new Error('atlas:file-work-changed');
-        if (
-          readNativeChapterProjectDocumentWithSha(native.projectPath).sha256 !== project.sha256 ||
-          nativeSourceHash(readNativeConsumedFile(file, native.projectPath).source) !== atlasStamp
-        )
-          throw new Error('atlas:file-source-changed');
-      },
-    };
-    capture.assertCurrent();
-    return { workspace, capture };
-  };
+  const fileSnapshot = (
+    native: NativeAtlas,
+    slot: Slot,
+    signal: AbortSignal,
+    allowCachedWorkspace = false,
+  ) => captureAtlasFileSnapshot(native, slot, signal, allowCachedWorkspace);
   const locationDelivery = (outcome: Awaited<ReturnType<NativeAtlas['locationLifecycle']>>) => ({
     operationId: outcome.operationId,
     correlationId: outcome.correlationId,
@@ -754,7 +738,7 @@ export function registerAtlasWorkspaceIpc(options: {
     const read = await native.openAuthoredRead();
     await read.assertCurrent();
     signal.throwIfAborted();
-    const project = readNativeChapterProjectDocumentWithSha(native.projectPath);
+    const project = readNativeChapterProjectDocumentWithShaReadonly(native.projectPath);
     if (nativeSourceHash(project.source) !== nativeSourceHash(read.source))
       throw new Error('atlas:location-source-changed');
     await read.assertCurrent();
@@ -1343,7 +1327,7 @@ export function registerAtlasWorkspaceIpc(options: {
       revision: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
     }),
     async (native, slot, input, signal) => {
-      const { workspace, capture } = await fileSnapshot(native, slot, signal);
+      const { workspace, capture } = await fileSnapshot(native, slot, signal, true);
       const map = ownValue(workspace.maps, input.mapId);
       if (workspace.revision !== input.revision || !map || map.baseImageRef !== input.assetId)
         throw new Error('atlas:managed-image-snapshot-mismatch');

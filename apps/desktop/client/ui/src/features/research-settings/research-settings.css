@@ -249,6 +249,12 @@
   white-space: nowrap;
 }
 
+.research-status-badge .closure-status-indicator {
+  color: inherit;
+  font-size: inherit;
+  line-height: inherit;
+}
+
 .research-status-badge--ready {
   background: var(--diff-add-bg);
   color: var(--success);

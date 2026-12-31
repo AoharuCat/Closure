@@ -15,8 +15,8 @@ import {
   _resetManagedToolsStateForTest,
   _setManagedToolsDepsForTest,
   _setManagedToolsRootForTest,
-} from '../main/research/managedTools';
-import { findMediaExecutable, runMediaWorker } from '../main/research/media/mediaProcess';
+} from '@closure/media-research/research/managedTools';
+import { findMediaExecutable, runMediaWorker } from '@closure/media-research/research/media/mediaProcess';
 import { rmBestEffort } from './rmBestEffort';
 
 it('isolates all DSH homes and really terminates its OS worker and FFmpeg descendant, not another process', async () => {

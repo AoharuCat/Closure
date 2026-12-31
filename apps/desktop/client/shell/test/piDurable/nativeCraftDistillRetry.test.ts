@@ -26,33 +26,35 @@ vi.mock('node:os', async (original) => {
   const mock = { ...actual, homedir: () => fixture.home };
   return { ...mock, default: mock };
 });
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: () => ({
-    keyId: 'fixture-key',
-    modelId: 'fixture-model',
-    protocol: fixture.protocol,
-    cliExecutable: 'owned-no-process-fixture',
-    configuredMaxOutputTokens: fixture.cap,
-  }),
-  resolveEmbeddingModel: () => null,
-  resolveRerankModel: () => null,
-  resolveSummaryModel: () => null,
-  ModelResolutionError: class ModelResolutionError extends Error {},
-  handleGenerateText: () => {
-    throw new Error('raw HTTP is not authorized in this fixture');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('raw HTTP is not authorized in this fixture');
-  },
-}));
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: () => ({
+      keyId: 'fixture-key',
+      modelId: 'fixture-model',
+      protocol: fixture.protocol,
+      cliExecutable: 'owned-no-process-fixture',
+      configuredMaxOutputTokens: fixture.cap,
+    }),
+    resolveEmbeddingModel: () => null,
+    resolveRerankModel: () => null,
+    resolveSummaryModel: () => null,
+    ModelResolutionError: class ModelResolutionError extends Error {},
+    handleGenerateText: () => {
+      throw new Error('raw HTTP is not authorized in this fixture');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('raw HTTP is not authorized in this fixture');
+    },
+  })),
+);
 vi.mock('../../main/ipc/craftDistillNotify', () => ({
   sendCraftDistillProgress: (event: unknown) => {
     fixture.progress.push(event);
   },
 }));
 import { setTaskSlotResolver } from '@closure/desktop-agent';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
-import { _setModelConfigDirForTest } from '../../main/ipc/configIpc';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
+import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
 import { createCraftIpcHandlers } from '../../main/ipc/craftIpc';
 import {
   cancelCraftDistillNativeOperation,
@@ -65,10 +67,10 @@ import {
 import { installCraftDistillLlmCoreProduction } from '../../main/ipc/toolHandlers/craftDistillLlmCore';
 import { insertCraftTerm } from '../../main/db/closureCraftTermRepository';
 import { listCraftCards } from '../../main/db/closureCraftCardRepository';
-import { getCraftDistillLedger } from '../../main/db/closureCraftDistillRepository';
+import { getCraftDistillLedger } from '@closure/storage-engine/db/closureCraftDistillRepository';
 import { getMaterialRow, upsertMaterialRow } from '../../main/db/materialIndexer';
-import { closeDb } from '../../main/db/index';
-import { resetSqliteVecState } from '../../main/db/sqliteVecLoader';
+import { closeDb } from '@closure/storage-engine/db';
+import { resetSqliteVecState } from '@closure/storage-engine/db/sqliteVecLoader';
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
@@ -76,10 +78,10 @@ import {
 import {
   createGatewayModels,
   type GatewayDispatchCall,
-} from '../../main/runtime/piDurable/modelsGateway';
-import { registerCliProviderAdapter } from '../../main/runtime/cliBridge/providerRegistry';
-import { __setNativeRoutingPortsForTest } from '../../main/runtime/piDurable/nativeOneShotRouting';
-import { createFileRunBudgetPlanStore } from '../../main/runtime/piDurable/runPlanStore';
+} from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { registerCliProviderAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry';
+import { __setNativeRoutingPortsForTest } from '@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting';
+import { createFileRunBudgetPlanStore } from '@closure/pi-runtime-host/runtime/piDurable/runPlanStore';
 import {
   bindTestGlobalMaterialOwner,
   type BoundTestGlobalMaterialOwner,

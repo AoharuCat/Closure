@@ -2,8 +2,8 @@
  * translucent. Reading typography remains controlled by the existing user vars. */
 
 .closure-reading-surface {
-  background: var(--colorNeutralBackground1, var(--surface));
-  color: var(--colorNeutralForeground1, var(--on-surface));
+  background: var(--colorNeutralBackground1);
+  color: var(--colorNeutralForeground1);
   font-family: var(--ui-reading-font);
   font-size: var(--ui-reading-size);
   font-weight: var(--reading-font-weight);
@@ -15,17 +15,6 @@
 
 /* 档位/模式选择旁的小 info 图标（悬停出解释）。align-self 居中——宿主容器
  * （如 agent-panel-header-actions）未必设 align-items:center，图标自己兜底。 */
-
-@keyframes ctx-menu-in {
-  from {
-    opacity: 0;
-    transform: scale(0.97) translateY(-4px);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1) translateY(0);
-  }
-}
 
 .error-boundary {
   display: flex;

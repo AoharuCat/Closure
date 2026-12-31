@@ -37,9 +37,9 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
 import { reindexChapter } from '../main/db/chapterChunkIndexer';
 import { runSourceUpdateStages } from '../main/runtime/sourceUpdates/sourceUpdateProducer';
 import { EMBED_DIM } from '../main/db/closureIndexer';
-import { closeDb, getDb } from '../main/db/index';
-import { ensureProject, getProject } from '../main/db/projectRepository';
-import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { ensureProject, getProject } from '@closure/storage-engine/db/projectRepository';
+import { resetSqliteVecState } from '@closure/storage-engine/db/sqliteVecLoader';
 import {
   closeVectorIntegration,
   deterministicUnitVector,

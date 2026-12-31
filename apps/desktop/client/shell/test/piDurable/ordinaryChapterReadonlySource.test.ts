@@ -23,39 +23,43 @@ vi.mock('../../main/runtime/piDurable/dialogueHostRegistry', async (original) =>
     { get: (_, key) => native.ports[key as keyof typeof native.ports] },
   ),
 }));
-vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({ keys: [] }) }));
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: (ref: import('@closure/shared-contracts').ModelRef) => ({
-    ...ref,
-    protocol: 'openai-compatible',
-    baseUrl: 'http://owned.invalid',
-    apiKey: 'fixture',
-    capability: 'text',
-  }),
-  handleGenerateText: () => {
-    throw new Error('unexpected provider');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('unexpected provider');
-  },
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: () => ({ keys: [] }),
 }));
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: (ref: import('@closure/shared-contracts').ModelRef) => ({
+      ...ref,
+      protocol: 'openai-compatible',
+      baseUrl: 'http://owned.invalid',
+      apiKey: 'fixture',
+      capability: 'text',
+    }),
+    handleGenerateText: () => {
+      throw new Error('unexpected provider');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('unexpected provider');
+    },
+  })),
+);
 vi.mock('../../main/db/worldStateRepository', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../main/db/worldStateRepository')>()),
   buildWorldSnapshotCheckpointed: materializer,
 }));
 import { buildWorldSnapshotHandler } from '../../main/ipc/toolHandlers/worldStateHandlers';
 import { handleToolExecute } from '../../main/ipc/toolExecution';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
-import { ensureProject, getProject } from '../../main/db/projectRepository';
-import { getDb, closeDb } from '../../main/db';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
+import { ensureProject, getProject } from '@closure/storage-engine/db/projectRepository';
+import { getDb, closeDb } from '@closure/storage-engine/db';
 import { readNativeChapterWorldSource } from '../../main/runtime/nativeChapterSourceReceipt';
-import { captureNativeAuthorOperation } from '../../main/runtime/piDurable/nativeOperation';
+import { captureNativeAuthorOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { captureNativeOrdinarySource } from '../../main/runtime/piDurable/nativeOrdinarySource';
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import { episodeOutlinesSchema } from '@closure/shared-contracts';
 const hosts: ClosureDialogueHost[] = [];
 const allowed: string[] = [];

@@ -44,16 +44,16 @@
     "chapterTitle": {
       "cardId": "showcase-rice-shower:chapterTitle",
       "slot": "chapterTitle",
-      "label": "器物光影锚点式轻小说章名",
+      "label": "极简点题的轻小说章名",
       "sourceSuiteId": "suite-02-weird-rules-taboo",
       "isAdultR18Only": false,
       "actionDirectives": [
-        "每章标题取 6 至 14 字，锚定具体学园器物、时分刻度或习惯意象（如‘雨夜温室的蓝蔷薇’‘旧钟楼的停摆指针’）。",
-        "严禁使用破折号与冒号副标题结构，保持清澈统一的日系轻小说章名节奏。",
-        "禁止提前剧透后文核心反转，近五章之间主动错开句式外壳防止顺拐。"
+        "优先使用 2 至 6 字的干脆短题或一眼看懂的口语短句（如“雨夜温室”“折耳发带”“停摆的钟”），单章只抓 1 个焦点。",
+        "避免把地点、时段、数字和冷僻物件堆成冗长偏正短语，也不强制每章硬塞具体器物或刻度。",
+        "不提前剧透后文核心反转，近五章之间自然错开句式。"
       ],
       "antiPatterns": [
-        "禁止‘暗流涌动’‘风暴前夕’‘命运的齿轮’等抽象空泛套话",
+        "禁止“暗流涌动”“风暴前夕”“命运的齿轮”等抽象空泛套话",
         "禁止主线正篇章节标题泄露 SP 番外未寄出信笺隐私"
       ],
       "userCustomized": true
@@ -78,7 +78,7 @@
     "polishRevision": {
       "cardId": "showcase-rice-shower:polishRevision",
       "slot": "polishRevision",
-      "label": "三层净水隔离与器物连续性精修",
+      "label": "对话与正文隔离及细节精修",
       "sourceSuiteId": "suite-02-weird-rules-taboo",
       "isAdultR18Only": false,
       "actionDirectives": [
@@ -97,13 +97,13 @@
     "enabled": true,
     "generalChecks": {
       "enforceLengthRange": true,
-      "minChars": 6,
-      "maxChars": 14,
+      "minChars": 2,
+      "maxChars": 24,
       "banEmDashAndColonSubtitles": true,
       "banEmDash": true,
       "banColon": true,
       "antiSpoilerLock": true,
-      "requireConcreteAnchor": true,
+      "requireConcreteAnchor": false,
       "useBannedTitlePatterns": true
     },
     "recentTitlesAntiCloneWindow": 5,
@@ -127,11 +127,11 @@
     ],
     "defaultRule": {
       "enabled": true,
-      "presetCardId": "rule_taboo",
-      "minChars": 6,
-      "maxChars": 14,
-      "customRulePrompt": "以圣翠特学园具象器物、时分刻度或习惯手势入题（6-14字），禁用冒号与破折号副标题，保持清澈微凉的日系轻小说怪谈质感。",
-      "exampleTitles": ["雨夜温室的蓝蔷薇", "白昼室友与折耳发带", "旧钟楼的停摆指针"],
+      "presetCardId": "minimal_punch",
+      "minChars": 2,
+      "maxChars": 24,
+      "customRulePrompt": "以自然耐读的极简短题或口语短句入题，单章只抓 1 个核心焦点，不强堆地点与时间刻度。",
+      "exampleTitles": ["雨夜温室", "折耳发带", "停摆的钟"],
       "antiCloneMode": "diverse_hooks"
     },
     "volumeOverrides": {
@@ -140,10 +140,10 @@
         "volumeLabelSnapshot": "第二卷 · 钟楼回响与双生马甲",
         "enabled": true,
         "presetCardId": "bittersweet_halfline",
-        "minChars": 6,
-        "maxChars": 14,
-        "customRulePrompt": "第二卷侧重十九年前真相与同伴守望回暖，用海岸刻度、水道回响、护花手势与破晓晨光锚定章节情绪跃迁。",
-        "exampleTitles": ["北防波堤的雾银刻度", "被认出的护花手势", "第十三声校准夜钟"],
+        "minChars": 2,
+        "maxChars": 24,
+        "customRulePrompt": "第二卷侧重十九年前真相与同伴守望回暖，用直白干净的短题点出关键转折与人物羁绊。",
+        "exampleTitles": ["雾里的防波堤", "被认出的手势", "第十三声钟响"],
         "antiCloneMode": "diverse_hooks"
       }
     }

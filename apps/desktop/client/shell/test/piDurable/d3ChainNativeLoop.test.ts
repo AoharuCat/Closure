@@ -2,19 +2,23 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-
 // dialogueHost → modelsGateway → modelGatewayIpc 会拉起 electron/db 单例；本文件恒经
 // createGatewayModels({ gatewayDispatch }) 注入脚本响应（d2 先例 mock + 注入纪律）。
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: (ref: import('@closure/shared-contracts').ModelRef) => resolveFixtureModel(ref),
-  handleGenerateText: async (): Promise<never> => {
-    throw new Error('d3 fixture: raw gateway dispatch reached — gatewayDispatch injection missing');
-  },
-  handleGenerateTextStream: async (): Promise<never> => {
-    throw new Error('d3 fixture: raw gateway dispatch reached — gatewayDispatch injection missing');
-  },
-}));
-
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: (ref: import('@closure/shared-contracts').ModelRef) => resolveFixtureModel(ref),
+    handleGenerateText: async (): Promise<never> => {
+      throw new Error(
+        'd3 fixture: raw gateway dispatch reached — gatewayDispatch injection missing',
+      );
+    },
+    handleGenerateTextStream: async (): Promise<never> => {
+      throw new Error(
+        'd3 fixture: raw gateway dispatch reached — gatewayDispatch injection missing',
+      );
+    },
+  })),
+);
 const writerDefinition = vi.hoisted(() => ({
   node: undefined as
     | ReturnType<typeof import('../../../../agent/src/nodes/writer-node')['createWriterNode']>
@@ -64,7 +68,6 @@ import {
   liveChapterIntakeResponse,
   LIVE_CHAPTER_INTAKE_REF,
 } from './liveChapterOriginalFixture';
-
 import type {
   NativeDialoguePorts,
   PiNativeChildInput,
@@ -79,20 +82,19 @@ import { z } from '../../../../agent/node_modules/zod';
 import { closeDb } from '../../../../agent/src/agent/persistence';
 import { WRITER_READONLY_TOOL_IDS } from '../../../../agent/src/nodes/writer-node';
 import { createEmptyProjectDocument } from '../../main/sync';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { createWorkflowRuntime, registry, setTaskSlotResolver } from '@closure/desktop-agent';
 import { openClosureDialogueHost } from '../../main/runtime/piDurable/dialogueHost';
 import type {
   ClosureDialogueHost,
   ClosureDialogueHostOptions,
 } from '../../main/runtime/piDurable/dialogueHost';
-import { _setModelConfigDirForTest } from '../../main/ipc/configIpc';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
+import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import type {
   GatewayDispatchCall,
   GatewayDispatchFn,
-} from '../../main/runtime/piDurable/modelsGateway';
-
+} from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 // ── MR-3 D3 fixture leaf：链段 native 循环（makeChainNativeLoopFactory × 真 host）──
 //
 // 经 createWorkflowRuntime({ generate, nativeDialogue: <captured host.ports> }) +
@@ -115,9 +117,7 @@ import type {
 // 前提接线：15 只读 stub 工具注册进 agent registry（否则 writer 全 miss 降级 legacy
 // 直写、native 工厂不可达）；task slot resolver 注入 faux 档位（未配置档 → modelRef
 // undefined → host 拒 'model-unconfigured'——生产 native 车道要求档位已配置）。
-
 // ── fixtures（agent writer-node / research-verifier / runChapterChain 测试同源）──
-
 const VALID_BRIEF = {
   plan: '先城门对峙再入城收束，节奏前紧后松',
   entries: [

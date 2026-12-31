@@ -2,11 +2,11 @@ import type { Context } from '@earendil-works/chord/context';
 import type { Conversation, SubmissionId } from '@earendil-works/pi-durable';
 import type { Message, UserMessage } from '@earendil-works/pi-ai';
 import { formatSteeringInjectionBlock, getDefaultRunSteeringManager } from '@closure/desktop-agent';
-import { currentChatgptPlanTurn } from '../chatgptPlanNative';
-import { estimatePreparedContextUsage } from '../preparedContextUsage';
-import { workbenchLcmMessages } from '../workbenchLcm';
+import { currentChatgptPlanTurn } from '@closure/pi-runtime-host/runtime/piDurable/chatgptPlanNative';
+import { estimatePreparedContextUsage } from '@closure/pi-runtime-host/runtime/piDurable/preparedContextUsage';
+import { workbenchLcmMessages } from '@closure/pi-runtime-host/runtime/piDurable/workbenchLcm';
 import { resolveVerifiedContextWindowTokens } from '../../cocreationRuntimeHooks';
-import type { ProjectHostState } from './typesAndGuards';
+import type { ProjectHostState } from './types/internalHostState';
 
 export const MID_RUN_STEERING_KIND = 'closure.mid-run-steering';
 

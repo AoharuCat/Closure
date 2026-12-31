@@ -1,5 +1,5 @@
 import { useId, useMemo, useState } from 'react';
-import { FluentIcon } from '../../shared/components/fluent';
+import { FluentIcon, Button } from '../../shared/components/fluent';
 import { CollapseMotion } from '../../shared/components/motion';
 import { useAppStore } from '../../shared/store/appStore';
 import { useI18n } from '../../shared/i18n/useI18n';
@@ -70,7 +70,9 @@ export function DocOutline({
         <div id={navId} className="editor-collapse-motion">
           <nav className="doc-outline-list" aria-label={t('writing.docOutline.navAria')}>
             {headings.map((h, i) => (
-              <button
+              <Button
+                appearance="transparent"
+                size="small"
                 key={i}
                 type="button"
                 className="doc-outline-item"
@@ -79,7 +81,7 @@ export function DocOutline({
                 title={h.text}
               >
                 {h.text}
-              </button>
+              </Button>
             ))}
           </nav>
         </div>

@@ -2,12 +2,15 @@ import { useEffect, useMemo, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../../shared/store/appStore';
 import { useI18n } from '../../shared/i18n/useI18n';
-import { Button, FluentIcon, MessageBar, MessageBarBody } from '../../shared/components/fluent';
+import { Button, FluentIcon } from '../../shared/components/fluent';
 import { ContentTransition } from '../../shared/components/motion';
 import { PanelBody, PanelEmpty, PanelLoading, PanelShell } from '../../shared/components/panel';
 import { DeepCreativeModeHeader } from './DeepCreativeModeHeader';
 import { hasDeepInquiryBridge, isDeepInquiryRunArchived } from '../../shared/api/deepInquiryApi';
-import { ensureDeepInquiryEventSubscription } from '../../shared/store/deepInquirySlice';
+import {
+  ensureDeepInquiryEventSubscription,
+  useDeepInquiryStore,
+} from '../../shared/store/deepInquiryStore';
 import { DeepInquiryWorkbench } from './v2/DeepInquiryWorkbench';
 import { DeepInquiryRunListCard } from './v2/DeepInquiryRunListCard';
 import { DeepCreativeRunTabs } from './v2/DeepCreativeRunTabs';
@@ -17,6 +20,7 @@ import type {
   DeleteDeepInquiryRunResult,
 } from '@closure/shared-contracts';
 import './deep-creative.css';
+import { AlertBanner } from '../../shared/components/feedback';
 
 type Props = { onClose: () => void };
 
@@ -50,9 +54,9 @@ function DeepInquiryArchiveView({
   return (
     <div className="di-workbench di-archive-page" data-testid="di-archive-view">
       {runsError && (
-        <MessageBar intent="error">
-          <MessageBarBody>{runsError}</MessageBarBody>
-        </MessageBar>
+        <AlertBanner intent="error">
+{runsError}
+</AlertBanner>
       )}
 
       {isInitialLoading ? (
@@ -89,9 +93,13 @@ function DeepInquiryArchiveView({
 }
 
 export function DeepCreativeView(_props: Props) {
+  const { resolvedLocale, projectPath } = useAppStore(
+    useShallow((s) => ({
+      resolvedLocale: s.resolvedLocale,
+      projectPath: s.currentProject?.path ?? null,
+    })),
+  );
   const {
-    resolvedLocale,
-    projectPath,
     diWorkbenchMode,
     diSetWorkbenchMode,
     diRuns,
@@ -108,10 +116,8 @@ export function DeepCreativeView(_props: Props) {
     diArchiveRun,
     diUnarchiveRun,
     diDeleteRun,
-  } = useAppStore(
+  } = useDeepInquiryStore(
     useShallow((s) => ({
-      resolvedLocale: s.resolvedLocale,
-      projectPath: s.currentProject?.path ?? null,
       diWorkbenchMode: s.diWorkbenchMode,
       diSetWorkbenchMode: s.diSetWorkbenchMode,
       diRuns: s.diRuns,
@@ -138,7 +144,7 @@ export function DeepCreativeView(_props: Props) {
 
   useEffect(() => {
     if (!v2Available) return;
-    ensureDeepInquiryEventSubscription(useAppStore);
+    ensureDeepInquiryEventSubscription(useDeepInquiryStore);
   }, [v2Available]);
 
   useEffect(() => {

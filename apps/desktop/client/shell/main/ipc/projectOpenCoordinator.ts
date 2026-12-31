@@ -5,9 +5,13 @@ import {
   type ProjectHydrationProgressEvent,
   type ProjectHydrationProgressPhase,
 } from '@closure/shared-contracts';
-import { isProjectLockHeld, projectWriteKey, withProjectLock } from '../fs/projectWriteLock';
+import {
+  isProjectLockHeld,
+  projectWriteKey,
+  withProjectLock,
+} from '@closure/storage-engine/fs/projectWriteLock';
 import { reconcileProjectSourcesAsync } from '../fs/sourceObserver';
-import { reindexAssetCards } from '../db/assetCardsIndexer';
+import { cancelPendingAssetCardsRetries, reindexAssetCards } from '../db/assetCardsIndexer';
 import { reindexAllSettingMd } from '../db/settingMdIndexer';
 import { rebuildChapterChunks } from '../db/chapterChunkIndexer';
 import { backfillProjectMaterials } from '../db/materialIndexer';
@@ -16,14 +20,19 @@ import {
   runWithoutVectorColdStartWait,
   vectorIntegrationAvailable,
 } from '../db/vectorIntegration';
-import { isEmbeddingSweepInflight } from '../db/embeddingSweepGate';
-import { SHOWCASE_SANDBOX_PROJECT_ID, getProject } from '../db/projectRepository';
-import { migrateLegacyResearchV1ToInquiry } from '../db/researchV1ToInquiryMigration';
-import { DeepInquirySqliteStore } from '../runtime/deepInquiry/sqliteStore';
-import { isShowcaseSandboxTarget } from './showcaseExecutionPolicy';
+import { isEmbeddingSweepInflight } from '@closure/storage-engine/db/embeddingSweepGate';
+import {
+  SHOWCASE_SANDBOX_PROJECT_ID,
+  getProject,
+} from '@closure/storage-engine/db/projectRepository';
+import { migrateLegacyResearchV1ToInquiry } from '@closure/storage-engine/db/researchV1ToInquiryMigration';
+import { consolidateProjectDerivedDbsToWorkspaceSqlite } from '@closure/storage-engine/db/workspaceSqliteConsolidation';
+import { migrateProjectToCanonShards } from '@closure/storage-engine/sync/projectShardMigration';
+import { DeepInquirySqliteStore } from '@closure/creative-domains/runtime/deepInquiry/sqliteStore';
+import { isShowcaseSandboxTarget } from '@closure/shell-core/core/showcaseExecutionPolicy';
 import * as sdkNwmProduction from '../graphRag/applicationProduction';
-import { notifyUI } from './toolNotify';
-import { getLogger } from '../logger';
+import { notifyUI } from '@closure/shell-core/core/toolNotify';
+import { getLogger } from '@closure/shell-core/logger';
 
 export const HYDRATION_PROGRESS_THROTTLE_MS = 200;
 const DEFAULT_STAGE2B_DELAY_MS = 250;
@@ -74,7 +83,7 @@ function broadcastHydrationEvent(evt: ProjectHydrationProgressEvent): void {
     try {
       listener(evt);
     } catch {
-      // Test/observer listener errors never interrupt hydration.
+      /* listener errors never interrupt hydration */
     }
   }
   try {
@@ -86,7 +95,7 @@ function broadcastHydrationEvent(evt: ProjectHydrationProgressEvent): void {
       }
     }
   } catch {
-    // Headless test environments without BrowserWindow ignore broadcast.
+    /* headless test environments ignore broadcast */
   }
 }
 
@@ -186,7 +195,34 @@ async function runStage2Background(session: ProjectOpenSession): Promise<void> {
       return;
     }
 
-    // Stage 2B.1: Yielding source reconciliation (merged single SQLite transaction).
+    // Stage 2B.0 & 2B.1: Convert-once canon shards & workspace.sqlite consolidation (never on `00000` sandbox).
+    if (
+      !isShowcaseSandboxTarget({ projectId: resolvedProjectId, projectDir: session.resolvedPath })
+    ) {
+      const lockFn = <T>(dir: string, fn: () => Promise<T> | T) =>
+        isProjectLockHeld(dir) ? Promise.resolve(fn()) : withProjectLock(dir, fn);
+      const shardOk = await runStep(
+        () =>
+          migrateProjectToCanonShards(session.resolvedPath, {
+            projectId: resolvedProjectId || undefined,
+            runWithProjectLock: lockFn,
+          }),
+        'canon-shard convert-once migration failed - continuing',
+      );
+      if (!shardOk) return;
+      const wsOk = await runStep(
+        () =>
+          consolidateProjectDerivedDbsToWorkspaceSqlite(session.resolvedPath, {
+            projectId: resolvedProjectId || undefined,
+            runWithProjectLock: lockFn,
+            retireLegacyAfterVerify: true,
+          }),
+        'workspace-sqlite consolidation failed - continuing',
+      );
+      if (!wsOk) return;
+    }
+
+    // Stage 2B.2: Yielding source reconciliation (merged single SQLite transaction).
     emitSessionProgress(session, 'sources', undefined, undefined, true);
     try {
       const summary = await reconcileProjectSourcesAsync(session.resolvedPath, { signal });
@@ -210,7 +246,6 @@ async function runStage2Background(session: ProjectOpenSession): Promise<void> {
     if (!isCurrent()) return;
 
     // Stage 2B.2: Serialized, yielding derived-index backfill.
-    // Avoid blocking open-project ready state on ONNX cold-start (21s) or duplicating an in-flight startup reconcile sweep.
     const chapterProjectId =
       resolvedProjectId ||
       (() => {
@@ -326,26 +361,27 @@ async function runStage2Background(session: ProjectOpenSession): Promise<void> {
   }
 }
 
+function runBestEffort(fn: () => void): void {
+  try {
+    fn();
+  } catch {
+    /* best-effort cleanup */
+  }
+}
+
 function abortAndRemoveSession(session: ProjectOpenSession, reason: string): void {
   clearSessionTimers(session);
   if (sessions.get(session.key) === session) sessions.delete(session.key);
-  try {
+  runBestEffort(() => {
     if (!session.controller.signal.aborted) session.controller.abort(new Error(reason));
-  } catch {
-    // Guard against third-party abort listeners throwing during rapid close/switch.
-  }
-  if (session.projectId) {
-    try {
-      cancelProjectVectorWork(session.projectId, reason);
-    } catch {
-      // Best-effort cancellation on rapid teardown.
+  });
+  if (session.projectId) runBestEffort(() => cancelProjectVectorWork(session.projectId, reason));
+  runBestEffort(() => sdkNwmProduction.cancelSdkNwmPendingPostWriteRefresh?.(session.resolvedPath));
+  runBestEffort(() => {
+    if (typeof cancelPendingAssetCardsRetries === 'function') {
+      cancelPendingAssetCardsRetries(session.resolvedPath);
     }
-  }
-  try {
-    sdkNwmProduction.cancelSdkNwmPendingPostWriteRefresh?.(session.resolvedPath);
-  } catch {
-    // Best-effort cancellation of pending SDK-NWM post-write debounce timers.
-  }
+  });
 }
 
 /**
@@ -442,31 +478,21 @@ export function getActiveProjectOpenSessionPaths(): string[] {
 
 export function cancelProjectOpenSession(projectPath: string, reason = 'project-closed'): void {
   const resolved = path.resolve(projectPath);
-  try {
-    sdkNwmProduction.cancelSdkNwmPendingPostWriteRefresh?.(resolved);
-  } catch {
-    // Best-effort cleanup of pending SDK-NWM post-write timers.
-  }
+  runBestEffort(() => sdkNwmProduction.cancelSdkNwmPendingPostWriteRefresh?.(resolved));
   const key = projectWriteKey(resolved);
   const session = sessions.get(key);
   if (!session) {
-    try {
+    runBestEffort(() => {
       const resolvedId = getProject(resolved)?.projectId;
       if (resolvedId) cancelProjectVectorWork(resolvedId, reason);
-    } catch {
-      // Best-effort when DB has already closed or project lookup fails.
-    }
+    });
     return;
   }
   abortAndRemoveSession(session, reason);
 }
 
 export function cancelAllProjectOpenSessions(reason = 'all-projects-closed'): void {
-  try {
-    sdkNwmProduction.cancelAllSdkNwmPendingPostWriteRefreshes?.();
-  } catch {
-    // Best-effort cleanup of all pending SDK-NWM post-write timers.
-  }
+  runBestEffort(() => sdkNwmProduction.cancelAllSdkNwmPendingPostWriteRefreshes?.());
   for (const session of [...sessions.values()]) abortAndRemoveSession(session, reason);
 }
 

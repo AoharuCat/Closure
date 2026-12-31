@@ -3,23 +3,25 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: vi.fn(),
-  handleGenerateText: async (): Promise<never> => {
-    throw new Error('runBudgetOriginAndPlan: raw gateway dispatch reached');
-  },
-  handleGenerateTextStream: async (): Promise<never> => {
-    throw new Error('runBudgetOriginAndPlan: raw gateway dispatch reached');
-  },
-}));
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: vi.fn(),
+    handleGenerateText: async (): Promise<never> => {
+      throw new Error('runBudgetOriginAndPlan: raw gateway dispatch reached');
+    },
+    handleGenerateTextStream: async (): Promise<never> => {
+      throw new Error('runBudgetOriginAndPlan: raw gateway dispatch reached');
+    },
+  })),
+);
 
 import {
   RUN_BUDGET_DOMAIN_SCAN_LIMIT,
   scanConversationRunBudgetDomains,
-} from '../../main/runtime/piDurable/runBudget';
+} from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
 import { sourceOrderSeam } from './runBudgetSeams';
 import type { ClosureDialogueHost } from '../../main/runtime/piDurable/dialogueHost';
-import { createFileRunBudgetPlanStore } from '../../main/runtime/piDurable/runPlanStore';
+import { createFileRunBudgetPlanStore } from '@closure/pi-runtime-host/runtime/piDurable/runPlanStore';
 import {
   BudgetFixtureTracker,
   RB_HARD_LIMITS,

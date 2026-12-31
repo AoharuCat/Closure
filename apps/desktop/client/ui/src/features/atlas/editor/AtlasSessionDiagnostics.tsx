@@ -1,10 +1,4 @@
-import {
-  Button,
-  FluentIcon,
-  MessageBar,
-  MessageBarBody,
-  Spinner,
-} from '../../../shared/components/fluent';
+import { Button, FluentIcon, Spinner } from '../../../shared/components/fluent';
 import { PanelError } from '../../../shared/components/panel';
 import { Collapsible } from '../../../shared/components/Collapsible';
 import { FadeRise } from '../../../shared/components/motion';
@@ -14,6 +8,7 @@ import { geometryDeltas } from '../editorModel';
 import type { AtlasMessages } from '../messages';
 import type { useAtlasSession } from '../useAtlasSession';
 import { pretty } from './atlasEditorTypes';
+import { AlertBanner, InlineNotice, FieldError } from '../../../shared/components/feedback';
 
 export interface AtlasSessionDiagnosticsProps {
   session: ReturnType<typeof useAtlasSession>;
@@ -43,68 +38,60 @@ export function AtlasSessionDiagnostics({
   return (
     <>
       {session.recovery && (
-        <MessageBar intent="warning" layout="multiline">
-          <MessageBarBody>
-            <strong>
-              {session.recovery.kind === 'not-found' ? m.originalNotFound : m.outcomeUnknown}
-            </strong>
-            {session.recovery.reason && <p>{session.recovery.reason}</p>}
-            {session.managedImagePending &&
-              session.recovery.kind === 'not-found' &&
-              !session.canReplayManagedImage && <p>{m.files.retryUnavailable}</p>}
-            {session.canAbandonManagedImage && (
-              <>
-                <p>{m.files.abandonHint}</p>
-                <Button disabled={retryBlocked} onClick={() => session.abandonManagedImage()}>
-                  {m.files.abandonPending}
-                </Button>
-              </>
-            )}
-            {session.canAbandonStory && (
-              <>
-                <p>{m.story.abandonHint}</p>
-                <Button disabled={retryBlocked} onClick={() => session.abandonStory()}>
-                  {m.story.abandon}
-                </Button>
-              </>
-            )}
-            {session.archivePending &&
-              session.recovery.kind === 'not-found' &&
-              !session.canReplayArchive && <p>{m.archive.retryUnavailable}</p>}
-            {session.canAbandonArchive && (
-              <>
-                <p>{m.archive.abandonHint}</p>
-                <Button disabled={retryBlocked} onClick={() => session.abandonArchive()}>
-                  {m.archive.abandon}
-                </Button>
-              </>
-            )}
-          </MessageBarBody>
-        </MessageBar>
+        <AlertBanner intent="warning">
+          <strong>
+            {session.recovery.kind === 'not-found' ? m.originalNotFound : m.outcomeUnknown}
+          </strong>
+          {session.recovery.reason && <p>{session.recovery.reason}</p>}
+          {session.managedImagePending &&
+            session.recovery.kind === 'not-found' &&
+            !session.canReplayManagedImage && <p>{m.files.retryUnavailable}</p>}
+          {session.canAbandonManagedImage && (
+            <>
+              <p>{m.files.abandonHint}</p>
+              <Button disabled={retryBlocked} onClick={() => session.abandonManagedImage()}>
+                {m.files.abandonPending}
+              </Button>
+            </>
+          )}
+          {session.canAbandonStory && (
+            <>
+              <p>{m.story.abandonHint}</p>
+              <Button disabled={retryBlocked} onClick={() => session.abandonStory()}>
+                {m.story.abandon}
+              </Button>
+            </>
+          )}
+          {session.archivePending &&
+            session.recovery.kind === 'not-found' &&
+            !session.canReplayArchive && <p>{m.archive.retryUnavailable}</p>}
+          {session.canAbandonArchive && (
+            <>
+              <p>{m.archive.abandonHint}</p>
+              <Button disabled={retryBlocked} onClick={() => session.abandonArchive()}>
+                {m.archive.abandon}
+              </Button>
+            </>
+          )}
+        </AlertBanner>
       )}
       {session.managedImageStorageError && (
-        <MessageBar intent="error">
-          <MessageBarBody>
-            {m.files.recoveryUnavailable}
-            <p>{session.managedImageStorageError}</p>
-          </MessageBarBody>
-        </MessageBar>
+        <AlertBanner intent="error">
+          {m.files.recoveryUnavailable}
+          <p>{session.managedImageStorageError}</p>
+        </AlertBanner>
       )}
       {session.storyStorageError && (
-        <MessageBar intent="error">
-          <MessageBarBody>
-            {m.story.storageError}
-            <p>{session.storyStorageError}</p>
-          </MessageBarBody>
-        </MessageBar>
+        <AlertBanner intent="error">
+          {m.story.storageError}
+          <p>{session.storyStorageError}</p>
+        </AlertBanner>
       )}
       {session.archiveStorageError && (
-        <MessageBar intent="error">
-          <MessageBarBody>
-            {m.archive.storageError}
-            <p>{session.archiveStorageError}</p>
-          </MessageBarBody>
-        </MessageBar>
+        <AlertBanner intent="error">
+          {m.archive.storageError}
+          <p>{session.archiveStorageError}</p>
+        </AlertBanner>
       )}
       {session.generating && (
         <div className="atlas-diagnostic" role="status">
@@ -116,27 +103,23 @@ export function AtlasSessionDiagnostics({
         </div>
       )}
       {session.generationRecovery && (
-        <MessageBar intent="warning" layout="multiline">
-          <MessageBarBody>
-            <strong>{m.generation.unknown}</strong>
-            <p>{session.generationRecovery.reason}</p>
-            <Button disabled={retryBlocked} onClick={() => void session.retryGeneration()}>
-              {m.generation.replay}
-            </Button>
-          </MessageBarBody>
-        </MessageBar>
+        <AlertBanner intent="warning">
+          <strong>{m.generation.unknown}</strong>
+          <p>{session.generationRecovery.reason}</p>
+          <Button disabled={retryBlocked} onClick={() => void session.retryGeneration()}>
+            {m.generation.replay}
+          </Button>
+        </AlertBanner>
       )}
       {session.warnings.length > 0 && (
-        <MessageBar intent="warning" layout="multiline">
-          <MessageBarBody>
-            <strong>{m.deliveryWarnings}</strong>
-            <ul>
-              {session.warnings.map((warning, index) => (
-                <li key={`${warning.code}:${index}`}>{warning.message}</li>
-              ))}
-            </ul>
-          </MessageBarBody>
-        </MessageBar>
+        <AlertBanner intent="warning">
+          <strong>{m.deliveryWarnings}</strong>
+          <ul>
+            {session.warnings.map((warning, index) => (
+              <li key={`${warning.code}:${index}`}>{warning.message}</li>
+            ))}
+          </ul>
+        </AlertBanner>
       )}
       {session.error && (
         <PanelError
@@ -155,9 +138,16 @@ export function AtlasSessionDiagnostics({
         />
       )}
       {session.receipt?.diagnostics.map((diagnostic, index) => (
-        <div className="atlas-diagnostic" role="status" key={`${diagnostic.code}:${index}`}>
+        <InlineNotice
+          intent="neutral"
+          compact
+          animated={false}
+          className="atlas-diagnostic"
+          role="status"
+          key={`${diagnostic.code}:${index}`}
+        >
           {diagnostic.message}
-        </div>
+        </InlineNotice>
       ))}
       {session.candidate && (
         <FadeRise>
@@ -242,7 +232,7 @@ export function AtlasSessionDiagnostics({
         </FadeRise>
       )}
       {geometryStale && (
-        <div className="atlas-diagnostic" role="alert">
+        <FieldError className="atlas-diagnostic" role="alert">
           <p>{m.staleGeometry}</p>
           <Collapsible
             className="atlas-collapsible"
@@ -261,7 +251,7 @@ export function AtlasSessionDiagnostics({
           <Button size="small" disabled={blocked} onClick={onRebaseGeometry}>
             {m.rebaseGeometry}
           </Button>
-        </div>
+        </FieldError>
       )}
     </>
   );

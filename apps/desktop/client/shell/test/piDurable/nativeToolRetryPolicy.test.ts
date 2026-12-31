@@ -6,50 +6,59 @@ import { join } from 'node:path';
 import type { AssistantMessage } from '@earendil-works/pi-ai';
 
 const script = vi.hoisted(() => ({ requests: 0 }));
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  handleGenerateText: async (): Promise<never> => {
-    throw new Error('stream fixture required');
-  },
-  handleGenerateTextStream: async (
-    ...args: Parameters<typeof import('../../main/ipc/modelGatewayIpc')['handleGenerateTextStream']>
-  ) => {
-    const native = args[4];
-    if (native?.onMessage === undefined) throw new Error('actual native message callback required');
-    await currentNativePreparationContext()?.assertCurrent();
-    script.requests++;
-    const failed = script.requests === 1;
-    const callId = `call-${script.requests}`;
-    const message: AssistantMessage = {
-      role: 'assistant',
-      api: 'openai-completions',
-      provider: 'native-retry-fixture',
-      model: 'scripted',
-      timestamp: Date.now(),
-      content: failed ? [] : [{ type: 'toolCall', id: callId, name: 'lookup', arguments: {} }],
-      stopReason: failed ? 'error' : 'toolUse',
-      ...(failed ? { errorMessage: '503 Service unavailable' } : {}),
-      usage: {
-        input: 10,
-        output: failed ? 0 : 2,
-        cacheRead: 0,
-        cacheWrite: 0,
-        totalTokens: failed ? 10 : 12,
-        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
-      },
-    };
-    native.onMessage(message);
-    return {
-      model: 'scripted',
-      text: '',
-      finishReason: failed ? ('other' as const) : ('tool_use' as const),
-      usage: { promptTokens: 10, completionTokens: failed ? 0 : 2, totalTokens: failed ? 10 : 12 },
-      ...(failed ? {} : { toolCalls: [{ id: callId, name: 'lookup', arguments: '{}' }] }),
-    };
-  },
-}));
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    handleGenerateText: async (): Promise<never> => {
+      throw new Error('stream fixture required');
+    },
+    handleGenerateTextStream: async (
+      ...args: Parameters<
+        typeof import('../../main/ipc/modelGatewayIpc')['handleGenerateTextStream']
+      >
+    ) => {
+      const native = args[4];
+      if (native?.onMessage === undefined)
+        throw new Error('actual native message callback required');
+      await currentNativePreparationContext()?.assertCurrent();
+      script.requests++;
+      const failed = script.requests === 1;
+      const callId = `call-${script.requests}`;
+      const message: AssistantMessage = {
+        role: 'assistant',
+        api: 'openai-completions',
+        provider: 'native-retry-fixture',
+        model: 'scripted',
+        timestamp: Date.now(),
+        content: failed ? [] : [{ type: 'toolCall', id: callId, name: 'lookup', arguments: {} }],
+        stopReason: failed ? 'error' : 'toolUse',
+        ...(failed ? { errorMessage: '503 Service unavailable' } : {}),
+        usage: {
+          input: 10,
+          output: failed ? 0 : 2,
+          cacheRead: 0,
+          cacheWrite: 0,
+          totalTokens: failed ? 10 : 12,
+          cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+        },
+      };
+      native.onMessage(message);
+      return {
+        model: 'scripted',
+        text: '',
+        finishReason: failed ? ('other' as const) : ('tool_use' as const),
+        usage: {
+          promptTokens: 10,
+          completionTokens: failed ? 0 : 2,
+          totalTokens: failed ? 10 : 12,
+        },
+        ...(failed ? {} : { toolCalls: [{ id: callId, name: 'lookup', arguments: '{}' }] }),
+      };
+    },
+  })),
+);
 import { openClosureDialogueHost } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
-import { currentNativePreparationContext } from '../../main/runtime/piDurable/nativePreparationWitness';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { currentNativePreparationContext } from '@closure/pi-runtime-host/runtime/piDurable/nativePreparationWitness';
 
 describe('qualified native request retry within a tool-error policy', () => {
   it('a known zero-output native request failure retries without counting or resetting a tool round', async () => {

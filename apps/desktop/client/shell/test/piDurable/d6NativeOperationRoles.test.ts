@@ -10,15 +10,14 @@ import type {
   PiNativeOperationRootInput,
   TextGenerationResponse,
 } from '@closure/shared-contracts';
-import type { ClosurePiDurableRuntime } from '../../main/runtime/piDurable/factory';
-
+import type { ClosurePiDurableRuntime } from '@closure/pi-runtime-host/runtime/piDurable/factory';
 const captured = vi.hoisted(() => ({
   runtime: undefined as ClosurePiDurableRuntime | undefined,
   coalescing: false,
   defaultRef: { keyId: 'configured-default', modelId: 'configured-default-model' },
 }));
-vi.mock('../../main/runtime/piDurable/factory', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../main/runtime/piDurable/factory')>();
+vi.mock('@closure/pi-runtime-host/runtime/piDurable/factory', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@closure/pi-runtime-host/runtime/piDurable/factory')>();
   return {
     ...actual,
     openClosurePiDurableRuntime: async (
@@ -35,20 +34,24 @@ vi.mock('../../main/runtime/piDurable/factory', async (importOriginal) => {
     },
   };
 });
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: (ref: { keyId: string; modelId: string }) => ({
-    ...(ref.keyId === 'default' ? captured.defaultRef : ref),
-    protocol: 'openai-compatible',
-  }),
-  handleGenerateText: async () => {
-    throw new Error('real model dispatch unavailable in fixture');
-  },
-  handleGenerateTextStream: async () => {
-    throw new Error('real model dispatch unavailable in fixture');
-  },
-}));
-vi.mock('../../main/ipc/configIpc', () => ({
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: (ref: { keyId: string; modelId: string }) => ({
+      ...(ref.keyId === 'default' ? captured.defaultRef : ref),
+      protocol: 'openai-compatible',
+    }),
+    handleGenerateText: async () => {
+      throw new Error('real model dispatch unavailable in fixture');
+    },
+    handleGenerateTextStream: async () => {
+      throw new Error('real model dispatch unavailable in fixture');
+    },
+  })),
+);
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
+}));
+vi.mock('@closure/shell-core/config/configPathsAndSecrets', () => ({
   encrypt: () => {
     throw new Error('credential fixture unavailable');
   },
@@ -56,8 +59,9 @@ vi.mock('../../main/ipc/configIpc', () => ({
     throw new Error('credential fixture unavailable');
   },
 }));
-vi.mock('../../main/ipc/projectIpc', () => ({ getSenderWatchedProjectDir: () => undefined }));
-
+vi.mock('@closure/shell-core/core/watchedProjectRegistry', () => ({
+  getSenderWatchedProjectDir: () => undefined,
+}));
 import { setTaskSlotResolver } from '@closure/desktop-agent';
 import {
   openClosureDialogueHost,
@@ -66,19 +70,18 @@ import {
 import {
   createGatewayModels,
   type GatewayDispatchCall,
-} from '../../main/runtime/piDurable/modelsGateway';
+} from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import {
   captureNativeOperation,
   captureNativeAuthorOperation,
   readNativeOperationCapture,
-} from '../../main/runtime/piDurable/nativeOperation';
-import { currentNativePreparationContext } from '../../main/runtime/piDurable/nativePreparationWitness';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
+import { currentNativePreparationContext } from '@closure/pi-runtime-host/runtime/piDurable/nativePreparationWitness';
 import {
   createFileRunBudgetPlanStore,
   prepareNativeAuthorRunPlan,
-} from '../../main/runtime/piDurable/runPlanStore';
+} from '@closure/pi-runtime-host/runtime/piDurable/runPlanStore';
 import { rmBestEffort } from './piDurableFixture';
-
 const root = mkdtempSync(join(tmpdir(), 'native-operation-roles-'));
 const hosts: ClosureDialogueHost[] = [];
 const fixtureActor = 'native-operation-fixture-main';
@@ -217,7 +220,6 @@ afterEach(async () => {
   captured.defaultRef = { keyId: 'configured-default', modelId: 'configured-default-model' };
 });
 afterAll(() => rmBestEffort(root));
-
 describe('exact native operation and distinct configured role grants', () => {
   it('admits SDK query callback roles only for the original query tools without adding writer tools', () => {
     const projectPath = join(root, 'query-role-capture');

@@ -1,81 +1,19 @@
 # ── worldState ──
 worldState:
-  title: "世界狀態"
-  noProject: "開啟專案以檢視世界狀態。"
-  segmentLabel: "世界檢視"
-  segmentTime: "時點"
-  segmentSubject: "主體"
-  searchPlaceholder: "搜尋主體…"
-  searchTimePlaceholder: "搜尋時點…"
-  noMatch: "無符合主體"
-  noMatchQuery: "沒有符合「{query}」的主體"
-  noMatchTimeQuery: "沒有符合「{query}」的時點"
-  subjectsEmpty: "尚未建立任何主體"
-  activeStripLabel: "最近在場 / 活躍"
+  title: 世界沙盤
+  noProject: 開啟專案以檢視世界沙盤。
   timePoint: "第 {t} 時點"
   timePointNamed: "{label} · 第 {t} 時點"
-  anchorActivity: "{subjects} 個主體 · {patches} 項變更"
-  anchorSceneTitle: "「{title}」"
-  lastChangeAt: "最後變化：第 {t} 時點"
-  neverWritten: "登記未寫"
-  totalCounts: "{subjects} 個主體 · {patches} 項變更 · {anchors} 個時點"
-  emptyTitle: "尚未從正文擷取世界狀態"
-  emptyDescription: "完成一章寫作後，世界狀態會自動產生並顯示於此。"
   loading: "正在載入世界狀態…"
   errorTitle: "世界狀態載入失敗"
   retry: "重試"
-  extracting: "世界擷取中…"
-  refresh: "重新整理"
   back: "返回"
-  backToTime: "返回時點列表"
-  backToSubject: "返回主體列表"
-  rawHint: "原文：{raw}"
-  axesFilterLabel: "依軸篩選"
-  sceneTitle: "場景「{title}」"
-  sliceSummary: "{subjects} 個主體 · {patches} 項變更"
   sliceNoChanges: "該時點沒有變更。"
-  axisFilteredEmpty: "目前軸篩選條件下沒有可顯示的變更。"
-  groupPatchesCount: "{count} 項變更"
-  enterSubject: "查看該主體的全部變更"
-  replayTargetNow: "回放：現在"
-  replayTargetAt: "回放：{target}"
-  replayTargetLabel: "{label} · 第 {t} 時點"
-  replayTargetBare: "第 {t} 時點"
-  replayHint: "點選時點旁的圓點或剪刀按鈕，回放至該時點"
-  replayBackHint: "點擊回到現在"
-  cutHere: "回放至此時點"
-  cutHereAt: "切線至第 {t} 時點"
-  snapshotTitle: "此刻快照"
-  snapshotScopeLatest: "最新狀態"
-  snapshotScopeAt: "第 {t} 時點的狀態"
-  snapshotCount: "{count} 項"
-  snapshotDrillHint: "點選鍵名檢視該資料的全部變更"
   snapshotEmpty: "這個時點還沒有任何狀態（早於全部變更）。"
-  pathDrillLabel: "只看："
-  pathDrillHint: "這項資料的全部變更"
-  clearPathFilter: "清除"
-  laterFolded: "{count} 條較晚的變更位於回放時點之後，點擊回到現在"
-  subjectNoChanges: "該主體尚無任何變更記錄。"
   jumpToScene: "跳至場景"
-  jumpToSceneNoChapter: "找不到該場景對應的章節"
   clearSearch: "清除搜尋"
-  resetFilters: "重設篩選"
   openSettingCard: "開啟設定卡"
-  openSettingCardMissing: "關聯的設定卡已不存在"
   locateOnAtlas: "在世界圖冊中定位"
-  spatialSync:
-    cardTitle: "地圖空間同步提醒"
-    syncAction: "前往圖冊一鍵同步"
-    targetsCount: "涉及 {count} 處地圖元素"
-    disposition:
-      impact: "待核對變更"
-      locked: "已鎖定保護"
-      stale: "依據已過期"
-      unknown: "狀態待確認"
-  issueLabels:
-    broken-relative: "基準缺失"
-    invalid-op: "操作無效"
-    spatial-sync: "空間待同步"
   valueLayers:
     objective: "客觀"
     reader_perceived: "讀者感知"
@@ -89,6 +27,10 @@ worldState:
     location: "地點"
     organization: "組織"
     entity: "未登記主體"
+    golden_finger: 金手指
+    rule: 規則
+    lore: 設定
+    concept: 概念
   axisLabels:
     physical: "物理"
     cognitive: "認知"
@@ -131,113 +73,88 @@ worldState:
     military_strength: "軍力"
     faction: "所屬勢力"
     group: "所屬群體"
-  modeLabel: "世界狀態分頁"
-  modeStateStream: "演進軌跡"
-  modeSystemTables: "系統表"
-  modeUndercurrent: "暗流時鐘"
-  origins:
-    amendment: "作者修訂"
-    undercurrent: "暗流演化"
+    injury: 傷勢
+    health: 健康
+    goal: 目標
+    secret: 秘密
+    affiliation: 陣營
+    weapon: 武器
+    defense: 防禦
+    effect: 效果
+    power: 能力
+    state: 狀態
   sim:
-    subtitle: "{actors} 位棋手活躍 · {ripples} 條待抵達"
-    loading: "正在載入暗流時鐘…"
-    errorTitle: "暗流時鐘載入失敗"
-    bridgeUnavailableTitle: "暗流時鐘尚未就緒"
-    bridgeUnavailableDesc: "目前執行環境尚未連線世界模擬服務，稍後重試或重啟應用程式即可恢復。"
-    autonomyLabel: "世界自主度"
-    modePassive: "純記帳"
+    loading: 載入幕後動向…
+    errorTitle: 幕後動向載入失敗
+    autonomyLabel: 推演檔位
+    modePassive: 僅記錄事實
     modePassiveTip: "只從正文擷取客觀狀態，暫停全部幕後自動推演（保留手動推演與歷史檢視）。"
-    modeAuto: "暗流演化"
-    modeAutoTip: "推薦預設：在情節單元收尾或跨度較大時自動推演活躍棋手與宏觀時鐘，自動審核並存安全錨點後靜默入庫。"
-    modeEmergent: "高湧現"
+    modeAuto: 自動推演幕後
+    modeAutoTip: 推薦預設：在情節單元收尾或時間跨度較大時自動推進關鍵人物與勢力事件，自動核對並存安全錨點後靜默入庫。
+    modeEmergent: 自由湧現
     modeEmergentTip: "放寬多方角色私下結盟、資源爭奪與變數烈度，適合權謀群像與多勢力混戰階段。"
-    passivePausedHint: "目前為純記帳模式，幕後暗流已暫停自動演化。"
-    legacySilentHint: "目前作品沿用靜默相容模式；切換至「暗流演化」即可開啟幕後自動推進。"
-    runUnitBtn: "推演本單元暗流"
+    passivePausedHint: 目前為僅記錄事實模式，幕後不會在寫後自動推演；仍可點「手動推演一次」。
+    runUnitBtn: 手動推演一次
     runningUnitBtn: "推演中…"
-    runningStatusBar: "正在推演本單元幕後暗流與因果漣漪…"
-    rollbackBtn: "還原上次"
-    rollbackTipAvailable: "將還原至最近一次推演前的安全錨點，不觸碰你的正文章節草稿。"
-    rollbackTipAnchor: "將還原至錨點 #{anchor} 之前的狀態，不觸碰你的正文章節草稿。"
+    rollbackBtn: 撤銷上次推演
+    rollbackTipAvailable: 將撤銷最近一次幕後推演紀錄，絕不改動已寫正文。
     rollbackTipEmpty: "尚無可還原的推演快照"
-    rollbackConfirmTitle: "還原上次暗流推演？"
-    rollbackConfirmDesc: "將撤銷最近一次幕後推演寫入的棋手步進、因果漣漪、關係暗局與系統表聯動數值，你的正文章節草稿不會被修改。"
-    rollbackConfirmOk: "確認還原"
-    rollbackSuccess: "已還原上次暗流推演"
-    rollbackFailed: "還原失敗：{reason}"
-    runSuccess: "本單元暗流推演已完成並存入安全錨點"
-    runFailed: "暗流推演失敗：{reason}"
-    modeSaved: "世界自主度已切換為「{mode}」"
-    modeFailed: "切換自主度失敗：{reason}"
-    overrideSuccess: "已更新該條暗流處置狀態"
-    overrideFailed: "更新暗流狀態失敗：{reason}"
-    sectionActorsTitle: "活棋手議程"
-    sectionActorsInfo: "僅追蹤核心活躍棋手（其餘配角保持零打擾），嚴守角色認知盲區與防改鎖底線。"
-    actorsEmpty: "目前尚無活躍的核心棋手議程。"
-    showMoreActors: "展開其餘 {count} 位棋手"
-    collapseMoreActors: "收起其餘棋手"
-    actorLockedTip: "已受防改鎖保護：暗流推演不會擅改核心人設"
-    actorStatusNearFlip: "臨近倒戈"
+    rollbackConfirmTitle: 撤銷上次幕後推演？
+    rollbackConfirmDesc: 僅回退幕後紀錄（人物計畫步進、連鎖反應、關係變化與規則表聯動數值），絕不改動已寫正文。
+    rollbackConfirmOk: 確認撤銷
+    rollbackSuccess: 已撤銷上次推演
+    rollbackFailed: 撤銷失敗：{reason}
+    runSuccess: 幕後推演已完成並存入安全錨點
+    runFailed: 推演失敗：{reason}
+    modeFailed: 切換推演檔位失敗：{reason}
+    overrideSuccess: 已更新該條動態處置狀態
+    overrideFailed: 更新狀態失敗：{reason}
+    sectionActorsTitle: 關鍵人物幕後計畫
+    actorsEmpty: 目前尚無活躍的關鍵人物幕後計畫。
+    actorLockedTip: 已受防改鎖保護：幕後推演不會擅改核心人設
+    actorStatusNearFlip: 即將攤牌
     actorStatusFlipped: "已觸底線"
-    actorStatusAdvancing: "穩步推進"
-    actorProgressAria: "{name} 的議程與倒戈壓力 {pct}%"
-    flipThreshold: "倒戈臨界 {pct}%"
+    actorProgressAria: "{name} 的翻臉風險 {pct}%"
+    flipThreshold: 翻臉風險 {pct}%
     actorStepProgress: "進度 {done}/{total} 步"
-    nextCollisionAt: "下一撞車點：約{episode}"
-    nextCollisionUnknown: "暫未鎖定撞車章"
-    focusOnGraph: "在關係棋盤聚焦"
-    openActorCard: "開啟設定卡"
-    sectionMacroTitle: "宏觀勢力與世界倒數"
-    macroEmpty: "目前暫無進行中的宏觀倒數或勢力預警。"
+    nextCollisionAt: 碰撞預告：約{episode}
+    nextCollisionUnknown: 暫未鎖定碰撞章
+    focusOnGraph: 關係圖聚焦
+    openActorCard: 編輯檔案
+    sectionMacroTitle: 勢力與大事件倒數
+    macroEmpty: 目前暫無進行中的勢力與大事件倒數。
     clockRemaining: "剩 {remaining} 格"
     clockTriggered: "已觸發"
-    openSystemTable: "看系統表"
-    openAtlas: "看圖冊"
-    macroTableAlertTitle: "系統表臨界預警"
+    openSystemTable: 檢視規則表
+    openAtlas: 在地圖檢視
+    macroTableAlertTitle: 規則表臨界預警
     macroAtlasPressureTitle: "圖冊態勢壓力"
-    macroPressureBadge: "壓力 {pct}%"
-    sectionFeedTitle: "近期暗流與因果漣漪"
-    feedEmpty: "暫無待抵達的因果漣漪或近期幕後落子。"
-    auditBlockedBanner: "{count} 條暗流因觸發作者鎖或約束已暫停落地，等你決定"
-    ripplesSubheading: "即將抵達的因果漣漪"
-    recentMovesSubheading: "近期幕後已落子"
+    sectionFeedTitle: 連鎖反應與即將觸發
+    feedEmpty: 暫無待觸發的連鎖反應或近期幕後動向。
+    auditBlockedBanner: "{count} 條幕後變化因觸發作者鎖或約束已暫停落地，等你決定"
     rippleEtaEpisode: "預計{episode}抵達"
     rippleArrived: "已抵達"
-    rippleManifested: "已入正文"
+    rippleManifested: 已寫入正文
     rippleChannelLabel: "傳播路徑：{channel}"
     rippleChannels:
       instant_magical: "秘法傳訊"
       express_courier: "快馬急遞"
       merchant_rumor: "商路風聲"
       heavy_logistics: "重裝輜重"
-    showReason: "查看原因"
-    hideReason: "收起原因"
-    showMoreFeed: "展開其餘 {count} 條動態"
-    collapseMoreFeed: "收起動態"
-    deferOrIgnore: "延後／忽略此暗流"
-    deferNextUnit: "延後至下一故事單元"
-    deferCustomEpisode: "延後至指定章節…"
-    deferCustomPlaceholder: "如：第 26 章"
-    deferCustomApply: "確認延後"
-    ignoreItem: "靜默忽略此暗流"
+    deferNextUnit: 延後至下一章
+    ignoreItem: 忽略此連鎖
     restoreItem: "恢復追蹤"
-    mutedGroupTitle: "已忽略 / 延後（{count}）"
-    undercurrentOverlayTitle: "幕後暗流疊加記錄"
     episodeFallback: "第 {id} 章"
-    starterPackBtn: "題材起手包"
-    starterPackTitle: "依題材一鍵裝入世界模擬起手包"
-    starterPackDesc: "自動對齊推薦自主度檔位，並預載該題材典型勢力倒數與活棋手議程參考。"
+    starterPackBtn: 按題材套用範本
+    starterPackTitle: 按題材套用幕後範本
+    starterPackDesc: 自動對齊推薦推演檔位，並預載該題材典型勢力倒數與關鍵人物計畫範本。
     starterPackRecommendedBadge: "契合本書"
-    starterPackMeta: "{clocks} 個勢力時鐘 · {actors} 個活棋手範本"
-    actionFailed: "操作失敗"
-    starterPackAppliedToast: "已套用啟動包「{name}」：新建 {clocks} 個勢力時鐘、{actors} 個棋手時鐘。"
-    starterPackAlreadyAppliedToast: "啟動包「{name}」內容已存在（略過 {skipped} 項重複條目）。"
-    starterPackFailedToast: "套用題材啟動包失敗：{error}"
+    starterPackMeta: "{clocks} 個大事件倒數 · {actors} 個人物計畫範本"
+    starterPackAppliedToast: 已套用範本「{name}」：新建 {clocks} 個勢力倒數、{actors} 個人物計畫。
+    starterPackAlreadyAppliedToast: 範本「{name}」內容已存在（略過 {skipped} 項重複條目）。
+    starterPackFailedToast: 套用範本失敗：{error}
   systemTables:
-    tablesSubtitle: "{tables} 張表 · {rows} 列"
     createTable: "新建系統表"
-    openWideEditor: "寬螢幕編輯系統表"
-    openWideEditorHint: "於設定頁寬螢幕檢視中編輯自訂系統表、欄位結構與歷史快照"
     editTableSchema: "編輯表結構"
     deleteTable: "刪除表"
     deleteTableConfirmTitle: "刪除自訂系統表？"
@@ -340,7 +257,7 @@ worldState:
       timeScrubNow: "目前最新"
       timeScrubPoint: "第 {t} 時點"
       timeScrubCustomPlaceholder: "時點號"
-      timeScrubApply: "查看切面"
+      timeScrubApply: 按章回看
       timeScrubBanner: "正在預覽第 {t} 時點歷史快照（已套用 {applied} 筆變動，隱藏後續 {future} 筆變動）"
       returnToLive: "回到最新狀態"
       dataSection: "資料編輯區"
@@ -368,7 +285,7 @@ worldState:
       resetDraftBtn: "重設未提交修改"
       dryRunBtn: "沙盒預演"
       commitBtn: "確認提交"
-      mutationCommitted: "系統表變更已提交並寫入磁碟"
+      mutationCommitted: "系統表變更已儲存"
       dryRunPassedTitle: "沙盒預演通過（尚未寫入資料庫）"
       dryRunFailedTitle: "沙盒預演攔截：違反 {count} 項約束"
       dryRunNoChanges: "本次操作未產生數值變化。"
@@ -400,14 +317,158 @@ worldState:
       noMetricColumn: "目前資料表尚無可投影指標欄位"
       configureHint: "未指定關聯地點欄位時，系統會依列鍵嘗試比對地圖地點；可在「編輯表結構」中精確綁定。"
       emptyRows: "目前資料表暫無可依地點彙整的資料列。"
-  sandboxReadonlyBanner: 示範書唯讀模式：可自由瀏覽，改寫與手動推演已鎖定。
   tables:
-    sandboxReadonlyBanner: 示範書唯讀模式：可自由瀏覽系統表、歷史時點回溯、HUD 預覽與稽核日誌；新增、編輯與刪除系統表已鎖定保護。
-  undercurrent:
-    sandboxReadonlyBanner: 示範書唯讀模式：可自由瀏覽活棋手、勢力時鐘與因果漣漪；手動推演 Tick、回退與改寫自主度／項目已鎖定保護。
-  deepInquiryGap: 追問上下游缺口
-  deepInquirySlicePrompt: 請圍繞世界狀態時點「{anchor}」，幫我逐層追問該時點前後的因果連鎖、資訊差變化與尚未閉環的上下游缺口。
-  deepInquirySubjectPrompt: 請圍繞世界狀態主體「{name}」（類別：{category}），幫我追問它在各時點演變中的因果斷點、動機缺口與上下游牽連。
+    sandboxReadonlyBanner: 示範書唯讀模式：可自由瀏覽規則表、歷史回看、寫章參考與變更紀錄；新建、編輯與刪除規則表已鎖定保護。
+  epistemic:
+    tier:
+      actor: 親歷
+      witness: 目擊
+      inferred: 推斷
+      hearsay: 傳聞
+      rumorFalse: 失真謠言
+    tierTooltip: 認知來源：{tier}
+    defaultTierNote: 未標註分級，暫按預設層級歸類
+    conflictCountNote: 存在 {count} 條衝突傳聞
+    bannerTitle: 謠言衝突 {conflicts} · 過期認知 {outdated}
+    collapse: 收合
+    expandDetails: 展開明細
+    conflictGroupTitle: 謠言衝突 ({count})
+    outdatedGroupTitle: 過期認知 ({count})
+    knownTruthPrefix: 已知真相：
+    rumorClaimPrefix: 傳聞說法：
+    staleBeliefPrefix: 角色舊認知：
+    currentWorldPrefix: 當前事實：
+    stripAria: 認知層級篩選
+# ── worldSandbox ──
+# 世界沙盘整页（Wave A1）
+worldSandbox:
+  tabsLabel: 世界沙盤分頁
+  tabUndercurrent: 幕後動向
+  tabEpistemic: 人物資訊差
+  tabTables: 數值與規則表
+  tabHistory: 變化紀錄
+  readonlyPill: 示範書唯讀
+  feedFilterAll: 全部
+  feedFilterInFlight: 進行中
+  feedFilterArrived: 已生效
+  promoteActor: 納入關鍵人物
+  promoteActorTitle: 將角色納入關鍵人物幕後計畫
+  promoteActorEmpty: 暫無可納入的其他角色
+  promoteActorSearch: 搜尋角色…
+  actorSafe: 安全（可控）
+  actorSurfacePrefix: 明面：
+  actorHiddenPrefix: 暗地：
+  actorDeferBtn: 暫緩行動
+  epistemic:
+    filterAll: 全部
+    searchPlaceholder: 搜尋角色或事實…
+    onlyGapSwitch: 僅看存在認知差
+    alertsFalseTitle: 聽信假消息
+    alertsOutdatedTitle: 資訊已過時
+    alertsEmptyTitle: 情報一致
+    alertsEmptyDesc: 目前所有角色的情報與最新劇情保持一致。
+    believedWrongPrefix: 她/他以為：
+    truthPrefix: 真相：
+    stalePrefix: 舊知：
+    latestPrefix: 最新：
+    compareOnGraph: 在關係圖對比視角
+    matrixCorner: 關鍵事實 \ 角色
+    matrixEmptyTitle: 暫無人物資訊差紀錄
+    matrixEmptyDesc: 寫作並擷取劇情事實後，這裡會對照展示每位角色掌握到哪一層。
+    badgeFalse: 誤信
+    badgeOutdated: 過時
+    inspectorPlaceholder: 點擊矩陣中任意格子檢視認知來源與依據。
+    inspectorSource: 來源：{tier}
+    inspectorFocusGraph: 核對來源
+    highlightInMatrix: 在矩陣中定位
+    factTitles:
+      identity_blue_rose_vigil: 藍薔薇守夜人身份
+      world_echo_canal_retreat: 十九年前封存回音水道
+      event_greenhouse_silver_glow: 第三溫室銀藍微光
+      rumor_belltower_13th_chime: 第十三聲夜鐘怪談
+      event_greenhouse_light_cause: 溫室微光真實成因
+  tables:
+    quickShorthandBtn: 速寫建表
+    detailDesignerBtn: 詳細建表
+    spatialLinked: 地圖聯動
+    chipNum: 數字 num
+    chipStr: 文字 str
+    chipBool: 開關 bool
+    chipEnum: 選項 enum
+    chipList: 標籤 list
+    chipProg: 等級進度 prog
+    presetCultivationSpec: realm:enum(煉氣|築基|金丹|元嬰)=煉氣 境界 | level:num>=1=1 等級 | hp:num(0..100)[點]=100 氣血 | exp:prog(lv->level;100,300,800) 修為 | tags:list 狀態詞條
+    presetFactionSpec: name:str 勢力名稱 | treasury:num>=0[萬兩] 財庫 | morale:num(0..100)[%] 士氣 | stance:enum(同盟|中立|敵對)=中立 態度 | active:bool=true 活躍
+    presetCluesSpec: clue:str 線索摘要 | progress:num(0..100)[%] 破解度 | verified:bool=false 已核實 | holder:str 當前掌握人 | tags:list 關聯標籤
+    shorthandErr:
+      empty: 欄速寫不能為空
+      missing_colon: 第 {col} 欄：缺少 ":" 分隔符號
+      duplicate_key: 第 {col} 欄：欄鍵「{key}」重複
+      invalid_key: 第 {col} 欄：欄鍵「{key}」非法
+      enum_empty: 第 {col} 欄：enum() 選項不能為空
+      calc_empty: 第 {col} 欄：calc() 公式不能為空
+      invalid_level_ref: 第 {col} 欄：levelColRef「{key}」非法
+      invalid_prog_thresholds: 第 {col} 欄：prog 門檻非法
+      invalid_max_ref: 第 {col} 欄：maxColRef 非法
+      invalid_range: 第 {col} 欄：數值範圍非法
+      unknown_spec: 第 {col} 欄：類型速寫「{raw}」無法識別
+      invalid_default: 第 {col} 欄：「{key}」預設值「{raw}」非法
+    shorthandSectionCopy: 複製速寫行
+    shorthandCopied: 已複製速寫定義
+    shorthandDialogTitle: 6 原語速寫建表
+    shorthandDialogDesc: 用一行簡潔定義快速建立屬性卡或數值追蹤表，支援即時預覽與錯誤提示。
+    shorthandTableName: 表名稱
+    shorthandTableNamePlaceholder: 例如：主角氣血與資源表
+    shorthandTableId: 表識別碼
+    shorthandTableIdPlaceholder: 例如：hero_vitals
+    shorthandModeLabel: 表格形態
+    typeShortText: 文字
+    typeShortNum: 數字
+    typeShortCurrency: 貨幣
+    typeShortBool: 開關
+    typeShortEnum: 選項
+    typeShortList: 標籤
+    typeShortCooldown: 冷卻
+    typeShortProg: 等級進度
+    typeShortFormula: 計算
+    shorthandModeCard: 屬性卡
+    shorthandModeTable: 多行表
+    shorthandChipsLabel: 插入原語
+    shorthandPresetsLabel: 套用經典範例
+    shorthandPresetCultivation: 修仙屬性卡
+    shorthandPresetFaction: 勢力資源表
+    shorthandPresetClues: 線索進度表
+    shorthandInputLabel: 欄速寫（以 | 或換行分隔）
+    shorthandPreviewTitle: 即時欄預覽（{count} 欄）
+    shorthandPreviewEmpty: 輸入或點選上方原語晶片即可即時預覽欄結構。
+    shorthandPreviewColKey: 鍵名
+    shorthandPreviewColLabel: 顯示名
+    shorthandPreviewColType: 類型
+    shorthandPreviewColExtra: 範圍 / 選項 / 單位
+    shorthandSubmit: 建立規則表
+    shorthandReadonlyHint: 示範書唯讀：可預覽速寫語法，建立新表已鎖定。
+    listSearchPlaceholder: 篩選規則表…
+    groupRuleTracker: 規則追蹤
+    groupAttributeSheet: 角色屬性卡
+    groupFaction: 勢力與資源
+    groupOther: 其他台帳
+  history:
+    viewBySubject: 按角色與事物看
+    viewByTime: 按時間看
+    searchPlaceholder: 搜尋角色、地點、物品…
+    searchTimePlaceholder: 搜尋章節或時間點…
+    rewindLabel: 回到當時：
+    rewindNow: 最新狀態
+    rewindAt: 第 {t} 個時間節點
+    snapshotTitle: 當時狀態
+    changesTitle: 逐項變化明細
+    selectHintTitle: 選擇左側條目
+    selectHintDesc: 選取角色、地點或時間節點後，這裡會同屏展開當時狀態與逐項變化。
+    axisAll: 全部
+    originUndercurrent: 來自幕後動向
+    changesCount: "{count} 條變化"
+    sliceEntitiesCount: "{subjects} 個對象 · {patches} 條變化"
+    emptyTimeline: 暫無變化紀錄，完成一章寫作後將自動擷取。
 
 # ── characterGraph ──
 characterGraph:
@@ -687,8 +748,8 @@ characterGraph:
     amendmentOrigin: "作者修訂"
     deferRelated: "延後／忽略關聯暗流"
   chessDetail:
-    paneLabel: "活棋手詳情"
-    tierBadge: "{tier} 級活棋手"
+    paneLabel: "角色行動詳情"
+    tierBadge: "{tier} 級重要角色"
     tabMoves: "棋手動態"
     tabRelations: "局勢關係"
     agendaSection: "目前獨立議程"
@@ -724,6 +785,34 @@ characterGraph:
     exportFailed: 匯出人物海報包失敗：{error}
     exportingBtn: 正在匯出海報包...
     exportBtn: 匯出人物海報包
+  v2:
+    timelineToggle: 按章時間軸
+    searchPlaceholder: 搜尋人物或關係…
+    savedDot: 已儲存
+    tableView: 表格
+    exportJson: 匯出關係資料 (JSON)
+    historyBtn: 操作紀錄
+    historyTitle: 操作與撤銷紀錄
+    historyEmpty: 暫無已紀錄的編輯操作
+    zoomOut: 縮小
+    zoomIn: 放大
+    isolatedShown: "孤立角色: 開 ({count})"
+    isolatedHidden: "孤立角色: 關 ({count})"
+    legendBtn: 圖例
+    legendBaseline: 作者基線實線
+    legendEvolved: 演進極性實線
+    tierGroupS: 核心主角 · S
+    tierGroupA: 主要角色 · A
+    tierGroupOther: 次要與待連線
+    relationFilterLabel: 關係篩選
+    filterAll: 全部 ({count})
+    filterDiscrepancy: 存在背離
+    filterUndercurrent: 幕後動向
+    colEndpoints: 關聯角色
+    colRelation: 關係與描述
+    colTrack: 來源狀態
+    noActiveAgenda: 暫無獨立議程
+    relationCountShort: "{count} 條關聯"
 
 # ── timeline ──
 timeline:
@@ -826,6 +915,13 @@ timeline:
   createAndSwitchConfirmMsg: "將依據節點 {oid} 建立平行支線「{to}」並立即切換過去。目前分支「{from}」的未存變更將自動安全暫存。"
   branchSwitched: "已切換至分支「{branch}」"
   branchSwitchedAutoSaved: "已自動暫存原分支並切換至「{branch}」"
+  commitStatus:
+    aiTaskEnded: "AI 任務結束"
+    completed: "已完成"
+    error: "出錯"
+    aborted: "已中止"
+    interrupted: "已中斷"
+    paused: "已暫停"
   milestoneCategories:
     chapter-settle: "章節定稿"
     safety-anchor: "安全錨點"

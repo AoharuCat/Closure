@@ -14,26 +14,28 @@ import type {
 import { createEmptyProjectDocument, saveProject } from '../../main/sync';
 const fixture = vi.hoisted(() => ({ config: undefined as ModelConfig | undefined }));
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }));
-vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => fixture.config }));
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: () => fixture.config,
+}));
 vi.mock('../../main/ipc/clientIdentity', () => ({
   computeClientUserAgent: () => 'owned-TEST-mixed-http/1',
 }));
-vi.mock('../../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: vi.fn(), info: vi.fn(), debug: vi.fn(), error: vi.fn() }),
 }));
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import { resolveModel } from '../../main/ipc/modelGatewayIpc';
-import { PiGatewayServices } from '../../main/runtime/piDurable/gatewayServices';
+import { PiGatewayServices } from '@closure/pi-runtime-host/runtime/piDurable/gatewayServices';
 import {
   assertWorkbenchExternalSuccessor,
   readWorkbenchExternalSuccessorWindow,
-} from '../../main/runtime/piDurable/workbenchExternalSuccessor';
-import type { BetterSqliteTransactionContext } from '../../main/runtime/piDurable/sqliteAdapter';
-import type { NativeSupplementBoundary } from '../../main/runtime/cliBridge/nativeExternalTurn';
+} from '@closure/pi-runtime-host/runtime/piDurable/workbenchExternalSuccessor';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
+import type { NativeSupplementBoundary } from '@closure/pi-runtime-host/runtime/cliBridge/nativeExternalTurn';
 import type { Message } from '@earendil-works/pi-ai';
 const hosts: ClosureDialogueHost[] = [],
   servers: Server[] = [],

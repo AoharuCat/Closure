@@ -11,11 +11,11 @@ import {
   creativeBriefSchema,
   episodeOutlinesSchema,
   projectDocumentSchema,
+  sceneGraphSchema,
   slotAssignmentSchema,
   type ModelConfig,
   type PiNativePreparationWitness,
 } from '@closure/shared-contracts';
-
 const fixture = await vi.hoisted(async () => {
   const fs = await import('node:fs'),
     p = await import('node:path'),
@@ -35,7 +35,9 @@ vi.mock('electron', () => ({
   BrowserWindow: { getAllWindows: () => [] },
   ipcMain: { handle: vi.fn() },
 }));
-vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => fixture.config }));
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: () => fixture.config,
+}));
 vi.mock('../../main/ipc/clientIdentity', () => ({
   computeClientUserAgent: () => 'TEST-plan-continuation/1',
 }));
@@ -54,10 +56,11 @@ import {
   getGatewayServices,
 } from '../../../../agent/src/gateway/seam';
 import { SHELL_EFFECT_EVIDENCE_ADAPTER, type ToolResult } from '../../../../agent/src/types';
-import { closeDb } from '../../main/db';
-import { ensureProject } from '../../main/db/projectRepository';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { closeDb } from '@closure/storage-engine/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { installToolGatewayShellCore } from '../../main/ipc/toolGatewayInstall';
+import '../../main/ipc/modelGatewayIpc';
 import { handleToolExecute } from '../../main/ipc/toolExecution';
 import {
   closeAllDialogueHosts,
@@ -65,16 +68,15 @@ import {
   nativeDialoguePorts,
   prepareOrdinaryAuthorRunPlan,
 } from '../../main/runtime/piDurable/dialogueHostRegistry';
-import { currentNativePreparationWitness } from '../../main/runtime/piDurable/nativePreparationWitness';
+import { currentNativePreparationWitness } from '@closure/pi-runtime-host/runtime/piDurable/nativePreparationWitness';
 import {
   NATIVE_TOOL_PRODUCER_REVISION,
   nativeSourceHash,
   nativeToolSessionId,
   parseNativeToolProducer,
 } from '../../main/runtime/piDurable/nativeOperationTool';
-import { readSessionPresentationHistory } from '../../main/runtime/piDurable/sessionPresentationHistory';
+import { readSessionPresentationHistory } from '@closure/pi-runtime-host/runtime/piDurable/sessionPresentationHistory';
 import { authorCarrier } from '../../../../../../packages/shared-contracts/tests/narrative-time/author-fixtures';
-import { sceneGraphSchema } from '../../../../../../packages/shared-contracts/src/contracts/creative-fields';
 import { exactLoopbackFetch, listenLoopback, terminalTurn } from './ownerScopeBindingFixture';
 import { finishAuthorityFixture } from './ordinaryAuthorityFixture';
 import { rmBestEffort } from '../rmBestEffort';

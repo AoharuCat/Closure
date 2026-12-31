@@ -11,7 +11,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { warn, info } = vi.hoisted(() => ({ warn: vi.fn(), info: vi.fn() }));
-vi.mock('../main/logger', () => ({ getLogger: () => ({ warn, info }) }));
+vi.mock('@closure/shell-core/logger', () => ({ getLogger: () => ({ warn, info }) }));
 
 import {
   ATTACHMENT_SHINGLE_SIZE,
@@ -27,7 +27,7 @@ import {
   shinglesOf,
   withAttachmentMetaLock,
   type AttachmentMetaEntry,
-} from '../main/research/attachmentMeta';
+} from '@closure/media-research/research/attachmentMeta';
 import { rmBestEffort } from './rmBestEffort';
 
 // ── Fixtures ──

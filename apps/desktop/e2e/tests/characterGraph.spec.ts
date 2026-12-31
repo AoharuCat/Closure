@@ -72,6 +72,9 @@ const labels = {
   openSelection: /^(Open selected view|打开所选视图)$/,
   openCard: /Open character card|打开人物卡/,
   fromCard: /^(View in relationship graph|在关系图中查看)$/,
+  moreActions: /^(More actions|更多操作)$/,
+  tableTab: /^(Table|表格)$/,
+  exportJson: /^(Export relationships \(JSON\)|导出关系数据 \(JSON\))$/,
   hideNode: /Hide from canvas|从画布隐藏/,
   showNode: /Show on canvas|在画布显示/,
   imagePage: /^(Image Gen|生图)$/,
@@ -535,6 +538,7 @@ test('packaged character graph: native admission, author controls, undo, retaine
     });
     await test.step('Submit the first authored relationship through the UI', () =>
       page.getByRole('button', { name: labels.save }).click());
+    await graph.getByRole('tab', { name: labels.tableTab }).click();
     const relation = graph
       .locator('.closure-character-graph__relations')
       .getByRole('button', { name: new RegExp(relationLabel) });
@@ -605,6 +609,7 @@ test('packaged character graph: native admission, author controls, undo, retaine
       page.locator('.card-form[data-card-type="character"] .card-form-head input').first(),
     ).toHaveValue(ada.card.name);
     await page.getByRole('button', { name: labels.fromCard }).click();
+    await graph.getByRole('tab', { name: labels.tableTab }).click();
     await expect(relation).toBeVisible();
 
     await relation.click();
@@ -636,8 +641,9 @@ test('packaged character graph: native admission, author controls, undo, retaine
     );
     if (!deletion || deletion.outcome.status !== 'applied' || !deletion.outcome.undoToken)
       throw new Error('Actual native deletion has no applied reversible receipt');
-    await expect(graph.getByRole('button', { name: labels.undo })).toBeEnabled();
-    await graph.getByRole('button', { name: labels.undo }).click();
+    await graph.getByRole('button', { name: labels.moreActions }).first().click();
+    await expect(page.getByRole('menuitem', { name: labels.undo })).toBeEnabled();
+    await page.getByRole('menuitem', { name: labels.undo }).click();
     await expect(relation).toBeVisible();
     expect(
       (await authorView(page, project.projectId, ada.card.id)).result.edges.find(
@@ -664,7 +670,9 @@ test('packaged character graph: native admission, author controls, undo, retaine
     const adaRow = graph
       .locator('.closure-character-graph__person')
       .filter({ hasText: ada.card.name });
-    await adaRow.getByRole('button', { name: labels.hideNode }).click();
+    await adaRow.hover();
+    await adaRow.getByRole('button', { name: /More actions|更多操作/ }).click();
+    await page.getByRole('menuitem', { name: labels.hideNode }).click();
     await expect(graph.getByText(labels.dirtyLayout)).toBeVisible();
     expect((await layout(page, project.projectId)).hiddenNodeIds).not.toContain(ada.nodeId);
     const history = await bootstrap(page, project.projectId, 'history');
@@ -681,7 +689,10 @@ test('packaged character graph: native admission, author controls, undo, retaine
       await expect(page.getByRole('button', { name: labels.add })).toHaveCount(0);
       await page.getByRole('combobox', { name: labels.source }).selectOption('authored');
       await expect(graph.getByText(labels.dirtyLayout)).toBeVisible();
-      await expect(adaRow.getByRole('button', { name: labels.showNode })).toBeVisible();
+      await adaRow.hover();
+      await adaRow.getByRole('button', { name: /More actions|更多操作/ }).click();
+      await expect(page.getByRole('menuitem', { name: labels.showNode })).toBeVisible();
+      await page.keyboard.press('Escape');
       test.info().annotations.push({
         type: 'scope',
         description:
@@ -694,7 +705,8 @@ test('packaged character graph: native admission, author controls, undo, retaine
           'A native historical context exists; this authoring-only scenario does not manufacture or validate historical facts.',
       });
     }
-    await graph.getByRole('button', { name: labels.saveLayout }).click();
+    await graph.getByRole('button', { name: labels.moreActions }).first().click();
+    await page.getByRole('menuitem', { name: labels.saveLayout }).click();
     await expect
       .poll(async () => (await layout(page, project.projectId)).hiddenNodeIds.includes(ada.nodeId))
       .toBe(true);
@@ -704,9 +716,14 @@ test('packaged character graph: native admission, author controls, undo, retaine
       item.request.delta.hiddenNodeIds?.add.includes(ada.nodeId),
     );
     expect(saved?.outcome.status).toBe('saved');
-    await graph.getByRole('button', { name: labels.refresh }).click();
+    await graph.getByRole('button', { name: labels.moreActions }).first().click();
+    await page.getByRole('menuitem', { name: labels.refresh }).click();
+    await graph.getByRole('tab', { name: labels.tableTab }).click();
     await expect(relation).toBeVisible();
-    await expect(adaRow.getByRole('button', { name: labels.showNode })).toBeVisible();
+    await adaRow.hover();
+    await adaRow.getByRole('button', { name: /More actions|更多操作/ }).click();
+    await expect(page.getByRole('menuitem', { name: labels.showNode })).toBeVisible();
+    await page.keyboard.press('Escape');
     await expect(graph.getByText(labels.dirtyLayout)).toHaveCount(0);
 
     // Do not delete/replace a browser picker to force a passing Main-path claim.
@@ -741,10 +758,12 @@ test('packaged character graph: native admission, author controls, undo, retaine
     });
     try {
       await graph.getByRole('button', { name: labels.export }).click();
+      await page.getByRole('menuitem', { name: labels.exportJson }).click();
       await expect.poll(() => dialogChoice.evaluate((value) => value.state.calls)).toBe(1);
       expect(existsSync(output)).toBe(false);
       await expect(graph.getByText(labels.exported)).toHaveCount(0);
       await graph.getByRole('button', { name: labels.export }).click();
+      await page.getByRole('menuitem', { name: labels.exportJson }).click();
       await expect.poll(() => existsSync(output)).toBe(true);
       await expect(graph.getByText(labels.exported)).toBeVisible();
       expect(await dialogChoice.evaluate((value) => value.state.calls)).toBe(2);

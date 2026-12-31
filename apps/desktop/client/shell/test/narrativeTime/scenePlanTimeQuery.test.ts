@@ -10,10 +10,10 @@ import {
   type NativeReadContext,
 } from '@closure/shared-contracts';
 import { registerBuiltinTools, registry, setExecuteToolFn } from '@closure/desktop-agent';
-import { ensureProject } from '../../main/db/projectRepository';
-import { closeDb } from '../../main/db';
-import { allowPath } from '../../main/ipc/pathGuard';
-import { withProjectLock } from '../../main/fs/projectWriteLock';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { closeDb } from '@closure/storage-engine/db';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import { sceneGraphReadHandler } from '../../main/ipc/toolHandlers/sceneGraphHandlers';
 import { queryScenePlans, readScenePlans } from '../../main/narrativeTime/scenePlanService';
 import { authorGraph } from '../../../../../../packages/shared-contracts/tests/narrative-time/author-fixtures';

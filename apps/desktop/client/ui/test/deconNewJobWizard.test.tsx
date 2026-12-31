@@ -19,6 +19,7 @@ vi.mock('../src/shared/i18n/useI18n', () => ({
     // 插值形 mock：键名 + 变量值拼接（实体名/书名/节名等插值面可断言）。
     t: (key: string, vars?: Record<string, string | number>) =>
       key + (vars !== undefined ? `:${Object.values(vars).join(',')}` : ''),
+    tOr: (_key: string, fallback: string) => fallback,
     tArray: () => [],
     ready: true,
   }),
@@ -29,6 +30,7 @@ vi.mock('../src/shared/i18n/useI18n', () => ({
 
 import { DeconNewJobWizard } from '../src/features/decon/DeconNewJobWizard';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useDeconStore } from '../src/shared/store/deconStore';
 import { useToastStore } from '../src/shared/store/toastStore';
 import type { DeconCreateInput, DeconJob, MaterialSummary } from '@closure/shared-contracts';
 
@@ -107,7 +109,7 @@ function seedState() {
     currentProject: null,
     resolvedLocale: 'zh-CN',
   } as any);
-  useAppStore.setState({
+  useDeconStore.setState({
     deconWizardOpen: false,
     deconSelectedJobId: null,
     deconOutputTab: 'reading',
@@ -127,7 +129,7 @@ function seedState() {
     deconReportContent: null,
     deconReportContentKey: null,
     deconReportContentLoading: false,
-  } as any);
+  });
 }
 
 function lastToast(): { message: string; level: string } | undefined {
@@ -264,9 +266,9 @@ describe('CR-17 预估说明行（每 pass 一句通俗说明）', () => {
 describe('F8 材料 → 拆书 预填意图消费（真实池装载校验后一次性取走；无效意图清场不假造材料）', () => {
   it('池装载 + 意图材料合格 → select 预填该材料 + 意图消费即清', async () => {
     seedState();
-    useAppStore.setState({
+    useDeconStore.setState({
       deconMaterialIntent: { materialId: 'mat-aaaaaaaaaaaa', scope: 'global', projectId: null },
-    } as any);
+    });
     await act(async () => {
       render(<DeconNewJobWizard onClose={vi.fn()} />);
     });
@@ -276,7 +278,7 @@ describe('F8 材料 → 拆书 预填意图消费（真实池装载校验后一�
       );
     });
     await waitFor(() => {
-      expect(useAppStore.getState().deconMaterialIntent).toBeNull();
+      expect(useDeconStore.getState().deconMaterialIntent).toBeNull();
     });
   });
 
@@ -291,14 +293,14 @@ describe('F8 材料 → 拆书 预填意图消费（真实池装载校验后一�
       }),
     ]);
     seedState();
-    useAppStore.setState({
+    useDeconStore.setState({
       deconMaterialIntent: { materialId: 'mat-aaaaaaaaaaaa', scope: 'global', projectId: null },
-    } as any);
+    });
     await act(async () => {
       render(<DeconNewJobWizard onClose={vi.fn()} />);
     });
     await waitFor(() => {
-      expect(useAppStore.getState().deconMaterialIntent).toBeNull();
+      expect(useDeconStore.getState().deconMaterialIntent).toBeNull();
     });
     expect((query('[data-decon-field="material"]') as HTMLSelectElement).value).toBe('');
   });
@@ -320,9 +322,9 @@ describe('F8 材料 → 拆书 预填意图消费（真实池装载校验后一�
       target: { value: 'mat-aaaaaaaaaaaa' },
     });
     // 未消费意图在场（模拟极端时序——切换发生在消费前）。
-    useAppStore.setState({
+    useDeconStore.setState({
       deconMaterialIntent: { materialId: 'mat-aaaaaaaaaaaa', scope: 'project', projectId: '00001' },
-    } as any);
+    });
     // 项目切换。
     await act(async () => {
       useAppStore.setState({
@@ -330,7 +332,7 @@ describe('F8 材料 → 拆书 预填意图消费（真实池装载校验后一�
       } as any);
     });
     expect((query('[data-decon-field="material"]') as HTMLSelectElement).value).toBe('');
-    expect(useAppStore.getState().deconMaterialIntent).toBeNull();
+    expect(useDeconStore.getState().deconMaterialIntent).toBeNull();
   });
 });
 

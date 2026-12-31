@@ -7,18 +7,11 @@ import type {
   InquiryRunStatus,
 } from '@closure/shared-contracts';
 import { useAppStore } from '../../../shared/store/appStore';
+import { useDeepInquiryStore } from '../../../shared/store/deepInquiryStore';
 import { useI18n } from '../../../shared/i18n/useI18n';
-import {
-  Badge,
-  Button,
-  FluentIcon,
-  Input,
-  MessageBar,
-  MessageBarBody,
-  Tooltip,
-  type FluentIconName,
-} from '../../../shared/components/fluent';
+import { Badge, Button, FluentIcon, Input, Tooltip, type FluentIconName } from '../../../shared/components/fluent';
 import { Collapsible } from '../../../shared/components/Collapsible';
+import { AlertBanner } from '../../../shared/components/feedback';
 
 export interface ContradictionTriageSectionProps {
   runId: string;
@@ -150,12 +143,8 @@ export function ContradictionTriageSection({
   runStatus,
   onSubmitted,
 }: ContradictionTriageSectionProps) {
-  const { resolvedLocale, diSubmitDecision } = useAppStore(
-    useShallow((s) => ({
-      resolvedLocale: s.resolvedLocale,
-      diSubmitDecision: s.diSubmitDecision,
-    })),
-  );
+  const resolvedLocale = useAppStore((s) => s.resolvedLocale);
+  const diSubmitDecision = useDeepInquiryStore((s) => s.diSubmitDecision);
   const { t } = useI18n(resolvedLocale);
 
   const [filter, setFilter] = useState<'all' | ContradictionCategory>('all');
@@ -780,9 +769,9 @@ export function ContradictionTriageSection({
       {showConfirmBar && (
         <div className="di-contradiction-confirm-bar" data-testid="di-contradiction-confirm-bar">
           {submitError && (
-            <MessageBar intent="error" layout="multiline">
-              <MessageBarBody>{submitError}</MessageBarBody>
-            </MessageBar>
+            <AlertBanner intent="error">
+{submitError}
+</AlertBanner>
           )}
           <div className="di-contradiction-confirm-bar__row">
             <span

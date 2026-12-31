@@ -1,5 +1,5 @@
 import { getSdkNwmApplication } from './applicationProduction';
-import type { SdkNwmOperationAuthority } from './runtime';
+import type { SdkNwmOperationAuthority } from '@closure/storage-engine/graphRag/embeddedSqliteRuntime';
 import {
   runSdkNwmIndexForProject,
   withSdkNwmQueryAuthorityForProject,

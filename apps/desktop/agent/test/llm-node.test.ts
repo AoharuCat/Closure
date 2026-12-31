@@ -247,3 +247,58 @@ describe('createLlmNode — contract 透传', () => {
     expect(node.contract).toBeNull();
   });
 });
+
+describe('createLlmNode — invocationKey scoping (BUG-P0-06a)', () => {
+  it('isolates standalone runs by runId while keeping retries within the same run idempotent', async () => {
+    const seenKeys: Array<{ key: string | undefined; attempt: number | undefined }> = [];
+    const generateMock = vi
+      .fn<GenerateFn>()
+      .mockImplementationOnce(async (_m, _s, _t, _sig, opts) => {
+        seenKeys.push({ key: opts?.invocation?.key, attempt: opts?.invocation?.attempt });
+        return { content: 'not json', finishReason: 'stop' };
+      })
+      .mockImplementation(async (_m, _s, _t, _sig, opts) => {
+        seenKeys.push({ key: opts?.invocation?.key, attempt: opts?.invocation?.attempt });
+        return makeOkResult(VALID_DRAFT);
+      });
+
+    const node = createLlmNode(draftWriterConfig, { generate: generateMock });
+    await node.run({
+      run: { ...makeRun(), runId: 'run-chapter-1', revisionCount: 0 },
+      requirement: 'ch1',
+    });
+    await node.run({
+      run: { ...makeRun(), runId: 'run-chapter-2', revisionCount: 0 },
+      requirement: 'ch2',
+    });
+    await node.run({
+      run: { ...makeRun(), runId: '   ', revisionCount: 0 },
+      requirement: 'blank-1',
+    });
+    await node.run({
+      run: { ...makeRun(), runId: '   ', revisionCount: 0 },
+      requirement: 'blank-2',
+    });
+
+    // Attempts 1 & 2 of run-chapter-1 share the exact same invocationKey with incrementing attempts
+    expect(seenKeys[0]).toEqual({
+      key: 'run:run-chapter-1:node:draft-writer-agent:draft-writer-agent:revision:0',
+      attempt: 1,
+    });
+    expect(seenKeys[1]).toEqual({
+      key: 'run:run-chapter-1:node:draft-writer-agent:draft-writer-agent:revision:0',
+      attempt: 2,
+    });
+    // Distinct runId gets a distinct invocationKey
+    expect(seenKeys[2]).toEqual({
+      key: 'run:run-chapter-2:node:draft-writer-agent:draft-writer-agent:revision:0',
+      attempt: 1,
+    });
+    expect(seenKeys[2]!.key).not.toBe(seenKeys[0]!.key);
+    // Blank runIds fall back to distinct per-run UUIDs instead of colliding globally
+    expect(seenKeys[3]!.key).toMatch(
+      /^run:[^:]+:node:draft-writer-agent:draft-writer-agent:revision:0$/,
+    );
+    expect(seenKeys[4]!.key).not.toBe(seenKeys[3]!.key);
+  });
+});

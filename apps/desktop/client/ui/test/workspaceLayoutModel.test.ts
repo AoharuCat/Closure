@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { deriveWorkspaceLayout } from '../src/widgets/layout/workspaceLayoutModel';
+import {
+  deriveWorkspaceLayout,
+  resolveWritingSidebarLayout,
+} from '../src/widgets/layout/workspaceLayoutModel';
 
 describe('responsive workspace layout', () => {
   it('honours manual navigation width while keeping drawer safety temporary', () => {
@@ -94,5 +97,12 @@ describe('breakpoint hysteresis', () => {
     const first = deriveWorkspaceLayout(1428, true, 280, true, 380);
     const second = deriveWorkspaceLayout(1428, true, 280, true, 380, first);
     expect(second).toEqual(first);
+  });
+
+  it('docks workspace sidebar at 1440px on Writing page without overlaying editor text', () => {
+    const res = resolveWritingSidebarLayout(1440, true, true, 280, true, 360, null, null);
+    expect(res.layout.navWidth).toBe(48);
+    expect(res.layout.treeDocked).toBe(true);
+    expect(res.yieldWritingChapters).toBe(true);
   });
 });

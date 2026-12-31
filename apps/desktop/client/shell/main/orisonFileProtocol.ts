@@ -4,19 +4,23 @@ import { pathToFileURL } from 'node:url';
 import * as electronMod from 'electron';
 import * as yaml from 'yaml';
 import { foldPathForDenyOrKey } from '@closure/shared-contracts';
-import { getDb, isDbOpen } from './db/index';
-import { getEphemeralShowcaseProject } from './db/projectRepository';
-import { assertSafePath, consumeTransientFileGrantForPath, getProjectsRoot } from './ipc/pathGuard';
+import { getDb, isDbOpen } from '@closure/storage-engine/db';
+import { getEphemeralShowcaseProject } from '@closure/storage-engine/db/projectRepository';
+import {
+  assertSafePath,
+  consumeTransientFileGrantForPath,
+  getProjectsRoot,
+} from '@closure/shell-core/core/pathGuard';
 import {
   getActiveBoundProjectScopes,
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
   type SenderActiveProjectScope,
-} from './ipc/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   isRestrictedAdultRelativePath,
   normalizeComparableRelPath,
-} from './ipc/toolHandlers/restrictedBlockSanitizer';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
 
 export const CLOSURE_FILE_CSP = "default-src 'none'; sandbox";
 

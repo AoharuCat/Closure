@@ -95,9 +95,12 @@ function queryReadonlySqlite(
   targetOrd: number | undefined,
   ordByCh: ReadonlyMap<string, number>,
 ): TemporalFactLagRecord[] {
-  const dbPath = path.join(projectPath, WORKSPACE_DIRECTORY_NAME, 'project.sqlite');
+  const wsDir = path.join(projectPath, WORKSPACE_DIRECTORY_NAME);
+  const dbPath = ['workspace.sqlite', 'project.sqlite']
+    .map((f) => path.join(wsDir, f))
+    .find((p) => existsSync(p));
   // 00000 sandbox invariant: never create a missing database file or write to disk.
-  if (!existsSync(dbPath)) return [];
+  if (!dbPath) return [];
   try {
     const BetterSqlite3 = createRequire(import.meta.url)(
       'better-sqlite3',

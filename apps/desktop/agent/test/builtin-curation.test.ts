@@ -208,7 +208,6 @@ describe('Wave 4 Block 1: 缺失只读工具注册 + toolPolicy 写权收口 + a
       'write_world_events',
       'amend_world_state',
       'materialize_chapter_summary',
-      'record_arc_audit',
       'dismiss_stale_fields',
     ] as const;
     const readonlyVisible = filterToolsForPolicy({

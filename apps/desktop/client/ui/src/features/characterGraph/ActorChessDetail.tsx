@@ -8,6 +8,7 @@ import {
   type WorldSimV2OverrideAction,
 } from '@closure/shared-contracts';
 import {
+  Badge,
   Button,
   FluentIcon,
   Menu,
@@ -21,7 +22,7 @@ import {
 import { DetailPane } from '../../shared/components/detail-pane';
 import { PanelHeaderAction, PanelRow, PanelSection } from '../../shared/components/panel';
 import { resolveDiscrepancyBadge } from './GraphViewState';
-import type { GraphTranslator } from './uiTypes';
+import { tOr, type GraphTranslator } from './uiTypes';
 
 export interface ActorChessDetailNpcBlueprint {
   independentAgenda?: string;
@@ -80,7 +81,17 @@ export function ActorChessDetail(props: ActorChessDetailProps) {
   } = props;
 
   const [width, setWidth] = useState(360);
-  const [tab, setTab] = useState<'moves' | 'relations'>('moves');
+  // 合并 clock.recentMoves 与节点投影 recentMoves，按时间倒序去重
+  const mergedMoves = (() => {
+    const map = new Map<string, ActorOffstageMove>();
+    for (const m of clock?.recentMoves ?? []) map.set(m.moveId, m);
+    for (const m of recentMoves ?? []) map.set(m.moveId, m);
+    return [...map.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  })();
+  const hasAgendaContent = Boolean(clock || blueprint?.independentAgenda || mergedMoves.length > 0);
+  const [tab, setTab] = useState<'moves' | 'relations'>(
+    !hasAgendaContent && relatedEdges.length > 0 ? 'relations' : 'moves',
+  );
 
   const resolvedTier = clock?.tier ?? tier;
   const pressurePct = clampPct(clock?.flipThreshold.currentPressure ?? 0);
@@ -89,14 +100,6 @@ export function ActorChessDetail(props: ActorChessDetailProps) {
   const collisionLabel = clock?.nextCollisionEpisodeId
     ? (resolveEpisodeLabel(clock.nextCollisionEpisodeId) ?? clock.nextCollisionEpisodeId)
     : null;
-
-  // 合并 clock.recentMoves 与节点投影 recentMoves，按时间倒序去重
-  const mergedMoves = (() => {
-    const map = new Map<string, ActorOffstageMove>();
-    for (const m of clock?.recentMoves ?? []) map.set(m.moveId, m);
-    for (const m of recentMoves ?? []) map.set(m.moveId, m);
-    return [...map.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  })();
 
   const superiorityChips = clock?.activeSuperiorityChips?.length
     ? clock.activeSuperiorityChips
@@ -136,7 +139,11 @@ export function ActorChessDetail(props: ActorChessDetailProps) {
           )}
           {isLocked && (
             <Tooltip label={t('locked')}>
-              <span className="closure-character-graph__lock-pill" aria-label={t('locked')}>
+              <span
+                className="closure-character-graph__lock-pill"
+                aria-label={t('locked')}
+                title={t('locked')}
+              >
                 <FluentIcon name="shield" />
               </span>
             </Tooltip>
@@ -181,6 +188,12 @@ export function ActorChessDetail(props: ActorChessDetailProps) {
                     </>
                   )}
                 </dl>
+              )}
+
+              {!clock && !blueprint?.independentAgenda && (
+                <p className="closure-character-graph__chess-meta">
+                  {tOr(t, 'v2.noActiveAgenda', '暂无独立议程')}
+                </p>
               )}
 
               {clock && (
@@ -353,6 +366,7 @@ export function ActorChessDetail(props: ActorChessDetailProps) {
                     <li key={disc.discrepancyId}>
                       <PanelRow
                         as="button"
+                        className="closure-character-graph__actor-rel-row"
                         onClick={
                           matchedEdge && onSelectEdge
                             ? () => onSelectEdge(matchedEdge.edgeId)
@@ -367,11 +381,13 @@ export function ActorChessDetail(props: ActorChessDetailProps) {
                               to: resolveActorName(disc.toActorId),
                             })}
                           </span>
-                          <span
+                          <Badge
+                            appearance="tint"
+                            color={disc.kind === 'offstage_undercurrent' ? 'brand' : 'danger'}
                             className={`closure-character-graph__discrepancy-badge is-${disc.kind}`}
                           >
                             {badge}
-                          </span>
+                          </Badge>
                         </span>
                       </PanelRow>
                     </li>
@@ -394,13 +410,23 @@ export function ActorChessDetail(props: ActorChessDetailProps) {
                   <li key={edge.edgeId}>
                     <PanelRow
                       as="button"
+                      className="closure-character-graph__actor-rel-row"
                       onClick={onSelectEdge ? () => onSelectEdge(edge.edgeId) : undefined}
                       description={edge.summary || t(`relation.${edge.relationType}`)}
                     >
-                      {t('endpoint', {
-                        from: resolveActorName(edge.fromActorId),
-                        to: resolveActorName(edge.toActorId),
-                      })}
+                      <span className="closure-character-graph__rel-title-row">
+                        <span>
+                          {t('endpoint', {
+                            from: resolveActorName(edge.fromActorId),
+                            to: resolveActorName(edge.toActorId),
+                          })}
+                        </span>
+                        {edge.displayOrigin === 'undercurrent' && (
+                          <Badge appearance="ghost" color="brand">
+                            {t('divergence.undercurrentOrigin')}
+                          </Badge>
+                        )}
+                      </span>
                     </PanelRow>
                   </li>
                 ))}

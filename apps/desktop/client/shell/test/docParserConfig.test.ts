@@ -58,11 +58,11 @@ vi.mock('../main/db/closureIndexer', () => ({ reindexAll }));
 vi.mock('../main/db/closureCraftIndexer', () => ({ reindexAllCraft }));
 vi.mock('../main/db/assetCardsIndexer', () => ({ reindexAllAssetCards }));
 vi.mock('../main/db/settingMdIndexer', () => ({ reindexAllSettingMd }));
-vi.mock('../main/db/projectRepository', () => ({ getProjectById, getProject }));
-vi.mock('../main/db/index', () => ({ getDb }));
-vi.mock('../main/logger', () => ({ getLogger: () => ({ warn, info }) }));
+vi.mock('@closure/storage-engine/db/projectRepository', () => ({ getProjectById, getProject }));
+vi.mock('@closure/storage-engine/db', () => ({ getDb }));
+vi.mock('@closure/shell-core/logger', () => ({ getLogger: () => ({ warn, info }) }));
 
-import { _setModelConfigDirForTest } from '../main/ipc/configIpc';
+import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
 import {
   DOC_PARSER_PROBE_TIMEOUT_MS,
   probeDocParser,
@@ -70,7 +70,7 @@ import {
   resetDocParserProbe,
   writeDocParserConfig,
   type DocParserProbeFetcher,
-} from '../main/research/docParserConfigV2';
+} from '@closure/media-research/research/docParserConfigV2';
 import type { DocParserConfig } from '@closure/shared-contracts';
 
 const TEST_MODEL_DIR = path.join(process.cwd(), 'test-tmp-doc-parser-config');

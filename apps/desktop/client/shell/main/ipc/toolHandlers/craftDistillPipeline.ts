@@ -9,11 +9,11 @@ import {
   vectorIntegrationDescriptor,
 } from '../../db/vectorIntegration';
 import { prepareCraftCardClaim } from '../../db/closureCraftCardRepository';
+import { createManagedHeartbeat } from '@closure/shell-core/core/managedHeartbeat';
+import { registerPiDurableHostPorts } from '@closure/shell-core/core/piDurableHostPorts';
 /**
  * E10.2b（task 09-05）Wave 3：经验文档蒸馏管线主体（design §0 管线 / §1.3 台账 / §2.1-2.3 各缝）。
- *
  * 管线（按材料触发，craft:distill-run 批量队列）：
- *
  *   材料（ready/low-confidence 派生 .md——章界挂起与蒸馏正交〔F-09〕；pending/failed 不可蒸）
  *     → 台账双 hash 门控（原件 hash 全量重蒸 / 派生 .md 变更→讲法 stale 复核不重蒸〔F-07〕）
  *     → 切条（LLM 约束式：全局段落号引用〔F-16 段偏移零换算〕+ provenance 摘要注入〔F-11〕）
@@ -103,7 +103,7 @@ import {
   type CraftMediaSourceGuard,
   type MediaEvidence,
 } from './craftMediaEvidence';
-import { getDb } from '../../db';
+import { getDb } from '@closure/storage-engine/db';
 import {
   appendCraftTeaching,
   getCraftCardRow,
@@ -124,8 +124,8 @@ import {
   getCraftDistillLedger,
   setCraftDistillActiveActionId,
   upsertCraftDistillLedger,
-} from '../../db/closureCraftDistillRepository';
-import { insertCraftMergeReview } from '../../db/closureCraftMergeReviewRepository';
+} from '@closure/storage-engine/db/closureCraftDistillRepository';
+import { insertCraftMergeReview } from '@closure/storage-engine/db/closureCraftMergeReviewRepository';
 import type { CapturedGlobalMaterialAuthorization } from '../../runtime/piDurable/globalMaterialOwner';
 import {
   assertGlobalMaterialColdCancellation,
@@ -133,11 +133,14 @@ import {
   getGlobalMaterialsRoot,
   getMaterialRow,
 } from '../../db/materialIndexer';
-import { getProjectById } from '../../db/projectRepository';
+import { getProjectById } from '@closure/storage-engine/db/projectRepository';
 
 import { sendCraftDistillProgress } from '../craftDistillNotify';
-import { splitParagraphBlocks, type MaterialParagraphBlock } from './materialIngest';
-import { getLogger } from '../../logger';
+import {
+  splitParagraphBlocks,
+  type MaterialParagraphBlock,
+} from '@closure/shell-core/core/materialPaths';
+import { getLogger } from '@closure/shell-core/logger';
 
 // ── 常量（阈值全部 R3 推测值起步——W6 真实语料校准，design §6）──
 
@@ -245,8 +248,8 @@ export type CraftDistillGenerateText = (input: {
 
 export interface CraftDistillLlmCore {
   createOperation?: (
-    options: import('./nativePipelineOperation').NativePipelineOperationOptions,
-  ) => import('./nativePipelineOperation').NativePipelineOperation;
+    options: import('@closure/pi-runtime-host/ipc/toolHandlers/nativePipelineOperation').NativePipelineOperationOptions,
+  ) => import('@closure/pi-runtime-host/ipc/toolHandlers/nativePipelineOperation').NativePipelineOperation;
   /** Bare production calls refuse; the author start injects one captured operation for all slots. */
   generateText: CraftDistillGenerateText;
 }
@@ -278,7 +281,7 @@ export interface CraftDistillDeps {
   /** One captured author operation per material, retained across all phases and repairs. */
   operationForMaterial?: (
     materialId: string,
-  ) => import('./nativePipelineOperation').NativePipelineOperation | undefined;
+  ) => import('@closure/pi-runtime-host/ipc/toolHandlers/nativePipelineOperation').NativePipelineOperation | undefined;
   /** Optional authorActionId to persist on the running ledger for crash-resilient zero-cost pi-durable replay. */
   actionIdForMaterial?: (materialId: string) => string | undefined;
   /** 生成注入（优先于 install 装配内核；测试注入 mock）。 */
@@ -291,6 +294,8 @@ export interface CraftDistillDeps {
   notify?: (event: CraftDistillProgressEvent) => void;
   /** 相位内进度 tick 间隔（CR-2b-5；默认 CRAFT_DISTILL_PROGRESS_TICK_MS——测试注入缩短）。 */
   progressTickMs?: number;
+  /** 可选取消信号，触发时自动停止心跳。 */
+  signal?: AbortSignal;
   /** 时钟注入（createdAt/distilledAt 可测）。 */
   now?: () => Date;
 }
@@ -378,7 +383,7 @@ export function prepareCraftDistillOperation(
   allowCreate = true,
   authorActionId?: string,
   mediaInput?: CraftMediaDistillInput,
-): import('./nativePipelineOperation').NativePipelineOperation {
+): import('@closure/pi-runtime-host/ipc/toolHandlers/nativePipelineOperation').NativePipelineOperation {
   const material = getMaterialRow(materialId);
   if (material === null) throw new Error('pi operation: craft-material-missing');
   const projectRoot =
@@ -901,7 +906,7 @@ export async function searchClaimSimilarities(
 const inflightDistills = new Set<string>();
 const activeDistillOperations = new Map<
   string,
-  import('./nativePipelineOperation').NativePipelineOperation
+  import('@closure/pi-runtime-host/ipc/toolHandlers/nativePipelineOperation').NativePipelineOperation
 >();
 
 export async function cancelCraftDistillNativeOperation(
@@ -953,9 +958,7 @@ function loadDistillableMaterial(
  * - `derived-changed`：done + 原件未变 + 派生 .md 变 → 讲法 stale 复核不重蒸（不烧 LLM）。
  */
 export type CraftDistillHashGateDecision =
-  | { action: 'proceed' }
-  | { action: 'skip-unchanged' }
-  | { action: 'derived-changed' };
+  { action: 'proceed' } | { action: 'skip-unchanged' } | { action: 'derived-changed' };
 
 export function decideCraftDistillHashGate(
   priorLedger: CraftDistillLedger | null,
@@ -976,8 +979,7 @@ export function decideCraftDistillHashGate(
 }
 
 type CraftDistillGateResult =
-  | { ok: true }
-  | { ok: false; reason: CraftDistillSkipReason; message?: string };
+  { ok: true } | { ok: false; reason: CraftDistillSkipReason; message?: string };
 
 /**
  * 蒸馏资格门·便宜档（**零文件 IO**——craft:distill-run invoke 同步循环专用，CR-2b-15）：
@@ -1032,11 +1034,7 @@ export function __clearCraftDistillInflightForTest(): void {
 
 /** 材料级失败档（distillMaterial never-throws 的失败回报面——'hash-unchanged' 是幂等 skip 非失败）。 */
 type DistillFailReason =
-  | 'not-found'
-  | 'not-ready'
-  | 'missing-derived'
-  | 'llm-unavailable'
-  | 'failed';
+  'not-found' | 'not-ready' | 'missing-derived' | 'llm-unavailable' | 'failed';
 
 export type DistillMaterialResult =
   | { ok: true; outcome: 'done'; ledger: CraftDistillLedger }
@@ -1126,11 +1124,14 @@ export async function distillMaterial(
       ...(error !== undefined ? { error } : {}),
     });
   };
-  // CR-2b-5 相位内周期发射：只靠相位切换发事件会让 3 分钟切条全程显示 0s——相位内按 tick
-  // 重复发 running 事件（同相位 elapsedMs 递增）；无相位（skip/未开跑段）不发电不空转。
-  const ticker = setInterval(() => {
-    if (currentPhase !== null) emit('running', currentPhase);
-  }, deps.progressTickMs ?? CRAFT_DISTILL_PROGRESS_TICK_MS);
+  // CR-2b-5 相位内周期发射：无相位不发电；AbortSignal + unref() 托管心跳
+  const ticker = createManagedHeartbeat(
+    deps.progressTickMs ?? CRAFT_DISTILL_PROGRESS_TICK_MS,
+    () => {
+      if (currentPhase !== null) emit('running', currentPhase);
+    },
+    deps.signal,
+  );
   try {
     return await runDistillMaterial(materialId, deps, now, emit);
   } catch (err) {
@@ -1157,7 +1158,7 @@ export async function distillMaterial(
     emit('failed', null, `蒸馏异常中断：${errMsg(err)}`);
     return { ok: false, reason: 'failed', message: errMsg(err) };
   } finally {
-    clearInterval(ticker);
+    ticker.stop();
   }
 }
 
@@ -2119,3 +2120,8 @@ export async function runCraftDistillBatch(
   }
   return results;
 }
+registerPiDurableHostPorts({
+  mediaCraftAnalysis: {
+    stageMediaCraftCandidatesForReview: stageMediaCraftCandidatesForReview as never,
+  },
+});

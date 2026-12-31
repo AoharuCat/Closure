@@ -1,12 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type CSSProperties,
-  type RefObject,
-} from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import {
   AUDIT_RESCUE_GUARD_THRESHOLDS,
   auditRescueResultSchema,
@@ -20,20 +12,23 @@ import {
 } from '@closure/shared-contracts';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
-import { readTypedStorage, STORAGE_KEYS, writeTypedStorage } from '../../shared/store/storage';
+import { STORAGE_KEYS, writeTypedStorage } from '../../shared/store/storage';
 import { useToastStore } from '../../shared/store/toastStore';
 import {
   Button,
   Checkbox,
   FluentIcon,
   Input,
-  MessageBar,
-  MessageBarBody,
   Select,
   Textarea,
 } from '../../shared/components/fluent';
-import { PanelBody, PanelShell } from '../../shared/components/panel';
-import { SlideIn } from '../../shared/components/motion';
+import { RevisionScopeToggle } from './RevisionScopeToggle';
+import {
+  readLatestPreAuditUncutSnapshot,
+  type LoadedPreAuditUncutSnapshot,
+} from './auditRescueSnapshot';
+
+export { readLatestPreAuditUncutSnapshot, type LoadedPreAuditUncutSnapshot };
 import { normalizePath } from '../../shared/utils/paths';
 import { canonicalProjectPath } from '../../shared/store/canonicalProjectPath';
 import { splitFrontmatter } from '../../shared/utils/frontmatter';
@@ -43,12 +38,7 @@ import {
   computeNextInterludeDisplayNumber,
   insertOrAppendInterludeBonusDraft,
 } from './ChapterRuleCapsuleBar';
-import {
-  useAuxDrawerEscapeClose,
-  useAuxDrawerResize,
-  WritingAuxDrawerHeader,
-  type WritingAuxDrawerMode,
-} from './WritingAuxDrawerHeader';
+import { useAuxDrawerEscapeClose } from './writingLayoutPolicy';
 import {
   resolveEffectiveAuditChapterInfo,
   type ChapterAlignedReferenceResult,
@@ -66,6 +56,8 @@ import {
   STATIC_OFFLINE_TEMPLATE_SIGNATURES,
 } from './auditRescueRules';
 import './writingWave4Sync.css';
+import { callDesktop, getDesktopBridge, hasDesktopMethod } from '../../shared/api/callDesktop';
+import { AlertBanner } from '../../shared/components/feedback';
 
 export {
   computeCharLcsDiff,
@@ -425,11 +417,6 @@ export function spliceAuditRescueReplacements(
   return out;
 }
 
-export interface LoadedPreAuditUncutSnapshot {
-  content: string;
-  snapshotRef?: string;
-}
-
 /**
  * Pure post-single-apply offset rebase: removes the applied anchor and shifts
  * downstream anchor offsets by length delta, verifying each remaining anchor
@@ -472,140 +459,9 @@ export function rebaseAuditRescueAfterSingleApply(
   };
 }
 
-interface SnapshotDirEntryLike {
-  name?: string;
-  path?: string;
-  isDir?: boolean;
-  children?: SnapshotDirEntryLike[];
-}
-
-function collectSnapshotFiles(
-  entries: unknown,
-  baseDir: string,
-  out: Array<{ name: string; path: string }>,
-): void {
-  if (!Array.isArray(entries)) return;
-  for (const raw of entries) {
-    if (!raw || typeof raw !== 'object') continue;
-    const item = raw as SnapshotDirEntryLike;
-    if (item.children && Array.isArray(item.children)) {
-      collectSnapshotFiles(item.children, baseDir, out);
-    }
-    if (item.isDir) continue;
-    const name = typeof item.name === 'string' ? item.name : '';
-    const itemPath =
-      typeof item.path === 'string' && item.path.length > 0
-        ? normalizePath(item.path)
-        : name
-          ? `${baseDir}/${name}`
-          : '';
-    if (name && itemPath) {
-      out.push({ name, path: itemPath });
-    }
-  }
-}
-
-export async function readLatestPreAuditUncutSnapshot(
-  projectPath: string | null,
-  chapterId: string,
-): Promise<LoadedPreAuditUncutSnapshot | null> {
-  if (!chapterId) return null;
-  const desktop = typeof window !== 'undefined' ? window.closureDesktop : undefined;
-  const normProj = projectPath ? normalizePath(projectPath) : null;
-  const safeStem = chapterId.replace(/[^a-zA-Z0-9_-]/g, '_');
-
-  // 1. Primary unified backend disk location: `.closure/snapshots/pre_audit_uncut/<safeStem>-<stamp>.md`
-  if (
-    normProj &&
-    typeof desktop?.fs?.readDirectory === 'function' &&
-    typeof desktop?.fs?.readFile === 'function'
-  ) {
-    const snapshotDir = `${normProj}/.closure/snapshots/pre_audit_uncut`;
-    try {
-      const entries = await desktop.fs.readDirectory(snapshotDir, 1);
-      const files: Array<{ name: string; path: string }> = [];
-      collectSnapshotFiles(entries, snapshotDir, files);
-      const matching = files
-        .filter((f) => {
-          if (!f.name.endsWith('.md')) return false;
-          return (
-            f.name.startsWith(`${safeStem}-`) ||
-            f.name.startsWith(`${chapterId}-`) ||
-            f.name === `${safeStem}.md` ||
-            f.name === `${chapterId}.md`
-          );
-        })
-        .sort((a, b) => b.name.localeCompare(a.name));
-      for (const candidate of matching) {
-        try {
-          const content = await desktop.fs.readFile(candidate.path);
-          if (typeof content === 'string' && content.length > 0) {
-            return {
-              content,
-              snapshotRef: `.closure/snapshots/pre_audit_uncut/${candidate.name}`,
-            };
-          }
-        } catch {
-          // Try next older snapshot or fallback
-        }
-      }
-    } catch {
-      // Directory may not exist yet before first snapshot
-    }
-  }
-
-  // 2. LocalStorage snapshot record (with disk ref or inline uncut content)
-  try {
-    const raw = readTypedStorage(
-      STORAGE_KEYS.writingPreAuditSnapshot(projectPath ?? 'local', chapterId),
-    );
-    if (raw) {
-      const parsed = JSON.parse(raw) as { snapshotRef?: unknown; uncutContent?: unknown };
-      const ref = typeof parsed.snapshotRef === 'string' ? parsed.snapshotRef : undefined;
-      if (ref && normProj && typeof desktop?.fs?.readFile === 'function') {
-        try {
-          const diskContent = await desktop.fs.readFile(`${normProj}/${ref}`);
-          if (typeof diskContent === 'string' && diskContent.length > 0) {
-            return { content: diskContent, snapshotRef: ref };
-          }
-        } catch {
-          // Fall through to inline cached content
-        }
-      }
-      if (typeof parsed.uncutContent === 'string' && parsed.uncutContent.length > 0) {
-        return { content: parsed.uncutContent, ...(ref ? { snapshotRef: ref } : {}) };
-      }
-    }
-  } catch {
-    // Ignore malformed/blocked storage
-  }
-
-  // 3. Legacy fallback path (`chapters/.snapshots/<chapterId>.pre_audit_uncut.md`)
-  if (normProj && typeof desktop?.fs?.readFile === 'function') {
-    const legacyRel = `chapters/.snapshots/${chapterId}.pre_audit_uncut.md`;
-    try {
-      const legacyContent = await desktop.fs.readFile(`${normProj}/${legacyRel}`);
-      if (typeof legacyContent === 'string' && legacyContent.length > 0) {
-        return { content: legacyContent, snapshotRef: legacyRel };
-      }
-    } catch {
-      // Ignore missing legacy snapshot
-    }
-  }
-
-  return null;
-}
-
-const RESCUE_DRAWER_WIDTH_KEY = STORAGE_KEYS.auditRescueDrawerWidth;
-const RESCUE_WIDTH_DEFAULT = 460;
-const RESCUE_WIDTH_MIN = 340;
-const RESCUE_WIDTH_MAX = 580;
-
 export interface AuditRescueDrawerProps {
   open: boolean;
   onClose: () => void;
-  onSelectTab?: (tab: WritingAuxDrawerMode) => void;
-  onSwitchToReference?: () => void;
   chapter: ExtendedNovelChapterMeta | null;
   manuscriptPath: string | null;
   reference: ChapterAlignedReferenceResult;
@@ -615,8 +471,6 @@ export interface AuditRescueDrawerProps {
 export function AuditRescueDrawer({
   open,
   onClose,
-  onSelectTab,
-  onSwitchToReference,
   chapter,
   manuscriptPath,
   reference,
@@ -631,7 +485,7 @@ export function AuditRescueDrawer({
   );
   const novelChapters = useAppStore((s) => s.novelChapters) as ExtendedNovelChapterMeta[];
   const openFiles = useAppStore((s) => s.openFiles);
-  const { t } = useI18n(resolvedLocale);
+  const { t, tOr } = useI18n(resolvedLocale);
 
   const projectCustomBannedWords = useMemo(() => {
     const fromRef = extractProjectCustomBannedWords(reference.writingRules);
@@ -640,15 +494,12 @@ export function AuditRescueDrawer({
   }, [reference.writingRules, storeWritingRules]);
   const projectBannedWordsKey = projectCustomBannedWords.join('\u0001');
 
-  const { width, dragging, handleResizePointerDown, handleResizeKeyDown } = useAuxDrawerResize(
-    RESCUE_DRAWER_WIDTH_KEY,
-    RESCUE_WIDTH_DEFAULT,
-    RESCUE_WIDTH_MIN,
-    RESCUE_WIDTH_MAX,
-  );
   const [rejectionReason, setRejectionReason] = useState('');
   const [keywordsInput, setKeywordsInput] = useState('');
   const [strictness, setStrictness] = useState<AuditRescueStrictness>('standard_platform');
+  const [revisionScope, setRevisionScope] = useState<'local_patch' | 'whole_chapter_reshape'>(
+    'local_patch',
+  );
   const [preserveWordCount, setPreserveWordCount] = useState(true);
   const [rescueResult, setRescueResult] = useState<AuditRescueResult | null>(null);
   const [manualIntervention, setManualIntervention] = useState<{
@@ -739,8 +590,8 @@ export function AuditRescueDrawer({
       let resolvedManualIntervention: { required: boolean; notice?: string } | null = null;
       let explicitScanError: string | null = null;
 
-      if (activeProjectPath && typeof window !== 'undefined' && window.closureDesktop) {
-        const desktop = window.closureDesktop as unknown as Record<string, unknown>;
+      if (activeProjectPath && typeof window !== 'undefined' && getDesktopBridge()) {
+        const desktop = getDesktopBridge() as unknown as Record<string, unknown>;
         const ipcFn =
           (desktop.setting as Record<string, unknown> | undefined)?.runAuditRescue ??
           desktop.auditRescue;
@@ -757,6 +608,7 @@ export function AuditRescueDrawer({
               manualRanges: [],
               preferredStrategy: 'imagery_metaphor',
               strictnessLevel: effectiveStrictness,
+              revisionScope,
               preserveWordCount: effectivePreserveWordCount,
             });
             const parsedOutcome = parseAuditRescueIpcResponse({
@@ -828,6 +680,7 @@ export function AuditRescueDrawer({
       preserveWordCount,
       allowUnlockedInterludeBonus,
       projectCustomBannedWords,
+      revisionScope,
     ],
   );
 
@@ -1012,8 +865,8 @@ export function AuditRescueDrawer({
       if (!chapter) return '';
       let snapshotRel = `chapters/.snapshots/${chapter.id}.pre_audit_uncut.md`;
       let savedViaShellIpc = false;
-      if (activeProjectPath && typeof window !== 'undefined' && window.closureDesktop) {
-        const desktop = window.closureDesktop as unknown as Record<string, unknown>;
+      if (activeProjectPath && typeof window !== 'undefined' && getDesktopBridge()) {
+        const desktop = getDesktopBridge() as unknown as Record<string, unknown>;
         const ipcFn =
           (desktop.setting as Record<string, unknown> | undefined)?.runAuditRescue ??
           desktop.auditRescue;
@@ -1034,6 +887,7 @@ export function AuditRescueDrawer({
               manualRanges: [],
               preferredStrategy: 'imagery_metaphor',
               strictnessLevel: strictness,
+              revisionScope,
               preserveWordCount,
             });
             const parsedSnap = auditRescueResultSchema.safeParse(snapRes);
@@ -1059,20 +913,18 @@ export function AuditRescueDrawer({
         }),
       );
 
-      if (
-        !savedViaShellIpc &&
-        activeProjectPath &&
-        typeof window.closureDesktop?.fs?.writeFile === 'function'
-      ) {
+      if (!savedViaShellIpc && activeProjectPath && hasDesktopMethod('fs', 'writeFile')) {
         const fullSnapPath = `${normalizePath(activeProjectPath)}/${snapshotRel}`;
         try {
-          if (typeof window.closureDesktop.fs.createEntry === 'function') {
-            await window.closureDesktop.fs.createEntry(
+          if (hasDesktopMethod('fs', 'createEntry')) {
+            await callDesktop(
+              'fs',
+              'createEntry',
               `${normalizePath(activeProjectPath)}/chapters/.snapshots`,
               true,
             );
           }
-          await window.closureDesktop.fs.writeFile(fullSnapPath, uncutSourceText);
+          await callDesktop('fs', 'writeFile', fullSnapPath, uncutSourceText);
         } catch {
           // Keep localStorage snapshot when mock writeFile does not write hidden folders
         }
@@ -1089,6 +941,7 @@ export function AuditRescueDrawer({
       strictness,
       preserveWordCount,
       projectCustomBannedWords,
+      revisionScope,
     ],
   );
 
@@ -1218,16 +1071,20 @@ export function AuditRescueDrawer({
     (anchor: AuditRescueAnchorSpan) => {
       if (!chapter) return;
       const keywords = anchor.matchedTerms.length > 0 ? anchor.matchedTerms.join('、') : '-';
-      const prompt = t('auditRescue.askAiRewriteDraftPrompt', {
+      const basePrompt = t('auditRescue.askAiRewriteDraftPrompt', {
         title: chapter.title || chapter.id,
         keywords,
         excerpt: anchor.originalText.trim(),
       });
+      const prompt =
+        revisionScope === 'whole_chapter_reshape'
+          ? `${basePrompt}\n${tOr('auditRescue.revisionScopeReshapeNote', '改稿力度：整章重塑（请在保留核心设定与角色认知边界的前提下，允许统筹调整行文结构与节奏）。')}`
+          : basePrompt;
       const store = useAppStore.getState();
       store.presetDraft(prompt);
       store.setAgentPanelOpen(true);
     },
-    [chapter, t],
+    [chapter, revisionScope, t, tOr],
   );
 
   const handleApplySingleAnchor = useCallback(
@@ -1300,7 +1157,7 @@ export function AuditRescueDrawer({
 
       const store = useAppStore.getState();
       store.updateFileContent(manuscriptPath, nextText);
-      if (typeof window.closureDesktop?.fs?.writeFile === 'function') {
+      if (hasDesktopMethod('fs', 'writeFile')) {
         try {
           await store.saveFile(manuscriptPath);
         } catch {
@@ -1411,7 +1268,7 @@ export function AuditRescueDrawer({
     // 2. Apply strictly anchor-bounded replacement to open manuscript
     const store = useAppStore.getState();
     store.updateFileContent(manuscriptPath, nextText);
-    if (typeof window.closureDesktop?.fs?.writeFile === 'function') {
+    if (hasDesktopMethod('fs', 'writeFile')) {
       try {
         await store.saveFile(manuscriptPath);
       } catch {
@@ -1442,7 +1299,7 @@ export function AuditRescueDrawer({
   const displayChapter = chapter ?? retainedChapterRef.current;
   const isVisible = Boolean(open && chapter);
 
-  if (!displayChapter) return null;
+  if (!isVisible || !displayChapter) return null;
 
   const strategyTitle = (strategy: AuditRescueStrategy) => {
     switch (strategy) {
@@ -1464,562 +1321,518 @@ export function AuditRescueDrawer({
   };
 
   return (
-    <SlideIn visible={isVisible} from="right" unmountOnExit>
-      <aside
-        className={`closure-detail-pane writing-aux-drawer audit-rescue-drawer${dragging ? ' is-resizing' : ''}`}
-        style={
-          { width: `${width}px`, '--closure-detail-pane-width': `${width}px` } as CSSProperties
-        }
-        aria-label={t('auditRescue.drawerAriaLabel')}
-        data-testid="audit-rescue-drawer"
-        inert={!isVisible}
-        aria-hidden={!isVisible || undefined}
-      >
-        <div
-          className="writing-ref-resize-handle"
-          role="separator"
-          tabIndex={0}
-          aria-orientation="vertical"
-          aria-label={t('writing.header.resizeAuxDrawer')}
-          aria-valuemin={RESCUE_WIDTH_MIN}
-          aria-valuemax={RESCUE_WIDTH_MAX}
-          aria-valuenow={width}
-          onPointerDown={handleResizePointerDown}
-          onKeyDown={handleResizeKeyDown}
-        />
-
-        <PanelShell
-          as="div"
-          surface="layer"
-          className="closure-detail-pane__shell writing-aux-drawer__shell"
+    <div
+      className="audit-rescue-drawer"
+      aria-label={t('auditRescue.drawerAriaLabel')}
+      data-testid="audit-rescue-drawer"
+    >
+      <div className="audit-rescue-header">
+        <div className="writing-ref-header-main">
+          <FluentIcon name="shield" width={15} height={15} />
+          <span className="writing-ref-header-title">{t('auditRescue.headerTitle')}</span>
+        </div>
+        <Button
+          appearance="subtle"
+          size="small"
+          aria-label={t('auditRescue.closeBtn')}
+          title={t('auditRescue.closeBtn')}
+          onClick={onClose}
         >
-          <WritingAuxDrawerHeader
-            activeTab="rescue"
-            canSwitchTab={Boolean(onSelectTab || onSwitchToReference)}
-            canRescue={true}
-            canReview={Boolean(onSelectTab)}
-            onSelectTab={
-              onSelectTab ??
-              (onSwitchToReference
-                ? (tab) => {
-                    if (tab === 'reference') onSwitchToReference();
-                  }
-                : undefined)
-            }
-            fallbackTitle={t('auditRescue.headerTitle')}
-            fallbackIcon="shield"
-            closeLabel={t('auditRescue.closeBtn')}
-            onClose={onClose}
-            className="audit-rescue-header"
+          <FluentIcon name="close" width={14} height={14} />
+        </Button>
+      </div>
+
+      <div className="audit-rescue-scroll">
+        <p className="audit-rescue-subtitle">
+          {t(
+            allowUnlockedInterludeBonus
+              ? 'auditRescue.headerSubtitle'
+              : 'auditRescue.headerSubtitleGeneral',
+          )}
+        </p>
+        {/* Input Controls */}
+        <section className="audit-rescue-controls">
+          <label className="audit-rescue-field">
+            <span>{t('auditRescue.rejectionLabel')}</span>
+            <Textarea
+              size="small"
+              resize="vertical"
+              rows={2}
+              className="audit-rescue-fluent-textarea"
+              value={rejectionReason}
+              placeholder={t('auditRescue.rejectionPlaceholder')}
+              aria-label={t('auditRescue.rejectionLabel')}
+              data-testid="audit-rejection-input"
+              onChange={(_, data) => setRejectionReason(data.value)}
+            />
+          </label>
+
+          <div className="audit-rescue-inline-fields">
+            <label className="audit-rescue-field">
+              <span>{t('auditRescue.keywordsLabel')}</span>
+              <Input
+                size="small"
+                className="audit-rescue-fluent-input"
+                value={keywordsInput}
+                placeholder={t('auditRescue.keywordsPlaceholder')}
+                aria-label={t('auditRescue.keywordsLabel')}
+                data-testid="audit-keywords-input"
+                onChange={(_, data) => setKeywordsInput(data.value)}
+              />
+            </label>
+
+            <label className="audit-rescue-field">
+              <span>{t('auditRescue.strictnessLabel')}</span>
+              <Select
+                size="small"
+                aria-label={t('auditRescue.strictnessLabel')}
+                value={strictness}
+                onChange={(e) => setStrictness(e.target.value as AuditRescueStrictness)}
+              >
+                <option value="standard_platform">{t('auditRescue.strictnessStandard')}</option>
+                <option value="strict_jjwxc_like">{t('auditRescue.strictnessStrict')}</option>
+              </Select>
+            </label>
+          </div>
+
+          {projectCustomBannedWords.length > 0 && (
+            <div className="audit-project-banned-strip" data-testid="audit-project-banned-words">
+              <span className="audit-project-banned-label">
+                {t('auditRescue.projectBannedWordsLabel', {
+                  count: projectCustomBannedWords.length,
+                })}
+              </span>
+              <div className="audit-project-banned-chips">
+                {projectCustomBannedWords.slice(0, 20).map((word) => (
+                  <span key={word} className="writing-ref-tag" data-project-banned-word={word}>
+                    {word}
+                  </span>
+                ))}
+                {projectCustomBannedWords.length > 20 && (
+                  <span className="writing-ref-tag">+{projectCustomBannedWords.length - 20}</span>
+                )}
+              </div>
+            </div>
+          )}
+
+          <RevisionScopeToggle
+            value={revisionScope}
+            onChange={setRevisionScope}
+            label={tOr('writing.revisionScope.label', '改稿力度')}
+            localLabel={tOr('writing.revisionScope.localPatch', '局部微创')}
+            reshapeLabel={tOr('writing.revisionScope.wholeChapterReshape', '整章重塑')}
+            testIdPrefix="audit"
           />
 
-          <PanelBody className="closure-detail-pane__body audit-rescue-scroll" stateKey="rescue">
-            <p className="audit-rescue-subtitle">
-              {t(
-                allowUnlockedInterludeBonus
-                  ? 'auditRescue.headerSubtitle'
-                  : 'auditRescue.headerSubtitleGeneral',
-              )}
-            </p>
-            {/* Input Controls */}
-            <section className="audit-rescue-controls">
-              <label className="audit-rescue-field">
-                <span>{t('auditRescue.rejectionLabel')}</span>
-                <Textarea
-                  size="small"
-                  resize="vertical"
-                  rows={2}
-                  className="audit-rescue-fluent-textarea"
-                  value={rejectionReason}
-                  placeholder={t('auditRescue.rejectionPlaceholder')}
-                  aria-label={t('auditRescue.rejectionLabel')}
-                  data-testid="audit-rejection-input"
-                  onChange={(_, data) => setRejectionReason(data.value)}
-                />
-              </label>
+          <div className="audit-rescue-actions-top">
+            <Checkbox
+              className="audit-rescue-fluent-checkbox"
+              checked={preserveWordCount}
+              label={t('auditRescue.preserveWordCountLabel')}
+              onChange={(_, data) => setPreserveWordCount(Boolean(data.checked))}
+            />
 
-              <div className="audit-rescue-inline-fields">
-                <label className="audit-rescue-field">
-                  <span>{t('auditRescue.keywordsLabel')}</span>
-                  <Input
-                    size="small"
-                    className="audit-rescue-fluent-input"
-                    value={keywordsInput}
-                    placeholder={t('auditRescue.keywordsPlaceholder')}
-                    aria-label={t('auditRescue.keywordsLabel')}
-                    data-testid="audit-keywords-input"
-                    onChange={(_, data) => setKeywordsInput(data.value)}
-                  />
-                </label>
+            <Button
+              appearance="primary"
+              size="small"
+              data-testid="audit-scan-btn"
+              onClick={() => {
+                void runScan();
+              }}
+            >
+              {rescueResult ? t('auditRescue.rescanBtn') : t('auditRescue.scanBtn')}
+            </Button>
+          </div>
+        </section>
 
-                <label className="audit-rescue-field">
-                  <span>{t('auditRescue.strictnessLabel')}</span>
-                  <Select
-                    size="small"
-                    aria-label={t('auditRescue.strictnessLabel')}
-                    value={strictness}
-                    onChange={(e) => setStrictness(e.target.value as AuditRescueStrictness)}
-                  >
-                    <option value="standard_platform">{t('auditRescue.strictnessStandard')}</option>
-                    <option value="strict_jjwxc_like">{t('auditRescue.strictnessStrict')}</option>
-                  </Select>
-                </label>
-              </div>
+        {errorBanner && (
+          <AlertBanner
+            intent="error"
+            className="audit-rescue-feedback-bar"
+            data-testid="audit-rescue-feedback"
+          >
+            {errorBanner}
+          </AlertBanner>
+        )}
 
-              {projectCustomBannedWords.length > 0 && (
-                <div
-                  className="audit-project-banned-strip"
-                  data-testid="audit-project-banned-words"
-                >
-                  <span className="audit-project-banned-label">
-                    {t('auditRescue.projectBannedWordsLabel', {
-                      count: projectCustomBannedWords.length,
-                    })}
-                  </span>
-                  <div className="audit-project-banned-chips">
-                    {projectCustomBannedWords.slice(0, 20).map((word) => (
-                      <span key={word} className="writing-ref-tag" data-project-banned-word={word}>
-                        {word}
-                      </span>
-                    ))}
-                    {projectCustomBannedWords.length > 20 && (
-                      <span className="writing-ref-tag">
-                        +{projectCustomBannedWords.length - 20}
-                      </span>
-                    )}
-                  </div>
-                </div>
-              )}
-
-              <div className="audit-rescue-actions-top">
-                <Checkbox
-                  className="audit-rescue-fluent-checkbox"
-                  checked={preserveWordCount}
-                  label={t('auditRescue.preserveWordCountLabel')}
-                  onChange={(_, data) => setPreserveWordCount(Boolean(data.checked))}
-                />
-
+        {manualIntervention?.required && (
+          <AlertBanner
+            intent="warning"
+            className="audit-rescue-feedback-bar"
+            data-testid="audit-rescue-manual-intervention"
+          >
+            <div className="audit-rescue-manual-intervention__content">
+              <strong>{t('auditRescue.manualInterventionTitle')}</strong>
+              <span>{manualIntervention.notice || t('auditRescue.manualInterventionNotice')}</span>
+              <div className="audit-rescue-manual-intervention__actions">
                 <Button
-                  appearance="primary"
+                  appearance="subtle"
                   size="small"
-                  data-testid="audit-scan-btn"
+                  icon={<FluentIcon name="refresh" width={14} height={14} />}
+                  data-testid="audit-rescue-manual-retry-btn"
                   onClick={() => {
                     void runScan();
                   }}
                 >
-                  {rescueResult ? t('auditRescue.rescanBtn') : t('auditRescue.scanBtn')}
+                  {t('auditRescue.rescanBtn')}
                 </Button>
+              </div>
+            </div>
+          </AlertBanner>
+        )}
+
+        {latestSnapshot && (
+          <div className="audit-rescue-snapshot-banner" data-testid="audit-snapshot-banner">
+            <span>
+              {t('auditRescue.uncutSnapshotAvailableBadge', {
+                snapshotRef: latestSnapshot.snapshotRef ?? 'pre_audit_uncut',
+              })}
+            </span>
+          </div>
+        )}
+
+        {/* Guard Summary Badges */}
+        {rescueResult && rescueResult.anchors.length > 0 && (
+          <div className="audit-rescue-guard-strip" data-testid="audit-guard-strip">
+            <span className="writing-ref-tag is-accent">
+              {t('auditRescue.anchorCountBadge', { count: rescueResult.anchors.length })}
+            </span>
+
+            {guardReport ? (
+              <>
+                <span
+                  className={`writing-ref-tag ${
+                    guardReport.outsideAnchorZeroDiff ? 'is-success' : 'is-error'
+                  }`}
+                  data-testid="outside-byte-diff-badge"
+                >
+                  {guardReport.outsideAnchorZeroDiff
+                    ? t('auditRescue.outsideByteZeroBadge')
+                    : t('auditRescue.outsideByteFailBadge', {
+                        bytes: guardReport.outsideAnchorByteDiff,
+                      })}
+                </span>
+
+                <span
+                  className={`writing-ref-tag ${
+                    guardReport.vipLengthRatioPassed ? 'is-success' : 'is-warning'
+                  }`}
+                  data-testid="vip-length-ratio-badge"
+                >
+                  {guardReport.vipLengthRatioPassed
+                    ? t('auditRescue.ratioBadgePass', {
+                        ratio: guardReport.anchorLengthRatio.toFixed(2),
+                      })
+                    : t('auditRescue.ratioBadgeWarn', {
+                        ratio: guardReport.anchorLengthRatio.toFixed(2),
+                      })}
+                </span>
+
+                {totalRemainingRedlines > 0 && (
+                  <span className="writing-ref-tag is-warning" data-testid="redline-rescan-badge">
+                    {t('auditRescue.redlineRemainingBadge', { count: totalRemainingRedlines })}
+                  </span>
+                )}
+              </>
+            ) : (
+              <span className="writing-ref-tag is-locked" data-testid="audit-advisory-only-badge">
+                {t('auditRescue.advisoryOnlyBadge')}
+              </span>
+            )}
+          </div>
+        )}
+
+        {/* Clean State vs Anchor List + Locked Context Preview */}
+        {!rescueResult || rescueResult.anchors.length === 0 ? (
+          <div className="audit-rescue-clean" data-testid="audit-clean-state">
+            <FluentIcon name="check" width={18} height={18} />
+            <h4>{t('auditRescue.cleanStateTitle')}</h4>
+            <p>{t('auditRescue.cleanStateHint')}</p>
+          </div>
+        ) : (
+          <>
+            {/* Full-Chapter Non-Risk Gray Lock Preview */}
+            <section className="audit-rescue-locked-preview" data-testid="locked-context-preview">
+              <header className="audit-rescue-locked-head">
+                <strong>{t('auditRescue.lockedContextTitle')}</strong>
+                <span className="writing-ref-tag is-locked">
+                  <FluentIcon name="shield" width={11} height={11} />
+                  {t('auditRescue.lockedZoneBadge')}
+                </span>
+              </header>
+              <div className="audit-rescue-locked-body">
+                {lockedPreviewChunks.map((chunk, idx) =>
+                  chunk.kind === 'locked' ? (
+                    <span key={idx} className="audit-zone-locked" data-zone="locked">
+                      {chunk.text}
+                    </span>
+                  ) : (
+                    <mark key={idx} className="audit-zone-anchor" data-zone="anchor">
+                      {chunk.text}
+                    </mark>
+                  ),
+                )}
               </div>
             </section>
 
-            {errorBanner && (
-              <MessageBar
-                intent="error"
-                layout="multiline"
-                className="audit-rescue-feedback-bar"
-                data-testid="audit-rescue-feedback"
-              >
-                <MessageBarBody>{errorBanner}</MessageBarBody>
-              </MessageBar>
-            )}
+            {/* Per-Anchor Side-by-Side Dual Candidates & Character-Level LCS Diff */}
+            <div className="audit-anchor-list">
+              {rescueResult.anchors.map((anchor, idx) => {
+                const anchorCandidates = rescueResult.candidates.filter(
+                  (c) => c.spanId === anchor.spanId,
+                );
+                const selectedId = selectedCandidateIds[anchor.spanId];
 
-            {manualIntervention?.required && (
-              <MessageBar
-                intent="warning"
-                layout="multiline"
-                className="audit-rescue-feedback-bar"
-                data-testid="audit-rescue-manual-intervention"
-              >
-                <MessageBarBody>
-                  <div className="audit-rescue-manual-intervention__content">
-                    <strong>{t('auditRescue.manualInterventionTitle')}</strong>
-                    <span>
-                      {manualIntervention.notice || t('auditRescue.manualInterventionNotice')}
-                    </span>
-                    <div className="audit-rescue-manual-intervention__actions">
+                return (
+                  <section
+                    key={anchor.spanId}
+                    className="audit-anchor-card"
+                    data-testid={`audit-anchor-${idx}`}
+                  >
+                    <header className="audit-anchor-head">
+                      <strong>
+                        {t('auditRescue.anchorItemTitle', {
+                          index: idx + 1,
+                          start: anchor.startOffset,
+                          end: anchor.endOffset,
+                        })}
+                      </strong>
+                      {anchor.matchedTerms.length > 0 && (
+                        <span className="writing-ref-tag is-warning">
+                          {t('auditRescue.hitKeywordsTag', {
+                            keywords: anchor.matchedTerms.join('、'),
+                          })}
+                        </span>
+                      )}
+                    </header>
+
+                    <div className="audit-anchor-orig">
+                      <span className="writing-ref-label">
+                        {t('auditRescue.originalSpanLabel')}：
+                      </span>
+                      <span>{anchor.originalText}</span>
+                    </div>
+
+                    {anchorCandidates.length > 0 ? (
+                      <div className="audit-candidates-grid">
+                        {anchorCandidates.map((cand) => {
+                          const isSelected = cand.candidateId === selectedId;
+                          const diffSegments = computeCharLcsDiff(
+                            anchor.originalText,
+                            cand.replacementText,
+                          );
+                          const inRatio =
+                            cand.lengthRatio >=
+                              AUDIT_RESCUE_GUARD_THRESHOLDS.VIP_LENGTH_RATIO_MIN &&
+                            cand.lengthRatio <= AUDIT_RESCUE_GUARD_THRESHOLDS.VIP_LENGTH_RATIO_MAX;
+
+                          return (
+                            <div
+                              key={cand.candidateId}
+                              className={`audit-candidate-card${isSelected ? ' is-selected' : ''}`}
+                              data-testid={`candidate-${cand.strategy}`}
+                              data-selected={isSelected ? 'true' : 'false'}
+                            >
+                              <div className="audit-candidate-top">
+                                <strong>{strategyTitle(cand.strategy)}</strong>
+                                <Button
+                                  appearance={isSelected ? 'primary' : 'subtle'}
+                                  size="small"
+                                  data-testid={`select-candidate-${cand.candidateId}`}
+                                  onClick={() =>
+                                    setSelectedCandidateIds((prev) => ({
+                                      ...prev,
+                                      [anchor.spanId]: cand.candidateId,
+                                    }))
+                                  }
+                                >
+                                  {isSelected
+                                    ? t('auditRescue.selectedCandidateBadge')
+                                    : t('auditRescue.selectCandidateBtn')}
+                                </Button>
+                              </div>
+
+                              {strategyDesc(cand.strategy) && (
+                                <p className="audit-candidate-desc">
+                                  {strategyDesc(cand.strategy)}
+                                </p>
+                              )}
+
+                              <p className="audit-candidate-replacement">{cand.replacementText}</p>
+
+                              <div className="audit-candidate-diff">
+                                <span className="audit-candidate-diff-label">
+                                  {t('auditRescue.diffPreviewLabel')}
+                                </span>
+                                <div
+                                  className="audit-diff-tokens"
+                                  data-testid={`lcs-diff-${cand.candidateId}`}
+                                >
+                                  {diffSegments.map((seg, sIdx) => {
+                                    if (seg.op === 'delete') {
+                                      return (
+                                        <del key={sIdx} className="audit-diff-del">
+                                          {seg.text}
+                                        </del>
+                                      );
+                                    }
+                                    if (seg.op === 'insert') {
+                                      return (
+                                        <ins key={sIdx} className="audit-diff-ins">
+                                          {seg.text}
+                                        </ins>
+                                      );
+                                    }
+                                    return <span key={sIdx}>{seg.text}</span>;
+                                  })}
+                                </div>
+                              </div>
+
+                              <div className="audit-candidate-badges">
+                                <span
+                                  className={`writing-ref-tag ${
+                                    inRatio ? 'is-success' : 'is-warning'
+                                  }`}
+                                >
+                                  {inRatio
+                                    ? t('auditRescue.ratioBadgePass', {
+                                        ratio: cand.lengthRatio.toFixed(2),
+                                      })
+                                    : t('auditRescue.ratioBadgeWarn', {
+                                        ratio: cand.lengthRatio.toFixed(2),
+                                      })}
+                                </span>
+                                {cand.redlineHitsAfter > 0 && (
+                                  <span className="writing-ref-tag is-warning">
+                                    {t('auditRescue.redlineRemainingBadge', {
+                                      count: cand.redlineHitsAfter,
+                                    })}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <div
+                        className="audit-rescue-advisory"
+                        data-testid={`audit-advisory-only-${anchor.spanId}`}
+                      >
+                        <div className="audit-rescue-advisory__head">
+                          <FluentIcon name="info" width={14} height={14} />
+                          <strong>{t('auditRescue.advisoryOnlyTitle')}</strong>
+                        </div>
+                        <p className="audit-rescue-advisory__body">
+                          {t('auditRescue.advisoryOnlyBody')}
+                        </p>
+                        <ul className="audit-rescue-advisory__tips">
+                          <li>{t('auditRescue.advisoryTipContext')}</li>
+                          <li>{t('auditRescue.advisoryTipAction')}</li>
+                        </ul>
+                      </div>
+                    )}
+
+                    <div className="audit-rescue-anchor-actions">
                       <Button
                         appearance="subtle"
                         size="small"
-                        icon={<FluentIcon name="refresh" width={14} height={14} />}
-                        data-testid="audit-rescue-manual-retry-btn"
-                        onClick={() => {
-                          void runScan();
-                        }}
+                        icon={<FluentIcon name="search" width={13} height={13} />}
+                        data-testid={`locate-anchor-${anchor.spanId}`}
+                        onClick={() => handleLocateAnchorInEditor(anchor)}
                       >
-                        {t('auditRescue.rescanBtn')}
+                        {t('auditRescue.locateInEditorBtn')}
                       </Button>
+                      <Button
+                        appearance="subtle"
+                        size="small"
+                        icon={<FluentIcon name="sparkle" width={13} height={13} />}
+                        data-testid={`ask-ai-rewrite-${anchor.spanId}`}
+                        onClick={() => handleAskAiRewriteAnchor(anchor)}
+                      >
+                        {t('auditRescue.askAiRewriteBtn')}
+                      </Button>
+                      {anchorCandidates.length > 0 && (
+                        <Button
+                          appearance="subtle"
+                          size="small"
+                          data-testid={`apply-single-anchor-${anchor.spanId}`}
+                          onClick={() => {
+                            void handleApplySingleAnchor(anchor);
+                          }}
+                        >
+                          {t('auditRescue.applySingleAnchorBtn')}
+                        </Button>
+                      )}
                     </div>
-                  </div>
-                </MessageBarBody>
-              </MessageBar>
-            )}
+                  </section>
+                );
+              })}
+            </div>
+          </>
+        )}
+      </div>
 
-            {latestSnapshot && (
-              <div className="audit-rescue-snapshot-banner" data-testid="audit-snapshot-banner">
+      {((allowUnlockedInterludeBonus &&
+        ((rescueResult && rescueResult.anchors.length > 0) ||
+          latestSnapshot ||
+          existingBonusChapter)) ||
+        hasApplicableCandidates) && (
+        <footer className="audit-rescue-footer">
+          {allowUnlockedInterludeBonus &&
+            ((rescueResult && rescueResult.anchors.length > 0) || latestSnapshot) && (
+              <Button
+                appearance="subtle"
+                size="small"
+                data-testid="save-uncut-to-bonus-btn"
+                onClick={() => {
+                  void handleSaveOriginalToBonus();
+                }}
+              >
                 <span>
-                  {t('auditRescue.uncutSnapshotAvailableBadge', {
-                    snapshotRef: latestSnapshot.snapshotRef ?? 'pre_audit_uncut',
-                  })}
+                  {rescueResult && rescueResult.anchors.length > 0
+                    ? t('auditRescue.saveToBonusBtn', {
+                        displayNumber: targetInterludeDisplay,
+                      })
+                    : t('auditRescue.transferSnapshotToBonusBtn', {
+                        displayNumber: targetInterludeDisplay,
+                      })}
                 </span>
-              </div>
+              </Button>
             )}
 
-            {/* Guard Summary Badges */}
-            {rescueResult && rescueResult.anchors.length > 0 && (
-              <div className="audit-rescue-guard-strip" data-testid="audit-guard-strip">
-                <span className="writing-ref-tag is-accent">
-                  {t('auditRescue.anchorCountBadge', { count: rescueResult.anchors.length })}
-                </span>
-
-                {guardReport ? (
-                  <>
-                    <span
-                      className={`writing-ref-tag ${
-                        guardReport.outsideAnchorZeroDiff ? 'is-success' : 'is-error'
-                      }`}
-                      data-testid="outside-byte-diff-badge"
-                    >
-                      {guardReport.outsideAnchorZeroDiff
-                        ? t('auditRescue.outsideByteZeroBadge')
-                        : t('auditRescue.outsideByteFailBadge', {
-                            bytes: guardReport.outsideAnchorByteDiff,
-                          })}
-                    </span>
-
-                    <span
-                      className={`writing-ref-tag ${
-                        guardReport.vipLengthRatioPassed ? 'is-success' : 'is-warning'
-                      }`}
-                      data-testid="vip-length-ratio-badge"
-                    >
-                      {guardReport.vipLengthRatioPassed
-                        ? t('auditRescue.ratioBadgePass', {
-                            ratio: guardReport.anchorLengthRatio.toFixed(2),
-                          })
-                        : t('auditRescue.ratioBadgeWarn', {
-                            ratio: guardReport.anchorLengthRatio.toFixed(2),
-                          })}
-                    </span>
-
-                    {totalRemainingRedlines > 0 && (
-                      <span
-                        className="writing-ref-tag is-warning"
-                        data-testid="redline-rescan-badge"
-                      >
-                        {t('auditRescue.redlineRemainingBadge', { count: totalRemainingRedlines })}
-                      </span>
-                    )}
-                  </>
-                ) : (
-                  <span
-                    className="writing-ref-tag is-locked"
-                    data-testid="audit-advisory-only-badge"
-                  >
-                    {t('auditRescue.advisoryOnlyBadge')}
-                  </span>
-                )}
-              </div>
-            )}
-
-            {/* Clean State vs Anchor List + Locked Context Preview */}
-            {!rescueResult || rescueResult.anchors.length === 0 ? (
-              <div className="audit-rescue-clean" data-testid="audit-clean-state">
-                <FluentIcon name="check" width={18} height={18} />
-                <h4>{t('auditRescue.cleanStateTitle')}</h4>
-                <p>{t('auditRescue.cleanStateHint')}</p>
-              </div>
-            ) : (
-              <>
-                {/* Full-Chapter Non-Risk Gray Lock Preview */}
-                <section
-                  className="audit-rescue-locked-preview"
-                  data-testid="locked-context-preview"
-                >
-                  <header className="audit-rescue-locked-head">
-                    <strong>{t('auditRescue.lockedContextTitle')}</strong>
-                    <span className="writing-ref-tag is-locked">
-                      <FluentIcon name="shield" width={11} height={11} />
-                      {t('auditRescue.lockedZoneBadge')}
-                    </span>
-                  </header>
-                  <div className="audit-rescue-locked-body">
-                    {lockedPreviewChunks.map((chunk, idx) =>
-                      chunk.kind === 'locked' ? (
-                        <span key={idx} className="audit-zone-locked" data-zone="locked">
-                          {chunk.text}
-                        </span>
-                      ) : (
-                        <mark key={idx} className="audit-zone-anchor" data-zone="anchor">
-                          {chunk.text}
-                        </mark>
-                      ),
-                    )}
-                  </div>
-                </section>
-
-                {/* Per-Anchor Side-by-Side Dual Candidates & Character-Level LCS Diff */}
-                <div className="audit-anchor-list">
-                  {rescueResult.anchors.map((anchor, idx) => {
-                    const anchorCandidates = rescueResult.candidates.filter(
-                      (c) => c.spanId === anchor.spanId,
-                    );
-                    const selectedId = selectedCandidateIds[anchor.spanId];
-
-                    return (
-                      <section
-                        key={anchor.spanId}
-                        className="audit-anchor-card"
-                        data-testid={`audit-anchor-${idx}`}
-                      >
-                        <header className="audit-anchor-head">
-                          <strong>
-                            {t('auditRescue.anchorItemTitle', {
-                              index: idx + 1,
-                              start: anchor.startOffset,
-                              end: anchor.endOffset,
-                            })}
-                          </strong>
-                          {anchor.matchedTerms.length > 0 && (
-                            <span className="writing-ref-tag is-warning">
-                              {t('auditRescue.hitKeywordsTag', {
-                                keywords: anchor.matchedTerms.join('、'),
-                              })}
-                            </span>
-                          )}
-                        </header>
-
-                        <div className="audit-anchor-orig">
-                          <span className="writing-ref-label">
-                            {t('auditRescue.originalSpanLabel')}：
-                          </span>
-                          <span>{anchor.originalText}</span>
-                        </div>
-
-                        {anchorCandidates.length > 0 ? (
-                          <div className="audit-candidates-grid">
-                            {anchorCandidates.map((cand) => {
-                              const isSelected = cand.candidateId === selectedId;
-                              const diffSegments = computeCharLcsDiff(
-                                anchor.originalText,
-                                cand.replacementText,
-                              );
-                              const inRatio =
-                                cand.lengthRatio >=
-                                  AUDIT_RESCUE_GUARD_THRESHOLDS.VIP_LENGTH_RATIO_MIN &&
-                                cand.lengthRatio <=
-                                  AUDIT_RESCUE_GUARD_THRESHOLDS.VIP_LENGTH_RATIO_MAX;
-
-                              return (
-                                <div
-                                  key={cand.candidateId}
-                                  className={`audit-candidate-card${isSelected ? ' is-selected' : ''}`}
-                                  data-testid={`candidate-${cand.strategy}`}
-                                  data-selected={isSelected ? 'true' : 'false'}
-                                >
-                                  <div className="audit-candidate-top">
-                                    <strong>{strategyTitle(cand.strategy)}</strong>
-                                    <Button
-                                      appearance={isSelected ? 'primary' : 'subtle'}
-                                      size="small"
-                                      data-testid={`select-candidate-${cand.candidateId}`}
-                                      onClick={() =>
-                                        setSelectedCandidateIds((prev) => ({
-                                          ...prev,
-                                          [anchor.spanId]: cand.candidateId,
-                                        }))
-                                      }
-                                    >
-                                      {isSelected
-                                        ? t('auditRescue.selectedCandidateBadge')
-                                        : t('auditRescue.selectCandidateBtn')}
-                                    </Button>
-                                  </div>
-
-                                  {strategyDesc(cand.strategy) && (
-                                    <p className="audit-candidate-desc">
-                                      {strategyDesc(cand.strategy)}
-                                    </p>
-                                  )}
-
-                                  <p className="audit-candidate-replacement">
-                                    {cand.replacementText}
-                                  </p>
-
-                                  <div className="audit-candidate-diff">
-                                    <span className="audit-candidate-diff-label">
-                                      {t('auditRescue.diffPreviewLabel')}
-                                    </span>
-                                    <div
-                                      className="audit-diff-tokens"
-                                      data-testid={`lcs-diff-${cand.candidateId}`}
-                                    >
-                                      {diffSegments.map((seg, sIdx) => {
-                                        if (seg.op === 'delete') {
-                                          return (
-                                            <del key={sIdx} className="audit-diff-del">
-                                              {seg.text}
-                                            </del>
-                                          );
-                                        }
-                                        if (seg.op === 'insert') {
-                                          return (
-                                            <ins key={sIdx} className="audit-diff-ins">
-                                              {seg.text}
-                                            </ins>
-                                          );
-                                        }
-                                        return <span key={sIdx}>{seg.text}</span>;
-                                      })}
-                                    </div>
-                                  </div>
-
-                                  <div className="audit-candidate-badges">
-                                    <span
-                                      className={`writing-ref-tag ${
-                                        inRatio ? 'is-success' : 'is-warning'
-                                      }`}
-                                    >
-                                      {inRatio
-                                        ? t('auditRescue.ratioBadgePass', {
-                                            ratio: cand.lengthRatio.toFixed(2),
-                                          })
-                                        : t('auditRescue.ratioBadgeWarn', {
-                                            ratio: cand.lengthRatio.toFixed(2),
-                                          })}
-                                    </span>
-                                    {cand.redlineHitsAfter > 0 && (
-                                      <span className="writing-ref-tag is-warning">
-                                        {t('auditRescue.redlineRemainingBadge', {
-                                          count: cand.redlineHitsAfter,
-                                        })}
-                                      </span>
-                                    )}
-                                  </div>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        ) : (
-                          <div
-                            className="audit-rescue-advisory"
-                            data-testid={`audit-advisory-only-${anchor.spanId}`}
-                          >
-                            <div className="audit-rescue-advisory__head">
-                              <FluentIcon name="info" width={14} height={14} />
-                              <strong>{t('auditRescue.advisoryOnlyTitle')}</strong>
-                            </div>
-                            <p className="audit-rescue-advisory__body">
-                              {t('auditRescue.advisoryOnlyBody')}
-                            </p>
-                            <ul className="audit-rescue-advisory__tips">
-                              <li>{t('auditRescue.advisoryTipContext')}</li>
-                              <li>{t('auditRescue.advisoryTipAction')}</li>
-                            </ul>
-                          </div>
-                        )}
-
-                        <div className="audit-rescue-anchor-actions">
-                          <Button
-                            appearance="subtle"
-                            size="small"
-                            icon={<FluentIcon name="search" width={13} height={13} />}
-                            data-testid={`locate-anchor-${anchor.spanId}`}
-                            onClick={() => handleLocateAnchorInEditor(anchor)}
-                          >
-                            {t('auditRescue.locateInEditorBtn')}
-                          </Button>
-                          <Button
-                            appearance="subtle"
-                            size="small"
-                            icon={<FluentIcon name="sparkle" width={13} height={13} />}
-                            data-testid={`ask-ai-rewrite-${anchor.spanId}`}
-                            onClick={() => handleAskAiRewriteAnchor(anchor)}
-                          >
-                            {t('auditRescue.askAiRewriteBtn')}
-                          </Button>
-                          {anchorCandidates.length > 0 && (
-                            <Button
-                              appearance="subtle"
-                              size="small"
-                              data-testid={`apply-single-anchor-${anchor.spanId}`}
-                              onClick={() => {
-                                void handleApplySingleAnchor(anchor);
-                              }}
-                            >
-                              {t('auditRescue.applySingleAnchorBtn')}
-                            </Button>
-                          )}
-                        </div>
-                      </section>
-                    );
-                  })}
-                </div>
-              </>
-            )}
-          </PanelBody>
-
-          {((allowUnlockedInterludeBonus &&
-            ((rescueResult && rescueResult.anchors.length > 0) ||
-              latestSnapshot ||
-              existingBonusChapter)) ||
-            hasApplicableCandidates) && (
-            <footer className="audit-rescue-footer">
-              {allowUnlockedInterludeBonus &&
-                ((rescueResult && rescueResult.anchors.length > 0) || latestSnapshot) && (
-                  <Button
-                    appearance="subtle"
-                    size="small"
-                    data-testid="save-uncut-to-bonus-btn"
-                    onClick={() => {
-                      void handleSaveOriginalToBonus();
-                    }}
-                  >
-                    <span>
-                      {rescueResult && rescueResult.anchors.length > 0
-                        ? t('auditRescue.saveToBonusBtn', {
-                            displayNumber: targetInterludeDisplay,
-                          })
-                        : t('auditRescue.transferSnapshotToBonusBtn', {
-                            displayNumber: targetInterludeDisplay,
-                          })}
-                    </span>
-                  </Button>
-                )}
-
-              {allowUnlockedInterludeBonus && existingBonusChapter && (
-                <Button
-                  appearance="subtle"
-                  size="small"
-                  data-testid="jump-to-bonus-btn"
-                  onClick={() => {
-                    void handleJumpToBonus();
-                  }}
-                >
-                  <span>
-                    {t('auditRescue.jumpToBonusBtn', {
-                      displayNumber: existingBonusChapter.displayNumber ?? targetInterludeDisplay,
-                    })}
-                  </span>
-                </Button>
-              )}
-
-              {hasApplicableCandidates && (
-                <Button
-                  appearance="primary"
-                  size="small"
-                  data-testid="apply-audit-rescue-btn"
-                  onClick={() => {
-                    void handleApplyRescue();
-                  }}
-                >
-                  <FluentIcon name="check" width={13} height={13} />
-                  <span>{t('auditRescue.applyRescueBtn')}</span>
-                </Button>
-              )}
-            </footer>
+          {allowUnlockedInterludeBonus && existingBonusChapter && (
+            <Button
+              appearance="subtle"
+              size="small"
+              data-testid="jump-to-bonus-btn"
+              onClick={() => {
+                void handleJumpToBonus();
+              }}
+            >
+              <span>
+                {t('auditRescue.jumpToBonusBtn', {
+                  displayNumber: existingBonusChapter.displayNumber ?? targetInterludeDisplay,
+                })}
+              </span>
+            </Button>
           )}
-        </PanelShell>
-      </aside>
-    </SlideIn>
+
+          {hasApplicableCandidates && (
+            <Button
+              appearance="primary"
+              size="small"
+              data-testid="apply-audit-rescue-btn"
+              onClick={() => {
+                void handleApplyRescue();
+              }}
+            >
+              <FluentIcon name="check" width={13} height={13} />
+              <span>{t('auditRescue.applyRescueBtn')}</span>
+            </Button>
+          )}
+        </footer>
+      )}
+    </div>
   );
 }

@@ -11,11 +11,13 @@ import { setTaskSlotResolver } from '@closure/desktop-agent';
 
 const fixture = vi.hoisted(() => ({ config: undefined as ModelConfig | undefined }));
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }));
-vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => fixture.config }));
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: () => fixture.config,
+}));
 vi.mock('../../main/ipc/clientIdentity', () => ({
   computeClientUserAgent: () => 'owned-summary-kind/1',
 }));
-vi.mock('../../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: vi.fn(), info: vi.fn(), debug: vi.fn(), error: vi.fn() }),
 }));
 
@@ -23,11 +25,11 @@ import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
-import { captureNativeOperation } from '../../main/runtime/piDurable/nativeOperation';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { captureNativeOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { resolveModel } from '../../main/ipc/modelGatewayIpc';
-import { currentNativeCarrierPreparationContext } from '../../main/runtime/piDurable/nativePreparationWitness';
-import { PiGatewayServices } from '../../main/runtime/piDurable/gatewayServices';
+import { currentNativeCarrierPreparationContext } from '@closure/pi-runtime-host/runtime/piDurable/nativePreparationWitness';
+import { PiGatewayServices } from '@closure/pi-runtime-host/runtime/piDurable/gatewayServices';
 import {
   openClosurePiDurableRuntime,
   type ClosurePiDurableRuntime,

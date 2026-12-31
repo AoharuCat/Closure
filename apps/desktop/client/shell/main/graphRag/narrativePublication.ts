@@ -7,7 +7,7 @@ import {
 import { narrativeAssertionFromPublication } from '@closure/shared-contracts/agent-tools';
 import { worldPublicationEvidenceSchema } from '@closure/shared-contracts/server';
 import type { WorldGenerationRecord } from '../db/worldStateRepository';
-import { canonicalJsonHash } from '../runtime/storeRuntimeCore';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 
 /** S3 must first qualify the generation and exact spans in the request scope.
  * This checks the persisted publication-to-current-patch join; it grants neither

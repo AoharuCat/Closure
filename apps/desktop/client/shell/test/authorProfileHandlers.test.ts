@@ -27,7 +27,7 @@ vi.mock('electron', () => ({
   ipcMain: { handle },
 }));
 
-vi.mock('../main/logger', () => ({ getLogger: () => ({ warn: vi.fn() }) }));
+vi.mock('@closure/shell-core/logger', () => ({ getLogger: () => ({ warn: vi.fn() }) }));
 
 import {
   authorProfileUpdateHandler,
@@ -39,7 +39,7 @@ import {
 } from '../main/ipc/toolHandlers/authorProfileHandlers';
 import { registerAuthorProfileIpc } from '../main/ipc/authorProfileIpc';
 
-const PROFILE_PATH = path.join(TEST_HOME, '.closure', 'author_profile.md');
+const PROFILE_PATH = () => getAuthorProfilePath();
 
 const ctx = (params: Record<string, unknown>) => ({
   params,
@@ -87,17 +87,17 @@ describe('纯函数：entry 格式 + 尾部提取', () => {
 
 describe('appendAuthorProfileNote（persist core，真 fs）', () => {
   it('缺文件合法空起步——mkdir .orison + 首条创建', () => {
-    expect(existsSync(PROFILE_PATH)).toBe(false);
+    expect(existsSync(PROFILE_PATH())).toBe(false);
     const result = appendAuthorProfileNote('第一次记录', new Date(2026, 7, 18, 9, 5));
     expect(result.ok).toBe(true);
-    if (result.ok) expect(result.filePath).toBe(PROFILE_PATH);
-    expect(readFileSync(PROFILE_PATH, 'utf-8')).toBe('## 2026-08-18 09:05\n第一次记录\n');
+    if (result.ok) expect(result.filePath).toBe(PROFILE_PATH());
+    expect(readFileSync(PROFILE_PATH(), 'utf-8')).toBe('## 2026-08-18 09:05\n第一次记录\n');
   });
 
   it('two distinct writer operands append two entries without replacing either note', () => {
     appendAuthorProfileNote('第一条', new Date(2026, 7, 18, 9, 5));
     appendAuthorProfileNote('第二条', new Date(2026, 7, 18, 9, 6));
-    const content = readFileSync(PROFILE_PATH, 'utf-8');
+    const content = readFileSync(PROFILE_PATH(), 'utf-8');
     expect((content.match(/^## /gm) ?? []).length).toBe(2);
     expect(content).toContain('第一条');
     expect(content).toContain('第二条');
@@ -105,11 +105,11 @@ describe('appendAuthorProfileNote（persist core，真 fs）', () => {
   });
 
   it('作者手改内容保留——append-only 不重写既有内容（含无尾换行的手改文件）', () => {
-    mkdirSync(path.dirname(PROFILE_PATH), { recursive: true });
+    mkdirSync(path.dirname(PROFILE_PATH()), { recursive: true });
     const handWritten = '# 我的作者档案\n\n作者手写的前言，没有尾换行';
-    writeFileSync(PROFILE_PATH, handWritten, 'utf-8'); // 故意无尾换行
+    writeFileSync(PROFILE_PATH(), handWritten, 'utf-8'); // 故意无尾换行
     appendAuthorProfileNote('新观察', new Date(2026, 7, 18, 9, 5));
-    const content = readFileSync(PROFILE_PATH, 'utf-8');
+    const content = readFileSync(PROFILE_PATH(), 'utf-8');
     expect(content.startsWith(handWritten)).toBe(true); // 手改内容逐字保留
     expect(content).toContain('## 2026-08-18 09:05\n新观察');
     // 无尾换行文件 → 分隔补空行（entry 间至少一个空行）。
@@ -119,7 +119,7 @@ describe('appendAuthorProfileNote（persist core，真 fs）', () => {
   it('空白 note 拒绝（ok:false，不写文件）', () => {
     const result = appendAuthorProfileNote('   ');
     expect(result.ok).toBe(false);
-    expect(existsSync(PROFILE_PATH)).toBe(false);
+    expect(existsSync(PROFILE_PATH())).toBe(false);
   });
 
   // ── CR-012（8.6 BMad CR）：note 行首 # 转义——防伪造 entry 分段头破坏 extractLastEntry ──
@@ -144,7 +144,7 @@ describe('appendAuthorProfileNote（persist core，真 fs）', () => {
       '作者提到：\n## 2020-01-01 00:00\n他手写过假条目',
       new Date(2026, 7, 18, 9, 6),
     );
-    const content = readFileSync(PROFILE_PATH, 'utf8');
+    const content = readFileSync(PROFILE_PATH(), 'utf8');
     // 两个真实 entry 头（伪造行已被转义，不参与 ^## 计数）。
     expect((content.match(/^## /gm) ?? []).length).toBe(2);
     // extractLastEntry 取真实末条（含被转义的伪造行原文），不被 note 内伪头误截。
@@ -156,8 +156,8 @@ describe('appendAuthorProfileNote（persist core，真 fs）', () => {
   });
 
   it('CR-012 suggest 档 envelope：note 载荷与 after 预览同走 sanitize（accept 重放形态一致）', async () => {
-    mkdirSync(path.dirname(PROFILE_PATH), { recursive: true });
-    writeFileSync(PROFILE_PATH, '## 2026-08-17 10:00\n既有观察\n', 'utf8');
+    mkdirSync(path.dirname(PROFILE_PATH()), { recursive: true });
+    writeFileSync(PROFILE_PATH(), '## 2026-08-17 10:00\n既有观察\n', 'utf8');
     const res = await authorProfileUpdateHandler(
       ctx({ note: '观察：\n## 2026-01-01 00:00\n作者爱写伪头' }),
     );
@@ -170,8 +170,8 @@ describe('appendAuthorProfileNote（persist core，真 fs）', () => {
 
 describe('authorProfileUpdateHandler（tool handler）', () => {
   it('suggest 档（缺省）：不写盘，产 author_profile_patch envelope（note 载荷 + before/after 展示面）', async () => {
-    mkdirSync(path.dirname(PROFILE_PATH), { recursive: true });
-    writeFileSync(PROFILE_PATH, '## 2026-08-17 10:00\n既有观察\n', 'utf-8');
+    mkdirSync(path.dirname(PROFILE_PATH()), { recursive: true });
+    writeFileSync(PROFILE_PATH(), '## 2026-08-17 10:00\n既有观察\n', 'utf-8');
 
     const res = await authorProfileUpdateHandler(ctx({ note: '  作者讨厌被催规划  ' }));
     expect(res.metadata?.type).toBe('author_profile_patch'); // 专用 envelope，非 field_patch
@@ -182,7 +182,7 @@ describe('authorProfileUpdateHandler（tool handler）', () => {
     expect(after.startsWith('## 2026-08-17 10:00\n既有观察\n\n## ')).toBe(true);
     expect(after.trimEnd().endsWith('作者讨厌被催规划')).toBe(true);
     // suggest 不落盘。
-    expect(readFileSync(PROFILE_PATH, 'utf-8')).toBe('## 2026-08-17 10:00\n既有观察\n');
+    expect(readFileSync(PROFILE_PATH(), 'utf-8')).toBe('## 2026-08-17 10:00\n既有观察\n');
     expect(res.output).toContain('由作者决定是否采纳');
   });
 
@@ -198,7 +198,7 @@ describe('authorProfileUpdateHandler（tool handler）', () => {
 
     const res2 = await authorProfileUpdateHandler(ctx({ note: '第二条观察', autoApply: true }));
     expect(res2.metadata).toMatchObject({ ok: false, profileEffect: 'not-started' });
-    expect(existsSync(PROFILE_PATH)).toBe(false);
+    expect(existsSync(PROFILE_PATH())).toBe(false);
   });
 
   it('note 空/whitespace/非 string → 友好 skip 不 throw（CR-008 + never-throws）', async () => {
@@ -207,7 +207,7 @@ describe('authorProfileUpdateHandler（tool handler）', () => {
       expect(res.metadata).toBeUndefined();
       expect(res.output).toContain('已跳过');
     }
-    expect(existsSync(PROFILE_PATH)).toBe(false);
+    expect(existsSync(PROFILE_PATH())).toBe(false);
   });
 
   it('params null → 友好 skip 不 throw', async () => {
@@ -236,7 +236,7 @@ describe('author-profile:apply requires exact native identity', () => {
       filePath?: string;
     };
     expect(result.ok).toBe(false);
-    expect(existsSync(PROFILE_PATH)).toBe(false);
+    expect(existsSync(PROFILE_PATH())).toBe(false);
   });
 
   it('raw Apply cannot append to an existing manually edited profile', async () => {
@@ -247,18 +247,18 @@ describe('author-profile:apply requires exact native identity', () => {
     ];
 
     // 提议时的档案形态。
-    mkdirSync(path.dirname(PROFILE_PATH), { recursive: true });
-    writeFileSync(PROFILE_PATH, '## 2026-08-17 10:00\n提议时的旧观察\n', 'utf-8');
+    mkdirSync(path.dirname(PROFILE_PATH()), { recursive: true });
+    writeFileSync(PROFILE_PATH(), '## 2026-08-17 10:00\n提议时的旧观察\n', 'utf-8');
     // 提议与采纳之间作者手改（插入自定义内容）。
     writeFileSync(
-      PROFILE_PATH,
+      PROFILE_PATH(),
       '## 2026-08-17 10:00\n提议时的旧观察\n\n（作者手改：本周只写短篇）\n',
       'utf-8',
     );
 
     const result = (await handler({}, { note: '采纳的观察' })) as { ok: boolean };
     expect(result.ok).toBe(false);
-    const content = readFileSync(PROFILE_PATH, 'utf-8');
+    const content = readFileSync(PROFILE_PATH(), 'utf-8');
     expect(content).toContain('（作者手改：本周只写短篇）'); // 手改保留
     expect(content).toBe('## 2026-08-17 10:00\n提议时的旧观察\n\n（作者手改：本周只写短篇）\n');
   });

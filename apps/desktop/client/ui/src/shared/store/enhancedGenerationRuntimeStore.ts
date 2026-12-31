@@ -17,7 +17,11 @@ import { fetchAgentSession } from '../api/agent';
 import { deriveChaptersFromDisk } from './chapterDiskDerivation';
 import { sameProjectPath } from './projectRunBusy';
 import { registerProjectReset } from './resetRegistry';
-import { deriveEnhancedGoalState } from '../components/enhanced/enhancedGoalState';
+import {
+  deriveEnhancedGoalState,
+  resolveEnhancedGoalParentSessionId,
+} from '../components/enhanced/enhancedGoalState';
+import { getDesktopBridge } from '../api/callDesktop';
 
 export type EnhancedRuntimeScope =
   | { kind: 'session'; projectPath: string; sessionId: string }
@@ -111,8 +115,8 @@ export async function syncBusinessStateAfterEnhancedContinue(
       state.clearAgentError();
     }
 
-    const desktop = typeof window !== 'undefined' ? window.closureDesktop : undefined;
-    const targetSessionId = goal.ref.operation.sessionId;
+    const desktop = typeof window !== 'undefined' ? getDesktopBridge() : undefined;
+    const targetSessionId = resolveEnhancedGoalParentSessionId(goal);
 
     const refreshMatchingChatSession = async () => {
       if (!targetSessionId || typeof desktop?.agent?.getAgentSession !== 'function') return;
@@ -166,22 +170,30 @@ export async function syncBusinessStateAfterEnhancedContinue(
     }
 
     if (goal.family === 'world-extraction' || goal.family === 'setting-summary') {
-      state.loadWorldDataForView?.();
-      await state.loadWorldOverview?.(true);
-      if (state.sourceUpdatesView) {
-        await state.refreshSourceUpdate?.();
+      const [{ useWorldStateStore }, { useSourceUpdatesStore }] = await Promise.all([
+        import('./worldStateStore'),
+        import('./sourceUpdatesStore'),
+      ]);
+      const world = useWorldStateStore.getState();
+      world.loadWorldDataForView();
+      await world.loadWorldOverview(true);
+      const su = useSourceUpdatesStore.getState();
+      if (su.sourceUpdatesView) {
+        await su.refreshSourceUpdate();
       }
-      if (state.sourceUpdatesMode !== 'closed') {
-        await state.loadSourceUpdatesTasks?.();
+      if (su.sourceUpdatesMode !== 'closed') {
+        await su.loadSourceUpdatesTasks();
       }
       return;
     }
 
     if (goal.family === 'research') {
-      if (state.diCurrentRunId) {
-        await state.diRefreshCurrentRun?.();
+      const { useDeepInquiryStore } = await import('./deepInquiryStore');
+      const di = useDeepInquiryStore.getState();
+      if (di.diCurrentRunId) {
+        await di.diRefreshCurrentRun();
       }
-      await state.diLoadRuns?.();
+      await di.diLoadRuns();
     }
   } catch {
     // Best-effort refresh: never override or fail the host control outcome.

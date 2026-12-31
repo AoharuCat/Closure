@@ -25,37 +25,39 @@ vi.mock('electron', () => ({
     },
   },
 }));
-vi.mock('../../main/ipc/configIpc', async () => {
+vi.mock('@closure/shell-core/config/modelConfigReaders', async () => {
   const { createSyntheticTextModelConfig } = await import('./preWriteReadyFixture');
   return { readModelConfigFromDisk: () => createSyntheticTextModelConfig() };
 });
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveEmbeddingModel: () => null,
-  resolveRerankModel: () => null,
-  resolveSummaryModel: () => null,
-  resolveModel: (ref: ModelRef) => ({
-    ...ref,
-    protocol: 'openai-compatible',
-    baseUrl: 'http://offline.invalid',
-    apiKey: 'fixture',
-    capability: 'text',
-  }),
-  handleGenerateText: () => {
-    throw new Error('uncontrolled provider');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('uncontrolled provider');
-  },
-}));
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveEmbeddingModel: () => null,
+    resolveRerankModel: () => null,
+    resolveSummaryModel: () => null,
+    resolveModel: (ref: ModelRef) => ({
+      ...ref,
+      protocol: 'openai-compatible',
+      baseUrl: 'http://offline.invalid',
+      apiKey: 'fixture',
+      capability: 'text',
+    }),
+    handleGenerateText: () => {
+      throw new Error('uncontrolled provider');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('uncontrolled provider');
+    },
+  })),
+);
 const physical = vi.hoisted(() => ({
   dispatch: undefined as
     | ((
-        call: import('../../main/runtime/piDurable/modelsGateway').GatewayDispatchCall,
+        call: import('@closure/pi-runtime-host/runtime/piDurable/modelsGateway').GatewayDispatchCall,
       ) => Promise<TextGenerationResponse>)
     | undefined,
 }));
-vi.mock('../../main/runtime/piDurable/modelsGateway', async (original) => {
-  const actual = await original<typeof import('../../main/runtime/piDurable/modelsGateway')>();
+vi.mock('@closure/pi-runtime-host/runtime/piDurable/modelsGateway', async (original) => {
+  const actual = await original<typeof import('@closure/pi-runtime-host/runtime/piDurable/modelsGateway')>();
   return {
     ...actual,
     createGatewayModels: (options: Parameters<typeof actual.createGatewayModels>[0]) =>
@@ -76,8 +78,8 @@ import {
 import { _setAuthorProfilePathForTest } from '../../../../agent/src/runtime/workflow';
 import { setExecuteToolFn } from '../../../../agent/src/tool/remote';
 import { __clearGatewayServicesForTest } from '../../../../agent/src/gateway/seam';
-import { ensureProject } from '../../main/db/projectRepository';
-import { closeDb, getDb } from '../../main/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { closeDb, getDb } from '@closure/storage-engine/db';
 import {
   insertWorldSlice,
   latestPublishedWorldGeneration,
@@ -90,11 +92,11 @@ import {
   closeDialogueHostsForProject,
   nativeDialoguePorts,
 } from '../../main/runtime/piDurable/dialogueHostRegistry';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { handleToolExecute } from '../../main/ipc/toolExecution';
-import { readCurrentChapterReview } from '../../main/runtime/piDurable/currentChapterReview';
+import { readCurrentChapterReview } from '@closure/pi-runtime-host/runtime/piDurable/currentChapterReview';
 import { materializeChapterSummaryCore } from '../../main/db/worldStateMaterialize';
-import { withWorkbenchWriteGuard } from '../../main/runtime/piDurable/workbenchWriteGuard';
+import { withWorkbenchWriteGuard } from '@closure/shell-core/core/workbenchWriteGuard';
 const roots: string[] = [],
   aborts: AbortController[] = [];
 afterEach(async () => {
@@ -109,7 +111,6 @@ afterEach(async () => {
   __clearGatewayServicesForTest();
   closeDb();
 });
-
 it.each(['complete', 'incomplete-first'] as const)(
   'ordinary production chapter saves before derived publication with original discussion carrier: %s',
   async (scenario) => {
@@ -644,7 +645,6 @@ it.each(['complete', 'incomplete-first'] as const)(
   },
   480_000,
 );
-
 it('summary writer requalifies after source await', async () => {
   const root = mkdtempSync(path.join(tmpdir(), 'summary-guard-'));
   roots.push(root);

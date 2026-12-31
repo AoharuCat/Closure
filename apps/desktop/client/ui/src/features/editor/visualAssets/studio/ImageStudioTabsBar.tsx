@@ -139,14 +139,16 @@ export const ImageStudioTabsBar = memo(function ImageStudioTabsBar({
 
               <Menu>
                 <MenuTrigger disableButtonEnhancement>
-                  <button
+                  <Button
+                    appearance="transparent"
+                    size="small"
                     type="button"
                     className="vs-image-tab__icon-btn"
                     aria-label={t('imageStudio.workbench.tabs.tabActions')}
                     data-testid={`vs-image-tab-menu-${tab.tabId}`}
                   >
                     <FluentIcon name="more" />
-                  </button>
+                  </Button>
                 </MenuTrigger>
                 <MenuPopover>
                   <MenuList>
@@ -178,7 +180,9 @@ export const ImageStudioTabsBar = memo(function ImageStudioTabsBar({
 
               {tabs.length > 1 && (
                 <Tooltip label={t('imageStudio.workbench.tabs.close')}>
-                  <button
+                  <Button
+                    appearance="transparent"
+                    size="small"
                     type="button"
                     className="vs-image-tab__icon-btn"
                     aria-label={t('imageStudio.workbench.tabs.close')}
@@ -189,7 +193,7 @@ export const ImageStudioTabsBar = memo(function ImageStudioTabsBar({
                     }}
                   >
                     <FluentIcon name="close" />
-                  </button>
+                  </Button>
                 </Tooltip>
               )}
             </div>

@@ -1,25 +1,12 @@
 import { z } from 'zod';
 import { normalizeChapterIdParam } from '@closure/shared-contracts';
 import { defineTool } from './define';
-import { readLeaderPersonaConfig, sanitizePersonaQuirksFromPayload } from '../prompt/leaderPersona';
+import {
+  readLeaderPersonaConfig,
+  sanitizePersonaQuirksFromPayload,
+  shouldSanitizeToolArgs,
+} from '../prompt/leaderPersona';
 import type { ToolContext, ToolDefinition, ToolResult } from '../types';
-
-const PERSONA_SANITIZED_REMOTE_TOOLS = new Set<string>([
-  'workbench_write_draft',
-  'outline_update',
-  'overview_update',
-  'asset_cards_update',
-  'episode_outlines_update',
-  'scene_graph_update',
-  'genre_contract_update',
-  'promise_ledger_update',
-  'arc_ledger_update',
-  'growth_curve_update',
-  'pacing_curve_update',
-  'emotion_curve_update',
-  'creative_brief_update',
-  'story_decisions_update',
-]);
 
 export type ExecuteToolFn = (
   toolId: string,
@@ -65,7 +52,7 @@ export async function executeRemoteTool(
 ): Promise<ToolResult> {
   const fn = getExecuteToolFn();
   let effectiveParams = params;
-  if (PERSONA_SANITIZED_REMOTE_TOOLS.has(toolId) && params !== undefined && params !== null) {
+  if (shouldSanitizeToolArgs(toolId) && params !== undefined && params !== null) {
     try {
       const persona = await readLeaderPersonaConfig({
         projectPath: ctx.projectPath,

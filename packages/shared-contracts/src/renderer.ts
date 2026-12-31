@@ -36,6 +36,28 @@ export * from './contracts/tavernNovelizerConstants';
 export * from './contracts/tavernTrackBindingHelpers';
 export * from './contracts/tavernBindingResolver';
 export * from './contracts/sessionTrackScope';
+export * from './contracts/narrativeAccessors';
+export * from './contracts/curveResolver';
+export * from './contracts/settingGateSummary';
+export {
+  BLIND_REF_TOKEN_PREFIX,
+  BLIND_REF_TOKEN_SUFFIX,
+  SETTING_MD_LOCK_OPEN_MARKER,
+  SETTING_MD_LOCK_CLOSE_MARKER,
+  SETTING_MD_HEADING_LOCK_MARKER,
+  hasBlindRefTokenReference,
+  containsLockOrRestrictedMarker,
+  parseSettingMdLockedSegments,
+  stripSettingMdLockMarkersForIndex,
+  type LockedSegmentKind,
+  type LockedSegmentSpan,
+} from './contracts/setting-md-section-lock';
+export {
+  POST_WRITE_MODES,
+  DEFAULT_POST_WRITE_MODE,
+  normalizePostWriteMode,
+  type PostWriteModePreference,
+} from './contracts/user-preferences';
 export * from './model-registry';
 export * from './model-thinking-profiles';
 export * from './logging/eventNames';
@@ -57,7 +79,25 @@ export type * from './contracts/onboarding';
 export type * from './contracts/project';
 export type * from './contracts/project-patch';
 export type * from './contracts/tasks';
-export type * from './contracts/creative-fields';
+export type * from './contracts/creativeFields/fieldMetadata';
+export type * from './contracts/creativeFields/plotRulerPresetsSpecAndResolver';
+export type * from './contracts/creativeFields/creativeBriefAndWorld';
+export type * from './contracts/creativeFields/outlineV2SchemaAndHelpers';
+export type * from './contracts/creativeFields/episodeActions';
+export type * from './contracts/creativeFields/outlineAndEpisodeActions';
+export type * from './contracts/creativeFields/promiseRegistry';
+export type * from './contracts/creativeFields/promiseActions';
+export type * from './contracts/creativeFields/curvesAndInfoRelease';
+export type * from './contracts/creativeFields/assetCardDomainFields';
+export type * from './contracts/creativeFields/assetCardWorldFields';
+export type * from './contracts/creativeFields/assetCardUnionSchema';
+export type * from './contracts/creativeFields/assetCardLockGuard';
+export type * from './contracts/creativeFields/assetCardActions';
+export type * from './contracts/creativeFields/characterTierCompleteness';
+export type * from './contracts/creativeFields/relationshipGraph';
+export type * from './contracts/creativeFields/sceneGraph';
+export type * from './contracts/literaryTime';
+export type * from './contracts/promiseUnified';
 export type * from './contracts/character-design-schools';
 export type * from './contracts/character-pipeline-radar';
 export type * from './contracts/scene-graph-analytics';
@@ -136,5 +176,6 @@ export type * from './contracts/card-schema';
 export type * from './contracts/card-temporal-state';
 export type * from './contracts/lint';
 export type * from './contracts/deconQueryAndOverrideSchemas';
+export type * from './contracts/depiction-drift-epistemic';
 export type * from './ipc';
 export * from './ipc/cocreationKernelTypes';

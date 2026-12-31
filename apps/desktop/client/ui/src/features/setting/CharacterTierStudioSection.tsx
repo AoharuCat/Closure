@@ -17,6 +17,7 @@ import { Button, FluentIcon } from '../../shared/components/fluent';
 import { isReducedMotion } from '../../shared/components/motion';
 import { promoteCharacterToActiveActor } from '../../shared/api/worldSim';
 import { useAppStore } from '../../shared/store/appStore';
+import { useWorldStateStore } from '../../shared/store/worldStateStore';
 import { useToastStore } from '../../shared/store/toastStore';
 import { isSandboxShowcaseMeta } from '../tour/sandboxGuard';
 import {
@@ -138,7 +139,7 @@ export function CharacterTierStudioSection({
   );
   const growthSectionRef = useRef<HTMLDivElement | null>(null);
 
-  const worldSimDashboard = useAppStore((s) => s.worldSimDashboard);
+  const worldSimDashboard = useWorldStateStore((s) => s.worldSimDashboard);
   const storeProjectPath = useAppStore((s) => s.currentProject?.path);
   const storeGrowthCurveLocked = useAppStore((s) => s.fieldMetadata.growth_curve?.locked === true);
   const storeIsSandboxShowcase = useAppStore(
@@ -151,11 +152,10 @@ export function CharacterTierStudioSection({
   );
   const effectiveGrowthCurveLocked = growthCurveLocked ?? storeGrowthCurveLocked;
   const growthCurveReadOnly = readOnly || effectiveGrowthCurveLocked || storeIsSandboxShowcase;
-  const promoteActorToActive = useAppStore((s) => s.promoteActorToActive);
-  const loadWorldSimDashboard = useAppStore((s) => s.loadWorldSimDashboard);
-  const setActiveSidebarPanel = useAppStore((s) => s.setActiveSidebarPanel);
-  const setProjectTreeOpen = useAppStore((s) => s.setProjectTreeOpen);
-  const setWorldActiveTab = useAppStore((s) => s.setWorldActiveTab);
+  const promoteActorToActive = useWorldStateStore((s) => s.promoteActorToActive);
+  const loadWorldSimDashboard = useWorldStateStore((s) => s.loadWorldSimDashboard);
+  const setActivePage = useAppStore((s) => s.setActivePage);
+  const setWorldActiveTab = useWorldStateStore((s) => s.setWorldActiveTab);
   const openCharacterGraph = useAppStore((s) => s.openCharacterGraph);
 
   const effectiveProjectPath = projectPath ?? storeProjectPath;
@@ -277,8 +277,7 @@ export function CharacterTierStudioSection({
   };
 
   const handleOpenUndercurrentClock = () => {
-    setProjectTreeOpen(true);
-    setActiveSidebarPanel('world');
+    setActivePage('world_sandbox');
     setWorldActiveTab('undercurrent');
     void loadWorldSimDashboard();
   };

@@ -4,21 +4,21 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 import { createModels } from '@earendil-works/pi-ai';
-import { openClosurePiDurableRuntime } from '../main/runtime/piDurable/factory';
-import { createDocumentParseNativeStore } from '../main/research/documentParseNativeStore';
+import { openClosurePiDurableRuntime } from '@closure/pi-runtime-host/runtime/piDurable/factory';
+import { createDocumentParseNativeStore } from '@closure/media-research/research/documentParseNativeStore';
 import {
   newDocumentParseJob,
   documentParseRecipe,
   type DocumentParseJob,
   type DocumentParseJobOriginal,
   type DocumentParseNativeInboxOriginal,
-} from '../main/research/documentParseJob';
-import { readDocumentParseSource } from '../main/research/documentParseSource';
+} from '@closure/media-research/research/documentParseJob';
+import { readDocumentParseSource } from '@closure/media-research/research/documentParseSource';
 import { rmBestEffort } from './rmBestEffort';
 import { boot, mainFrame } from './piDurable/globalMaterialOwnerFixture';
-import { captureDocumentParsePublication } from '../main/research/documentParsePublication';
+import { captureDocumentParsePublication } from '@closure/media-research/research/documentParsePublication';
 import { ingestMaterial, derivedRelPathFor } from '../main/ipc/toolHandlers/materialIngest';
-import { readNativeConsumedFile } from '../main/runtime/nativeConsumedFiles';
+import { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
 vi.mock('../main/ipc/nativeMainFrame', () => ({ requireCurrentMainFrame: vi.fn() }));
 vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn() },

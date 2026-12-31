@@ -30,6 +30,8 @@ import { SegmentedControl } from '../../shared/components/SegmentedControl';
 import { SpringCollapse, useReducedMotion } from '../../shared/components/motion';
 import { useRetainedValue } from '../../shared/hooks/useRetainedValue';
 import { useAppStore } from '../../shared/store/appStore';
+import { useAtlasEcosystemStore } from '../../shared/store/atlasEcosystemStore';
+import { useSettingStore } from '../../shared/store/settingStore';
 import { useConfirmStore } from '../../shared/store/confirmStore';
 import { normalizeProjectPathForCompare, sameProjectPath } from '../../shared/store/projectRunBusy';
 import { useToastStore } from '../../shared/store/toastStore';
@@ -50,7 +52,7 @@ import { CreativePhilosophySection } from './CreativePhilosophySection';
 import { ContentModeSwitchConfirmDialog } from './ContentModeSwitchConfirmDialog';
 import { GenreCascadeBar } from './GenreCascadeBar';
 import { GenreContractSection } from './GenreContractSection';
-import { AutoGrowTextarea } from '../outline/AutoGrowTextarea';
+import { SocietyEcologySection } from './SocietyEcologySection';
 import {
   MapTransitionPrecursorsBar,
   type OverviewLocationCardLite,
@@ -60,7 +62,7 @@ import {
   OverviewCoverStudioTrigger,
 } from './OverviewCoverVisualAnchor';
 import { OverviewPhaseAndStats, deriveOverviewProjectPhase } from './OverviewPhaseAndStats';
-import { OverviewSynopsisField } from './OverviewSynopsisField';
+import { OverviewLoglineField, OverviewSynopsisField } from './OverviewSynopsisField';
 import { RhythmRulerSection } from './RhythmRulerSection';
 import { WorkingStyleSection } from './WorkingStyleSection';
 import { WorldGuardrailsSection } from './WorldGuardrailsSection';
@@ -82,12 +84,20 @@ import {
   type NarrativePerspective,
   type PovMode,
   type ProtagonistFocus,
+  type WorldSocietyAndEcology,
   type outlineV2Schema,
   type worldSettingSchema,
   type assetCardSchema,
   type creativeBriefSchema,
 } from '@closure/shared-contracts';
 import type { z } from 'zod';
+import {
+  callDesktop,
+  callDesktopOptional,
+  getDesktopNamespace,
+  hasDesktopMethod,
+} from '../../shared/api/callDesktop';
+import { schedulePostPaintTask } from '../../widgets/layout/pagePreloader';
 
 type OutlineV2 = z.infer<typeof outlineV2Schema>;
 type WorldSetting = z.infer<typeof worldSettingSchema>;
@@ -118,52 +128,8 @@ const SCALE_BADGE_KEYS: Record<BookDistributionProfile, string> = {
   adult_native_r18: 'overviewSetup.scaleBadgeR18',
 };
 
-export function allocateVolumeChapters(
-  count: number,
-  totalTarget: number,
-  mode: 'even' | 'ascending' | 'three_act',
-): number[] {
-  if (count <= 0) return [];
-  const target = totalTarget > 0 ? Math.round(totalTarget) : Math.max(count * 30, 90);
-  if (count === 1) return [target];
-
-  if (mode === 'even') {
-    const base = Math.floor(target / count);
-    const remainder = target - base * count;
-    return Array.from({ length: count }, (_, i) => base + (i < remainder ? 1 : 0));
-  }
-
-  if (mode === 'ascending') {
-    const weights = Array.from({ length: count }, (_, i) => i + 2);
-    const weightSum = weights.reduce((s, w) => s + w, 0);
-    const raw = weights.map((w) => Math.max(1, Math.floor((target * w) / weightSum)));
-    let diff = target - raw.reduce((s, v) => s + v, 0);
-    let idx = count - 1;
-    while (diff > 0) {
-      raw[idx] += 1;
-      diff -= 1;
-      idx = idx > 0 ? idx - 1 : count - 1;
-    }
-    return raw;
-  }
-
-  // three_act
-  if (count === 2) {
-    const first = Math.max(1, Math.round(target * 0.35));
-    return [first, Math.max(1, target - first)];
-  }
-  if (count === 3) {
-    const act1 = Math.max(1, Math.round(target * 0.2));
-    const act3 = Math.max(1, Math.round(target * 0.25));
-    const act2 = Math.max(1, target - act1 - act3);
-    return [act1, act2, act3];
-  }
-  const opening = Math.max(1, Math.round(target * 0.18));
-  const finale = Math.max(1, Math.round(target * 0.22));
-  const middleTotal = Math.max(count - 2, target - opening - finale);
-  const middleSplits = allocateVolumeChapters(count - 2, middleTotal, 'even');
-  return [opening, ...middleSplits, finale];
-}
+import { allocateVolumeChapters } from './overviewVolumeHelpers';
+export { allocateVolumeChapters };
 
 // 轴标签走 i18n（UI 可见文案纪律）；值本身是内容术语不 i18n（mirror FormChipsControl
 // 的 VocabSuggestion 词表快选先例——值直显、只有框架文案进 locale）。
@@ -216,12 +182,12 @@ export function OverviewPage() {
   const setActivePage = useAppStore((s) => s.setActivePage);
   const setActiveSidebarPanel = useAppStore((s) => s.setActiveSidebarPanel);
   const focusWorldMap = useAppStore((s) => s.focusWorldMap);
-  const atlasSnapshot = useAppStore((s) => s.atlasSnapshot);
-  const refreshAtlasSnapshot = useAppStore((s) => s.refreshAtlasSnapshot);
+  const atlasSnapshot = useAtlasEcosystemStore((s) => s.atlasSnapshot);
+  const refreshAtlasSnapshot = useAtlasEcosystemStore((s) => s.refreshAtlasSnapshot);
   // 设定页跳转闭环（B 波 polish，task 08-30；CR P12/P20 修订）：统计条人物/地点数可点 →
   // 设定页（PatchReviewPanel toast→setActivePage 跳转先例同款通道；setSettingTypeFilter
   // 预选类型——slice 未水合先读回持久化基线再叠加，不覆盖既有视图态，CR P2①）。
-  const setSettingTypeFilter = useAppStore((s) => s.setSettingTypeFilter);
+  const setSettingTypeFilter = useSettingStore((s) => s.setSettingTypeFilter);
 
   const outline = useAppStore((s) => s.creativeFields.outline) as OutlineV2 | undefined;
   const worldSetting = useAppStore((s) => s.creativeFields.world_setting) as
@@ -382,8 +348,6 @@ export function OverviewPage() {
     };
   }, [saveProject]);
 
-  // Load recent version nodes for the activity feed. Best-effort: a project
-  // with no repo simply shows an empty activity stream.
   const projectPath = project?.path;
   useEffect(() => {
     if (!projectPath) {
@@ -391,20 +355,19 @@ export function OverviewPage() {
       return;
     }
     let cancelled = false;
-    void (async () => {
-      try {
-        if (await gitIsRepo(projectPath)) {
-          const log = await gitLog(projectPath, 4);
+    const cancel = schedulePostPaintTask(120, () => {
+      void (async () => {
+        try {
+          const log = (await gitIsRepo(projectPath)) ? await gitLog(projectPath, 4) : [];
           if (!cancelled) setVersions(log);
-        } else if (!cancelled) {
-          setVersions([]);
+        } catch {
+          if (!cancelled) setVersions([]);
         }
-      } catch {
-        if (!cancelled) setVersions([]);
-      }
-    })();
+      })();
+    });
     return () => {
       cancelled = true;
+      cancel();
     };
   }, [projectPath]);
 
@@ -413,7 +376,7 @@ export function OverviewPage() {
   useEffect(() => {
     if (!projectPath) return;
     let cancelled = false;
-    const unsub = window.closureDesktop?.agent?.onToolEvent?.((data) => {
+    const unsub = callDesktopOptional('agent', 'onToolEvent', (data) => {
       if (data.type !== 'git:changed') return;
       void gitLog(projectPath, 4).then(
         (log) => {
@@ -604,9 +567,9 @@ export function OverviewPage() {
     const isCurrentProject = () =>
       normalizePath(useAppStore.getState().currentProject?.path ?? '') ===
       normalizePath(capturedProjectPath);
-    const src = await window.closureDesktop?.project?.pickCoverImage();
+    const src = await callDesktopOptional('project', 'pickCoverImage');
     if (!src || !isCurrentProject()) return;
-    const dest = await window.closureDesktop.project.copyCoverImage(src, capturedProjectPath);
+    const dest = await callDesktop('project', 'copyCoverImage', src, capturedProjectPath);
     if (!isCurrentProject()) return;
     updateProjectMeta({ coverImage: dest });
     try {
@@ -763,11 +726,11 @@ export function OverviewPage() {
   })();
 
   useEffect(() => {
-    if (!projectPath || isSandboxShowcase) return;
-    if (typeof window === 'undefined' || !window.closureDesktop?.atlas) return;
-    const st = useAppStore.getState();
-    if (st.atlasSnapshotProjectPath === projectPath && st.atlasSnapshot !== null) return;
-    void refreshAtlasSnapshot(projectPath);
+    if (!projectPath || isSandboxShowcase || typeof window === 'undefined') return;
+    if (!getDesktopNamespace('atlas')) return;
+    const { atlasSnapshotProjectPath, atlasSnapshot: snap } = useAtlasEcosystemStore.getState();
+    if (atlasSnapshotProjectPath === projectPath && snap !== null) return;
+    return schedulePostPaintTask(120, () => void refreshAtlasSnapshot(projectPath));
   }, [projectPath, isSandboxShowcase, refreshAtlasSnapshot]);
   const totalEstimatedChapters = phases.reduce(
     (sum, p) => sum + Math.max(0, p.estimated_chapters ?? 0),
@@ -1041,8 +1004,8 @@ export function OverviewPage() {
         projectPath &&
           target.id &&
           typeof window !== 'undefined' &&
-          typeof window.closureDesktop?.fs?.previewDeleteImpact === 'function' &&
-          typeof window.closureDesktop?.fs?.executeSafeDelete === 'function',
+          hasDesktopMethod('fs', 'previewDeleteImpact') &&
+          hasDesktopMethod('fs', 'executeSafeDelete'),
       );
       if (hasSafeDeleteBridge) {
         ensureSafeDeletePortalMounted();
@@ -1120,6 +1083,16 @@ export function OverviewPage() {
     updateField('world_setting', {
       ...worldSetting,
       world_constitution: next,
+    });
+  };
+  const updateSocietyEcology = (next: WorldSocietyAndEcology) => {
+    if (isSandboxShowcase) {
+      notifySandboxReadonly(resolvedLocale);
+      return;
+    }
+    updateField('world_setting', {
+      ...worldSetting,
+      society_and_ecology: next,
     });
   };
   const updateCommitments = (next: Array<{ type: string; content: string }>) => {
@@ -1263,23 +1236,11 @@ export function OverviewPage() {
               </>
             ) : (
               <>
-                <AutoGrowTextarea
-                  className="overview-logline-input"
-                  textareaClassName="overview-logline-text"
-                  aria-label={t('overview.logline')}
-                  placeholder={t('overview.loglinePlaceholder')}
+                <OverviewLoglineField
                   value={logline}
-                  rows={1}
-                  textarea={{
-                    onKeyDown: (e) => {
-                      if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) {
-                        e.preventDefault();
-                        e.currentTarget.blur();
-                      }
-                    },
-                  }}
-                  onChange={(e) => {
-                    const value = e.target.value.replace(/[\r\n]+/g, ' ');
+                  ariaLabel={t('overview.logline')}
+                  placeholder={t('overview.loglinePlaceholder')}
+                  onChange={(value) => {
                     setLogline(value);
                     updateProjectMeta({ logline: value || undefined });
                     lastWrittenMetaRef.current = { ...lastWrittenMetaRef.current, logline: value };
@@ -2033,6 +1994,15 @@ export function OverviewPage() {
           resolvedLocale={resolvedLocale}
           onUpdateWorldConstitution={updateWorldConstitution}
           onUpdateCommitments={updateCommitments}
+        />
+
+        {/* ── 世界社会结构与生态折叠卡（world_setting.society_and_ecology）── */}
+        <SocietyEcologySection
+          societyEcology={worldSetting?.society_and_ecology}
+          projectPath={projectPath}
+          isReadOnly={isSandboxShowcase}
+          resolvedLocale={resolvedLocale}
+          onUpdateSocietyEcology={updateSocietyEcology}
         />
 
         {/* ── Wave 3A：六大网文防写崩护栏面板（按频道与项目尺度自适应显隐）── */}

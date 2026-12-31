@@ -171,7 +171,7 @@ guide:
     discussion:
       sectionId: features
       title: AI Workbench, Multi-Model Council & DeepInquiry
-      body: "Collaborate across turns in the right-hand workbench, convene the Multi-Model Council, or run the true multi-open Deep Inquiry & Co-Reading workbench (parallel tabs, isolated shadow-branch merges, crash recovery) with clear author sign-off boundaries."
+      body: "Collaborate across turns in the right-hand workbench, convene the Multi-Model Council, or run the true multi-open Deep Inquiry & Co-Reading workbench (parallel tabs, isolated shadow-branch merges, crash recovery) with clear author sign-off boundaries on every saved edit."
       route: 'workbench'
     retrieval:
       sectionId: features
@@ -181,7 +181,7 @@ guide:
     timeline:
       sectionId: features
       title: Plot Structure V3 & foreshadowing radar
-      body: Structure pairs isomorphic causal skeletons with the emotion reservoir, foreshadowing plant/payoff radar, and twist-fairness inspection for long-form arcs.
+      body: "Structure pairs isomorphic causal skeletons with emotional arc flow, foreshadowing plant/payoff radar, and twist-fairness inspection for long-form arcs."
       route: 'page:structure'
     subagents:
       sectionId: features
@@ -196,7 +196,7 @@ guide:
     atlas:
       sectionId: features
       title: World Atlas & World Simulation V2
-      body: Maintain spatial anchors, travel routes, and faction fog in World Atlas while World Simulation V2 drives active actor agendas and faction clocks.
+      body: "Maintain spatial anchors, travel routes, and faction fog in World Atlas while World Simulation V2 drives independent character actions and faction clocks."
       route: 'page:world_map'
     migration:
       sectionId: features
@@ -232,7 +232,7 @@ guide:
       stop4Body: Explore spatial anchors and travel routes across St. Strait Academy City alongside chapter-scoped relationship graphs to prevent teleportation and spoilers.
       stop5Title: "Writing Desk & Prior-Chapter-Only Baseline (Spoiler-Free)"
       stop5Body: "Drafting Chapter 3 physically locks the world baseline to the end of Chapter 2, keeps SP interludes one-way sanitized, and runs zero-cost local anti-cliché cleanup protecting character dialogue and speech quirks."
-      stop6Title: Dual-Layer Purifier Director Workbench
+      stop6Title: "Chat & Prose Isolation · Director Workbench"
       stop6Body: Toggle between Closure and Liuli Huanmeng's chat bubbles—no matter how lively the chat persona is, the outline checks, cited review, and word-level prose diff stay 100% pure!
   v3:
     openWhatsNew: Open Feature Overview (What’s New)
@@ -276,11 +276,11 @@ guide:
       purifierBadge: Chat only · 0 prose bleed
       defaultBadge: Default
       personaClosureName: Closure
-      personaClosureDesc: Sharp plot architect for wiring arcs & pacing checks
+      personaClosureDesc: "Sharp and direct, great at untangling plots & pacing checks"
       personaLiuliName: Catgirl Liuli Huanmeng
       personaLiuliDesc: Lively muse for vivid sensory scenes & subtext
       personaEditorName: Composed Editor
-      personaEditorDesc: Calm structural reviewer focused on hooks & flow
+      personaEditorDesc: "Calm structural reviewer focused on sturdy arcs & hooks"
       personaGentleName: Gentle Partner
       personaGentleDesc: Warm listener for untangling blocks & emotions
       privacyTitle: 100% local plaintext manuscripts
@@ -336,7 +336,7 @@ guide:
         writing_2:
           title: AI Workbench Multi-Turn Collaboration & Writing Chain
           entry: Right AI Workbench
-          desc: Brainstorm arcs and generate chapters step by step with chat-only persona isolation and explicit author sign-off.
+          desc: "Brainstorm arcs and draft chapters step by step. Chat tone stays completely separate from saved prose, and you decide every edit."
         writing_3:
           title: 14-Dimension Review, Anti-Cliché & Meaning-Safe Polish
           entry: Writing / Review Panel
@@ -356,11 +356,11 @@ guide:
         world_3:
           title: Plot Structure V3 (Causal Skeleton & Foreshadowing Radar)
           entry: Structure
-          desc: Sync causal graphs with chapter outlines while tracking tension reservoirs, plant/payoff radar, and twist fairness.
+          desc: "Sync causal graphs with chapter outlines while tracking emotional pacing, plant/payoff radar, and twist fairness."
         world_4:
           title: World Atlas & World Simulation V2
           entry: World Map / Timeline
-          desc: Pin routes and faction fog to stop spatial errors, and simulate active actor agendas and faction clocks across arcs.
+          desc: "Pin routes and faction fog to prevent spatial errors, and simulate independent character moves and faction clocks across arcs."
         research_1:
           title: Reference Materials, Craft Cards & Book Deconstruction
           entry: Materials / Decon / Craft
@@ -376,7 +376,7 @@ guide:
         research_4:
           title: "SillyTavern Compat & Dual-Track Generation"
           entry: Settings › Model Roles
-          desc: "All-ages rail auto-falls back to an uncensored direct-output model on refusal; R18 rail isolates user-supplied SillyTavern presets & scripts by default (zero bundled assets); TVD is available as an optional strict-judge mode."
+          desc: "All-ages rail auto-falls back to an uncensored direct-output model on refusal; R18 rail isolates user-supplied SillyTavern presets & scripts by default (zero bundled assets); optional strict review mode available."
         studio_1:
           title: Native Visual Studio & Smart Visual Director
           entry: Image Gen / Settings › Dictionary
@@ -392,7 +392,7 @@ guide:
         studio_4:
           title: "Slim Local AI Stack & Transparent Usage Ledger"
           entry: "Settings › Usage / Model"
-          desc: "Unified built-in sqlite-vec with idle auto-unload of local models to save RAM; pure read-only usage ledger plus NovelAI real Anlas balance hard stop."
+          desc: "Built-in local search with zero extra setup and idle auto-unload to save RAM; read-only usage stats plus NovelAI real Anlas balance hard stop."
     step4:
       title: Ready to Launch
       subtitle: Take a zero-cost tour inside the built-in demo book, or jump straight into your first project.
@@ -445,11 +445,11 @@ guide:
     steps:
       overviewGuardrails:
         title: Project Overview, Genre Presets & Guardrails
-        body: Inspect Magical Girl Rice Shower’s dual-track setup and six anti-collapse guardrails (power/economy ceilings, world laws, forbidden terms, and volume pacing). For your own books, apply one-click genre presets here alongside the global Knowledge & Presets Center in Craft.
+        body: "Inspect Magical Girl Rice Shower’s dual-track setup and six anti-collapse guardrails (power/economy ceilings, world rules, forbidden terms, and volume pacing). For your own books, apply one-click genre presets here alongside the global Knowledge & Presets Center in Craft."
         hint: Click directly inside the spotlight to explore scale cards, genre presets, and volume bars.
       structureCockpit:
         title: Plot Structure V3 & Isomorphic Cockpit
-        body: The upper causal skeleton and lower chapter workbench share unified tracks—pairing Plot Structure V3’s tension reservoir, foreshadowing radar, and twist-fairness checks so you can trace storylines converging at Chapter 4’s Belltower node.
+        body: "The upper causal skeleton and lower chapter workbench share unified tracks—pairing Plot Structure V3’s emotional pacing line, foreshadowing radar, and twist-fairness checks so you can trace storylines converging at Chapter 4’s Belltower node."
         hint: Hover the Chapter 4 node or storyline lanes to trigger lockstep highlighting.
       settingLocks:
         title: Lore Codex, S/A/B/C Tiers & Author Locks
@@ -465,12 +465,12 @@ guide:
         hint: Open the Reference Drawer in the toolbar to inspect prior-chapter facts, or explore Visual Studio in the left nav.
       workbenchDirector:
         title: Director Workbench, Cited Review & Launch
-        body: "Switch companion tones in the right-hand Director Workbench while inspecting 11-D outline checkups, cited multi-dimensional reviews, and word-level prose diffs—expressive chat with 100% pure prose. In real books, convene the Multi-Model Council, run multi-tab Deep Inquiry & Co-Reading sessions (parallel tabs, isolated shadow-branch merges, crash recovery) and book deconstruction, or reopen the Feature Overview anytime from Help."
+        body: "Switch companion tones in the right-hand Director Workbench while inspecting 11-D outline checkups, cited multi-dimensional reviews, and word-level prose diffs—lively chat with 100% clean saved prose. In real books, convene the Multi-Model Council, run multi-tab Deep Inquiry & Co-Reading sessions (parallel tabs, isolated shadow-branch merges, crash recovery) and book deconstruction, or reopen the Feature Overview anytime from Help."
         hint: Exit the sandbox to create your first work, or stay to browse freely.
     replay:
       panelTitle: Zero-Billing Sandbox Replay
       personaTabsAria: Companion Persona Tone
-      purifierPill: Dual-Purifier · 0-Byte Prose Bleed
+      purifierPill: "Chat & Prose Isolated · 0 Bleed"
       chatToneOnly: Chat Tone Only
       zeroPersonaBleed: 0 Persona Bleed
       createMyWorkBtn: Create My Work

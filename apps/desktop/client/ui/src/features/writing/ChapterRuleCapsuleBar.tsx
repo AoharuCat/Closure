@@ -1,3 +1,7 @@
+import {
+  resolveSceneChapterIndices,
+  resolveSceneEpisodeIds,
+} from '@closure/shared-contracts/renderer';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   applyEpisodeActions,
@@ -12,6 +16,8 @@ import {
 } from '@closure/shared-contracts';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
+import { useChapterReviewStore } from '../../shared/store/chapterReviewStore';
+import { useAtlasEcosystemStore } from '../../shared/store/atlasEcosystemStore';
 import { flushPendingEditorContent } from '../../shared/store/editorContentFlush';
 import { buildInterludeChapterId } from '../../shared/store/novelChapterSlice';
 import { useToastStore } from '../../shared/store/toastStore';
@@ -21,9 +27,6 @@ import {
   Button,
   FluentIcon,
   Input,
-  MessageBar,
-  MessageBarActions,
-  MessageBarBody,
   Popover,
   PopoverSurface,
   PopoverTrigger,
@@ -52,6 +55,13 @@ import {
   type ChapterPositionInfo,
   type ExtendedNovelChapterMeta,
 } from './referenceDrawer/useChapterAlignedReference';
+import {
+  callDesktop,
+  getDesktopBridge,
+  getDesktopNamespace,
+  hasDesktopMethod,
+} from '../../shared/api/callDesktop';
+import { AlertBanner } from '../../shared/components/feedback';
 
 const CONSULTATION_MODES_REL_PATH = 'settings/chapter-consultation-modes.json';
 
@@ -87,12 +97,7 @@ function extractFrontmatterCandidateTitles(rawContent: string | undefined): stri
     .filter((item) => item.length > 0);
 }
 
-/**
- * 切换章节主标题时安全替换正文首行 `# 标题`：
- * - 若文件头部存在 `---\n...\n---` YAML frontmatter，100% 保留 frontmatter 在文件最顶部；
- * - 若 frontmatter 内已有 `title:` 字段则同步更新，不触碰 `order:` 等其余元数据；
- * - 仅替换 frontmatter 之后的正文首个 `# 标题` 行。
- */
+/** Safely replace the first `# heading` while preserving YAML frontmatter. */
 export function swapFirstLineHeading(
   rawContent: string,
   newTitle: string,
@@ -235,8 +240,8 @@ export async function insertOrAppendInterludeBonusDraft(options: {
       const fullPath = projectPath ? `${normalizePath(projectPath)}/${relFile}` : relFile;
       const openHit = store.openFiles.find((f) => f.path === fullPath);
       let currentBody = openHit?.content ?? '';
-      if (!currentBody && projectPath && window.closureDesktop?.fs?.readFile) {
-        currentBody = (await window.closureDesktop.fs.readFile(fullPath)) ?? '';
+      if (!currentBody && projectPath && getDesktopNamespace('fs')?.readFile) {
+        currentBody = (await callDesktop('fs', 'readFile', fullPath)) ?? '';
       }
       const nextBody = seedBodyText.trim()
         ? `${currentBody.trimEnd()}\n\n---\n\n${seedBodyText.trim()}\n`
@@ -247,9 +252,9 @@ export async function insertOrAppendInterludeBonusDraft(options: {
         const fileName = fullPath.slice(fullPath.lastIndexOf('/') + 1);
         store.openFile(fullPath, fileName, nextBody, { activate: false });
       }
-      if (projectPath && window.closureDesktop?.fs?.writeFile) {
+      if (projectPath && getDesktopNamespace('fs')?.writeFile) {
         try {
-          await window.closureDesktop.fs.writeFile(fullPath, nextBody);
+          await callDesktop('fs', 'writeFile', fullPath, nextBody);
         } catch {
           // Keep in-memory tab content when mock writeFile is read-only
         }
@@ -343,12 +348,12 @@ export async function insertOrAppendInterludeBonusDraft(options: {
     : `${frontmatterHeader}# ${bonusTitle}\n\n`;
 
   const fullPath = projectPath ? `${normalizePath(projectPath)}/${relContentFile}` : relContentFile;
-  if (projectPath && window.closureDesktop?.fs?.writeFile) {
+  if (projectPath && getDesktopNamespace('fs')?.writeFile) {
     try {
-      if (typeof window.closureDesktop.fs.createEntry === 'function') {
-        await window.closureDesktop.fs.createEntry(`${normalizePath(projectPath)}/chapters`, true);
+      if (hasDesktopMethod('fs', 'createEntry')) {
+        await callDesktop('fs', 'createEntry', `${normalizePath(projectPath)}/chapters`, true);
       }
-      await window.closureDesktop.fs.writeFile(fullPath, initialMarkdown);
+      await callDesktop('fs', 'writeFile', fullPath, initialMarkdown);
     } catch {
       // Keep in-memory state if mock desktop is read-only
     }
@@ -383,9 +388,11 @@ export function ChapterRuleCapsuleBar({
   const resolvedLocale = useAppStore((s) => s.resolvedLocale);
   const activeProjectPath = useAppStore((s) => s.currentProject?.path ?? null);
   const novelChapters = useAppStore((s) => s.novelChapters) as ExtendedNovelChapterMeta[];
-  const pausedReviewBySession = useAppStore((s) => s.pausedReviewBySession);
-  const atlasContinuityIssues = useAppStore((s) => s.atlasContinuityIssues);
-  const refreshAtlasContinuityIssues = useAppStore((s) => s.refreshAtlasContinuityIssues);
+  const pausedReviewBySession = useChapterReviewStore((s) => s.pausedReviewBySession);
+  const atlasContinuityIssues = useAtlasEcosystemStore((s) => s.atlasContinuityIssues);
+  const refreshAtlasContinuityIssues = useAtlasEcosystemStore(
+    (s) => s.refreshAtlasContinuityIssues,
+  );
   const sceneGraph = useAppStore((s) => s.creativeFields.scene_graph);
   const episodeOutlines = useAppStore((s) => s.creativeFields.episode_outlines);
   const focusWorldMap = useAppStore((s) => s.focusWorldMap);
@@ -440,7 +447,7 @@ export function ChapterRuleCapsuleBar({
 
   useEffect(() => {
     if (!activeProjectPath) return;
-    if (typeof window === 'undefined' || !window.closureDesktop?.atlas) return;
+    if (typeof window === 'undefined' || !getDesktopNamespace('atlas')) return;
     void refreshAtlasContinuityIssues(activeProjectPath);
   }, [activeProjectPath, chapter.id, refreshAtlasContinuityIssues]);
 
@@ -449,7 +456,7 @@ export function ChapterRuleCapsuleBar({
     if (
       !activeProjectPath ||
       typeof window === 'undefined' ||
-      !window.closureDesktop?.fs?.readFile
+      !getDesktopNamespace('fs')?.readFile
     ) {
       return;
     }
@@ -459,7 +466,7 @@ export function ChapterRuleCapsuleBar({
     const targetProject = activeProjectPath;
     void (async () => {
       try {
-        const raw = await window.closureDesktop!.fs.readFile!(
+        const raw = await getDesktopBridge()!.fs.readFile!(
           `${normalizePath(targetProject)}/${CONSULTATION_MODES_REL_PATH}`,
         );
         if (cancelled) return;
@@ -475,9 +482,7 @@ export function ChapterRuleCapsuleBar({
           writeStoredConsultationModes(targetProject, next);
           return next;
         });
-      } catch {
-        // Optional settings file; fallback cleanly to localStorage / default 'auto'
-      }
+      } catch {}
     })();
     return () => {
       cancelled = true;
@@ -523,18 +528,18 @@ export function ChapterRuleCapsuleBar({
           if (
             targetProject &&
             typeof window !== 'undefined' &&
-            window.closureDesktop?.fs?.readFile
+            getDesktopNamespace('fs')?.readFile
           ) {
             try {
-              const raw = await window.closureDesktop.fs.readFile(
+              const raw = await callDesktop(
+                'fs',
+                'readFile',
                 `${normalizePath(targetProject)}/${CONSULTATION_MODES_REL_PATH}`,
               );
               if (raw) {
                 mergedMap = { ...normalizeConsultationModesMap(JSON.parse(raw)), ...mergedMap };
               }
-            } catch {
-              // Keep localStorage map if disk file is absent
-            }
+            } catch {}
           }
           if (nextMode === 'auto') {
             delete mergedMap[targetChapterId];
@@ -547,20 +552,20 @@ export function ChapterRuleCapsuleBar({
           if (
             targetProject &&
             typeof window !== 'undefined' &&
-            window.closureDesktop?.fs?.writeFile
+            getDesktopNamespace('fs')?.writeFile
           ) {
             try {
               const settingsDir = `${normalizePath(targetProject)}/settings`;
-              if (typeof window.closureDesktop.fs.createEntry === 'function') {
-                await window.closureDesktop.fs.createEntry(settingsDir, true);
+              if (hasDesktopMethod('fs', 'createEntry')) {
+                await callDesktop('fs', 'createEntry', settingsDir, true);
               }
-              await window.closureDesktop.fs.writeFile(
+              await callDesktop(
+                'fs',
+                'writeFile',
                 `${normalizePath(targetProject)}/${CONSULTATION_MODES_REL_PATH}`,
                 JSON.stringify(mergedMap, null, 2),
               );
-            } catch {
-              // Keep in-memory + localStorage state even if read-only in tests
-            }
+            } catch {}
           }
         });
       modeWriteQueueRef.current.set(queueKey, nextTask);
@@ -643,8 +648,7 @@ export function ChapterRuleCapsuleBar({
 
   const handleSwapTitle = useCallback(
     async (selectedHook: string) => {
-      // Flush any debounced keystrokes from the mounted TiptapEditor first so
-      // swapping the heading never drops recent typing or races a 200ms flush.
+      // Flush debounced keystrokes before swapping the heading.
       flushPendingEditorContent();
 
       const oldTitle = chapter.title;
@@ -730,22 +734,18 @@ export function ChapterRuleCapsuleBar({
           const updatedContent = upsertFrontmatterCandidateTitles(headingSwapped, nextCandidates);
           if (updatedContent !== currentTab.content) {
             store.updateFileContent(currentTab.path, updatedContent);
-            if (
-              wasClean &&
-              activeProjectPath &&
-              typeof window.closureDesktop?.fs?.writeFile === 'function'
-            ) {
+            if (wasClean && activeProjectPath && hasDesktopMethod('fs', 'writeFile')) {
               void store.saveFile(currentTab.path);
             }
           }
         } else if (
           activeProjectPath &&
-          typeof window.closureDesktop?.fs?.readFile === 'function' &&
-          typeof window.closureDesktop?.fs?.writeFile === 'function'
+          hasDesktopMethod('fs', 'readFile') &&
+          hasDesktopMethod('fs', 'writeFile')
         ) {
           void (async () => {
             try {
-              const diskRaw = await window.closureDesktop.fs.readFile(manuscriptPath);
+              const diskRaw = await callDesktop('fs', 'readFile', manuscriptPath);
               if (typeof diskRaw !== 'string') return;
               const headingSwapped = swapFirstLineHeading(diskRaw, selectedHook, oldTitle);
               const updatedDisk = upsertFrontmatterCandidateTitles(headingSwapped, nextCandidates);
@@ -757,7 +757,7 @@ export function ChapterRuleCapsuleBar({
                     f.path === manuscriptPath || canonicalProjectPath(f.path) === normManuscript,
                 );
               if (stillClosed) {
-                await window.closureDesktop.fs.writeFile(manuscriptPath, updatedDisk, diskRaw);
+                await callDesktop('fs', 'writeFile', manuscriptPath, updatedDisk, diskRaw);
               }
             } catch {
               // Ignore optional disk heading sync errors when tab is closed
@@ -822,22 +822,18 @@ export function ChapterRuleCapsuleBar({
         );
         if (updatedContent !== currentTab.content) {
           store.updateFileContent(currentTab.path, updatedContent);
-          if (
-            wasClean &&
-            activeProjectPath &&
-            typeof window.closureDesktop?.fs?.writeFile === 'function'
-          ) {
+          if (wasClean && activeProjectPath && hasDesktopMethod('fs', 'writeFile')) {
             void store.saveFile(currentTab.path);
           }
         }
       } else if (
         activeProjectPath &&
-        typeof window.closureDesktop?.fs?.readFile === 'function' &&
-        typeof window.closureDesktop?.fs?.writeFile === 'function'
+        hasDesktopMethod('fs', 'readFile') &&
+        hasDesktopMethod('fs', 'writeFile')
       ) {
         void (async () => {
           try {
-            const diskRaw = await window.closureDesktop.fs.readFile(manuscriptPath);
+            const diskRaw = await callDesktop('fs', 'readFile', manuscriptPath);
             if (typeof diskRaw !== 'string') return;
             const updatedDisk = upsertFrontmatterCandidateTitles(diskRaw, nextCandidates, {
               createIfMissing: true,
@@ -849,7 +845,7 @@ export function ChapterRuleCapsuleBar({
                 (f) => f.path === manuscriptPath || canonicalProjectPath(f.path) === normManuscript,
               );
             if (stillClosed) {
-              await window.closureDesktop.fs.writeFile(manuscriptPath, updatedDisk, diskRaw);
+              await callDesktop('fs', 'writeFile', manuscriptPath, updatedDisk, diskRaw);
             }
           } catch {
             // Ignore optional disk frontmatter sync errors
@@ -947,9 +943,9 @@ export function ChapterRuleCapsuleBar({
         .openFiles.find((f) => f.path === manuscriptPath || canonicalProjectPath(f.path) === norm);
       if (openTab) {
         textToCopy = openTab.content;
-      } else if (activeProjectPath && typeof window.closureDesktop?.fs?.readFile === 'function') {
+      } else if (activeProjectPath && hasDesktopMethod('fs', 'readFile')) {
         try {
-          const diskRaw = await window.closureDesktop.fs.readFile(manuscriptPath);
+          const diskRaw = await callDesktop('fs', 'readFile', manuscriptPath);
           if (typeof diskRaw === 'string') {
             textToCopy = diskRaw;
           }
@@ -1018,34 +1014,36 @@ export function ChapterRuleCapsuleBar({
     const nodes = (sceneGraph as { nodes?: unknown }).nodes;
     if (!Array.isArray(nodes)) return ids;
 
-    let episodeIndex: number | undefined;
-    if (chapter.episodeId && Array.isArray(episodeOutlines)) {
-      const matchedEp = episodeOutlines.find((ep): ep is { id?: string; index?: number } =>
-        Boolean(ep && typeof ep === 'object' && (ep as { id?: unknown }).id === chapter.episodeId),
-      );
-      if (typeof matchedEp?.index === 'number' && Number.isFinite(matchedEp.index)) {
-        episodeIndex = matchedEp.index;
-      }
-    }
+    const epList = Array.isArray(episodeOutlines)
+      ? episodeOutlines.filter((ep): ep is { id: string; index: number } =>
+          Boolean(
+            ep &&
+              typeof ep === 'object' &&
+              typeof (ep as { id?: unknown }).id === 'string' &&
+              typeof (ep as { index?: unknown }).index === 'number' &&
+              Number.isFinite((ep as { index: number }).index),
+          ),
+        )
+      : [];
+    const matchedEp = chapter.episodeId
+      ? epList.find((ep) => ep.id === chapter.episodeId)
+      : undefined;
     const targetZeroIndex =
-      episodeIndex ??
+      matchedEp?.index ??
       (typeof currentChapterOrdinal === 'number' ? currentChapterOrdinal - 1 : undefined);
-
     for (const rawNode of nodes) {
       if (!rawNode || typeof rawNode !== 'object') continue;
-      const node = rawNode as {
-        id?: unknown;
-        episodeId?: unknown;
-        presentationOrder?: { chapter?: unknown };
-        presentationSpans?: unknown;
-      };
+      const node = rawNode as { id?: unknown; presentationSpans?: unknown };
       if (typeof node.id !== 'string' || !node.id) continue;
-      if (chapter.episodeId && node.episodeId === chapter.episodeId) {
+      if (
+        chapter.episodeId &&
+        resolveSceneEpisodeIds(rawNode as never, epList).includes(chapter.episodeId)
+      ) {
         ids.add(node.id);
         continue;
       }
       if (typeof targetZeroIndex === 'number') {
-        if (node.presentationOrder?.chapter === targetZeroIndex) {
+        if (resolveSceneChapterIndices(rawNode as never, epList).includes(targetZeroIndex)) {
           ids.add(node.id);
           continue;
         }
@@ -1105,7 +1103,7 @@ export function ChapterRuleCapsuleBar({
 
       // Persist literary intentional-cut override into scene_graph.art_overrides if scene_graph is present & unlocked
       const store = useAppStore.getState();
-      const rawGraph = store.creativeFields.scene_graph;
+      const rawGraph = store.sceneGraphCommitted?.graph ?? store.creativeFields.scene_graph;
       if (
         rawGraph &&
         typeof rawGraph === 'object' &&
@@ -1120,7 +1118,7 @@ export function ChapterRuleCapsuleBar({
           (ov) => ov.check === issue.overrideCheckKey && ov.scope === issue.overrideScope,
         );
         if (!alreadyExists) {
-          store.updateField('scene_graph', {
+          void store.saveSceneGraph({
             ...graphObj,
             art_overrides: [
               ...existingOverrides,
@@ -1130,7 +1128,7 @@ export function ChapterRuleCapsuleBar({
                 reason: t('chapterRuleCapsule.spatialConflictDismissBtn'),
               },
             ],
-          });
+          } as Parameters<typeof store.saveSceneGraph>[0]);
         }
       }
 
@@ -1704,28 +1702,18 @@ export function ChapterRuleCapsuleBar({
         </Popover>
       </div>
       {activeWarningText && (
-        <MessageBar
+        <AlertBanner
           intent="warning"
-          layout="multiline"
           className="writing-capsule-guard-bar"
           data-testid="internal-copy-guard-banner"
+          dismissLabel={t('chapterRuleCapsule.dismissNotice')}
+          onDismiss={() => {
+            setWarningBanner(null);
+            onDismissExternalCopyGuard?.();
+          }}
         >
-          <MessageBarBody>{activeWarningText}</MessageBarBody>
-          <MessageBarActions
-            containerAction={
-              <Button
-                appearance="subtle"
-                size="small"
-                icon={<FluentIcon name="close" width={12} height={12} />}
-                aria-label={t('chapterRuleCapsule.dismissNotice')}
-                onClick={() => {
-                  setWarningBanner(null);
-                  onDismissExternalCopyGuard?.();
-                }}
-              />
-            }
-          />
-        </MessageBar>
+          {activeWarningText}
+        </AlertBanner>
       )}
     </div>
   );

@@ -20,14 +20,16 @@ import { registry } from '../src/tool/registry';
 import { createWorkflowRuntime } from '../src/runtime/workflow';
 import { buildMainRunConfig, buildRuntimeSystemPrompt } from '../src/runtime/workflow/systemPrompt';
 import {
-  LEADER_HIGH_FREQ_LEVEL2_GROUPS,
-  LEADER_RESIDENT_LEVEL1_TOOL_IDS,
-  LEADER_TOOL_MAP_MARKER,
   SPECIALIST_TOOL_GUIDE_MARKER,
-  buildLeaderHighFrequencyToolMap,
   buildSpecialistRoleToolGuide,
   isZeroToolGuideRole,
 } from '../src/runtime/workflow/roleToolGuides';
+import {
+  LEADER_HIGH_FREQ_LEVEL2_GROUPS,
+  LEADER_RESIDENT_LEVEL1_TOOL_IDS,
+  LEADER_TOOL_MAP_MARKER,
+  buildLeaderHighFrequencyToolMap,
+} from '../src/runtime/workflow/leaderToolMapData';
 import {
   injectNativeLoopRoleToolGuide,
   requireNativeAgentLoopSession,
@@ -147,7 +149,8 @@ describe('Role-Aligned Tool Prompt Guides & YAML Hygiene Contract', () => {
 
     expect(mainConfig.systemPrompt).toContain(LEADER_TOOL_MAP_MARKER);
     expect(mainConfig.systemPrompt).toContain('Batch independent read-only calls');
-    expect(mainConfig.systemPrompt).toContain('Avoid unnecessary subagent dispatches');
+    expect(mainConfig.systemPrompt).toContain('Direct lookups vs. specialist planner dispatch');
+    expect(mainConfig.systemPrompt).toContain('dispatch_asset_architect');
     expect(runtimePrompt).not.toContain(LEADER_TOOL_MAP_MARKER);
     expect(runtimePrompt).toContain('Batch independent read-only calls');
 

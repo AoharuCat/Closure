@@ -1,18 +1,21 @@
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises';
-import { getDb, isDbOpen, registerManagedDbCloser } from './index';
+import { getDb, isDbOpen, registerManagedDbCloser } from '@closure/storage-engine/db';
 import {
   getActiveEmbeddingSweepPromise,
   isEmbeddingSweepInflight,
   startBackgroundEmbeddingSweep,
-} from './embeddingSweepGate';
-import { getProjectById, SHOWCASE_SANDBOX_PROJECT_ID } from './projectRepository';
+} from '@closure/storage-engine/db/embeddingSweepGate';
+import {
+  getProjectById,
+  SHOWCASE_SANDBOX_PROJECT_ID,
+} from '@closure/storage-engine/db/projectRepository';
 import {
   listPendingGlobalMaterialChunks,
   markGlobalMaterialChunksEmbedded,
-} from './globalMaterialChunkStore';
-import { getLogger } from '../logger';
+} from '@closure/storage-engine/db/globalMaterialChunkStore';
+import { getLogger } from '@closure/shell-core/logger';
 import type { VectorIntegrationOwner } from './vectorIntegration';
 
 export const LARGE_MATERIAL_DEFER_VECTOR_CHUNK_THRESHOLD = 100;
@@ -325,10 +328,11 @@ function scheduleDrain(): void {
   if (isEmbeddingSweepInflight()) {
     if (!waitingForSweep) {
       waitingForSweep = true;
-      void getActiveEmbeddingSweepPromise()?.finally(() => {
+      const onSweepSettled = () => {
         waitingForSweep = false;
         scheduleDrain();
-      });
+      };
+      void getActiveEmbeddingSweepPromise()?.then(onSweepSettled, onSweepSettled);
     }
     return;
   }

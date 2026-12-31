@@ -5,20 +5,18 @@ import { rmBestEffort } from './rmBestEffort';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ResolvedModel } from '@closure/shared-contracts';
 import Database from 'better-sqlite3';
-import { setDocSummaryNativeRouter } from '../main/db/docSummaryNativeRoute';
+import { setDocSummaryNativeRouter } from '@closure/storage-engine/db/docSummaryNativeRoute';
 import type {
   DocSummaryNativeContext,
   DocSummaryNativeRouter,
-} from '../main/db/docSummaryNativeRoute';
+} from '@closure/storage-engine/db/docSummaryNativeRoute';
 import {
   closeVectorIntegration,
   installSyntheticVectorOwner,
 } from './helpers/syntheticVectorOwner';
-
-vi.mock('../main/graphRag/generationRepository', () => ({
+vi.mock('@closure/storage-engine/graphRag/generationRepository', () => ({
   initSdkNwmGenerationSchema: () => undefined,
 }));
-
 afterEach(() => setDocSummaryNativeRouter(undefined));
 
 function summaryContext(): DocSummaryNativeContext {
@@ -38,17 +36,13 @@ const TEST_HOME = vi.hoisted(
     'test-tmp-closure-craft-indexer',
 );
 
-// home 单源 = os.homedir()：与 electron getPath mock 同一 TEST_HOME——真 ~/.orison 零触碰。
+// home 单源 = os.homedir()
 vi.mock('node:os', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:os')>();
-  const withHome = { ...actual, homedir: () => TEST_HOME };
-  return { ...withHome, default: withHome };
+  return { ...actual, homedir: () => TEST_HOME, default: { ...actual, homedir: () => TEST_HOME } };
 });
 vi.mock('electron', () => ({
-  app: {
-    getPath: (_: string) => TEST_HOME,
-    isPackaged: false,
-  },
+  app: { getPath: (_: string) => TEST_HOME, isPackaged: false },
   ipcMain: { handle: () => undefined },
   dialog: { showOpenDialog: async () => ({ canceled: true, filePaths: [] }) },
 }));
@@ -75,9 +69,18 @@ import {
   _setCraftKbBundledDirForTest,
   _setCraftKbUserDirForTest,
   listCraftMdFiles,
-} from '../main/db/craftKbPaths';
-import { closeDb, getDb } from '../main/db/index';
-import { isSqliteVecAvailable, resetSqliteVecState } from '../main/db/sqliteVecLoader';
+} from '@closure/storage-engine/db/craftKbPaths';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import {
+  isSqliteVecAvailable,
+  resetSqliteVecState,
+} from '@closure/storage-engine/db/sqliteVecLoader';
+import { registerModelResolutionPorts } from '@closure/shell-core/core/modelResolutionPort';
+registerModelResolutionPorts({
+  resolveSummaryModel: () => null,
+  resolveEmbeddingModel: () => null,
+  resolveRerankModel: () => null,
+});
 
 let sqliteUsable = true;
 try {
@@ -105,7 +108,7 @@ function stubModel(): ResolvedModel {
   };
 }
 
-/** Stub TEXT-capability model for the summary seam (Story 8.7 §3.1). */
+/** Stub TEXT-capability model for summary seam. */
 function stubSummaryModel(): ResolvedModel {
   return {
     keyId: 'k1',
@@ -1102,9 +1105,9 @@ describe.skipIf(!sqliteUsable)('enhanced summary publication (craft)', () => {
   it('native control: cancellation during asynchronous dual-vector preparation commits no craft effect', async () => {
     const vectors = await import('../main/db/vectorIntegration');
     const { createRecipe, describeEmbeddingRecipe } = await import(
-      '../main/model/localEmbedding/recipe'
+      '@closure/pi-runtime-host/model/localEmbedding/recipe'
     );
-    const { createLocalResources } = await import('../main/runtime/localResources');
+    const { createLocalResources } = await import('@closure/shell-core/core/localResources');
     const controller = new AbortController();
     const cause = new Error('author-cancelled-during-craft-vectors');
     args.nativeSummaryContext = { ...args.nativeSummaryContext, abortSignal: controller.signal };
@@ -1310,13 +1313,13 @@ describe.skipIf(!sqliteUsable)('enhanced summary publication (craft)', () => {
   });
 
   it('scanAndReindexCraftKb stops cleanly without warning spam when active locale changes mid-scan', async () => {
-    const { setActiveCraftKbLocale } = await import('../main/db/craftKbPaths');
-    const { getLogger } = await import('../main/logger');
+    const { setActiveCraftKbLocale } = await import('@closure/storage-engine/db/craftKbPaths');
+    const { getLogger } = await import('@closure/shell-core/logger');
     const vectors = await import('../main/db/vectorIntegration');
     const { createRecipe, describeEmbeddingRecipe } = await import(
-      '../main/model/localEmbedding/recipe'
+      '@closure/pi-runtime-host/model/localEmbedding/recipe'
     );
-    const { createLocalResources } = await import('../main/runtime/localResources');
+    const { createLocalResources } = await import('@closure/shell-core/core/localResources');
 
     const bundledRoot = path.join(TEST_HOME, 'bundled-locale-race');
     mkdirSync(path.join(bundledRoot, 'character'), { recursive: true });

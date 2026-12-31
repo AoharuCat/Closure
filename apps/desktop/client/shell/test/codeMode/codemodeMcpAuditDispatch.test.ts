@@ -3,12 +3,12 @@ import {
   CodeModeLeafRouter,
   resolveCodeModeBudgets,
   runCodeModeScript,
-} from '../../main/runtime/codeMode';
-import type { CodeModeMcpLeaf, CodeModeRunResult } from '../../main/runtime/codeMode';
-import { mcpManifestRevision, recordMcpApproval } from '../../main/mcp/durableBinding';
-import { makeRawEnvelope, projectToModelView } from '../../main/mcp/rawEnvelope';
-import type { CatalogToolEntry } from '../../main/mcp/catalog';
-import type { McpCallOutcome } from '../../main/mcp/callWrapper';
+} from '@closure/pi-runtime-host/runtime/codeMode';
+import type { CodeModeMcpLeaf, CodeModeRunResult } from '@closure/pi-runtime-host/runtime/codeMode';
+import { mcpManifestRevision, recordMcpApproval } from '@closure/pi-runtime-host/mcp/durableBinding';
+import { makeRawEnvelope, projectToModelView } from '@closure/pi-runtime-host/mcp/rawEnvelope';
+import type { CatalogToolEntry } from '@closure/pi-runtime-host/mcp/catalog';
+import type { McpCallOutcome } from '@closure/pi-runtime-host/mcp/callWrapper';
 import {
   CODEMODE_TEST_ACTOR,
   CODEMODE_TEST_PROJECT,

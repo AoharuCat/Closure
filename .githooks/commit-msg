@@ -1,0 +1,10 @@
+#!/usr/bin/env sh
+# Closeout docs-sync check for commit messages.
+# Installed via: node scripts/setup-git-hooks.mjs (or `pnpm hooks:install`).
+set -eu
+
+if [ -z "${1:-}" ]; then
+  exit 0
+fi
+
+node scripts/quality/check-closeout-sync.mjs --mode commit-msg --msg-file "$1"

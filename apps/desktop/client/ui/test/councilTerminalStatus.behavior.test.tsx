@@ -1,7 +1,9 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadLocale, translate } from '../src/shared/i18n/useI18n';
+import { renderAgentErrorMessage } from '../src/shared/utils/agentErrorDisplay';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useChapterReviewStore } from '../src/shared/store/chapterReviewStore';
 import type { AgentMessage } from '../src/shared/store/agentSlice';
 import type { CouncilMemberState } from '../src/features/agent-panel/councilMemberState';
 
@@ -67,7 +69,6 @@ describe('Council member truthful lifecycle & informational budget UI', () => {
       agentRunStates: {},
       chainRunBySession: {},
       chainRunAnchorByProject: {},
-      pausedReviewBySession: {},
       modelSelectionNotices: {},
       modelFallbackNotices: {},
       bridgeNoticesBySession: {},
@@ -83,6 +84,7 @@ describe('Council member truthful lifecycle & informational budget UI', () => {
         ],
       },
     } as never);
+    useChapterReviewStore.setState({ pausedReviewBySession: {} });
   });
 
   afterEach(() => {
@@ -206,8 +208,11 @@ describe('Council member truthful lifecycle & informational budget UI', () => {
         expect(badge?.textContent).toContain(tZh(expectedKey));
         expect(badge?.textContent).not.toContain(tZh('agent.councilStatus.completed'));
         if (reason) {
-          expect(badge?.textContent).toContain(tZh('agent.councilStatusReason', { reason }));
-          expect(badge?.getAttribute('title')).toContain(reason);
+          const localizedReason = renderAgentErrorMessage(reason, tZh);
+          expect(badge?.textContent).toContain(
+            tZh('agent.councilStatusReason', { reason: localizedReason }),
+          );
+          expect(badge?.getAttribute('title')).toContain(localizedReason);
         }
 
         // Must NOT flash green completion dot on non-completed transition
@@ -439,44 +444,58 @@ describe('Council member truthful lifecycle & informational budget UI', () => {
       ];
 
       const { container } = render(<AgentMessages messages={[]} loading error={null} />);
+      const disclosureTrigger = container.querySelector(
+        '.closure-disclosure__trigger',
+      ) as HTMLElement | null;
+      expect(disclosureTrigger).not.toBeNull();
+      fireEvent.click(disclosureTrigger!);
+
       const strips = Array.from(container.querySelectorAll('.agent-fallback-notice-host'));
       expect(strips).toHaveLength(4);
+      const byStatus = (status: string) =>
+        strips.find((el) => el.getAttribute('data-council-status') === status);
 
       // 1. Queued -> future tense
-      expect(strips[0]?.getAttribute('data-council-status')).toBe('queued');
-      expect(strips[0]?.textContent).toContain(
+      const queuedStrip = byStatus('queued');
+      expect(queuedStrip).toBeTruthy();
+      expect(queuedStrip?.textContent).toContain(
         tEn('agent.modelSelectionNotice', { model: 'GLM 5.3' }),
       );
-      expect(strips[0]?.textContent).toContain('Pacing Critic');
+      expect(queuedStrip?.textContent).toContain('Pacing Critic');
 
       // 2. Failed -> failed wording + visible reason, no future tense
-      expect(strips[1]?.getAttribute('data-council-status')).toBe('failed');
-      expect(strips[1]?.textContent).toContain(
+      const failedStrip = byStatus('failed');
+      expect(failedStrip).toBeTruthy();
+      expect(failedStrip?.textContent).toContain(
         tEn('agent.modelSelectionNoticeFailed', { model: 'GLM 5.3' }),
       );
-      expect(strips[1]?.textContent).not.toContain(
+      expect(failedStrip?.textContent).not.toContain(
         tEn('agent.modelSelectionNotice', { model: 'GLM 5.3' }),
       );
-      expect(strips[1]?.textContent).toContain(
-        tEn('agent.councilStatusReason', { reason: 'Upstream 503' }),
+      expect(failedStrip?.textContent).toContain(
+        tEn('agent.councilStatusReason', { reason: renderAgentErrorMessage('Upstream 503', tEn) }),
       );
-      expect(strips[1]?.getAttribute('title')).toContain('Upstream 503');
+      expect(failedStrip?.getAttribute('title')).toContain(
+        renderAgentErrorMessage('Upstream 503', tEn),
+      );
 
       // 3. Partial -> partial wording + visible reason
-      expect(strips[2]?.getAttribute('data-council-status')).toBe('partial');
-      expect(strips[2]?.textContent).toContain(
+      const partialStrip = byStatus('partial');
+      expect(partialStrip).toBeTruthy();
+      expect(partialStrip?.textContent).toContain(
         tEn('agent.modelSelectionNoticePartial', { model: 'GLM 5.3' }),
       );
-      expect(strips[2]?.textContent).toContain(
+      expect(partialStrip?.textContent).toContain(
         tEn('agent.councilStatusReason', { reason: 'Cut off early' }),
       );
 
       // 4. Unknown -> neutral historical model-selected wording
-      expect(strips[3]?.getAttribute('data-council-status')).toBe('unknown');
-      expect(strips[3]?.textContent).toContain(
+      const unknownStrip = byStatus('unknown');
+      expect(unknownStrip).toBeTruthy();
+      expect(unknownStrip?.textContent).toContain(
         tEn('agent.modelSelectionNoticeHistorical', { model: 'GLM 5.3' }),
       );
-      expect(strips[3]?.textContent).not.toContain(
+      expect(unknownStrip?.textContent).not.toContain(
         tEn('agent.modelSelectionNotice', { model: 'GLM 5.3' }),
       );
     });
@@ -554,7 +573,7 @@ describe('Council member truthful lifecycle & informational budget UI', () => {
         tJa('agent.councilSeatRole', { role: '世界観考証' }),
       );
       expect(seatModelBadge?.textContent).toContain(
-        tJa('agent.councilSeatModel', { model: 'glm-5.3' }),
+        tJa('agent.councilSeatModel', { model: 'GLM 5.3' }),
       );
       expect(seatRoleBadge?.querySelector('svg')).not.toBeNull();
       expect(seatModelBadge?.querySelector('svg')).not.toBeNull();

@@ -6,6 +6,8 @@ import * as desktopAgent from '@closure/desktop-agent';
 import type {
   DerivedPatchManifestCandidate,
   ManifestedSimPatchRecord,
+  RunWorldSimTickRequest,
+  RunWorldSimTickResult,
   ScheduleWorldSimTickPayload,
   UndercurrentManifestationHookResult,
   UndercurrentManifestationReconciler,
@@ -17,8 +19,8 @@ import type {
   WorldSimTickScheduler,
 } from '@closure/desktop-agent';
 import * as desktopLocalBff from '../sync';
-import { isProjectLocalOnly } from '../sync/projectLocalOnlyPolicy';
-import { assertLocalOnlyPrimary } from '../runtime/modelGateway/localOnlyAdapters';
+import { isProjectLocalOnly } from '@closure/storage-engine/sync/projectLocalOnlyPolicy';
+import { assertLocalOnlyPrimary } from '@closure/pi-runtime-host/runtime/modelGateway/localOnlyAdapters';
 import {
   WORLD_SIM_SCENE_AGENDA_SUBTEXTS_MAX_CHARS,
   WORLD_SIM_UNDERCURRENT_COLLISIONS_MAX_CHARS,
@@ -83,10 +85,18 @@ import {
   type WorldSimV2SetAutonomyModeResult,
 } from '@closure/shared-contracts';
 import { readAtlasDocument, type AtlasWorkspace } from '@closure/shared-contracts/atlas';
-import { getDb } from '../db/index';
+import { getDb } from '@closure/storage-engine/db';
+import { loadDashboardRecentPatches } from './worldSimV2DashboardOverlay';
+import { projectWorldSimRippleInputs, type PublishedWorldSliceWrite } from './worldSimRippleInputs';
 import { loadReadonlyTemporalFactsForWorldSim } from '../db/projectLedgerTemporalLag';
-import { getProject, SHOWCASE_SANDBOX_PROJECT_ID } from '../db/projectRepository';
-import { getCustomWorldTable, listCustomWorldTables } from '../db/worldCustomTablesRepository';
+import {
+  getProject,
+  SHOWCASE_SANDBOX_PROJECT_ID,
+} from '@closure/storage-engine/db/projectRepository';
+import {
+  getCustomWorldTable,
+  listCustomWorldTables,
+} from '@closure/storage-engine/db/worldCustomTablesRepository';
 import {
   captureWorldSimPreTickSnapshot,
   commitSimTick,
@@ -112,19 +122,19 @@ import {
   listWorldSlices,
   parseEpisodeIdFromSliceId,
 } from '../db/worldStateRepository';
-import { getLogger } from '../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import {
   createMilestoneCheckpoint,
   type MilestoneCheckpointResult,
 } from './milestoneCheckpointService';
 import { createDomainActionRegistrar, type DomainActionContext } from '../security/domainAction';
-import { readCardSchemaOptionalSync } from './toolHandlers/cardSchemaAndGraphHandlers';
-import { sendWorldChanged } from './worldNotify';
-import { readModelConfigFromDisk } from './configIpc';
+import { readCardSchemaOptionalSync } from '@closure/storage-engine/db/cardSchemaReader';
+import { sendWorldChanged } from '@closure/shell-core/core/worldNotify';
+import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
 import {
   isEnhancedSafetyRefusalSignal,
   resolveEnhancedSafetyFallbackModelRef,
-} from '../runtime/piDurable/nativeEnhancedSafetyFallback';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedSafetyFallback';
 import {
   assertNotShowcaseSandboxBilling,
   assertNotShowcaseSandboxWrite as assertNotShowcaseSandboxWritePolicy,
@@ -133,7 +143,7 @@ import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
   resolveSenderWatchedProjectDirSafe,
-} from './showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   guardWorldSimCommitPayload,
   resolveCanonMemoryPolicyForTarget,
@@ -141,7 +151,7 @@ import {
 import {
   hasAdultRestrictedTextContent,
   pruneRestrictedJsonValue,
-} from './toolHandlers/restrictedBlockSanitizer';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
 // ── 变更推送（按窗 watchedDir 定向推送，best-effort 绝不阻写路径）──
 
 export interface WorldSimV2ChangedEvent {
@@ -831,14 +841,10 @@ export function sendWorldSimV2Changed(event: WorldSimV2ChangedEvent): void {
     try {
       win.webContents.send(WORLD_SIM_V2_CHANGED_CHANNEL, event);
     } catch (err) {
-      try {
-        getLogger().warn(
-          { err: err instanceof Error ? err.message : String(err), event },
-          'worldSimV2:changed broadcast failed (non-fatal)',
-        );
-      } catch {
-        /* ignore */
-      }
+      warnWorldSimSafe(
+        { err: err instanceof Error ? err.message : String(err), event },
+        'worldSimV2:changed broadcast failed (non-fatal)',
+      );
     }
   }
 }
@@ -964,7 +970,7 @@ export function parseEpisodeOrdinalFallback(episodeId: string | undefined): numb
 
 type WorldSliceWithPatches = ReturnType<typeof listWorldSlices>[number];
 
-function resolveSliceEpisodeId(slice: WorldSliceWithPatches): string | undefined {
+function resolveSliceEpisodeId(slice: { id: string; episodeId?: string }): string | undefined {
   const direct = slice.episodeId?.trim();
   if (direct) return direct;
   if (typeof parseEpisodeIdFromSliceId === 'function') {
@@ -1451,25 +1457,24 @@ function computePromotionRecommendations(
 }
 
 // ── 驾驶舱状态装配 ──
-
 export function buildWorldSimDashboardState(
   projectId: string,
   projectPath: string,
-  options?: { targetChapterId?: string; targetEpisodeId?: string },
+  options?: { targetChapterId?: string; targetEpisodeId?: string; syncAmendments?: boolean },
 ): WorldSimDashboardState {
-  syncUndercurrentSupersessionWithAmendments(projectId);
+  if (options?.syncAmendments) syncUndercurrentSupersessionWithAmendments(projectId);
   const doc = loadProjectDocStrict(projectPath, true);
   const allowAdult = resolveWorldSimAllowAdult(projectPath, options);
   const adultScope = allowAdult
     ? undefined
     : collectWorldSimAdultTrackScope(projectId, projectPath, doc);
-  const { doc: effectiveDoc } = sanitizeDocAndClocksForTrack(
+  const effectiveDoc = sanitizeDocAndClocksForTrack(
     doc,
     [],
     allowAdult,
     projectPath,
     adultScope,
-  );
+  ).doc;
   const autonomy = resolveProjectAutonomySnapshot(projectId, doc);
   const latestTick = getLatestCommittedSimTick(projectId) ?? undefined;
   return normalizeWorldSimDashboardStateForTrack(
@@ -1491,10 +1496,7 @@ export function buildWorldSimDashboardState(
           'manifested_in_prose',
         ],
       }),
-      recentPatches: listWorldSimPatches(projectId, {
-        status: ['active', 'manifested_in_prose', 'superseded_by_amendment'],
-        limit: 100,
-      }),
+      recentPatches: loadDashboardRecentPatches(projectId, Boolean(options?.syncAmendments)),
       atlasOverlays: listWorldSimAtlasOverlays(projectId, { status: 'active' }),
       recentAuditLogs: listWorldSimAuditLogs(projectId, { limit: 100 }),
       promotionRecommendations: computePromotionRecommendations(projectId, effectiveDoc),
@@ -1519,6 +1521,7 @@ export interface CreateShellWorldClockEnginePortsOptions {
   createCheckpoint?: typeof createMilestoneCheckpoint;
   asOfEpisodeId?: string;
   targetChapterId?: string;
+  recentPublishedWrites?: readonly PublishedWorldSliceWrite[];
 }
 
 /** Wraps a WorldSim LLM driver so safety refusals retry once on a different configured fallback model when enabled. */
@@ -1621,10 +1624,19 @@ export function createShellWorldClockEnginePorts(
       const resolvedEpisodeId =
         explicitCutoffEpisodeId ?? horizon.orderedEpisodeIds[horizon.orderedEpisodeIds.length - 1];
 
-      const rawRipples = listCausalRipples(projectId, {
-        status: ['in_transit', 'arrived', 'deferred_by_author', 'ignored_by_author'],
+      const allNonRolledBackRipples = listCausalRipples(projectId, {
+        status: [
+          'in_transit',
+          'arrived',
+          'manifested_in_prose',
+          'deferred_by_author',
+          'ignored_by_author',
+        ],
       });
-      const horizonRipples = filterRipplesForHorizon(rawRipples, horizon);
+      const horizonRipples = filterRipplesForHorizon(
+        allNonRolledBackRipples.filter((r) => r.status !== 'manifested_in_prose'),
+        horizon,
+      );
 
       const rawAtlasOverlays = listWorldSimAtlasOverlays(projectId, { status: 'active' });
       const eligibleAtlasOverlays =
@@ -1656,6 +1668,7 @@ export function createShellWorldClockEnginePorts(
         adultScope,
       );
       const atlasWorkspace = loadAtlasWorkspaceOptional(projectPath);
+      const prunedAtlasWorkspace = atlasWorkspace ? prune(atlasWorkspace) : null;
       const worldGuardrails = effectiveDoc.world_setting?.world_guardrails ?? null;
       const { temporalFacts, targetOrdinal } = loadReadonlyTemporalFactsForWorldSim({
         projectPath,
@@ -1665,6 +1678,23 @@ export function createShellWorldClockEnginePorts(
         targetChapterId: options?.targetChapterId,
         targetEpisodeId: resolvedEpisodeId,
         fallbackOrderedEpisodeIds: horizon.orderedEpisodeIds,
+      });
+      const rippleInputs = projectWorldSimRippleInputs({
+        assetCards: effectiveDoc.asset_cards ?? [],
+        growthCurves: effectiveDoc.growth_curve,
+        sceneGraph: doc.scene_graph as SceneGraph | undefined,
+        atlasWorkspace,
+        actorClocks: effectiveActorClocks,
+        eligibleSlices: horizon.eligibleSlices,
+        worldPatches: horizon.worldPatches,
+        existingRipples: allNonRolledBackRipples,
+        recentPublishedWrites: options?.recentPublishedWrites,
+        asOfEpisodeId: resolvedEpisodeId,
+        asOfStoryTime: horizon.asOfStoryTime ?? horizon.maxStoryTime,
+        isEpisodeWithinHorizon: horizon.isEpisodeWithinHorizon,
+        resolveSliceEpisodeId,
+        allowAdult,
+        adultScope,
       });
       return {
         projectId,
@@ -1683,13 +1713,13 @@ export function createShellWorldClockEnginePorts(
         atlasOverlays: allowAdult
           ? eligibleAtlasOverlays
           : filterOverlaysForTrack(eligibleAtlasOverlays, adultScope!),
-        atlasWorkspace: atlasWorkspace ? prune(atlasWorkspace) : null,
+        atlasWorkspace: prunedAtlasWorkspace,
         customTables: prune(loadCustomTableSnapshots(projectId, allowAdult, adultActorIds)),
-        worldPatches: prune(horizon.worldPatches),
         worldGuardrails: worldGuardrails ? prune(worldGuardrails) : null,
         currentStoryTimeDays: horizon.currentStoryTimeDays,
         currentStoryTime: horizon.maxStoryTime,
         allowAdult,
+        ...rippleInputs,
         ...(targetOrdinal !== undefined ? { targetOrdinal } : {}),
         ...(resolvedEpisodeId ? { asOfEpisodeId: resolvedEpisodeId } : {}),
         ...(horizon.orderedEpisodeIds.length > 0
@@ -1781,6 +1811,23 @@ export function createShellWorldClockEnginePorts(
         }
       : {}),
   };
+}
+
+async function runShellWorldSimTick(
+  projectPath: string,
+  portsOptions: CreateShellWorldClockEnginePortsOptions,
+  request: RunWorldSimTickRequest,
+): Promise<RunWorldSimTickResult> {
+  const basePorts = createShellWorldClockEnginePorts(projectPath, portsOptions);
+  const snapshot = await basePorts.loadState(request.projectId, request.asOfEpisodeId);
+  const triggerEvents = request.triggerEvents ?? snapshot.triggerEvents;
+  const { triggerEvents: _liftedTriggers, ...stateWithoutTriggers } = snapshot;
+  return desktopAgent
+    .createWorldClockEngine({ ...basePorts, loadState: () => stateWithoutTriggers })
+    .runTick({
+      ...request,
+      ...(triggerEvents && triggerEvents.length > 0 ? { triggerEvents } : {}),
+    });
 }
 
 // ── 写前潜台词与暗流碰撞包 ──
@@ -2159,22 +2206,48 @@ const recentPublishReconcileReceipts = new Map<
   { atMs: number; result: UndercurrentManifestationHookResult }
 >();
 const recentAutoScheduledGenerations = new Map<string, { generation: number; atMs: number }>();
+const recentPublishTriggerWrites = new Map<
+  string,
+  { atMs: number; writes: readonly PublishedWorldSliceWrite[] }
+>();
 const inFlightAutoTicksByProject = new Map<string, Promise<void>>();
 const wrappedChainRuntimes = new WeakSet<object>();
+
+function notifyWorldSimTickCommitted(
+  projectId: string,
+  projectPath: string,
+  result: Pick<RunWorldSimTickResult, 'tick' | 'customTableMutations'>,
+): void {
+  if (!result.tick) return;
+  sendWorldSimV2Changed({
+    projectId,
+    projectPath,
+    kind: 'tick-committed',
+    tickId: result.tick.tickId,
+  });
+  if (result.customTableMutations.length > 0) sendWorldChanged({ projectId, kind: 'backfill' });
+}
+
+function warnWorldSimSafe(meta: Record<string, unknown>, message: string): void {
+  try {
+    getLogger().warn(meta, message);
+  } catch {
+    // Ignore logger unavailability in unit test environments.
+  }
+}
 
 function makeProjectEpisodeKey(projectId: string, episodeId: string): string {
   return `${projectId}\u0000${episodeId}`;
 }
 
 function pruneExpiredHandoffEntries(nowMs: number): void {
-  for (const [key, entry] of recentPublishReconcileReceipts.entries()) {
-    if (nowMs - entry.atMs > POST_PUBLISH_HANDOFF_TTL_MS) {
-      recentPublishReconcileReceipts.delete(key);
-    }
-  }
-  for (const [key, entry] of recentAutoScheduledGenerations.entries()) {
-    if (nowMs - entry.atMs > POST_PUBLISH_HANDOFF_TTL_MS) {
-      recentAutoScheduledGenerations.delete(key);
+  for (const map of [
+    recentPublishReconcileReceipts,
+    recentAutoScheduledGenerations,
+    recentPublishTriggerWrites,
+  ] as const) {
+    for (const [key, entry] of map.entries()) {
+      if (nowMs - entry.atMs > POST_PUBLISH_HANDOFF_TTL_MS) map.delete(key);
     }
   }
 }
@@ -2182,6 +2255,7 @@ function pruneExpiredHandoffEntries(nowMs: number): void {
 export function _resetWorldSimV2WiringStateForTest(): void {
   recentPublishReconcileReceipts.clear();
   recentAutoScheduledGenerations.clear();
+  recentPublishTriggerWrites.clear();
   inFlightAutoTicksByProject.clear();
 }
 
@@ -2339,18 +2413,14 @@ export function createShellPostWorldMergeUndercurrentReconciler(): UndercurrentM
 
       return result;
     } catch (err) {
-      try {
-        getLogger().warn(
-          {
-            projectPath: input.projectPath,
-            episodeId: input.episodeId,
-            err: err instanceof Error ? err.message : String(err),
-          },
-          'worldSimV2: post-world-merge undercurrent reconciliation failed (non-blocking)',
-        );
-      } catch {
-        // Ignore logger unavailability in isolated unit tests.
-      }
+      warnWorldSimSafe(
+        {
+          projectPath: input.projectPath,
+          episodeId: input.episodeId,
+          err: err instanceof Error ? err.message : String(err),
+        },
+        'worldSimV2: post-world-merge undercurrent reconciliation failed (non-blocking)',
+      );
       return undefined;
     }
   };
@@ -2384,6 +2454,13 @@ export function createShellWorldSimTickScheduler(
       return inFlightAutoTicksByProject.get(projectId) ?? Promise.resolve();
     }
 
+    const publishedWritesEntry = recentPublishTriggerWrites.get(dedupeKey);
+    const recentPublishedWrites =
+      publishedWritesEntry && nowMs - publishedWritesEntry.atMs <= POST_PUBLISH_HANDOFF_TTL_MS
+        ? publishedWritesEntry.writes
+        : undefined;
+    if (publishedWritesEntry) recentPublishTriggerWrites.delete(dedupeKey);
+
     const execute = async (): Promise<void> => {
       try {
         const doc = loadProjectDocOptional(resolvedPath);
@@ -2398,72 +2475,52 @@ export function createShellWorldSimTickScheduler(
           return;
         if (typeof desktopAgent.createWorldClockEngine !== 'function') return;
 
-        const ports = createShellWorldClockEnginePorts(resolvedPath, {
-          llm: options?.llm,
-          ...(options?.currentModelRef !== undefined
-            ? { currentModelRef: options.currentModelRef }
-            : {}),
-          ...(options?.createFallbackLlm ? { createFallbackLlm: options.createFallbackLlm } : {}),
-          ...(options?.readModelConfig ? { readModelConfig: options.readModelConfig } : {}),
-          createCheckpoint: createCheckpointFn,
-          asOfEpisodeId: payload.episodeId,
-        });
-        const engine = desktopAgent.createWorldClockEngine(ports);
-        const result = await engine.runTick({
-          projectId,
-          triggerKind: payload.triggerKind,
-          asOfEpisodeId: payload.episodeId,
-          storyTimeDeltaDays:
-            payload.storyTimeDeltaDays > 0
-              ? payload.storyTimeDeltaDays
-              : WORLD_SIM_V2_DEFAULT_STORY_TIME_DELTA_DAYS,
-          reason: `auto:${payload.triggerKind}:${payload.episodeId}`,
-        });
+        const result = await runShellWorldSimTick(
+          resolvedPath,
+          {
+            ...options,
+            createCheckpoint: createCheckpointFn,
+            asOfEpisodeId: payload.episodeId,
+            ...(recentPublishedWrites ? { recentPublishedWrites } : {}),
+          },
+          {
+            projectId,
+            triggerKind: payload.triggerKind,
+            asOfEpisodeId: payload.episodeId,
+            storyTimeDeltaDays:
+              payload.storyTimeDeltaDays > 0
+                ? payload.storyTimeDeltaDays
+                : WORLD_SIM_V2_DEFAULT_STORY_TIME_DELTA_DAYS,
+            reason: `auto:${payload.triggerKind}:${payload.episodeId}`,
+          },
+        );
 
         if (!result.ok) {
-          try {
-            getLogger().warn(
-              {
-                projectId,
-                projectPath: resolvedPath,
-                episodeId: payload.episodeId,
-                triggerKind: payload.triggerKind,
-                error: result.error,
-              },
-              'worldSimV2: scheduled WorldClockEngine.runTick returned not-ok (non-blocking)',
-            );
-          } catch {
-            // Ignore logger unavailability in unit test environments.
-          }
-          return;
-        }
-
-        if (result.tick) {
-          sendWorldSimV2Changed({
-            projectId,
-            projectPath: resolvedPath,
-            kind: 'tick-committed',
-            tickId: result.tick.tickId,
-          });
-          if (result.customTableMutations.length > 0) {
-            sendWorldChanged({ projectId, kind: 'backfill' });
-          }
-        }
-      } catch (err) {
-        try {
-          getLogger().warn(
+          warnWorldSimSafe(
             {
               projectId,
               projectPath: resolvedPath,
               episodeId: payload.episodeId,
               triggerKind: payload.triggerKind,
-              err: err instanceof Error ? err.message : String(err),
+              error: result.error,
             },
-            'worldSimV2: scheduled WorldClockEngine.runTick failed (non-blocking)',
+            'worldSimV2: scheduled WorldClockEngine.runTick returned not-ok (non-blocking)',
           );
-        } catch {
-          // Ignore logger unavailability in unit test environments.
+          return;
         }
+
+        notifyWorldSimTickCommitted(projectId, resolvedPath, result);
+      } catch (err) {
+        warnWorldSimSafe(
+          {
+            projectId,
+            projectPath: resolvedPath,
+            episodeId: payload.episodeId,
+            triggerKind: payload.triggerKind,
+            err: err instanceof Error ? err.message : String(err),
+          },
+          'worldSimV2: scheduled WorldClockEngine.runTick failed (non-blocking)',
+        );
       }
     };
 
@@ -2566,48 +2623,23 @@ export function handlePostWorldGenerationPublishWorldSimV2(input: {
     }
 
     const doc = loadProjectDocOptional(resolvedDir);
-    if (!doc) {
-      return { reconciled, tickScheduled: false };
-    }
-
+    if (!doc) return { reconciled, tickScheduled: false };
     const autonomy = resolveProjectAutonomySnapshot(input.projectId, doc);
-    if (autonomy.effectiveAutonomyMode === 'passive_ledger' || autonomy.isLegacySilentFallback) {
+    if (
+      autonomy.effectiveAutonomyMode === 'passive_ledger' ||
+      autonomy.isLegacySilentFallback ||
+      typeof desktopAgent.evaluateWorldSimTickTrigger !== 'function'
+    ) {
       return { reconciled, tickScheduled: false };
     }
 
-    if (typeof desktopAgent.evaluateWorldSimTickTrigger !== 'function') {
-      return { reconciled, tickScheduled: false };
-    }
-
-    const outlineV2 = doc.outline_v2 as
-      | {
-          phases?: ReadonlyArray<{
-            id?: string;
-            story_units?: ReadonlyArray<{
-              id?: string;
-              start_episode_index?: number;
-              end_episode_index?: number;
-            }>;
-          }>;
-          story_units?: ReadonlyArray<{
-            id?: string;
-            start_episode_index?: number;
-            end_episode_index?: number;
-          }>;
-        }
-      | undefined;
-    const legacyOutline = (doc as Record<string, unknown>).outline as
-      | {
-          phases?: ReadonlyArray<{
-            id?: string;
-            story_units?: ReadonlyArray<{
-              id?: string;
-              start_episode_index?: number;
-              end_episode_index?: number;
-            }>;
-          }>;
-        }
-      | undefined;
+    type UnitRef = { id?: string; start_episode_index?: number; end_episode_index?: number };
+    type OutlineLike = {
+      phases?: ReadonlyArray<{ id?: string; story_units?: ReadonlyArray<UnitRef> }>;
+      story_units?: ReadonlyArray<UnitRef>;
+    };
+    const outlineV2 = doc.outline_v2 as OutlineLike | undefined;
+    const legacyOutline = (doc as Record<string, unknown>).outline as OutlineLike | undefined;
 
     const triggerDecision = desktopAgent.evaluateWorldSimTickTrigger({
       episodeId: input.episodeId,
@@ -2652,21 +2684,20 @@ export function handlePostWorldGenerationPublishWorldSimV2(input: {
       manifestedCount: totalManifested,
     };
 
-    // 清除此前同一章节旧代未消费的去重令牌，确保本次新发布能正常排程。
+    // 清除此前同一章节旧代未消费的去重令牌，注入本章新落盘 writes 供涟漪投影使用。
     recentAutoScheduledGenerations.delete(key);
+    recentPublishTriggerWrites.delete(key);
+    if (input.writes.length > 0)
+      recentPublishTriggerWrites.set(key, { atMs: Date.now(), writes: input.writes });
     const tickPromise = Promise.resolve(scheduler(tickPayload)).catch((err) => {
-      try {
-        getLogger().warn(
-          {
-            projectId: input.projectId,
-            episodeId: input.episodeId,
-            err: err instanceof Error ? err.message : String(err),
-          },
-          'worldSimV2: post-publish scheduled tick rejected cleanly',
-        );
-      } catch {
-        // Ignore logger unavailability.
-      }
+      warnWorldSimSafe(
+        {
+          projectId: input.projectId,
+          episodeId: input.episodeId,
+          err: err instanceof Error ? err.message : String(err),
+        },
+        'worldSimV2: post-publish scheduled tick rejected cleanly',
+      );
     });
     // 在调用 scheduler 之后记录去重令牌，防止紧随其后的 world-merge-node 对同一 generation 重复排程。
     recentAutoScheduledGenerations.set(key, {
@@ -2677,18 +2708,14 @@ export function handlePostWorldGenerationPublishWorldSimV2(input: {
 
     return { reconciled, tickScheduled: true, tickPromise };
   } catch (err) {
-    try {
-      getLogger().warn(
-        {
-          projectId: input.projectId,
-          episodeId: input.episodeId,
-          err: err instanceof Error ? err.message : String(err),
-        },
-        'worldSimV2: post-publish world generation hook failed cleanly (non-blocking)',
-      );
-    } catch {
-      // Ignore logger unavailability in unit test environments.
-    }
+    warnWorldSimSafe(
+      {
+        projectId: input.projectId,
+        episodeId: input.episodeId,
+        err: err instanceof Error ? err.message : String(err),
+      },
+      'worldSimV2: post-publish world generation hook failed cleanly (non-blocking)',
+    );
     return { reconciled: emptyReconcile, tickScheduled: false };
   }
 }
@@ -2904,12 +2931,13 @@ export async function runWorldSimTickForSourceUpdate(input: {
   if (!doc)
     return { ok: true, skipped: true, detail: 'project document unavailable; world-sim skipped' };
   const autonomy = resolveProjectAutonomySnapshot(input.projectId, doc);
-  if (autonomy.effectiveAutonomyMode === 'passive_ledger' || autonomy.isLegacySilentFallback)
+  if (autonomy.effectiveAutonomyMode === 'passive_ledger' || autonomy.isLegacySilentFallback) {
     return {
       ok: true,
       skipped: true,
       detail: 'world-sim-disabled (passive_ledger / legacy silent fallback)',
     };
+  }
   const existingTick = listWorldSimTicks(input.projectId, { status: 'committed' }).find(
     (t) => t.asOfEpisodeId === input.episodeId,
   );
@@ -2923,30 +2951,22 @@ export async function runWorldSimTickForSourceUpdate(input: {
   if (typeof desktopAgent.createWorldClockEngine !== 'function') {
     return { ok: true, skipped: true, detail: 'world-sim engine unavailable in current runtime' };
   }
-  const ports = createShellWorldClockEnginePorts(resolvedPath, {
-    asOfEpisodeId: input.episodeId,
-  });
-  const engine = desktopAgent.createWorldClockEngine(ports);
-  const result = await engine.runTick({
-    projectId: input.projectId,
-    triggerKind: 'manual',
-    asOfEpisodeId: input.episodeId,
-    storyTimeDeltaDays: WORLD_SIM_V2_DEFAULT_STORY_TIME_DELTA_DAYS,
-    reason: `source-update:${input.episodeId}`,
-  });
+  const result = await runShellWorldSimTick(
+    resolvedPath,
+    { asOfEpisodeId: input.episodeId },
+    {
+      projectId: input.projectId,
+      triggerKind: 'manual',
+      asOfEpisodeId: input.episodeId,
+      storyTimeDeltaDays: WORLD_SIM_V2_DEFAULT_STORY_TIME_DELTA_DAYS,
+      reason: `source-update:${input.episodeId}`,
+    },
+  );
   if (!result.ok) {
     return { ok: false, error: result.error ?? 'world-sim tick execution failed' };
   }
   if (result.tick) {
-    sendWorldSimV2Changed({
-      projectId: input.projectId,
-      projectPath: resolvedPath,
-      kind: 'tick-committed',
-      tickId: result.tick.tickId,
-    });
-    if (result.customTableMutations.length > 0) {
-      sendWorldChanged({ projectId: input.projectId, kind: 'backfill' });
-    }
+    notifyWorldSimTickCommitted(input.projectId, resolvedPath, result);
     return {
       ok: true,
       tickId: result.tick.tickId,
@@ -3363,52 +3383,28 @@ export function registerWorldSimV2Ipc(options?: RegisterWorldSimV2IpcOptions): (
     schema: worldSimV2RunManualTickInputSchema,
     mode: 'billing',
     handler: async ({ projectId }, parsed): Promise<WorldSimV2RunManualTickResult> => {
-      const ports = createShellWorldClockEnginePorts(parsed.projectPath, {
-        llm: options?.llm,
-        ...(options?.currentModelRef !== undefined
-          ? { currentModelRef: options.currentModelRef }
-          : {}),
-        ...(options?.createFallbackLlm ? { createFallbackLlm: options.createFallbackLlm } : {}),
-        ...(options?.readModelConfig ? { readModelConfig: options.readModelConfig } : {}),
-        createCheckpoint: createCheckpointFn,
-        asOfEpisodeId: parsed.asOfEpisodeId,
-      });
-      const result = await desktopAgent.createWorldClockEngine(ports).runTick({
-        projectId,
-        triggerKind: 'manual',
-        ...(parsed.asOfEpisodeId ? { asOfEpisodeId: parsed.asOfEpisodeId } : {}),
-        storyTimeDeltaDays: parsed.storyTimeDeltaDays ?? WORLD_SIM_V2_DEFAULT_STORY_TIME_DELTA_DAYS,
-        ...(parsed.reason ? { reason: parsed.reason } : {}),
-      });
-      if (!result.ok)
-        return {
-          ok: false,
-          ...(result.blockedAuditLogs.length > 0
-            ? { blockedAuditLogs: result.blockedAuditLogs }
-            : {}),
-          error: result.error ?? '手动世界推演失败',
-        };
+      const result = await runShellWorldSimTick(
+        parsed.projectPath,
+        { ...options, createCheckpoint: createCheckpointFn, asOfEpisodeId: parsed.asOfEpisodeId },
+        {
+          projectId,
+          triggerKind: 'manual',
+          ...(parsed.asOfEpisodeId ? { asOfEpisodeId: parsed.asOfEpisodeId } : {}),
+          storyTimeDeltaDays:
+            parsed.storyTimeDeltaDays ?? WORLD_SIM_V2_DEFAULT_STORY_TIME_DELTA_DAYS,
+          ...(parsed.reason ? { reason: parsed.reason } : {}),
+        },
+      );
+      const blocked = result.blockedAuditLogs.length
+        ? { blockedAuditLogs: result.blockedAuditLogs }
+        : {};
+      if (!result.ok) return { ok: false, ...blocked, error: result.error ?? '手动世界推演失败' };
       const dashboard = buildWorldSimDashboardState(projectId, parsed.projectPath, {
         ...(parsed.asOfEpisodeId ? { targetEpisodeId: parsed.asOfEpisodeId } : {}),
+        syncAmendments: true,
       });
-      if (result.tick) {
-        sendWorldSimV2Changed({
-          projectId,
-          projectPath: parsed.projectPath,
-          kind: 'tick-committed',
-          tickId: result.tick.tickId,
-        });
-        if (result.customTableMutations.length > 0)
-          sendWorldChanged({ projectId, kind: 'backfill' });
-      }
-      return {
-        ok: true,
-        ...(result.tick ? { tick: result.tick } : {}),
-        dashboard,
-        ...(result.blockedAuditLogs.length > 0
-          ? { blockedAuditLogs: result.blockedAuditLogs }
-          : {}),
-      };
+      notifyWorldSimTickCommitted(projectId, parsed.projectPath, result);
+      return { ok: true, ...(result.tick ? { tick: result.tick } : {}), dashboard, ...blocked };
     },
   });
 
@@ -3551,7 +3547,9 @@ export function registerWorldSimV2Ipc(options?: RegisterWorldSimV2IpcOptions): (
       }
       const res = rollbackSimTick(projectId, parsed.simTickId);
       if (!res.rolledBack) return { ok: false, error: res.error ?? '无可回滚的暗流推演记录' };
-      const dashboard = buildWorldSimDashboardState(projectId, parsed.projectPath);
+      const dashboard = buildWorldSimDashboardState(projectId, parsed.projectPath, {
+        syncAmendments: true,
+      });
       sendWorldSimV2Changed({
         projectId,
         projectPath: parsed.projectPath,
@@ -3700,13 +3698,12 @@ export function registerWorldSimV2Ipc(options?: RegisterWorldSimV2IpcOptions): (
           error: '设定卡字段（asset_cards）已启用字段锁，已拦截晋升修改；请先解除字段锁后再操作',
         };
       }
-      if (isAssetCardLocked(targetCard)) {
-        const scope = resolveAssetCardLockScope(targetCard);
+      if (isAssetCardLocked(targetCard) && resolveAssetCardLockScope(targetCard) === 'full_card') {
         return {
           ok: false,
           characterId: targetCard.id,
           blockedByLock: true,
-          error: `角色「${targetCard.name}」已启用作者锁定（${scope}），已拦截晋升修改；请先解除锁定后再操作`,
+          error: `角色「${targetCard.name}」已启用整卡锁定（full_card），已拦截晋升修改；请先切换为核心锁定或解除锁定后再操作`,
         };
       }
       const nowIso = new Date().toISOString();

@@ -15,7 +15,7 @@ vi.mock('electron', () => ({
   app: { getPath: () => process.env.TEMP ?? os.tmpdir(), isPackaged: false },
   ipcMain: { handle: vi.fn() },
 }));
-vi.mock('../main/ipc/configIpc', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => state.config,
 }));
 vi.mock('../main/ipc/clientIdentity', () => ({
@@ -24,12 +24,12 @@ vi.mock('../main/ipc/clientIdentity', () => ({
 vi.mock('../main/ipc/agentImageParts', () => ({
   resolveImageParts: async (messages: unknown) => messages,
 }));
-vi.mock('../main/runtime/piDurable/nativeOneShotRouting', () => ({
+vi.mock('@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting', () => ({
   runRoutedHostContextOneShot: vi.fn(() => {
     throw new Error('unexpected native routing');
   }),
 }));
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }),
 }));
 vi.mock('node:os', async (original) => {
@@ -43,16 +43,16 @@ import {
   handleGenerateText,
   handleGenerateTextStream,
 } from '../main/ipc/modelGatewayIpc';
-import { _resetBreakerForTest } from '../main/ipc/circuitBreaker';
-import { runWithModelRetryObserver } from '../main/model/modelRetryContext';
-import { createAntigravityAcpAdapter } from '../main/runtime/cliBridge/antigravityAcpAdapter';
-import { disposeAntigravityAcpHostPool } from '../main/runtime/cliBridge/antigravityAcpHostPool';
-import { resetAcpSchedulersForTest } from '../main/runtime/cliBridge/antigravityAcpScheduler';
+import { _resetBreakerForTest } from '@closure/shell-core/ipc/circuitBreaker';
+import { runWithModelRetryObserver } from '@closure/shell-core/model/modelRetryContext';
+import { createAntigravityAcpAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpAdapter';
+import { disposeAntigravityAcpHostPool } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpHostPool';
+import { resetAcpSchedulersForTest } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpScheduler';
 import { createAgyBridgeRegistry } from '../main/ipc/agyBridge';
 import {
   bindPreparedReleaseValidation,
   registerNativeReleaseValidation,
-} from '../main/runtime/cliBridge/nativeReleaseGuard';
+} from '@closure/pi-runtime-host/runtime/cliBridge/nativeReleaseGuard';
 import { acpAgent, acpInput, acpMemoryWire } from './antigravityAcpFixture';
 
 function okJsonResponse(text: string): Response {

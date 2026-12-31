@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { rmBestEffort } from './rmBestEffort';
 
 // This adapter has no registry DB consumer; retain the shared teardown without opening a DB.
-vi.mock('../main/db/index', () => ({ closeDb: () => undefined }));
+vi.mock('@closure/storage-engine/db', () => ({ closeDb: () => undefined }));
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -75,7 +75,7 @@ describe('bundled production ChatGPT OAuth admission', () => {
       vi.stubGlobal('fetch', fetcher);
       const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
       // Native require loads the emitted CJS, not Vitest's transformed production source.
-      const bundled: typeof import('../main/auth/chatgpt/piOAuth') = requireFromTest(bundleFile);
+      const bundled: typeof import('@closure/pi-runtime-host/auth/chatgpt/piOAuth') = requireFromTest(bundleFile);
       const driver = bundled.createPiChatGPTOAuthDriver({ fetch: fetcher, openExternal });
       await expect(
         driver.login({

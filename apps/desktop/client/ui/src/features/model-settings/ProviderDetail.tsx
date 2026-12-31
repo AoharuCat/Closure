@@ -1,20 +1,24 @@
 import { useId, useState } from 'react';
-import { isCliProtocol, isGoogleProtocol, type ProviderTag } from '@closure/shared-contracts';
+import {
+  DEFAULT_REQUEST_TIMEOUT_POLICY,
+  isCliProtocol,
+  isGoogleProtocol,
+  type ModelCapability,
+  type ProviderTag,
+  type RequestTimeoutPolicy,
+} from '@closure/shared-contracts';
 import {
   Badge,
   Button,
   FluentIcon,
   Input,
-  MessageBar,
-  MessageBarActions,
-  MessageBarBody,
   Radio,
   RadioGroup,
   Select,
   Switch,
   Tooltip,
 } from '../../shared/components/fluent';
-import { StatusIndicator } from '../../shared/components/feedback';
+import { StatusIndicator, AlertBanner, InlineNotice } from '../../shared/components/feedback';
 import { AgyCliUpgradeAdvisory } from './AgyCliUpgradeAdvisory';
 import { CustomHeadersEditor } from './CustomHeadersEditor';
 import { LocalServiceSetting } from './LocalServiceSetting';
@@ -31,6 +35,8 @@ import { ChatGPTConnectionSection } from './ChatGPTConnectionSection';
 import { DecisionConnectionSection } from './DecisionConnectionSection';
 import { GoogleConnectionSection } from './GoogleConnectionSection';
 import { ProviderModelList } from './ProviderModelList';
+import { createManualModelEntry } from './ProviderManualModelForm';
+import { RequestTimeoutField } from './RequestTimeoutField';
 import { CliConsentSection } from './CliConsentSection';
 import { CodexLoginSection } from './CodexLoginSection';
 import {
@@ -45,13 +51,20 @@ import { isKeylessLocalHttp, isStoredProviderApiKey } from './localLoopback';
 import { emptyModelDefaults, emptyModelPricing, type KeyDraft, type KeyDraftHeader } from './utils';
 type Props = {
   lib: ModelLibraryState & ModelLibraryActions;
+  requestTimeoutPolicy?: RequestTimeoutPolicy;
   /** 面包屑「模型」：返回列表（脏态确认由页面负责）。 */
   onBack: () => void;
   onSave: () => void;
   t: (key: string, vars?: Record<string, string | number>) => string;
 };
 /** 供应商详情子页：连接组 + 模型组 + 底部操作条；编辑先进草稿，保存落盘，删除即时生效。 */
-export function ProviderDetail({ lib, onBack, onSave, t }: Props) {
+export function ProviderDetail({
+  lib,
+  requestTimeoutPolicy = DEFAULT_REQUEST_TIMEOUT_POLICY,
+  onBack,
+  onSave,
+  t,
+}: Props) {
   const dockRef = useProviderActionClearance();
   const { draft } = lib;
   const isNew = !lib.selectedKey;
@@ -81,7 +94,6 @@ export function ProviderDetail({ lib, onBack, onSave, t }: Props) {
     apiKey: useId(),
     cli: useId(),
     config: useId(),
-    timeout: useId(),
     streaming: useId(),
     verifySsl: useId(),
     clientIdentity: useId(),
@@ -103,22 +115,11 @@ export function ProviderDetail({ lib, onBack, onSave, t }: Props) {
     draft.verifySsl ||
     draft.localService === true;
   const onChange = (values: Partial<KeyDraft>) => lib.updateDraft(values);
-  const addDecisionModel = (id: string, alias: string) => {
+  const addManualModel = (id: string, alias: string, capability: ModelCapability) => {
     const trimmedId = id.trim();
-    if (!trimmedId || draft.models.some((m) => m.id === trimmedId)) return;
+    if (!trimmedId || draft.models.some((m) => m.id.trim() === trimmedId)) return;
     onChange({
-      models: [
-        ...draft.models,
-        {
-          id: trimmedId,
-          alias: alias.trim() || trimmedId,
-          capability: 'decision',
-          enabled: true,
-          defaults: emptyModelDefaults(),
-          extraBody: '',
-          pricing: emptyModelPricing(),
-        },
-      ],
+      models: [...draft.models, createManualModelEntry(trimmedId, alias, capability, isDecision)],
     });
   };
   const updateHeader = (index: number, values: Partial<KeyDraftHeader>) => {
@@ -161,6 +162,31 @@ export function ProviderDetail({ lib, onBack, onSave, t }: Props) {
   const identityOverridden = draft.customHeaders.some(
     (h) => h.name.trim().toLowerCase() === 'user-agent',
   );
+  const providerTagCard =
+    draft.protocol !== 'codex-cli' ? (
+      <SettingsCard
+        icon={<FluentIcon name="shield" />}
+        header={t('settings.providerTag')}
+        description={t('settings.providerTagDesc')}
+        layout="stacked"
+        action={
+          <RadioGroup
+            layout="horizontal"
+            aria-label={t('settings.providerTag')}
+            value={draft.providerTag ?? ''}
+            onChange={(_, data) =>
+              onChange({
+                providerTag: data.value ? (data.value as ProviderTag) : undefined,
+              })
+            }
+          >
+            <Radio value="" label={t('settings.providerTagNone')} />
+            <Radio value="low-moderation" label={t('settings.providerTagLowModeration')} />
+            <Radio value="unmoderated" label={t('settings.providerTagUnmoderated')} />
+          </RadioGroup>
+        }
+      />
+    ) : null;
   if (
     draft.protocol === 'codex-cli' &&
     draft.models.length > 0 &&
@@ -185,9 +211,15 @@ export function ProviderDetail({ lib, onBack, onSave, t }: Props) {
         className="provider-detail-header"
         title={
           <nav className="provider-breadcrumb" aria-label={t('settings.breadcrumb')}>
-            <button type="button" className="provider-breadcrumb__root" onClick={onBack}>
+            <Button
+              appearance="transparent"
+              size="small"
+              type="button"
+              className="provider-breadcrumb__root"
+              onClick={onBack}
+            >
               {t('settings.modelConfig')}
-            </button>
+            </Button>
             <FluentIcon
               name="chevronRight"
               className="provider-breadcrumb__sep"
@@ -309,19 +341,11 @@ export function ProviderDetail({ lib, onBack, onSave, t }: Props) {
                   }
                 />
               ) : null}
-              <SettingsCard
-                header={t('settings.keyTimeoutSeconds')}
-                labelFor={ids.timeout}
-                action={
-                  <Input
-                    id={ids.timeout}
-                    className="provider-field provider-field--narrow"
-                    inputMode="numeric"
-                    value={draft.timeoutSeconds}
-                    placeholder="60"
-                    onChange={(e) => onChange({ timeoutSeconds: e.target.value })}
-                  />
-                }
+              <RequestTimeoutField
+                draft={draft}
+                onChange={onChange}
+                requestTimeoutPolicy={requestTimeoutPolicy}
+                t={t}
               />
               {draft.decision?.backend !== 'semif' || draft.verifySsl ? (
                 <SettingsCard
@@ -380,39 +404,30 @@ export function ProviderDetail({ lib, onBack, onSave, t }: Props) {
                 </Select>
               }
             />
-            {!isCli && draft.protocol !== 'codex-cli' ? (
-              <SettingsCard
-                icon={<FluentIcon name="shield" />}
-                header={t('settings.providerTag')}
-                description={t('settings.providerTagDesc')}
-                layout="stacked"
-                action={
-                  <RadioGroup
-                    layout="horizontal"
-                    aria-label={t('settings.providerTag')}
-                    value={draft.providerTag ?? ''}
-                    onChange={(_, data) =>
-                      onChange({
-                        providerTag: data.value ? (data.value as ProviderTag) : undefined,
-                      })
-                    }
-                  >
-                    <Radio value="" label={t('settings.providerTagNone')} />
-                    <Radio value="low-moderation" label={t('settings.providerTagLowModeration')} />
-                    <Radio value="unmoderated" label={t('settings.providerTagUnmoderated')} />
-                  </RadioGroup>
-                }
-              />
-            ) : null}
+            {!isCli ? providerTagCard : null}
             {draft.protocol === 'openai-chatgpt' ? (
-              <ChatGPTConnectionSection
+              <>
+                <ChatGPTConnectionSection
+                  draft={draft}
+                  onChange={onChange}
+                  onSyncCatalogModels={lib.syncChatGPTCatalogModels}
+                  t={t}
+                />
+                <RequestTimeoutField
+                  draft={draft}
+                  onChange={onChange}
+                  requestTimeoutPolicy={requestTimeoutPolicy}
+                  t={t}
+                  showIcon
+                />
+              </>
+            ) : isGoogleProtocol(draft.protocol) ? (
+              <GoogleConnectionSection
                 draft={draft}
                 onChange={onChange}
-                onSyncCatalogModels={lib.syncChatGPTCatalogModels}
+                requestTimeoutPolicy={requestTimeoutPolicy}
                 t={t}
               />
-            ) : isGoogleProtocol(draft.protocol) ? (
-              <GoogleConnectionSection draft={draft} onChange={onChange} t={t} />
             ) : isCli ? (
               <>
                 {draft.protocol === 'codex-cli' ? (
@@ -481,16 +496,22 @@ export function ProviderDetail({ lib, onBack, onSave, t }: Props) {
                     lib.cliLoginHint &&
                     !lib.refreshing
                   ) ? (
-                    <p role="status">
+                    <InlineNotice intent="neutral" compact animated={false} role="status">
                       {lib.refreshing
                         ? t('settings.cliChecking')
                         : lib.cliDiscovery
                           ? t(`settings.cliStatus.${lib.cliDiscovery.status}`)
                           : t('settings.cliNotChecked')}
-                    </p>
+                    </InlineNotice>
                   ) : null}
                   {lib.cliLoginHint && draft.protocol !== 'codex-cli' ? (
-                    <p role="status" className="cli-login-inline-hint">
+                    <InlineNotice
+                      intent="neutral"
+                      compact
+                      animated={false}
+                      role="status"
+                      className="cli-login-inline-hint"
+                    >
                       <span>{t('settings.cliLoginProviderHint')}</span>
                       {draft.protocol === 'antigravity-cli' &&
                         antigravityAcpDiagnosticMessage(lib.cliDiscovery?.detail, t) && (
@@ -499,7 +520,7 @@ export function ProviderDetail({ lib, onBack, onSave, t }: Props) {
                             · {antigravityAcpDiagnosticMessage(lib.cliDiscovery?.detail, t)}
                           </span>
                         )}
-                    </p>
+                    </InlineNotice>
                   ) : null}
                   {agyCatalogNote ? (
                     <p className="cli-channel-catalog-note">{agyCatalogNote}</p>
@@ -601,19 +622,12 @@ export function ProviderDetail({ lib, onBack, onSave, t }: Props) {
                   ) : null}
                 </SettingsCard>
                 {lib.cliLoginHint && draft.protocol === 'codex-cli' ? (
-                  <MessageBar
-                    layout="multiline"
-                    intent="warning"
-                    role="status"
-                    className="provider-message"
-                  >
-                    <MessageBarBody>
-                      <span>
-                        {managedCodexErrorMessage(lib.cliDiscovery?.detail, t) ??
-                          t('settings.cliLoginProviderHint')}
-                      </span>
-                    </MessageBarBody>
-                  </MessageBar>
+                  <AlertBanner intent="warning" role="status" className="provider-message">
+                    <span>
+                      {managedCodexErrorMessage(lib.cliDiscovery?.detail, t) ??
+                        t('settings.cliLoginProviderHint')}
+                    </span>
+                  </AlertBanner>
                 ) : null}
                 <SettingsCard
                   icon={<FluentIcon name="code" />}
@@ -653,33 +667,7 @@ export function ProviderDetail({ lib, onBack, onSave, t }: Props) {
                     />
                   }
                 />
-                {draft.protocol !== 'codex-cli' ? (
-                  <SettingsCard
-                    icon={<FluentIcon name="shield" />}
-                    header={t('settings.providerTag')}
-                    description={t('settings.providerTagDesc')}
-                    layout="stacked"
-                    action={
-                      <RadioGroup
-                        layout="horizontal"
-                        aria-label={t('settings.providerTag')}
-                        value={draft.providerTag ?? ''}
-                        onChange={(_, data) =>
-                          onChange({
-                            providerTag: data.value ? (data.value as ProviderTag) : undefined,
-                          })
-                        }
-                      >
-                        <Radio value="" label={t('settings.providerTagNone')} />
-                        <Radio
-                          value="low-moderation"
-                          label={t('settings.providerTagLowModeration')}
-                        />
-                        <Radio value="unmoderated" label={t('settings.providerTagUnmoderated')} />
-                      </RadioGroup>
-                    }
-                  />
-                ) : null}
+                {providerTagCard}
                 {/* ToS 灰区风险备注——文案单源 settings.cliTosRiskNote。 */}
                 {draft.protocol === 'antigravity-cli' ? (
                   <SettingsCard
@@ -813,19 +801,11 @@ export function ProviderDetail({ lib, onBack, onSave, t }: Props) {
                       </Select>
                     }
                   />
-                  <SettingsCard
-                    header={t('settings.keyTimeoutSeconds')}
-                    labelFor={ids.timeout}
-                    action={
-                      <Input
-                        id={ids.timeout}
-                        className="provider-field provider-field--narrow"
-                        inputMode="numeric"
-                        value={draft.timeoutSeconds}
-                        placeholder="60"
-                        onChange={(e) => onChange({ timeoutSeconds: e.target.value })}
-                      />
-                    }
+                  <RequestTimeoutField
+                    draft={draft}
+                    onChange={onChange}
+                    requestTimeoutPolicy={requestTimeoutPolicy}
+                    t={t}
                   />
                   <SettingsCard
                     header={t('settings.keyStreamingDisabled')}
@@ -886,7 +866,7 @@ export function ProviderDetail({ lib, onBack, onSave, t }: Props) {
         onUpdateModel={lib.updateModelEntry}
         onRemoveModel={lib.removeModelEntry}
         onFillNovelAiPreset={fillNovelAiPreset}
-        onAddDecisionModel={addDecisionModel}
+        onAddModel={addManualModel}
         savedKeyId={lib.selectedKey?.id ?? null}
         dirty={lib.dirty}
         t={t}
@@ -895,25 +875,15 @@ export function ProviderDetail({ lib, onBack, onSave, t }: Props) {
       {/* 底部固定操作条：保存结果提示就在按钮上方（始终在视口内）。 */}
       <div className="provider-action-dock" ref={dockRef}>
         {lib.saveError ? (
-          <MessageBar
-            layout="multiline"
+          <AlertBanner
             intent="error"
             role="alert"
             className="provider-message provider-save-error"
+            onDismiss={lib.dismissSaveError}
+            dismissLabel={t('settings.dismiss')}
           >
-            <MessageBarBody>{lib.saveError}</MessageBarBody>
-            <MessageBarActions
-              containerAction={
-                <Button
-                  appearance="transparent"
-                  size="small"
-                  icon={<FluentIcon name="close" />}
-                  aria-label={t('settings.dismiss')}
-                  onClick={lib.dismissSaveError}
-                />
-              }
-            />
-          </MessageBar>
+            {lib.saveError}
+          </AlertBanner>
         ) : null}
         <div className="provider-action-bar">
           <span className="provider-action-bar__status" role="status">

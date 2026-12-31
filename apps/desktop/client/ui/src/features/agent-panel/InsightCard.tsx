@@ -1,8 +1,10 @@
+import './agent-chain-review.css';
 import { useId, useState, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../../shared/store/appStore';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { CollapseMotion } from '../../shared/components/motion';
+import { Button } from '../../shared/components/fluent';
 
 /**
  * Story 3.7：InsightCard 统一洞察卡（design D2）。
@@ -148,24 +150,28 @@ export function InsightCard({
           </span>
           <span className="insight-card-actions">
             {onApply ? (
-              <button
+              <Button
+                appearance="transparent"
+                size="small"
                 type="button"
                 className="insight-card-btn insight-card-btn--apply"
                 onClick={onApply}
                 disabled={applyDisabled}
               >
                 {t(applyLabel ?? 'agent.insight.apply')}
-              </button>
+              </Button>
             ) : null}
             {onIgnore ? (
-              <button
+              <Button
+                appearance="transparent"
+                size="small"
                 type="button"
                 className="insight-card-btn insight-card-btn--ignore"
                 onClick={onIgnore}
                 disabled={ignoreDisabled}
               >
                 {t('agent.insight.ignore')}
-              </button>
+              </Button>
             ) : null}
             <button
               type="button"

@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { NativePipelineOperationOptions } from '../main/ipc/toolHandlers/nativePipelineOperation';
+import type { NativePipelineOperationOptions } from '@closure/pi-runtime-host/ipc/toolHandlers/nativePipelineOperation';
 
 const fixture = vi.hoisted(() => {
   const fs = require('node:fs');
@@ -49,10 +49,10 @@ import {
   getMaterialRow,
   registerMaterial,
 } from '../main/db/materialIndexer';
-import { closeDb, getDb } from '../main/db';
-import { ensureProject, getProject } from '../main/db/projectRepository';
-import { allowPath, issueTransientFileGrant } from '../main/ipc/pathGuard';
-import { registerShowcaseSenderProjectResolver } from '../main/ipc/showcaseExecutionPolicy';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { ensureProject, getProject } from '@closure/storage-engine/db/projectRepository';
+import { allowPath, issueTransientFileGrant } from '@closure/shell-core/core/pathGuard';
+import { registerShowcaseSenderProjectResolver } from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { installMaterialLLMCore } from '../main/ipc/toolHandlers/materialIngest';
 import { MATERIAL_ONLINE_CATEGORIES } from '@closure/shared-contracts';
 import { rmBestEffort } from './rmBestEffort';

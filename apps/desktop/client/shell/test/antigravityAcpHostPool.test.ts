@@ -10,8 +10,8 @@ import {
   type SessionConfigOption,
 } from '@agentclientprotocol/sdk/unstable';
 import type { CliPreparedTurn, CliTurnCallbacks, CliTurnInput } from '@closure/shared-contracts';
-import type { AgyMcpRuntime } from '../main/runtime/cliBridge/antigravityMcpRuntime';
-import type { prepareAgyAcpLaunch } from '../main/runtime/cliBridge/antigravityAcpLaunch';
+import type { AgyMcpRuntime } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityMcpRuntime';
+import type { prepareAgyAcpLaunch } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpLaunch';
 
 const isolated = vi.hoisted(() => ({
   home: `${process.env.TEMP ?? process.cwd()}/closure-acp-host-pool-bootstrap`,
@@ -28,7 +28,7 @@ vi.mock('node:os', async (original) => {
   };
   return { ...actual, homedir, default: { ...actual, homedir } };
 });
-vi.mock('../main/db/sqliteVecVectorStore', () => ({
+vi.mock('@closure/storage-engine/db/sqliteVecVectorStore', () => ({
   SqliteVecVectorStore: { open: isolated.vector },
 }));
 vi.mock('../main/ipc/toolExecution', () => ({
@@ -44,11 +44,11 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
     throw new Error('unexpected HTTP');
   },
 }));
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }),
 }));
 
-import { createAntigravityAcpAdapter } from '../main/runtime/cliBridge/antigravityAcpAdapter';
+import { createAntigravityAcpAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpAdapter';
 import {
   computeAcpBinaryKey,
   createAntigravityAcpHostPool,
@@ -56,16 +56,16 @@ import {
   disposeAntigravityAcpHostPool,
   isImageCapabilityKnownUnsupported,
   markImageCapabilityUnsupported,
-} from '../main/runtime/cliBridge/antigravityAcpHostPool';
+} from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpHostPool';
 import {
   AcpAdaptiveConcurrencyGate,
   resetAcpSchedulersForTest,
-} from '../main/runtime/cliBridge/antigravityAcpScheduler';
+} from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpScheduler';
 import { createAgyBridgeRegistry } from '../main/ipc/agyBridge';
 import {
   bindPreparedReleaseValidation,
   registerNativeReleaseValidation,
-} from '../main/runtime/cliBridge/nativeReleaseGuard';
+} from '@closure/pi-runtime-host/runtime/cliBridge/nativeReleaseGuard';
 import { acpAgent, acpInput, acpMemoryWire, deferred } from './antigravityAcpFixture';
 
 const modelOptions: SessionConfigOption[] = [

@@ -1,8 +1,13 @@
 import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
-import { readSourceUpdateActionHistoryInTx } from './sourceUpdateResumeFacts';
+import { readSourceUpdateActionHistoryInTx } from '@closure/pi-runtime-host/runtime/piDurable/sourceUpdateResumeFacts';
+import {
+  queryChildBindingsByParentSessionInTx,
+  queryOccurrencesByProducerSessionInTx,
+  type BindingMemberRow,
+} from '@closure/pi-runtime-host/runtime/piDurable/hostSchemaIndexes';
 import { projectSourceUpdateLastResult } from './sourceUpdateResultProjection';
-import { MODEL_RETRY_REVISION } from './nativeModelRetry';
-import { openNativeReadonlyStorage } from './nativeReadonlySnapshot';
+import { MODEL_RETRY_REVISION } from '@closure/pi-runtime-host/runtime/piDurable/nativeModelRetry';
+import { openNativeReadonlyStorage } from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlySnapshot';
 import { existsSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import {
@@ -17,24 +22,17 @@ import {
   type WorkbenchSourceUpdateReadInput,
   type WorkbenchSourceUpdateView,
 } from '@closure/shared-contracts';
-import { assertSafePath, normalizeProjectKey } from '../../ipc/pathGuard';
+import { assertSafePath, normalizeProjectKey } from '@closure/shell-core/core/pathGuard';
 import { readNativeChapterProjectDocumentWithSha } from '../nativeChapterSourceReceipt';
-import { nativeSourceHash, nativeSourceJson } from './nativeOperationTool';
-import {
-  isPlainObject,
-  readRunBudgetFromBindingJson,
-  sameRunBudgetBindingBlock,
-} from './runBudget';
+import { nativeSourceHash, nativeSourceJson } from '@closure/shell-core/core/storeRuntimeCore';
+import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
 import {
   OPERATION_REVISION,
   OPERATION_ORIGIN_REVISION,
-  parseNativeOperationSnapshot,
-} from './nativeOperation';
-import { readTurnControls } from './piBlobStore';
-import { nativeEnhancedRole, type NativeEnhancedAttemptBinding } from './nativeEnhancedAttempts';
-import { readNativeEnhancedGoalState } from './nativeEnhancedGoalStore';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { readNativeSourceUpdateInTx, SOURCE_UPDATE_ACTION_KIND } from './sourceUpdateActions';
-import type { BetterSqliteTransactionContext } from './sqliteAdapter';
+import { qualifySourceUpdateEnhancedMemberInTx } from './sourceUpdateEnhancedMemberRead';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 
 const fail = (reason: string): never => {
   throw new Error(`native-source-update-${reason}`);
@@ -53,11 +51,20 @@ function openRead(projectPath: string) {
   return { ...opened, tx };
 }
 
+interface SourceUpdateBatchReadCache {
+  readonly bindings: readonly BindingMemberRow[];
+  readonly effects: readonly ({ occurrence_key: string; authority_json: string } & Record<
+    string,
+    unknown
+  >)[];
+}
+
 /** Exact original and factual native members only. Callers own the read snapshot. */
 export function projectNativeSourceUpdateInTx(
   tx: Reader,
   input: WorkbenchSourceUpdateReadInput,
   actor: string,
+  batchCache?: SourceUpdateBatchReadCache,
 ): WorkbenchSourceUpdateView {
   const original = readNativeSourceUpdateInTx(tx, { operation: input.operation, actor });
   const { artifact, conversationId, packetHash, submission, entry } = original;
@@ -81,11 +88,12 @@ export function projectNativeSourceUpdateInTx(
   // The root write itself is not a model task. Child memberships are selected
   // through their frozen original parent-operation binding before facts page.
   const memberIds = new Set([conversationId]);
-  const bindings = tx.allSync<{
-    conversation_id: string;
-    request_id: string;
-    binding_json: string;
-  }>('SELECT conversation_id,request_id,binding_json FROM closure_pi_bindings LIMIT 32769');
+  const bindings =
+    batchCache?.bindings ??
+    queryChildBindingsByParentSessionInTx(tx, [input.operation.sessionId], {
+      includeOriginMembers: true,
+      limit: 32769,
+    });
   if (bindings.length > 32768) return fail('history-membership-window-exhausted');
   for (const row of bindings) {
     const binding: unknown = JSON.parse(row.binding_json);
@@ -105,120 +113,19 @@ export function projectNativeSourceUpdateInTx(
         ? JSON.parse(revisions[OPERATION_ORIGIN_REVISION])
         : undefined;
     if (
-      isPlainObject(origin) &&
-      origin.kind === 'operation' &&
-      origin.enhanced !== undefined &&
-      nativeSourceHash(origin.operation) === nativeSourceHash(input.operation)
+      qualifySourceUpdateEnhancedMemberInTx({
+        tx,
+        operation: input.operation,
+        actor,
+        conversationId,
+        original,
+        row,
+        binding,
+        revisions,
+        snapshot,
+        origin,
+      })
     ) {
-      // Admission already issued this private selection under the original
-      // operation. A history read proves its persisted goal, map, assignment and
-      // account; it neither reissues authority nor makes its records public.
-      const reject = (): never => {
-        throw new Error('native-source-update-history-enhanced-member-mismatch', {
-          cause: {
-            conversationId: row.conversation_id,
-            requestId: row.request_id,
-            invocationKey: isPlainObject(snapshot) ? snapshot.rootInvocationKey : undefined,
-          },
-        });
-      };
-      const capture = artifact.modelCapture?.enhancedGeneration;
-      const enhancement = origin.enhanced;
-      if (!capture || !isPlainObject(enhancement) || !isPlainObject(enhancement.ref))
-        return reject();
-      const ref = enhancement.ref;
-      if (
-        nativeSourceHash(ref.operation) !== nativeSourceHash(input.operation) ||
-        !artifact.packet.selections.some((item) => ref.goalKey === `world:${item.chapterId}`) ||
-        origin.role !== 'source-update-world' ||
-        enhancement.role !== origin.role ||
-        origin.toolOccurrence !== undefined ||
-        !isPlainObject(binding) ||
-        binding.conversationId !== row.conversation_id ||
-        binding.requestId !== row.request_id ||
-        !isPlainObject(binding.authority) ||
-        binding.authority.actor !== actor ||
-        binding.authority.projectPath !== input.operation.projectPath
-      )
-        return reject();
-      const attempt = enhancement as unknown as NativeEnhancedAttemptBinding;
-      const goal = readNativeEnhancedGoalState(tx, attempt.ref)?.state;
-      const block = readRunBudgetFromBindingJson(row.binding_json);
-      const rootBlock = readRunBudgetFromBindingJson(JSON.stringify(original.binding));
-      if (
-        !goal ||
-        goal.family !== 'world-extraction' ||
-        goal.input?.role !== origin.role ||
-        block.kind !== 'block' ||
-        rootBlock.kind !== 'block' ||
-        !sameRunBudgetBindingBlock(block.block, rootBlock.block) ||
-        !revisions ||
-        revisions['origin-parent-conversation'] !== conversationId
-      )
-        return reject();
-      const selected = nativeEnhancedRole(
-        artifact.modelCapture!.roles['source-update-world'],
-        capture,
-        attempt,
-      );
-      const expected =
-        attempt.phase === 'tvd'
-          ? {
-              ...selected,
-              toolCandidates: [...(selected.toolCandidates ?? []), ...(goal.solverTools ?? [])],
-            }
-          : selected;
-      const controls: unknown =
-        typeof revisions['closure.turn-controls'] === 'string'
-          ? readTurnControls(revisions['closure.turn-controls'], {
-              projectPath: input.operation.projectPath,
-            })
-          : undefined;
-      if (
-        !isPlainObject(controls) ||
-        nativeSourceHash(controls.modelRef ?? null) !== nativeSourceHash(selected.modelRef) ||
-        nativeSourceHash(controls.generation ?? null) !== nativeSourceHash(selected.generation) ||
-        nativeSourceHash(controls.fallbacks ?? null) !== nativeSourceHash(selected.fallbacks) ||
-        controls.thinkingLevel !== selected.thinkingLevel ||
-        controls.permissionMode !== selected.permissionMode ||
-        (attempt.phase === 'tvd' && !goal.solverTools) ||
-        !Array.isArray(controls.toolManifest) ||
-        controls.toolManifest.some(
-          (tool) =>
-            !expected.toolCandidates?.some(
-              (candidate) => nativeSourceHash(candidate) === nativeSourceHash(tool),
-            ),
-        )
-      )
-        return reject();
-      const mapping = tx.allSync<{
-        business_id: string;
-        parent_business_id: string | null;
-        map_kind: string;
-      }>(
-        "SELECT business_id,parent_business_id,map_kind FROM closure_pi_session_map WHERE project_path=? AND conversation_id=? AND map_kind IN ('oneshot','child')",
-        input.operation.projectPath,
-        row.conversation_id,
-      );
-      if (mapping.length !== 1) return reject();
-      if (snapshot !== undefined) {
-        const member = parseNativeOperationSnapshot(revisions[OPERATION_REVISION]);
-        if (
-          member.sessionId !== mapping[0].business_id ||
-          member.originalRequestId !== row.request_id ||
-          member.rootRole !== origin.role ||
-          nativeSourceHash(member.parentOperation ?? null) !==
-            nativeSourceHash({ operation: input.operation, role: origin.role }) ||
-          nativeSourceHash(member.enhancedGeneration ?? null) !== nativeSourceHash(capture) ||
-          nativeSourceHash(member.roles[origin.role] ?? null) !== nativeSourceHash(expected)
-        )
-          return reject();
-      } else if (
-        attempt.phase !== 'tvd' ||
-        mapping[0].map_kind !== 'child' ||
-        mapping[0].parent_business_id !== input.operation.sessionId
-      )
-        return reject();
       continue; // Qualified private member, deliberately outside public facts.
     }
     if (
@@ -312,9 +219,11 @@ export function projectNativeSourceUpdateInTx(
     if (isPlainObject(outcome) && Object.hasOwn(outcome, 'nativeDecision')) continue;
     add('attempt', row.attempt_id, row.conversation_id, row);
   }
-  const effects = tx.allSync<
-    { occurrence_key: string; authority_json: string } & Record<string, unknown>
-  >('SELECT * FROM closure_pi_occurrences LIMIT 32769');
+  const effects =
+    batchCache?.effects ??
+    queryOccurrencesByProducerSessionInTx<
+      { occurrence_key: string; authority_json: string } & Record<string, unknown>
+    >(tx, [input.operation.sessionId], { limit: 32769 });
   if (effects.length > 32768 || all.length > 131072)
     return fail('history-effects-window-exhausted');
   for (const row of effects) {
@@ -443,12 +352,12 @@ export function findNativeSourceUpdatesDetached(
       before = Number(cursor.before);
     }
     const clauses = [
-      "json_extract(e.record,'$.kind')=?",
+      `json_extract(e.record,'$.kind')='${SOURCE_UPDATE_ACTION_KIND}'`,
       'e.id<?',
       'm.project_path=?',
       "m.map_kind='oneshot'",
     ];
-    const params: Array<string | number> = [SOURCE_UPDATE_ACTION_KIND, before, input.projectPath];
+    const params: Array<string | number> = [before, input.projectPath];
     if (input.actionId) {
       clauses.push("json_extract(e.record,'$.data.packet.actionId')=?");
       params.push(input.actionId);
@@ -460,14 +369,25 @@ export function findNativeSourceUpdatesDetached(
       params.push(...input.chapterIds);
     }
     const limit = input.limit ?? 20;
-    // Selection happens in SQLite before paging, including chapters past the
-    // first twenty. This is the existing entries/map store, not another index.
     const rows = opened.tx.allSync<{ id: number; business_id: string; request_id: string }>(
-      `SELECT e.id,m.business_id,s.request_id FROM entries e JOIN closure_pi_session_map m ON m.conversation_id=CAST(e.conversation_id AS TEXT) JOIN submissions s ON json_extract(s.record,'$.entry')=e.id WHERE ${clauses.join(' AND ')} ORDER BY e.id DESC LIMIT ?`,
+      `SELECT e.id,m.business_id,s.request_id FROM entries e CROSS JOIN closure_pi_session_map m ON m.conversation_id=CAST(e.conversation_id AS TEXT) CROSS JOIN submissions s ON json_extract(s.record,'$.entry')=+e.id WHERE ${clauses.join(' AND ')} ORDER BY e.id DESC LIMIT ?`,
       ...params,
       limit + 1,
     );
-    const items = rows.slice(0, limit).map((row) => {
+    const pageRows = rows.slice(0, limit);
+    const pageSessionIds = [...new Set(pageRows.map((row) => row.business_id))];
+    const sharedBindings = queryChildBindingsByParentSessionInTx(opened.tx, pageSessionIds, {
+      includeOriginMembers: true,
+      limit: 32769,
+    });
+    const sharedEffects = queryOccurrencesByProducerSessionInTx<
+      { occurrence_key: string; authority_json: string } & Record<string, unknown>
+    >(opened.tx, pageSessionIds, { limit: 32769 });
+    const batchCache: SourceUpdateBatchReadCache | undefined =
+      sharedBindings.length <= 32768 && sharedEffects.length <= 32768
+        ? { bindings: sharedBindings, effects: sharedEffects }
+        : undefined;
+    const items = pageRows.map((row) => {
       const requestId: unknown = row.request_id;
       if (typeof requestId !== 'string') return fail('find-original-corrupt');
       const {
@@ -485,6 +405,7 @@ export function findNativeSourceUpdatesDetached(
           limit: 1,
         },
         actor,
+        batchCache,
       );
       return view;
     });

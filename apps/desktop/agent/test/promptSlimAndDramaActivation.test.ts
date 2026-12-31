@@ -17,12 +17,12 @@ import {
   buildMainRunConfig,
   UNIFIED_METHODOLOGY_RADAR_SEGMENT,
 } from '../src/runtime/workflow/systemPrompt';
-import { buildLeaderHighFrequencyToolMap } from '../src/runtime/workflow/roleToolGuides';
+import { buildLeaderHighFrequencyToolMap } from '../src/runtime/workflow/leaderToolMapData';
+import { appendSessionStateNote } from '../src/runtime/workflow/sessionStateNote';
 import {
-  appendSessionStateNote,
   collectColdStartMethodologyCandidates,
   computeCurrentMethodologyJudgeInput,
-} from '../src/runtime/workflow/sessionStateNote';
+} from '../src/runtime/workflow/sessionStateSettingPrefixAndJudges';
 import { __clearMethodologyRecommendationCachesForTest } from '../src/runtime/methodologyRecommendation';
 import { __clearResearchRecommendationCachesForTest } from '../src/runtime/researchRecommendation';
 import { createWorkflowRuntime } from '../src/runtime/workflow';
@@ -107,7 +107,7 @@ describe('Wave B: pi.system slimming, false cold-start unlock, 0-LLM philosophy 
     expect(toolMapBytes).toBeLessThanOrEqual(6_000);
 
     // Leader persona & silent drama activation intact
-    expect(cfgA.systemPrompt).toContain('## 主 Agent 对话人设与共创立场');
+    expect(cfgA.systemPrompt).toContain('## 自然人话沟通准则');
     expect(UNIFIED_METHODOLOGY_RADAR_SEGMENT).toContain('静默调用');
     expect(UNIFIED_METHODOLOGY_RADAR_SEGMENT).not.toContain('仅在作者同意或明确需要时');
   });

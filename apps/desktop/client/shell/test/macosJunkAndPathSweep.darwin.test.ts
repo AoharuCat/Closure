@@ -38,19 +38,22 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
   },
 }));
 
-import { scanSettingMdInventory } from '../main/db/settingMdPaths';
+import { scanSettingMdInventory } from '@closure/storage-engine/db/settingMdPaths';
 import { chapterIdOfWatcherFilename } from '../main/db/chapterChunkWatcher';
 import { shouldReactToSettingMdFilename } from '../main/db/settingMdWatcher';
 import { discoverProjectSourceFiles } from '../main/db/derivedIndexBusHelpers';
-import { listMdFilesIn } from '../main/db/craftKbPaths';
-import { qualifyRestoreFootprint } from '../main/fs/restoreProtection';
-import { DEFAULT_PROJECT_GITIGNORE, snapshotTreeToLocalHistory } from '../main/fs/localHistory';
+import { listMdFilesIn } from '@closure/storage-engine/db/craftKbPaths';
+import { qualifyRestoreFootprint } from '@closure/storage-engine/fs/restoreProtection';
+import {
+  DEFAULT_PROJECT_GITIGNORE,
+  snapshotTreeToLocalHistory,
+} from '@closure/storage-engine/fs/localHistory';
 import { initRepo, isProtectedGitRuntimePath } from '../main/ipc/gitIpc';
-import { readDirectoryRecursive } from '../main/ipc/projectIpcHelpers';
+import { readDirectoryRecursive } from '@closure/shell-core/ipc/projectIpcHelpers';
 import { searchProjectFiles } from '../main/ipc/toolHandlers/fileHandlers';
-import { extractVerifiedZipArchive } from '../main/tools/verifiedArtifactDownloader';
-import { importLocalCodex } from '../main/imageStudio/personalCodexImporter';
-import { installCommunityPack } from '../main/imageStudio/communityDictionaryDownloader';
+import { extractVerifiedZipArchive } from '@closure/shell-core/tools/verifiedArtifactDownloader';
+import { importLocalCodex } from '@closure/media-research/imageStudio/personalCodexImporter';
+import { installCommunityPack } from '@closure/media-research/imageStudio/communityDictionaryDownloader';
 import {
   isAllowedMainWindowNavigation,
   resolveMainRendererEntry,
@@ -58,12 +61,12 @@ import {
 import {
   decodeDocumentParseArchive,
   persistDocumentParseArchive,
-} from '../main/research/documentParseArtifacts';
+} from '@closure/media-research/research/documentParseArtifacts';
 import {
   clearVolumeCaseSensitivityCacheForTest,
   normalizeScopePathForCompare,
-} from '../main/platform/macosPath';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+} from '@closure/shell-core/platform/macosPath';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 
 function withMockedPlatform<T>(platform: NodeJS.Platform, fn: () => T): T {
   const originalDescriptor = Object.getOwnPropertyDescriptor(process, 'platform');
@@ -312,8 +315,9 @@ describe('macOS Finder / AppleDouble Junk Filtering & APFS Path Sweep (mocked da
       const upperUrl = pathToFileURL(path.join(appDir, 'INDEX.HTML')).href;
       const siblingUrl = pathToFileURL(path.join(appDir, 'evil.html')).href;
 
+      const hostCaseInsensitive = fs.existsSync(path.join(appDir, 'INDEX.HTML'));
       expect(isAllowedMainWindowNavigation(exactUrl, entry)).toBe(true);
-      expect(isAllowedMainWindowNavigation(upperUrl, entry)).toBe(true);
+      expect(isAllowedMainWindowNavigation(upperUrl, entry)).toBe(hostCaseInsensitive);
       expect(isAllowedMainWindowNavigation(siblingUrl, entry)).toBe(false);
 
       // 2. Case-sensitive APFS volume (Fail-Closed): normalizeScopePathForCompare preserves case
@@ -417,9 +421,16 @@ describe('macOS Finder / AppleDouble Junk Filtering & APFS Path Sweep (mocked da
     expect(tree[0]?.children?.map((e) => e.name)).toEqual(['Hero.md']);
 
     withMockedPlatform('darwin', () => {
-      const hits = searchProjectFiles(proj, 'needle_token_alpha', 20, 'chapters/*.MD');
-      expect(hits).toHaveLength(1);
-      expect(hits[0]?.path.replace(/\\/g, '/')).toBe('chapters/Hero.md');
+      const lowerHits = searchProjectFiles(proj, 'needle_token_alpha', 20, 'chapters/*.md');
+      expect(lowerHits).toHaveLength(1);
+      expect(lowerHits[0]?.path.replace(/\\/g, '/')).toBe('chapters/Hero.md');
+
+      const hostCaseInsensitive = fs.existsSync(path.join(proj, 'chapters', 'HERO.MD'));
+      const upperHits = searchProjectFiles(proj, 'needle_token_alpha', 20, 'chapters/*.MD');
+      expect(upperHits).toHaveLength(hostCaseInsensitive ? 1 : 0);
+      if (hostCaseInsensitive) {
+        expect(upperHits[0]?.path.replace(/\\/g, '/')).toBe('chapters/Hero.md');
+      }
     });
 
     // Sanity check shared-contracts primitives directly

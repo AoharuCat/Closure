@@ -1,25 +1,28 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { hashProjectDocumentOnDiskSync } from '@closure/storage-engine/sync/projectShardedReader';
 import {
   assignmentModelRef,
   type MethodologyRecommendationReadOptions,
   type WorkflowRuntime,
 } from '@closure/desktop-agent';
 import type { NativeDialoguePorts } from '@closure/shared-contracts';
-import { getLogger } from '../logger';
-import { readModelConfigFromDisk, readTaskModelSlots } from './configIpc';
+import { getLogger } from '@closure/shell-core/logger';
+import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
+import { readTaskModelSlots } from '@closure/shell-core/config/taskModelSlots';
 import {
   enrichSlotAssignment,
   resolveDefaultNativeModelRef,
   resolveModel,
-} from './modelGatewayIpc';
-import { assertWithinProject, normalizeProjectKey } from './pathGuard';
-import { isShowcaseSandboxTarget, ShowcaseSandboxReadonlyError } from './showcaseExecutionPolicy';
+} from '@closure/pi-runtime-host/runtime/modelGateway/modelResolution';
+import { assertWithinProject, normalizeProjectKey } from '@closure/shell-core/core/pathGuard';
+import {
+  isShowcaseSandboxTarget,
+  ShowcaseSandboxReadonlyError,
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   createNativePipelineOperation,
   type NativePipelineOperation,
-} from './toolHandlers/nativePipelineOperation';
+} from '@closure/pi-runtime-host/ipc/toolHandlers/nativePipelineOperation';
 
 export function createMethodologyMaintenanceRead(input: {
   runtime: WorkflowRuntime;
@@ -52,8 +55,9 @@ export function createMethodologyMaintenanceRead(input: {
         ) {
           throw new Error('native-methodology-maintenance-source-unavailable');
         }
-        const projectFile = join(input.projectPath, 'project.yaml');
-        assertWithinProject(input.projectPath, projectFile);
+        const projectDigest = hashProjectDocumentOnDiskSync(input.projectPath, {
+          assertPath: (filePath) => assertWithinProject(input.projectPath, filePath),
+        });
         return createHash('sha256')
           .update(
             JSON.stringify([
@@ -61,7 +65,7 @@ export function createMethodologyMaintenanceRead(input: {
               session.projectPath,
               session.messages,
               session.contextState,
-              readFileSync(projectFile, 'utf8'),
+              projectDigest,
               readTaskModelSlots(),
               readModelConfigFromDisk(),
             ]),

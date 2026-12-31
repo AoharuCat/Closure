@@ -1,3 +1,7 @@
+import {
+  resolveSceneEpisodeIds,
+  resolveSceneLocationIds,
+} from '@closure/shared-contracts/renderer';
 import { useEffect, useMemo, useState } from 'react';
 import {
   VISUAL_ASSET_CLASSES,
@@ -8,20 +12,15 @@ import {
   type VisualDirectorPolicy,
   type VisualOpportunityCandidate,
 } from '@closure/shared-contracts';
-import {
-  Badge,
-  Button,
-  Field,
-  MessageBar,
-  MessageBarBody,
-  Select,
-} from '../../../../shared/components/fluent';
+import { Badge, Button, Field, Select } from '../../../../shared/components/fluent';
 import { visualStudioApi } from '../../../../shared/api/visualStudioApi';
 import { useAppStore } from '../../../../shared/store/appStore';
+import { useVisualStudioStore } from '../../../../shared/store/visualStudioStore';
 import { isSandboxShowcaseMeta } from '../../../tour/sandboxGuard';
 import { buildDirectorCandidatePrompt, estimateVisualBatchAnlas } from './visualStudioWave6Helpers';
 import { formatVisualDirectorCandidateRationale } from './visualDirectorI18n';
 import type { LoadIntoComposerTabPayload } from './visualStudioDraftStore';
+import { AlertBanner } from '../../../../shared/components/feedback';
 
 export interface VisualDirectorBoardProps {
   projectId: string;
@@ -44,15 +43,9 @@ const CADENCE_LABEL_KEY: Record<VisualCadencePreset, string> = {
 };
 
 function mapAssetClassToOperationKind(assetClass: VisualAssetClass) {
-  switch (assetClass) {
-    case 'book_cover':
-    case 'volume_cover':
-      return 'cover_render' as const;
-    case 'lighting_variant':
-      return 'img2img' as const;
-    default:
-      return 'generate' as const;
-  }
+  if (assetClass === 'book_cover' || assetClass === 'volume_cover') return 'cover_render' as const;
+  if (assetClass === 'lighting_variant') return 'img2img' as const;
+  return 'generate' as const;
 }
 
 const EMPTY_ASSET_CARDS: Record<string, unknown>[] = [];
@@ -99,13 +92,13 @@ export function VisualDirectorBoard({
   onLoadIntoComposerTab,
   t,
 }: VisualDirectorBoardProps) {
-  const policy = useAppStore((s) => s.visualDirectorPolicy);
-  const cadence = useAppStore((s) => s.visualDirectorCadence);
-  const plan = useAppStore((s) => s.visualDirectorPlan);
-  const loading = useAppStore((s) => s.visualDirectorLoading);
-  const error = useAppStore((s) => s.visualDirectorError);
-  const stylePacks = useAppStore((s) => s.visualStylePacks);
-  const visualAssets = useAppStore((s) => s.visualAssets);
+  const policy = useVisualStudioStore((s) => s.visualDirectorPolicy);
+  const cadence = useVisualStudioStore((s) => s.visualDirectorCadence);
+  const plan = useVisualStudioStore((s) => s.visualDirectorPlan);
+  const loading = useVisualStudioStore((s) => s.visualDirectorLoading);
+  const error = useVisualStudioStore((s) => s.visualDirectorError);
+  const stylePacks = useVisualStudioStore((s) => s.visualStylePacks);
+  const visualAssets = useVisualStudioStore((s) => s.visualAssets);
   const currentProject = useAppStore((s) => s.currentProject);
   const isReadOnly = isSandboxShowcaseMeta(currentProject);
   const novelChapters = useAppStore((s) => s.novelChapters);
@@ -123,12 +116,14 @@ export function VisualDirectorBoard({
     return EMPTY_ASSET_CARDS;
   });
 
-  const refreshVisualDirectorPlan = useAppStore((s) => s.refreshVisualDirectorPlan);
-  const runVisualDirectorAssessment = useAppStore((s) => s.runVisualDirectorAssessment);
-  const updateVisualDirectorPolicy = useAppStore((s) => s.updateVisualDirectorPolicy);
-  const updateVisualDirectorCadence = useAppStore((s) => s.updateVisualDirectorCadence);
-  const dismissVisualDirectorCandidate = useAppStore((s) => s.dismissVisualDirectorCandidate);
-  const refreshVisualOperationQueue = useAppStore((s) => s.refreshVisualOperationQueue);
+  const refreshVisualDirectorPlan = useVisualStudioStore((s) => s.refreshVisualDirectorPlan);
+  const runVisualDirectorAssessment = useVisualStudioStore((s) => s.runVisualDirectorAssessment);
+  const updateVisualDirectorPolicy = useVisualStudioStore((s) => s.updateVisualDirectorPolicy);
+  const updateVisualDirectorCadence = useVisualStudioStore((s) => s.updateVisualDirectorCadence);
+  const dismissVisualDirectorCandidate = useVisualStudioStore(
+    (s) => s.dismissVisualDirectorCandidate,
+  );
+  const refreshVisualOperationQueue = useVisualStudioStore((s) => s.refreshVisualOperationQueue);
 
   const [classFilter, setClassFilter] = useState<'all' | VisualAssetClass>('all');
   const [tierFilter, setTierFilter] = useState<'all' | 'S' | 'A' | 'B' | 'C'>('all');
@@ -182,20 +177,26 @@ export function VisualDirectorBoard({
     const locationSceneCount = new Map<string, number>();
     const scenesByEpisode = new Map<string, Record<string, unknown>[]>();
 
+    const knownLocationCardIds = new Set(
+      assetCards
+        .filter((c) => c.type === 'location' && typeof c.id === 'string')
+        .map((c) => c.id as string),
+    );
     for (const node of sceneNodes) {
-      const epKey = String(node.episodeId ?? node.chapterId ?? node.id ?? '');
+      const epKey = resolveSceneEpisodeIds(node)[0] ?? String(node.chapterId ?? node.id ?? '');
       if (epKey) {
         const list = scenesByEpisode.get(epKey) ?? [];
         list.push(node);
         scenesByEpisode.set(epKey, list);
       }
+      for (const locRef of resolveSceneLocationIds(node, { locationCardIds: knownLocationCardIds }))
+        locationSceneCount.set(locRef, (locationSceneCount.get(locRef) ?? 0) + 1);
       const refs = Array.isArray(node.assetRefs) ? node.assetRefs : [];
       for (const ref of refs) {
         if (typeof ref !== 'string' || !ref.trim()) continue;
         const episodes = charEpisodesByCard.get(ref) ?? new Set<string>();
         episodes.add(epKey || String(node.id ?? 'scene'));
         charEpisodesByCard.set(ref, episodes);
-        locationSceneCount.set(ref, (locationSceneCount.get(ref) ?? 0) + 1);
       }
     }
 
@@ -717,17 +718,9 @@ export function VisualDirectorBoard({
         </div>
       </div>
 
-      {error && (
-        <MessageBar intent="error">
-          <MessageBarBody>{error}</MessageBarBody>
-        </MessageBar>
-      )}
+      {error && <AlertBanner intent="error">{error}</AlertBanner>}
 
-      {statusMessage && (
-        <MessageBar intent="success">
-          <MessageBarBody>{statusMessage}</MessageBarBody>
-        </MessageBar>
-      )}
+      {statusMessage && <AlertBanner intent="success">{statusMessage}</AlertBanner>}
 
       {/* Topological DAG Execution Order */}
       {plan && plan.executionOrder.length > 0 && (

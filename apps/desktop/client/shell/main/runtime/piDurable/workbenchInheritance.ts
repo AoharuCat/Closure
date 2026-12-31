@@ -1,7 +1,7 @@
 import type { WorkbenchEffect } from '@closure/shared-contracts';
 import { readNativeWorkbenchTaskOrigin } from './nativeWorkbenchTaskOrigin';
-import type { ClosurePiAuthority } from './authority';
-import type { BetterSqliteTransactionContext } from './sqliteAdapter';
+import type { ClosurePiAuthority } from '@closure/pi-runtime-host/runtime/piDurable/authority';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 
 /** Fresh native ancestry is the only grant inheritance route. Own discussion state caps a child. */
 export function assertWorkbenchInheritedEffect(

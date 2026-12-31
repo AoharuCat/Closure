@@ -3,10 +3,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createStore } from 'zustand/vanilla';
 import type { ChapterReviewMetadata, RunChapterChainSummary } from '@closure/shared-contracts';
 import {
-  createChapterReviewSlice,
+  useChapterReviewStore,
   metadataFromPausedSummary,
   projectResearchReviewHistory,
-} from '../src/shared/store/chapterReviewSlice';
+  type ChapterReviewState,
+} from '../src/shared/store/chapterReviewStore';
+import { useAppStore } from '../src/shared/store/appStore';
 import { rememberSessionProject, __clearAgentEventTracks } from '../src/shared/store/agentEvents';
 import type { EscalateFindingsEntry } from '../src/shared/store/chainTimeline';
 import { runProjectResets } from '../src/shared/store/resetRegistry';
@@ -27,19 +29,58 @@ const review: ChapterReviewMetadata = {
   },
   resumeOptions: ['redo', 'abort'],
 };
-type TestState = ReturnType<Parameters<typeof createChapterReviewSlice>[1]> & {
+type TestState = ChapterReviewState & {
+  currentProject: { path: string } | null;
+  agentSessionId: string | null;
+  setPendingPatch: ReturnType<typeof vi.fn>;
+  switchAgentSession: ReturnType<typeof vi.fn>;
+  resolvedLocale: string;
   escalateFindingsBySession: Record<string, EscalateFindingsEntry>;
 };
+const APP_KEYS = new Set([
+  'currentProject',
+  'agentSessionId',
+  'setPendingPatch',
+  'switchAgentSession',
+  'resolvedLocale',
+  'escalateFindingsBySession',
+  'chainRunBySession',
+  'chainRunAnchorByProject',
+  'interruptedWorkItems',
+]);
 function fixture(meta = review) {
-  const store = createStore<TestState>()((...args) => ({
-    ...createChapterReviewSlice(...args),
-    currentProject: { path: '/p' },
+  runProjectResets({ reason: 'switch', previousProjectPath: null, nextProjectPath: '/p' });
+  useChapterReviewStore.setState({
+    pausedReviewBySession: {},
+    reviewPresentationUnavailableBySession: {},
+    reviewResumingBySession: {},
+    reviewResumeErrorBySession: {},
+    reviewSelectionBySession: {},
+    compiledIntentBySession: {},
+    intentCompilingBySession: {},
+    intentCompileErrorBySession: {},
+  });
+  useAppStore.setState({
+    currentProject: { path: '/p' } as never,
     agentSessionId: 's',
-    setPendingPatch: vi.fn(),
-    switchAgentSession: vi.fn(async () => undefined),
+    setPendingPatch: vi.fn() as never,
+    switchAgentSession: vi.fn(async () => undefined) as never,
     resolvedLocale: 'en-US',
     escalateFindingsBySession: {},
-  }));
+    chainRunBySession: {},
+  });
+  const store = {
+    getState: () =>
+      ({ ...useAppStore.getState(), ...useChapterReviewStore.getState() }) as unknown as TestState,
+    setState: (partial: Record<string, unknown> | ((st: TestState) => Record<string, unknown>)) => {
+      const obj = typeof partial === 'function' ? partial(store.getState()) : partial;
+      const appP: Record<string, unknown> = {};
+      const domP: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(obj)) (APP_KEYS.has(k) ? appP : domP)[k] = v;
+      if (Object.keys(appP).length) useAppStore.setState(appP as never);
+      if (Object.keys(domP).length) useChapterReviewStore.setState(domP as never);
+    },
+  };
   store.getState().setPausedReview('s', meta);
   return store;
 }
@@ -214,6 +255,7 @@ describe('ordinary redo has explicit consumption results', () => {
   it('path normalization does not mistake the same Windows project for a switch', async () => {
     const store = fixture();
     store.setState({ currentProject: { path: 'C:/Novel' } });
+    store.getState().setPausedReview('s', review);
     const pending = deferred<RunChapterChainSummary>();
     api.resumeChapterChain.mockReturnValue(pending.promise);
     const result = store.getState().reviewRedo('方向', 's');

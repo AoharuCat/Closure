@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CliGenerationMessage, PiNativeToolSpec } from '@closure/shared-contracts';
 import type { Message } from '@earendil-works/pi-ai';
-import type { AcpMultiplexSessionHandle } from '../main/runtime/cliBridge/antigravityAcpClient';
-import { mapTranscriptToWire } from '../main/runtime/piDurable/modelsGateway';
+import type { AcpMultiplexSessionHandle } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpClient';
+import { mapTranscriptToWire } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import {
   areAcpToolFacesEqual,
   buildAcpSessionAffinityKey,
@@ -14,7 +14,7 @@ import {
   hashCliGenerationMessage,
   isSafeNonSecurityToolShrink,
   type PoolableAcpMcpHttp,
-} from '../main/runtime/cliBridge/antigravityAcpSessionPool';
+} from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpSessionPool';
 
 interface FakeSessionBundle {
   readonly handle: AcpMultiplexSessionHandle;

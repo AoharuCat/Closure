@@ -4,7 +4,7 @@ import path from 'node:path';
 import JSZip from 'jszip';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { materialSchema } from '@closure/shared-contracts';
-import type { DocumentParseJob, DocumentParseOriginal } from '../main/research/documentParseJob';
+import type { DocumentParseJob, DocumentParseOriginal } from '@closure/media-research/research/documentParseJob';
 
 const f = vi.hoisted(() => ({
   home: '',
@@ -26,7 +26,7 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
   resolveEmbeddingModel: () => null,
   resolveRerankModel: () => null,
 }));
-vi.mock('../main/research/documentParseNativeStore', () => ({
+vi.mock('@closure/media-research/research/documentParseNativeStore', () => ({
   createDocumentParseNativeStore: () => ({
     list: async () => {
       f.onList?.();
@@ -36,8 +36,8 @@ vi.mock('../main/research/documentParseNativeStore', () => ({
     write: f.write,
   }),
 }));
-vi.mock('../main/research/docParserConfigV2', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../main/research/docParserConfigV2')>()),
+vi.mock('@closure/media-research/research/docParserConfigV2', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@closure/media-research/research/docParserConfigV2')>()),
   captureDocumentParserConfig: () => ({
     revision: f.revision,
     mode: 'online',
@@ -55,26 +55,26 @@ vi.mock('../main/research/docParserConfigV2', async (importOriginal) => ({
   },
 }));
 
-import { closeDb, getDb } from '../main/db/index';
+import { closeDb, getDb } from '@closure/storage-engine/db';
 import { bindGlobalMaterialOwner, upsertMaterialRow } from '../main/db/materialIndexer';
 import { materialIdFor } from '../main/ipc/toolHandlers/materialIngest';
 import { observeSourceLive } from '../main/fs/sourceObserver';
 import { readMaterialEvidence } from '../main/db/retrievalMaterialEvidence';
 import { queryCraftHandler } from '../main/ipc/toolHandlers/closureCraftHandlers';
-import { captureDocumentParserConfig } from '../main/research/docParserConfigV2';
-import { readDocumentParseSource } from '../main/research/documentParseSource';
-import { documentParseRecipe, newDocumentParseJob } from '../main/research/documentParseJob';
+import { captureDocumentParserConfig } from '@closure/media-research/research/docParserConfigV2';
+import { readDocumentParseSource } from '@closure/media-research/research/documentParseSource';
+import { documentParseRecipe, newDocumentParseJob } from '@closure/media-research/research/documentParseJob';
 import {
   decodeDocumentParseArchive,
   persistDocumentParseArchive,
   documentParseManifestHash,
-} from '../main/research/documentParseArtifacts';
+} from '@closure/media-research/research/documentParseArtifacts';
 import {
   registerDocumentParseNativeOwner,
   type DocumentParseNativeOwnerRegistration,
 } from '../main/research/documentParseService';
 import type { ToolHandlerContext } from '../main/ipc/toolHandlers/types';
-import type { ClosurePiDurableRuntime } from '../main/runtime/piDurable/factory';
+import type { ClosurePiDurableRuntime } from '@closure/pi-runtime-host/runtime/piDurable/factory';
 import type { GlobalMaterialOwnerRuntime } from '../main/runtime/piDurable/globalMaterialOwner';
 import { boot, fixture } from './piDurable/globalMaterialOwnerFixture';
 

@@ -1,4 +1,14 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  lazy,
+  memo,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../../shared/store/appStore';
 import { useI18n } from '../../shared/i18n/useI18n';
@@ -13,10 +23,16 @@ import {
   useDismissedEnhancedGoalIds,
 } from '../../shared/components/enhanced';
 import { useEnhancedGenerationRuntimeStore } from '../../shared/store/enhancedGenerationRuntimeStore';
+import {
+  getSourceUpdatesMode,
+  subscribeDomainActiveRuns,
+} from '../../shared/store/domainActiveRunRegistry';
+import { openSourceUpdatesLazy } from '../../shared/store/openSourceUpdatesLazy';
 import { useToastStore } from '../../shared/store/toastStore';
 import { formatShortcut, formatShortcutTokens } from '../../shared/platform/macosShortcuts';
 import type { ProjectHydrationProgressEvent } from '../../shared/store/chapterDiskDerivation';
 import { sameProjectPath } from '../../shared/store/projectRunBusy';
+import { countAwaitingAuthorSessions } from '../agent-panel/authorGateState';
 import { flushAllBeforeSaveOrCommit } from '../../shared/hooks/useCloseGuard';
 import { subscribeDocumentVisibility } from '../../shared/hooks/createProjectResource';
 
@@ -39,43 +55,24 @@ function formatHydrationLabel(
     typeof progress.current === 'number' &&
     typeof progress.total === 'number' &&
     progress.total > 0;
-  switch (progress.phase) {
-    case 'shell':
-      return t('statusBar.hydrationShell');
-    case 'chapters':
-      return hasCounts
-        ? t('statusBar.hydrationChaptersCount', {
-            current: progress.current!,
-            total: progress.total!,
-          })
-        : t('statusBar.hydrationChapters');
-    case 'sources':
-      return hasCounts
-        ? t('statusBar.hydrationSourcesCount', {
-            current: progress.current!,
-            total: progress.total!,
-          })
-        : t('statusBar.hydrationSources');
-    case 'indexing':
-      return hasCounts
-        ? t('statusBar.hydrationIndexingCount', {
-            current: progress.current!,
-            total: progress.total!,
-          })
-        : t('statusBar.hydrationIndexing');
-    case 'ready':
-    default:
-      return '';
-  }
+  const counts = hasCounts ? { current: progress.current!, total: progress.total! } : undefined;
+  const map: Record<string, [string, string?]> = {
+    shell: ['statusBar.hydrationShell'],
+    chapters: ['statusBar.hydrationChapters', 'statusBar.hydrationChaptersCount'],
+    sources: ['statusBar.hydrationSources', 'statusBar.hydrationSourcesCount'],
+    indexing: ['statusBar.hydrationIndexing', 'statusBar.hydrationIndexingCount'],
+  };
+  const entry = map[progress.phase];
+  if (!entry) return '';
+  return counts && entry[1] ? t(entry[1], counts) : t(entry[0]);
 }
 
-export function StatusBar() {
+export const StatusBar = memo(function StatusBar() {
   const {
     activeSessionRunning,
     agentError,
     agentAwaitingCount,
-    activeFilePath,
-    openFiles,
+    hasActiveFile,
     resolvedLocale,
     activePage,
     mainView,
@@ -89,13 +86,17 @@ export function StatusBar() {
     setGitDirtyCount,
   } = useAppStore(
     useShallow((s) => ({
-      activeSessionRunning: s.activeSessionRunning,
+      activeSessionRunning:
+        s.activeSessionRunning ||
+        Boolean(
+          s.agentSessionId &&
+            (s.agentRunStates?.[s.agentSessionId]?.phase === 'running' ||
+              s.chainRunBySession?.[s.agentSessionId]?.status === 'running'),
+        ),
       agentError: s.agentError,
-      agentAwaitingCount:
-        (s.agentSessionId ? (s.pendingQuestionsBySession?.[s.agentSessionId]?.length ?? 0) : 0) +
-        (s.agentSessionId && s.pendingToolConfirmBySession?.[s.agentSessionId] ? 1 : 0),
-      activeFilePath: s.activeFilePath,
-      openFiles: s.openFiles,
+      agentAwaitingCount: countAwaitingAuthorSessions(s),
+      hasActiveFile:
+        s.activeFilePath !== null && s.openFiles.some((f) => f.path === s.activeFilePath),
       resolvedLocale: s.resolvedLocale,
       activePage: s.activePage,
       mainView: s.mainView,
@@ -116,9 +117,61 @@ export function StatusBar() {
   const showToast = useToastStore((s) => s.showToast);
   const openPalette = useAppStore((s) => s.openPalette);
   const openSettingsSection = useAppStore((s) => s.openSettingsSection);
+  const sourceUpdatesMode = useSyncExternalStore(subscribeDomainActiveRuns, getSourceUpdatesMode);
   const enhancedEntries = useEnhancedGenerationRuntimeStore((s) => s.entries);
   const enhancedSnapshots = useEnhancedGenerationRuntimeStore((s) => s.snapshots);
   const dismissedGoalIds = useDismissedEnhancedGoalIds(projectPath);
+
+  const retryErroredEnhancedSnapshots = useCallback(() => {
+    if (!projectPath) return;
+    const runtimeStore = useEnhancedGenerationRuntimeStore.getState();
+    let refreshed = false;
+    for (const [scopeKey, snapshot] of Object.entries(runtimeStore.snapshots)) {
+      if (snapshot.status !== 'error') continue;
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(scopeKey);
+      } catch {
+        continue;
+      }
+      if (
+        !Array.isArray(parsed) ||
+        typeof parsed[1] !== 'string' ||
+        !sameProjectPath(parsed[1], projectPath)
+      ) {
+        continue;
+      }
+      if (parsed[0] === 'session' && typeof parsed[2] === 'string') {
+        refreshed = true;
+        void runtimeStore.refresh({
+          kind: 'session',
+          projectPath: parsed[1],
+          sessionId: parsed[2],
+        });
+      } else if (parsed[0] === 'activity' && typeof parsed[2] === 'string') {
+        refreshed = true;
+        void runtimeStore.refresh({
+          kind: 'activity',
+          projectPath: parsed[1],
+          activityId: parsed[2],
+        });
+      } else if (
+        parsed[0] === 'operation' &&
+        typeof parsed[2] === 'string' &&
+        typeof parsed[3] === 'string'
+      ) {
+        refreshed = true;
+        void runtimeStore.refresh({
+          kind: 'operation',
+          operation: { projectPath: parsed[1], sessionId: parsed[2], originalRequestId: parsed[3] },
+        });
+      }
+    }
+    if (!refreshed) {
+      const sessionId = useAppStore.getState().agentSessionId || '*';
+      void runtimeStore.refresh({ kind: 'session', projectPath, sessionId });
+    }
+  }, [projectPath]);
 
   const enhancedStatus = useMemo(() => {
     if (isSandboxShowcase) return null;
@@ -149,8 +202,6 @@ export function StatusBar() {
       targetGoal: null,
     };
   }, [isSandboxShowcase, projectPath, enhancedEntries, enhancedSnapshots, dismissedGoalIds, t]);
-
-  const activeFile = openFiles.find((f) => f.path === activeFilePath);
 
   const agentBarState =
     agentAwaitingCount > 0
@@ -284,8 +335,12 @@ export function StatusBar() {
   return (
     <div className="status-bar">
       <div className="status-bar-left">
-        {(mainView !== 'files' || !activeFile) && (
-          <span className="status-bar-item status-bar-page">{t(`nav.${activePage}`)}</span>
+        {(mainView !== 'files' || !hasActiveFile) && (
+          <span className="status-bar-item status-bar-page">
+            {activePage === 'writing' && sourceUpdatesMode === 'batch'
+              ? t('sourceUpdates.title')
+              : t(`nav.${activePage}`)}
+          </span>
         )}
         {isSandboxShowcase && (
           <span
@@ -362,17 +417,15 @@ export function StatusBar() {
           <Button
             appearance="subtle"
             size="small"
-            className={`status-bar-item status-bar-enhanced-pill${
-              enhancedStatus.kind === 'paused'
-                ? ' status-bar-enhanced-pill--paused'
-                : enhancedStatus.kind === 'running'
-                  ? ' status-bar-enhanced-pill--running'
-                  : ' status-bar-enhanced-pill--error'
-            }`}
+            className={`status-bar-item status-bar-enhanced-pill status-bar-enhanced-pill--${enhancedStatus.kind}`}
             data-testid="status-bar-enhanced-indicator"
             data-enhanced-status={enhancedStatus.kind}
+            title={enhancedStatus.label}
+            aria-label={enhancedStatus.label}
             onClick={() => {
-              if (enhancedStatus.targetGoal) {
+              if (enhancedStatus.kind === 'error') {
+                retryErroredEnhancedSnapshots();
+              } else if (enhancedStatus.targetGoal) {
                 const store = useAppStore.getState();
                 navigateToEnhancedGoalWorkspace(enhancedStatus.targetGoal, {
                   setActivePage: store.setActivePage,
@@ -380,8 +433,20 @@ export function StatusBar() {
                   setAgentExpanded: store.agentExpanded ? store.setAgentExpanded : undefined,
                   setAgentPanelOpen: store.setAgentPanelOpen,
                   setSelectedChainSessionId: store.setSelectedChainSessionId,
-                  showSourceUpdates: store.showSourceUpdates,
-                  diRequestOpenWorkbench: store.diRequestOpenWorkbench,
+                  showSourceUpdates: openSourceUpdatesLazy,
+                  diRequestOpenWorkbench: (opts) => {
+                    const targetPath = useAppStore.getState().currentProject?.path;
+                    const targetEpoch = useAppStore.getState().projectOpenEpoch;
+                    void import('../../shared/store/deepInquiryStore')
+                      .then((m) => {
+                        const after = useAppStore.getState();
+                        if (!targetPath || !sameProjectPath(after.currentProject?.path, targetPath))
+                          return;
+                        if (after.projectOpenEpoch !== targetEpoch || !after.agentPanelOpen) return;
+                        m.useDeepInquiryStore.getState().diRequestOpenWorkbench(opts);
+                      })
+                      .catch((err) => console.warn('[deepInquiry] lazy store load failed:', err));
+                  },
                   switchAgentSession: store.switchAgentSession,
                   openTaskCapsule: requestOpenWorkbenchTaskCapsule,
                   agentSessionId: store.agentSessionId,
@@ -397,13 +462,7 @@ export function StatusBar() {
         )}
         {agentBarState && (
           <span
-            className={`status-bar-item status-bar-agent${
-              agentBarState.kind === 'running'
-                ? ' is-running'
-                : agentBarState.kind === 'error'
-                  ? ' is-error'
-                  : ' is-awaiting'
-            }`}
+            className={`status-bar-item status-bar-agent is-${agentBarState.kind}`}
             data-agent-status={agentBarState.kind}
           >
             <FluentIcon name={agentBarState.icon} className="status-bar-agent-icon" />
@@ -430,4 +489,4 @@ export function StatusBar() {
       </div>
     </div>
   );
-}
+});

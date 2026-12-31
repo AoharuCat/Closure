@@ -7,7 +7,7 @@ import {
   isDeconContextRejection,
   runAdaptiveDeconRequests,
   verifyDeconExampleQuotes,
-} from '../main/decon/deconLlmCore';
+} from '@closure/creative-domains/decon/deconLlmCore';
 
 describe('W3A Phase 3 — Decon Adaptive Sentence-Boundary Bisection, De-Naming, Verbatim Quotes & Prefix Cache', () => {
   it('splits strictly at sentence boundaries (zero mid-sentence cuts) on inputLimit and finishReason=length', async () => {

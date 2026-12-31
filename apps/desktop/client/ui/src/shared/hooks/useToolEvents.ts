@@ -20,8 +20,14 @@ import { deriveChaptersFromDisk } from '../store/chapterDiskDerivation';
 import { refreshProjectDocument } from '../store/projectSubscription';
 import { removeTypedStorage, STORAGE_KEYS } from '../store/storage';
 import { gitCurrentBranch } from '../api/git';
-import { clearCachedWritingRules } from '../../features/writing-rules/writingRulesApi';
 import { clearCachedStyleExemplars } from '../api/styleExemplarsApi';
+import { getDesktopBridge } from '../api/callDesktop';
+
+const lazyClearCachedWritingRules = (projectPath: string) => {
+  void import('../../features/writing-rules/writingRulesApi').then((m) =>
+    m.clearCachedWritingRules(projectPath),
+  );
+};
 
 const MARKDOWN_EXT = /\.md$/i;
 const WRITING_RULES_REL_PATH = 'settings/writing-rules.json';
@@ -113,7 +119,7 @@ export function resolveToolEventFilePath(
 
 export function useToolEvents() {
   useEffect(() => {
-    const api = (window as any).closureDesktop;
+    const api = getDesktopBridge();
     if (!api?.agent?.onToolEvent) return;
 
     let wordCountTimer: ReturnType<typeof setTimeout> | null = null;
@@ -229,7 +235,7 @@ export function useToolEvents() {
     };
 
     const reloadWorktreeAfterGit = async (targetProjectPath: string) => {
-      clearCachedWritingRules(targetProjectPath);
+      lazyClearCachedWritingRules(targetProjectPath);
       clearCachedStyleExemplars(targetProjectPath);
       invalidateChapterSettingsStorage(targetProjectPath, 'all');
       await useAppStore.getState().reloadProjectAfterGitCheckout?.(targetProjectPath);
@@ -363,7 +369,7 @@ export function useToolEvents() {
           void useAppStore.getState().refreshStaleChapters?.(projectPath);
         }
         if (projectPath && rels.some((rel) => isWritingRulesPath(rel, projectPath))) {
-          clearCachedWritingRules(projectPath);
+          lazyClearCachedWritingRules(projectPath);
           clearCachedStyleExemplars(projectPath);
           void useAppStore.getState().loadProjectWritingRulesConfig?.(projectPath);
         }

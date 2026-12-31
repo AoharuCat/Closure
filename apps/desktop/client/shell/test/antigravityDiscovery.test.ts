@@ -18,15 +18,15 @@ vi.mock('node:os', async (original) => {
   };
 });
 
-vi.mock('../main/runtime/cliBridge/antigravityAcpQualification', () => ({
+vi.mock('@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpQualification', () => ({
   qualifyInstalledAntigravityAcp: fixture.qualify,
 }));
 
-vi.mock('../main/runtime/cliBridge/antigravityAcpDiscovery', () => ({
+vi.mock('@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpDiscovery', () => ({
   discoverAntigravityAcpCatalog: fixture.discover,
 }));
 
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() }),
 }));
 
@@ -35,7 +35,7 @@ import {
   existingFile,
   knownLocations,
   resolveAntigravityExecutable,
-} from '../main/runtime/cliBridge/antigravityCatalog';
+} from '@closure/pi-runtime-host/runtime/cliBridge/antigravityCatalog';
 import { prepareBridgeHome } from '../main/ipc/agyBridge';
 
 let root: string;

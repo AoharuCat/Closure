@@ -16,15 +16,14 @@ import {
   DialogSurface,
   DialogTitle,
   FluentIcon,
-  MessageBar,
-  MessageBarBody,
-  MessageBarTitle,
   Spinner,
 } from '../../shared/components/fluent';
 import { useDialogMotion } from '../../shared/components/settings/useDialogMotion';
 import { useModalStackRegistration } from '../../shared/store/modalStackStore';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { formatBandCore, formatBandOuter } from './plotRulerHelpers';
+import { getDesktopBridge } from '../../shared/api/callDesktop';
+import { AlertBanner } from '../../shared/components/feedback';
 
 export interface DeconPlotRulerImportDialogProps {
   open: boolean;
@@ -73,7 +72,7 @@ export function DeconPlotRulerImportDialog({
   const previewReqSeqRef = useRef(0);
   const loadPreviewForJob = useCallback(
     async (jobId: string) => {
-      const api = typeof window !== 'undefined' ? window.closureDesktop : undefined;
+      const api = typeof window !== 'undefined' ? getDesktopBridge() : undefined;
       if (!api?.decon?.deconExportPlotRuler) {
         setExportResult(null);
         setExportException(t('overviewSetup.deconImportBridgeUnavailable'));
@@ -106,7 +105,7 @@ export function DeconPlotRulerImportDialog({
   );
 
   const loadSources = useCallback(async () => {
-    const api = typeof window !== 'undefined' ? window.closureDesktop : undefined;
+    const api = typeof window !== 'undefined' ? getDesktopBridge() : undefined;
     if (!api?.decon?.deconListPlotRulerSources) {
       setSources([]);
       setSelectedJobId(null);
@@ -321,22 +320,26 @@ export function DeconPlotRulerImportDialog({
             </p>
 
             {loadingSources ? (
-              <div className="decon-ruler-dialog__state" role="status">
-                <Spinner size="small" label={t('overviewSetup.deconImportLoadingSources')} />
+              <div className="decon-ruler-dialog__state">
+                <Spinner
+                  size="small"
+                  role="status"
+                  label={t('overviewSetup.deconImportLoadingSources')}
+                />
               </div>
             ) : sourcesError ? (
-              <MessageBar intent="error" layout="multiline">
-                <MessageBarBody>{sourcesError}</MessageBarBody>
-                <Button
-                  size="small"
-                  appearance="subtle"
-                  onClick={() => {
+              <AlertBanner
+                intent="error"
+                action={{
+                  label: t('overviewSetup.deconImportRetryBtn'),
+                  appearance: 'subtle',
+                  onClick: () => {
                     void loadSources();
-                  }}
-                >
-                  {t('overviewSetup.deconImportRetryBtn')}
-                </Button>
-              </MessageBar>
+                  },
+                }}
+              >
+                {sourcesError}
+              </AlertBanner>
             ) : sources.length === 0 ? (
               <div className="decon-ruler-dialog__empty" data-testid="decon-ruler-empty">
                 <p className="decon-ruler-dialog__empty-title">
@@ -418,13 +421,15 @@ export function DeconPlotRulerImportDialog({
 
                 <div className="decon-ruler-dialog__preview">
                   {loadingPreview ? (
-                    <div className="decon-ruler-dialog__state" role="status">
-                      <Spinner size="small" label={t('overviewSetup.deconImportLoadingPreview')} />
+                    <div className="decon-ruler-dialog__state">
+                      <Spinner
+                        size="small"
+                        role="status"
+                        label={t('overviewSetup.deconImportLoadingPreview')}
+                      />
                     </div>
                   ) : exportException ? (
-                    <MessageBar intent="error" layout="multiline">
-                      <MessageBarBody>{exportException}</MessageBarBody>
-                    </MessageBar>
+                    <AlertBanner intent="error">{exportException}</AlertBanner>
                   ) : !exportResult ? (
                     <p className="overview-empty-hint">
                       {t('overviewSetup.deconImportSelectHint')}
@@ -473,23 +478,18 @@ export function DeconPlotRulerImportDialog({
                       className="decon-ruler-preview"
                       data-testid={`decon-ruler-error-${exportResult.error}`}
                     >
-                      <MessageBar
+                      <AlertBanner
                         intent={exportResult.error === 'p3-metrics-missing' ? 'warning' : 'error'}
-                        layout="multiline"
+                        title={
+                          exportResult.error === 'p3-metrics-missing'
+                            ? t('overviewSetup.deconImportMissingMetricsTitle')
+                            : undefined
+                        }
                       >
-                        <MessageBarBody>
-                          {exportResult.error === 'p3-metrics-missing' ? (
-                            <>
-                              <MessageBarTitle>
-                                {t('overviewSetup.deconImportMissingMetricsTitle')}
-                              </MessageBarTitle>
-                              {t('overviewSetup.deconImportMissingMetricsBody')}
-                            </>
-                          ) : (
-                            exportResult.message
-                          )}
-                        </MessageBarBody>
-                      </MessageBar>
+                        {exportResult.error === 'p3-metrics-missing'
+                          ? t('overviewSetup.deconImportMissingMetricsBody')
+                          : exportResult.message}
+                      </AlertBanner>
 
                       {fallbackPreset ? renderPresetComparisonRows(null, fallbackPreset) : null}
                     </div>

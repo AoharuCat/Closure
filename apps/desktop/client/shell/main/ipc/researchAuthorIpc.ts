@@ -25,10 +25,10 @@ import type {
   AuthorSessionPendingResult,
 } from '@closure/shared-contracts';
 import { defineGuardedIpcDomain } from '../security/guardedIpc';
-import { authorizedNativeProject } from './nativeProjectAuthority';
-import { isShowcaseSandboxTarget } from './showcaseExecutionPolicy';
+import { authorizedNativeProject } from '../core/nativeProjectAuthority';
+import { isShowcaseSandboxTarget } from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { ensureDialogueHost } from '../runtime/piDurable/dialogueHostRegistry';
-import { readAuthorSessionPresentation } from '../runtime/researchAuthor/authorSessionPresentation';
+import { readAuthorSessionPresentation } from '@closure/pi-runtime-host/runtime/researchAuthor/authorSessionPresentation';
 
 export function registerResearchAuthorIpc(): void {
   const domain = defineGuardedIpcDomain({ domain: 'research', idempotent: false });

@@ -39,8 +39,8 @@ vi.mock('@closure/model-protocols', async (importOriginal) => {
   return { ...actual, generateText: vi.fn(), generateEmbeddings: vi.fn() };
 });
 
-import { closeDb } from '../main/db/index';
-import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
+import { closeDb } from '@closure/storage-engine/db';
+import { resetSqliteVecState } from '@closure/storage-engine/db/sqliteVecLoader';
 import {
   getDeconJob,
   getDeconPassState,
@@ -50,18 +50,18 @@ import {
   upsertDeconProduct,
   upsertDeconReport,
   upsertDeconPassState,
-} from '../main/db/closure-decon';
+} from '@closure/storage-engine/db/closure-decon';
 import { bindGlobalMaterialOwner, upsertMaterialRow } from '../main/db/materialIndexer';
-import { estimateDeconCost } from '../main/decon/deconBudget';
+import { estimateDeconCost } from '@closure/creative-domains/decon/deconBudget';
 import { createDeconJob, startDeconJob } from '../main/decon/deconJob';
 import { buildDeconOpeningReference } from '../main/decon/deconOpeningReference';
 import { createDeconIpcHandlers } from '../main/ipc/deconIpc';
-import { normalizeAndPinDeconScope } from '../main/decon/deconScope';
+import { normalizeAndPinDeconScope } from '@closure/creative-domains/decon/deconScope';
 import {
   buildDeconGroupedChapterReviewUserPrompt,
   parseDeconArcRanges,
   planDeconChapterReviewGroups,
-} from '../main/decon/p5ChapterReviewGrouping';
+} from '@closure/creative-domains/decon/p5ChapterReviewGrouping';
 import { hashDeconReportOutput, runDeconP5ChapterReview } from '../main/decon/p5Output';
 import { coerceDeconCreateInput } from '../main/ipc/deconIpcCoerce';
 import { composeDerivedText } from '../main/ipc/toolHandlers/materialIngest';

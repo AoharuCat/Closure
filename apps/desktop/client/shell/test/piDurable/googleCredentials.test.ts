@@ -8,8 +8,8 @@ import {
   type GoogleCredentialSelection,
   type ResolvedModel,
 } from '@closure/shared-contracts';
-import { generatePiTextAttempt } from '../../main/runtime/piDurable/piTextCarrier';
-import { googleEndpoint } from '../../main/runtime/piDurable/googleNative';
+import { generatePiTextAttempt } from '@closure/pi-runtime-host/runtime/piDurable/piTextCarrier';
+import { googleEndpoint } from '@closure/pi-runtime-host/runtime/piDurable/googleNative';
 
 const state = vi.hoisted(() => ({
   dir: '',
@@ -63,8 +63,10 @@ vi.mock('node:fs', async (importOriginal) => {
     }) as typeof actual.readFileSync,
   };
 });
-vi.mock('../../main/ipc/configIpc', () => ({ getModelDir: () => state.dir }));
-vi.mock('../../main/db/index', () => ({ closeDb: vi.fn() }));
+vi.mock('@closure/shell-core/config/configPathsAndSecrets', () => ({
+  getModelDir: () => state.dir,
+}));
+vi.mock('@closure/storage-engine/db', () => ({ closeDb: vi.fn() }));
 vi.mock('electron', () => ({
   safeStorage: {
     isEncryptionAvailable: () => state.encryption,
@@ -76,7 +78,7 @@ vi.mock('electron', () => ({
 import {
   importSelectedGoogleCredential,
   resolveSelectedGoogleAuth,
-} from '../../main/runtime/piDurable/googleCredentials';
+} from '@closure/pi-runtime-host/runtime/piDurable/googleCredentials';
 
 const selection: GoogleCredentialSelection = {
   identity: 'unverified user label',

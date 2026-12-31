@@ -1,9 +1,14 @@
+import './agent-narrative-incidents.css';
 import { useId, useMemo, useState } from 'react';
 import { Button } from '../../shared/components/fluent';
 import { AlertBanner } from '../../shared/components/feedback';
 import { SpringCollapse } from '../../shared/components/motion';
 import { useAppStore } from '../../shared/store/appStore';
-import { normalizeProjectPathForCompare, sameProjectPath } from '../../shared/store/projectRunBusy';
+import { useSourceUpdatesStore } from '../../shared/store/sourceUpdatesStore';
+import { useDeepInquiryStore } from '../../shared/store/deepInquiryStore';
+import { normalizeProjectPathForCompare } from '../../shared/store/projectRunBusy';
+import { filterVisibleInterruptedItems } from '../../shared/store/agentSession/sendMessageHelpers';
+import { isInterruptedBannerDismissedForProject } from '../../shared/store/agentSession/interruptedRecoveryActions';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { renderAgentErrorMessage } from '../../shared/utils/agentErrorDisplay';
 import type { InterruptedWorkItem } from '../../shared/api/agent';
@@ -11,6 +16,7 @@ import { useEnhancedGenerationRuntime } from '../../shared/hooks/useEnhancedGene
 import {
   EnhancedGoalStatusStrip,
   deriveEnhancedGoalState,
+  doesEnhancedGoalMatchSession,
   KNOWN_ENHANCED_GOAL_FAMILIES,
   navigateToEnhancedGoalWorkspace,
   selectInlineEnhancedGoals,
@@ -19,6 +25,7 @@ import {
 import { roleLabel } from './toolMeta';
 import { AgentFluentIcon } from './fluentAgentIcons';
 import { formatInterruptedWorkDetail } from './interruptedWorkFormat';
+import { openWritingRunView } from '../writing/writingRunNavigation';
 
 type ExtendedInterruptedWorkItem = InterruptedWorkItem & {
   role?: string;
@@ -28,13 +35,19 @@ type ExtendedInterruptedWorkItem = InterruptedWorkItem & {
   summary?: string;
 };
 
-const isTurnKind = (k: string) => k === 'dialogue-turn' || k === 'session_turn';
 const isBgTaskKind = (k: string) => k === 'bg-task' || k === 'bg_task';
-const isDeconKind = (k: string) => k === 'decon';
-const isCraftKind = (k: string) => k === 'craft-distill' || k === 'craft_distill';
 const isChainKind = (k: string) => k === 'chapter-chain' || k === 'chapter_chain';
 const isDeepInquiryKind = (k: string) => k === 'deep-inquiry' || k === 'deep_inquiry';
 const isDeepReadKind = (k: string) => k === 'deep-read' || k === 'deep_read';
+const KIND_GROUPS = [
+  ['Turn', 'breakdownTurn', (k: string) => k === 'dialogue-turn' || k === 'session_turn'],
+  ['BgTask', 'breakdownBgTask', isBgTaskKind],
+  ['Chain', 'breakdownChain', isChainKind],
+  ['Decon', 'breakdownDecon', (k: string) => k === 'decon'],
+  ['Craft', 'breakdownCraft', (k: string) => k === 'craft-distill' || k === 'craft_distill'],
+  ['DeepInquiry', 'breakdownDeepInquiry', isDeepInquiryKind],
+  ['DeepRead', 'breakdownDeepRead', isDeepReadKind],
+] as const;
 
 function extractDeepInquiryId(item: ExtendedInterruptedWorkItem): string | undefined {
   const stripped = item.id.replace(/^(?:deep-inquiry|deep_inquiry|deep-read|deep_read):/, '');
@@ -63,6 +76,9 @@ export function InterruptedWorkBanner({
   );
   const projectKey = currentProjectPath ? normalizeProjectPathForCompare(currentProjectPath) : '';
   const items = (useAppStore((s) => s.interruptedWorkItems) ?? []) as ExtendedInterruptedWorkItem[];
+  const runOutcomeBySession = useAppStore((s) => s.runOutcomeBySession);
+  const chainRunBySession = useAppStore((s) => s.chainRunBySession);
+  const novelChapters = useAppStore((s) => s.novelChapters);
   const enhancedProjectScope = useMemo(
     () =>
       currentProjectPath && !isSandboxShowcase
@@ -77,7 +93,7 @@ export function InterruptedWorkBanner({
       selectInlineEnhancedGoals(enhancedRuntime.goals, dismissedEnhancedIds).filter((entry) => {
         if (
           activeAttentionSessionId &&
-          entry.goal.ref.operation.sessionId === activeAttentionSessionId
+          doesEnhancedGoalMatchSession(entry.goal, activeAttentionSessionId)
         ) {
           return false;
         }
@@ -89,14 +105,9 @@ export function InterruptedWorkBanner({
       }),
     [enhancedRuntime.goals, dismissedEnhancedIds, activeAttentionSessionId],
   );
-  const dismissed = useAppStore((s) => {
-    if (!projectKey) return true;
-    const byProject = s.interruptedBannerDismissedByProject;
-    if (byProject && Object.keys(byProject).length > 0) {
-      return Boolean(byProject[projectKey]);
-    }
-    return Boolean(s.interruptedBannerDismissed);
-  });
+  const dismissed = useAppStore((s) =>
+    !currentProjectPath ? true : isInterruptedBannerDismissedForProject(s, currentProjectPath),
+  );
   const recoveringAll = useAppStore((s) => s.recoveringInterruptedWork) ?? false;
   const recoveringItemIds = useAppStore((s) => s.recoveringItemIds) ?? [];
   const resumingBgTaskIds = useAppStore((s) => s.resumingBgTaskIds) ?? [];
@@ -104,15 +115,19 @@ export function InterruptedWorkBanner({
   const recoverInterruptedWork = useAppStore((s) => s.recoverInterruptedWork);
   const dismissInterruptedBanner = useAppStore((s) => s.dismissInterruptedBanner);
   const switchAgentSession = useAppStore((s) => s.switchAgentSession);
-  const diRequestOpenWorkbench = useAppStore((s) => s.diRequestOpenWorkbench);
+  const diRequestOpenWorkbench = useDeepInquiryStore((s) => s.diRequestOpenWorkbench);
 
   const [expandedByProject, setExpandedByProject] = useState<Record<string, boolean>>({});
   const expanded = Boolean(projectKey && expandedByProject[projectKey]);
   const listId = useId();
 
   const projectItems = currentProjectPath
-    ? items.filter(
-        (i) => Boolean(i?.projectPath) && sameProjectPath(i.projectPath, currentProjectPath),
+    ? filterVisibleInterruptedItems(
+        items,
+        currentProjectPath,
+        runOutcomeBySession,
+        chainRunBySession,
+        novelChapters,
       )
     : [];
 
@@ -120,48 +135,26 @@ export function InterruptedWorkBanner({
 
   if (!currentProjectPath || dismissed || totalCount === 0) return null;
 
-  const turnCount = projectItems.filter((i) => isTurnKind(i.kind)).length;
-  const bgCount = projectItems.filter((i) => isBgTaskKind(i.kind)).length;
-  const chainCount = projectItems.filter((i) => isChainKind(i.kind)).length;
-  const deconCount = projectItems.filter((i) => isDeconKind(i.kind)).length;
-  const craftCount = projectItems.filter((i) => isCraftKind(i.kind)).length;
-  const deepInquiryCount = projectItems.filter((i) => isDeepInquiryKind(i.kind)).length;
-  const deepReadCount = projectItems.filter((i) => isDeepReadKind(i.kind)).length;
-  const enhancedCount = enhancedPausedGoals.length;
+  const breakdownSummary = KIND_GROUPS.map(([, key, pred]) => {
+    const count = projectItems.filter((i) => pred(i.kind)).length;
+    return count > 0 ? t(`agent.interruptedBanner.${key}`, { count }) : '';
+  })
+    .concat(
+      enhancedPausedGoals.length > 0
+        ? [
+            t('enhancedRuntime.interrupted.breakdownEnhanced', {
+              count: enhancedPausedGoals.length,
+            }),
+          ]
+        : [],
+    )
+    .filter(Boolean)
+    .join(' · ');
 
-  const breakdownParts: string[] = [];
-  if (turnCount > 0)
-    breakdownParts.push(t('agent.interruptedBanner.breakdownTurn', { count: turnCount }));
-  if (bgCount > 0)
-    breakdownParts.push(t('agent.interruptedBanner.breakdownBgTask', { count: bgCount }));
-  if (chainCount > 0)
-    breakdownParts.push(t('agent.interruptedBanner.breakdownChain', { count: chainCount }));
-  if (deconCount > 0)
-    breakdownParts.push(t('agent.interruptedBanner.breakdownDecon', { count: deconCount }));
-  if (craftCount > 0)
-    breakdownParts.push(t('agent.interruptedBanner.breakdownCraft', { count: craftCount }));
-  if (deepInquiryCount > 0)
-    breakdownParts.push(
-      t('agent.interruptedBanner.breakdownDeepInquiry', { count: deepInquiryCount }),
+  const formatKindBadge = (kind: string): string =>
+    t(
+      `agent.interruptedBanner.kind${KIND_GROUPS.find(([, , pred]) => pred(kind))?.[0] ?? 'Other'}`,
     );
-  if (deepReadCount > 0)
-    breakdownParts.push(t('agent.interruptedBanner.breakdownDeepRead', { count: deepReadCount }));
-  if (enhancedCount > 0)
-    breakdownParts.push(
-      t('enhancedRuntime.interrupted.breakdownEnhanced', { count: enhancedCount }),
-    );
-  const breakdownSummary = breakdownParts.join(' · ');
-
-  const formatKindBadge = (kind: string): string => {
-    if (isTurnKind(kind)) return t('agent.interruptedBanner.kindTurn');
-    if (isBgTaskKind(kind)) return t('agent.interruptedBanner.kindBgTask');
-    if (isChainKind(kind)) return t('agent.interruptedBanner.kindChain');
-    if (isDeconKind(kind)) return t('agent.interruptedBanner.kindDecon');
-    if (isCraftKind(kind)) return t('agent.interruptedBanner.kindCraft');
-    if (isDeepInquiryKind(kind)) return t('agent.interruptedBanner.kindDeepInquiry');
-    if (isDeepReadKind(kind)) return t('agent.interruptedBanner.kindDeepRead');
-    return t('agent.interruptedBanner.kindOther');
-  };
 
   const formatItemTitle = (item: ExtendedInterruptedWorkItem): string => {
     if (isBgTaskKind(item.kind) && item.role) {
@@ -203,6 +196,14 @@ export function InterruptedWorkBanner({
   const anyResumable =
     projectItems.some((i) => i.resumable !== false) || directResumableEnhanced.length > 0;
   const projectItemIds = projectItems.map((i) => i.id);
+  const runRecover = (itemIds: string[], action: 'resume' | 'dismiss', batch?: boolean) => {
+    void recoverInterruptedWork({
+      projectPath: currentProjectPath,
+      itemIds,
+      action,
+      ...(batch ? { batch: true } : {}),
+    });
+  };
 
   return (
     <div
@@ -244,16 +245,15 @@ export function InterruptedWorkBanner({
               disabled={recoveringAll}
               onClick={() => {
                 if (projectItemIds.length > 0) {
-                  void recoverInterruptedWork({
-                    projectPath: currentProjectPath,
-                    itemIds: projectItemIds,
-                    action: 'resume',
-                    batch: true,
-                  });
+                  runRecover(projectItemIds, 'resume', true);
+                  const chainItem = projectItems.find(
+                    (i) => isChainKind(i.kind) && i.resumable !== false,
+                  );
+                  const chainSid = chainItem?.childSessionId ?? chainItem?.sessionId;
+                  if (chainSid) openWritingRunView(chainSid);
                 }
-                for (const entry of directResumableEnhanced) {
+                for (const entry of directResumableEnhanced)
                   void entry.onContinue().catch(() => {});
-                }
               }}
             >
               <span>
@@ -288,14 +288,7 @@ export function InterruptedWorkBanner({
               size="small"
               className="interrupted-work-banner__dismiss-all-btn"
               disabled={recoveringAll}
-              onClick={() => {
-                void recoverInterruptedWork({
-                  projectPath: currentProjectPath,
-                  itemIds: projectItemIds,
-                  action: 'dismiss',
-                  batch: true,
-                });
-              }}
+              onClick={() => runRecover(projectItemIds, 'dismiss', true)}
             >
               <span>{t('agent.interruptedBanner.dismissAll')}</span>
             </Button>
@@ -373,11 +366,10 @@ export function InterruptedWorkBanner({
                         icon={<AgentFluentIcon name="play_arrow" />}
                         disabled={itemBusy}
                         onClick={() => {
-                          void recoverInterruptedWork({
-                            projectPath: currentProjectPath,
-                            itemIds: [item.id],
-                            action: 'resume',
-                          });
+                          runRecover([item.id], 'resume');
+                          if (isChainKind(item.kind) && targetSessionId) {
+                            openWritingRunView(targetSessionId);
+                          }
                         }}
                       >
                         <span>
@@ -391,13 +383,7 @@ export function InterruptedWorkBanner({
                       appearance="subtle"
                       size="small"
                       disabled={itemBusy}
-                      onClick={() => {
-                        void recoverInterruptedWork({
-                          projectPath: currentProjectPath,
-                          itemIds: [item.id],
-                          action: 'dismiss',
-                        });
-                      }}
+                      onClick={() => runRecover([item.id], 'dismiss')}
                     >
                       <span>{t('agent.interruptedBanner.dismissItem')}</span>
                     </Button>
@@ -449,8 +435,9 @@ export function InterruptedWorkBanner({
                             : undefined,
                           setAgentPanelOpen: store.setAgentPanelOpen,
                           setSelectedChainSessionId: store.setSelectedChainSessionId,
-                          showSourceUpdates: store.showSourceUpdates,
-                          diRequestOpenWorkbench: store.diRequestOpenWorkbench,
+                          showSourceUpdates: useSourceUpdatesStore.getState().showSourceUpdates,
+                          diRequestOpenWorkbench:
+                            useDeepInquiryStore.getState().diRequestOpenWorkbench,
                           switchAgentSession: store.switchAgentSession,
                           agentSessionId: store.agentSessionId,
                         });

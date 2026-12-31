@@ -1,3 +1,4 @@
+import './agent-multimodal.css';
 import { useEffect, useState } from 'react';
 import type {
   BrowserSessionView,
@@ -24,6 +25,7 @@ import {
   formatMediaTimestampMs,
   type MultimodalToolExtract,
 } from './multimodalEvidence';
+import { FieldError, InlineNotice } from '../../shared/components/feedback';
 
 function resolveProjectArtifactPath(
   projectPath: string | undefined,
@@ -337,9 +339,9 @@ function BrowserSessionControls({
         </div>
       </div>
       {error && (
-        <div className="agent-mm-error" role="alert" data-testid="browser-control-error">
+        <FieldError className="agent-mm-error" role="alert" data-testid="browser-control-error">
           {t('agent.multimodal.controlFailed', { message: error })}
-        </div>
+        </FieldError>
       )}
     </div>
   );
@@ -529,9 +531,15 @@ export function MultimodalToolEvidenceDetail({
       )}
 
       {liveSession?.memoryState === 'lost' && (
-        <div className="agent-mm-warning-note" role="status">
+        <InlineNotice
+          intent="neutral"
+          compact
+          animated={false}
+          className="agent-mm-warning-note"
+          role="status"
+        >
           {t('agent.multimodal.memoryLostNotice')}
-        </div>
+        </InlineNotice>
       )}
 
       {liveSessions && liveSessions.length > 0 && !liveSession && (

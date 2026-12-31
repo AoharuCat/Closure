@@ -30,7 +30,8 @@
 
 import { z } from 'zod';
 import { findArcCoverageGaps } from './arc-coverage';
-import type { CreativePreferences, EpisodeOutline } from './creative-fields';
+import type { CreativePreferences } from './creative-preferences';
+import type { EpisodeOutline } from './creativeFields/outlineV2SchemaAndHelpers';
 
 // ── facts schema ──
 

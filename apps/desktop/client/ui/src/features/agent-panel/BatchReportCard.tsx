@@ -1,8 +1,9 @@
+import './agent-chain-review.css';
 import { useId, useMemo, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../../shared/store/appStore';
 import { useI18n } from '../../shared/i18n/useI18n';
-import { FluentIcon } from '../../shared/components/fluent';
+import { FluentIcon, Button } from '../../shared/components/fluent';
 import { CollapseMotion } from '../../shared/components/motion';
 import { collectBatchToolRows, truncateByCodePoints } from './batchMeta';
 import { toolPresentation, toolLabel } from './toolMeta';
@@ -101,13 +102,15 @@ export function BatchReportCard({ batchId, messages }: Props) {
                       {full ? row.output : truncateByCodePoints(row.output, ROW_OUTPUT_PREVIEW)}
                     </pre>
                     {preview && (
-                      <button
+                      <Button
+                        appearance="transparent"
+                        size="small"
                         type="button"
                         className="agent-batch-report-full-btn"
                         onClick={() => setFullRow(full ? null : row.key)}
                       >
                         {full ? t('agent.batchReportCollapse') : t('agent.batchReportExpandFull')}
-                      </button>
+                      </Button>
                     )}
                   </div>
                 </div>

@@ -93,12 +93,12 @@ import { insertCraftTerm, mergeCraftTerm } from '../main/db/closureCraftTermRepo
 import {
   insertCraftMergeReview,
   markCraftMergeReviewResolved,
-} from '../main/db/closureCraftMergeReviewRepository';
-import { upsertCraftDistillLedger } from '../main/db/closureCraftDistillRepository';
+} from '@closure/storage-engine/db/closureCraftMergeReviewRepository';
+import { upsertCraftDistillLedger } from '@closure/storage-engine/db/closureCraftDistillRepository';
 import { bindGlobalMaterialOwner, upsertMaterialRow } from '../main/db/materialIndexer';
 import { boot } from './piDurable/globalMaterialOwnerFixture';
-import { closeDb, getDb } from '../main/db/index';
-import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { resetSqliteVecState } from '@closure/storage-engine/db/sqliteVecLoader';
 
 // better-sqlite3 ABI gate（mirror closureCraftCardRepository.test.ts）：plain-Node vitest 下 skip。
 let sqliteUsable = true;

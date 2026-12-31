@@ -11,23 +11,23 @@ import {
   type DeconBudget,
   type Material,
 } from '@closure/shared-contracts';
-import type { EmbeddingRecipe, EmbeddingResult } from '../main/model/localEmbedding/types';
-import { describeEmbeddingRecipe } from '../main/model/localEmbedding/recipe';
-import { createLocalResources } from '../main/runtime/localResources';
-import { getDb } from '../main/db';
+import type { EmbeddingRecipe, EmbeddingResult } from '@closure/pi-runtime-host/model/localEmbedding/types';
+import { describeEmbeddingRecipe } from '@closure/pi-runtime-host/model/localEmbedding/recipe';
+import { createLocalResources } from '@closure/shell-core/core/localResources';
+import { getDb } from '@closure/storage-engine/db';
 import * as vectors from '../main/db/vectorIntegration';
-import { SqliteVecVectorStore } from '../main/db/sqliteVecVectorStore';
-import { type VectorBinding, type VectorPayload } from '../main/db/vectorStore';
-import * as assets from '../main/db/assetRepository';
+import { SqliteVecVectorStore } from '@closure/storage-engine/db/sqliteVecVectorStore';
+import { type VectorBinding, type VectorPayload } from '@closure/storage-engine/db/vectorStore';
+import * as assets from '@closure/storage-engine/db/assetRepository';
 import * as assetWriter from '../main/db/closureIndexer';
 import * as claims from '../main/db/closureCraftCardRepository';
-import * as reviews from '../main/db/closureCraftMergeReviewRepository';
-import { getCraftDistillLedger } from '../main/db/closureCraftDistillRepository';
+import * as reviews from '@closure/storage-engine/db/closureCraftMergeReviewRepository';
+import { getCraftDistillLedger } from '@closure/storage-engine/db/closureCraftDistillRepository';
 import * as craftSearch from '../main/db/closureCraftRetrieval';
 import * as materials from '../main/db/materialIndexer';
 import * as rebuild from '../main/db/vectorRebuild';
-import { getProjectById } from '../main/db/projectRepository';
-import { isSqliteVecAvailable } from '../main/db/sqliteVecLoader';
+import { getProjectById } from '@closure/storage-engine/db/projectRepository';
+import { isSqliteVecAvailable } from '@closure/storage-engine/db/sqliteVecLoader';
 import {
   derivedRelPathFor,
   materialIdFor,
@@ -43,10 +43,10 @@ import {
 } from '../main/ipc/toolHandlers/craftDistillPipeline';
 import { installCraftDistillLlmCoreProduction } from '../main/ipc/toolHandlers/craftDistillLlmCore';
 import * as jobs from '../main/decon/deconJob';
-import * as deconDb from '../main/db/closure-decon';
+import * as deconDb from '@closure/storage-engine/db/closure-decon';
 import { sha256DeconContent } from '../main/decon/deconRun';
 import { runDeconP6 } from '../main/decon/p6Craft';
-import { installDeconLlmCoreProduction } from '../main/decon/deconLlmCore';
+import { installDeconLlmCoreProduction } from '@closure/creative-domains/decon/deconLlmCore';
 import {
   prepareDeconNativeOperation,
   registerDeconNativeOperation,

@@ -10,6 +10,7 @@ import { registerCloseSaveParticipant } from '../../shared/hooks/closeSavePartic
 import { randomUUID } from '../../shared/util/id';
 import type { Translate } from './fieldSpec';
 import { FormChipsControl } from './formControls';
+import { InlineNotice } from '../../shared/components/feedback';
 
 const SUPPRESSION_DEBOUNCE_MS = 400;
 
@@ -430,10 +431,16 @@ export function SuppressionArcSection({
       </div>
 
       {anyActive && (
-        <div className="card-form-suppression-banner" role="status" data-suppression-active-banner>
-          <FluentIcon name="warning" />
+        <InlineNotice
+          intent="warning"
+          compact
+          animated={false}
+          className="card-form-suppression-banner"
+          role="status"
+          data-suppression-active-banner
+        >
           <span>{t('settingLocksTimeline.suppression.activeBanner')}</span>
-        </div>
+        </InlineNotice>
       )}
 
       {episodeSuggestions.length > 0 && (

@@ -1,785 +1,499 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import type { z } from 'zod';
-import type { SceneGraph } from '@closure/shared-contracts';
-import {
-  collectAllStoryUnits,
-  episodeOutlineSchema,
-  outlineV2Schema,
-  sceneGraphSchema,
-} from '@closure/shared-contracts';
+import { validateSceneGraph } from '@closure/shared-contracts';
+import type {
+  EpisodeOutline,
+  SceneGraphIssue,
+  SceneLine,
+} from '@closure/shared-contracts/renderer';
 import { Button, FluentIcon, controlSize } from '../../shared/components/fluent';
+import { SceneGraphLockBanner } from './SceneGraphLockBanner';
 import { useAppStore } from '../../shared/store/appStore';
+import { useMacroReviewStore } from '../../shared/store/macroReviewStore';
+import { useAtlasEcosystemStore } from '../../shared/store/atlasEcosystemStore';
+import { useWorldStateStore } from '../../shared/store/worldStateStore';
+import { useStructureStore } from '../../shared/store/structureStore';
 import { useI18n } from '../../shared/i18n/useI18n';
-import { isZoomWheelMod } from '../../shared/platform/macosShortcuts';
-import { fitCanvasZoom, zoomFromWheel } from '../../shared/store/structureSlice';
-import { TimelineEmptyState } from './TimelineEmptyState';
-import { NarrativeTimelinePanel } from './NarrativeTimelinePanel';
-import { StoryTimeCanvas, type StoryTimeFilterState } from './StoryTimeCanvas';
-import { CalendarRulesDialog } from './CalendarRulesDialog';
-import { CreateSceneDialog } from './CreateSceneDialog';
-import { SceneDetailPane, escapeSelector } from './SceneDetailPane';
+import { resolveUiAllowAdult } from '../craft/craftHubNavigation';
 import { StructureToolbar } from './StructureToolbar';
-import { preferVisibleInstance, revealStructureTarget } from './structureZones';
-import { ChapterWorkbench, SceneGraphSaveStatus } from './ChapterWorkbench';
-import { AssocLayer } from './AssocLayer';
-import { StoryUnitSubBand } from './StoryUnitSubBand';
-import { EmotionalReservoirBand } from './EmotionalReservoirBand';
-import { ForeshadowRadarBand } from './ForeshadowRadarBand';
+import { TimelineEmptyState } from './TimelineEmptyState';
+import { SceneDetailPane } from './SceneDetailPane';
+import { CreateSceneDialog } from './CreateSceneDialog';
 import { jumpToOutlineFromStructure, resolveOutlineJumpFromFocus } from './outlineJumpBridge';
-import { applyLineHover, resolveHoverLine } from './lineHover';
-import { isSceneGraphLike } from './layout';
-import {
-  deriveWorkbenchLayout,
-  episodeTrackCountOf,
-  PENDING_COLUMN_SENTINEL,
-  pendingColumnWidthFor,
-  pendingSceneCountOf,
-} from './workbenchLayout';
-import { volumeBandsFromEpisodes, type OutlinePhase } from './volumeBands';
-import { TimelineMinimap } from './TimelineMinimap';
-import { sharedColumnTracks, sharedTrackCount, TIMELINE_GEOMETRY } from './timelineGeometry';
-import { flashSceneElement, locateScrollBehavior } from './sceneFlash';
-import { buildAddLineAction } from './sceneGraphEditModel';
 import { useSceneGraphEdit } from './useSceneGraphEdit';
+import { buildTwistFairnessIssues } from './twistFairnessModel';
+import { isSceneGraphLike } from './stream/sceneGraphGuards';
 import {
-  ForeshadowAuthorPanel,
-  useForeshadowStructureBridge,
-} from '../foreshadow/ForeshadowAuthorPanel';
-import { useTourStore } from '../tour/tourStore';
-import { isSandboxShowcaseMeta, notifySandboxReadonly } from '../tour/sandboxGuard';
+  useSpatialValidationEnabled,
+  useUndercurrentOverlayEnabled,
+} from './stream/analysisLensModel';
+import { buildStreamModel } from './stream/streamModel';
+import { extractOutlinePhasesAndUnits } from './stream/streamModelHelpers';
+import { StreamToolbar } from './stream/StreamToolbar';
+import { StreamScoreView } from './stream/StreamScoreView';
+import { BirdsEyeRibbonView } from './stream/BirdsEyeRibbonView';
+import { StreamPlotlineDrawer } from './stream/StreamPlotlineDrawer';
+import { StreamPendingTray } from './stream/StreamPendingTray';
+import { StructureMacroReviewDrawer } from './stream/StructureMacroReviewDrawer';
+import { useStructurePageHandlers } from './stream/useStructurePageHandlers';
+import { FlowWorkbenchTab } from './tabs/FlowWorkbenchTab';
+import { LiteraryTimeTab } from './tabs/LiteraryTimeTab';
+import { PromisesAndArcsTab } from './tabs/PromisesAndArcsTab';
+import './stream/stream.css';
+import './stream/stream-cards.css';
+import './stream/stream-panels.css';
 
-type EpisodeOutline = z.infer<typeof episodeOutlineSchema>;
-
-/** D2 新增高亮 TTL（详设三节：绿框脉冲 3s 后清）。 */
-const HIGHLIGHT_TTL_MS = 3000;
-
-/**
- * 将目标元素（选中节点卡或章锚点列头）在横向滚动容器 `.structure-page` 内平滑居中，
- * 防止右侧 `SceneDetailPane` 停靠展开后把第 4 章等活跃列裁成不可读的窄缝。
- * 不改动纵向 scrollTop，也不触发全局 prototype scrollIntoView。
- */
-function centerElementHorizontallyInPage(page: HTMLElement, target: Element | null | undefined) {
-  if (!target) return;
-  const pageRect = page.getBoundingClientRect();
-  const targetRect = target.getBoundingClientRect();
-  if (pageRect.width <= 0 || targetRect.width <= 0) return;
-  const delta = targetRect.left + targetRect.width / 2 - (pageRect.left + pageRect.width / 2);
-  const maxScroll = Math.max(0, page.scrollWidth - page.clientWidth);
-  const next = Math.max(0, Math.min(maxScroll, Math.round(page.scrollLeft + delta)));
-  if (Math.abs(next - page.scrollLeft) < 1) return;
-  const behavior = locateScrollBehavior();
-  if (behavior === 'smooth' && typeof page.scrollTo === 'function') {
-    const before = page.scrollLeft;
-    page.scrollTo({ left: next, behavior });
-    if (
-      page.scrollLeft === before &&
-      typeof navigator !== 'undefined' &&
-      navigator.userAgent.includes('jsdom')
-    ) {
-      page.scrollLeft = next;
-    }
-  } else {
-    page.scrollLeft = next;
-  }
-}
-
-export function StructurePage() {
-  return (
-    <ForeshadowAuthorPanel>
-      <StructurePageBody />
-    </ForeshadowAuthorPanel>
+export function StructurePage({ isActive = true }: { isActive?: boolean } = {}) {
+  const {
+    activeTab,
+    setActiveTab,
+    streamViewMode,
+    setStreamViewMode,
+    macroReviewOpen,
+    setMacroReviewOpen,
+    pendingTrayOpen,
+    setPendingTrayOpen,
+    streamFilters,
+    setStreamFilters,
+    resetStreamFilters,
+    toggleStreamLineHidden,
+    collapsedUnitIds,
+    toggleUnitCollapsed,
+    selectedNodeId,
+    setSelectedNodeId,
+    focusedLineId,
+    editingLineId,
+    setEditingLineId,
+    overlayToggles,
+    toggleOverlay,
+    structureChapterFocus,
+    clearStructureChapterFocus,
+  } = useStructureStore(
+    useShallow((s) => ({
+      activeTab: s.activeTab,
+      setActiveTab: s.setActiveTab,
+      streamViewMode: s.streamViewMode,
+      setStreamViewMode: s.setStreamViewMode,
+      macroReviewOpen: s.macroReviewOpen,
+      setMacroReviewOpen: s.setMacroReviewOpen,
+      pendingTrayOpen: s.pendingTrayOpen,
+      setPendingTrayOpen: s.setPendingTrayOpen,
+      streamFilters: s.streamFilters,
+      setStreamFilters: s.setStreamFilters,
+      resetStreamFilters: s.resetStreamFilters,
+      toggleStreamLineHidden: s.toggleStreamLineHidden,
+      collapsedUnitIds: s.collapsedUnitIds,
+      toggleUnitCollapsed: s.toggleUnitCollapsed,
+      selectedNodeId: s.selectedNodeId,
+      setSelectedNodeId: s.setSelectedNodeId,
+      focusedLineId: s.focusedLineId,
+      editingLineId: s.editingLineId,
+      setEditingLineId: s.setEditingLineId,
+      overlayToggles: s.overlayToggles,
+      toggleOverlay: s.toggleOverlay,
+      structureChapterFocus: s.structureChapterFocus,
+      clearStructureChapterFocus: s.clearStructureChapterFocus,
+    })),
   );
-}
 
-function StructurePageBody() {
-  const foreshadowBridge = useForeshadowStructureBridge();
-  const isPromisesOpen = Boolean(foreshadowBridge?.open);
-  const order = useAppStore((s) => s.structureOrder);
-  const sceneGraphEpoch = useAppStore((s) => s.sceneGraphEpoch);
-  const [calendarOpen, setCalendarOpen] = useState(false);
+  const {
+    rawSceneGraph,
+    rawEpisodes,
+    rawOutline,
+    rawEmotionCurve,
+    rawPacingCurve,
+    rawAssetCards,
+    rawPromiseRegistry,
+    rawInfoReleaseMap,
+    novelChapters,
+    currentProject,
+    projectWritingRulesByPath,
+    resolvedLocale,
+    setActivePage,
+  } = useAppStore(
+    useShallow((s) => ({
+      rawSceneGraph: s.creativeFields.scene_graph,
+      rawEpisodes: s.creativeFields.episode_outlines as EpisodeOutline[] | undefined,
+      rawOutline: s.creativeFields.outline,
+      rawEmotionCurve: s.creativeFields.emotion_curve,
+      rawPacingCurve: s.creativeFields.pacing_curve,
+      rawAssetCards: s.creativeFields.asset_cards,
+      rawPromiseRegistry: s.creativeFields.promise_registry,
+      rawInfoReleaseMap: s.creativeFields.info_release_map,
+      novelChapters: s.novelChapters,
+      currentProject: s.currentProject,
+      projectWritingRulesByPath: s.projectWritingRulesByPath,
+      resolvedLocale: s.resolvedLocale,
+      setActivePage: s.setActivePage,
+    })),
+  );
+  const allowAdult = useMemo(
+    () => resolveUiAllowAdult(currentProject, projectWritingRulesByPath),
+    [currentProject, projectWritingRulesByPath],
+  );
+
+  const macroAlertCount = useMacroReviewStore((s) => s.unreadCount);
+  const atlasContinuityIssues = useAtlasEcosystemStore((s) => s.atlasContinuityIssues);
+  const refreshAtlasContinuityIssues = useAtlasEcosystemStore(
+    (s) => s.refreshAtlasContinuityIssues,
+  );
+  const worldSimDashboard = useWorldStateStore((s) => s.worldSimDashboard);
+  const loadWorldSimDashboard = useWorldStateStore((s) => s.loadWorldSimDashboard);
+  const showSpatial = useSpatialValidationEnabled();
+  const showUndercurrent = useUndercurrentOverlayEnabled();
+
+  const { t, tOr } = useI18n(resolvedLocale);
+  const { applyActions } = useSceneGraphEdit();
+  const sceneGraph = isSceneGraphLike(rawSceneGraph) ? rawSceneGraph : undefined;
+  const hasGraph = Boolean(
+    sceneGraph && (sceneGraph.lines.length > 0 || sceneGraph.nodes.length > 0),
+  );
+  const episodes = useMemo(() => (Array.isArray(rawEpisodes) ? rawEpisodes : []), [rawEpisodes]);
+
+  const [activeVolumeId, setActiveVolumeId] = useState<string | null>(null);
   const [createSceneOpen, setCreateSceneOpen] = useState(false);
-  const [minimapOpen, setMinimapOpen] = useState(false);
+  const [linkSourceNodeId, setLinkSourceNodeId] = useState<string | null>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
 
-  const [storyTimeState, setStoryTimeState] = useState<{
-    epoch: number;
-    line: string;
-    asset: string;
-    promiseId: string;
-    error: string;
-  }>(() => ({ epoch: sceneGraphEpoch, line: '', asset: '', promiseId: '', error: '' }));
+  const handlers = useStructurePageHandlers({
+    sceneGraph,
+    episodes,
+    currentProject,
+    resolvedLocale,
+    linkSourceNodeId,
+    setLinkSourceNodeId,
+    setActiveTab,
+    setStreamViewMode,
+    setActiveVolumeId,
+    setSelectedNodeId,
+    setEditingLineId,
+    setActivePage,
+    showSpatial,
+    showUndercurrent,
+    refreshAtlasContinuityIssues,
+    loadWorldSimDashboard,
+    toggleOverlay,
+    applyActions,
+    scrollRef,
+    selectedNodeId,
+    focusChapterFrom: structureChapterFocus?.chapterFrom ?? null,
+    t,
+    tOr,
+  });
 
-  const effectiveStoryTime =
-    storyTimeState.epoch === sceneGraphEpoch
-      ? storyTimeState
-      : { epoch: sceneGraphEpoch, line: '', asset: '', promiseId: '', error: '' };
-
-  const storyTimeFilters = useMemo<StoryTimeFilterState>(
-    () => ({
-      line: effectiveStoryTime.line,
-      setLine: (line) =>
-        setStoryTimeState((prev) => ({
-          ...(prev.epoch === sceneGraphEpoch
-            ? prev
-            : { epoch: sceneGraphEpoch, line: '', asset: '', promiseId: '', error: '' }),
-          line,
-        })),
-      asset: effectiveStoryTime.asset,
-      setAsset: (asset) =>
-        setStoryTimeState((prev) => ({
-          ...(prev.epoch === sceneGraphEpoch
-            ? prev
-            : { epoch: sceneGraphEpoch, line: '', asset: '', promiseId: '', error: '' }),
-          asset,
-        })),
-      promiseId: effectiveStoryTime.promiseId,
-      setPromiseId: (promiseId) =>
-        setStoryTimeState((prev) => ({
-          ...(prev.epoch === sceneGraphEpoch
-            ? prev
-            : { epoch: sceneGraphEpoch, line: '', asset: '', promiseId: '', error: '' }),
-          promiseId,
-        })),
-      error: effectiveStoryTime.error,
-      setError: (error) =>
-        setStoryTimeState((prev) => ({
-          ...(prev.epoch === sceneGraphEpoch
-            ? prev
-            : { epoch: sceneGraphEpoch, line: '', asset: '', promiseId: '', error: '' }),
-          error,
-        })),
-    }),
+  const streamModel = useMemo(
+    () =>
+      sceneGraph
+        ? buildStreamModel({
+            sceneGraph,
+            episodes,
+            rawOutline,
+            rawEmotionCurve,
+            rawPacingCurve,
+            rawAssetCards,
+            rawPromiseRegistry,
+            rawInfoReleaseMap,
+            novelChapters,
+            filters: streamFilters,
+            activeVolumeId,
+            allowAdult,
+            t,
+          })
+        : null,
     [
-      effectiveStoryTime.asset,
-      effectiveStoryTime.error,
-      effectiveStoryTime.line,
-      effectiveStoryTime.promiseId,
-      sceneGraphEpoch,
+      sceneGraph,
+      episodes,
+      rawOutline,
+      rawEmotionCurve,
+      rawPacingCurve,
+      rawAssetCards,
+      rawPromiseRegistry,
+      rawInfoReleaseMap,
+      novelChapters,
+      streamFilters,
+      activeVolumeId,
+      allowAdult,
+      t,
     ],
   );
 
-  // CR-001: shape-guard the store cast — a partial/malformed scene_graph (e.g.
-  // `.nodes` undefined under mid-patch hydration) coerces to undefined so the
-  // downstream `hasGraph` check + layout derivations never crash on a
-  // `.nodes.length` / `.lines` access. Mirrors OutlineEditor `?? []` defense.
-  const rawSceneGraph = useAppStore(
-    useShallow((s) => s.creativeFields.scene_graph as SceneGraph | undefined),
+  const pageStoryUnits = useMemo(
+    () => extractOutlinePhasesAndUnits(rawOutline).storyUnits,
+    [rawOutline],
   );
-  const sceneGraph = isSceneGraphLike(rawSceneGraph) ? rawSceneGraph : undefined;
-  const rawEpisodes = useAppStore((s) => s.creativeFields.episode_outlines) as
-    | EpisodeOutline[]
-    | undefined;
-  const rawOutline = useAppStore((s) => s.creativeFields.outline);
-  const resolvedLocale = useAppStore((s) => s.resolvedLocale);
-  const { t } = useI18n(resolvedLocale);
-  const { applyActions } = useSceneGraphEdit();
 
-  const currentProject = useAppStore((s) => s.currentProject);
-  const isSandboxShowcase = isSandboxShowcaseMeta(currentProject);
-  const focusedLineId = useAppStore((s) => s.focusedLineId);
-  const hasGraph = !!sceneGraph && (sceneGraph.lines.length > 0 || sceneGraph.nodes.length > 0);
-
-  // D2：agent 落盘高亮——消费 applySelectedPatches 存下的待消费新增集。
-  const setHighlightNodeIds = useAppStore((s) => s.setHighlightNodeIds);
-  const highlightNodeIds = useAppStore((s) => s.highlightNodeIds);
-  const pendingStructureHighlight = useAppStore((s) => s.pendingStructureHighlight);
-  const consumePendingStructureHighlight = useAppStore((s) => s.consumePendingStructureHighlight);
-
-  // ── 08-26 结构页重构 批 1（R4）：画布缩放 + 横向导航 ──
-  const canvasZoom = useAppStore((s) => s.canvasZoom);
-  const setCanvasZoom = useAppStore((s) => s.setCanvasZoom);
-  const pageRef = useRef<HTMLDivElement>(null);
-  const canvasRef = useRef<HTMLDivElement>(null);
-  const headerRef = useRef<HTMLDivElement>(null);
-  const causalBodyId = useId();
-  const zonesCollapsed = useAppStore((s) => s.structureZonesCollapsed);
-  const anyZoneCollapsed = zonesCollapsed.causal || zonesCollapsed.workbench;
-
-  useEffect(() => {
-    const page = pageRef.current;
-    if (!page) return;
-    const onWheel = (e: WheelEvent) => {
-      if (isZoomWheelMod(e)) {
-        e.preventDefault();
-        if (useAppStore.getState().structureOrder === 'story') return;
-        const unit = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
-        setCanvasZoom(zoomFromWheel(useAppStore.getState().canvasZoom, unit));
-      } else if (e.shiftKey && e.deltaY !== 0) {
-        e.preventDefault();
-        page.scrollLeft += e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
-      }
-    };
-    page.addEventListener('wheel', onWheel, { passive: false });
-    return () => page.removeEventListener('wheel', onWheel);
-  }, [setCanvasZoom, hasGraph]);
-
-  useEffect(() => {
-    const page = pageRef.current;
-    if (!page) return;
-    let hovered: string | null = null;
-    const applyNext = (next: string | null) => {
-      if (next === hovered) return;
-      hovered = next;
-      applyLineHover(page, next);
-    };
-    const onOver = (e: MouseEvent) => {
-      const related = e.relatedTarget;
-      if (related instanceof Node && !page.contains(related)) {
-        applyNext(null);
-        return;
-      }
-      applyNext(resolveHoverLine(e.target));
-    };
-    const onLeave = () => {
-      applyNext(null);
-    };
-    page.addEventListener('mouseover', onOver);
-    page.addEventListener('mouseleave', onLeave);
-    const header = headerRef.current;
-    header?.addEventListener('mouseover', onLeave);
-    return () => {
-      page.removeEventListener('mouseover', onOver);
-      page.removeEventListener('mouseleave', onLeave);
-      header?.removeEventListener('mouseover', onLeave);
-      applyLineHover(page, null);
-    };
-  }, [hasGraph]);
-
-  // Wave 8A: keep `.structure-subgrid-band__sticky-header` constrained to the real visible
-  // scrollport width (accounting for sidebar, detail drawer & CSS zoom) without extra React renders.
-  useEffect(() => {
-    const page = pageRef.current;
-    const canvas = canvasRef.current;
-    if (!page || !canvas) return;
-    const syncViewportVar = () => {
-      const z = canvasZoom > 0 && Number.isFinite(canvasZoom) ? canvasZoom : 1;
-      const visible = Math.floor(
-        page.clientWidth / z - 2 * TIMELINE_GEOMETRY.timelineScrollPadding,
-      );
-      if (visible > 0) {
-        canvas.style.setProperty('--structure-viewport-w', `${Math.max(320, visible)}px`);
-      }
-    };
-    syncViewportVar();
-    if (typeof ResizeObserver === 'undefined') return undefined;
-    const ro = new ResizeObserver(syncViewportVar);
-    ro.observe(page);
-    return () => ro.disconnect();
-  }, [canvasZoom, hasGraph, order, isPromisesOpen]);
-
-  const fitWidth = useCallback(() => {
-    const page = pageRef.current;
-    if (!page) return;
-    setCanvasZoom(
-      fitCanvasZoom(useAppStore.getState().canvasZoom, page.clientWidth, page.scrollWidth),
-    );
-  }, [setCanvasZoom]);
-
-  const chapterTrackCount = useMemo(() => episodeTrackCountOf(rawEpisodes), [rawEpisodes]);
-  const trackTotal = useMemo(() => sharedTrackCount(chapterTrackCount), [chapterTrackCount]);
-
-  const pageLayout = useMemo(
-    () => (sceneGraph ? deriveWorkbenchLayout(sceneGraph, rawEpisodes) : null),
-    [sceneGraph, rawEpisodes],
-  );
-  const pendingSceneCount = useMemo(() => pendingSceneCountOf(pageLayout), [pageLayout]);
-  const pendingWidth = pendingColumnWidthFor(pendingSceneCount);
-  const sharedTemplate = useMemo(
-    () => sharedColumnTracks(chapterTrackCount, pendingWidth),
-    [chapterTrackCount, pendingWidth],
-  );
-  const pageOutlinePhases = useMemo<OutlinePhase[]>(() => {
-    const parsed = outlineV2Schema.safeParse(rawOutline);
-    return parsed.success ? parsed.data.phases : [];
-  }, [rawOutline]);
-  const pageStoryUnits = useMemo(() => {
-    const parsed = outlineV2Schema.safeParse(rawOutline);
-    return parsed.success ? collectAllStoryUnits(parsed.data) : [];
-  }, [rawOutline]);
-  const bandToggles = useAppStore((s) => s.bandToggles);
-  const structureChapterFocus = useAppStore((s) => s.structureChapterFocus);
-  const clearStructureChapterFocus = useAppStore((s) => s.clearStructureChapterFocus);
-  const setStructureOrder = useAppStore((s) => s.setStructureOrder);
-  const minimapColIndex = useMemo(() => {
-    const m = new Map<number, number>();
-    for (let c = 0; c < chapterTrackCount; c++) m.set(c, c);
-    m.set(PENDING_COLUMN_SENTINEL, chapterTrackCount);
-    return m;
-  }, [chapterTrackCount]);
-  const minimapBands = useMemo(
+  const graphIssues = useMemo<SceneGraphIssue[]>(
     () =>
-      pageOutlinePhases.length === 0
-        ? []
-        : volumeBandsFromEpisodes(rawEpisodes ?? [], pageOutlinePhases),
-    [rawEpisodes, pageOutlinePhases],
+      sceneGraph && overlayToggles.validation
+        ? [
+            ...validateSceneGraph(sceneGraph),
+            ...buildTwistFairnessIssues({
+              sceneGraph,
+              rawEpisodes: episodes,
+              rawOutline,
+              rawAssetCards,
+              rawPromiseRegistry,
+            }),
+          ]
+        : [],
+    [
+      sceneGraph,
+      overlayToggles.validation,
+      episodes,
+      rawOutline,
+      rawAssetCards,
+      rawPromiseRegistry,
+    ],
   );
 
-  const [scopePhaseId, setScopePhaseId] = useState<string | null>(null);
-  const scopeOptions = useMemo(() => {
-    const byPhase = new Map<string, { id: string; title: string; from: number; to: number }>();
-    for (const band of minimapBands) {
-      if (band.phaseId === null) continue;
-      const phase = pageOutlinePhases.find((p) => p.id === band.phaseId);
-      const title = phase?.title ?? band.title ?? band.phaseId;
-      const prev = byPhase.get(band.phaseId);
-      byPhase.set(band.phaseId, {
-        id: band.phaseId,
-        title,
-        from: Math.min(prev?.from ?? band.fromCol, band.fromCol),
-        to: Math.max(prev?.to ?? band.toCol, band.toCol),
-      });
-    }
-    return [...byPhase.values()];
-  }, [minimapBands, pageOutlinePhases]);
-  const effectiveScopeId =
-    scopePhaseId !== null && scopeOptions.some((o) => o.id === scopePhaseId) ? scopePhaseId : null;
-
-  const effectiveScope =
-    effectiveScopeId !== null
-      ? (scopeOptions.find((o) => o.id === effectiveScopeId) ?? null)
-      : null;
-  const scopeSummary = useMemo(() => {
-    if (!effectiveScope || !sceneGraph) return null;
-    const episodesInScope = (rawEpisodes ?? []).filter((ep) => {
-      const idx = ep.index ?? -1;
-      return idx >= effectiveScope.from && idx <= effectiveScope.to;
-    }).length;
-    const totalEpisodes = Array.isArray(rawEpisodes) ? rawEpisodes.length : 0;
-    const scenesInScope = sceneGraph.nodes.filter((n) => {
-      const ch = n.presentationOrder?.chapter;
-      return typeof ch === 'number' && ch >= effectiveScope.from && ch <= effectiveScope.to;
-    }).length;
-    const totalScenes = sceneGraph.nodes.length;
-    return t('structure.toolbar.scopeSummary', {
-      title: effectiveScope.title,
-      from: effectiveScope.from + 1,
-      to: effectiveScope.to + 1,
-      chapters: episodesInScope,
-      scenes: scenesInScope,
-      restChapters: Math.max(0, totalEpisodes - episodesInScope),
-      restScenes: Math.max(0, totalScenes - scenesInScope),
-    });
-  }, [effectiveScope, sceneGraph, rawEpisodes, t]);
-
-  const handleScopeChange = useCallback(
-    (phaseId: string | null) => {
-      setScopePhaseId(phaseId);
-      if (phaseId === null) return;
-      const opt = scopeOptions.find((o) => o.id === phaseId);
-      if (!opt) return;
-      const page = pageRef.current;
-      if (!page) return;
-      const target = preferVisibleInstance(
-        [
-          page.querySelector(`[data-col-value="${opt.from}"]`),
-          page.querySelector(`.workbench-col-header[data-col-index="${opt.from}"]`),
-        ].filter((el): el is Element => el !== null),
-      );
-      target?.scrollIntoView?.({ block: 'nearest', inline: 'start' });
-    },
-    [scopeOptions],
+  const editingLine: SceneLine | null = useMemo(
+    () =>
+      editingLineId && sceneGraph
+        ? (sceneGraph.lines.find((l) => l.id === editingLineId) ?? null)
+        : null,
+    [editingLineId, sceneGraph],
   );
 
-  const selectedNodeId = useAppStore((s) => s.selectedNodeId);
-
-  const handleLocateSelected = useCallback(() => {
-    const id = useAppStore.getState().selectedNodeId;
-    if (id === null) return;
-    const target = preferVisibleInstance(
-      pageRef.current?.querySelectorAll(`[data-node-id="${escapeSelector(id)}"]`) ?? [],
-    );
-    revealStructureTarget(target, (el) => {
-      el.scrollIntoView?.({
-        block: 'nearest',
-        inline: 'nearest',
-        behavior: locateScrollBehavior(),
-      });
-      flashSceneElement(el, 'locate');
-    });
-  }, []);
-
-  const defaultCreateSceneChapter = useMemo(() => {
-    const selectedCol =
-      selectedNodeId !== null
-        ? pageLayout?.primaryCellByNode.get(selectedNodeId)?.colValue
-        : undefined;
-    if (selectedCol !== undefined && selectedCol !== PENDING_COLUMN_SENTINEL) {
-      return selectedCol;
-    }
-    if (effectiveScope) return effectiveScope.from;
-    if (Array.isArray(rawEpisodes) && rawEpisodes.length > 0) {
-      return Math.max(
-        0,
-        Math.min(
-          ...rawEpisodes.map((ep) =>
-            typeof ep.index === 'number' && ep.index >= 0 ? ep.index : 0,
-          ),
-        ),
-      );
-    }
-    return undefined;
-  }, [effectiveScope, pageLayout, rawEpisodes, selectedNodeId]);
-
-  const handleOpenCreateScene = useCallback(() => {
-    const state = useAppStore.getState();
-    if (isSandboxShowcaseMeta(state.currentProject)) {
-      notifySandboxReadonly(resolvedLocale);
-      return;
-    }
-    if (foreshadowBridge?.open) {
-      foreshadowBridge.setOpen(false);
-    }
-    setCreateSceneOpen(true);
-  }, [foreshadowBridge, resolvedLocale]);
-
-  const handleCreateLine = useCallback(async () => {
-    const state = useAppStore.getState();
-    if (isSandboxShowcaseMeta(state.currentProject)) {
-      notifySandboxReadonly(resolvedLocale);
-      return;
-    }
-    if (foreshadowBridge?.open) {
-      foreshadowBridge.setOpen(false);
-    }
-    const baseGraph: SceneGraph =
-      sceneGraph ?? sceneGraphSchema.parse({ version: 2, nodes: [], lines: [], edges: [] });
-    const scope = state.sceneGraphEpoch;
-    const editing = state.editingLineId;
-    const action = buildAddLineAction(baseGraph, t('structure.line.defaultName'), {
-      isMainThread: baseGraph.lines.length === 0,
-    });
-    const saved = await applyActions([action]);
-    const latest = useAppStore.getState();
-    if (!saved || latest.sceneGraphEpoch !== scope || latest.editingLineId !== editing) return;
-    if (action.op === 'add_line') {
-      latest.setEditingLineId(action.line.id);
-    }
-  }, [applyActions, foreshadowBridge, resolvedLocale, sceneGraph, t]);
-
   useEffect(() => {
-    if (pendingStructureHighlight.length === 0) return;
-    const ids = consumePendingStructureHighlight();
-    if (ids.length > 0) setHighlightNodeIds(ids);
-  }, [pendingStructureHighlight, consumePendingStructureHighlight, setHighlightNodeIds]);
+    if (!isActive || !linkSourceNodeId) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setLinkSourceNodeId(null);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isActive, linkSourceNodeId]);
 
-  useEffect(() => {
-    if (highlightNodeIds.length === 0) return undefined;
-    const timer = setTimeout(() => setHighlightNodeIds([]), HIGHLIGHT_TTL_MS);
-    return () => clearTimeout(timer);
-  }, [highlightNodeIds, setHighlightNodeIds]);
-
-  useEffect(
-    () => () => {
-      setHighlightNodeIds([]);
-    },
-    [setHighlightNodeIds],
+  const lineNameById = useMemo(
+    () => new Map((sceneGraph?.lines ?? []).map((l) => [l.id, l.name] as const)),
+    [sceneGraph?.lines],
   );
-
-  // Onboarding v2 第 2 站：自动标记示范工程第 4 章交汇节点，便于聚光灯精准定焦（不改变业务状态）。
-  useEffect(() => {
-    const page = pageRef.current;
-    if (!page || !hasGraph) return;
-    const ch04Node = page.querySelector<HTMLElement>('[data-node-id="node-ch04-belltower"]');
-    if (ch04Node) {
-      ch04Node.setAttribute('data-tour-target', 'tour-structure-ch04-node');
-    }
-  }, [hasGraph, sceneGraph]);
-
-  const tourActive = useTourStore((s) => s.active);
-  const tourStepIndex = useTourStore((s) => s.stepIndex);
-
-  useEffect(() => {
-    if (!tourActive || tourStepIndex !== 1 || !hasGraph) return undefined;
-    if (foreshadowBridge?.open) {
-      foreshadowBridge.setOpen(false);
-    }
-    const state = useAppStore.getState();
-    if (state.structureOrder !== 'chapter') {
-      state.setStructureOrder('chapter');
-    }
-    if (state.selectedNodeId !== null) {
-      state.setSelectedNodeId(null);
-    }
-    state.setHighlightNodeIds(['node-ch04-belltower']);
-
-    const page = pageRef.current;
-    const resolveAnchor = () =>
-      page?.querySelector('[data-tour-target="tour-structure-ch04-node"]') ??
-      page?.querySelector('[data-tour-target="tour-structure-ch4-anchor"]');
-
-    const immediateAnchor = resolveAnchor();
-    immediateAnchor?.scrollIntoView?.({
-      block: 'nearest',
-      inline: 'center',
-      behavior: locateScrollBehavior(),
-    });
-    const rafId = requestAnimationFrame(() => {
-      if (pageRef.current) {
-        centerElementHorizontallyInPage(pageRef.current, resolveAnchor());
-      }
-    });
-    return () => cancelAnimationFrame(rafId);
-  }, [foreshadowBridge, tourActive, tourStepIndex, hasGraph]);
-
-  // Wave 8A: structureChapterFocus auto-scroll (even onto empty chapter slots without SceneNodes)
-  useEffect(() => {
-    if (!hasGraph || !structureChapterFocus) return undefined;
-    if (foreshadowBridge?.open) {
-      foreshadowBridge.setOpen(false);
-    }
-    if (order !== 'chapter') {
-      setStructureOrder('chapter');
-    }
-    const resolveTarget = (page: HTMLElement) => {
-      const ch = structureChapterFocus.chapterFrom;
-      return (
-        preferVisibleInstance(
-          [
-            page.querySelector(`[data-col-value="${ch}"]`),
-            page.querySelector(`.workbench-col-header[data-col-index="${ch}"]`),
-            page.querySelector(`[data-grid-col="${ch}"]`),
-            page.querySelector(`[data-chapter="${ch}"]`),
-          ].filter((el): el is Element => el !== null),
-        ) ??
-        page.querySelector(`[data-col-value="${ch}"]`) ??
-        page.querySelector(`[data-grid-col="${ch}"]`) ??
-        page.querySelector(`[data-chapter="${ch}"]`)
-      );
-    };
-    const scrollToFocus = () => {
-      const page = pageRef.current;
-      if (!page) return;
-      const target = resolveTarget(page);
-      target?.scrollIntoView?.({
-        block: 'nearest',
-        inline: 'center',
-        behavior: locateScrollBehavior(),
-      });
-      centerElementHorizontallyInPage(page, target);
-    };
-    scrollToFocus();
-    const rafId = requestAnimationFrame(scrollToFocus);
-    return () => cancelAnimationFrame(rafId);
-  }, [foreshadowBridge, hasGraph, order, setStructureOrder, structureChapterFocus]);
-
-  // 右侧 SceneDetailPane 打开或切换选中节点时：等停靠栏占好横向空间后将活跃节点/所属章列居中，
-  // 防止第 4 章等靠右列被右侧详情栏挤成不可读细条。
-  useEffect(() => {
-    if (
-      !hasGraph ||
-      isPromisesOpen ||
-      tourActive ||
-      order !== 'chapter' ||
-      selectedNodeId === null
-    ) {
-      return undefined;
-    }
-    const rafId = requestAnimationFrame(() => {
-      const page = pageRef.current;
-      if (!page) return;
-      const nodeEl = preferVisibleInstance(
-        page.querySelectorAll(`[data-node-id="${escapeSelector(selectedNodeId)}"]`),
-      );
-      const primaryCol = pageLayout?.primaryCellByNode.get(selectedNodeId)?.colValue;
-      const colEl =
-        primaryCol !== undefined && primaryCol !== PENDING_COLUMN_SENTINEL
-          ? page.querySelector(`[data-col-value="${primaryCol}"]`)
-          : null;
-      centerElementHorizontallyInPage(page, nodeEl ?? colEl);
-    });
-    return () => cancelAnimationFrame(rafId);
-  }, [hasGraph, isPromisesOpen, order, pageLayout, selectedNodeId, tourActive]);
 
   return (
-    <div className="structure-layout closure-detail-host" data-structure-layout>
-      <div className="structure-main" data-tour-target="tour-structure-cockpit">
-        <div className="structure-header" data-structure-header ref={headerRef}>
-          <SceneGraphSaveStatus />
-          <StructureToolbar
-            hasGraph={hasGraph}
-            scopeOptions={scopeOptions}
-            scopeId={effectiveScopeId}
-            scopeSummary={scopeSummary}
-            onScopeChange={handleScopeChange}
-            canLocate={selectedNodeId !== null}
-            onLocate={handleLocateSelected}
-            onFitWidth={fitWidth}
-            lines={sceneGraph?.lines ?? []}
-            minimapOpen={minimapOpen}
-            onToggleMinimap={() => setMinimapOpen((v) => !v)}
-            storyTimeFilters={storyTimeFilters}
-            onCreateScene={handleOpenCreateScene}
-            onCreateLine={() => {
-              void handleCreateLine();
-            }}
-            onManageCalendars={() => setCalendarOpen(true)}
-          />
-
-          {!isPromisesOpen && order === 'chapter' && hasGraph && structureChapterFocus !== null && (
-            <div
-              className="structure-focus-banner"
-              data-structure-focus-banner="true"
-              data-focus-from={structureChapterFocus.chapterFrom}
-              data-focus-to={structureChapterFocus.chapterTo}
-              role="status"
-            >
-              <span className="structure-focus-banner__label">
-                {structureChapterFocus.chapterFrom === structureChapterFocus.chapterTo
-                  ? t('structure.focus.singleChapter', {
-                      n: structureChapterFocus.chapterFrom + 1,
-                      label: structureChapterFocus.label ? ` · ${structureChapterFocus.label}` : '',
-                    })
-                  : t('structure.focus.chapterRange', {
-                      from: structureChapterFocus.chapterFrom + 1,
-                      to: structureChapterFocus.chapterTo + 1,
-                      label: structureChapterFocus.label ? ` · ${structureChapterFocus.label}` : '',
-                    })}
-              </span>
-              <div className="structure-focus-banner__actions">
-                <Button
-                  size={controlSize.compact}
-                  appearance="subtle"
-                  data-focus-action="return-outline"
-                  onClick={() =>
-                    jumpToOutlineFromStructure(
-                      resolveOutlineJumpFromFocus(
-                        structureChapterFocus,
-                        rawEpisodes ?? [],
-                        pageStoryUnits,
-                      ),
-                    )
-                  }
-                >
-                  {t('structure.focus.returnOutline')}
-                </Button>
-                <Button
-                  size={controlSize.compact}
-                  appearance="subtle"
-                  icon={<FluentIcon name="close" width={12} height={12} />}
-                  data-focus-action="clear-focus"
-                  onClick={clearStructureChapterFocus}
-                >
-                  {t('structure.focus.clearFocus')}
-                </Button>
-              </div>
-            </div>
-          )}
-
-          {!isPromisesOpen && order === 'chapter' && hasGraph && sceneGraph && (
-            <TimelineMinimap
-              hidden={!minimapOpen}
-              cells={
-                pageLayout
-                  ? [...pageLayout.causalSlots.values()]
-                      .flat()
-                      .concat([...pageLayout.causalPending.values()].flat())
-                  : []
+    <div className="structure-v3-shell" data-structure-layout="v3">
+      <StructureToolbar
+        activeTab={activeTab}
+        macroAlertCount={macroAlertCount}
+        isSandboxShowcase={handlers.isSandboxShowcase}
+        onSelectTab={setActiveTab}
+        onOpenMacroReview={() => setMacroReviewOpen(true)}
+        onCreateScene={() => handlers.guardEditable() && setCreateSceneOpen(true)}
+        onCreateLine={() => void handlers.handleCreateLine()}
+        onCreatePromise={() => setActiveTab('promises')}
+        tOr={tOr}
+      />
+      <SceneGraphLockBanner isSandboxShowcase={handlers.isSandboxShowcase} t={t} />
+      {structureChapterFocus !== null && (
+        <div className="structure-v3-focus-banner" data-structure-focus-banner="true">
+          <span>
+            {structureChapterFocus.chapterFrom === structureChapterFocus.chapterTo
+              ? tOr('structure.v3.focusSingle', '聚焦第 {n} 章 {label}', {
+                  n: structureChapterFocus.chapterFrom + 1,
+                  label: structureChapterFocus.label ?? '',
+                })
+              : tOr('structure.v3.focusRange', '聚焦第 {from}–{to} 章 {label}', {
+                  from: structureChapterFocus.chapterFrom + 1,
+                  to: structureChapterFocus.chapterTo + 1,
+                  label: structureChapterFocus.label ?? '',
+                })}
+          </span>
+          <div className="structure-v3-focus-banner__actions">
+            <Button
+              size={controlSize.compact}
+              appearance="subtle"
+              onClick={() =>
+                jumpToOutlineFromStructure(
+                  resolveOutlineJumpFromFocus(structureChapterFocus, episodes, pageStoryUnits),
+                )
               }
-              lines={sceneGraph.lines}
-              laneOrder={pageLayout ? pageLayout.rows.map((r) => r.lineId) : []}
-              bands={minimapBands}
-              columnCount={trackTotal}
-              colIndex={minimapColIndex}
-              ariaLabel={t('structure.minimap.label')}
-              seekHint={t('structure.minimap.seekHint')}
-              containerTitle={t('structure.minimap.title')}
-              scrollContainerRef={pageRef}
-              pendingColumnWidth={pendingWidth}
-            />
-          )}
-        </div>
-
-        {hasGraph && sceneGraph ? (
-          <div
-            className="structure-page structure-scroll"
-            data-page="structure"
-            ref={pageRef}
-            hidden={isPromisesOpen}
-            inert={isPromisesOpen || undefined}
-          >
-            <div
-              className={`structure-canvas${order === 'story' ? ' structure-canvas--story' : ''}`}
-              data-structure-canvas
-              ref={canvasRef}
-              style={{
-                zoom: order === 'story' ? 1 : canvasZoom,
-                display: 'grid',
-                gridTemplateColumns: order === 'story' ? 'minmax(0, 1fr)' : sharedTemplate,
-              }}
-              data-shared-track-count={trackTotal}
-              data-pending-width={pendingWidth}
             >
-              {order === 'story' ? (
-                <StoryTimeCanvas key={sceneGraphEpoch} hostedFilters={storyTimeFilters} />
-              ) : (
+              {tOr('structure.v3.returnOutline', '返回大纲')}
+            </Button>
+            <Button
+              size={controlSize.compact}
+              appearance="subtle"
+              icon={<FluentIcon name="close" width={12} height={12} />}
+              onClick={clearStructureChapterFocus}
+            >
+              {tOr('structure.v3.clearFocus', '清除')}
+            </Button>
+          </div>
+        </div>
+      )}
+
+      <div className="structure-v3-workspace closure-detail-host">
+        <div className="structure-v3-main">
+          {activeTab === 'stream' && (
+            <div className="structure-v3-body">
+              {hasGraph && sceneGraph && streamModel ? (
                 <>
-                  {bandToggles.storyUnits && (
-                    <StoryUnitSubBand chapterTrackCount={chapterTrackCount} />
-                  )}
-
-                  <section className="structure-skeleton" data-skeleton="causal">
-                    <div
-                      id={causalBodyId}
-                      className="structure-zone-body"
-                      data-zone-body="causal"
-                      data-collapsed={zonesCollapsed.causal ? 'true' : 'false'}
-                      inert={zonesCollapsed.causal}
-                    >
-                      <NarrativeTimelinePanel />
-                    </div>
-                  </section>
-
-                  <div
-                    className="structure-skeleton-gap"
-                    data-skeleton-gap
-                    aria-hidden="true"
-                    hidden={anyZoneCollapsed}
+                  <StreamToolbar
+                    model={streamModel}
+                    streamViewMode={streamViewMode}
+                    activeVolumeId={activeVolumeId}
+                    filters={streamFilters}
+                    pendingCount={streamModel.pendingCount}
+                    showValidation={overlayToggles.validation}
+                    showEmotion={overlayToggles.emotion}
+                    showPacing={overlayToggles.pacing}
+                    showSpatial={showSpatial}
+                    showUndercurrent={showUndercurrent}
+                    onChangeViewMode={setStreamViewMode}
+                    onSelectVolume={setActiveVolumeId}
+                    onJumpToWrittenAnchor={() =>
+                      streamModel.writtenChapterIndex !== null &&
+                      handlers.scrollToChapter(streamModel.writtenChapterIndex)
+                    }
+                    onUpdateFilters={setStreamFilters}
+                    onResetFilters={resetStreamFilters}
+                    onToggleLineHidden={toggleStreamLineHidden}
+                    onToggleOverlay={handlers.handleToggleOverlay}
+                    onOpenPendingTray={() => setPendingTrayOpen(true)}
+                    tOr={tOr}
                   />
 
-                  <section className="structure-skeleton" data-skeleton="workbench">
-                    <ChapterWorkbench />
-                  </section>
-
-                  {bandToggles.reservoir && (
-                    <EmotionalReservoirBand chapterTrackCount={chapterTrackCount} />
+                  {linkSourceNodeId && (
+                    <div className="stream-link-bar" data-testid="stream-link-mode-bar">
+                      <span>
+                        {tOr(
+                          'structure.v3.linkModeHint',
+                          '正在连接因果边：请点击目标场次（按 Esc 取消）',
+                        )}
+                      </span>
+                      <Button
+                        size="small"
+                        appearance="subtle"
+                        onClick={() => setLinkSourceNodeId(null)}
+                      >
+                        {tOr('structure.v3.cancel', '取消')}
+                      </Button>
+                    </div>
                   )}
 
-                  {bandToggles.foreshadowRadar && (
-                    <ForeshadowRadarBand chapterTrackCount={chapterTrackCount} />
+                  {streamViewMode === 'ribbon' ? (
+                    <BirdsEyeRibbonView
+                      model={streamModel}
+                      onJumpToChapter={handlers.handleJumpToStreamChapter}
+                      onSwitchToTracks={() => setStreamViewMode('tracks')}
+                      tOr={tOr}
+                    />
+                  ) : (
+                    <StreamScoreView
+                      model={streamModel}
+                      sceneGraph={sceneGraph}
+                      selectedNodeId={selectedNodeId}
+                      collapsedUnitIds={collapsedUnitIds}
+                      showEmotion={overlayToggles.emotion}
+                      showValidation={overlayToggles.validation}
+                      showUndercurrent={showUndercurrent}
+                      graphIssues={graphIssues}
+                      spatialIssues={
+                        showSpatial || overlayToggles.validation ? atlasContinuityIssues : []
+                      }
+                      worldSimDashboard={worldSimDashboard}
+                      isSandboxShowcase={handlers.isSandboxShowcase}
+                      linkSourceNodeId={linkSourceNodeId}
+                      onSelectNode={setSelectedNodeId}
+                      onStartLink={setLinkSourceNodeId}
+                      onCompleteLink={handlers.handleCompleteLink}
+                      onToggleUnit={toggleUnitCollapsed}
+                      onOpenPlotlineDrawer={setEditingLineId}
+                      onToggleLineHidden={toggleStreamLineHidden}
+                      onQuickCreateScene={handlers.handleQuickCreateScene}
+                      onInsertChapterAfter={handlers.handleInsertChapterAfter}
+                      onDropSceneToLane={handlers.handleDropSceneToLane}
+                      scrollRef={scrollRef}
+                      targetChapterIndex={handlers.targetChapterIndex}
+                      targetScrollSeq={handlers.targetScrollSeq}
+                      tOr={tOr}
+                    />
                   )}
-
-                  {!anyZoneCollapsed && <AssocLayer />}
                 </>
+              ) : (
+                <TimelineEmptyState
+                  onCreateScene={
+                    handlers.isSandboxShowcase ? undefined : () => setCreateSceneOpen(true)
+                  }
+                />
               )}
             </div>
-          </div>
-        ) : (
-          <div
-            className="structure-empty-host"
-            hidden={isPromisesOpen}
-            inert={isPromisesOpen || undefined}
-          >
-            <TimelineEmptyState
-              onCreateScene={isSandboxShowcase ? undefined : handleOpenCreateScene}
-            />
-          </div>
-        )}
+          )}
 
-        {foreshadowBridge?.renderAuthorView()}
+          {activeTab === 'flow' && (
+            <div className="structure-v3-body">
+              <FlowWorkbenchTab
+                onSelectScene={(sceneId) => setSelectedNodeId(sceneId)}
+                onJumpToStreamChapter={(chapterIndex) =>
+                  handlers.handleJumpToStreamChapter(chapterIndex)
+                }
+              />
+            </div>
+          )}
+
+          {activeTab === 'time' && (
+            <div className="structure-v3-body">
+              <LiteraryTimeTab onSelectScene={(sceneId) => setSelectedNodeId(sceneId)} />
+            </div>
+          )}
+
+          {activeTab === 'promises' && (
+            <div className="structure-v3-body">
+              <PromisesAndArcsTab
+                onSelectScene={(sceneId) => setSelectedNodeId(sceneId)}
+                onJumpToSettingCard={handlers.handleJumpToSettingCard}
+              />
+            </div>
+          )}
+        </div>
+        {hasGraph && <SceneDetailPane isActive={isActive} />}
       </div>
-      {!isPromisesOpen && hasGraph && <SceneDetailPane />}
+
       <CreateSceneDialog
         open={createSceneOpen}
         onOpenChange={setCreateSceneOpen}
         sceneGraph={sceneGraph}
-        episodes={rawEpisodes}
-        defaultChapter={defaultCreateSceneChapter}
+        episodes={episodes}
         focusedLineId={focusedLineId}
-        onCreated={(sceneId) => {
-          useAppStore.getState().setSelectedNodeId(sceneId);
+        onCreated={(sceneId) => setSelectedNodeId(sceneId)}
+      />
+
+      <StreamPlotlineDrawer
+        line={editingLine}
+        sceneGraph={sceneGraph}
+        open={Boolean(editingLine)}
+        readOnly={handlers.isSandboxShowcase}
+        onClose={() => setEditingLineId(null)}
+        onSave={async (patch) => {
+          await applyActions([{ op: 'update_line', line: patch }]);
+        }}
+        tOr={tOr}
+        t={t}
+      />
+
+      <StreamPendingTray
+        open={pendingTrayOpen}
+        pendingNodes={streamModel?.pendingNodes ?? []}
+        lineNameById={lineNameById}
+        readOnly={handlers.isSandboxShowcase}
+        onClose={() => setPendingTrayOpen(false)}
+        onSelectNode={(nodeId) => {
+          setSelectedNodeId(nodeId);
+          setPendingTrayOpen(false);
+        }}
+        onUnscheduleNode={handlers.handleUnscheduleNode}
+        onAssignFirstChapter={(nodeId) => {
+          const lineId = sceneGraph?.lines[0]?.id ?? '';
+          if (lineId) handlers.handleDropSceneToLane(nodeId, 0, lineId, 0);
+        }}
+        tOr={tOr}
+      />
+
+      <StructureMacroReviewDrawer
+        open={macroReviewOpen}
+        readOnly={handlers.isSandboxShowcase}
+        onClose={() => setMacroReviewOpen(false)}
+        onNavigateChapter={(chapterId) => {
+          const idx = episodes.find((e) => e.id === chapterId)?.index;
+          if (typeof idx === 'number') handlers.handleJumpToStreamChapter(idx);
         }}
       />
-      <CalendarRulesDialog open={calendarOpen} onOpenChange={setCalendarOpen} />
     </div>
   );
 }

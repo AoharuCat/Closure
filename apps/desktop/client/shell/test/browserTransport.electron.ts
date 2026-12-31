@@ -5,8 +5,8 @@ import { writeFileSync } from 'node:fs';
 import { once } from 'node:events';
 import { app, session, net } from 'electron';
 import { getResearchSession, setResearchSessionAllowlist } from '../main/research/researchSession';
-import { assertPublicHttpUrl } from '../main/research/netGuard';
-import { netFetch, readBodyWithCap } from '../main/research/netFetch';
+import { assertPublicHttpUrl } from '@closure/shell-core/research/netGuard';
+import { netFetch, readBodyWithCap } from '@closure/media-research/research/netFetch';
 
 const [profile, reportPath] = process.argv.slice(2);
 app.setPath('userData', profile);

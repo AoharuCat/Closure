@@ -5,13 +5,17 @@ import git from 'isomorphic-git';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import { createModels } from '@earendil-works/pi-ai';
 import { atomicWriteFileSync } from '../../../../../packages/shared-contracts/src/fs/atomicWrite';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { registerGitIpc, statusCount } from '../main/ipc/gitIpc';
-import { isProjectLockHeld, projectWriteKey, withProjectLock } from '../main/fs/projectWriteLock';
-import { withWorkbenchWriteGuard } from '../main/runtime/piDurable/workbenchWriteGuard';
-import { openClosurePiDurableRuntime } from '../main/runtime/piDurable/factory';
-import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '../main/runtime/piDurable/nativeSessionPresentationWitness';
-import { assertNoPendingNativeRestore } from '../main/runtime/piDurable/nativeRestoreReceipt';
+import {
+  isProjectLockHeld,
+  projectWriteKey,
+  withProjectLock,
+} from '@closure/storage-engine/fs/projectWriteLock';
+import { withWorkbenchWriteGuard } from '@closure/shell-core/core/workbenchWriteGuard';
+import { openClosurePiDurableRuntime } from '@closure/pi-runtime-host/runtime/piDurable/factory';
+import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '@closure/pi-runtime-host/runtime/piDurable/nativeSessionPresentationWitness';
+import { assertNoPendingNativeRestore } from '@closure/pi-runtime-host/runtime/piDurable/nativeRestoreReceipt';
 
 const { handlers } = vi.hoisted(() => ({
   handlers: new Map<string, (...args: unknown[]) => unknown>(),
@@ -23,7 +27,7 @@ vi.mock('electron', () => ({
   },
   BrowserWindow: { getAllWindows: () => [] },
 }));
-vi.mock('../main/logger', () => ({ getLogger: () => ({ warn: vi.fn() }) }));
+vi.mock('@closure/shell-core/logger', () => ({ getLogger: () => ({ warn: vi.fn() }) }));
 
 const relativeTarget = 'assets/studio/workbench.json';
 const headBytes = '{"version":1}';

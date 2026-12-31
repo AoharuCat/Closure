@@ -7,11 +7,7 @@ import {
   readGrowthCurves,
 } from '../src/contracts/arc-coverage';
 import { computeCompletenessCandidates } from '../src/contracts/completeness-candidates';
-import {
-  episodeOutlineSchema,
-  growthCurveFieldSchema,
-  type EpisodeOutline,
-} from '../src/contracts/creative-fields';
+import { episodeOutlineSchema, growthCurveFieldSchema, type EpisodeOutline } from '../src';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Story 8.5 R4：readGrowthCurves（三形态归一单源）+ findArcCoverageGaps（弧覆盖缺口）。

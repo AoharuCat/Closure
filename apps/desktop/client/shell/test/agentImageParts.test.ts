@@ -29,15 +29,19 @@ const { nativeImage, readModelConfigFromDisk, relayPhysical, warn } = vi.hoisted
 }));
 
 vi.mock('electron', () => ({ nativeImage, clipboard: { writeImage: vi.fn() } }));
-vi.mock('../main/ipc/configIpc', () => ({ readModelConfigFromDisk }));
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk,
+}));
 const rawGenerate = vi.fn();
 vi.mock('@closure/model-protocols', async (original) => ({
   ...(await original<typeof import('@closure/model-protocols')>()),
   generateText: (...args: unknown[]) => rawGenerate(...args),
 }));
-vi.mock('../main/logger', () => ({ getLogger: () => ({ warn, info: vi.fn(), error: vi.fn() }) }));
+vi.mock('@closure/shell-core/logger', () => ({
+  getLogger: () => ({ warn, info: vi.fn(), error: vi.fn() }),
+}));
 
-import { prepareVisionImage } from '../main/research/visionAnalysis';
+import { prepareVisionImage } from '@closure/media-research/research/visionAnalysis';
 import {
   IMAGE_RELAY_CEILING_MS,
   IMAGE_RELAY_PROMPT,
@@ -45,7 +49,7 @@ import {
   installAgentImagePartsCore,
   resolveImageParts as resolveKernel,
 } from '../main/ipc/agentImageParts';
-import type { NativePreparationContext } from '../main/runtime/piDurable/nativePreparationWitness';
+import type { NativePreparationContext } from '@closure/pi-runtime-host/runtime/piDurable/nativePreparationWitness';
 
 // ── Fixtures ──
 

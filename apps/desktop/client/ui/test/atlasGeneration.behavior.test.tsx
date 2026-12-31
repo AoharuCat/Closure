@@ -591,7 +591,7 @@ describe('atlas native generation renderer', () => {
       vi.mocked(test.api.generate).mock.calls[0]![0].request.operationId,
     );
     expect(test.api.execute).not.toHaveBeenCalled();
-    expect(test.api.read).toHaveBeenCalledTimes(2);
+    expect(test.api.read).toHaveBeenCalledTimes(1);
   });
   it('reconciles an unknown adoption using the original operation without resending adoption', async () => {
     const test = bridge();

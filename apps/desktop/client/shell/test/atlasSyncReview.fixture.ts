@@ -80,28 +80,29 @@ vi.mock('../main/ipc/projectOpenCoordinator', () => ({
   ensureProjectWatchSession: vi.fn(),
   cancelAllProjectOpenSessions: vi.fn(),
 }));
-import { closeDb } from '../main/db';
-import { ensureProject } from '../main/db/projectRepository';
-import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
+import { closeDb } from '@closure/storage-engine/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { resetSqliteVecState } from '@closure/storage-engine/db/sqliteVecLoader';
 import {
   latestPublishedWorldGeneration,
   upsertWorldSubject,
 } from '../main/db/worldStateRepository';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { type ClosureDialogueHost } from '../main/runtime/piDurable/dialogueHost';
 import {
   ensureDialogueHost,
   closeDialogueHostsForProject,
 } from '../main/runtime/piDurable/dialogueHostRegistry';
-import { _setModelConfigDirForTest, readModelConfigFromDisk } from '../main/ipc/configIpc';
+import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
+import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
 import {
   createFileRunBudgetPlanStore,
   prepareNativeAuthorRunPlan,
-} from '../main/runtime/piDurable/runPlanStore';
-import { captureNativeOperation } from '../main/runtime/piDurable/nativeOperation';
+} from '@closure/pi-runtime-host/runtime/piDurable/runPlanStore';
+import { captureNativeOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { captureNativeSourceUpdateAction } from '../main/runtime/piDurable/sourceUpdateActions';
 import { rmBestEffort } from './rmBestEffort';
-import { captureAuthorizedNativeProject } from '../main/ipc/nativeProjectAuthority';
+import { captureAuthorizedNativeProject } from '../main/core/nativeProjectAuthority';
 import { registerProjectIpc } from '../main/ipc/projectIpc';
 
 let current: ClosureDialogueHost | undefined, root: string | undefined;

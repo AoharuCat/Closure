@@ -1,20 +1,23 @@
 import { type ApplyAuthorProfileNoteResult } from '@closure/shared-contracts';
 import { applyAuthorProfileNoteInputSchema } from '@closure/shared-contracts/server';
 import { ensureDialogueHost } from '../runtime/piDurable/dialogueHostRegistry';
-import { registerGuardedIpc } from '../security/guardedIpc';
-import { authorizedNativeProject } from './nativeProjectAuthority';
+import { defineDomainAction } from '../security/domainAction';
+import { authorizedNativeProject } from '../core/nativeProjectAuthority';
 import {
   isShowcaseSandboxTarget,
   SHOWCASE_SANDBOX_READONLY_ERROR,
-} from './showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 
 /** Author actions consume the immutable native note; renderer text never selects an effect. */
 export function registerAuthorProfileIpc(): void {
-  registerGuardedIpc<[unknown], ApplyAuthorProfileNoteResult>('author-profile:apply', {
+  defineDomainAction<[unknown], ApplyAuthorProfileNoteResult>({
+    channel: 'author-profile:apply',
     frame: 'main',
+    auth: 'optional-project-bound',
+    sandboxWrite: 'write',
     idempotent: false,
     onGuardRejected: (error) => ({ ok: false, reason: error.message }),
-    handler: async (event, input: unknown): Promise<ApplyAuthorProfileNoteResult> => {
+    handler: async ({ event }, input: unknown): Promise<ApplyAuthorProfileNoteResult> => {
       const parsed = applyAuthorProfileNoteInputSchema.safeParse(input);
       if (!parsed.success) return { ok: false, reason: 'author-profile-native-identity-required' };
       try {

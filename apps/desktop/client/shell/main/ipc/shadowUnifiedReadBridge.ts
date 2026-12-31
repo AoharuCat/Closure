@@ -21,17 +21,17 @@ import {
   setExecuteToolFn,
   type ToolContext,
 } from '@closure/desktop-agent';
-import type { ShadowWorkspaceRegistration } from '../runtime/deepInquiry/branchShadowWorkspace';
-import { assertWithinProject } from './pathGuard';
+import type { ShadowWorkspaceRegistration } from '@closure/creative-domains/runtime/deepInquiry/branchShadowWorkspace';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
 import {
   isShowcaseSandboxReadonlyError,
   runWithShadowRatingTrackClamp,
-} from './showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   isRestrictedAdultRelativePath,
   resolveRealPathWithAncestors,
   stripRestrictedTextBlocks,
-} from './toolHandlers/restrictedBlockSanitizer';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
 
 export interface ShadowUnifiedReadResult {
   ok: boolean;

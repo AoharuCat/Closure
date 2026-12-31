@@ -47,7 +47,9 @@ vi.mock('electron', () => ({
   BrowserWindow: { getAllWindows: () => [] },
   ipcMain: { handle: vi.fn() },
 }));
-vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({ keys: [] }) }));
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: () => ({ keys: [] }),
+}));
 vi.mock('../../main/ipc/modelGatewayIpc', async (original) => ({
   ...(await original<typeof import('../../main/ipc/modelGatewayIpc')>()),
   resolveEmbeddingModel: () => null,
@@ -78,9 +80,9 @@ vi.mock('../../main/ipc/gitIpc', () => ({
   statusCount: async () => 1,
   createNode: async () => ({ oid: '1'.repeat(40) }),
 }));
-import { ensureProject } from '../../main/db/projectRepository';
-import { closeDb } from '../../main/db';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { closeDb } from '@closure/storage-engine/db';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { handleToolExecute } from '../../main/ipc/toolExecution';
 import { nativeSourceHash } from '../../main/runtime/piDurable/nativeOperationTool';
 import { narrativeReadUsageSchema } from '@closure/shared-contracts';

@@ -8,7 +8,7 @@ import {
   type SourceUpdateCatalogInput,
 } from '@closure/shared-contracts';
 import { SOURCE_UPDATE_UI_CHANNELS } from '@closure/shared-contracts/contracts/channels';
-import { registerGuardedIpc } from '../security/guardedIpc';
+import { defineDomainAction } from '../security/domainAction';
 import type { SourceUpdateUiServices } from './sourceUpdatesIpc';
 
 export type SourceUpdateCatalogServices = Pick<
@@ -19,8 +19,11 @@ export type SourceUpdateCatalogServices = Pick<
 };
 
 export function registerSourceUpdateCatalogIpc(services: SourceUpdateCatalogServices): void {
-  registerGuardedIpc<[unknown]>(SOURCE_UPDATE_UI_CHANNELS.inspect, {
+  defineDomainAction<[unknown]>({
+    channel: SOURCE_UPDATE_UI_CHANNELS.inspect,
     frame: 'main',
+    auth: 'optional-project-bound',
+    sandboxWrite: 'allow',
     idempotent: false,
     assertSender: (event: IpcMainInvokeEvent) => {
       if (
@@ -32,7 +35,7 @@ export function registerSourceUpdateCatalogIpc(services: SourceUpdateCatalogServ
         throw new Error('source-update:untrusted-frame');
       }
     },
-    handler: async (event: IpcMainInvokeEvent, raw: unknown) => {
+    handler: async ({ event }, raw: unknown) => {
       const input = sourceUpdateCatalogInputSchema.parse(raw);
       const scope = services.captureProject(event, input.projectPath);
       scope.assertCurrent();

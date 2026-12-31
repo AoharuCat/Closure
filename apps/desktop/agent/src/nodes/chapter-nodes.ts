@@ -71,10 +71,9 @@ import { registry } from '../tool/registry';
 import { assessChapterImportance, type ChapterImportanceAssessment } from '../tool/batch-signals';
 import {
   currentChainConsultationContext,
-  executeChainDeepResearch,
-  executeChainPlotCouncil,
   readChapterConsultationMode,
 } from '../tool/chain-consultation-tools';
+import { collectPostWriteAuditConsultationDossiers } from './postWriteAuditConsultation';
 import { currentNativeChapterOperation } from './native-chapter-operation';
 import {
   extractChapterRuleOverrides,
@@ -1100,25 +1099,6 @@ const reviewOutputSchema = z.object({
 /** review artifact shape（review.latest；route 节点读 verdict + dimensions + reasons 路由）。 */
 export type ReviewArtifact = z.infer<typeof reviewOutputSchema>;
 
-/** trope-staleness 的 severity 机械钳制为 warn（保留 finding，不触发 escalate）。 */
-function clampTropeStalenessSeverity(review: ReviewArtifact, nodeId: string): ReviewArtifact {
-  let downgraded = false;
-  for (const dim of review.dimensions) {
-    for (const finding of dim.findings) {
-      if (finding.subClass?.trim() !== 'trope-staleness') continue;
-      if (finding.severity === 'block') downgraded = true;
-      finding.severity = 'warn';
-    }
-  }
-  if (downgraded) {
-    logger.warn(
-      { nodeId },
-      'reader-audit: trope-staleness severity block → clamped to warn（yaml 恒 warn 契约机械钳，不触发 escalate）',
-    );
-  }
-  return review;
-}
-
 /** authenticity 维 needs-verification 标记的 severity 机械钳制为 info（保留 finding 供查证）。 */
 function clampAuthenticityFlagSeverity(review: ReviewArtifact, nodeId: string): ReviewArtifact {
   let downgraded = false;
@@ -1164,15 +1144,11 @@ function extractGenreTagsFromContract(genreContractArtifact: unknown): string[] 
 }
 
 const PLAYBOOK_FETCH_TAGS_CAP = 8;
+import { fetchRealiaRefsForAudit } from './readerAuditRealiaFetch';
+export { fetchRealiaRefsForAudit };
+
 const PLAYBOOK_FETCH_TIMEOUT_MS = 10_000;
 const PLAYBOOK_REFS_MAX_CHARS = 12_000;
-
-const REALIA_CHUNK_MAX_CHARS = 1_200;
-const REALIA_CHUNK_STEP_CHARS = 1_000;
-const REALIA_MAX_WINDOWS = 6;
-const REALIA_FETCH_TIMEOUT_MS = 10_000;
-const REALIA_REFS_MAX_CHARS = 12_000;
-const REALIA_FETCH_K = 8;
 
 /** 节点代码侧直调 query_craft 拉取 playbook 对照材料（带 10s 超时、12k 截断与优雅降级）。 */
 export async function fetchPlaybookRefsForAudit(
@@ -1198,7 +1174,7 @@ export async function fetchPlaybookRefsForAudit(
   if (!tool) {
     logger.warn(
       { nodeId },
-      'reader-audit: query_craft not registered → playbookRefs degrade to empty (trope-staleness 无对照材料)',
+      'reader-audit: query_craft not registered → playbookRefs degrade to empty',
     );
     return '';
   }
@@ -1278,191 +1254,6 @@ export async function fetchPlaybookRefsForAudit(
     logger.warn(
       { nodeId, projectPath, err: err instanceof Error ? err.message : String(err) },
       'reader-audit: query_craft threw → playbookRefs degrade to empty',
-    );
-    return '';
-  }
-}
-
-/** 将长正文切为有界滑窗供真实性对照检索（控制总窗口上限）。 */
-function buildRealiaSlidingWindows(draftText: string): string[] {
-  if (draftText.trim().length === 0) return [];
-  if (draftText.length <= REALIA_CHUNK_MAX_CHARS) return [draftText];
-  const allSlices: string[] = [];
-  for (let start = 0; start < draftText.length; start += REALIA_CHUNK_STEP_CHARS) {
-    const slice = draftText.slice(start, start + REALIA_CHUNK_MAX_CHARS);
-    if (slice.trim().length > 0) allSlices.push(slice);
-    if (start + REALIA_CHUNK_MAX_CHARS >= draftText.length) break;
-  }
-  if (allSlices.length <= REALIA_MAX_WINDOWS) return allSlices;
-  const sampled: string[] = [];
-  const usedIdx = new Set<number>();
-  for (let i = 0; i < REALIA_MAX_WINDOWS; i++) {
-    const idx = Math.round((i * (allSlices.length - 1)) / (REALIA_MAX_WINDOWS - 1));
-    if (!usedIdx.has(idx)) {
-      usedIdx.add(idx);
-      sampled.push(allSlices[idx]!);
-    }
-  }
-  return sampled;
-}
-
-interface RealiaMergedEntry {
-  key: string;
-  score: number;
-  text: string;
-}
-
-function mergeRealiaWindowResults(
-  windowResults: Array<{ output: string; metadata?: Record<string, unknown> }>,
-): string {
-  const entries = new Map<string, RealiaMergedEntry>();
-  for (const res of windowResults) {
-    const hits = Array.isArray(res.metadata?.hits)
-      ? (res.metadata!.hits as Array<Record<string, unknown>>)
-      : undefined;
-    if (hits && hits.length > 0) {
-      const sections = res.output
-        .split(/(?=^##\s)/m)
-        .map((s) => s.trim())
-        .filter((s) => s.startsWith('## '));
-      for (let i = 0; i < hits.length; i++) {
-        const hit = hits[i]!;
-        const rawKey = hit.docId ?? hit.craftId ?? hit.id ?? hit.title ?? sections[i] ?? `hit-${i}`;
-        const key = String(rawKey);
-        const score = typeof hit.score === 'number' && Number.isFinite(hit.score) ? hit.score : 0;
-        const text =
-          sections[i] ??
-          (typeof hit.snippet === 'string'
-            ? hit.snippet
-            : typeof hit.title === 'string'
-              ? `## ${hit.title}`
-              : res.output.trim());
-        if (!text) continue;
-        const prev = entries.get(key);
-        if (!prev || score > prev.score) {
-          entries.set(key, { key, score, text });
-        }
-      }
-    } else {
-      const sections = res.output
-        .split(/(?=^##\s)/m)
-        .map((s) => s.trim())
-        .filter(Boolean);
-      const blocks = sections.length > 0 ? sections : [res.output.trim()];
-      for (const block of blocks) {
-        if (!block) continue;
-        const firstLine = block.split('\n')[0]?.trim() || block.slice(0, 80);
-        if (!entries.has(firstLine)) {
-          entries.set(firstLine, { key: firstLine, score: 0, text: block });
-        }
-      }
-    }
-  }
-  if (entries.size === 0) return '';
-  const merged = [...entries.values()]
-    .sort((a, b) => b.score - a.score)
-    .map((e) => e.text)
-    .join('\n\n');
-  if (merged.length > REALIA_REFS_MAX_CHARS) {
-    return `${merged.slice(0, REALIA_REFS_MAX_CHARS)}\n（对照材料超长已截断）`;
-  }
-  return merged;
-}
-
-export async function fetchRealiaRefsForAudit(
-  projectPath: string,
-  draftText: string,
-  nodeId: string,
-  options?: {
-    signal?: AbortSignal;
-    nativeTurnReference?: import('../types').NativeTurnReference;
-    sessionId?: string;
-  },
-): Promise<string> {
-  const windows = buildRealiaSlidingWindows(draftText);
-  if (windows.length === 0) return ''; // 空/纯空白正文 → 时机门短路（不查不 warn）
-  const tool = registry.get('query_craft');
-  if (!tool) {
-    logger.warn(
-      { nodeId },
-      'reader-audit: query_craft not registered → realiaRefs degrade to empty（authenticity 无对照材料，按内知识判）',
-    );
-    return '';
-  }
-  try {
-    const controller = new AbortController();
-    const onParentAbort = () => controller.abort(options?.signal?.reason);
-    if (options?.signal) {
-      if (options.signal.aborted) controller.abort(options.signal.reason);
-      else options.signal.addEventListener('abort', onParentAbort, { once: true });
-    }
-    const timedOut = Symbol('query-craft-timeout');
-    let resolveTimeout: ((v: typeof timedOut) => void) | undefined;
-    const timer = setTimeout(() => {
-      controller.abort();
-      resolveTimeout?.(timedOut);
-    }, REALIA_FETCH_TIMEOUT_MS);
-    const timeoutPromise = new Promise<typeof timedOut>((resolve) => {
-      resolveTimeout = resolve;
-    });
-    const runQueries = Promise.allSettled(
-      windows.map((query) =>
-        tool.execute(
-          // 不传 craft_type = 四类行全召回（拍板 2-⑥：kaogu 考据 + canon material_chunk 都要能召回）。
-          { query, k: REALIA_FETCH_K },
-          {
-            projectPath,
-            // 节点无 sessionId（mirror fetchPlaybookRefsForAudit；query_craft 是全局 KB 工具）。
-            sessionId: options?.sessionId ?? '',
-            abort: controller.signal,
-            ...(options?.nativeTurnReference
-              ? { nativeTurnReference: options.nativeTurnReference }
-              : {}),
-          },
-        ),
-      ),
-    );
-    const raced = await Promise.race([runQueries, timeoutPromise]).finally(() => {
-      clearTimeout(timer);
-      options?.signal?.removeEventListener('abort', onParentAbort);
-    });
-    if (raced === timedOut) {
-      logger.warn(
-        { nodeId, projectPath, timeoutMs: REALIA_FETCH_TIMEOUT_MS },
-        'reader-audit: query_craft 索引超时 → realiaRefs degrade to empty（悬挂 IPC 不卡死链节点）',
-      );
-      return '';
-    }
-    const validResults: Array<{ output: string; metadata?: Record<string, unknown> }> = [];
-    for (const raw of raced.flatMap((entry) =>
-      entry.status === 'fulfilled' ? [entry.value] : [],
-    )) {
-      const result = raw as { output?: unknown; metadata?: unknown };
-      const meta = result.metadata as
-        | { count?: unknown; error?: unknown; hits?: unknown }
-        | undefined;
-      if (meta && typeof meta.error === 'string') {
-        logger.warn(
-          { nodeId, projectPath, err: meta.error },
-          'reader-audit: query_craft handler failed for window → skipping errored window',
-        );
-        continue;
-      }
-      if (typeof meta?.count !== 'number' || meta.count <= 0) continue; // 零命中 = 合法 miss，不 warn。
-      if (typeof result.output !== 'string' || result.output.trim().length === 0) {
-        logger.warn(
-          { nodeId, projectPath },
-          'reader-audit: query_craft output malformed (non-string/blank despite count>0) → realiaRefs degrade to empty',
-        );
-        continue;
-      }
-      validResults.push({ output: result.output, metadata: meta as Record<string, unknown> });
-    }
-    return mergeRealiaWindowResults(validResults);
-  } catch (err) {
-    logger.warn(
-      { nodeId, projectPath, err: err instanceof Error ? err.message : String(err) },
-      'reader-audit: query_craft threw → realiaRefs degrade to empty',
     );
     return '';
   }
@@ -1702,6 +1493,14 @@ export function createReaderAuditNode(deps: ChapterLlmNodeDeps): AgentNode {
         buildAntiCollapseAuditContext(run.artifacts, episodeId, run.projectPath) +
         (proseDiagSummary ? `\n\n${proseDiagSummary}` : '') +
         (styleYieldNotice ? `\n\n${styleYieldNotice}` : '') +
+        (typeof run.artifacts['reviewer_memory_window_markdown'] === 'string' &&
+        run.artifacts['reviewer_memory_window_markdown'].trim()
+          ? `\n\n${run.artifacts['reviewer_memory_window_markdown']}`
+          : '') +
+        (typeof run.artifacts['authorial_review_context_block'] === 'string' &&
+        run.artifacts['authorial_review_context_block'].trim()
+          ? `\n\n${run.artifacts['authorial_review_context_block']}`
+          : '') +
         (visualAudit.textBlock ? `\n\n${visualAudit.textBlock}` : '');
       const messages: SessionMessage[] = [
         {
@@ -1737,10 +1536,7 @@ export function createReaderAuditNode(deps: ChapterLlmNodeDeps): AgentNode {
           });
           const parsed = reviewOutputSchema.parse(JSON.parse(extractJson(result.content)));
           const clampReview = (review: ReviewArtifact): ReviewArtifact =>
-            clampAuthenticityFlagSeverity(
-              clampSycophancySeverity(clampTropeStalenessSeverity(review, nodeId), nodeId),
-              nodeId,
-            );
+            clampAuthenticityFlagSeverity(clampSycophancySeverity(review, nodeId), nodeId);
           const initialArtifact = clampReview(parsed);
 
           // Wave 6 Block 6B Part 2（方案 C · 激活点 3 & 4）：外层组合节点写后自动触发 + 审稿主动会诊 + 修订争议环仲裁
@@ -1767,108 +1563,16 @@ export function createReaderAuditNode(deps: ChapterLlmNodeDeps): AgentNode {
                       ? await readChapterConsultationMode(run.projectPath, undefined, episodeId)
                       : 'auto',
                   });
-            const requested = parsed.consultationRequests ?? [];
-            const hasDisputedBlock =
-              (run.revisionCount ?? 0) >= 1 &&
-              parsed.dimensions.some((d) => d.findings.some((f) => f.severity === 'block'));
-            const shouldAutoPostWriteConsult = importance.autoTriggered || hasDisputedBlock;
-
-            if (shouldAutoPostWriteConsult || requested.length > 0) {
-              const consultationDossiers: string[] = [];
-              const draftExcerpt = draftText.slice(0, 5000);
-              const preliminaryFindingsSummary = parsed.dimensions
-                .flatMap((d) =>
-                  d.findings.map(
-                    (f) => `[${d.name}/${f.severity}] ${f.quote.slice(0, 80)} → ${f.explanation}`,
-                  ),
-                )
-                .slice(0, 12)
-                .join('\n');
-
-              let ranResearch = false;
-              let ranCouncil = false;
-
-              for (const req of requested) {
-                if (req.kind === 'deep_research') {
-                  ranResearch = true;
-                  const r = await executeChainDeepResearch(
-                    {
-                      question: req.question,
-                      context: `写后审稿复核（episode=${episodeId}，焦点=${req.focus ?? 'general'}）`,
-                      knownFacts: preliminaryFindingsSummary || undefined,
-                    },
-                    activeConsultCtx,
-                    abortSignal,
-                  );
-                  if (r.ok && r.memo) {
-                    consultationDossiers.push(
-                      `### 链内研究员复核（针对：${req.question}）\n${r.memo}`,
-                    );
-                  } else if (r.budgetExhausted) {
-                    consultationDossiers.push(`### 链内研究配额已尽（降级跳过：${req.question}）`);
-                  }
-                } else if (req.kind === 'plot_council') {
-                  ranCouncil = true;
-                  const c = await executeChainPlotCouncil(
-                    {
-                      topic: req.question,
-                      draftExcerpt: `${draftExcerpt}\n\n【初审发现摘要】\n${preliminaryFindingsSummary}`,
-                      instruction: `审稿方对「${req.question}」拿不准，请三视角评估是刻意伏笔/张力留白还是真穿帮/OOC/不公平线索。`,
-                    },
-                    activeConsultCtx,
-                    abortSignal,
-                  );
-                  if (c.ok && c.resolution) {
-                    consultationDossiers.push(
-                      `### 剧情议会联合会诊（针对：${req.question}）\n${c.resolution}`,
-                    );
-                  } else if (c.budgetExhausted) {
-                    consultationDossiers.push(`### 剧情议会配额已尽（降级跳过：${req.question}）`);
-                  }
-                }
-              }
-
-              if (shouldAutoPostWriteConsult && !ranResearch) {
-                const triggerLabel = hasDisputedBlock
-                  ? `第 ${run.revisionCount ?? 0} 轮修订争议 block 环`
-                  : `高难/重要章（${importance.level}：${importance.reasons.join('、')}）`;
-                const r = await executeChainDeepResearch(
-                  {
-                    question: `写后终审证据核查（${triggerLabel}）：对照前文与既有设定核验初审怀疑的连续性/伏笔/角色动机争议，区分「刻意伏笔/视角差」与「真正吃书穿帮」。`,
-                    knownFacts: preliminaryFindingsSummary || undefined,
-                    focus: 'continuity',
-                  },
-                  activeConsultCtx,
-                  abortSignal,
-                );
-                if (r.ok && r.memo) {
-                  consultationDossiers.push(
-                    `### 写后自动深度取证备忘（${triggerLabel}）\n${r.memo}`,
-                  );
-                }
-              }
-
-              if (shouldAutoPostWriteConsult && !ranCouncil) {
-                const triggerLabel = hasDisputedBlock
-                  ? `第 ${run.revisionCount ?? 0} 轮修订争议 block 环`
-                  : `高难/重要章（${importance.level}）`;
-                const c = await executeChainPlotCouncil(
-                  {
-                    topic: `写后终审联合仲裁会诊（${triggerLabel}）：本章初审结论=${parsed.verdict}`,
-                    draftExcerpt: `${draftExcerpt}\n\n【初审总结与关键争议】\n${parsed.summary}\n${preliminaryFindingsSummary}`,
-                    instruction:
-                      '重点仲裁：① 初审标记的疑问是刻意伏笔/合理压迫感还是真破坏读者契约；② 人物心理与潜台词是否真正立住；③ 如需修订该优先保什么、改什么。',
-                  },
-                  activeConsultCtx,
-                  abortSignal,
-                );
-                if (c.ok && c.resolution) {
-                  consultationDossiers.push(
-                    `### 写后自动剧情议会仲裁决议（${triggerLabel}）\n${c.resolution}`,
-                  );
-                }
-              }
-
+            const consultationDossiers = await collectPostWriteAuditConsultationDossiers({
+              review: parsed,
+              importance,
+              revisionCount: run.revisionCount ?? 0,
+              episodeId,
+              draftText,
+              consultCtx: activeConsultCtx,
+              abortSignal,
+            });
+            if (consultationDossiers.length > 0) {
               const hasSubstantiveEvidence = consultationDossiers.some(
                 (entry) => !entry.includes('配额已尽（降级跳过'),
               );

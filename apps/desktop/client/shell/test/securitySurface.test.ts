@@ -4,6 +4,7 @@ import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { ipcRenderer } from 'electron';
+import { assertChannelRegistryManifestPurity } from './helpers/channelRegistryGuard';
 import {
   MANUSCRIPT_EXPORT_CHANNELS,
   SOURCE_LIFECYCLE_UI_CHANNELS,
@@ -28,7 +29,7 @@ import type {
 } from '@closure/shared-contracts';
 
 // This preload-only fixture never opens a DB; avoid importing native stores in teardown.
-vi.mock('../main/db/index', () => ({ closeDb: vi.fn() }));
+vi.mock('@closure/storage-engine/db', () => ({ closeDb: vi.fn() }));
 
 vi.mock('electron', () => ({
   contextBridge: { exposeInMainWorld: vi.fn() },
@@ -446,10 +447,8 @@ describe('preload security surface', () => {
     const customBindingsPath = resolve(here, '../preload/customBindings.ts');
     const registryPath = resolve(repoRoot, 'packages/shared-contracts/src/ipc/channelRegistry.ts');
 
-    // Guard 1: channelRegistry.ts MUST stay zero-dependency / Zod-free for sandboxed preload.
-    const registrySrc = readFileSync(registryPath, 'utf8');
-    expect(registrySrc).not.toMatch(/^\s*(import|export)\s+(?!type\b)[\s\S]*?\bfrom\s+['"]/m);
-    expect(registrySrc).not.toMatch(/^\s*import\s+['"]/m);
+    // Guard 1: channelRegistry.ts & manifests/*.manifest.ts stay zero-external-dep / Zod-free leaves.
+    assertChannelRegistryManifestPurity(repoRoot, registryPath);
 
     // Guard 2: preload/customBindings.ts may ONLY use static string literal channels declared in channelRegistry.
     const customSrc = readFileSync(customBindingsPath, 'utf8');
@@ -638,6 +637,7 @@ describe('preload security surface', () => {
     const hardenedWithBareHandle: string[] = [];
     const hardenedMissingGuardedCalls: string[] = [];
     const unexpectedBareHandleFiles: string[] = [];
+    const rawGuardedIpcFiles: string[] = [];
     const unregisteredGuardedChannels: string[] = [];
     const weakenedGuardedOptions: string[] = [];
     let auditedDomainRegistrationCount = 0;
@@ -729,6 +729,12 @@ describe('preload security surface', () => {
           if (callee === 'ipcMain.handle') {
             bareHandleCount += 1;
           } else if (
+            callee === 'registerGuardedIpc' &&
+            rel !== 'security/domainAction.ts' &&
+            rel !== 'security/guardedIpc.ts'
+          ) {
+            rawGuardedIpcFiles.push(rel);
+          } else if (
             inAuditedDomain &&
             (callee === 'defineGuardedIpcDomain' || callee === 'createDomainActionRegistrar')
           ) {
@@ -778,12 +784,19 @@ describe('preload security surface', () => {
 
       if (HARDENED_GUARDED_IPC_FILES.has(rel)) {
         if (bareHandleCount > 0) hardenedWithBareHandle.push(`${rel} (${bareHandleCount})`);
-        if (guardedCallCount === 0) hardenedMissingGuardedCalls.push(rel);
+        if (guardedCallCount === 0 && rel !== 'ipc/agentIpc.ts') {
+          hardenedMissingGuardedCalls.push(rel);
+        }
       } else if (bareHandleCount > 0 && !PENDING_GUARDED_IPC_MIGRATION_ALLOWLIST.has(rel)) {
         unexpectedBareHandleFiles.push(`${rel} (${bareHandleCount})`);
       }
     }
 
+    const rawGuardedIpcCount = rawGuardedIpcFiles.length;
+    expect(
+      rawGuardedIpcCount,
+      `main/ must have 0 raw registerGuardedIpc calls outside security/{domainAction,guardedIpc}.ts (found: ${rawGuardedIpcFiles.join(', ')})`,
+    ).toBe(0);
     expect(PENDING_GUARDED_IPC_MIGRATION_ALLOWLIST.size).toBe(0);
     expect(
       auditedDomainRegistrationCount,

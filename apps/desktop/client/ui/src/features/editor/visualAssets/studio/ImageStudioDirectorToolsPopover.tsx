@@ -4,21 +4,9 @@ import {
   type VisualAssetRecord,
   type VisualProviderEngine,
 } from '@closure/shared-contracts';
-import {
-  Button,
-  Checkbox,
-  Field,
-  FluentIcon,
-  Input,
-  MessageBar,
-  MessageBarBody,
-  Popover,
-  PopoverSurface,
-  PopoverTrigger,
-  Select,
-  Slider,
-} from '../../../../shared/components/fluent';
+import { Button, Checkbox, Field, FluentIcon, Input, Popover, PopoverSurface, PopoverTrigger, Select, Slider } from '../../../../shared/components/fluent';
 import { studioEvolutionBridge } from './studioEvolutionBridge';
+import { AlertBanner } from '../../../../shared/components/feedback';
 
 export type DirectorQuickToolKey =
   | 'bg-removal'
@@ -277,11 +265,9 @@ export function ImageStudioDirectorToolsPopover({
                 />
               </div>
               {outpaintInvalid && (
-                <MessageBar intent="warning" data-testid="vs-director-outpaint-empty-warning">
-                  <MessageBarBody>
-                    {t('imageStudio.workbench.directorTools.outpaintDirection')}
-                  </MessageBarBody>
-                </MessageBar>
+                <AlertBanner intent="warning" data-testid="vs-director-outpaint-empty-warning">
+{t('imageStudio.workbench.directorTools.outpaintDirection')}
+</AlertBanner>
               )}
             </div>
           )}
@@ -315,9 +301,9 @@ export function ImageStudioDirectorToolsPopover({
           )}
 
           {notice && (
-            <MessageBar intent={notice.intent} data-testid="vs-director-tools-notice">
-              <MessageBarBody>{notice.text}</MessageBarBody>
-            </MessageBar>
+            <AlertBanner intent={notice.intent} data-testid="vs-director-tools-notice">
+{notice.text}
+</AlertBanner>
           )}
 
           <div className="vs-row-between">

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { createLocalResources } from '../../../main/runtime/localResources';
-import { RuntimeBroker } from '../../../main/model/localEmbedding/owner/broker';
-import { ResidencyOwner } from '../../../main/model/localEmbedding/owner/lifecycle';
+import { createLocalResources } from '@closure/shell-core/core/localResources';
+import { RuntimeBroker } from '@closure/pi-runtime-host/model/localEmbedding/owner/broker';
+import { ResidencyOwner } from '@closure/pi-runtime-host/model/localEmbedding/owner/lifecycle';
 import {
   PROTOCOL,
   routeOf,
@@ -11,7 +11,7 @@ import {
   type WorkMessage,
   type CancelMessage,
   type ExitCommitMessage,
-} from '../../../main/model/localEmbedding/owner/protocol';
+} from '@closure/pi-runtime-host/model/localEmbedding/owner/protocol';
 
 function deferred<T>() {
   let resolve!: (value: T) => void;

@@ -12,15 +12,13 @@ import {
   Button,
   FluentIcon,
   Input,
-  MessageBar,
-  MessageBarBody,
-  MessageBarTitle,
   Spinner,
   makeStyles,
   tokens,
 } from '../../shared/components/fluent';
 import { SettingsCard, SettingsGroup } from '../../shared/components/settings/SettingsCard';
 import { testResearchProxy } from '../../shared/api/researchConfig';
+import { AlertBanner, InlineNotice, FieldError } from '../../shared/components/feedback';
 
 type T = (key: string, vars?: Record<string, string | number>) => string;
 
@@ -448,21 +446,35 @@ export function NetworkProxySection({ draft, onChange, disabled, t }: NetworkPro
         </div>
 
         {draft.proxyMode === 'system' ? (
-          <div className={styles.infoStrip} role="status" data-testid="proxy-system-status">
-            <FluentIcon name="globe" className={styles.infoStripIcon} />
+          <InlineNotice
+            intent="neutral"
+            icon={<FluentIcon name="globe" className={styles.infoStripIcon} />}
+            compact
+            animated={false}
+            className={styles.infoStrip}
+            role="status"
+            data-testid="proxy-system-status"
+          >
             <p className={styles.infoStripText}>
               {detectedSystemProxy
                 ? t('researchSettings.proxySystemDetected', { proxy: detectedSystemProxy })
                 : t('researchSettings.proxySystemNotDetected')}
             </p>
-          </div>
+          </InlineNotice>
         ) : null}
 
         {draft.proxyMode === 'off' ? (
-          <div className={styles.infoStrip} role="status" data-testid="proxy-off-notice">
-            <FluentIcon name="cloudOff" className={styles.infoStripIcon} />
+          <InlineNotice
+            intent="neutral"
+            icon={<FluentIcon name="cloudOff" className={styles.infoStripIcon} />}
+            compact
+            animated={false}
+            className={styles.infoStrip}
+            role="status"
+            data-testid="proxy-off-notice"
+          >
             <p className={styles.infoStripText}>{t('researchSettings.proxyOffNotice')}</p>
-          </div>
+          </InlineNotice>
         ) : null}
 
         {draft.proxyMode === 'custom' ? (
@@ -539,9 +551,13 @@ export function NetworkProxySection({ draft, onChange, disabled, t }: NetworkPro
             )}
 
             {embeddedCredentialsWarning ? (
-              <p className="research-inline-warn" role="alert" data-testid="proxy-auth-warning">
+              <FieldError
+                className="research-inline-warn"
+                role="alert"
+                data-testid="proxy-auth-warning"
+              >
                 {t('researchSettings.proxyAuthNote')}
-              </p>
+              </FieldError>
             ) : null}
 
             <div className={styles.authBlock} data-testid="proxy-auth-section">
@@ -686,36 +702,30 @@ export function NetworkProxySection({ draft, onChange, disabled, t }: NetworkPro
         </div>
 
         {testState.status === 'ok' ? (
-          <MessageBar
+          <AlertBanner
             intent="success"
-            layout="multiline"
             className={styles.testResultBar}
             data-testid="proxy-test-result"
             data-status="ok"
+            title={<>{t('researchSettings.proxyTestOkTitle')}</>}
           >
-            <MessageBarBody>
-              <MessageBarTitle>{t('researchSettings.proxyTestOkTitle')}</MessageBarTitle>
-              {testState.resolvedProxy
-                ? t('researchSettings.proxyTestOkWithProxy', {
-                    ms: testState.latencyMs,
-                    proxy: testState.resolvedProxy,
-                  })
-                : t('researchSettings.proxyTestOk', { ms: testState.latencyMs })}
-            </MessageBarBody>
-          </MessageBar>
+            {testState.resolvedProxy
+              ? t('researchSettings.proxyTestOkWithProxy', {
+                  ms: testState.latencyMs,
+                  proxy: testState.resolvedProxy,
+                })
+              : t('researchSettings.proxyTestOk', { ms: testState.latencyMs })}
+          </AlertBanner>
         ) : testState.status === 'error' ? (
-          <MessageBar
+          <AlertBanner
             intent="error"
-            layout="multiline"
             className={styles.testResultBar}
             data-testid="proxy-test-result"
             data-status="error"
+            title={<>{t('researchSettings.proxyTestFailedTitle')}</>}
           >
-            <MessageBarBody>
-              <MessageBarTitle>{t('researchSettings.proxyTestFailedTitle')}</MessageBarTitle>
-              {testState.message}
-            </MessageBarBody>
-          </MessageBar>
+            {testState.message}
+          </AlertBanner>
         ) : null}
       </SettingsCard>
     </SettingsGroup>

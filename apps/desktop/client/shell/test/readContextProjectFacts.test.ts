@@ -45,11 +45,11 @@ vi.mock('node:fs', async (original) => {
     },
   };
 });
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
 // This pure-reader suite never opens the application DB. Avoid the global
 // cleanup hook importing the entire unused DB graph after all assertions pass.
-vi.mock('../main/db/index', () => ({ closeDb: () => undefined }));
-import { readReadContextProjectFacts } from '../main/runtime/piDurable/readContextProjectFacts';
+vi.mock('@closure/storage-engine/db', () => ({ closeDb: () => undefined }));
+import { readReadContextProjectFacts } from '@closure/storage-engine/fs/readContextProjectFacts';
 
 const LIMIT = 16 * 1024 * 1024;
 const yaml =

@@ -28,6 +28,7 @@ const prevLegacyBg = process.env.ORISON_BACKGROUND_WINDOW;
 const state = {
   startup: undefined as Promise<unknown> | undefined,
   listeners: new Map<string, Array<(...args: unknown[]) => void>>(),
+  ipcHandlers: new Map<string, (...args: unknown[]) => unknown>(),
   protocols: new Map<string, (req: { url: string; method?: string }) => unknown>(),
   window: { destroyed: false, minimized: false, restore: vi.fn(), show: vi.fn(), focus: vi.fn() },
   restoreOrder: [] as string[],
@@ -74,6 +75,9 @@ async function bootstrapMain(extra: Readonly<Record<string, MainIndexStubFactory
             list.push(cb);
             state.listeners.set(event, list);
           },
+          ipcHandle: (channel: unknown, handler: unknown) => {
+            state.ipcHandlers.set(String(channel), handler as (...args: unknown[]) => unknown);
+          },
           protocolHandle: (scheme, handler) => state.protocols.set(scheme, handler),
         }),
       '../main/ipc/gitRestoreCoordinator': () => ({
@@ -86,10 +90,10 @@ async function bootstrapMain(extra: Readonly<Record<string, MainIndexStubFactory
       ...extra,
     },
     patch: {
-      ...(extra['../main/logger']
+      ...(extra['@closure/shell-core/logger']
         ? {}
         : {
-            '../main/logger': {
+            '@closure/shell-core/logger': {
               getLogger: () => ({
                 info: vi.fn(),
                 debug: vi.fn(),
@@ -99,7 +103,7 @@ async function bootstrapMain(extra: Readonly<Record<string, MainIndexStubFactory
               }),
             },
           }),
-      '../main/ipc/agentIpc': {
+      '../main/ipc/agentIpc/runLeaseRegistry': {
         getAgentRuntime: vi.fn(() => ({ fixture: 'current-runtime' })),
         sealAgentRunsForRestore: orderSpy('agent'),
       },
@@ -135,6 +139,7 @@ beforeEach(() => {
   vi.resetModules();
   vi.clearAllMocks();
   state.listeners.clear();
+  state.ipcHandlers.clear();
   state.protocols.clear();
   state.restoreOrder.length = 0;
   state.startup = undefined;
@@ -214,12 +219,18 @@ describe('main/index bootstrap wiring (merged from p1m3, textAgent & bundledSkil
     const { registerSourceLifecycleIpc } = await import('../main/ipc/sourceLifecycleIpc');
     const { registerSourceUpdatesIpc } = await import('../main/ipc/sourceUpdatesIpc');
     const { registerWorkbenchIpc } = await import('../main/ipc/workbenchIpc');
-    const { registerAgentIpc, getAgentRuntime } = await import('../main/ipc/agentIpc');
+    const { registerAgentIpc } = await import('../main/ipc/agentIpc');
+    const { getAgentRuntime } = await import('../main/ipc/agentIpc/runLeaseRegistry');
     const { runRoutedNativeOneShot } = await import(
-      '../main/runtime/piDurable/nativeOneShotRouting'
+      '@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting'
     );
     const w0 = s.windowLoad.mock.invocationCallOrder[0]!;
-    expect(registerManuscriptExportIpc).toHaveBeenCalledExactlyOnceWith();
+    expect(registerManuscriptExportIpc).not.toHaveBeenCalled();
+    expect(state.ipcHandlers.get('project:manuscript-export-snapshot')).toBeTypeOf('function');
+    expect(state.ipcHandlers.get('project:manuscript-export-assert-current')).toBeTypeOf(
+      'function',
+    );
+    expect(state.ipcHandlers.get('manuscript-export:pdf')).toBeTypeOf('function');
     expect(registerSourceLifecycleIpc).toHaveBeenCalledExactlyOnceWith();
     expect(registerSourceUpdatesIpc).toHaveBeenCalledExactlyOnceWith();
     expect(vi.mocked(registerSourceUpdatesIpc).mock.invocationCallOrder[0]).toBeLessThan(w0);
@@ -229,8 +240,17 @@ describe('main/index bootstrap wiring (merged from p1m3, textAgent & bundledSkil
     expect(vi.mocked(registerAgentIpc).mock.invocationCallOrder[0]).toBeLessThan(
       vi.mocked(registerWorkbenchIpc).mock.invocationCallOrder[0]!,
     );
-    expect(vi.mocked(registerManuscriptExportIpc).mock.invocationCallOrder[0]).toBeLessThan(w0);
     expect(vi.mocked(registerWorkbenchIpc).mock.invocationCallOrder[0]).toBeLessThan(w0);
+    // First valid main-frame invoke activates manuscript-export lazily.
+    const mainFrame = { isDestroyed: () => false };
+    const mainEvent = {
+      sender: { id: 1, mainFrame, isDestroyed: () => false },
+      senderFrame: mainFrame,
+    };
+    await expect(
+      state.ipcHandlers.get('project:manuscript-export-snapshot')!(mainEvent),
+    ).rejects.toThrow(/lazy-handler-not-registered/);
+    expect(registerManuscriptExportIpc).toHaveBeenCalledExactlyOnceWith();
     expect(getAgentRuntime).not.toHaveBeenCalled();
     expect(runRoutedNativeOneShot).not.toHaveBeenCalled();
     const runtime = { fixture: 'replacement-runtime' };
@@ -250,7 +270,7 @@ describe('main/index bootstrap wiring (merged from p1m3, textAgent & bundledSkil
   it('restore admission receives the synchronous production capture factory', async () => {
     await bootstrapMain();
     const { registerGitIpc } = await import('../main/ipc/gitIpc');
-    const { captureAuthorizedNativeProject } = await import('../main/ipc/nativeProjectAuthority');
+    const { captureAuthorizedNativeProject } = await import('../main/core/nativeProjectAuthority');
     expect(registerGitIpc).toHaveBeenCalledExactlyOnceWith(
       captureAuthorizedNativeProject,
       expect.any(Function),
@@ -294,7 +314,7 @@ describe('main/index bootstrap wiring (merged from p1m3, textAgent & bundledSkil
   it('setRestoreProjectRunChecker 收到 agentIpc 的 isProjectLeaderRunActive（删装配行 → 零调用 → 红）', async () => {
     await bootstrapMain();
     const { setRestoreProjectRunChecker } = await import('../main/ipc/gitIpc');
-    const { isProjectLeaderRunActive } = await import('../main/ipc/agentIpc');
+    const { isProjectLeaderRunActive } = await import('../main/ipc/agentIpc/runLeaseRegistry');
     expect(setRestoreProjectRunChecker).toHaveBeenCalledExactlyOnceWith(isProjectLeaderRunActive);
   });
 
@@ -312,7 +332,7 @@ describe('main/index bootstrap wiring (merged from p1m3, textAgent & bundledSkil
       '../main/runtime/piDurable/globalMaterialOwner': () => ({
         closeAllGlobalMaterialOwners: closeSpy,
       }),
-      '../main/logger': () => ({
+      '@closure/shell-core/logger': () => ({
         getLogger: () => ({
           info: vi.fn(),
           debug: vi.fn(),

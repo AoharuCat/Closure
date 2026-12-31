@@ -22,13 +22,13 @@ import {
   OPERATION_REVISION,
   parseNativeConfiguredRole,
   parseNativeOperationSnapshot,
-} from './nativeOperation';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import {
   isPlainObject,
   readRunBudgetFromBindingJson,
   sameRunBudgetBindingBlock,
-} from './runBudget';
-import type { BetterSqliteTransactionContext } from './sqliteAdapter';
+} from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 
 type Reader = Pick<BetterSqliteTransactionContext, 'getSync' | 'allSync'>;
 const refuse = (reason: string): never => {
@@ -212,3 +212,8 @@ export function readNativeManualChapterLandingInTx(
   if (mutations.length > 1) return refuse('native-manual-chapter-landing-ambiguous');
   return mutations[0];
 }
+
+import { registerNativeDialoguePorts } from '@closure/shell-core/core/nativeDialoguePorts';
+registerNativeDialoguePorts({
+  readNativeManualChapterLandingInTx: readNativeManualChapterLandingInTx as never,
+});

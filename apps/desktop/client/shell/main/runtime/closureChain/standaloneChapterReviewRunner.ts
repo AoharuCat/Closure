@@ -16,29 +16,30 @@ import {
   stripChapterFrontmatter,
   type NativeReadContext,
   type RevisionScope,
+  type RevisionScopeInput,
 } from '@closure/shared-contracts';
 import { decodeFileToUtf8 } from '@closure/shared-contracts/fs/decodeText';
 import { consumeEphemeralRevisionNoteForChapter } from '../../fs/chapterSwipeCaptureHelper';
-import { getAgentRuntime } from '../../ipc/agentIpc';
+import { getAgentRuntime } from '../../ipc/agentIpc/runLeaseRegistry';
 import {
   assertNotInternalProjectMetadataPath,
   assertSafePath,
   assertStrictlyInside,
   assertWithinProject,
-} from '../../ipc/pathGuard';
+} from '@closure/shell-core/core/pathGuard';
 import {
   assertNotShowcaseSandboxBilling,
   isShowcaseSandboxTarget,
   readProjectChapterTrackMetadata,
   resolveProjectEffectiveRatingTrack,
-} from '../../ipc/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { readWritingRulesSync } from '../../ipc/toolHandlers/cardSchemaAndGraphHandlers';
 import {
   hasRestrictedFrontmatterDocument,
   isRestrictedAdultRelativePath,
   stripRestrictedTextBlocks,
-} from '../../ipc/toolHandlers/restrictedBlockSanitizer';
-import { getLogger } from '../../logger';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
+import { getLogger } from '@closure/shell-core/logger';
 
 export interface ReviewExistingChapterResult {
   ok: boolean;
@@ -74,7 +75,7 @@ export async function reviewExistingChapterForProject(input: {
   sessionId?: string;
   chapterId: string;
   episodeId?: string;
-  revisionScope?: RevisionScope;
+  revisionScope?: RevisionScopeInput;
   mode?: StandaloneChapterReviewMode;
   generate?: Parameters<typeof runStandaloneChapterReview>[0]['generate'];
   readContext?: NativeReadContext;
@@ -199,7 +200,9 @@ export async function reviewExistingChapterForProject(input: {
   let effectiveAuthorOpinionsBlock = '';
   if (!isShowcase) {
     try {
-      const { compileEffectiveAuthorOpinionsBlock } = await import('../hindsight');
+      const { compileEffectiveAuthorOpinionsBlock } = await import(
+        '@closure/storage-engine/runtime/hindsight'
+      );
       effectiveAuthorOpinionsBlock = (
         await compileEffectiveAuthorOpinionsBlock({
           projectPath,
@@ -233,7 +236,9 @@ export async function reviewExistingChapterForProject(input: {
   const prodGenerate: StandaloneChapterReviewInput['generate'] =
     !input.generate && effectiveMode === 'full_dual_review'
       ? async (messages, system, _tools, abortSignal, opts) => {
-          const { runUnifiedSlotOneShot } = await import('../piDurable/nativeOneShotRouting');
+          const { runUnifiedSlotOneShot } = await import(
+            '@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting'
+          );
           const user = messages
             .map((m) => (typeof m.content === 'string' ? m.content : ''))
             .filter(Boolean)
@@ -319,9 +324,9 @@ export async function reviewExistingChapterForProject(input: {
     if (!isShowcase && resolvedEpisodeId) {
       try {
         const [{ isDbOpen }, { getProject }, { upsertFeedbackLedger }] = await Promise.all([
-          import('../../db/index'),
-          import('../../db/projectRepository'),
-          import('../../db/feedbackLedgerRepository'),
+          import('@closure/storage-engine/db'),
+          import('@closure/storage-engine/db/projectRepository'),
+          import('@closure/storage-engine/db/feedbackLedgerRepository'),
         ]);
         const projectId = isDbOpen() ? getProject(path.resolve(projectPath))?.projectId : undefined;
         if (projectId) {

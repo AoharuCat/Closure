@@ -88,8 +88,8 @@ vi.mock('../main/research/researchSession', async (importOriginal) => {
 // (overridable per-test via dnsHookState.handler for guard-hang scenarios):
 // the full literal/IPv6/public-range guard logic still runs; only DNS is
 // deterministic (mirror of netGuard's own injected-resolver tests).
-vi.mock('../main/research/netGuard', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../main/research/netGuard')>();
+vi.mock('@closure/shell-core/research/netGuard', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@closure/shell-core/research/netGuard')>();
   return {
     ...actual,
     assertPublicHttpUrl: async (url: string, allowlist?: readonly string[]) => {
@@ -126,9 +126,9 @@ import {
   SearchBoostPageError,
   varyAllowsCaching,
   type SearchBoostPageCache,
-} from '../main/research/searchBoostPageService';
-import { ResearchNetworkError } from '../main/research/netFetch';
-import { SsrfBlockedError } from '../main/research/netGuard';
+} from '@closure/media-research/research/searchBoostPageService';
+import { ResearchNetworkError } from '@closure/media-research/research/netFetch';
+import { SsrfBlockedError } from '@closure/shell-core/research/netGuard';
 
 const URL_A = 'https://example.com/a';
 

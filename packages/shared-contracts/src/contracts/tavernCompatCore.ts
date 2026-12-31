@@ -13,14 +13,14 @@ import {
   tavernPromptContentOverrideSchema,
   tavernSamplingOverridePolicySchema,
 } from './tavernNovelizer';
-
 import {
   tavernModelOverridesSchema,
   tavernPresetInheritanceSchema,
 } from './tavernModelOverrideSchemas';
-
+import { tavernRoleRoutingMatrixSmartFields } from './tavernSmartAdaptTypes';
 export * from './tavernNovelizer';
 export * from './tavernModelOverrideSchemas';
+export * from './tavernSmartAdaptTypes';
 
 /**
  * SillyTavern / TavernHelper Compatibility Kernel Core Contracts (RFC v1.4).
@@ -349,6 +349,7 @@ export const tavernRoleRoutingMatrixSchema = z.strictObject({
   /** Audit dimensions relaxed on review_auditor to yield to prose_writer replacesSlots. */
   relaxedAuditDimensions: z.array(nonEmptyIdSchema).default([]),
   monolithPromptIds: z.array(nonEmptyIdSchema).default([]),
+  ...tavernRoleRoutingMatrixSmartFields,
 });
 export type TavernRoleRoutingMatrix = z.infer<typeof tavernRoleRoutingMatrixSchema>;
 

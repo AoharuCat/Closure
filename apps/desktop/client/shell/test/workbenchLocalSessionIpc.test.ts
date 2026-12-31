@@ -13,10 +13,10 @@ vi.mock('electron', () => ({
     },
   },
 }));
-vi.mock('../main/ipc/nativeProjectAuthority', () => ({
+vi.mock('../main/core/nativeProjectAuthority', () => ({
   captureAuthorizedNativeProject: f.capture,
 }));
-vi.mock('../main/ipc/pathGuard', () => ({ normalizeProjectKey: (p: string) => p }));
+vi.mock('@closure/shell-core/core/pathGuard', () => ({ normalizeProjectKey: (p: string) => p }));
 vi.mock('../main/runtime/piDurable/dialogueHostRegistry', () => ({
   ensureWorkbenchLocalSessionConversation: f.ensure,
 }));

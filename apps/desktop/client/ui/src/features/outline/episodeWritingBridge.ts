@@ -1,4 +1,9 @@
-import type { EpisodeOutline, PreWriteReadinessIpcResult } from '@closure/shared-contracts';
+import {
+  extractProjectPostWriteDepth,
+  type EpisodeOutline,
+  type PostWriteModePreference,
+  type PreWriteReadinessIpcResult,
+} from '@closure/shared-contracts';
 import {
   createEntry,
   deleteProjectFile,
@@ -6,12 +11,15 @@ import {
   writeFile,
 } from '../../shared/api/filesystem';
 import { useAppStore } from '../../shared/store/appStore';
+import { useChapterReviewStore } from '../../shared/store/chapterReviewStore';
 import type { NovelChapterMeta } from '../../shared/store/novelChapterSlice';
 import { useToastStore } from '../../shared/store/toastStore';
 import { normalizePath } from '../../shared/utils/paths';
 import { openWriting } from '../editor/openWriting';
+import { openWritingRunView } from '../writing/writingRunNavigation';
 import { isSandboxShowcaseMeta, notifySandboxReadonly } from '../tour/sandboxGuard';
 import { usePreWriteReadinessStore } from './preWriteReadinessStore';
+import { callDesktop, hasDesktopMethod } from '../../shared/api/callDesktop';
 
 export type EpisodeWritingActionKind = 'open' | 'create' | 'ai_draft';
 
@@ -96,11 +104,32 @@ function buildUniqueChapterStem(
   };
 }
 
+/**
+ * Resolves the effective post-write sync mode for the next chapter draft launch.
+ * Honors project-level `creative_preferences.post_write_depth === 'full'` hard lock first,
+ * then per-run `useChapterReviewStore.postWriteModeOverride`, then global `defaultPostWriteMode`.
+ */
+export function resolveEffectivePostWriteModeForRun(): {
+  postWriteMode: PostWriteModePreference;
+  lockedByProject: boolean;
+} {
+  const app = useAppStore.getState();
+  const projectDepth = extractProjectPostWriteDepth(app.creativeFields?.creative_preferences);
+  if (projectDepth === 'full') {
+    return { postWriteMode: 'full_5axis', lockedByProject: true };
+  }
+  const override = useChapterReviewStore.getState().postWriteModeOverride;
+  const fallback = app.defaultPostWriteMode ?? 'full_5axis';
+  return { postWriteMode: override ?? fallback, lockedByProject: false };
+}
+
 function buildEpisodeAiDraftPrompt(
   episode: EpisodeWritingTarget,
   chapter: NovelChapterMeta | undefined,
   t: TranslatorFn,
 ): string {
+  const { postWriteMode, lockedByProject } = resolveEffectivePostWriteModeForRun();
+  const checkpointProfile = useAppStore.getState().chapterCheckpointProfile ?? 'autonomous';
   const parts = [
     t('outlinePage.episodeBridge.aiDraftPromptHeader', {
       index: (episode.index ?? 0) + 1,
@@ -113,7 +142,48 @@ function buildEpisodeAiDraftPrompt(
   if (episode.summary?.trim()) parts.push(`- 细纲: ${episode.summary.trim()}`);
   if (episode.core_event?.trim()) parts.push(`- 核心事件: ${episode.core_event.trim()}`);
   if (episode.hook?.trim()) parts.push(`- 章末钩子: ${episode.hook.trim()}`);
+  parts.push(
+    lockedByProject
+      ? `- postWriteMode: ${postWriteMode}（项目已锁定完整五轴同步）`
+      : `- postWriteMode: ${postWriteMode}`,
+  );
+  parts.push(`- checkpointProfile: ${checkpointProfile}`);
   return parts.join('\n');
+}
+
+export async function dispatchWorkbenchPromptWithDraftFallback(
+  prompt: string,
+  t: TranslatorFn,
+): Promise<boolean> {
+  const store = useAppStore.getState();
+  const initialProjectPath = store.currentProject?.path;
+  store.setAgentPanelOpen(true);
+  if (store.agentViewReadonly && typeof store.returnToParentSession === 'function') {
+    store.returnToParentSession();
+  }
+  await Promise.resolve();
+  const latest = useAppStore.getState();
+  if (latest.currentProject?.path !== initialProjectPath) return false;
+  if (latest.agentViewReadonly) {
+    latest.presetDraft?.(prompt);
+    useToastStore
+      .getState()
+      .showToast(t('sourceUpdates.workbenchDraftFallbackNotice'), 'warning', 4200);
+    return false;
+  }
+  let sent = false;
+  try {
+    sent = Boolean(await latest.sendAgentMessage(prompt));
+  } catch {
+    sent = false;
+  }
+  if (!sent && useAppStore.getState().currentProject?.path === initialProjectPath) {
+    useAppStore.getState().presetDraft?.(prompt);
+    useToastStore
+      .getState()
+      .showToast(t('sourceUpdates.workbenchDraftFallbackNotice'), 'warning', 4200);
+  }
+  return sent;
 }
 
 export async function openOrCreateChapterForEpisode(params: {
@@ -160,11 +230,11 @@ export async function openOrCreateChapterForEpisode(params: {
   if (
     !skipReadinessValve &&
     typeof window !== 'undefined' &&
-    typeof window.closureDesktop?.chapter?.checkPreWriteReadiness === 'function'
+    hasDesktopMethod('chapter', 'checkPreWriteReadiness')
   ) {
     let valveResult: PreWriteReadinessIpcResult;
     try {
-      valveResult = await window.closureDesktop.chapter.checkPreWriteReadiness({
+      valveResult = await callDesktop('chapter', 'checkPreWriteReadiness', {
         projectPath,
         episodeId: episode.id,
         ...(existing?.id ? { chapterId: existing.id } : {}),
@@ -204,8 +274,14 @@ export async function openOrCreateChapterForEpisode(params: {
   if (existing) {
     await openWriting(existing);
     if (action === 'ai_draft') {
-      store.setAgentPanelOpen(true);
-      void store.sendAgentMessage(buildEpisodeAiDraftPrompt(episode, existing, t));
+      const sent = await dispatchWorkbenchPromptWithDraftFallback(
+        buildEpisodeAiDraftPrompt(episode, existing, t),
+        t,
+      );
+      if (sent) {
+        const sid = useAppStore.getState().agentSessionId;
+        if (sid) openWritingRunView(sid);
+      }
     }
     return { ok: true, chapter: existing, created: false };
   }
@@ -300,8 +376,14 @@ export async function openOrCreateChapterForEpisode(params: {
     await openWriting(newChapter);
 
     if (action === 'ai_draft') {
-      store.setAgentPanelOpen(true);
-      void store.sendAgentMessage(buildEpisodeAiDraftPrompt(episode, newChapter, t));
+      const sent = await dispatchWorkbenchPromptWithDraftFallback(
+        buildEpisodeAiDraftPrompt(episode, newChapter, t),
+        t,
+      );
+      if (sent) {
+        const sid = useAppStore.getState().agentSessionId;
+        if (sid) openWritingRunView(sid);
+      }
     }
     return { ok: true, chapter: newChapter, created: true };
   } catch {

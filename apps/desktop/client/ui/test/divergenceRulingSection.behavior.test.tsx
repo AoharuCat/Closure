@@ -8,6 +8,7 @@ import type {
 } from '@closure/shared-contracts';
 import { DeepCreativeView } from '../src/features/deep-creative/DeepCreativeView';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useDeepInquiryStore } from '../src/shared/store/deepInquiryStore';
 
 if (typeof window !== 'undefined' && typeof window.ResizeObserver !== 'function') {
   Object.defineProperty(window, 'ResizeObserver', {
@@ -175,7 +176,7 @@ describe('DivergenceRulingSection behavior & state machine', () => {
     const noteBox = screen.getByPlaceholderText(/融合设想/) as HTMLTextAreaElement;
     fireEvent.change(noteBox, { target: { value: '只写融合方向不选单项' } });
     expect(submitBtn.disabled).toBe(false);
-    expect(submitBtn.textContent).toBe('按批注设想拍板');
+    expect(submitBtn.textContent).toBe('按备注设想确认');
 
     const route1 = routeBox('路线一：当场揭穿伪诏');
     fireEvent.click(route1);
@@ -185,7 +186,7 @@ describe('DivergenceRulingSection behavior & state machine', () => {
 
     fireEvent.click(submitBtn);
     expect(submitBtn.disabled).toBe(true);
-    expect(submitBtn.textContent).toBe('正在提交拍板…');
+    expect(submitBtn.textContent).toBe('正在提交确认…');
     expect(route1.disabled).toBe(true);
     expect(noteBox.disabled).toBe(true);
     fireEvent.click(submitBtn);
@@ -205,14 +206,14 @@ describe('DivergenceRulingSection behavior & state machine', () => {
     });
 
     const successBanner = await screen.findByTestId('di-divergence-submit-success');
-    expect(successBanner.textContent).toContain('已拍板，推演已继续推进');
+    expect(successBanner.textContent).toContain('已确认，推演已继续推进');
     expect(route1.checked).toBe(true);
     expect(noteBox.value).toBe('只写融合方向不选单项');
     expect(route1.closest('article')?.className).toContain('is-ruled');
-    expect(screen.getByTestId('di-divergence-ruled-badge-route-1').textContent).toBe('已拍板');
-    expect(screen.getByTestId('di-tab-divergence-ruled-badge').textContent).toBe('已拍板');
+    expect(screen.getByTestId('di-divergence-ruled-badge-route-1').textContent).toBe('已确认');
+    expect(screen.getByTestId('di-tab-divergence-ruled-badge').textContent).toBe('已确认');
     expect(submitBtn.disabled).toBe(true);
-    expect(submitBtn.textContent).toBe('当前路线已拍板');
+    expect(submitBtn.textContent).toBe('当前路线已确认');
     expect(getLivingGapTree).toHaveBeenCalled();
 
     // Does not hijack tab automatically; clicking next-step CTA jumps to DAG tab
@@ -252,18 +253,18 @@ describe('DivergenceRulingSection behavior & state machine', () => {
 
     render(<DeepCreativeView onClose={vi.fn()} />);
     fireEvent.click((await screen.findByText('进行中推演')).closest('button')!);
-    fireEvent.click(await screen.findByRole('tab', { name: /路线拍板/ }));
+    fireEvent.click(await screen.findByRole('tab', { name: /路线选择/ }));
     fireEvent.click(routeBox('路线一：当场揭穿伪诏'));
     fireEvent.click(screen.getByTestId('di-submit-divergence-btn'));
     expect((await screen.findByTestId('di-divergence-submit-success')).textContent).toContain(
-      '路线拍板已生效',
+      '路线选择已生效',
     );
     expect(screen.getByTestId('di-divergence-next-step-btn').textContent).toContain('查看推演进度');
 
     // Switch to completed run: previous success banner must not leak
     fireEvent.click(screen.getByTestId('di-detail-back-btn'));
     fireEvent.click((await screen.findByText('已完成推演')).closest('button')!);
-    fireEvent.click(await screen.findByRole('tab', { name: /路线拍板/ }));
+    fireEvent.click(await screen.findByRole('tab', { name: /路线选择/ }));
     expect(screen.queryByTestId('di-divergence-submit-success')).toBeNull();
 
     fireEvent.click(screen.getByRole('checkbox', { name: '路线二：暗中留证反杀' }));
@@ -313,7 +314,7 @@ describe('DivergenceRulingSection behavior & state machine', () => {
 
     render(<DeepCreativeView onClose={vi.fn()} />);
     fireEvent.click((await screen.findByText('重进回显推演')).closest('button')!);
-    fireEvent.click(await screen.findByRole('tab', { name: /路线拍板/ }));
+    fireEvent.click(await screen.findByRole('tab', { name: /路线选择/ }));
 
     const summary = await screen.findByTestId('di-divergence-ruled-summary');
     expect(summary.textContent).toContain('路线一：当场揭穿伪诏');
@@ -327,13 +328,13 @@ describe('DivergenceRulingSection behavior & state machine', () => {
     expect(route2.checked).toBe(false);
     expect(noteBox.value).toBe('保留反转伏笔');
     expect(submitBtn.disabled).toBe(true);
-    expect(submitBtn.textContent).toBe('当前路线已拍板');
+    expect(submitBtn.textContent).toBe('当前路线已确认');
 
     // Modify selection -> enables update button & shows reset button
     fireEvent.click(route2);
     fireEvent.change(noteBox, { target: { value: '双线融合' } });
     expect(submitBtn.disabled).toBe(false);
-    expect(submitBtn.textContent).toContain('更新拍板路线 (2)');
+    expect(submitBtn.textContent).toContain('更新所选路线 (2)');
     const resetBtn = screen.getByTestId('di-reset-divergence-draft-btn');
 
     // Reset restores saved state cleanly
@@ -362,7 +363,7 @@ describe('DivergenceRulingSection behavior & state machine', () => {
     fireEvent.click(route1);
     fireEvent.click(route2);
     fireEvent.change(noteBox, { target: { value: '仅靠批注推进' } });
-    expect(submitBtn.textContent).toBe('更新拍板批注');
+    expect(submitBtn.textContent).toBe('更新路线备注');
     fireEvent.click(submitBtn);
     await expectSubmitted({
       runId: 'inq-rehydrated',
@@ -450,7 +451,7 @@ describe('DivergenceRulingSection behavior & state machine', () => {
 
     render(<DeepCreativeView onClose={vi.fn()} />);
     await openRun('报错回显分岔推演');
-    fireEvent.click(await screen.findByRole('tab', { name: /路线拍板/ }));
+    fireEvent.click(await screen.findByRole('tab', { name: /路线选择/ }));
 
     expect(screen.getByTestId('di-partial-error-banner')).toBeTruthy();
     const route1 = routeBox('路线一：当场揭穿伪诏');
@@ -459,12 +460,12 @@ describe('DivergenceRulingSection behavior & state machine', () => {
     fireEvent.change(noteBox, { target: { value: '保留我的失败草稿' } });
     fireEvent.click(screen.getByTestId('di-submit-divergence-btn'));
     expect((await screen.findByTestId('di-divergence-submit-error')).textContent).toContain(
-      '提交拍板失败',
+      '提交确认失败',
     );
     expect(route1.checked).toBe(true);
     expect(noteBox.value).toBe('保留我的失败草稿');
     // Error stays isolated in local FieldError: no diDetailError pollution, no double error, partial banner preserved
-    expect(useAppStore.getState().diDetailErrorByRunId['inq-err-div']).toBeUndefined();
+    expect(useDeepInquiryStore.getState().diDetailErrorByRunId['inq-err-div']).toBeUndefined();
     const bars = Array.from(document.querySelectorAll('.fui-MessageBar'));
     expect(bars.some((el) => el.textContent?.includes('backend_rejected_empty_ruling'))).toBe(
       false,
@@ -472,11 +473,11 @@ describe('DivergenceRulingSection behavior & state machine', () => {
     expect(screen.getByTestId('di-partial-error-banner')).toBeTruthy();
     expect(screen.getByTestId('di-partial-resume-btn')).toBeTruthy();
     await act(async () => {
-      await useAppStore
+      await useDeepInquiryStore
         .getState()
         .diSubmitDecision({ runId: 'inq-err-div', selectedOptionIds: ['route-1'] });
     });
-    expect(useAppStore.getState().diCurrentDetail?.divergenceOptions.length).toBe(2);
+    expect(useDeepInquiryStore.getState().diCurrentDetail?.divergenceOptions.length).toBe(2);
     fireEvent.click(screen.getByTestId('di-detail-back-btn'));
     await openRun('规划审批失败推演');
     fireEvent.click(await screen.findByTestId('di-awaiting-banner-action'));

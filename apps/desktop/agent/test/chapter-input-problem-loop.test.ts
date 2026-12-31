@@ -241,10 +241,11 @@ it.each([
     promiseArrangements: [{ arrangement: { id: 'chapter-only' }, binding: 'chapter-only' }],
   });
   // Wave 19B parallel screenwriting-prose-auditor is a blind prose/plan auditor and does not receive story_decisions/compileReport.
+  // Commit 65210147 refactored completeness-verify-node to a 0-LLM L1 light pulse sensor (so 2 source-aware LLM calls remain: multi-review + route).
   const sourceAwareSent = sent.filter(
     (input) => !input.system.includes('screenwriting-prose-auditor'),
   );
-  expect(sourceAwareSent.length).toBeGreaterThanOrEqual(3);
+  expect(sourceAwareSent.length).toBeGreaterThanOrEqual(2);
   for (const sentInput of sourceAwareSent) {
     expect(sentInput.prompt).toContain('current-decision');
     expect(sentInput.prompt).toContain('old-decision');
@@ -259,12 +260,15 @@ it.each([
       expect(sentInput.prompt).toContain('semantic-unverified');
     }
   }
-  const completeness = sourceAwareSent.find((input) => input.system.includes('完整性审核'))!;
-  expect(completeness.prompt).toContain('written-chapter-source-coverage-unavailable');
-  expect(completeness.prompt).toContain('origin: author-plan-reference');
-  const reader = sourceAwareSent.find(
-    (input) => !input.system.includes('完整性审核') && !input.system.includes('路由判决'),
-  )!;
+  // Commit 65210147 refactored completeness-verify-node to a 0-LLM L1 pulse sensor (no LLM prompt sent);
+  // verify written-chapter coverage gap in completeness_pulse_telemetry and author-plan origin in Reader-Audit.
+  expect(snapshot.artifacts.completeness_pulse_telemetry).toMatchObject({
+    writtenChapterCoverage: {
+      reason: 'written-chapter-source-coverage-unavailable',
+    },
+  });
+  const reader = sourceAwareSent.find((input) => !input.system.includes('路由判决'))!;
+  expect(reader.prompt).toContain('origin: author-plan-reference');
   expect(reader.prompt).toContain(formatCompactPromptKv(snapshot.artifacts.writing_memory));
   expect(reader.prompt).toContain('未记录不等于不知道');
   const chapterTask = buildDraftWriterVars(snapshot).chapterTask;

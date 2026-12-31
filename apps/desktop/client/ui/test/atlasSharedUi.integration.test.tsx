@@ -1,5 +1,4 @@
-/** Private shared-UI acceptance: real AtlasEditor -> AtlasService -> repository
- * -> FiniteAtlasQueryAdapter. No component, store, i18n, or computation mocks. */
+/** Private shared-UI acceptance: real AtlasEditor -> AtlasService -> repository -> FiniteAtlasQueryAdapter (no mocks). */
 import { FluentProvider, webLightTheme } from '@fluentui/react-components';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -479,6 +478,7 @@ describe('actual shared Atlas UI and bilingual loader', () => {
         shortcut: 'Ctrl+Z',
         scale: 2,
         size: 64,
+        note: 'Author accepted',
       };
       for (const leaf of localYaml) {
         expect(typeof leaf.value, leaf.path).toBe('string');

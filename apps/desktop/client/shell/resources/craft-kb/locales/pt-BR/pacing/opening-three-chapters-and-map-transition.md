@@ -92,9 +92,9 @@ Antes de montar um roteiro de cem mil palavras, comprove em três passos se o mo
 
 - **Exemplos de recusa vs. reescrita pronta para contrato**:
   - ❌ *Abertura enciclopédica cosmogônica*: *«O Continente Celeste divide-se em Nove Províncias e Quatro Mares; há três mil anos…»* → o leitor abandona em 10 segundos.
-  - ✅ *Corte direto no aperto*: *«Antes que o forno alquímico estourado esfriasse, o contador bateu a nota promissória no peito de Shen Yan: três pedras espirituais inferiores até o anoitecer, ou amanhã será vendido às minas negras.»* (amarra lugar, status, prazo e meta num só golpe).
+  - ✅ *Corte direto no aperto*: *«Antes que o forno alquímico estourado esfriasse, o contador bateu a nota promissória no peito de Han Shi: três pedras espirituais inferiores até o anoitecer, ou amanhã será vendido às minas negras.»* (amarra lugar, status, prazo e meta num só golpe).
   - ❌ *Abertura de rotina ao acordar*: *«O sol da manhã entrou no quarto alugado; o protagonista espreguiçou-se, escovou os dentes e lembrou-se dos últimos dez anos…»*
-  - ✅ *Abertura de choque de interesses*: *«"Assine esta renúncia às opções de ações e você fecha o ano com nota B." O ar-condicionado da sala cortava como gelo; Lin Mo encarou a caneta do advogado e abriu no celular as notas fiscais frias do fornecedor capturadas ontem à noite.»*
+  - ✅ *Abertura de choque de interesses*: *«"Assine esta renúncia às opções de ações e você fecha o ano com nota B." O ar-condicionado da sala cortava como gelo; Zheng Yang encarou a caneta do advogado e abriu no celular as notas fiscais frias do fornecedor capturadas ontem à noite.»*
 - **Arena de Abertura em 5 Variantes**:
   Antes de travar o Cap. 1, gere de uma vez **5 ângulos ortogonais de entrada** (faixa 2–10) com anti cliche blacklist cruzada e classificação cega por Bradley-Terry para escolher ou combinar:
   1. **Corte direto na crise**: entra já dentro da contagem regressiva, cobrança ou perseguição;

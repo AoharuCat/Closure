@@ -1,5 +1,6 @@
 // Consolidated M4 (d2CardRuns, d2CardTaskBinding, d2ChildLanes): zero mocks; uses d2CardHarness.
 import { afterAll, describe, expect, it } from 'vitest';
+import '../../main/ipc/modelGatewayIpc';
 import type {
   PiNativeChildInput,
   PiNativeChildResult,
@@ -9,7 +10,7 @@ import type {
   PiNativeToolSpec,
   TextGenerationResponse,
 } from '@closure/shared-contracts';
-import { _setModelConfigDirForTest } from '../../main/ipc/configIpc';
+import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
@@ -18,7 +19,7 @@ import {
   createGatewayModels,
   type GatewayDispatchCall,
   type GatewayDispatchFn,
-} from '../../main/runtime/piDurable/modelsGateway';
+} from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import { finiteHttpModelResolver } from './finiteModelResolver';
 import {
   delay,
@@ -30,7 +31,6 @@ import {
   withCardHost,
   type CardEnv,
 } from './d2CardHarness';
-
 function withDeadline<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const timer = setTimeout(

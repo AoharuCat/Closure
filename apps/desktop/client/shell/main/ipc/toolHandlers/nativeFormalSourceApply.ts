@@ -204,8 +204,10 @@ export async function applyNativeFormalSource(
     };
     await qualify();
     await ports.prepareNativeWorkbenchEffect(input);
-    const { withWorkbenchWriteGuard } = await import('../../runtime/piDurable/workbenchWriteGuard');
-    const { withProjectLock } = await import('../../fs/projectWriteLock');
+    const { withWorkbenchWriteGuard } = await import(
+      '@closure/shell-core/core/workbenchWriteGuard'
+    );
+    const { withProjectLock } = await import('@closure/storage-engine/fs/projectWriteLock');
     return await withWorkbenchWriteGuard(ctx.projectDir, qualify, () =>
       withProjectLock(ctx.projectDir, async () => {
         await qualify();
@@ -311,7 +313,7 @@ export async function applyNativeFormalSource(
         reason,
         ...(started
           ? { possiblePartialEffect: true, nativeChapterSourceMutationUncertain: true }
-          : { applied: false }),
+          : { applied: false, nativeLeafDisposition: { status: 'failed-no-effect' } }),
         type: started ? 'workbench-effect-partial' : 'workbench-effect-refused',
       },
     };

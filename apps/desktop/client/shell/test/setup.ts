@@ -16,7 +16,7 @@ import { afterAll, afterEach } from 'vitest';
 import Module, { createRequire } from 'node:module';
 import v8 from 'node:v8';
 import vm from 'node:vm';
-import { _resetBreakerForTest } from '../main/ipc/circuitBreaker';
+import { _resetBreakerForTest } from '@closure/shell-core/ipc/circuitBreaker';
 
 const TRACKER_INSTALLED_SYM = Symbol.for('closure.vitest.sqliteTrackerInstalled');
 const SQLITE_OPEN_COUNT_SYM = Symbol.for('closure.vitest.sqliteOpenCount');

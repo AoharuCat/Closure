@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { LocalRerankerProvider } from '../main/model/localReranker/provider';
+import type { LocalRerankerProvider } from '@closure/pi-runtime-host/model/localReranker/provider';
 import type {
   LocalRerankSession,
   RerankEvidence,
   RerankTrace,
-} from '../main/model/localReranker/types';
+} from '@closure/shell-core/model/localReranker/types';
 
 vi.mock('electron', () => ({
   app: { getPath: () => '/tmp/closure-rerank-final-consumer', isPackaged: false },
@@ -16,7 +16,7 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
     throw new Error('remote rerank must not resolve for an admitted local target');
   },
 }));
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: vi.fn(), info: vi.fn() }),
 }));
 

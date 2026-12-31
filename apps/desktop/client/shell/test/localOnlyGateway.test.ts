@@ -39,12 +39,14 @@ vi.mock('electron', () => ({
   },
   app: { getPath: () => `${process.cwd()}/test-tmp-user-data-local-only-gateway` },
 }));
-vi.mock('../main/ipc/configIpc', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => state.config,
+}));
+vi.mock('@closure/shell-core/config/taskModelSlots', () => ({
   readTaskModelSlots: () => state.config.taskModels,
 }));
-vi.mock('../main/runtime/piDurable/piTextCarrier', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../main/runtime/piDurable/piTextCarrier')>();
+vi.mock('@closure/pi-runtime-host/runtime/piDurable/piTextCarrier', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@closure/pi-runtime-host/runtime/piDurable/piTextCarrier')>();
   return {
     ...actual,
     generatePiTextAttempt: ((...args: unknown[]) =>
@@ -53,9 +55,9 @@ vi.mock('../main/runtime/piDurable/piTextCarrier', async (importOriginal) => {
   };
 });
 
-import { createEmptyProjectDocument } from '../main/sync/projectMigrations';
-import { saveProject } from '../main/sync/localProjectRepository';
-import { LocalOnlyModelBlockedError } from '../main/runtime/modelGateway/localOnlyPolicy';
+import { createEmptyProjectDocument } from '@closure/storage-engine/sync/projectMigrations';
+import { saveProject } from '@closure/storage-engine/sync/localProjectRepository';
+import { LocalOnlyModelBlockedError } from '@closure/pi-runtime-host/runtime/modelGateway/localOnlyPolicy';
 import {
   handleGenerateEmbedding,
   handleGenerateImage,
@@ -66,7 +68,7 @@ import {
   __setNativeRoutingPortsForTest,
   runRoutedNativeOneShot,
   runUnifiedSlotOneShot,
-} from '../main/runtime/piDurable/nativeOneShotRouting';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting';
 
 const root = mkdtempSync(join(tmpdir(), 'closure-local-only-gateway-'));
 const localProject = (() => {

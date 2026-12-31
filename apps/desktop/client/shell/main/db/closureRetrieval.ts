@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import {
   qualifyWriterEntries,
   searchWriterVectors,
@@ -7,12 +8,12 @@ import type {
   RerankEvidence,
   RerankRequestIdentity,
   RerankTrace,
-} from '../model/localReranker/types';
+} from '@closure/shell-core/model/localReranker/types';
 import {
   RetrievalQuerySession,
   currentRetrievalQuerySession,
   type QueryVectorIdentity,
-} from './retrievalQuerySession';
+} from '@closure/storage-engine/db/retrievalQuerySession';
 import {
   doesEffectiveRatingTrackAllowAdult,
   type EffectiveRatingTrack,
@@ -20,8 +21,8 @@ import {
   type ResolvedModel,
 } from '@closure/shared-contracts';
 
-import { getDb } from './index';
-import { searchGlobalMaterialChunks } from './globalMaterialChunkStore';
+import { getDb, isDbOpen } from '@closure/storage-engine/db';
+import { searchGlobalMaterialChunks } from '@closure/storage-engine/db/globalMaterialChunkStore';
 import * as chapterChunkIndexerMod from './chapterChunkIndexer';
 import * as materialIndexerMod from './materialIndexer';
 import type { CoveredNarrativeEntry } from './narrativeReadQualification';
@@ -33,85 +34,22 @@ import {
 } from '../graphRag/retrieval';
 
 import { rerankCandidates } from './closureRerank';
-import { isProjectIdLocalOnly, isProjectLocalOnly } from '../sync/projectLocalOnlyPolicy';
-import { localOnlyVectorIds } from '../model/embeddingLocalOnlyGuard';
+import {
+  isProjectIdLocalOnly,
+  isProjectLocalOnly,
+} from '@closure/storage-engine/sync/projectLocalOnlyPolicy';
+import { localOnlyVectorIds } from '@closure/pi-runtime-host/model/embeddingLocalOnlyGuard';
 
-import { getLogger } from '../logger';
+import { withOptionalSettledAbortScope } from './archiveGuardAbortScope';
+import { getLogger } from '@closure/shell-core/logger';
 
-/**
- * Closure KB hybrid retrieval (ADR-3 / VS1 R4/AC4).
- *
- * Fuses a structured pre-filter + FTS5 bm25 + vec0 KNN via Reciprocal Rank
- * Fusion (RRF, k=60) in a single SQL query (Alex Garcia CTE pattern, research
- * `hybrid-retrieval-sqlite-vec-research.md` §1/§3), then returns parent-doc
- * entries (name + body_text from closure_entry).
- *
- * KEY ADAPTATION vs the research template: the canonical pattern JOINs FTS and
- * vec by `rowid`. That does NOT apply here - closure_entry has a TEXT PRIMARY
- * KEY (its implicit rowid is the FTS external-content linkage key, not a stable
- * join id). All three tables are JOINed by `entry_id` (TEXT): entry_fts.entry_id
- * (UNINDEXED but SELECTable), entry_vec.entry_id (PK), closure_entry.entry_id
- * (PK). FULL OUTER JOIN (SQLite 3.39+, bundled by better-sqlite3 3.53+) keeps
- * FTS-only and vec-only matches alive through fusion.
- *
- * Offline / best-effort degradation (design §2): no embedding model, embed
- * endpoint failure, dim mismatch, or sqlite-vec not loaded -> the vector arm is
- * skipped ENTIRELY and the query degrades to FTS5 + structured pre-filter + RRF
- * (single-arm). An empty/unsanitizable query + no vector -> structured-only
- * fallback (closure_entry by project/type, score 0). This graceful degradation
- * is the default-robust path, never an afterthought.
- *
- * Story 8.7 dual-vector retrieval (design §3.2): the vec arm runs KNN over ALL
- * entry_vec rows (#body full-text vectors + #identity name/type/summary vectors
- * live in the same table — kind is NEVER filtered, 双臂齐搜 is the user's call).
- * The KNN pool is deduped to each entry's BEST (nearest) row, and that row's
- * vector_kind becomes the hit's `vectorKind` ('identity' = "what it is" match /
- * 'body' = content-semantic match — the consumer LLM triages). One entry = one
- * vec rank, so the RRF fusion stays per-doc.
- *
- * Story 8.3: (a) chunk vectors (`vector_kind='chunk'`, one row per chapter
- * chunk entry — the indexer writes vector_id = entry_id) join the same KNN
- * pool. Each chunk entry owns exactly ONE vector row, so the per-entry dedupe
- * keeps chunks ranked PER CHUNK (same-chapter multi-chunk hits each hold a
- * result slot — paragraph-level provenance, not a merged chapter slot; the
- * body/identity/chunk kinds coexist without conflict). Chapter-source hits
- * carry chapterId + span fields for 段级出处 (8.4 调查简报消费). (b) CR-005
- * structural fix: `status`/`visibility` are now entry_vec METADATA columns
- * (S1 DDL) — they pre-prune the KNN candidates exactly like entry_type, and
- * the final closure_entry WHERE belt stays as double insurance. The 8.7
- * vecK-x2/x4 compensation is retired (see buildRrfQuery).
- *
- * The module is the shared retrieval core for both the human command bar and
- * the AI `query_story` function call (design §8 downstream interface). The IPC
- * channel + agent tool are wired in VS1 阶段5 (scope fence: this module adds
- * neither).
- */
-
-/** RRF fusion constant (industry standard, research §3). */
+/** Closure KB hybrid retrieval (structured pre-filter + FTS5/LIKE + vector KNN + RRF + rerank). */
 export const RRF_K = 60;
-/**
- * Dependency-injection seam (ADR-2 "全注入", mirrors closureIndexer's
- * ReindexDeps). Tests pass stubs so the DB-integration suite runs (under the
- * Electron ABI) with ZERO network - no real embed/rerank endpoint is hit.
- * Production callers omit `deps` and get the real resolveEmbeddingModel +
- * generateEmbeddings + resolveRerankModel + rerank cloud API.
- */
+/** Dependency-injection seam for hermetic retrieval tests. */
 export type RetrievalDeps = {
-  /** Resolve the embedding model; null -> skip the vector arm. Defaults to resolveEmbeddingModel. */
   resolveModel?: () => ResolvedModel | null;
-  /**
-   * Embed the query string -> vector. Defaults to a generateEmbeddings wrapper.
-   * 2026-10-22 read-context：第三参 caller 取消信号（可选，既有 2 参 stub 兼容——
-   * deps stub 忽略取消不破坏类型契约）。
-   */
   embed?: (model: ResolvedModel, text: string, signal?: AbortSignal) => Promise<number[]>;
-  /**
-   * Resolve the rerank model; null -> skip the rerank stage (Story 2.1 shared
-   * stage). Defaults to resolveRerankModel. Tests stub `() => null` to keep the
-   * RRF-only path hermetic (no disk read).
-   */
   resolveRerankModel?: () => ResolvedModel | null;
-  /** Score docs against a query -> per-doc relevance. Defaults to a rerank wrapper. */
   rerank?: (
     model: ResolvedModel,
     query: string,
@@ -121,34 +59,10 @@ export type RetrievalDeps = {
   projectPath?: string;
   localOnly?: boolean;
 };
-/**
- * Default embed: one generateEmbeddings call, return the first vector.
- *
- * CR-04 follow-up: a 30s AbortSignal.timeout guards the call (mirrors the CR-06
- * fix on the on-save path in closureIndexer.defaultEmbed). A hung embed endpoint
- * must not stall a `query_story` call until the runLoop abort signal fires - the
- * timeout rejection lands in searchClosure's existing try/catch (logs + degrades
- * to FTS-only). 30s is generous for a single short query embed. AbortSignal.timeout
- * is available in Node 18+ / Electron.
- */
-/**
- * Sanitize a free-text query into an FTS5 MATCH term, or `null` to skip the FTS
- * arm. Strips FTS5-special characters (`"` phrase delimiter, `*` prefix glob,
- * `:` column filter) so user input can never inject FTS5 query syntax (AND /
- * OR / NOT / NEAR / column filters), collapses whitespace, and wraps the
- * remainder as a single phrase (double-quoted). The trigram tokenizer matches
- * phrases as substrings, so this is substring search over name + body_text.
- * Returns null when the query is empty or sanitizes to empty (e.g. a query of
- * only special chars). Exported for unit testing.
- */
 export function sanitizeFtsTerm(query: string): string | null {
-  const stripped = query.replace(/["*:]/g, ' ');
-  const collapsed = stripped.replace(/\s+/g, ' ').trim();
-  if (!collapsed) return null;
-  // All `"` have been stripped, so the closing quote is always well-formed.
-  return `"${collapsed}"`;
+  const collapsed = query.replace(/["*:]/g, ' ').replace(/\s+/g, ' ').trim();
+  return collapsed ? `"${collapsed}"` : null;
 }
-const CJK_SHORT_RE = /[\u3400-\u9fff\uf900-\ufaff]/;
 export function escapeSqlLikeTerm(term: string): string {
   return term.replace(/[\\%_]/g, (ch) => `\\${ch}`);
 }
@@ -272,6 +186,55 @@ export function mergePartialRerankedHits<T extends { score: number; rerankScore?
   scored.sort((a, b) => b.fused - a.fused || a.index - b.index || a.id.localeCompare(b.id));
   return scored.slice(0, k).map((entry) => entry.item);
 }
+const META_COLS =
+  'c.entry_id,c.project_id,c.entry_type,c.source_kind,c.name,c.visibility,c.status,c.rating_scope,c.content_hash,c.updated_at,c.summary_source,c.summary_hash,c.model,c.dim,c.chapter_id,c.chapter_index,c.char_start,c.char_end,c.para_start,c.para_end,length(c.body_text) AS body_len,length(c.summary_text) AS summary_len,length(c.index_text) AS index_len';
+const FULL_COLS = `${META_COLS},c.body_text,c.summary_text,c.index_text`;
+type ClosureMetaRow = Pick<
+  ClosureRow,
+  | 'entry_id'
+  | 'project_id'
+  | 'entry_type'
+  | 'source_kind'
+  | 'name'
+  | 'visibility'
+  | 'chapter_id'
+  | 'chapter_index'
+  | 'char_start'
+  | 'char_end'
+  | 'para_start'
+  | 'para_end'
+> & {
+  status: string | null;
+  rating_scope: string | null;
+  content_hash: string | null;
+  updated_at: string | null;
+  summary_source: string | null;
+  summary_hash: string | null;
+  model: string | null;
+  dim: number | null;
+  body_len: number;
+  summary_len: number | null;
+  index_len: number | null;
+};
+type HydratedClosureRow = ClosureRow & ClosureMetaRow & { index_text: string | null };
+const fingerprintMetaRow = (r: ClosureMetaRow): string =>
+  `${r.entry_id}\0${r.project_id}\0${r.entry_type}\0${r.source_kind}\0${r.name}\0${r.visibility}\0${r.status ?? ''}\0${r.rating_scope ?? ''}\0${r.content_hash ?? ''}\0${r.updated_at ?? ''}\0${r.summary_source ?? ''}\0${r.summary_hash ?? ''}\0${r.model ?? ''}\0${r.dim ?? ''}\0${r.chapter_id ?? ''}\0${r.chapter_index ?? ''}\0${r.char_start ?? ''}\0${r.char_end ?? ''}\0${r.para_start ?? ''}\0${r.para_end ?? ''}\0${r.body_len}\0${r.summary_len ?? ''}\0${r.index_len ?? ''}`;
+const fingerprintFullRow = (r: HydratedClosureRow): string =>
+  `${fingerprintMetaRow(r)}\0${createHash('sha256')
+    .update(r.body_text)
+    .update('\0')
+    .update(r.summary_text ?? '')
+    .update('\0')
+    .update(r.index_text ?? '')
+    .digest('hex')}`;
+const sameFingerprints = (a: readonly string[], b: readonly string[]): boolean =>
+  a.length === b.length && a.every((v, i) => v === b[i]);
+async function yieldEventLoop(signal?: AbortSignal): Promise<void> {
+  signal?.throwIfAborted();
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  signal?.throwIfAborted();
+}
+
 type ClosureRow = {
   entry_id: string;
   project_id: string;
@@ -280,16 +243,8 @@ type ClosureRow = {
   name: string;
   body_text: string;
   visibility: string;
-  /** Story 8.7: entry-level one-liner summary (curated / generated; NULL = none). */
   summary_text: string | null;
-  /** Story 8.7: vector_kind of the hit row ('body' | 'identity'; NULL = vec arm did not surface this hit). */
   vector_kind: string | null;
-  /**
-   * Story 8.3 chapter-source provenance: only source_kind='chapter' rows (body
-   * chunks) carry these; every other source kind leaves them NULL (二态 — the
-   * hit object omits the keys entirely). chapter_index may be NULL even on a
-   * chunk row when the episode mapping failed at index time.
-   */
   chapter_id: string | null;
   chapter_index: number | null;
   char_start: number | null;
@@ -312,15 +267,8 @@ function rowToHit(r: ClosureRow): EntryHit {
     score: r.score,
     ftsRank: r.fts_rank ?? undefined,
     vecDistance: r.vec_distance ?? undefined,
-    // Story 8.7: summary is entry-level (present on every arm's SELECT); the
-    // vector kind is only set when the vec arm surfaced this hit.
     summaryText: r.summary_text ?? undefined,
     vectorKind: r.vector_kind ?? undefined,
-    // Story 8.3: span fields ride along ONLY on chapter rows (chapter_id is the
-    // gate — chunk rows always write it, non-chapter rows never do). Keys are
-    // absent on non-chapter hits AND absent-when-NULL on chapter hits (二态字段
-    // 纪律, entryHitSchema JSDoc — B7：`?? undefined` 会留下显式 undefined 键，
-    // Object.keys 可见差；条件展开让「无值 = 键不出现」半边契约也兑现).
     ...(r.chapter_id !== null
       ? {
           chapterId: r.chapter_id,
@@ -338,25 +286,7 @@ export function shouldRetryFtsOnly(failedQueryHadVec: boolean, ftsTerm: string |
 }
 /** H 闸章集上界（bounded ≤5000）：超界拒绝（throw 明确错误），绝不静默撤掉过滤。 */
 export const ALLOWED_CHAPTER_IDS_MAX = 5000;
-/**
- * Run a hybrid retrieval against the closure derived index.
- *
- * @param projectId scope (vec0 partition key + closure_entry filter).
- * @param query free-text query (embedded for the vector arm; sanitized + phrase-
- *   quoted for the FTS arm).
- * @param opts entryType / status / visibility (structured pre-filters, applied
- *   inside the vec0 KNN metadata AND in the final closure_entry WHERE — Story
- *   8.3 CR-005 structural fix; a NULL status row never matches a status filter,
- *   and the vec0 '' sentinel behaves identically), k (final result count,
- *   default 10), topN (per-arm candidate depth fed into RRF, default 20 -
- *   research §3), allowedChapterIds (2026-10-22 read-context H 闸 — chapter 源
- *   只允许闭集内命中，非章源不限；> ALLOWED_CHAPTER_IDS_MAX 拒绝 throw，不静默
- *   撤过滤), signal (2026-10-22 caller 取消——贯穿 embed IO；caller 取消时
- *   rethrow「失败 ≠ 空」，非取消的 embed/vec 失败仍走既有 FTS 降级).
- * @param deps DI seam for tests (stubbed embed/resolveModel -> zero network).
- * @returns ranked EntryHit[]; vector unavailability may degrade to FTS.
- * Terminal SQL, source authority and cancellation failures propagate.
- */
+/** Run a hybrid retrieval against the closure derived index (FTS5/LIKE + vector KNN + RRF + optional rerank). */
 export async function searchClosure(
   projectId: string,
   query: string,
@@ -380,9 +310,14 @@ export async function searchClosure(
     onArchiveSelection?: (basis: unknown, assertCurrent: () => void) => void;
     rerankIdentity?: RerankRequestIdentity;
     rerankEvidence?: ReadonlyMap<string, RerankEvidence>;
+    resolveRerankEvidence?: (
+      entryIds: readonly string[],
+      candidates?: ReadonlyArray<Pick<EntryHit, 'entryId' | 'bodyText' | 'name'>>,
+    ) => ReadonlyMap<string, RerankEvidence> | Promise<ReadonlyMap<string, RerankEvidence>>;
     onRerankTrace?: (trace: RerankTrace) => void;
     projectPath?: string;
     localOnly?: boolean;
+    vectorTimeoutMs?: number;
   },
   deps?: RetrievalDeps,
 ): Promise<EntryHit[]> {
@@ -422,23 +357,31 @@ export async function searchClosure(
         (opts.allowedChapterIds === undefined ||
           (hit.chapterId !== undefined && opts.allowedChapterIds.includes(hit.chapterId))),
     );
-    const assertCurrent = () => {
-      opts.signal?.throwIfAborted();
+    const assertArchiveCurrent = () => {
       opts.sdkNwm?.assertCurrent();
       for (const entry of covered) entry.assertCurrent();
     };
+    const assertCurrent = () => {
+      opts.signal?.throwIfAborted();
+      assertArchiveCurrent();
+    };
     assertCurrent();
-    const matched = covered
-      .map((entry) => ({
-        entry,
-        match: terms
-          .map((phrase) => findEvidenceMatch(entry.hit.bodyText, phrase))
-          .find((match) => match?.kind === 'phrase'),
-      }))
-      .filter((item) => item.match !== undefined)
+    const matchedRaw: Array<{
+      entry: CoveredNarrativeEntry;
+      match: NonNullable<ReturnType<typeof findEvidenceMatch>>;
+    }> = [];
+    for (let i = 0; i < covered.length; i++) {
+      if (i > 0 && i % 32 === 0) await yieldEventLoop(opts.signal);
+      const entry = covered[i]!;
+      const match = terms
+        .map((phrase) => findEvidenceMatch(entry.hit.bodyText, phrase))
+        .find((m) => m?.kind === 'phrase');
+      if (match !== undefined) matchedRaw.push({ entry, match });
+    }
+    const matched = matchedRaw
       .sort(
         (a, b) =>
-          Number(b.match!.kind === 'phrase') - Number(a.match!.kind === 'phrase') ||
+          Number(b.match.kind === 'phrase') - Number(a.match.kind === 'phrase') ||
           a.entry.hit.entryId.localeCompare(b.entry.hit.entryId),
       )
       .slice(0, candidateLimit);
@@ -471,31 +414,31 @@ export async function searchClosure(
     });
     session.diagnostics.candidates += candidates.length;
     let stage: { basis: unknown; assertCurrent: () => void } | undefined;
-    const selected = await rerankCandidates(query, candidates, k, {
-      resolveModel: deps?.resolveRerankModel,
-      rerank: deps?.rerank,
-      projectPath: rerankProjectPath,
-      localOnly: rerankLocalOnly,
-      taskType: 'kb-rerank',
-      signal: opts.signal,
-      identity: opts.rerankIdentity ?? session.rerankIdentity,
-      evidence,
-      onStatus: (status) => session.diagnostics.rerank.push(status),
-      onTrace: (trace) => {
-        session.recordRerankTrace(trace);
-        opts.onRerankTrace?.(trace);
-      },
-      onArchiveStage: (basis, current) => {
-        stage = { basis, assertCurrent: current };
-      },
-      revalidate: async (signal = opts.signal) => {
-        signal?.throwIfAborted();
-        await opts.revalidate?.();
-        signal?.throwIfAborted();
-        assertCurrent();
-        return true;
-      },
-    });
+    const selected = await withOptionalSettledAbortScope(opts.signal, (rerankSignal) =>
+      rerankCandidates(query, candidates, k, {
+        resolveModel: deps?.resolveRerankModel,
+        rerank: deps?.rerank,
+        projectPath: rerankProjectPath,
+        localOnly: rerankLocalOnly,
+        taskType: 'kb-rerank',
+        signal: rerankSignal,
+        identity: opts.rerankIdentity ?? session.rerankIdentity,
+        evidence,
+        onStatus: (status) => session.diagnostics.rerank.push(status),
+        onTrace: (trace) => {
+          session.recordRerankTrace(trace);
+          opts.onRerankTrace?.(trace);
+        },
+        onArchiveStage: (basis, current) => void (stage = { basis, assertCurrent: current }),
+        revalidate: async (signal = opts.signal) => {
+          signal?.throwIfAborted();
+          await opts.revalidate?.();
+          signal?.throwIfAborted();
+          assertCurrent();
+          return true;
+        },
+      }),
+    );
     await opts.revalidate?.();
     assertCurrent();
     session.diagnostics.selected += selected.length;
@@ -510,20 +453,22 @@ export async function searchClosure(
           rerank: capturedStage.basis,
         },
         () => {
-          assertCurrent();
+          assertArchiveCurrent();
           capturedStage.assertCurrent();
         },
       );
     }
     return selected;
   }
-  const db = getDb();
-  if (typeof chapterChunkIndexerMod.ensureClosureEntryRatingScopeColumn === 'function') {
-    chapterChunkIndexerMod.ensureClosureEntryRatingScopeColumn(db);
-  }
-  if (typeof materialIndexerMod.ensureClosureMaterialRatingScopeColumn === 'function') {
-    materialIndexerMod.ensureClosureMaterialRatingScopeColumn(db);
-  }
+  const initialDb = getDb();
+  const liveDb = () => {
+    if (!isDbOpen() || !initialDb.open) throw new Error('retrieval-db-closed');
+    return getDb();
+  };
+  if (typeof chapterChunkIndexerMod.ensureClosureEntryRatingScopeColumn === 'function')
+    chapterChunkIndexerMod.ensureClosureEntryRatingScopeColumn(initialDb);
+  if (typeof materialIndexerMod.ensureClosureMaterialRatingScopeColumn === 'function')
+    materialIndexerMod.ensureClosureMaterialRatingScopeColumn(initialDb);
   const allowAdult =
     opts?.effectiveRatingTrack !== undefined
       ? doesEffectiveRatingTrackAllowAdult(opts.effectiveRatingTrack)
@@ -559,44 +504,52 @@ export async function searchClosure(
     filters.push('c.entry_id IN (SELECT value FROM json_each(?))');
     parameters.push(JSON.stringify(opts.eligibleEntryIds));
   }
-  const readRows = () =>
-    db
-      .prepare(`SELECT c.* FROM closure_entry c WHERE ${filters.join(' AND ')}`)
-      .all(...parameters) as ClosureRow[];
-  const readRowsByIds = (targetIds: readonly string[]): ClosureRow[] => {
+  const readMetaRows = () =>
+    liveDb()
+      .prepare(
+        `SELECT ${META_COLS} FROM closure_entry c WHERE ${filters.join(' AND ')} ORDER BY c.entry_id`,
+      )
+      .all(...parameters) as ClosureMetaRow[];
+  const readChunkedByIds = <T>(cols: string, targetIds: readonly string[]): T[] => {
     if (targetIds.length === 0) return [];
-    const stmt = db.prepare(
-      `SELECT c.* FROM closure_entry c WHERE ${filters.join(' AND ')} AND c.entry_id IN (SELECT value FROM json_each(?))`,
+    const stmt = liveDb().prepare(
+      `SELECT ${cols} FROM closure_entry c WHERE ${filters.join(' AND ')} AND c.entry_id IN (SELECT value FROM json_each(?))`,
     );
-    const out: ClosureRow[] = [];
+    const out: T[] = [];
     for (let offset = 0; offset < targetIds.length; offset += 500) {
       out.push(
-        ...(stmt.all(
-          ...parameters,
-          JSON.stringify(targetIds.slice(offset, offset + 500)),
-        ) as ClosureRow[]),
+        ...(stmt.all(...parameters, JSON.stringify(targetIds.slice(offset, offset + 500))) as T[]),
       );
     }
     return out;
   };
-  const rows = readRows();
-  const rowById = new Map(rows.map((row) => [row.entry_id, row]));
-  const ids = await qualifyWriterEntries(
-    'entry',
-    rows.map((row) => row.entry_id),
-    opts?.signal,
-  );
-  const snapshots = new Map<string, string>();
-  for (const id of ids) {
-    const row = rowById.get(id);
-    if (row) snapshots.set(id, JSON.stringify(row));
+  const readFullRowsByIds = (targetIds: readonly string[]) =>
+    readChunkedByIds<HydratedClosureRow>(FULL_COLS, targetIds);
+  const metaRows = readMetaRows();
+  const metaById = new Map<string, ClosureMetaRow>();
+  const initialMetaFingerprints: string[] = [];
+  const metaEntryIds: string[] = [];
+  for (let i = 0; i < metaRows.length; i++) {
+    if (i > 0 && i % 32 === 0) await yieldEventLoop(opts?.signal);
+    const row = metaRows[i]!;
+    metaById.set(row.entry_id, row);
+    metaEntryIds.push(row.entry_id);
+    if (opts?.onArchiveSelection) initialMetaFingerprints.push(fingerprintMetaRow(row));
+  }
+  const ids = await qualifyWriterEntries('entry', metaEntryIds, opts?.signal);
+  const eligibleIdSet = new Set(ids);
+  const metaFingerprints = new Map<string, string>();
+  for (let i = 0; i < ids.length; i++) {
+    if (i > 0 && i % 32 === 0) await yieldEventLoop(opts?.signal);
+    const row = metaById.get(ids[i]!);
+    if (row) metaFingerprints.set(ids[i]!, fingerprintMetaRow(row));
   }
   await opts?.revalidate?.();
   opts?.signal?.throwIfAborted();
   const ftsPoolLimit = Math.max(candidateLimit * 3, 60);
   const ftsRaw =
     lexicalPlan.matchExpr && ids.length
-      ? (db
+      ? (liveDb()
           .prepare(`SELECT c.entry_id AS id, c.name, c.body_text AS bodyText, bm25(entry_fts) AS bm25
         FROM entry_fts JOIN closure_entry c ON c.rowid=entry_fts.rowid
         WHERE entry_fts MATCH ? AND c.entry_id IN (SELECT value FROM json_each(?))
@@ -617,7 +570,7 @@ export async function searchClosure(
   });
   const likeRaw =
     likeClauses.length && ids.length
-      ? (db
+      ? (liveDb()
           .prepare(`SELECT c.entry_id AS id, c.name, c.body_text AS bodyText
         FROM closure_entry c
         WHERE (${likeClauses.join(' OR ')}) AND c.entry_id IN (SELECT value FROM json_each(?))
@@ -643,17 +596,20 @@ export async function searchClosure(
   ).map((row) => ({ entry_id: row.id }));
   const selectionSql = lexicalPlan.matchExpr
     ? likeClauses.length
-      ? `SELECT c.* FROM closure_entry c WHERE (${selectionFilters.join(' AND ')}) AND (c.rowid IN (SELECT rowid FROM entry_fts WHERE entry_fts MATCH ?) OR ${likeClauses.join(' OR ')}) ORDER BY c.entry_id`
-      : `SELECT c.* FROM entry_fts JOIN closure_entry c ON c.rowid=entry_fts.rowid WHERE entry_fts MATCH ? AND ${selectionFilters.join(' AND ')} ORDER BY c.entry_id`
-    : `SELECT c.* FROM closure_entry c WHERE ${selectionFilters.join(' AND ')} ORDER BY c.entry_id`;
+      ? `SELECT ${META_COLS} FROM closure_entry c WHERE (${selectionFilters.join(' AND ')}) AND (c.rowid IN (SELECT rowid FROM entry_fts WHERE entry_fts MATCH ?) OR ${likeClauses.join(' OR ')}) ORDER BY c.entry_id`
+      : `SELECT ${META_COLS} FROM entry_fts JOIN closure_entry c ON c.rowid=entry_fts.rowid WHERE entry_fts MATCH ? AND ${selectionFilters.join(' AND ')} ORDER BY c.entry_id`
+    : `SELECT ${META_COLS} FROM closure_entry c WHERE ${selectionFilters.join(' AND ')} ORDER BY c.entry_id`;
   const selectionArgs = lexicalPlan.matchExpr
     ? likeClauses.length
       ? [...selectionParameters, lexicalPlan.matchExpr, ...likeArgs]
       : [lexicalPlan.matchExpr, ...selectionParameters]
     : selectionParameters;
   const selectionRows = opts?.onArchiveSelection
-    ? (db.prepare(selectionSql).all(...selectionArgs) as ClosureRow[])
+    ? (liveDb()
+        .prepare(selectionSql)
+        .all(...selectionArgs) as ClosureMetaRow[])
     : [];
+  const selectionFingerprints = selectionRows.map(fingerprintMetaRow);
   const archiveReads = new Map<string, { id: string; proof: string; assertCurrent: () => void }>();
   let vectorSelection: { basis: unknown; assertCurrent: () => void } | undefined;
   let rerankStage: { basis: unknown; assertCurrent: () => void } | undefined;
@@ -666,26 +622,57 @@ export async function searchClosure(
       projectId,
       signal: opts?.signal,
       session,
+      ...(opts?.vectorTimeoutMs !== undefined ? { timeoutMs: opts.vectorTimeoutMs } : {}),
       onArchiveSelection: opts?.onArchiveSelection
         ? (basis, assertCurrent) => void (vectorSelection = { basis, assertCurrent })
         : undefined,
     });
   } catch (error) {
     opts?.signal?.throwIfAborted();
-    session.diagnostics.fallbacks.push('vector-query-failed:fts-only');
-    getLogger().warn({ err: String(error) }, 'Lance retrieval degraded');
+    const errText = error instanceof Error ? error.message : String(error);
+    const isTimeout = errText.includes('vector-query-timeout');
+    session.diagnostics.fallbacks.push(
+      isTimeout ? 'vector-query-timeout:fts-only' : 'vector-query-failed:fts-only',
+    );
+    getLogger().warn(
+      { err: errText, projectId, degradedTo: 'fts5-bm25', timedOut: isTimeout },
+      isTimeout
+        ? 'query_story vector search timed out; degraded to FTS5/BM25 lexical search'
+        : 'query_story vector retrieval degraded to FTS5/BM25 lexical search',
+    );
   }
   const currentIds = new Set(await qualifyWriterEntries('entry', ids, opts?.signal));
   await opts?.revalidate?.();
   opts?.signal?.throwIfAborted();
-  const currentRows = new Map(
-    readRowsByIds([...currentIds])
-      .filter(
-        (row) =>
-          currentIds.has(row.entry_id) && JSON.stringify(row) === snapshots.get(row.entry_id),
-      )
-      .map((row) => [row.entry_id, row]),
-  );
+  const shortlistCap = Math.max(candidateLimit * 3, 60);
+  const shortlistSet = new Set<string>();
+  for (const row of lexical) if (currentIds.has(row.entry_id)) shortlistSet.add(row.entry_id);
+  for (const hit of dense) if (currentIds.has(hit.entryId)) shortlistSet.add(hit.entryId);
+  for (const channel of opts?.sdkNwm?.channels ?? []) {
+    for (const chunk of channel.chunks) if (currentIds.has(chunk.id)) shortlistSet.add(chunk.id);
+  }
+  if (!terms.length && !dense.length) {
+    for (const id of ids) {
+      if (shortlistSet.size >= shortlistCap) break;
+      if (currentIds.has(id)) shortlistSet.add(id);
+    }
+  }
+  const shortlistRows = readFullRowsByIds([...shortlistSet]);
+  const currentRows = new Map<string, HydratedClosureRow>();
+  const candidateFullFingerprints = new Map<string, string>();
+  for (let i = 0; i < shortlistRows.length; i++) {
+    if (i > 0 && i % 32 === 0) await yieldEventLoop(opts?.signal);
+    const row = shortlistRows[i]!;
+    const lexSnap = mergedLexicalMap.get(row.entry_id);
+    if (
+      currentIds.has(row.entry_id) &&
+      fingerprintMetaRow(row) === metaFingerprints.get(row.entry_id) &&
+      (!lexSnap || (lexSnap.bodyText === row.body_text && lexSnap.name === row.name))
+    ) {
+      currentRows.set(row.entry_id, row);
+      candidateFullFingerprints.set(row.entry_id, fingerprintFullRow(row));
+    }
+  }
   const lexicalRanks = new Map(
     lexical
       .filter((row) => currentRows.has(row.entry_id))
@@ -724,8 +711,16 @@ export async function searchClosure(
     .sort((a, b) => b.score - a.score || a.entryId.localeCompare(b.entryId))
     .slice(0, candidateLimit);
   session.diagnostics.candidates += candidates.length;
+  const resolvedEvidenceMap =
+    opts?.rerankEvidence ??
+    (candidates.length > 0 && opts?.resolveRerankEvidence
+      ? await opts.resolveRerankEvidence(
+          candidates.map((hit) => hit.entryId),
+          candidates,
+        )
+      : undefined);
   const evidence = candidates.map((hit) => {
-    const item = opts?.rerankEvidence?.get(hit.entryId);
+    const item = resolvedEvidenceMap?.get(hit.entryId);
     return item?.candidateId === hit.entryId && item.body === hit.bodyText ? item : undefined;
   });
   const identity = opts?.rerankIdentity ?? session.rerankIdentity;
@@ -733,107 +728,88 @@ export async function searchClosure(
   const allQualified = validIndices.length === candidates.length;
   const hasAnyQualified = validIndices.length > 0;
   let selected: EntryHit[];
+  const makeRerankRevalidate =
+    (list: typeof candidates) =>
+    async (signal = opts?.signal) => {
+      signal?.throwIfAborted();
+      await opts?.revalidate?.();
+      signal?.throwIfAborted();
+      opts?.sdkNwm?.assertCurrent();
+      const qualified = new Set(
+        await qualifyWriterEntries(
+          'entry',
+          list.map((hit) => hit.entryId),
+          signal,
+        ),
+      );
+      signal?.throwIfAborted();
+      const current = new Map(
+        readFullRowsByIds(list.map((hit) => hit.entryId)).map((row) => [
+          row.entry_id,
+          fingerprintFullRow(row),
+        ]),
+      );
+      return list.every(
+        (hit) =>
+          qualified.has(hit.entryId) &&
+          current.get(hit.entryId) === candidateFullFingerprints.get(hit.entryId),
+      );
+    };
   if (identity && !hasAnyQualified) {
     session.diagnostics.rerank.push('evidence-window-unavailable');
     rerankStage = {
       basis: { recipe: 'rrf-evidence-unavailable:v1' },
-      assertCurrent: () => opts?.signal?.throwIfAborted(),
+      assertCurrent: () => {},
     };
     selected = candidates.slice(0, k);
   } else if (!identity || allQualified) {
     const qualifiedEvidence = allQualified ? (evidence as RerankEvidence[]) : undefined;
-    selected = await rerankCandidates(query, candidates, k, {
-      resolveModel: deps?.resolveRerankModel,
-      rerank: deps?.rerank,
-      projectPath: rerankProjectPath,
-      localOnly: rerankLocalOnly,
-      taskType: 'kb-rerank',
-      signal: opts?.signal,
-      onStatus: (status) => session.diagnostics.rerank.push(status),
-      identity,
-      evidence: qualifiedEvidence,
-      onArchiveStage: opts?.onArchiveSelection
-        ? (basis, assertCurrent) => {
-            rerankStage = { basis, assertCurrent };
-          }
-        : undefined,
-      onTrace: (trace) => {
-        session.recordRerankTrace(trace);
-        opts?.onRerankTrace?.(trace);
-      },
-      revalidate: async (signal = opts?.signal) => {
-        signal?.throwIfAborted();
-        await opts?.revalidate?.();
-        signal?.throwIfAborted();
-        opts?.sdkNwm?.assertCurrent();
-        const qualified = new Set(
-          await qualifyWriterEntries(
-            'entry',
-            candidates.map((hit) => hit.entryId),
-            signal,
-          ),
-        );
-        signal?.throwIfAborted();
-        const current = new Map(
-          readRowsByIds(candidates.map((hit) => hit.entryId)).map((row) => [
-            row.entry_id,
-            JSON.stringify(row),
-          ]),
-        );
-        return candidates.every(
-          (hit) =>
-            qualified.has(hit.entryId) && current.get(hit.entryId) === snapshots.get(hit.entryId),
-        );
-      },
-    });
+    selected = await withOptionalSettledAbortScope(opts?.signal, (rerankSignal) =>
+      rerankCandidates(query, candidates, k, {
+        resolveModel: deps?.resolveRerankModel,
+        rerank: deps?.rerank,
+        projectPath: rerankProjectPath,
+        localOnly: rerankLocalOnly,
+        taskType: 'kb-rerank',
+        signal: rerankSignal,
+        onStatus: (status) => session.diagnostics.rerank.push(status),
+        identity,
+        evidence: qualifiedEvidence,
+        onArchiveStage: opts?.onArchiveSelection
+          ? (basis, assertCurrent) => void (rerankStage = { basis, assertCurrent })
+          : undefined,
+        onTrace: (trace) => {
+          session.recordRerankTrace(trace);
+          opts?.onRerankTrace?.(trace);
+        },
+        revalidate: makeRerankRevalidate(candidates),
+      }),
+    );
   } else {
     // Partial valid RerankEvidence subset: rerank the qualified subset and merge-sort back with un-reranked fallback items.
     const validCandidates = validIndices.map((idx) => candidates[idx]);
     const validEvidence = validIndices.map((idx) => evidence[idx]!);
-    const rerankedSubset = await rerankCandidates(query, validCandidates, validCandidates.length, {
-      resolveModel: deps?.resolveRerankModel,
-      rerank: deps?.rerank,
-      projectPath: rerankProjectPath,
-      localOnly: rerankLocalOnly,
-      taskType: 'kb-rerank',
-      signal: opts?.signal,
-      onStatus: (status) => session.diagnostics.rerank.push(status),
-      identity,
-      evidence: validEvidence,
-      onArchiveStage: opts?.onArchiveSelection
-        ? (basis, assertCurrent) => {
-            rerankStage = { basis, assertCurrent };
-          }
-        : undefined,
-      onTrace: (trace) => {
-        session.recordRerankTrace(trace);
-        opts?.onRerankTrace?.(trace);
-      },
-      revalidate: async (signal = opts?.signal) => {
-        signal?.throwIfAborted();
-        await opts?.revalidate?.();
-        signal?.throwIfAborted();
-        opts?.sdkNwm?.assertCurrent();
-        const qualified = new Set(
-          await qualifyWriterEntries(
-            'entry',
-            validCandidates.map((hit) => hit.entryId),
-            signal,
-          ),
-        );
-        signal?.throwIfAborted();
-        const current = new Map(
-          readRowsByIds(validCandidates.map((hit) => hit.entryId)).map((row) => [
-            row.entry_id,
-            JSON.stringify(row),
-          ]),
-        );
-        return validCandidates.every(
-          (hit) =>
-            qualified.has(hit.entryId) && current.get(hit.entryId) === snapshots.get(hit.entryId),
-        );
-      },
-    });
+    const rerankedSubset = await withOptionalSettledAbortScope(opts?.signal, (rerankSignal) =>
+      rerankCandidates(query, validCandidates, validCandidates.length, {
+        resolveModel: deps?.resolveRerankModel,
+        rerank: deps?.rerank,
+        projectPath: rerankProjectPath,
+        localOnly: rerankLocalOnly,
+        taskType: 'kb-rerank',
+        signal: rerankSignal,
+        onStatus: (status) => session.diagnostics.rerank.push(status),
+        identity,
+        evidence: validEvidence,
+        onArchiveStage: opts?.onArchiveSelection
+          ? (basis, assertCurrent) => void (rerankStage = { basis, assertCurrent })
+          : undefined,
+        onTrace: (trace) => {
+          session.recordRerankTrace(trace);
+          opts?.onRerankTrace?.(trace);
+        },
+        revalidate: makeRerankRevalidate(validCandidates),
+      }),
+    );
     selected = mergePartialRerankedHits(candidates, rerankedSubset, (hit) => hit.entryId, k);
   }
   await opts?.revalidate?.();
@@ -846,13 +822,15 @@ export async function searchClosure(
     ),
   );
   const finalRows = new Map(
-    readRowsByIds(selected.map((hit) => hit.entryId)).map((row) => [
+    readFullRowsByIds(selected.map((hit) => hit.entryId)).map((row) => [
       row.entry_id,
-      JSON.stringify(row),
+      fingerprintFullRow(row),
     ]),
   );
   const result = selected.filter(
-    (hit) => finalIds.has(hit.entryId) && finalRows.get(hit.entryId) === snapshots.get(hit.entryId),
+    (hit) =>
+      finalIds.has(hit.entryId) &&
+      finalRows.get(hit.entryId) === candidateFullFingerprints.get(hit.entryId),
   );
   await opts?.revalidate?.();
   opts?.signal?.throwIfAborted();
@@ -870,33 +848,51 @@ export async function searchClosure(
     await qualifyWriterEntries('entry', selectionIds, opts.signal, (read) =>
       archiveReads.set(read.id, read),
     );
-    if (selectionIds.some((id) => !archiveReads.has(id) || !ids.includes(id))) return result;
+    if (selectionIds.some((id) => !archiveReads.has(id) || !eligibleIdSet.has(id))) return result;
+    const extraCheckIds = selectionIds.filter((id) => !candidateFullFingerprints.has(id));
+    if (extraCheckIds.length > 0) {
+      const extraRows = readFullRowsByIds(extraCheckIds);
+      for (const row of extraRows) {
+        const lexSnap = mergedLexicalMap.get(row.entry_id);
+        if (
+          fingerprintMetaRow(row) !== metaFingerprints.get(row.entry_id) ||
+          (lexSnap && (lexSnap.bodyText !== row.body_text || lexSnap.name !== row.name))
+        )
+          return result;
+        candidateFullFingerprints.set(row.entry_id, fingerprintFullRow(row));
+      }
+      if (extraCheckIds.some((id) => !candidateFullFingerprints.has(id))) return result;
+    }
     const assertCurrent = () => {
-      opts.signal?.throwIfAborted();
       opts.sdkNwm?.assertCurrent();
       vector.assertCurrent();
       rerankStage!.assertCurrent();
       if (
         (vector.basis as { requiresEligibleInventory?: boolean }).requiresEligibleInventory &&
-        JSON.stringify(readRows()) !== JSON.stringify(rows)
+        !sameFingerprints(readMetaRows().map(fingerprintMetaRow), initialMetaFingerprints)
       )
         throw new Error('archive-vector-eligibility-changed');
       if (
-        JSON.stringify(db.prepare(selectionSql).all(...selectionArgs)) !==
-        JSON.stringify(selectionRows)
+        !sameFingerprints(
+          (
+            liveDb()
+              .prepare(selectionSql)
+              .all(...selectionArgs) as ClosureMetaRow[]
+          ).map(fingerprintMetaRow),
+          selectionFingerprints,
+        )
       )
         throw new Error('archive-story-selection-changed');
       for (const read of archiveReads.values()) read.assertCurrent();
-      for (const id of selectionIds)
-        if (
-          JSON.stringify(
-            db
-              .prepare('SELECT * FROM closure_entry WHERE entry_id=? AND project_id=?')
-              .get(id, projectId),
-          ) !== snapshots.get(id)
-        )
+      const currentFull = new Map(
+        readFullRowsByIds(selectionIds).map((r) => [r.entry_id, fingerprintFullRow(r)]),
+      );
+      for (const id of selectionIds) {
+        if (currentFull.get(id) !== candidateFullFingerprints.get(id))
           throw new Error('archive-story-candidate-changed');
+      }
     };
+    opts.signal?.throwIfAborted();
     assertCurrent();
     opts.onArchiveSelection(
       {
@@ -924,10 +920,6 @@ export interface GlobalMaterialSearchHit {
   snippet: string;
   score: number;
 }
-/**
- * Search global material library (`closure_material` `scope='global'` + `closure_global_material_chunk_fts`
- * trigram FTS5 with 1-2 char `LIKE` fallback) under strict `allowAdult` rating isolation.
- */
 export function searchGlobalMaterialsForRecall(input: {
   query?: string;
   limit?: number;
@@ -946,17 +938,12 @@ export function searchGlobalMaterialsForRecall(input: {
         .get(),
     );
     if (!hasMatTable) return [];
-    if (typeof materialIndexerMod.ensureClosureMaterialRatingScopeColumn === 'function') {
+    if (typeof materialIndexerMod.ensureClosureMaterialRatingScopeColumn === 'function')
       materialIndexerMod.ensureClosureMaterialRatingScopeColumn(db);
-    }
     const ratingClause = allowAdult ? '' : " AND COALESCE(rating_scope, 'general') = 'general'";
     const globalMats = db
       .prepare(
-        `SELECT material_id, name, source_path, format, char_count
-         FROM closure_material
-         WHERE scope = 'global' AND status IN ('ready', 'low-confidence')${ratingClause}
-         ORDER BY updated_at DESC
-         LIMIT 200`,
+        `SELECT material_id, name, source_path, format, char_count FROM closure_material WHERE scope = 'global' AND status IN ('ready', 'low-confidence')${ratingClause} ORDER BY updated_at DESC LIMIT 200`,
       )
       .all() as Array<{
       material_id: string;
@@ -966,45 +953,31 @@ export function searchGlobalMaterialsForRecall(input: {
       char_count: number;
     }>;
     if (globalMats.length === 0) return [];
+    const toHit = (m: (typeof globalMats)[number], score: number): GlobalMaterialSearchHit => ({
+      materialId: m.material_id,
+      name: (m.name ?? '').trim() || m.source_path || m.material_id,
+      sourcePath: (m.source_path ?? '').trim(),
+      format: m.format || 'unknown',
+      charCount: Number.isFinite(m.char_count) ? m.char_count : 0,
+      snippet: '',
+      score,
+    });
     const matById = new Map(globalMats.map((m) => [m.material_id, m]));
     const trimmedQuery = (input.query ?? '').trim();
-    if (!trimmedQuery) {
-      return globalMats.slice(0, limit).map((m, idx) => ({
-        materialId: m.material_id,
-        name: (m.name ?? '').trim() || m.source_path || m.material_id,
-        sourcePath: (m.source_path ?? '').trim(),
-        format: m.format || 'unknown',
-        charCount: Number.isFinite(m.char_count) ? m.char_count : 0,
-        snippet: '',
-        score: 1 - idx * 0.001,
-      }));
-    }
+    if (!trimmedQuery) return globalMats.slice(0, limit).map((m, idx) => toHit(m, 1 - idx * 0.001));
     const terms = trimmedQuery
       .split(/[\s,，、；;]+/)
       .map((t) => t.trim())
-      .filter((t) => t.length >= 1)
+      .filter(Boolean)
       .slice(0, 6);
-    const { hits, seenMat } = searchGlobalMaterialChunks(db, {
-      terms,
-      limit,
-      allowAdult,
-      matById,
-    });
+    const { hits, seenMat } = searchGlobalMaterialChunks(db, { terms, limit, allowAdult, matById });
     if (hits.length < limit) {
       for (const m of globalMats) {
         if (seenMat.has(m.material_id)) continue;
         const hay = `${m.name ?? ''} ${m.source_path ?? ''}`.toLowerCase();
         if (terms.some((t) => hay.includes(t.toLowerCase()))) {
           seenMat.add(m.material_id);
-          hits.push({
-            materialId: m.material_id,
-            name: (m.name ?? '').trim() || m.source_path || m.material_id,
-            sourcePath: (m.source_path ?? '').trim(),
-            format: m.format || 'unknown',
-            charCount: Number.isFinite(m.char_count) ? m.char_count : 0,
-            snippet: '',
-            score: 0.4,
-          });
+          hits.push(toHit(m, 0.4));
           if (hits.length >= limit) break;
         }
       }

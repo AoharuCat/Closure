@@ -1,14 +1,14 @@
 {
   "kind": "closure-pi-artifacts/1",
-  "version": "1.8.0",
-  "commit": "867444aa64f64a5dd69efe74a620530fa5fd37ea",
+  "version": "1.11.0",
+  "commit": "968e93846beaa5c881d32ed95dd8b7be072e323f",
   "packages": [
     {
       "package": "@earendil-works/pi-ai",
-      "version": "1.8.0",
-      "commit": "867444aa64f64a5dd69efe74a620530fa5fd37ea",
-      "source": "https://registry.npmjs.org/@earendil-works/pi-ai/-/pi-ai-1.8.0.tgz",
-      "stockIntegrity": "sha512-piJgd8RcoF4AmGB2wHXdefCa7ERua9bgnTZTTJNaEfgiTt8Q3mAcvVWSavEk43/S9WG58lK8O36RTJty6EFUDw==",
+      "version": "1.11.0",
+      "commit": "968e93846beaa5c881d32ed95dd8b7be072e323f",
+      "source": "https://registry.npmjs.org/@earendil-works/pi-ai/-/pi-ai-1.11.0.tgz",
+      "stockIntegrity": "sha512-6quCF6jSNXafeD/zgE7rZR8dahTE31w+UQ4WRCzCxqi3Yuzv3dZrtDbmuwV/QfgCWxUJktvwAGWCRYfvbClyjQ==",
       "license": "MIT",
       "modifiedFiles": [
         "dist/api/anthropic-messages.js",
@@ -24,19 +24,19 @@
         "dist/providers/openai.js",
         "dist/types.d.ts"
       ],
-      "patch": "@earendil-works__pi-ai@1.8.0.patch",
-      "patchSha256": "636c810e398eaeb5a9ca81a276720994500591727914c6f49f3f468b251b42ef",
-      "artifact": "pi-ai-1.8.0-closure.tgz",
-      "sha256": "5fc914a81fda7e19a98cc42d471ca48ce035968539ac9352524e085d250e2a4c",
-      "integrity": "sha512-Veh7h01AEij7O22E5LyNvDDpmvqoiX8xFO+XNv9/tbKtYRX6n37fHg3fsKC61uIgaf7aKdW8osUyDbDQK1inLw==",
-      "size": 832664
+      "patch": "@earendil-works__pi-ai@1.11.0.patch",
+      "patchSha256": "a6fbeeb63c08cbcbc9b1b771c293d8cfc81c4a1474859cc498167acb12a6a4fe",
+      "artifact": "pi-ai-1.11.0-closure.tgz",
+      "sha256": "aae5240099c3d10ba62dedc969445bef887f209932b220d5e1a2b93c2245206c",
+      "integrity": "sha512-HJ0eZTlJS3J6+kl+M0tKiayTA8sGLlRaaINFkN3sToA0j5wlAw/NYJNAG+VItxxORkuYypadBz1DspZGI0PvGA==",
+      "size": 886094
     },
     {
       "package": "@earendil-works/pi-durable",
-      "version": "1.8.0",
-      "commit": "867444aa64f64a5dd69efe74a620530fa5fd37ea",
-      "source": "https://registry.npmjs.org/@earendil-works/pi-durable/-/pi-durable-1.8.0.tgz",
-      "stockIntegrity": "sha512-uG6feiCHefF8TV0iNQ2hNeNtCFzc1j2cZV6YLirH/WVW1YN85+txZoIa1sxUTkntNE4Vye0p+3m7U2OF2euo9A==",
+      "version": "1.11.0",
+      "commit": "968e93846beaa5c881d32ed95dd8b7be072e323f",
+      "source": "https://registry.npmjs.org/@earendil-works/pi-durable/-/pi-durable-1.11.0.tgz",
+      "stockIntegrity": "sha512-QlHKmPuH4u2ck9/aXcYO8uzJK8MSNGPWPzahTT6arBjNqS/HoZAkxiE9OlhRdLz22/AwvuNKwzDI0rQbx8LVKw==",
       "license": "MIT",
       "modifiedFiles": [
         "dist/harness/agent.js",
@@ -52,64 +52,64 @@
         "dist/index.d.ts",
         "dist/index.js"
       ],
-      "patch": "@earendil-works__pi-durable@1.8.0.patch",
-      "patchSha256": "88c8414fdeebe81841db3a3eb97aa91a3346b7ba74d9d2fa8c4ddba28349b5f6",
-      "artifact": "pi-durable-1.8.0-closure.tgz",
-      "sha256": "61f883925be900ae3ebe440601f64d1ae6ea0b9127aca3d76753d990ebe082fe",
-      "integrity": "sha512-drV+Qw08mdoEdRg3JIDJ8GthYKVGbQ3h9MnG/mjnRiGoHiHpPs5fZg5m22+XNk9V9bNnEguyr9mbeO5P7Uyc4g==",
-      "size": 1051073
+      "patch": "@earendil-works__pi-durable@1.11.0.patch",
+      "patchSha256": "736e15bf3f8868fb1b20ed2510453fc1fe0264e54addbb54218864de3c336236",
+      "artifact": "pi-durable-1.11.0-closure.tgz",
+      "sha256": "c724380c5e7dfe2b0be9686d7ca55b634aa244995c32b67e5feda90d21611ea6",
+      "integrity": "sha512-aqVGLldjWacbxD1hz98BzOUs97HztZMjZ8fVEFokTkh3xl/asYa+r0usfOG4/r5BvlSI9FLsvGTKnjLrdf0a1A==",
+      "size": 1104388
     },
     {
       "package": "@earendil-works/chord",
-      "version": "1.8.0",
-      "commit": "867444aa64f64a5dd69efe74a620530fa5fd37ea",
-      "source": "https://registry.npmjs.org/@earendil-works/chord/-/chord-1.8.0.tgz",
-      "stockIntegrity": "sha512-IcOdWzd51B1IM4muAKMx5uxO7ymTWf5QOqCRe6DDxG4A8laFSltYBepdrMX1fitks6x7bYLhTkbKGUMfxop9dA==",
+      "version": "1.11.0",
+      "commit": "968e93846beaa5c881d32ed95dd8b7be072e323f",
+      "source": "https://registry.npmjs.org/@earendil-works/chord/-/chord-1.11.0.tgz",
+      "stockIntegrity": "sha512-ImmOl10SKGSQG9m7ohtEGj5u3dG7h6hKjW7Ue0v30mxoxkwN5CxWb5AKKpKmkuppZyTLnZdx+Pc1iB3D7MIBcQ==",
       "license": "MIT",
       "modifiedFiles": [],
-      "artifact": "chord-1.8.0.tgz",
-      "sha256": "fdeb1493c55b819c058d3624e537edb1fe50db799613f526371a17bc120af6e5",
-      "integrity": "sha512-IcOdWzd51B1IM4muAKMx5uxO7ymTWf5QOqCRe6DDxG4A8laFSltYBepdrMX1fitks6x7bYLhTkbKGUMfxop9dA==",
-      "size": 4334929
+      "artifact": "chord-1.11.0.tgz",
+      "sha256": "f12e58d6eb7f9b958aa3240c2fea62331325afbb195205833cbddb7ff179aeba",
+      "integrity": "sha512-ImmOl10SKGSQG9m7ohtEGj5u3dG7h6hKjW7Ue0v30mxoxkwN5CxWb5AKKpKmkuppZyTLnZdx+Pc1iB3D7MIBcQ==",
+      "size": 4723856
     },
     {
       "package": "@earendil-works/pi-codemode",
-      "version": "1.8.0",
-      "commit": "867444aa64f64a5dd69efe74a620530fa5fd37ea",
-      "source": "https://registry.npmjs.org/@earendil-works/pi-codemode/-/pi-codemode-1.8.0.tgz",
-      "stockIntegrity": "sha512-J7r96VwJZQfVwhLBGh/1aKbBVLsXluwM7ae/3Bx0FYOATq/dzydPcUGa8Fcev5Ew3foquddudSCGAWAQZkw6JA==",
+      "version": "1.11.0",
+      "commit": "968e93846beaa5c881d32ed95dd8b7be072e323f",
+      "source": "https://registry.npmjs.org/@earendil-works/pi-codemode/-/pi-codemode-1.11.0.tgz",
+      "stockIntegrity": "sha512-Kt34Hc8aobrXYfbzjKFXrZB4BznAsubtfE3/aSFb0jkhALpQ40cNqWtEIpYRhDf4x7ImmRYiyJNpevbmMBglCA==",
       "license": "MIT",
       "modifiedFiles": [],
-      "artifact": "pi-codemode-1.8.0.tgz",
-      "sha256": "0a5b7e2300e290da5dfb17a1cad7bf955a925225a686c527f2a7f3e1d19b56ee",
-      "integrity": "sha512-J7r96VwJZQfVwhLBGh/1aKbBVLsXluwM7ae/3Bx0FYOATq/dzydPcUGa8Fcev5Ew3foquddudSCGAWAQZkw6JA==",
-      "size": 106935
+      "artifact": "pi-codemode-1.11.0.tgz",
+      "sha256": "d4ee9fe9963aa99b2d19a7b1da17ca681a2245cc8e9791db8b4b1b2165b9e2dd",
+      "integrity": "sha512-Kt34Hc8aobrXYfbzjKFXrZB4BznAsubtfE3/aSFb0jkhALpQ40cNqWtEIpYRhDf4x7ImmRYiyJNpevbmMBglCA==",
+      "size": 154277
     },
     {
       "package": "@earendil-works/pi-telemetry",
-      "version": "1.8.0",
-      "commit": "867444aa64f64a5dd69efe74a620530fa5fd37ea",
-      "source": "https://registry.npmjs.org/@earendil-works/pi-telemetry/-/pi-telemetry-1.8.0.tgz",
-      "stockIntegrity": "sha512-jqDSA1DXSS7zBdXQGZENjqbs9aG0ph4uqjuCzcYqPmYBUJiAontFUvjTH44MCb4TdHrf4JsjAg+v5Jh6MSDTjA==",
+      "version": "1.11.0",
+      "commit": "968e93846beaa5c881d32ed95dd8b7be072e323f",
+      "source": "https://registry.npmjs.org/@earendil-works/pi-telemetry/-/pi-telemetry-1.11.0.tgz",
+      "stockIntegrity": "sha512-vMX/Y+T+M55ei6l8P5VSteFDLsUHCiAV9CuBob3+H9vTXfDNbABao8qZxTtc+hPMqT+i90A/BuwH5B/DEfqDfg==",
       "license": "MIT",
       "modifiedFiles": [],
-      "artifact": "pi-telemetry-1.8.0.tgz",
-      "sha256": "f92256a79eb918b1af2d5bfc5f95c3f3202306f1cf92367305a0e8a410f2a62e",
-      "integrity": "sha512-jqDSA1DXSS7zBdXQGZENjqbs9aG0ph4uqjuCzcYqPmYBUJiAontFUvjTH44MCb4TdHrf4JsjAg+v5Jh6MSDTjA==",
-      "size": 51971
+      "artifact": "pi-telemetry-1.11.0.tgz",
+      "sha256": "a775ba97c42233fa45a0ff513eb53a2d2cf998600e5eb2d62fb399891db50f50",
+      "integrity": "sha512-vMX/Y+T+M55ei6l8P5VSteFDLsUHCiAV9CuBob3+H9vTXfDNbABao8qZxTtc+hPMqT+i90A/BuwH5B/DEfqDfg==",
+      "size": 51954
     },
     {
       "package": "@earendil-works/pi-schema",
-      "version": "1.8.0",
-      "commit": "867444aa64f64a5dd69efe74a620530fa5fd37ea",
-      "source": "https://registry.npmjs.org/@earendil-works/pi-schema/-/pi-schema-1.8.0.tgz",
-      "stockIntegrity": "sha512-RMqRvlbCUIhTDBd9Jlqpyr2Yn07cDncq0CGGeworZP3Ic/MvEspEnK6zbu+KtCzIO5jfVJ3JJqDFICUXOi7QYg==",
+      "version": "1.11.0",
+      "commit": "968e93846beaa5c881d32ed95dd8b7be072e323f",
+      "source": "https://registry.npmjs.org/@earendil-works/pi-schema/-/pi-schema-1.11.0.tgz",
+      "stockIntegrity": "sha512-x2wQrUxVFrieosCDYMOIgZ7OABBbVVTjnpA4nl68yqAiiYE8vY6MwHEzP4kDwBBirbui1EijceexZCqbrit6XA==",
       "license": "MIT",
       "modifiedFiles": [],
-      "artifact": "pi-schema-1.8.0.tgz",
-      "sha256": "363b10b5a2214f5714991e73970ad524417f330a979597f87b87500acf914807",
-      "integrity": "sha512-RMqRvlbCUIhTDBd9Jlqpyr2Yn07cDncq0CGGeworZP3Ic/MvEspEnK6zbu+KtCzIO5jfVJ3JJqDFICUXOi7QYg==",
-      "size": 145262
+      "artifact": "pi-schema-1.11.0.tgz",
+      "sha256": "057f012d92617451a77c757fbc0ef7639bc322f7f810b8c54c73d96303d353b0",
+      "integrity": "sha512-x2wQrUxVFrieosCDYMOIgZ7OABBbVVTjnpA4nl68yqAiiYE8vY6MwHEzP4kDwBBirbui1EijceexZCqbrit6XA==",
+      "size": 145222
     }
   ]
 }

@@ -230,11 +230,7 @@ describe('MethodologyPicker（9.1 W1 选择面）', () => {
         '叙事演出与群像调度导演',
         'Scene Storycraft & Ensemble Director',
       ],
-      [
-        'character-craft-architect',
-        '角色魂骨与白描架构师',
-        'Character Soul & Visual Prose Architect',
-      ],
+      ['character-craft-architect', '角色塑造与白描指南', 'Character Craft & Prose Guide'],
     ];
 
     expect(Object.keys(BUILTIN_SKILL_NAME_KEYS)).toHaveLength(16);
@@ -296,7 +292,7 @@ describe('MethodologyPicker（9.1 W1 选择面）', () => {
       screen.queryByRole('button', { name: 'Scene Storycraft & Ensemble Director' }),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByRole('button', { name: 'Character Soul & Visual Prose Architect' }),
+      screen.queryByRole('button', { name: 'Character Craft & Prose Guide' }),
     ).not.toBeInTheDocument();
 
     await userEvent.clear(searchInput);
@@ -308,13 +304,13 @@ describe('MethodologyPicker（9.1 W1 选择面）', () => {
       screen.queryByRole('button', { name: 'Narrative Depth & Theme Architect' }),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByRole('button', { name: 'Character Soul & Visual Prose Architect' }),
+      screen.queryByRole('button', { name: 'Character Craft & Prose Guide' }),
     ).not.toBeInTheDocument();
 
     await userEvent.clear(searchInput);
     await userEvent.type(searchInput, '待机微动作');
     expect(
-      screen.getByRole('button', { name: 'Character Soul & Visual Prose Architect' }),
+      screen.getByRole('button', { name: 'Character Craft & Prose Guide' }),
     ).toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: 'Narrative Depth & Theme Architect' }),
@@ -545,7 +541,9 @@ describe('AgentPanel 方法论入口（动作区 header 钮）', () => {
     render(<AgentPanel />);
 
     await openMethodologyFromOverflow();
-    expect(screen.getByRole('button', { name: 'Six-step scene design' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('button', { name: 'Six-step scene design' }),
+    ).toBeInTheDocument();
 
     await openMethodologyFromOverflow();
     expect(screen.queryByRole('button', { name: 'Six-step scene design' })).not.toBeInTheDocument();
@@ -558,7 +556,7 @@ describe('AgentPanel 方法论入口（动作区 header 钮）', () => {
     render(<AgentPanel />);
     await openMethodologyFromOverflow();
     // CR-2 刷新竞态：挂载刷新期 start 禁用——解禁后再点。
-    const start = screen.getByRole('button', { name: 'Start' });
+    const start = await screen.findByRole('button', { name: 'Start' });
     await waitFor(() => expect(start).not.toBeDisabled());
     await userEvent.click(start);
 

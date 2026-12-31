@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../main/ipc/configIpc', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [], defaultModel: undefined }),
 }));
 
@@ -21,7 +21,7 @@ vi.mock('../../main/ipc/modelGatewayIpc', () => ({
   handleGenerateTextStream: vi.fn(),
 }));
 
-vi.mock('../../main/db/projectRepository', () => ({
+vi.mock('@closure/storage-engine/db/projectRepository', () => ({
   getProject: () => null,
   listProjects: () => [],
 }));
@@ -33,22 +33,22 @@ import {
   submitInquiryAuthorDecision,
   waitForInquiryRunIdle,
 } from '../../main/runtime/deepInquiry/inquiryGraphV20';
-import { MAX_CARD_DELIVERY_BYTES } from '../../main/runtime/deepInquiry/markdownProjector';
+import { MAX_CARD_DELIVERY_BYTES } from '@closure/creative-domains/runtime/deepInquiry/markdownProjector';
 import {
   setDeepInquiryModelDriverForTests,
   type InquiryModelCallInput,
   type InquiryModelCallResult,
-} from '../../main/runtime/deepInquiry/modelDriver';
+} from '@closure/creative-domains/runtime/deepInquiry/modelDriver';
 import { queryNovelTemporalContext } from '../../main/runtime/deepInquiry/novelContextTools';
 import { stageInquiryApplyPlan } from '../../main/runtime/deepInquiry/producerV2';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import {
   acquireSourceToMaterials,
   generateNicheLoreQueryVariants,
   setInquirySearchAcquireAdapterForTests,
 } from '../../main/runtime/deepInquiry/searchAcquireTools';
 import { sendSteerMessageToSister } from '../../main/runtime/deepInquiry/sisterNetwork';
-import { closeAllDeepInquiryStores } from '../../main/runtime/deepInquiry/sqliteStore';
+import { closeAllDeepInquiryStores } from '@closure/creative-domains/runtime/deepInquiry/sqliteStore';
 
 const tempDirs: string[] = [];
 

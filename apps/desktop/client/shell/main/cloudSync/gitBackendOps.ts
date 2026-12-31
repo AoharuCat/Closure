@@ -3,8 +3,8 @@ import fs from 'node:fs';
 import type * as C from '@closure/shared-contracts';
 import { decodeFileToUtf8 } from '@closure/shared-contracts/fs/decodeText';
 import git, { type ServerRef } from 'isomorphic-git';
-import * as KG from './cloudSyncKeyGuard';
-import { assertNotShowcaseSync } from './cloudSyncPolicyGuard';
+import * as KG from '@closure/creative-domains/cloudSync/cloudSyncKeyGuard';
+import { assertNotShowcaseSync } from '@closure/creative-domains/cloudSync/cloudSyncPolicyGuard';
 import type {
   RemoteCreateSnapshotParams,
   RemoteGlobalBundleData,
@@ -12,9 +12,9 @@ import type {
   RemotePushGlobalBundleParams,
 } from './cloudSyncRemoteAdapter';
 import * as Snap from './cloudSyncSnapshotService';
-import * as Mirror from './gitMirrorManager';
-import * as TreeCodec from './gitTreeCodec';
-import * as T from './types';
+import * as Mirror from '@closure/creative-domains/cloudSync/gitMirrorManager';
+import * as TreeCodec from '@closure/creative-domains/cloudSync/gitTreeCodec';
+import * as T from '@closure/creative-domains/cloudSync/types';
 
 export const GIT_OID_RE = /^[a-f0-9]{40}$/i;
 const SNAP_MARKER = '---closure-snapshot-meta---';

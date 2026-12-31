@@ -11,7 +11,7 @@ import {
 import { agent as uAgent, methods as uMethods } from '@agentclientprotocol/sdk/unstable';
 import * as sc from '@closure/shared-contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { prepareAgyAcpLaunch } from '../main/runtime/cliBridge/antigravityAcpLaunch';
+import type { prepareAgyAcpLaunch } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpLaunch';
 
 const isolated = vi.hoisted(() => ({ home: `${process.env.TEMP ?? process.cwd()}/closure-res` }));
 vi.mock('node:os', async (orig) => {
@@ -19,28 +19,29 @@ vi.mock('node:os', async (orig) => {
   const homedir = () => isolated.home;
   return { ...actual, homedir, default: { ...actual, homedir } };
 });
-vi.mock('../main/db/sqliteVecVectorStore', () => ({ SqliteVecVectorStore: { open: vi.fn() } }));
+vi.mock('@closure/storage-engine/db/sqliteVecVectorStore', () => ({
+  SqliteVecVectorStore: { open: vi.fn() },
+}));
 vi.mock('../main/ipc/toolExecution', () => ({ handleToolExecute: vi.fn() }));
 vi.mock('../main/ipc/modelGatewayIpc', () => ({
   handleGenerateText: vi.fn(),
   handleGenerateTextStream: vi.fn(),
 }));
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }),
 }));
-
 import { createAgyBridgeRegistry } from '../main/ipc/agyBridge';
-import * as ad from '../main/runtime/cliBridge/antigravityAcpAdapter';
-import * as cli from '../main/runtime/cliBridge/antigravityAcpClient';
-import * as hp from '../main/runtime/cliBridge/antigravityAcpHostPool';
-import { AntigravityAcpOutputFilter } from '../main/runtime/cliBridge/antigravityAcpOutputFilter';
-import { resetAcpSchedulersForTest } from '../main/runtime/cliBridge/antigravityAcpScheduler';
-import * as sp from '../main/runtime/cliBridge/antigravityAcpSessionPool';
-import * as tn from '../main/runtime/cliBridge/antigravityAcpTurn';
-import { NativeExternalTurn } from '../main/runtime/cliBridge/nativeExternalTurn';
-import * as guard from '../main/runtime/cliBridge/nativeReleaseGuard';
-import { runWithModelRetryObserver } from '../main/model/modelRetryContext';
-import type { PiGatewayServices } from '../main/runtime/piDurable/gatewayServices';
+import * as ad from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpAdapter';
+import * as cli from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpClient';
+import * as hp from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpHostPool';
+import { AntigravityAcpOutputFilter } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpOutputFilter';
+import { resetAcpSchedulersForTest } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpScheduler';
+import * as sp from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpSessionPool';
+import * as tn from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpTurn';
+import { NativeExternalTurn } from '@closure/pi-runtime-host/runtime/cliBridge/nativeExternalTurn';
+import * as guard from '@closure/pi-runtime-host/runtime/cliBridge/nativeReleaseGuard';
+import { runWithModelRetryObserver } from '@closure/shell-core/model/modelRetryContext';
+import type { PiGatewayServices } from '@closure/pi-runtime-host/runtime/piDurable/gatewayServices';
 import { acpAgent, acpInput, acpMemoryWire } from './antigravityAcpFixture';
 
 type ResCbs = sc.CliTurnCallbacks & { onAttemptDiscarded?: () => void };
@@ -309,7 +310,7 @@ describe('AGY ACP adapter draft retry, tool red line & thought downgrade', () =>
       text: string;
       client: PClient;
       sessionId: string;
-      bridge?: ReturnType<ReturnType<typeof createAgyBridgeRegistry>['getSession']>;
+      bridge?: import('@closure/shell-core/core/l3RuntimePorts').L3BridgeSessionRecord;
     }) => Promise<void>;
     input?: Partial<sc.CliTurnInput> & ad.AntigravityAcpResilienceTurnInputExt;
     callbacks?: Partial<ResCbs>;
@@ -320,11 +321,12 @@ describe('AGY ACP adapter draft retry, tool red line & thought downgrade', () =>
     const registry = createAgyBridgeRegistry();
     registries.push(registry);
     let seq = 0;
-    let bridge: ReturnType<typeof registry.getSession>;
+    let bridge: import('@closure/shell-core/core/l3RuntimePorts').L3BridgeSessionRecord | undefined;
     const log: Array<{ model: string; text: string }> = [];
     const adapter = ad.createAntigravityAcpAdapter({
       registry: () => registry,
       homeRoot: root,
+      coldMcpToolsListWaitMs: 0,
       qualify: async () => ({ toolIsolation: 'verified', executableVersion: '1.5.30' }),
       prepareLaunch: fakeLaunch(async () => {
         let lv = 'xhigh';

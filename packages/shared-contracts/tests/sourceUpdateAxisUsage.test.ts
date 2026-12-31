@@ -448,3 +448,100 @@ it('row transport cannot omit a settled predecessor when showing its later succe
     18,
   );
 });
+
+function retiredCliQualifiedValue(): SourceUpdateReadView {
+  const result = qualifiedValue();
+  const usage = result.axisUsage!.nativeUsage!;
+  const cliCalls = usage.byCallKey.map((group) => ({
+    ...group,
+    totalTokens: 0,
+    heldTokens: 0,
+    hasUnknown: true,
+    hasViolation: false,
+    attempts: group.attempts.map(({ tokens: _t, usage: _u, ...attempt }) => ({
+      ...attempt,
+      status: 'unknown',
+      budgetMode: 'cli-observed' as const,
+      cliObservedRetired: true as const,
+      observedTokens: 120,
+      heldTokens: 0,
+    })),
+  }));
+  result.axisUsage = {
+    ...result.axisUsage!,
+    coverage: 'qualified',
+    gaps: [],
+    nativeUsage: {
+      ...usage,
+      totalTokens: 0,
+      heldTokens: 0,
+      hasUnknown: true,
+      byCallKey: cliCalls,
+    },
+    rows: result.axisUsage!.rows.map((row, index) => ({
+      ...row,
+      accounting: 'settled',
+      qualification: 'current',
+      gaps: [],
+      nativeCalls: [cliCalls[index]],
+    })),
+  };
+  return result;
+}
+
+it('accepts retired cli-observed attempts as settled and qualified while preserving unknown counters', () => {
+  const original = retiredCliQualifiedValue();
+  expect(parseSourceUpdateView({ operation }, original)).toEqual(original);
+  // Mixed HTTP settled + retired CLI-observed attempts in the same operation also pass.
+  const mixed = qualifiedValue();
+  const cliGroup = retiredCliQualifiedValue().axisUsage!.nativeUsage!.byCallKey[0];
+  mixed.axisUsage!.nativeUsage = {
+    ...mixed.axisUsage!.nativeUsage!,
+    hasUnknown: true,
+    byCallKey: [cliGroup, ...mixed.axisUsage!.nativeUsage!.byCallKey.slice(1)],
+  };
+  mixed.axisUsage!.rows[0].nativeCalls = [cliGroup];
+  expect(parseSourceUpdateView({ operation }, mixed)).toEqual(mixed);
+});
+
+it('fails closed on unretired, missing-observed, held, violated, or HTTP unknown attempts claiming settled', () => {
+  type Group = NonNullable<
+    NonNullable<SourceUpdateReadView['axisUsage']>['nativeUsage']
+  >['byCallKey'][number];
+  const mutators: Array<(group: Group) => Group> = [
+    (group) => ({
+      ...group,
+      attempts: group.attempts.map(({ cliObservedRetired: _r, ...a }) => a),
+    }),
+    (group) => ({
+      ...group,
+      attempts: group.attempts.map(({ observedTokens: _o, ...a }) => a),
+    }),
+    (group) => ({
+      ...group,
+      heldTokens: 10,
+      attempts: group.attempts.map((a) => ({ ...a, heldTokens: 10 })),
+    }),
+    (group) => ({
+      ...group,
+      hasViolation: true,
+      attempts: group.attempts.map((a) => ({ ...a, violation: { code: 'limit' } })),
+    }),
+    (group) => ({
+      ...group,
+      attempts: group.attempts.map(({ budgetMode: _b, ...a }) => a),
+    }),
+  ];
+  for (const mutate of mutators) {
+    const candidate = retiredCliQualifiedValue();
+    const diag = candidate.axisUsage!;
+    const usage = diag.nativeUsage!;
+    diag.coverage = 'incomplete';
+    const changed = mutate(usage.byCallKey[0]);
+    diag.nativeUsage = { ...usage, byCallKey: [changed, ...usage.byCallKey.slice(1)] };
+    diag.rows[0].nativeCalls = [structuredClone(changed)];
+    expect(() => parseSourceUpdateView({ operation }, candidate)).toThrow(
+      'response-axis-row-mismatch',
+    );
+  }
+});

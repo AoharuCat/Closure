@@ -35,9 +35,9 @@ import {
   pacingCurveUpdateHandler,
 } from '../../main/ipc/toolHandlers/curveHandlers';
 import { episodeOutlinesUpdateHandler } from '../../main/ipc/toolHandlers/episodeOutlinesHandlers';
-import { ensureProject, getProject } from '../../main/db/projectRepository';
-import { closeDb } from '../../main/db';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { ensureProject, getProject } from '@closure/storage-engine/db/projectRepository';
+import { closeDb } from '@closure/storage-engine/db';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import {
   latestSourceObservation,
   resolveProjectWorkIdentity,
@@ -48,15 +48,14 @@ import {
   readNativeChapterProjectDocument,
   readNativeChapterWorldSource,
 } from '../../main/runtime/nativeChapterSourceReceipt';
-import { captureNativeAuthorOperation } from '../../main/runtime/piDurable/nativeOperation';
+import { captureNativeAuthorOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { nativeSourceHash } from '../../main/runtime/piDurable/nativeOperationTool';
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import type { ToolHandler } from '../../main/ipc/toolHandlers/types';
-
 const route = vi.hoisted(() => ({
   ports: {} as NativeDialoguePorts,
   observationFailure: false,
@@ -70,25 +69,29 @@ vi.mock('electron', () => ({
   BrowserWindow: { getAllWindows: () => [] },
   ipcMain: { handle: vi.fn() },
 }));
-vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({ keys: [] }) }));
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveEmbeddingModel: () => null,
-  resolveRerankModel: () => null,
-  resolveSummaryModel: () => null,
-  resolveModel: (ref: ModelRef) => ({
-    ...ref,
-    protocol: 'openai-compatible',
-    baseUrl: 'http://owned.invalid',
-    apiKey: 'offline',
-    capability: 'text',
-  }),
-  handleGenerateText: () => {
-    throw new Error('no provider');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('no provider');
-  },
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: () => ({ keys: [] }),
 }));
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveEmbeddingModel: () => null,
+    resolveRerankModel: () => null,
+    resolveSummaryModel: () => null,
+    resolveModel: (ref: ModelRef) => ({
+      ...ref,
+      protocol: 'openai-compatible',
+      baseUrl: 'http://owned.invalid',
+      apiKey: 'offline',
+      capability: 'text',
+    }),
+    handleGenerateText: () => {
+      throw new Error('no provider');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('no provider');
+    },
+  })),
+);
 vi.mock('../../main/runtime/piDurable/dialogueHostRegistry', async (original) => ({
   ...(await original<typeof import('../../main/runtime/piDurable/dialogueHostRegistry')>()),
   nativeDialoguePorts: new Proxy(
@@ -122,7 +125,7 @@ vi.mock('../../main/runtime/piDurable/nativeOperationTool', async (original) => 
   };
 });
 // Actual checkpoint manager/binding rows, mocked Git I/O. No App or Git process.
-vi.mock('../../main/ipc/gitIpc', () => ({
+vi.mock('@closure/storage-engine/fs/gitOperations', () => ({
   isGitRepo: async () => true,
   initRepo: async () => undefined,
   statusCount: async () => 1,
@@ -134,7 +137,6 @@ vi.mock('../../main/ipc/gitIpc', () => ({
     return { oid: (++route.gitCount).toString(16).padStart(40, '0') };
   },
 }));
-
 interface WriterCase {
   tool: string;
   field: string;
@@ -539,7 +541,7 @@ it.each(matrix)(
         ...host.ports,
         prepareNativeWorkbenchEffect: async (input) => {
           await host.ports.prepareNativeWorkbenchEffect!(input);
-          const { withProjectLock } = await import('../../main/fs/projectWriteLock');
+          const { withProjectLock } = await import('@closure/storage-engine/fs/projectWriteLock');
           queuedLock = withProjectLock(root, async () => {
             lockAcquired.resolve();
             await releaseLock.promise;
@@ -664,7 +666,9 @@ it.each(matrix)(
               else
                 changed[writer.field === 'creative_brief' ? 'tone' : 'note'] =
                   'External author edit';
-              const { withProjectLock } = await import('../../main/fs/projectWriteLock');
+              const { withProjectLock } = await import(
+                '@closure/storage-engine/fs/projectWriteLock'
+              );
               await withProjectLock(root, () => {
                 onFieldEdited(root, writer.field as Parameters<typeof onFieldEdited>[1], changed);
                 if (scenario === 'aba')

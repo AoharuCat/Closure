@@ -1,21 +1,21 @@
-import { captureNativeModelRetry } from '../runtime/piDurable/nativeModelRetry';
+import { captureNativeModelRetry } from '@closure/pi-runtime-host/runtime/piDurable/nativeModelRetry';
 import type { DeconCost, DeconJob } from '@closure/shared-contracts';
 import { parseDeconMaterialRef } from '@closure/shared-contracts';
 import path from 'node:path';
-import { getDeconJob } from '../db/closure-decon';
+import { getDeconJob } from '@closure/storage-engine/db/closure-decon';
 import {
   assertGlobalMaterialColdCancellation,
   getMaterialRow,
   getGlobalMaterialsRoot,
 } from '../db/materialIndexer';
 import type { CapturedGlobalMaterialAuthorization } from '../runtime/piDurable/globalMaterialOwner';
-import { getProjectById } from '../db/projectRepository';
+import { getProjectById } from '@closure/storage-engine/db/projectRepository';
 import { readDeconCurrentFingerprints } from './deconJob';
-import { getDeconLlmCore } from './deconLlmCore';
+import { getDeconLlmCore } from '@closure/creative-domains/decon/deconLlmCore';
 import { DeconJobGoneError, isDeconLengthExhaustedError } from './deconRun';
-import type { NativePipelineOperation } from '../ipc/toolHandlers/nativePipelineOperation';
-import { readRoutedNativeOperationFamilyUsage } from '../runtime/piDurable/nativeOneShotRouting';
-import { deconCostFromNativeUsage } from './deconNativeCost';
+import type { NativePipelineOperation } from '@closure/pi-runtime-host/ipc/toolHandlers/nativePipelineOperation';
+import { readRoutedNativeOperationFamilyUsage } from '@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting';
+import { deconCostFromNativeUsage } from '@closure/creative-domains/decon/deconNativeCost';
 
 export interface DeconNativeOperation extends Omit<NativePipelineOperation, 'generateText'> {
   generateText(

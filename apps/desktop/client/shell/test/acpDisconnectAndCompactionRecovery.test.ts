@@ -12,7 +12,7 @@ import type {
   PiNativeTurnEvent,
 } from '@closure/shared-contracts';
 import type { LiveState } from '@earendil-works/pi-durable';
-
+import type { L3BridgeSessionRecord } from '@closure/shell-core/core/l3RuntimePorts';
 const state = vi.hoisted(() => ({
   home: `${process.env.TEMP ?? process.cwd()}/closure-acp-hang-fix-bootstrap`,
 }));
@@ -22,7 +22,7 @@ vi.mock('node:os', async (original) => {
   const homedir = () => state.home || actual.homedir();
   return { ...actual, homedir, default: { ...actual, homedir } };
 });
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }),
 }));
 vi.mock('../main/ipc/toolExecution', () => ({
@@ -40,24 +40,24 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
 }));
 
 import { createAgyBridgeRegistry } from '../main/ipc/agyBridge';
-import { runWithModelRetryObserver } from '../main/model/modelRetryContext';
-import { createAntigravityAcpAdapter } from '../main/runtime/cliBridge/antigravityAcpAdapter';
-import { AntigravityAcpConnectionRouter } from '../main/runtime/cliBridge/antigravityAcpClient';
-import { disposeAntigravityAcpHostPool } from '../main/runtime/cliBridge/antigravityAcpHostPool';
-import { resetAcpSchedulersForTest } from '../main/runtime/cliBridge/antigravityAcpScheduler';
+import { runWithModelRetryObserver } from '@closure/shell-core/model/modelRetryContext';
+import { createAntigravityAcpAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpAdapter';
+import { AntigravityAcpConnectionRouter } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpClient';
+import { disposeAntigravityAcpHostPool } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpHostPool';
+import { resetAcpSchedulersForTest } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpScheduler';
 import {
   AntigravityAcpInputTransferError,
   AntigravityAcpSilentError,
   AntigravityAcpStreamIdleTimeoutError,
   createAntigravityAcpTurn,
-} from '../main/runtime/cliBridge/antigravityAcpTurn';
-import { NativeExternalTurn } from '../main/runtime/cliBridge/nativeExternalTurn';
+} from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpTurn';
+import { NativeExternalTurn } from '@closure/pi-runtime-host/runtime/cliBridge/nativeExternalTurn';
 import {
   bindPreparedReleaseValidation,
   registerNativeReleaseValidation,
-} from '../main/runtime/cliBridge/nativeReleaseGuard';
-import { createHostToolsAndProjection } from '../main/runtime/piDurable/dialogueHost/hostToolsAndProjection';
-import type { PiGatewayServices } from '../main/runtime/piDurable/gatewayServices';
+} from '@closure/pi-runtime-host/runtime/cliBridge/nativeReleaseGuard';
+import { createHostToolsAndProjection } from '../main/runtime/piDurable/dialogueHost/tools/createToolsAndProjection';
+import type { PiGatewayServices } from '@closure/pi-runtime-host/runtime/piDurable/gatewayServices';
 import { acpAgent, acpInput, acpMemoryWire, deferred } from './antigravityAcpFixture';
 
 type PiInvocationCarrier = Parameters<NativeExternalTurn['stream']>[3];
@@ -758,7 +758,7 @@ describe('ACP Disconnect Infinite Hang & Auto-Compaction Recovery', () => {
         let promptCalls = 0;
         let askAuthorExecutions = 0;
         const wires: ReturnType<typeof acpMemoryWire>[] = [];
-        const records: import('../main/ipc/agyBridge').BridgeSessionRecord[] = [];
+        const records: L3BridgeSessionRecord[] = [];
         const delays: number[] = [];
         const retries: ModelRetryStatusEvent[] = [];
 
@@ -1018,7 +1018,11 @@ describe('ACP Disconnect Infinite Hang & Auto-Compaction Recovery', () => {
             trigger: 'overflow',
             blocking: true,
             attempt: 1,
-            retry: { at: 1_003_000, error: 'cli-acp-network-issue: unexpected EOF' },
+            retry: {
+              from: 1_000_000,
+              at: 1_003_000,
+              error: 'cli-acp-network-issue: unexpected EOF',
+            },
           },
         ],
       };

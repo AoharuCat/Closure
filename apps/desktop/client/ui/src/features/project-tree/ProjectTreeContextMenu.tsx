@@ -13,10 +13,13 @@ import {
 } from '../../shared/components/fluent';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
+import { getSessionProject } from '../../shared/store/agentEvents';
 import type { NovelChapterMeta } from '../../shared/store/novelChapterSlice';
+import { normalizeProjectPathForCompare, sameProjectPath } from '../../shared/store/projectRunBusy';
 import { normalizePath } from '../../shared/utils/paths';
 import { normalizeRelativePathForCompare } from '../../shared/store/canonicalProjectPath';
 import { ensureSafeDeletePortalMounted, useSafeDeleteStore } from '../safe-delete';
+import { isSandboxShowcaseMeta } from '../tour/sandboxGuard';
 
 export type ProjectTreeMenuItem =
   | {
@@ -133,6 +136,18 @@ export function ProjectTreeContextMenu({
 }: ProjectTreeContextMenuProps) {
   const styles = useStyles();
   const projectPath = useAppStore((s) => s.currentProject?.path ?? '');
+  const isSandboxShowcase = useAppStore((s) => isSandboxShowcaseMeta(s.currentProject));
+  const chainRunning = useAppStore((s) => {
+    if (!projectPath) return false;
+    const anchorSid = s.chainRunAnchorByProject?.[normalizeProjectPathForCompare(projectPath)];
+    if (anchorSid && s.chainRunBySession?.[anchorSid]?.status === 'running') return true;
+    for (const [sid, run] of Object.entries(s.chainRunBySession ?? {})) {
+      if (run?.status === 'running' && sameProjectPath(getSessionProject(sid), projectPath)) {
+        return true;
+      }
+    }
+    return false;
+  });
   const novelChapters = useAppStore((s) => s.novelChapters);
   const resolvedLocale = useAppStore((s) => s.resolvedLocale);
   const { t } = useI18n(resolvedLocale);
@@ -171,14 +186,18 @@ export function ProjectTreeContextMenu({
     const isChaptersDir = normalizedTreePath === 'chapters';
     const isRootDir = normalizedTreePath === '' || resolvedTreePath === '/';
 
+    const chapterActionDisabled = isSandboxShowcase || chainRunning;
+
     if (chapterTarget) {
       extra.push({
         type: 'item',
         label: t('overviewSetup.safeDelete_ctxSafeDeleteChapter'),
         icon: 'shield',
         danger: true,
+        disabled: chapterActionDisabled,
         testId: 'ctx-safe-delete-chapter',
         onClick: () => {
+          if (chapterActionDisabled) return;
           ensureSafeDeletePortalMounted();
           useSafeDeleteStore.getState().openSafeDelete({
             projectPath,
@@ -197,8 +216,10 @@ export function ProjectTreeContextMenu({
           label: t('overviewSetup.safeDelete_ctxRollbackLatestChapter'),
           icon: 'undo',
           danger: true,
+          disabled: chapterActionDisabled,
           testId: 'ctx-rollback-latest-chapter',
           onClick: () => {
+            if (chapterActionDisabled) return;
             ensureSafeDeletePortalMounted();
             useSafeDeleteStore.getState().openChapterRollback({
               projectPath,
@@ -214,8 +235,10 @@ export function ProjectTreeContextMenu({
         label: t('overviewSetup.safeDelete_ctxRollbackLatestChapter'),
         icon: 'undo',
         danger: true,
+        disabled: chapterActionDisabled,
         testId: 'ctx-rollback-latest-chapter',
         onClick: () => {
+          if (chapterActionDisabled) return;
           ensureSafeDeletePortalMounted();
           useSafeDeleteStore.getState().openChapterRollback({
             projectPath,
@@ -230,8 +253,10 @@ export function ProjectTreeContextMenu({
         type: 'item',
         label: t('overviewSetup.safeDelete_ctxOpenTrashDrawer'),
         icon: 'history',
+        disabled: isSandboxShowcase,
         testId: 'ctx-open-trash-drawer',
         onClick: () => {
+          if (isSandboxShowcase) return;
           ensureSafeDeletePortalMounted();
           useSafeDeleteStore.getState().openTrashDrawer({ projectPath });
         },
@@ -241,7 +266,16 @@ export function ProjectTreeContextMenu({
     if (extra.length === 0) return items;
     if (items.length === 0) return extra;
     return [...items, { type: 'separator' }, ...extra];
-  }, [items, projectPath, resolvedTreePath, entryPath, novelChapters, t]);
+  }, [
+    items,
+    projectPath,
+    isSandboxShowcase,
+    chainRunning,
+    resolvedTreePath,
+    entryPath,
+    novelChapters,
+    t,
+  ]);
 
   useEffect(() => {
     const popover = popoverRef.current;

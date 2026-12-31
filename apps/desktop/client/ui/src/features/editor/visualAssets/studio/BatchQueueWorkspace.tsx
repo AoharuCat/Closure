@@ -8,26 +8,13 @@ import {
   type VisualPipelineJob,
   type VisualProviderEngine,
 } from '@closure/shared-contracts';
-import {
-  Badge,
-  Button,
-  Checkbox,
-  Field,
-  FluentIcon,
-  Input,
-  MessageBar,
-  MessageBarBody,
-  ProgressBar,
-  Select,
-  Tab,
-  TabList,
-  Textarea,
-} from '../../../../shared/components/fluent';
+import { Badge, Button, Checkbox, Field, FluentIcon, Input, ProgressBar, Select, Tab, TabList, Textarea } from '../../../../shared/components/fluent';
 import { AppDialog } from '../../../../shared/components/shells';
 import { useRetainedOpenValue } from '../../../../shared/hooks/useDialogExitLifecycle';
 import { AnimatedMetric, ContentTransition } from '../../../../shared/components/motion';
 import { visualStudioApi } from '../../../../shared/api/visualStudioApi';
 import { useAppStore } from '../../../../shared/store/appStore';
+import { useVisualStudioStore } from '../../../../shared/store/visualStudioStore';
 import { isSandboxShowcaseMeta } from '../../../tour/sandboxGuard';
 import { SafeVisualImage } from './SafeVisualImage';
 import { studioMediaUrl } from './studioMediaUrl';
@@ -43,6 +30,7 @@ import {
 } from './visualStudioWave6Helpers';
 import { readProjectVisualDraft, useVisualStudioDraftStore } from './visualStudioDraftStore';
 import { BatchPausedQueueBar } from './BatchPausedQueueBar';
+import { AlertBanner } from '../../../../shared/components/feedback';
 const TERMINAL_JOB_STATUSES = new Set(['completed', 'failed', 'cancelled']);
 
 export interface BatchQueueWorkspaceProps {
@@ -116,19 +104,21 @@ export function BatchQueueWorkspace({
   onSelectAssetForDetail,
   t,
 }: BatchQueueWorkspaceProps) {
-  const proposals = useAppStore((s) => s.visualProposals);
+  const proposals = useVisualStudioStore((s) => s.visualProposals);
   const isReadOnly = isSandboxShowcaseMeta(useAppStore((s) => s.currentProject));
-  const jobs = useAppStore((s) => s.visualJobs);
-  const visualAssets = useAppStore((s) => s.visualAssets);
-  const stylePacks = useAppStore((s) => s.visualStylePacks);
-  const queueError = useAppStore((s) => s.visualQueueError);
+  const jobs = useVisualStudioStore((s) => s.visualJobs);
+  const visualAssets = useVisualStudioStore((s) => s.visualAssets);
+  const stylePacks = useVisualStudioStore((s) => s.visualStylePacks);
+  const queueError = useVisualStudioStore((s) => s.visualQueueError);
   const writingRulesByPath = useAppStore((s) => s.projectWritingRulesByPath);
-  const authoritativeAllowAdult = useAppStore((s) => s.visualAuthoritativeAllowAdult);
-  const refreshVisualOperationQueue = useAppStore((s) => s.refreshVisualOperationQueue);
-  const refreshVisualAssets = useAppStore((s) => s.refreshVisualAssets);
-  const controlVisualJob = useAppStore((s) => s.controlVisualJob);
-  const visualQueuePaused = useAppStore((s) => s.visualQueuePaused);
-  const refreshVisualQueueBatchStatus = useAppStore((s) => s.refreshVisualQueueBatchStatus);
+  const authoritativeAllowAdult = useVisualStudioStore((s) => s.visualAuthoritativeAllowAdult);
+  const refreshVisualOperationQueue = useVisualStudioStore((s) => s.refreshVisualOperationQueue);
+  const refreshVisualAssets = useVisualStudioStore((s) => s.refreshVisualAssets);
+  const controlVisualJob = useVisualStudioStore((s) => s.controlVisualJob);
+  const visualQueuePaused = useVisualStudioStore((s) => s.visualQueuePaused);
+  const refreshVisualQueueBatchStatus = useVisualStudioStore(
+    (s) => s.refreshVisualQueueBatchStatus,
+  );
   const allowedRail = useMemo(
     () => resolveProjectAllowedRail(writingRulesByPath, projectPath, authoritativeAllowAdult),
     [writingRulesByPath, projectPath, authoritativeAllowAdult],
@@ -887,18 +877,14 @@ export function BatchQueueWorkspace({
         </div>
 
         {queueError && (
-          <MessageBar intent="error">
-            <MessageBarBody>{queueError}</MessageBarBody>
-          </MessageBar>
+          <AlertBanner intent="error">
+{queueError}
+</AlertBanner>
         )}
         {statusNotice && (
-          <MessageBar
-            intent={statusNotice.intent}
-            data-testid="vs-batch-status-notice"
-            data-status-intent={statusNotice.intent}
-          >
-            <MessageBarBody>{statusNotice.message}</MessageBarBody>
-          </MessageBar>
+          <AlertBanner intent={statusNotice.intent} data-testid="vs-batch-status-notice" data-status-intent={statusNotice.intent}>
+{statusNotice.message}
+</AlertBanner>
         )}
 
         <ContentTransition transitionKey={innerTab} className="vs-stack">

@@ -11,7 +11,6 @@ import type {
   TextGenerationResponse,
 } from '@closure/shared-contracts';
 import { z } from '../../../../agent/node_modules/zod';
-
 const observed = vi.hoisted(() => ({
   protocol: 'openai-compatible' as 'openai-compatible' | CliProtocol,
   writer: undefined as
@@ -71,21 +70,25 @@ vi.mock('../../../../agent/src/nodes/chapter-chain', async (importOriginal) => {
     }),
   };
 });
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: (ref: ModelRef) => ({
-    ...ref,
-    protocol: observed.protocol,
-    cliExecutable: 'owned-no-process-fixture',
-  }),
-  handleGenerateText: () => {
-    throw new Error('actual provider forbidden');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('actual provider forbidden');
-  },
-}));
-vi.mock('../../main/ipc/configIpc', () => ({
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: (ref: ModelRef) => ({
+      ...ref,
+      protocol: observed.protocol,
+      cliExecutable: 'owned-no-process-fixture',
+    }),
+    handleGenerateText: () => {
+      throw new Error('actual provider forbidden');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('actual provider forbidden');
+    },
+  })),
+);
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
+}));
+vi.mock('@closure/shell-core/config/configPathsAndSecrets', () => ({
   encrypt: () => {
     throw new Error('credentials forbidden');
   },
@@ -93,8 +96,9 @@ vi.mock('../../main/ipc/configIpc', () => ({
     throw new Error('credentials forbidden');
   },
 }));
-vi.mock('../../main/ipc/projectIpc', () => ({ getSenderWatchedProjectDir: () => undefined }));
-
+vi.mock('@closure/shell-core/core/watchedProjectRegistry', () => ({
+  getSenderWatchedProjectDir: () => undefined,
+}));
 import { createEmptyProjectDocument } from '../../main/sync';
 import {
   createWorkflowRuntime,
@@ -112,18 +116,17 @@ import {
 import {
   createGatewayModels,
   type GatewayDispatchCall,
-} from '../../main/runtime/piDurable/modelsGateway';
-import { captureNativeOperation } from '../../main/runtime/piDurable/nativeOperation';
+} from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { captureNativeOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { captureNativeOrdinarySource } from '../../main/runtime/piDurable/nativeOrdinarySource';
-import { registerCliProviderAdapter } from '../../main/runtime/cliBridge/providerRegistry';
-import { currentNativePreparationContext } from '../../main/runtime/piDurable/nativePreparationWitness';
+import { registerCliProviderAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry';
+import { currentNativePreparationContext } from '@closure/pi-runtime-host/runtime/piDurable/nativePreparationWitness';
 import {
   createNativeChapterSourceValidator,
   readNativeChapterProjectDocument,
 } from '../../main/runtime/nativeChapterSourceReceipt';
 import { rmBestEffort } from './piDurableFixture';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
-
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 const projects: string[] = [];
 const hosts: ClosureDialogueHost[] = [];
 const unregisterAdapters: Array<() => void> = [];
@@ -160,7 +163,6 @@ afterEach(async () => {
     rmBestEffort(project);
   }
 });
-
 describe('production chapter workflow live original wiring', () => {
   it.each(
     sourceProtocols.flatMap((protocol) =>

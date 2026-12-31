@@ -324,9 +324,9 @@ settings:
   studioUsageOverviewLabel: "Statistiques locales de génération"
   studioUsageOverviewMetrics: "Aujourd'hui : {today} images · 7 derniers jours : {week} images · Cumul estimé : {anlas} Anlas"
   studioUsageResetBtn: "Réinitialiser les stats"
-  studioPreferences: "Préférences et garde-fous Agent"
+  studioPreferences: "Génération et assistant image"
   studioPreferencesSubtitle: "Configurez les paramètres par défaut de l'atelier, les garde-fous d'Agent Closure et le routage IA intégré."
-  studioPreferencesSavedNotice: "Préférences de génération et garde-fous Agent enregistrés."
+  studioPreferencesSavedNotice: "Préférences de génération et garde-fous de l'assistant enregistrés."
   studioDefaultParamsGroup: "Paramètres par défaut de l'atelier"
   studioDefaultParamsGroupDesc: "Définit le modèle initial des nouvelles œuvres vierges et le mode continu."
   studioBlankModelLabel: "Modèle par défaut (œuvre vierge)"
@@ -505,7 +505,7 @@ settings:
   contextRedline: "Seuil rouge de compactage"
   contextRedlineHint: "Sous ce seuil rien n'est compacté ; atteint, l'historique se compacte automatiquement ; si la fenêtre déborde, le compactage est forcé."
   defaultWorkbenchModeGroup: "Mode d’exécution des nouvelles conversations"
-  defaultWorkbenchModeGroupDesc: "Choisissez le mode d’autorisation par défaut des nouvelles conversations vides (le projet d’exemple en lecture seule reste verrouillé sur Discuter)."
+  defaultWorkbenchModeGroupDesc: "Choisissez le mode d’autorisation par défaut des nouvelles conversations vides."
   defaultWorkbenchMode: "Mode de travail par défaut"
   defaultWorkbenchModeDesc: "Choisissez le mode d’autorisation par défaut pour les nouvelles conversations. Avec Exécuter ou Mémoriser le dernier choix (si le dernier était Exécuter), l’édition des fiches, du plan et du manuscrit ne redemandera plus confirmation à chaque fois (les projets d’exemple restent en lecture seule et les suppressions ou retours arrière restent confirmés)."
   defaultWorkbenchModeRemember: "Mémoriser le dernier choix"
@@ -681,6 +681,14 @@ settings:
   clientIdentityPi: "Identité Pi par défaut"
   clientIdentityClosure: "Identité Closure"
   keyTimeoutSeconds: "Délai d'attente (secondes)"
+  keyTimeoutSecondsDesc: "Contrôle le délai d'attente du premier token / de la connexion. Laissez vide pour utiliser la valeur par défaut de la stratégie globale active ({seconds} s)."
+  keyTimeoutSecondsOverriddenHint: "La limite de délai globale est désactivée ; ce délai propre au fournisseur est temporairement inactif (la valeur enregistrée est conservée)."
+  requestTimeoutPolicyTitle: "Stratégie de délai d'attente des requêtes"
+  requestTimeoutPolicyDesc: "Contrôle l'attente du premier token, l'inactivité du flux et les plafonds d'arrière-plan pour toutes les requêtes de modèle. Les changements s'appliquent immédiatement."
+  requestTimeoutPolicyStandard: "Standard assoupli (Recommandé · 180 s 1er token / 360 s arrière-plan)"
+  requestTimeoutPolicyExtended: "Tolérance étendue (300 s 1er token / 600 s arrière-plan)"
+  requestTimeoutPolicyUnlimited: "Désactiver la limite de délai (illimité)"
+  requestTimeoutPolicyUnlimitedHint: "Les délais d'expiration automatiques des requêtes et des flux sont désactivés pour tous les fournisseurs (HTTP, Google, forfait ChatGPT et CLI) et remplacent les valeurs individuelles. Cliquez manuellement sur Arrêter si un serveur ne répond plus."
   keyStreamingDisabled: "Désactiver le streaming"
   keyStreamingDisabledHint: "Sans streaming, aucun affichage mot à mot : le résultat complet arrive en une fois (passerelles à streaming instable)."
   keyVerifySsl: "Ignorer la vérification TLS"
@@ -910,6 +918,14 @@ settings:
   decisionAddModelAction: "Ajouter le modèle"
   decisionDuplicateModel: "Le modèle « {id} » existe déjà"
   decisionNoModelsHint: "Aucun modèle Decision : saisissez un ID ci-dessus et ajoutez-en un avant d'enregistrer."
+  manualAddModelAction: "Ajouter un modèle manuellement"
+  manualModelTitle: "Ajouter un modèle personnalisé"
+  manualModelDesc: "Saisissez manuellement un ID de modèle personnalisé lorsque le point de terminaison ne prend pas en charge la liste des modèles ; les modèles ajoutés sont activés par défaut."
+  manualModelIdPlaceholder: "ex. : deepseek-chat / qwen-max"
+  manualModelCapabilityLabel: "Capacité"
+  manualModelSubmitAction: "Ajouter le modèle"
+  manualModelCloseAction: "Masquer"
+  refreshFailedManualHint: "Si ce point de terminaison ne prend pas en charge la liste des modèles, vous pouvez ajouter un ID personnalisé manuellement."
   decisionVisionHint: "Indique si ce modèle Decision accepte les images statiques ; sinon, seul le texte lui est envoyé."
   decisionConfigInvalid: "Configuration Decision invalide : vérifiez l'URL (https:// en distant, boucle locale pour llama.cpp, sans requête/ancre) ou l'exécutable SemIf."
   decisionModelInvalid: "Les modèles Decision n'existent que sur des connexions Decision dédiées et ne supportent ni extraBody ni format image."
@@ -990,6 +1006,12 @@ settings:
     modelsCount: "{count} modèles"
     latencyMs: "{ms} ms"
     prefillAction: Préremplir
+  postWriteMode:
+    groupTitle: Synchronisation après écriture
+    label: Mode par défaut après écriture
+    hint: Choisissez le niveau de mise à jour des archives et suivis après chaque chapitre. Modifiable ponctuellement lors d’une session.
+    full5Axis: Synchronisation complète sur 5 axes (14 étapes)
+    compactBudgeted: Mode compact économe (2 étapes, économise quota et temps)
 welcome:
   brand: "Closure"
 update:

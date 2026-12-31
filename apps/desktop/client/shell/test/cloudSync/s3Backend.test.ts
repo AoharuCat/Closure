@@ -2,10 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   assertCloudSyncUrlSafe,
   classifyEndpoint,
-} from '../../main/cloudSync/cloudSyncNetworkGuard';
-import { createS3Backend } from '../../main/cloudSync/s3Backend';
-import { signS3RequestV4 } from '../../main/cloudSync/s3SigV4Signer';
-import { CloudSyncError } from '../../main/cloudSync/types';
+} from '@closure/creative-domains/cloudSync/cloudSyncNetworkGuard';
+import { createS3Backend } from '@closure/creative-domains/cloudSync/s3Backend';
+import { signS3RequestV4 } from '@closure/creative-domains/cloudSync/s3SigV4Signer';
+import { CloudSyncError } from '@closure/creative-domains/cloudSync/types';
 
 const TEST_CREDS = {
   accessKeyId: 'AKIAEXAMPLE123',

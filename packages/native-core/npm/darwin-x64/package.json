@@ -1,0 +1,10 @@
+{
+  "name": "@closure/native-core-darwin-x64",
+  "version": "0.1.0",
+  "private": true,
+  "os": ["darwin"],
+  "cpu": ["x64"],
+  "main": "closure-native-core.darwin-x64.node",
+  "files": ["closure-native-core.darwin-x64.node"],
+  "license": "AGPL-3.0-or-later"
+}

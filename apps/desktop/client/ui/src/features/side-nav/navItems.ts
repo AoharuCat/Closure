@@ -36,6 +36,11 @@ export const characterGraphItem: PageNavItem = {
   i18nKey: 'characterGraph.title',
 };
 export const worldMapItem: PageNavItem = { id: 'world_map', icon: 'pin', i18nKey: 'atlas.title' };
+export const worldSandboxItem: PageNavItem = {
+  id: 'world_sandbox',
+  icon: 'eye',
+  i18nKey: 'nav.worldSandbox',
+};
 // 「材料」页（Story 10.1 Wave D，D7 拍板独立左导航页）：摄取基座材料库管理面——scope
 // 切换（本项目 ↔ 全局库）+ 列表/徽章 + 删除（D8 四清）/重摄取/批量拖入/provenance 后补。
 export const materialsItem: PageNavItem = {
@@ -68,8 +73,13 @@ export const productionItems: PageNavItem[] = [
   { id: 'image_gen', icon: 'sparkle', i18nKey: 'nav.imageGen' },
 ];
 
-/** Primary library entries (keep setting -> character_graph -> world_map adjacent). */
-export const primaryLibraryItems: PageNavItem[] = [settingItem, characterGraphItem, worldMapItem];
+/** Primary library entries (keep setting -> character_graph -> world_map -> world_sandbox adjacent). */
+export const primaryLibraryItems: PageNavItem[] = [
+  settingItem,
+  characterGraphItem,
+  worldMapItem,
+  worldSandboxItem,
+];
 
 /** Extended tool/library entries folded under "More Tools" by default. */
 export const extendedNavItems: PageNavItem[] = [

@@ -2,6 +2,7 @@ import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react
 import type { VisualContentRail } from '@closure/shared-contracts';
 import { Button, FluentIcon, Tooltip } from '../../../../shared/components/fluent';
 import { useAppStore } from '../../../../shared/store/appStore';
+import { useVisualStudioStore } from '../../../../shared/store/visualStudioStore';
 import { useI18n } from '../../../../shared/i18n/useI18n';
 
 export type VisualBackdropMode = 'checker' | 'light' | 'dark';
@@ -78,7 +79,7 @@ export function SafeVisualImage({
   t,
   testId,
 }: SafeVisualImageProps) {
-  const globalShield = useAppStore((s) => s.visualSafeBlurShieldEnabled);
+  const globalShield = useVisualStudioStore((s) => s.visualSafeBlurShieldEnabled);
   const bossKeyOn = useSyncExternalStore(subscribeBossKey, getBossKeySnapshot, getBossKeySnapshot);
 
   const effectiveBlurred =
@@ -192,7 +193,7 @@ export function BossBlurToggleButton({
   compact?: boolean;
 }) {
   const bossKeyOn = useSyncExternalStore(subscribeBossKey, getBossKeySnapshot, getBossKeySnapshot);
-  const setGlobalShield = useAppStore((s) => s.setVisualSafeBlurShieldEnabled);
+  const setGlobalShield = useVisualStudioStore((s) => s.setVisualSafeBlurShieldEnabled);
   const labelText = t(
     bossKeyOn ? 'imageStudio.workbench.bossBlur.on' : 'imageStudio.workbench.bossBlur.off',
   );

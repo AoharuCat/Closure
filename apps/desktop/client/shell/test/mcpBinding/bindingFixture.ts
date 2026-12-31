@@ -19,13 +19,13 @@ import type { Models } from '@earendil-works/pi-ai';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import { openClosurePiDurableRuntime } from '../../main/runtime/piDurable';
 import type { ClosurePiDurableRuntime } from '../../main/runtime/piDurable';
-import { McpProjectService } from '../../main/mcp/service';
-import type { McpProjectServiceOptions } from '../../main/mcp/service';
-import { PLAINTEXT_TEST_CODEC } from '../../main/mcp/oauthStore';
-import { McpOAuthStoreError } from '../../main/mcp/oauthProvider';
-import type { McpCredentialStore } from '../../main/mcp/oauthProvider';
-import type { McpCallOutcome } from '../../main/mcp/callWrapper';
-import type { McpNetworkPolicy } from '../../main/mcp/scopedFetch';
+import { McpProjectService } from '@closure/pi-runtime-host/mcp/service';
+import type { McpProjectServiceOptions } from '@closure/pi-runtime-host/mcp/service';
+import { PLAINTEXT_TEST_CODEC } from '@closure/pi-runtime-host/mcp/oauthStore';
+import { McpOAuthStoreError } from '@closure/pi-runtime-host/mcp/oauthProvider';
+import type { McpCredentialStore } from '@closure/pi-runtime-host/mcp/oauthProvider';
+import type { McpCallOutcome } from '@closure/pi-runtime-host/mcp/callWrapper';
+import type { McpNetworkPolicy } from '@closure/pi-runtime-host/mcp/scopedFetch';
 
 /** runtime actor 与 service actor 必须同一字面量（authority 同事务字面比对）。 */
 export const BINDING_ACTOR = 'mr2-binding-actor';

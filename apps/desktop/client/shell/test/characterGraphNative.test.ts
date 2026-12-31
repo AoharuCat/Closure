@@ -22,10 +22,10 @@ vi.mock('electron', () => ({
   dialog: { showOpenDialog: async () => ({ canceled: true, filePaths: [] }) },
 }));
 
-import { allowPath } from '../main/ipc/pathGuard';
-import { closeDb, getDb } from '../main/db/index';
-import { ensureProject, getProject } from '../main/db/projectRepository';
-import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { ensureProject, getProject } from '@closure/storage-engine/db/projectRepository';
+import { resetSqliteVecState } from '@closure/storage-engine/db/sqliteVecLoader';
 import { reindexRelationGraph } from '../main/db/relationIndexer';
 import { publishWorldGeneration, upsertWorldSubject } from '../main/db/worldStateRepository';
 import { observeSourceLive } from '../main/fs/sourceObserver';

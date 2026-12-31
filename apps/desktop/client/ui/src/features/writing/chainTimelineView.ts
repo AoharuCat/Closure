@@ -1,21 +1,4 @@
-// ─────────────────────────────────────────────────────────────────────────────
-// 09-13 子3 W3（design §3）：写作页运行时间线的纯投影层。
-//
-// timeline store（chainTimeline.ts，W2 产物）持有 append-only entries（到达序即圈序）；
-// 本模块把 entries 投影成渲染结构（段块/圈分组/灰预览/摘要元数据），组件与测试共用同一
-// 实现（零复制粘贴）。纯函数、无 store 依赖——组件侧接 store，测试侧喂 fixture。
-//
-// 核心规则（design §3 + consumption-surface.md）：
-// - **段结构**：entry 段归属 = nodeCatalog.segment（表外节点继承前游标——ChainRunCard 尾部
-//   追加先例的 feed 版）；三段按目录序恒出块（未达段 = 空块 + 全量灰预览全貌）。
-// - **圈分组**：route-agent 的 route-decision artifact 帧为圈边界——帧后 entries 属下一圈；
-//   历史圈（已闭合）折叠回看，活跃圈（未闭合）展开。环重跑 append-only：同 nodeId 多 entry
-//   各归各圈（到达序即圈序，F6 定谳——seq 不作 attempt 锚）。
-// - **灰预览**：段内 nodeCatalog 序中尚未出现在「本段当前一轮」的节点（plan/extract 单轮 =
-//   全量差集；loop = 活跃圈差集）。
-// - **章名/时长/圈数**（runmeta）：时长自时间线首个 entry.at 计时（ChainRunState 无 startedAt）；
-//   章名 fallback「写章链」（链→章映射弱承诺，pausedReview.chapterId 仅 leader 路径可判）。
-// ─────────────────────────────────────────────────────────────────────────────
+// Timeline feed projection: pure helpers mapping append-only node entries to segments, laps, and chip views.
 
 import type { ModelConfig, ModelRef } from '@closure/shared-contracts';
 import {
@@ -29,6 +12,7 @@ import type { PendingPatchEntry } from '../../shared/store/creativeFieldsSlice';
 import { modelDisplayName } from '../../shared/model/modelDisplay';
 import { normalizeProjectPathForCompare, sameProjectPath } from '../../shared/store/projectRunBusy';
 import { CHAIN_NODE_SEGMENTS, nodeCatalogEntry, type ChainNodeSegment } from './nodeCatalog';
+import { resolveChainChapterInfo } from './writingDirectorTypes';
 
 /** 译者形态（useI18n 的 t / 测试 identity mock 同构）。 */
 export type Translator = (key: string, vars?: Record<string, string | number>) => string;
@@ -327,10 +311,7 @@ export function formatNodeDuration(ms: number): string {
   return s > 0 ? `${m}m${String(s).padStart(2, '0')}s` : `${m}m`;
 }
 
-/**
- * entry 耗时区间终点：下一 entry.at（到达序近似——下一节点首事件即本节点收口后）；末条
- * entry 用调用方给的活动/终态参照（运行中 = now 活计时；终态 = run.updatedAt 停表）。
- */
+/** 节点有 `completedAt` 即优先停表（含 paused 冻结态），否则取下一 entry.at 或 endFallback。 */
 export function entryDurationMs(
   entries: TimelineNodeEntry[],
   index: number,
@@ -338,63 +319,75 @@ export function entryDurationMs(
 ): number {
   const entry = entries[index];
   if (!entry) return 0;
-  return Math.max(0, (entries[index + 1]?.at ?? endFallback) - entry.at);
+  const endAt =
+    typeof entry.completedAt === 'number'
+      ? entry.completedAt
+      : (entries[index + 1]?.at ?? endFallback);
+  return Math.max(0, endAt - entry.at);
 }
 
 // ── 多会话条 chip 投影（W6，design §6.1） ──
 
 export type ChainChipStatus = 'running' | 'paused' | 'completed' | 'error' | 'aborted';
+const CHAIN_CHIP_STATUSES = new Set<ChainChipStatus>([
+  'running',
+  'paused',
+  'completed',
+  'error',
+  'aborted',
+]);
+type ChipChapterInput = Parameters<typeof resolveChainChapterInfo>[0];
 
-/** 单链 chip 视图（label 由组件层 i18n 格式化——投影只出机械数据）。 */
+/** 单链 chip 视图（label 由组件层 i18n 格式化）。 */
 export type ChainChipView = {
   sessionId: string;
   status: ChainChipStatus;
-  /** 待审 badge 判据 = `status==='paused'`（非 pausedReviewBySession 存在——escalate/stub 链无 pausedReview，F5 连带修正）。 */
   awaitingReview: boolean;
-  /** pause 后章号（pausedReview.chapterId → novelChapters 命中 → sortOrder+1，mirror 章行 ordinal 口径）；null = fallback「写章链」。 */
   chapterNumber: number | null;
+  chapterTitle?: string | null;
+  startedAt?: number;
   updatedAt: number;
 };
 
-/**
- * `chainRunBySession` 全键 × 项目归属过滤 → chip 列表（updatedAt 降序——最近链靠前）。
- *
- * 项目归属 = 模块级 `sessionProjectPaths`（getSessionProduct/getSessionProject 映射——每链事件
- * 恒带 projectPath，handleAgentStreamEvent 逐条登记）；**chainRunAnchorByProject 每项目只存最新
- * sid 不能当全集**（design §1.2）。映射缺席（无事件面会话）保守排除——归属未知不猜。
- */
+/** `chainRunBySession` 全键 × 项目归属过滤 → chip 列表（updatedAt 降序）。 */
 export function projectChainChips(input: {
-  chainRunBySession: Record<string, { status: string; updatedAt: number }>;
-  /** 项目归属查询（agentEvents.getSessionProject 直传）。 */
+  chainRunBySession: Record<
+    string,
+    NonNullable<ChipChapterInput['run']> & { status: string; startedAt?: number; updatedAt: number }
+  >;
   sessionProjects: (sessionId: string) => string | undefined;
   projectPath: string | undefined;
   pausedReviewBySession: Record<string, { chapterId?: string } | undefined>;
-  novelChapters: Array<{ id: string; sortOrder: number }>;
+  escalateFindingsBySession?: Record<string, { chapterId?: string } | undefined>;
+  chainTimelineBySession?: Record<string, ChipChapterInput['timeline']>;
+  episodeOutlines?: ChipChapterInput['episodeOutlines'];
+  novelChapters: Array<ChipChapterInput['novelChapters'][number]>;
 }): ChainChipView[] {
   const { projectPath, sessionProjects } = input;
   if (projectPath === undefined) return [];
   const chips: ChainChipView[] = [];
   for (const [sessionId, run] of Object.entries(input.chainRunBySession)) {
-    if (!run) continue;
-    if (!sameProjectPath(sessionProjects(sessionId), projectPath)) continue;
-    const pausedChapterId = input.pausedReviewBySession[sessionId]?.chapterId;
-    const chapter =
-      pausedChapterId !== undefined
-        ? input.novelChapters.find((ch) => ch.id === pausedChapterId)
-        : undefined;
-    const status: ChainChipStatus =
-      run.status === 'running' ||
-      run.status === 'paused' ||
-      run.status === 'completed' ||
-      run.status === 'error' ||
-      run.status === 'aborted'
-        ? run.status
-        : 'running'; // 未知态保守归 running（哨兵映射已收敛五值，此为防御）
+    if (!run || !sameProjectPath(sessionProjects(sessionId), projectPath)) continue;
+    const chInfo = resolveChainChapterInfo({
+      run,
+      timeline: input.chainTimelineBySession?.[sessionId],
+      pausedChapterId: input.pausedReviewBySession[sessionId]?.chapterId,
+      escalateChapterId: input.escalateFindingsBySession?.[sessionId]?.chapterId,
+      novelChapters: input.novelChapters,
+      episodeOutlines: input.episodeOutlines,
+    });
+    const status: ChainChipStatus = CHAIN_CHIP_STATUSES.has(run.status as ChainChipStatus)
+      ? (run.status as ChainChipStatus)
+      : 'running';
     chips.push({
       sessionId,
       status,
       awaitingReview: status === 'paused',
-      chapterNumber: chapter && Number.isFinite(chapter.sortOrder) ? chapter.sortOrder + 1 : null,
+      chapterNumber: chInfo.chapterNumber,
+      ...(chInfo.chapterTitle ? { chapterTitle: chInfo.chapterTitle } : {}),
+      ...(typeof run.startedAt === 'number' && Number.isFinite(run.startedAt)
+        ? { startedAt: run.startedAt }
+        : {}),
       updatedAt: run.updatedAt,
     });
   }
@@ -402,28 +395,15 @@ export function projectChainChips(input: {
   return chips;
 }
 
-// ── chapter_candidate 待落盘审阅 envelope 扫描（CR-2，09-18 CR 批 B） ──
-
-/** 项目内一条 chapter_candidate 待落盘审阅 envelope 的视图。 */
 export type ChapterCandidateEnvelope = {
-  /** 挂载键（setPendingPatch 的会话 id——PatchReviewPanel props sessionId 同源）。 */
   sessionId: string;
-  /** envelope data.chapterId（缺席/形态坏 → null——不造数）。 */
   chapterId: string | null;
-  /** envelope 与观察链关联（挂载键 = 观察链 sid，或 patch.runId = 观察链 sid——leader 路径单源）。 */
   chainMatched: boolean;
 };
 
-/**
- * `pendingPatchBySession` 全键扫描 chapter_candidate（链产物终稿 envelope——D-g 切分判据），
- * **项目归属过滤**（mirror projectChainChips 先例：模块级 sessionProjectPaths 归属映射注入，
- * 归属未知保守排除）+ **观察链关联优先**（CR-2：他链/他项目 envelope 不得串进本链产物区）。
- *
- * 排序：chainMatched 在前（同组保持插入序）——消费方取首个即「本链关联，否则项目内唯一」。
- */
+/** 扫描当前项目的 `chapter_candidate` 待审 envelope，观察链关联优先。 */
 export function projectChapterCandidateEnvelopes(input: {
   pendingPatchBySession: Record<string, PendingPatchEntry | undefined>;
-  /** 项目归属查询（agentEvents.getSessionProject 直传——chainSessionBar 同款注入）。 */
   sessionProjects: (sessionId: string) => string | undefined;
   projectPath: string | undefined;
   observedSessionId: string | null;
@@ -431,9 +411,7 @@ export function projectChapterCandidateEnvelopes(input: {
   const { projectPath, sessionProjects, observedSessionId } = input;
   const out: ChapterCandidateEnvelope[] = [];
   for (const [sessionId, entry] of Object.entries(input.pendingPatchBySession)) {
-    if (!entry) continue;
-    // CR-2：他项目 / 归属未知 envelope 排除——跨项目扫描会让别章 chapterId 串进本链产物区。
-    if (!sameProjectPath(sessionProjects(sessionId), projectPath)) continue;
+    if (!entry || !sameProjectPath(sessionProjects(sessionId), projectPath)) continue;
     const patch = entry.patch?.patches.find((p) => (p.field as string) === 'chapter_candidate');
     if (!patch) continue;
     const dataChapterId = (patch.data as { chapterId?: unknown } | undefined)?.chapterId;
@@ -507,8 +485,7 @@ function resolveConfiguredWritingModelRef(
 }
 
 function formatModelRefDisplay(modelConfig: ModelConfig | undefined, ref: ModelRef): string {
-  const friendly = modelDisplayName(modelConfig, ref);
-  return friendly || `${ref.keyId} / ${ref.modelId}`;
+  return modelDisplayName(modelConfig, ref) || `${ref.keyId} / ${ref.modelId}`;
 }
 
 /**

@@ -5,7 +5,7 @@ import type {
   AtlasArchiveMappingItem,
   AtlasArchiveMappingPage,
 } from '@closure/shared-contracts/contracts/atlas-workspace';
-import { Button, Field, MessageBar, MessageBarBody, Select } from '../../shared/components/fluent';
+import { Button, Field, Select } from '../../shared/components/fluent';
 import {
   PanelBody,
   PanelEmpty,
@@ -17,6 +17,7 @@ import {
 } from '../../shared/components/panel';
 import type { AtlasEditorPort } from './ports';
 import type { AtlasMessages } from './messages';
+import { AlertBanner, InlineNotice } from '../../shared/components/feedback';
 
 type Slot = Exclude<AtlasArchiveMappingItem, { kind: 'option' }>;
 type Option = Extract<AtlasArchiveMappingItem, { kind: 'option' }>;
@@ -310,7 +311,11 @@ export function AtlasArchiveAdoptionPanel({
               </Select>
             </Field>
             <PanelSection title={a.slots}>
-              {!review.slotsComplete && <p role="status">{a.incomplete}</p>}
+              {!review.slotsComplete && (
+                <InlineNotice intent="neutral" compact animated={false} role="status">
+                  {a.incomplete}
+                </InlineNotice>
+              )}
               {visibleSlots.map((slot) => {
                 const value = selection?.choices[slot.slotId] ?? '';
                 const selectedOption = review.options.find((option) => option.choiceId === value);
@@ -415,7 +420,11 @@ export function AtlasArchiveAdoptionPanel({
               >
                 {a.moreOptions}
               </Button>
-              {review.optionCursor && <p role="status">{a.incompleteOptions}</p>}
+              {review.optionCursor && (
+                <InlineNotice intent="neutral" compact animated={false} role="status">
+                  {a.incompleteOptions}
+                </InlineNotice>
+              )}
             </PanelSection>
             {review.basis.diagnostics.length > 0 && (
               <ul aria-label={m.query.diagnostics}>
@@ -438,16 +447,14 @@ export function AtlasArchiveAdoptionPanel({
           </>
         )}
         {currentPreparation && (
-          <MessageBar intent="warning">
-            <MessageBarBody>
-              <p>
-                {currentPreparation.status === 'needs-mapping' ? m.files.needsMapping : m.rejected}
-              </p>
-              {currentPreparation.diagnostics.map((item, index) => (
-                <p key={`${item.code}:${index}`}>{m.historyFieldLabel(item.code, item.message)}</p>
-              ))}
-            </MessageBarBody>
-          </MessageBar>
+          <AlertBanner intent="warning">
+            <p>
+              {currentPreparation.status === 'needs-mapping' ? m.files.needsMapping : m.rejected}
+            </p>
+            {currentPreparation.diagnostics.map((item, index) => (
+              <p key={`${item.code}:${index}`}>{m.historyFieldLabel(item.code, item.message)}</p>
+            ))}
+          </AlertBanner>
         )}
       </PanelBody>
     </PanelShell>

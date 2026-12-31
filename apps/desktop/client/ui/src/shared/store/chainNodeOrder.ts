@@ -105,3 +105,16 @@ export function resolveChainRunTotalSteps(chain: {
     chain.totalNodeCount,
   ).length;
 }
+
+/** Monotonic display progress count that never regresses on self-review loop re-entry. */
+export function resolveMonotonicCompletedCount(chain: {
+  completedNodes?: readonly string[];
+  completedNodeCount?: number;
+  maxCompletedNodeCount?: number;
+}): number {
+  return Math.max(
+    chain.completedNodes?.length ?? 0,
+    chain.completedNodeCount ?? 0,
+    chain.maxCompletedNodeCount ?? 0,
+  );
+}

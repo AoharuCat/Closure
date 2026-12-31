@@ -15,14 +15,16 @@
   flex-wrap: wrap;
   align-items: center;
   margin-top: 2px;
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
   line-height: 1.4;
   color: var(--on-surface-variant);
 }
 
-.craft-row-meta-item {
+.craft-row-meta-item,
+.craft-stats-badge {
   font-variant-numeric: tabular-nums;
 }
+
 .craft-row-meta-sep {
   opacity: 0.6;
   white-space: pre;
@@ -52,11 +54,13 @@
   flex: 1 1 auto;
   min-width: 0;
 }
+
 .craft-wide-field {
   flex: 1 1 100%;
   width: 100%;
   min-width: 0;
 }
+
 .craft-tag-input-root.fui-Input {
   width: 9rem;
   min-width: 6rem;
@@ -92,13 +96,16 @@
 .craft-grouphead:first-child {
   margin-top: 0;
 }
+
 .craft-grouplist {
   margin-top: var(--space-3xs);
 }
+
 .craft-grouphead-icon {
   display: inline-flex;
   flex-shrink: 0;
 }
+
 .craft-grouphead-icon,
 .craft-grouphead-icon svg {
   width: 14px;
@@ -145,7 +152,7 @@
   border-left: 3px solid var(--border-default);
   border-radius: 0 var(--radius-2xs) var(--radius-2xs) 0;
   background: var(--surface-container-low);
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
   color: var(--on-surface-variant);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -157,10 +164,10 @@
   min-height: 22px;
   padding: 2px var(--space-xs);
   border: none;
-  border-radius: var(--borderRadiusMedium, 4px);
+  border-radius: var(--borderRadiusMedium);
   cursor: pointer;
   font-family: inherit;
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
   transition:
     background-color var(--duration-faster) var(--curve-easy-ease),
     color var(--duration-faster) var(--curve-easy-ease);
@@ -200,10 +207,6 @@
   margin-inline-start: auto;
 }
 
-.craft-stats-badge {
-  font-variant-numeric: tabular-nums;
-}
-
 .materials-row--craft:focus-visible,
 .craft-hub-row:focus-visible {
   outline: 2px solid var(--accent);
@@ -214,7 +217,7 @@
  * 缺席（判定不可用）灰色小字——可选键二态纪律的可视面。 */
 
 .craft-dispute-prediction {
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
   border-radius: var(--radius-2xs);
   padding: var(--space-2xs) var(--space-sm);
   margin-bottom: var(--space-2xs);
@@ -230,6 +233,7 @@
 .craft-dispute-prediction--clean {
   color: var(--on-surface-variant);
 }
+
 .craft-dispute-prediction--unavailable {
   color: var(--on-surface-variant);
   opacity: 0.7;
@@ -258,7 +262,7 @@
   color: var(--on-surface-variant);
   border-radius: var(--radius-2xs);
   padding: 2px var(--space-xs);
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
   cursor: pointer;
   transition:
     background-color var(--duration-faster) var(--curve-easy-ease),
@@ -309,7 +313,7 @@
   .materials-cell--craftcount,
   .materials-cell--crafttags {
     order: 2;
-    font-size: var(--fontSizeBase200, 0.75rem);
+    font-size: var(--fontSizeBase200);
   }
 
   .materials-row--craft .materials-cell--actions:empty,
@@ -365,11 +369,16 @@
   flex: 1 1 10rem;
   width: 12rem;
 }
-.craft-teaching--media {
+
+.craft-teaching--media,
+.craft-bundle-apply-body,
+.craft-bundle-apply-options,
+.craft-bundle-apply-results {
   display: flex;
   flex-direction: column;
   gap: var(--space-sm);
 }
+
 .craft-teaching-spacer {
   flex: 1 1 auto;
 }
@@ -426,14 +435,15 @@
   padding-inline: var(--space-sm);
 }
 
-.craft-media-observation__label {
-  font-size: var(--fontSizeBase200, 0.75rem);
+.craft-media-observation__label,
+.craft-bundle-summary-title {
+  font-size: var(--fontSizeBase200);
   font-weight: 600;
   color: var(--on-surface);
 }
 
 .craft-media-observation__notice {
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
   color: var(--on-surface-variant);
 }
 
@@ -468,7 +478,7 @@
   align-items: center;
   padding: 2px var(--space-xs);
   border-radius: var(--radius-2xs);
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
   line-height: 1.45;
   white-space: nowrap;
   opacity: 1;
@@ -503,6 +513,7 @@
   flex-direction: column;
   gap: var(--space-2xs);
 }
+
 .craft-media-preview.is-expanded {
   grid-column: 1 / -1;
 }
@@ -571,11 +582,12 @@ html[data-motion="reduced"] .craft-media-preview__chevron {
   border-radius: var(--radius-2xs);
   background: var(--surface-container-low);
   color: var(--on-surface-variant);
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
   overflow-wrap: anywhere;
 }
 
-.craft-media-cue-meta {
+.craft-media-cue-meta,
+.craft-bundle-apply-option {
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -583,7 +595,7 @@ html[data-motion="reduced"] .craft-media-preview__chevron {
 
 .craft-media-code {
   font-family: var(--font-mono);
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
   color: var(--on-surface-variant);
   overflow-wrap: anywhere;
 }
@@ -600,7 +612,7 @@ html[data-motion="reduced"] .craft-media-preview__chevron {
 .craft-media-limitations__list {
   margin: 0;
   padding-left: var(--space-lg);
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
   color: var(--on-surface-variant);
   line-height: 1.45;
 }
@@ -713,6 +725,7 @@ html[data-motion="reduced"] .craft-hub-tabs.fui-TabList .fui-Tab.fui-Tab {
   min-width: min(12rem, 100%);
   max-width: 24rem;
 }
+
 .craft-hub-select {
   flex: 0 1 11rem;
   min-width: 8.5rem;
@@ -720,7 +733,7 @@ html[data-motion="reduced"] .craft-hub-tabs.fui-TabList .fui-Tab.fui-Tab {
 
 .craft-hub-count {
   margin-inline-start: auto;
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
   color: var(--on-surface-variant);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -754,12 +767,15 @@ html[data-motion="reduced"] .craft-hub-tabs.fui-TabList .fui-Tab.fui-Tab {
 .craft-hub-row:last-child {
   border-bottom: none;
 }
+
 .craft-hub-row:hover {
   background: var(--hover-overlay);
 }
+
 .craft-hub-row:active {
   transform: scale(0.995);
 }
+
 .craft-hub-row.is-selected {
   background: var(--surface-container);
   box-shadow: inset 3px 0 0 var(--accent);
@@ -790,7 +806,7 @@ html[data-motion="reduced"] .craft-hub-tabs.fui-TabList .fui-Tab.fui-Tab {
 
 .craft-hub-row-summary {
   margin: 0;
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
   line-height: 1.5;
   color: var(--on-surface-variant);
   display: -webkit-box;
@@ -825,14 +841,14 @@ html[data-motion="reduced"] .craft-hub-tabs.fui-TabList .fui-Tab.fui-Tab {
   border-radius: var(--radius-sm);
   background: var(--surface-container-low);
   color: var(--on-surface-variant);
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
   line-height: 1.55;
   overflow-wrap: anywhere;
 }
 
 .craft-hub-detail-meta {
   margin: 0;
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
   color: var(--on-surface-variant);
   overflow-wrap: anywhere;
 }
@@ -867,14 +883,17 @@ html[data-motion="reduced"] .craft-hub-tabs.fui-TabList .fui-Tab.fui-Tab {
   max-width: 100%;
   overflow-x: auto;
 }
+
 .craft-hub-editor {
   gap: var(--space-sm);
 }
+
 .craft-hub-md-textarea textarea {
   font-family: var(--font-mono);
   font-size: var(--text-sm);
   line-height: 1.6;
 }
+
 .craft-hub-editor-footer {
   display: flex;
   justify-content: flex-end;
@@ -896,7 +915,7 @@ html[data-motion="reduced"] .craft-hub-tabs.fui-TabList .fui-Tab.fui-Tab {
   background: var(--surface-container-low);
   color: var(--on-surface);
   font-family: var(--font-mono);
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
   line-height: 1.55;
   max-height: 24rem;
   overflow: auto;
@@ -923,8 +942,8 @@ html[data-motion="reduced"] .craft-hub-tabs.fui-TabList .fui-Tab.fui-Tab {
 }
 
 .craft-header .closure-panel__title {
-  font-size: var(--fontSizeBase600, 1.5rem);
-  line-height: var(--lineHeightBase600, 2rem);
+  font-size: var(--fontSizeBase600);
+  line-height: var(--lineHeightBase600);
   font-weight: 600;
 }
 
@@ -937,27 +956,13 @@ html[data-motion="reduced"] .craft-hub-tabs.fui-TabList .fui-Tab.fui-Tab {
   border-radius: var(--radius-2xs);
   background: var(--surface-container-low);
   color: var(--on-surface-variant);
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
   line-height: 1.4;
-}
-
-.craft-bundle-apply-body,
-.craft-bundle-apply-options,
-.craft-bundle-apply-results {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-sm);
-}
-
-.craft-bundle-apply-option {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
 }
 
 .craft-bundle-apply-hint {
   padding-inline-start: var(--space-lg);
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
   line-height: 1.45;
   color: var(--on-surface-variant);
 }
@@ -985,12 +990,6 @@ html[data-motion="reduced"] .craft-hub-tabs.fui-TabList .fui-Tab.fui-Tab {
   background: var(--surface-container-low);
 }
 
-.craft-bundle-summary-title {
-  font-size: var(--fontSizeBase200, 0.75rem);
-  font-weight: 600;
-  color: var(--on-surface);
-}
-
 .craft-bundle-summary-grid {
   display: flex;
   flex-direction: column;
@@ -1003,11 +1002,12 @@ html[data-motion="reduced"] .craft-hub-tabs.fui-TabList .fui-Tab.fui-Tab {
   grid-template-columns: minmax(6rem, 8.5rem) minmax(0, 1fr);
   align-items: center;
   gap: var(--space-xs);
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
   line-height: 1.5;
 }
 
-.craft-bundle-summary-row dt {
+.craft-bundle-summary-row dt,
+.craft-bundle-summary-muted {
   color: var(--on-surface-variant);
 }
 
@@ -1021,10 +1021,6 @@ html[data-motion="reduced"] .craft-hub-tabs.fui-TabList .fui-Tab.fui-Tab {
   display: inline-flex;
   flex-wrap: wrap;
   gap: var(--space-3xs);
-}
-
-.craft-bundle-summary-muted {
-  color: var(--on-surface-variant);
 }
 
 .craft-bundle-raw-collapsible {
@@ -1041,7 +1037,7 @@ html[data-motion="reduced"] .craft-hub-tabs.fui-TabList .fui-Tab.fui-Tab {
   border: 0;
   background: transparent;
   color: var(--on-surface-variant);
-  font-size: var(--fontSizeBase200, 0.75rem);
+  font-size: var(--fontSizeBase200);
   cursor: pointer;
 }
 

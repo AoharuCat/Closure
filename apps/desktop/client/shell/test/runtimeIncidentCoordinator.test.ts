@@ -10,7 +10,7 @@ import {
   emitChapterChainFailureIncident,
   emitClassifiedTaskFailureIncident,
   registerRuntimeIncidentListener,
-} from '../main/observability/incidentSink';
+} from '@closure/shell-core/observability/incidentSink';
 import {
   createRuntimeIncidentCoordinator,
   inferIncidentActions,

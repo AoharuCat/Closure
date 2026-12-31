@@ -99,9 +99,9 @@ vi.mock('../main/runtime/piDurable/dialogueHost', async (original) => {
 
 let app: typeof import('electron').app;
 let ipcMain: typeof import('electron').ipcMain;
-let applyModelHardLimitsConfig: typeof import('../main/runtime/piDurable/modelHardLimitsConfig').applyModelHardLimitsConfig;
+let applyModelHardLimitsConfig: typeof import('@closure/pi-runtime-host/runtime/piDurable/modelHardLimitsConfig').applyModelHardLimitsConfig;
 let openClosureDialogueHost: typeof import('../main/runtime/piDurable/dialogueHost').openClosureDialogueHost;
-let closeDb: typeof import('../main/db').closeDb;
+let closeDb: typeof import('@closure/storage-engine/db').closeDb;
 let closeDurableGatewayOnQuit: typeof import('../main/ipc/durableGatewayInstall').closeDurableGatewayOnQuit;
 let sealGlobalMaterialResourcesForMaintenance: typeof import('../main/db/materialIndexer').sealGlobalMaterialResourcesForMaintenance;
 let registry: typeof import('../main/runtime/piDurable/dialogueHostRegistry');
@@ -250,7 +250,7 @@ function registerQuitJoinStubs(): void {
         runDurableStartupRecovery: vi.fn(async () => {}),
         stopDurableRuntimeAdmission: vi.fn(() => lifecycle.events.push('legacy-admission-stopped')),
       }),
-      '../main/ipc/pathGuard': () => ({
+      '../main/core/pathGuard': () => ({
         initProjectsRoot: vi.fn(),
         assertSafePath: vi.fn(),
         assertWithinProject: vi.fn(),
@@ -289,7 +289,7 @@ function registerQuitJoinStubs(): void {
         ...(await orig<typeof import('../main/sync')>()),
         subscribeProjectSaved: vi.fn(),
       }),
-      '../main/ipc/nativeProjectAuthority': () => ({
+      '../main/core/nativeProjectAuthority': () => ({
         captureAuthorizedNativeProject: captureRestoreStub,
       }),
       '../main/ipc/gitIpc': () => ({
@@ -298,8 +298,10 @@ function registerQuitJoinStubs(): void {
         setRestoreSourceReconciler: restoreAssembly.setReconciler,
       }),
       '../main/ipc/agentIpc': () => ({
-        sealAgentRunsForRestore: restoreAssembly.agent,
         registerAgentIpc: vi.fn(),
+      }),
+      '../main/ipc/agentIpc/runLeaseRegistry': () => ({
+        sealAgentRunsForRestore: restoreAssembly.agent,
         getAgentRuntime: vi.fn(),
         isProjectLeaderRunActive: restoreRunActiveStub,
       }),
@@ -365,10 +367,10 @@ beforeEach(async () => {
   registerQuitJoinStubs();
   ({ app, ipcMain } = await import('electron'));
   ({ applyModelHardLimitsConfig } = await import(
-    '../main/runtime/piDurable/modelHardLimitsConfig'
+    '@closure/pi-runtime-host/runtime/piDurable/modelHardLimitsConfig'
   ));
   ({ openClosureDialogueHost } = await import('../main/runtime/piDurable/dialogueHost'));
-  ({ closeDb } = await import('../main/db'));
+  ({ closeDb } = await import('@closure/storage-engine/db'));
   ({ closeDurableGatewayOnQuit } = await import('../main/ipc/durableGatewayInstall'));
   ({ sealGlobalMaterialResourcesForMaintenance } = await import('../main/db/materialIndexer'));
   await import('../main/index'); // The real production will-quit entry, not a copied helper.

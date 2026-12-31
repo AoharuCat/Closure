@@ -27,7 +27,7 @@ import {
   runWithSecurityAndScopeMiddleware,
   type MainRatingTrackResolver,
   type SessionPermissionMode,
-} from '../../security/securityAndScopeMiddleware';
+} from '@closure/shell-core/security/securityAndScopeMiddleware';
 import type { ToolExecuteResponse, ToolHandler } from './types';
 
 function normalizePathKey(p: string): string {

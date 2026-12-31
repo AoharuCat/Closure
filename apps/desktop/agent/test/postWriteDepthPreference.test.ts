@@ -20,13 +20,12 @@ import {
 import { RunStateStore } from '../src/runtime/runState';
 import { currentChainNodeScope } from '../src/runtime/chainNodeScope';
 import { resolveWorkingStylePreset } from '../src/runtime/workflow/coldStartRouting';
-import {
-  POST_WRITE_DEPTH_LABEL,
-  buildSessionStateSnapshot,
-} from '../src/runtime/workflow/sessionStateNote';
+import { POST_WRITE_DEPTH_LABEL } from '../src/runtime/workflow/creativePreferenceGuidance';
+import { buildSessionStateSnapshot } from '../src/runtime/workflow/sessionStateNote';
 import { registerBuiltinTools } from '../src/tool/builtin';
 import { registry } from '../src/tool/registry';
-import { prepareChapterChainSession, writeChapterTool } from '../src/tool/write-chapter';
+import { writeChapterTool } from '../src/tool/write-chapter';
+import { prepareChapterChainSession } from '../src/tool/writeChapter/prepareChainSession';
 import type { SessionState } from '../src/types';
 import {
   createFiniteChapterWorkflowFixture,

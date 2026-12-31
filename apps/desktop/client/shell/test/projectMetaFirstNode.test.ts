@@ -34,7 +34,7 @@ vi.mock('../main/ipc/backupScheduler', () => ({
 }));
 
 import { registerProjectMetaIpc } from '../main/ipc/projectMetaIpc';
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
 
 const TEST_ROOT = path.join(process.cwd(), 'test-tmp-meta-first-node');
 

@@ -8,14 +8,14 @@ import {
 } from '@closure/shared-contracts/server';
 import type { StudioImageOperationHistory } from '@closure/shared-contracts/contracts/image-studio';
 import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
-import { nativeSourceHash } from '../runtime/piDurable/nativeOperationTool';
-import { withNativeReadonlySnapshot } from '../runtime/piDurable/nativeReadonlySnapshot';
-import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '../runtime/piDurable/nativeSessionPresentationWitness';
-import type { BetterSqliteTransactionContext } from '../runtime/piDurable/sqliteAdapter';
-import { assertProjectRestoreAdmissionOpen } from '../fs/projectWriteLock';
+import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
+import { withNativeReadonlySnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlySnapshot';
+import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '@closure/pi-runtime-host/runtime/piDurable/nativeSessionPresentationWitness';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
+import { assertProjectRestoreAdmissionOpen } from '@closure/storage-engine/fs/projectWriteLock';
 import type { ImageOperationCaller } from './imageOperation';
-import type { ImageActionArtifact } from './imageOperationProjection';
-import { loadStudioState } from './store';
+import type { ImageActionArtifact } from '@closure/media-research/imageStudio/imageOperationProjection';
+import { loadStudioState } from '@closure/media-research/imageStudio/store';
 
 interface ImageRecordOwner {
   actor: string;

@@ -89,13 +89,13 @@ describe('Prompt contracts: multi-review / arc-emergence / arc-audit', () => {
     expect(dimsLine?.trim().split(/\s+/).slice(1)).toHaveLength(9);
 
     expect(raw).toContain('character-hollow-label(空心标签/专业降智)');
-    expect(raw).toContain('未做日常蓄水强行贴脸/越级破冰');
+    expect(raw).toContain('未做日常蓄水强行越级破冰');
     expect(raw).toContain('relationAdvanceCap');
     expect(raw).toContain('罪罚错位强洗白');
     expect(raw).toContain('配角立场反转三条件');
     expect(raw).toContain('vocabulary.forbidden');
-    expect(raw).toContain('reversalThreeConditions');
-    expect(raw).toContain('默认 severity="warn"');
+    expect(raw).toContain('叠撞三条件硬锁或核心承诺升 block');
+    expect(raw).toContain('默认 warn');
   });
 
   it('arc-emergence-agent.yaml documents optional revealLayer enum for growth beats', () => {
@@ -105,17 +105,6 @@ describe('Prompt contracts: multi-review / arc-emergence / arc-audit', () => {
     }
     expect(raw).toContain('revealLayer');
     expect(raw).toContain('未推进不填');
-  });
-
-  it('arc-audit-agent.yaml checks S/A revealLayer curve while respecting flat_impact', () => {
-    const raw = readFileSync(path.join(PROMPTS_DIR, 'arc-audit-agent.yaml'), 'utf-8');
-    expect(raw).toContain('character-arc(');
-    expect(raw).toContain('revealLayer');
-    expect(raw).toContain('L1_hook→L5_resonance');
-    expect(raw).toContain('L1 工具人态');
-    expect(raw).toContain('未经 L2 日常蓄水直跳 L4');
-    expect(raw).toContain('无 L5 羁绊句号蒸发');
-    expect(raw).toContain('flat_impact');
   });
 });
 

@@ -9,7 +9,7 @@
  * classifyTool 默认 'read'（纯 UI 请求零数据读写，三档可用，零 toolPolicy 登记；
  * 无补丁无人审面，无 B01 三处同步）。
  */
-import { notifyUI } from '../toolNotify';
+import { notifyUI } from '@closure/shell-core/core/toolNotify';
 import type { ToolHandler } from './types';
 
 /** prompt 上限（防御畸形超长入参撑爆对话框 UI）。 */

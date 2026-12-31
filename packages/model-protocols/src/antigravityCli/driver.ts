@@ -1,5 +1,5 @@
 import { readNamespaceEnvironment } from '@closure/shared-contracts/contracts/namespace-env';
-import { spawn as nodeSpawn, execFile } from 'node:child_process';
+import { spawn as nodeSpawn } from 'node:child_process';
 import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -235,9 +235,13 @@ export function spawnRealCli(
         platform: process.platform,
         pid: proc.pid,
         taskkill: (pid) => {
-          execFile('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true }, (err) => {
-            if (err === null || err === undefined) return;
-            proc.kill();
+          void terminateProcessTree(pid, {
+            platform: process.platform,
+            isExited: () => exited || proc.exitCode != null || proc.signalCode != null,
+          }).catch(() => {
+            if (!exited && proc.exitCode == null && proc.signalCode == null) {
+              proc.kill();
+            }
           });
         },
         groupKill: (pid) => {

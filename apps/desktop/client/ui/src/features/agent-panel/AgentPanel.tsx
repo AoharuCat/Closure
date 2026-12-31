@@ -2,6 +2,7 @@ import { WorkbenchRecallPanel } from './WorkbenchRecallPanel';
 import { recallNativeEntryId } from './useWorkbenchRecall';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../../shared/store/appStore';
+import { useDeepInquiryStore } from '../../shared/store/deepInquiryStore';
 import type { WorkbenchDraftTarget } from '../../shared/store/panelsSlice';
 import { useI18n } from '../../shared/i18n/useI18n';
 import {
@@ -19,7 +20,7 @@ import {
   MenuPopover,
   Badge,
 } from '../../shared/components/fluent';
-import { AlertBanner } from '../../shared/components/feedback';
+import { AlertBanner, StatusIndicator } from '../../shared/components/feedback';
 import { Portrait } from '../../shared/components/Portrait';
 import { NavIndicator } from '../../shared/components/NavIndicator';
 import { ContentTransition, SlideIn } from '../../shared/components/motion';
@@ -30,7 +31,9 @@ import { AgentMessages } from './AgentMessages';
 import { AgentTurnScrubber } from './AgentTurnScrubber';
 import type { AgentMessagesScrollHandle } from './useAgentMessageScroll';
 import { AgentInput } from './AgentInput';
-import { AgentHistory } from './AgentHistory';
+const AgentHistory = lazy(() =>
+  import('./AgentHistory').then((m) => ({ default: m.AgentHistory })),
+);
 import {
   isDualTrackHybridProject,
   NewSessionTrackButton,
@@ -55,8 +58,12 @@ import { InterruptedWorkBanner } from './InterruptedWorkBanner';
 import { DeepInquiryFocusStrip } from './DeepInquiryFocusStrip';
 import { GatewayClaimUnlockCard } from './GatewayClaimUnlockCard';
 import { ChildInspector } from './ChildInspector';
-import { MethodologyPicker } from './MethodologyPicker';
-import { ResearchPicker } from './ResearchPicker';
+const MethodologyPicker = lazy(() =>
+  import('./MethodologyPicker').then((m) => ({ default: m.MethodologyPicker })),
+);
+const ResearchPicker = lazy(() =>
+  import('./ResearchPicker').then((m) => ({ default: m.ResearchPicker })),
+);
 const DeepCreativeView = lazy(() =>
   import('../deep-creative/DeepCreativeView').then((m) => ({ default: m.DeepCreativeView })),
 );
@@ -66,7 +73,7 @@ import {
   type DeepCreativeHandoffPayload,
 } from '../deep-creative/v2/deepCreativeHandoff';
 import { hasDeepInquiryBridge } from '../../shared/api/deepInquiryApi';
-import { ensureDeepInquiryEventSubscription } from '../../shared/store/deepInquirySlice';
+import { ensureDeepInquiryEventSubscription } from '../../shared/store/deepInquiryStore';
 import { summarizeDeepCreativeBadgeMetrics } from '../../shared/store/deepInquiryMultiOpenHelpers';
 import { AgentFluentIcon } from './fluentAgentIcons';
 import { extractPresentResultFallbackSummary } from './toolMeta';
@@ -79,7 +86,7 @@ import { COMPOSER_BEAM_PALETTES, useComposerBeamStyle } from './composer/compose
 import { useToastStore } from '../../shared/store/toastStore';
 import { ShowcaseReplayPanel } from '../tour/ShowcaseReplayPanel';
 import { getTourCopy } from '../tour/tourSteps';
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 type PanelView = 'chat' | 'history' | 'methodologies' | 'research' | 'deep-creative';
 
@@ -87,12 +94,15 @@ const INBOX_DOC_RE = new RegExp(
   `(${INBOX_UPLOAD_EXTENSIONS.map((ext) => ext.replace('.', '\\.')).join('|')})$`,
   'i',
 );
-const DROP_IMAGE_RE = CHAT_IMAGE_EXT_RE;
 
 /** 识图转述末帧短驻留后自动消隐延迟（ms）。 */
 const IMAGE_RELAY_CLEAR_DELAY_MS = 2000;
 
-export function AgentPanel({ panelVisible = true }: { panelVisible?: boolean } = {}) {
+export const AgentPanel = memo(function AgentPanel({
+  panelVisible = true,
+}: {
+  panelVisible?: boolean;
+} = {}) {
   const {
     agentMessages,
     activeSessionRunning,
@@ -117,13 +127,6 @@ export function AgentPanel({ panelVisible = true }: { panelVisible?: boolean } =
     uploadChatImages,
     loadAgentBgTasks,
     loadInterruptedWork,
-    diRuns,
-    diReadingSessions,
-    diReadingActionBusyBySessionId,
-    diLoadRuns,
-    diLoadReadingSessions,
-    diSetWorkbenchMode,
-    diOpenWorkbenchTick,
   } = useAppStore(
     useShallow((s) => ({
       agentMessages: s.agentMessages,
@@ -150,6 +153,18 @@ export function AgentPanel({ panelVisible = true }: { panelVisible?: boolean } =
       uploadChatImages: s.uploadChatImages,
       loadAgentBgTasks: s.loadAgentBgTasks,
       loadInterruptedWork: s.loadInterruptedWork,
+    })),
+  );
+  const {
+    diRuns,
+    diReadingSessions,
+    diReadingActionBusyBySessionId,
+    diLoadRuns,
+    diLoadReadingSessions,
+    diSetWorkbenchMode,
+    diOpenWorkbenchTick,
+  } = useDeepInquiryStore(
+    useShallow((s) => ({
       diRuns: s.diRuns,
       diReadingSessions: s.diReadingSessions,
       diReadingActionBusyBySessionId: s.diReadingActionBusyBySessionId,
@@ -200,20 +215,15 @@ export function AgentPanel({ panelVisible = true }: { panelVisible?: boolean } =
   } | null>(null);
   const relayClearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
-    const off = subscribeImageRelayProgress((p) => {
-      if (
-        !p ||
-        typeof p.current !== 'number' ||
-        typeof p.total !== 'number' ||
-        !Number.isFinite(p.current) ||
-        !Number.isFinite(p.total) ||
-        p.total <= 0
-      )
-        return;
+    const clearRelayTimer = () => {
       if (relayClearTimerRef.current !== null) {
         clearTimeout(relayClearTimerRef.current);
         relayClearTimerRef.current = null;
       }
+    };
+    const off = subscribeImageRelayProgress((p) => {
+      if (!p || !Number.isFinite(p.current) || !Number.isFinite(p.total) || p.total <= 0) return;
+      clearRelayTimer();
       setImageRelayProgress({ current: p.current, total: p.total });
       if (p.current >= p.total) {
         relayClearTimerRef.current = setTimeout(() => {
@@ -223,10 +233,7 @@ export function AgentPanel({ panelVisible = true }: { panelVisible?: boolean } =
       }
     });
     return () => {
-      if (relayClearTimerRef.current !== null) {
-        clearTimeout(relayClearTimerRef.current);
-        relayClearTimerRef.current = null;
-      }
+      clearRelayTimer();
       off?.();
     };
   }, []);
@@ -250,9 +257,9 @@ export function AgentPanel({ panelVisible = true }: { panelVisible?: boolean } =
 
   const [beamStyle, setBeamStyle] = useComposerBeamStyle();
 
-  const expandLabel = agentExpanded
-    ? t('workspace.collapseWorkbench')
-    : t('workspace.expandWorkbench');
+  const expandLabel = t(
+    agentExpanded ? 'workspace.collapseWorkbench' : 'workspace.expandWorkbench',
+  );
 
   const agentMode = useAppStore((s) => s.agentMode);
   const bgHydrateProjectPath = currentProject?.path;
@@ -397,10 +404,10 @@ export function AgentPanel({ panelVisible = true }: { panelVisible?: boolean } =
     setDraftsOpen(false);
     setRecallOpen(false);
     setRecallSelection({ mode: 'query', requestId: 0 });
-    if (agentSessionId && agentSessionId !== prevPanelSessionIdRef.current) {
-      setView('chat');
-    }
+    const prevSid = prevPanelSessionIdRef.current;
     prevPanelSessionIdRef.current = agentSessionId;
+    if (agentSessionId && agentSessionId !== prevSid)
+      setView((v) => (v === 'deep-creative' && prevSid === null ? v : 'chat'));
   }, [bgHydrateProjectPath, agentSessionId]);
   useEffect(() => {
     if (!draftCreateRequest || draftCreateRequest.sessionId !== agentSessionId) return;
@@ -437,7 +444,7 @@ export function AgentPanel({ panelVisible = true }: { panelVisible?: boolean } =
   useEffect(() => {
     if (!bgHydrateProjectPath || isSandboxShowcase) return;
     if (hasDeepInquiryBridge()) {
-      ensureDeepInquiryEventSubscription(useAppStore);
+      ensureDeepInquiryEventSubscription(useDeepInquiryStore);
       void diLoadRuns();
       void diLoadReadingSessions();
     }
@@ -524,7 +531,7 @@ export function AgentPanel({ panelVisible = true }: { panelVisible?: boolean } =
     if (agentExpanded && view === 'history') setView('chat');
   }, [agentExpanded, view]);
 
-  const hasDropFiles = (e: React.DragEvent<HTMLDivElement>): boolean =>
+  const hasDropFiles = (e: React.DragEvent<HTMLDivElement>) =>
     (e.dataTransfer?.files?.length ?? 0) > 0;
 
   const handleDropzoneDragOver = (e: React.DragEvent<HTMLDivElement>) => {
@@ -547,8 +554,10 @@ export function AgentPanel({ panelVisible = true }: { panelVisible?: boolean } =
     }
     const files = Array.from(e.dataTransfer.files);
     const docs = files.filter((f) => INBOX_DOC_RE.test(f.name));
-    const images = files.filter((f) => DROP_IMAGE_RE.test(f.name));
-    const rejected = files.filter((f) => !INBOX_DOC_RE.test(f.name) && !DROP_IMAGE_RE.test(f.name));
+    const images = files.filter((f) => CHAT_IMAGE_EXT_RE.test(f.name));
+    const rejected = files.filter(
+      (f) => !INBOX_DOC_RE.test(f.name) && !CHAT_IMAGE_EXT_RE.test(f.name),
+    );
     if (rejected.length > 0) {
       showToast(
         t('agent.dropzoneRejected', {
@@ -902,11 +911,17 @@ export function AgentPanel({ panelVisible = true }: { panelVisible?: boolean } =
             className="agent-panel-subview-host"
           >
             {view === 'history' ? (
-              <AgentHistory onClose={() => setView('chat')} />
+              <Suspense fallback={null}>
+                <AgentHistory onClose={() => setView('chat')} />
+              </Suspense>
             ) : view === 'methodologies' ? (
-              <MethodologyPicker onClose={() => setView('chat')} />
+              <Suspense fallback={null}>
+                <MethodologyPicker onClose={() => setView('chat')} />
+              </Suspense>
             ) : view === 'research' ? (
-              <ResearchPicker key={bgHydrateProjectPath} onClose={() => setView('chat')} />
+              <Suspense fallback={null}>
+                <ResearchPicker key={bgHydrateProjectPath} onClose={() => setView('chat')} />
+              </Suspense>
             ) : view === 'deep-creative' ? (
               <Suspense fallback={null}>
                 <DeepCreativeView onClose={() => setView('chat')} />
@@ -958,29 +973,28 @@ export function AgentPanel({ panelVisible = true }: { panelVisible?: boolean } =
             <DeepInquiryFocusStrip />
             <GatewayClaimUnlockCard />
             {imageRelayProgress && (
-              <div className="agent-relay-progress" role="status">
-                <AgentFluentIcon
-                  name="progress_activity"
-                  className="agent-relay-progress-icon closure-agent-spin"
-                />
-                <span className="agent-relay-progress-text">
-                  {t('agent.imageRelayProgress', {
-                    current: imageRelayProgress.current,
-                    total: imageRelayProgress.total,
-                  })}
-                </span>
-              </div>
+              <StatusIndicator
+                status="running"
+                role="status"
+                className="agent-relay-progress"
+                label={t('agent.imageRelayProgress', {
+                  current: imageRelayProgress.current,
+                  total: imageRelayProgress.total,
+                })}
+              />
             )}
             {pendingSummaryBase.questions > 0 && (
               <div className="agent-pending-summary" role="status">
-                <button
+                <Button
+                  appearance="transparent"
+                  size="small"
                   type="button"
                   className="agent-pending-summary-segment"
                   onClick={handlePendingSummaryLocate}
                 >
                   <AgentFluentIcon name="pending_actions" />
                   {t('agent.pendingSummaryQuestion', { count: pendingSummaryBase.questions })}
-                </button>
+                </Button>
               </div>
             )}
             <AgentTurnScrubber
@@ -1156,10 +1170,12 @@ export function AgentPanel({ panelVisible = true }: { panelVisible?: boolean } =
               !(view === 'chat' && agentExpanded && historyRailOpen && !recallOpen) || undefined
             }
           >
-            <AgentHistory onClose={() => setHistoryRailOpen(false)} keepOpenOnQuote />
+            <Suspense fallback={null}>
+              <AgentHistory onClose={() => setHistoryRailOpen(false)} keepOpenOnQuote />
+            </Suspense>
           </aside>
         </SlideIn>
       </div>
     </div>
   );
-}
+});

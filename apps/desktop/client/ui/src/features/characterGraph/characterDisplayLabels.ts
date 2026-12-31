@@ -1,4 +1,9 @@
-import type { GraphTranslator } from './uiTypes';
+import type { ReadContextH, ReadContextPov, ReadContextT } from '@closure/shared-contracts';
+import type {
+  CharacterGraphBootstrap,
+  CharacterGraphCharacterChoices,
+} from '@closure/shared-contracts/contracts/character-graph-bridge';
+import type { GraphContextOptions, GraphTranslator } from './uiTypes';
 
 export interface CharacterLabelCandidate {
   readonly id: string;
@@ -85,4 +90,39 @@ export function formatCharacterActionLabel(
   }
   const fallback = t('actionForCharacter', { action, name: displayLabel, id: '' });
   return fallback.replace(/\s*[（(]\s*[)）]\s*$/, '');
+}
+
+/** Map native graph bootstrap horizon/time/POV options into localized dropdown labels. */
+export function buildQualifiedGraphLabels(
+  bootstrap: Extract<CharacterGraphBootstrap, { status: 'available' }>,
+  characters: CharacterGraphCharacterChoices,
+  t: GraphTranslator,
+  hasSelection: boolean,
+): GraphContextOptions {
+  const byId = new Map(characters.characters.map((i) => [i.card.id, i.card.name]));
+  const horizon = (v: ReadContextH) =>
+    v.kind === 'chapter-bounded'
+      ? t(v.includeTargetPreEdit ? 'hChapterPreEdit' : 'hChapter', { ordinal: v.targetOrdinal })
+      : v.kind === 'whole-book-author-plan'
+        ? t('hAuthorPlan')
+        : t('nativeUnavailableReason', { reason: v.reason });
+  const time = (v: ReadContextT) =>
+    v.kind === 'ordinal-bound'
+      ? t(hasSelection ? 'recordOrderBound' : 'tOrdinal', { point: v.ceiling })
+      : v.kind === 'actual-ordinal-bound'
+        ? t('tActualOrdinal', { point: v.point })
+        : v.reason === 'author-story-time-unspecified'
+          ? t('tAuthorStoryTimeUnspecified')
+          : t('tUnknown', { reason: v.reason });
+  const pov = (v: ReadContextPov) =>
+    v.kind === 'character'
+      ? t('povCharacter', { name: (v.cardId ? byId.get(v.cardId) : undefined) ?? v.subjectId })
+      : v.kind === 'unavailable'
+        ? t('nativeUnavailableReason', { reason: v.reason })
+        : t(`pov.${v.kind}`);
+  return {
+    horizons: bootstrap.options.horizons.map((i) => ({ value: i.ref, label: horizon(i.value) })),
+    times: bootstrap.options.times.map((i) => ({ value: i.ref, label: time(i.value) })),
+    viewpoints: bootstrap.options.viewpoints.map((i) => ({ value: i.ref, label: pov(i.value) })),
+  };
 }

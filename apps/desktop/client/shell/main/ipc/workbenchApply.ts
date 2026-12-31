@@ -8,14 +8,18 @@ import {
   shouldExcludeChapterFromTrack,
   type CreativeFieldKey,
 } from '@closure/shared-contracts';
-import { withProjectLock } from '../fs/projectWriteLock';
-import { assertStrictlyInside, assertWithinProject, assertWritableSafePath } from './pathGuard';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
+import {
+  assertStrictlyInside,
+  assertWithinProject,
+  assertWritableSafePath,
+} from '@closure/shell-core/core/pathGuard';
 import {
   readProjectChapterTrackMetadata,
   resolveProjectEffectiveRatingTrack,
-} from './showcaseExecutionPolicy';
-import { getDb } from '../db/index';
-import { getProject, listProjects } from '../db/projectRepository';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { getDb } from '@closure/storage-engine/db';
+import { getProject, listProjects } from '@closure/storage-engine/db/projectRepository';
 import {
   collectProjectAdultMaterialRelKeys,
   collectProjectAdultVisualAssetRelKeys,
@@ -23,7 +27,7 @@ import {
   hasRestrictedFrontmatterDocument,
   isProjectFileAdultRestricted,
   isRestrictedAdultRelativePath,
-} from './toolHandlers/restrictedBlockSanitizer';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
 import { scheduleBestEffortSdkNwmPostWriteRefresh } from '../graphRag/applicationProduction';
 import {
   assertNativeChapterSourceCurrent,
@@ -32,7 +36,7 @@ import {
   nativeSettingFileMutation,
   readNativeChapterProjectDocumentWithSha,
 } from '../runtime/nativeChapterSourceReceipt';
-import { readNativeConsumedFile } from '../runtime/nativeConsumedFiles';
+import { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
 import { effectApplied } from './toolHandlers/effectEvidence';
 import { preflightAndApplyFieldPatches } from './toolHandlers/nativeCreativeFieldApply';
 import type { ToolHandler, ToolHandlerContext, ToolExecuteResponse } from './toolHandlers/types';
@@ -424,8 +428,8 @@ export async function applyWorkbenchDescription(
       const [{ atomicWriteFileSync }, { snapshotToLocalHistory }, { notifyUI }] = await Promise.all(
         [
           import('@closure/shared-contracts/fs/atomicWrite'),
-          import('../fs/localHistory'),
-          import('./toolNotify'),
+          import('@closure/storage-engine/fs/localHistory'),
+          import('@closure/shell-core/core/toolNotify'),
         ],
       );
       const shouldRecordSettingMutation =

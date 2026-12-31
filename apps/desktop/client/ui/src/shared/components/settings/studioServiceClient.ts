@@ -1,4 +1,5 @@
 import type { ApiKeyEntry, ModelConfig } from '@closure/shared-contracts';
+import { getDesktopNamespace } from '../../api/callDesktop';
 import { MODEL_CAPS, MODEL_ORDER } from '@closure/novelai-core/params';
 import { readTypedStorage, STORAGE_KEYS } from '../../store/storage';
 
@@ -128,15 +129,9 @@ export async function sendStudioGlobalCommand<T = unknown>(
   options?: { throwOnFailure?: boolean },
 ): Promise<T | null> {
   try {
-    const api = (
-      window as unknown as {
-        closureDesktop?: {
-          imageStudio?: {
-            request?: (req: unknown) => Promise<StudioGlobalCommandWireResult<T>>;
-          };
-        };
-      }
-    ).closureDesktop?.imageStudio;
+    const api = getDesktopNamespace('imageStudio') as
+      | { request?: (req: unknown) => Promise<StudioGlobalCommandWireResult<T>> }
+      | undefined;
     if (typeof api?.request !== 'function') return null;
     const result = await api.request({ action: 'global-command', name, input });
     if (result?.ok) return result.data ?? null;

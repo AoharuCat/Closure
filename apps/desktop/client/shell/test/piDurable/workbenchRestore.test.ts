@@ -1,15 +1,15 @@
 // Actual in-memory native cancellation issuer; no Harness/provider/App/process.
 import { afterEach, expect, it, vi } from 'vitest';
-vi.mock('../../main/db/index', async (original) => {
-  const actual = await original<typeof import('../../main/db/index')>();
+vi.mock('@closure/storage-engine/db', async (original) => {
+  const actual = await original<typeof import('@closure/storage-engine/db')>();
   return {
     ...actual,
     closeDb: () => undefined,
   };
 });
-import { BetterSqliteAdapter } from '../../main/runtime/piDurable/sqliteAdapter';
-import { applyClosurePiHostSchema } from '../../main/runtime/piDurable/hostSchema';
-import { ClosurePiAuthority } from '../../main/runtime/piDurable/authority';
+import { BetterSqliteAdapter } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
+import { applyClosurePiHostSchema } from '@closure/pi-runtime-host/runtime/piDurable/hostSchema';
+import { ClosurePiAuthority } from '@closure/pi-runtime-host/runtime/piDurable/authority';
 import { invalidateWorkbenchRestoreOwners } from '../../main/runtime/piDurable/workbenchRestore';
 const opened: BetterSqliteAdapter[] = [];
 afterEach(async () => {

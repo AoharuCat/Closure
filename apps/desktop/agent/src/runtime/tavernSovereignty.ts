@@ -55,6 +55,9 @@ export const TAVERN_PROTECTED_CORE_SLOTS = [
   'plot_outline_goal',
   'address_matrix',
   'chapter_author_notes',
+  'author_taste_profile',
+  'author_pulse',
+  'depiction_memory_coordinates',
   'tool_protocol',
   'json_schema_contract',
   'phase1_self_check_protocol',
@@ -161,6 +164,15 @@ const AUDIT_DIMENSION_LABELS: Readonly<Record<string, string>> = Object.freeze({
   paragraph_length: '段落长度与换行节奏（paragraph_length）',
   pov: '叙事视点偏好（pov）',
   intimacy_scale: '亲密描写尺度（intimacy_scale）',
+  'drama-quality': '过门戏剧强度豁免（drama-quality）',
+  pacing: '节奏推进效率豁免（pacing）',
+  redundancy: '偏爱重复描写豁免（redundancy，转审新细节递进）',
+  static_exposition_stall: '静态思辨停滞豁免（static_exposition_stall，转审观点交锋）',
+  polarity_turn: '强极性反转豁免（polarity_turn）',
+  seam_indulgence: '主干缝隙私货豁免（seam_indulgence）',
+  efficiency: '双重要效率剪刀豁免（efficiency）',
+  word_budget: '双重要字数上限豁免（word_budget）',
+  climax_beat_indulgence: '双重要后半拍倾泻豁免（climax_beat_indulgence）',
 });
 
 const PROSE_AUDIT_RELAX_TRIGGERS: ReadonlySet<string> = new Set([
@@ -183,6 +195,15 @@ const PROSE_AUDIT_RELAX_TRIGGERS: ReadonlySet<string> = new Set([
   'paragraph_length_yield',
   'pov_yield',
   'intimacy_scale_yield',
+  'drama-quality',
+  'pacing',
+  'redundancy',
+  'static_exposition_stall',
+  'polarity_turn',
+  'seam_indulgence',
+  'efficiency',
+  'word_budget',
+  'climax_beat_indulgence',
 ]);
 
 /** Returns true if a slot identifier targets an immutable Closure `protected_core` invariant. */
@@ -288,26 +309,30 @@ export function readTavernSovereigntyFromArtifacts(
   };
 }
 
-/** Resolve relaxed audit dimensions from `run.artifacts`, supporting both full runtime and direct array. */
+/** Resolve relaxed audit dimensions from `run.artifacts`, merging sovereignty yield and standalone authorial dims. */
 export function resolveRelaxedAuditDimensionsFromArtifacts(
   artifacts?: Readonly<Record<string, unknown>> | null,
 ): string[] {
   if (!artifacts) return [];
   const runtime = readTavernSovereigntyFromArtifacts(artifacts);
-  if (runtime) return resolveEffectiveRelaxedAuditDimensions(runtime);
   const direct = artifacts[TAVERN_RELAXED_AUDIT_DIMENSIONS_ARTIFACT_KEY];
-  if (!Array.isArray(direct)) return [];
   const seen = new Set<string>();
   const out: string[] = [];
-  for (const item of direct) {
-    if (typeof item !== 'string') continue;
-    const trimmed = item.trim();
-    if (!trimmed || isProtectedCoreSlot(trimmed)) continue;
+  const push = (raw: unknown) => {
+    if (typeof raw !== 'string') return;
+    const trimmed = raw.trim();
+    if (!trimmed || isProtectedCoreSlot(trimmed)) return;
     const canonical = normalizeNegotiableClosureSlot(trimmed) ?? trimmed;
     if (!seen.has(canonical)) {
       seen.add(canonical);
       out.push(canonical);
     }
+  };
+  if (runtime) {
+    for (const dim of resolveEffectiveRelaxedAuditDimensions(runtime)) push(dim);
+  }
+  if (Array.isArray(direct)) {
+    for (const item of direct) push(item);
   }
   return out;
 }

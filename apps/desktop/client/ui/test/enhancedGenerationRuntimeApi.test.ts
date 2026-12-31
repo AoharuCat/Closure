@@ -1,6 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EnhancedGenerationRuntimeApi, EnhancedRuntimeGoal } from '@closure/shared-contracts';
-import { enhancedGenerationRuntimeApi as api } from '../src/shared/api/enhancedGenerationRuntime';
+import {
+  enhancedGenerationRuntimeApi as api,
+  extractEnhancedRuntimeControlErrorCode,
+  formatEnhancedRuntimeError,
+} from '../src/shared/api/enhancedGenerationRuntime';
+import { _seedI18nMessagesForTest, translate } from '../src/shared/i18n/useI18n';
+import zhAgentRaw from '../src/shared/i18n/zh-CN/agent.yaml?raw';
+import { renderAgentErrorMessage } from '../src/shared/utils/agentErrorDisplay';
+import { loadYamlDocument } from '../src/shared/utils/yaml';
 const operation = { projectPath: '/work', sessionId: 'native', originalRequestId: 'request' };
 const ref = { operation, goalKey: 'host-issued' };
 const goal: EnhancedRuntimeGoal = {
@@ -110,5 +118,18 @@ describe('enhanced runtime renderer API boundary', () => {
   it('has no fallback when the real preload capability is absent', async () => {
     Object.defineProperty(window, 'closureDesktop', { configurable: true, value: undefined });
     await expect(api.readGoal({ ref })).rejects.toThrow('bridge-unavailable');
+  });
+  it('maps enhanced-generation:source-drifted to plain-language guidance', () => {
+    _seedI18nMessagesForTest('zh-CN', loadYamlDocument(zhAgentRaw) as Record<string, unknown>);
+    const tZh = (key: string) => translate('zh-CN', key);
+    expect(extractEnhancedRuntimeControlErrorCode('enhanced-generation:source-drifted')).toBe(
+      'source-drifted',
+    );
+    const formatted = formatEnhancedRuntimeError('source-drifted', tZh);
+    expect(formatted).toContain('核实结果');
+    expect(formatted).not.toContain('source-drifted');
+    expect(renderAgentErrorMessage('Error: enhanced-generation:source-drifted', tZh)).toBe(
+      formatted,
+    );
   });
 });

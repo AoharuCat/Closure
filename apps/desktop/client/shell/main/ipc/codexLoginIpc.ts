@@ -17,13 +17,13 @@ import {
   inspectCodexConfigPublication,
   readSavedCodexLoginConnection,
   setCodexLoginConnectionChangeHandler,
-} from './configIpc';
+} from '../config/codexConfigPublication';
 import {
   closeDesktopCodexDedicatedLogin,
   getDesktopCodexDedicatedLogin,
   installDesktopCodexLoginConnections,
 } from '../runtime/cliBridge/codexManagedAuthDesktop';
-import { getLogger } from '../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import { discoverCodexImageCatalog } from '../runtime/cliBridge/codex/imageDiscovery';
 import { defineGuardedIpcDomain } from '../security/guardedIpc';
 

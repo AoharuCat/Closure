@@ -2,11 +2,12 @@ import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
-import { ClosurePiAuthority } from './authority';
-import { BetterSqliteAdapter } from './sqliteAdapter';
+import { ClosurePiAuthority } from '@closure/pi-runtime-host/runtime/piDurable/authority';
+import { BetterSqliteAdapter } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import { WorkbenchDraftStore } from './workbenchDrafts';
-import { openClosurePiStorage } from './storage';
-import type { NativeRestoreWriteOwner } from './nativeRestoreAuthorWrite';
+import { openClosurePiStorage } from '@closure/pi-runtime-host/runtime/piDurable/storage';
+import { invalidateNativeDurableCachesForProject } from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlyCacheState';
+import type { NativeRestoreWriteOwner } from '@closure/pi-runtime-host/runtime/piDurable/nativeRestoreAuthorWrite';
 /** Existing native cancellation issuer only. No Harness, schema migration, task recovery or source clock. */
 export async function invalidateWorkbenchRestoreOwners(
   adapter: BetterSqliteAdapter,
@@ -117,6 +118,7 @@ export async function releaseNativeRestoreLatch(owner: NativeRestoreWriteOwner):
     openMode: 'existing-only',
     ownerId: `desktop-main:${owner.projectPath}`,
   });
+  invalidateNativeDurableCachesForProject(owner.projectPath);
   try {
     await storage.adapter.transactionSyncQueued((tx) => {
       const row = tx.getSync<{ latched: number; reason: string | null }>(
@@ -139,5 +141,6 @@ export async function releaseNativeRestoreLatch(owner: NativeRestoreWriteOwner):
     });
   } finally {
     await storage.storage.close(BACKGROUND_CONTEXT);
+    invalidateNativeDurableCachesForProject(owner.projectPath);
   }
 }

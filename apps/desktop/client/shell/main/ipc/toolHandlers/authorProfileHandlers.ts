@@ -3,140 +3,33 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { foldPathForDenyOrKey } from '@closure/shared-contracts';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
-import { resolveClosureConfigDir } from '../../bootstrap/closureUserDirs';
-import { getLogger } from '../../logger';
+import {
+  _setAuthorProfilePathForTest,
+  getAuthorProfilePath,
+  sanitizeProfileNoteLines,
+} from '@closure/shell-core/core/authorProfilePure';
+export { _setAuthorProfilePathForTest, getAuthorProfilePath, sanitizeProfileNoteLines };
+import { resolveClosureConfigDir } from '@closure/shell-core/bootstrap/closureUserDirs';
+import { getLogger } from '@closure/shell-core/logger';
 import type { ToolHandler } from './types';
 import { effectApplied } from './effectEvidence';
-import { withProjectLock } from '../../fs/projectWriteLock';
-import { readNativeConsumedFile } from '../../runtime/nativeConsumedFiles';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
+import { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
 import { nativeAuthorProfileSourceMutation } from '../../runtime/nativeChapterSourceReceipt';
 
-let authorProfilePathOverride: string | null = null;
-
-/** Test override for the author-profile file path（mirror _setCraftKbUserDirForTest）。 */
-export function _setAuthorProfilePathForTest(filePath: string | null): void {
-  authorProfilePathOverride = filePath;
-}
-
-/** 作者档案文件：`<configDir>/author_profile.md`（Win/Mac `~/.closure/author_profile.md`，Linux `$XDG_CONFIG_HOME/closure/author_profile.md`）。 */
-export function getAuthorProfilePath(): string {
-  return authorProfilePathOverride ?? path.join(resolveClosureConfigDir(), 'author_profile.md');
-}
-
-/**
- * Entry 文本：`## YYYY-MM-DD HH:mm\n<note>\n`（本地时间，分钟粒度——同分钟多条是合法的）。
- */
-export function formatAuthorProfileEntry(note: string, at: Date = new Date()): string {
-  const pad = (n: number): string => String(n).padStart(2, '0');
-  const stamp = `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())} ${pad(at.getHours())}:${pad(at.getMinutes())}`;
-  return `## ${stamp}\n${note}\n`;
-}
-
-/**
- * 读档案当前内容（result-object，mirror readSettingMdFile CR-08-16-110）：`ok:true` 且
- * `content` 缺省 = 文件不存在（合法空起步）；`ok:false` = 文件存在但读不了（EACCES/EISDIR）
- * ——调用方不可把读不了当不存在。
- */
-type ReadAuthorProfileResult = { ok: true; content?: string } | { ok: false; reason: string };
-function readAuthorProfileFile(filePath: string): ReadAuthorProfileResult {
-  try {
-    if (!existsSync(filePath)) return { ok: true };
-    return { ok: true, content: readFileSync(filePath, 'utf-8') };
-  } catch (err) {
-    const reason = err instanceof Error ? err.message : String(err);
-    getLogger().warn({ err: reason, filePath }, '[author_profile] profile read failed');
-    return { ok: false, reason };
-  }
-}
-
-/**
- * 现档案尾部末 1 条 entry（最后一个 `## ` 段；无任何 entry 形态内容则空串）——suggest 档
- * envelope 的 before 面与 after 预览的上下文。
- */
-export function extractLastEntry(content: string): string {
-  if (!content) return '';
-  const idx = content.lastIndexOf('\n## ');
-  if (idx >= 0) return content.slice(idx + 1).trim();
-  // 无换行引导的 `## `：唯一 entry 恰在文件头。
-  return content.trim().startsWith('## ') ? content.trim() : '';
-}
-
-/** Entry 间分隔（保证 entry 间至少一个空行，至多两个——纯排版，无语义）。 */
-function entrySeparator(previous: string): string {
-  if (previous.length === 0) return '';
-  return previous.endsWith('\n') ? '\n' : '\n\n';
-}
-
-/**
- * CR-012（8.6 BMad CR）：note 行首 `#`（含缩进后 `#`，markdown 标题形态）转义——note 里混入
- * `## ` 行会伪造 entry 分段头，extractLastEntry（lastIndexOf('\n## ')）会误截到 note 内部而非
- * 真实末条 entry，破坏「一条 note = 一个 `## ` 段」不变式。逐行把行首 `#` 串转义为 `\#`（渲染时
- * 还原为字面 #，观察内容不丢）；幂等（转义后行首是 `\`，再跑不重复转义）。
- */
-export function sanitizeProfileNoteLines(note: string): string {
-  return note
-    .split('\n')
-    .map((line) =>
-      line.replace(
-        /^(\s*)(#+)/,
-        (_m, ws: string, hashes: string) =>
-          ws +
-          hashes
-            .split('')
-            .map((h) => `\\${h}`)
-            .join(''),
-      ),
-    )
-    .join('\n');
-}
+import {
+  appendAuthorProfileNote,
+  entrySeparator,
+  extractLastEntry,
+  formatAuthorProfileEntry,
+  readAuthorProfileFile,
+} from '@closure/storage-engine/fs/authorProfileStore';
+export { appendAuthorProfileNote, extractLastEntry, formatAuthorProfileEntry };
 
 /** 追加后尾部预览（suggest 档 after 面）：before entry + 新 entry（display-only，非载荷）。 */
 function previewTail(lastEntry: string, newEntry: string): string {
   const trimmedNew = newEntry.trim();
   return lastEntry ? `${lastEntry}\n\n${trimmedNew}` : trimmedNew;
-}
-
-/**
- * Persist core（native auto leaf 与 author Apply 共用）：mkdir → 读当前 → 追加 dated entry（缺文件 = 合法空起步
- * 首条创建）。appendFileSync 真·追加——绝不重写既有内容（防覆盖作者手改）。永不 throw
- * （失败返 `{ok:false, reason}`）。
- */
-export function appendAuthorProfileNote(
-  note: string,
-  at: Date = new Date(),
-  beforeWrite?: () => void,
-): { ok: true; filePath: string } | { ok: false; reason: string; effectUncertain?: true } {
-  const trimmed = sanitizeProfileNoteLines(note.trim());
-  if (!trimmed || trimmed.length > 4000)
-    return { ok: false, reason: 'note 必须是 1–4000 字符的观察笔记' };
-
-  const filePath = getAuthorProfilePath();
-  let attempted = false;
-  try {
-    mkdirSync(path.dirname(filePath), { recursive: true });
-    const entry = formatAuthorProfileEntry(trimmed, at);
-    if (!existsSync(filePath)) {
-      beforeWrite?.();
-      attempted = true;
-      atomicWriteFileSync(filePath, entry, 'utf-8');
-      return { ok: true, filePath };
-    }
-    const read = readAuthorProfileFile(filePath);
-    if (!read.ok) {
-      return {
-        ok: false,
-        reason: `无法读取当前档案（${read.reason}）——请检查文件权限，或确认它是常规文件`,
-      };
-    }
-    beforeWrite?.();
-    attempted = true;
-    appendFileSync(filePath, `${entrySeparator(read.content ?? '')}${entry}`, 'utf-8');
-    return { ok: true, filePath };
-  } catch (err) {
-    const reason = err instanceof Error ? err.message : String(err);
-    getLogger().warn({ err: reason, filePath }, '[author_profile] append failed');
-    return { ok: false, reason, ...(attempted ? { effectUncertain: true as const } : {}) };
-  }
 }
 
 /**
@@ -171,13 +64,13 @@ export const authorProfileUpdateHandler: ToolHandler = async ({
         qualifyAuthorProfileTarget,
         withAuthorProfileScope,
         AuthorProfileScopeRefusal,
-      } = await import('../../runtime/researchAuthor/authorProfileScope');
+      } = await import('@closure/pi-runtime-host/runtime/researchAuthor/authorProfileScope');
       const { nativeDialoguePorts } = await import('../../runtime/piDurable/dialogueHostRegistry');
       const { currentNativeToolOccurrence } = await import(
         '../../runtime/piDurable/nativeOperationTool'
       );
       const { withWorkbenchWriteGuard } = await import(
-        '../../runtime/piDurable/workbenchWriteGuard'
+        '@closure/shell-core/core/workbenchWriteGuard'
       );
       const target = captureAuthorProfileTarget();
       const profileLockPath = foldPathForDenyOrKey(path.resolve(target.profilePath));

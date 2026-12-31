@@ -9,10 +9,12 @@ const { handleGenerateTextMock, loadProjectSpy } = vi.hoisted(() => ({
   loadProjectSpy: vi.fn(),
 }));
 
-vi.mock('../main/ipc/configIpc', () => ({
+vi.mock('@closure/shell-core/config/taskModelSlots', () => ({
   readTaskModelSlots: vi.fn(() => ({
     'writer-draft': { keyId: 'k-test', modelId: 'claude-test-model' },
   })),
+}));
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: vi.fn(() => ({
     keys: [
       {
@@ -57,7 +59,7 @@ vi.mock('../main/sync', async (importOriginal) => {
   };
 });
 
-import { resetGroundedDrawContextCacheForTests } from '../main/runtime/cocreationDrawContextCache';
+import { resetGroundedDrawContextCacheForTests } from '@closure/creative-domains/runtime/cocreationDrawContextCache';
 import {
   createProductionDrawVariantGenerator,
   loadGroundedDrawContextForProject,
@@ -65,8 +67,8 @@ import {
 import {
   buildSisterColumnarTurnPrompt,
   shouldAttachInquiryCacheControl,
-} from '../main/runtime/deepInquiryKvHelpers';
-import { getDeepInquiryModelDriver } from '../main/runtime/deepInquiry/modelDriver';
+} from '@closure/creative-domains/runtime/deepInquiryKvHelpers';
+import { getDeepInquiryModelDriver } from '@closure/creative-domains/runtime/deepInquiry/modelDriver';
 
 describe('Draw Mode & DeepInquiry KV-Cache prefix stability + generational cache (P1-10)', () => {
   const tempDirs: string[] = [];

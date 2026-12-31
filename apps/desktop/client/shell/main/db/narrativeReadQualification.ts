@@ -1,5 +1,5 @@
 import path from 'node:path';
-import type { SettingLinkSource } from './settingLinkSource';
+import type { SettingLinkSource } from '@closure/storage-engine/db/settingLinkSource';
 import type { MaterialExtractionEvidence, MaterialReadEvidence } from './retrievalMaterialEvidence';
 import { setImmediate as yieldToCaller } from 'node:timers/promises';
 import { createHash } from 'node:crypto';
@@ -24,6 +24,7 @@ import {
   type CardStageResolutionContext,
   type ChapterTrackMetadata,
   type CustomTableEvalSnapshotMap,
+  type DerivedQualification,
   type EffectiveRatingTrack,
   type EffectiveRatingTrackDecision,
   type EntryHit,
@@ -33,20 +34,23 @@ import {
   type SourceRef,
 } from '@closure/shared-contracts';
 import { buildChunkIndexText } from '@closure/shared-contracts/server';
-import { readCardSchemaOptionalSync } from './cardSchemaReader';
+import { readCardSchemaOptionalSync } from '@closure/storage-engine/db/cardSchemaReader';
 import {
   buildProjectChapterTrackMap,
   resolveProjectEffectiveRatingTrack,
-} from '../ipc/showcaseExecutionPolicy';
-import type { RerankEvidence } from '../model/localReranker/types';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
+import type { RerankEvidence } from '@closure/shell-core/model/localReranker/types';
 import type { ToolHandlerContext } from '../ipc/toolHandlers/types';
-import { readReadContextProjectFacts } from '../runtime/piDurable/readContextProjectFacts';
-import { getDb, isDbOpen } from './index';
+import {
+  hasResolvedEpisodeRefs,
+  readReadContextProjectFacts,
+} from '@closure/storage-engine/fs/readContextProjectFacts';
+import { getDb, isDbOpen } from '@closure/storage-engine/db';
 import {
   getCustomWorldTable,
   listCustomWorldTables,
   projectCustomWorldTableAtStoryTime,
-} from './worldCustomTablesRepository';
+} from '@closure/storage-engine/db/worldCustomTablesRepository';
 import {
   latestPublishedWorldGeneration,
   listChapterSummaries,
@@ -56,13 +60,28 @@ import { buildChapterSummaryBodyText, chapterSummaryEntryId } from './chapterSum
 import { qualifyChapterIndexStage } from './chapterIndexQualification';
 import { readChapterSourceChecked, readChapterSynopsis } from './chapterChunkIndexer';
 import {
+  createObserveSourceLivePassCache,
   observeSourceLive,
   qualifyDerived,
   qualifySource,
   assertQualifiedSourceReadsCurrent,
   resolveProjectWorkIdentity,
+  verifyChapterSummaryProjectDocumentBinding,
+  verifyWorldGenerationProjectDocumentBinding,
 } from '../fs/sourceObserver';
-import { readPackageBOrdinalDomainRegistrations } from '../narrativeTime/packageBOrdinalDomains';
+import {
+  anchorReadProjectDocWithScope,
+  classifyReadBasisProjectDoc,
+  parseSummaryBasisJson,
+  prepareReadBasisAnchoring,
+} from './chapterSummaryBasisHelper';
+import { stripAdultFieldsFromAssetCard } from './narrativeAssetCardRedaction';
+export { stripAdultFieldsFromAssetCard };
+import { runWithPathGuardFlightMemo } from '@closure/shell-core/core/pathGuard';
+import { snapshotClosureEntry, withSettledAbortScope } from './archiveGuardAbortScope';
+import { readPackageBOrdinalDomainRegistrationsViaPort } from '@closure/shell-core/core/dbRuntimePorts';
+import { captureNativeOriginalRequestBookendForProject } from '@closure/shell-core/core/nativeDialoguePorts';
+import type { readPackageBOrdinalDomainRegistrations as ReadPackageBOrdinalDomainRegistrations } from '../narrativeTime/packageBOrdinalDomains';
 import type { PackageBCapturedActualTimeFact } from '../narrativeTime/packageBSourceCapture';
 import {
   canonicalAssetCardBody,
@@ -74,7 +93,7 @@ import {
   type AssetCardSource,
   type AssetCardRepresentation,
 } from './assetCardSource';
-import { readNativeChapterProjectDocumentWithSha } from '../runtime/nativeChapterSourceReceipt';
+import { readNativeChapterProjectDocumentWithShaReadonly } from '@closure/storage-engine/fs/nativeProjectDocument';
 
 export type ChapterFactWithEpisodeRefs = {
   id: string;
@@ -92,32 +111,28 @@ export function enrichFactsWithEpisodeRefs(
   facts: FactsWithEpisodes | undefined,
 ): FactsWithEpisodes | undefined {
   const chapters = facts?.novelChapters;
-  if (!facts || !chapters?.length || chapters.some((ch) => Array.isArray(ch.episodeRefs)))
-    return facts;
+  if (!facts || !chapters?.length || hasResolvedEpisodeRefs(facts)) return facts;
+  if (chapters.some((ch) => Array.isArray(ch.episodeRefs))) return facts;
   try {
-    const rawChapters = (
-      readNativeChapterProjectDocumentWithSha(projectDir).doc.novel as
-        | { chapters?: unknown }
-        | undefined
-    )?.chapters;
-    if (!Array.isArray(rawChapters)) return facts;
+    const novel = readNativeChapterProjectDocumentWithShaReadonly(projectDir).doc.novel as
+      | { chapters?: unknown }
+      | undefined;
+    if (!Array.isArray(novel?.chapters)) return facts;
     const refsById = new Map<string, string[]>();
-    for (const raw of rawChapters) {
+    for (const raw of novel.chapters) {
       if (!raw || typeof raw !== 'object') continue;
       const { id, episodeRefs } = raw as { id?: unknown; episodeRefs?: unknown };
-      if (typeof id === 'string' && Array.isArray(episodeRefs)) {
-        const refs = episodeRefs.filter((v): v is string => typeof v === 'string' && v.length > 0);
-        if (refs.length > 0) refsById.set(id, refs);
-      }
+      if (typeof id !== 'string' || !Array.isArray(episodeRefs)) continue;
+      const refs = episodeRefs.filter((v): v is string => typeof v === 'string' && v.length > 0);
+      if (refs.length > 0) refsById.set(id, refs);
     }
-    return refsById.size === 0
-      ? facts
-      : {
-          ...facts,
-          novelChapters: chapters.map((ch) =>
-            refsById.has(ch.id) ? { ...ch, episodeRefs: refsById.get(ch.id) } : ch,
-          ),
-        };
+    if (refsById.size === 0) return facts;
+    return {
+      ...facts,
+      novelChapters: chapters.map((ch) =>
+        refsById.has(ch.id) ? { ...ch, episodeRefs: refsById.get(ch.id) } : ch,
+      ),
+    };
   } catch {
     return facts;
   }
@@ -132,10 +147,10 @@ export function isFutureExclusiveAssetCard(
   if (context.h.kind !== 'chapter-bounded' || context.pov.kind !== 'author') return false;
   if (!original || typeof original !== 'object' || Array.isArray(original)) return false;
   const rec = original as Record<string, unknown>;
+  if (rec.visibility === 'future') return true;
   const authorProfile = rec.authorProfile as { domain?: unknown } | undefined;
   if (authorProfile && typeof authorProfile === 'object' && authorProfile.domain === 'planned')
     return true;
-  if (rec.visibility === 'future') return true;
   const details =
     rec.details && typeof rec.details === 'object' && !Array.isArray(rec.details)
       ? (rec.details as Record<string, unknown>)
@@ -143,31 +158,27 @@ export function isFutureExclusiveAssetCard(
   if (details?.visibility === 'future') return true;
   const orderedIds = context.presentationOrder.orderedEpisodeIds;
   const targetOrdinal = context.h.targetOrdinal;
-  const markers = [
+  for (const m of [
     rec.firstAppearance,
     rec.revealEpisodeId,
     rec.revealChapterId,
     details?.firstAppearance,
     details?.revealEpisodeId,
     details?.revealChapterId,
-  ];
-  for (const marker of markers) {
-    if (typeof marker !== 'string' || !marker.trim()) continue;
-    const trimmed = marker.trim();
-    const epOrd = orderedIds.indexOf(trimmed);
-    if (epOrd > targetOrdinal) return true;
+  ]) {
+    const trimmed = typeof m === 'string' ? m.trim() : '';
+    if (!trimmed) continue;
     const chOrd = chapterOrdinalById?.get(trimmed);
-    if (chOrd !== undefined && chOrd > targetOrdinal) return true;
+    if (
+      orderedIds.indexOf(trimmed) > targetOrdinal ||
+      (chOrd !== undefined && chOrd > targetOrdinal)
+    )
+      return true;
   }
   return false;
 }
 
-/**
- * Redact future-stage reveal fields on an already-appeared asset card under bounded `'author'` scope
- * (`> targetOrdinal`, `!arc.toEpisodeId || toOrd >= targetOrdinal` `suppressionArcs.postEvolutionNote`,
- * unlocked/future `truth.levels`, future `secrets`/`innerTruth`/`hiddenFace`/`masqueradeIdentities`).
- * Returns `null` if the entire card is future-exclusive.
- */
+/** Redact future-stage reveal fields on an appeared asset card under bounded author scope; null if future-exclusive. */
 export function redactBoundedAuthorAssetCard(
   original: unknown,
   context: NativeReadContext,
@@ -181,25 +192,19 @@ export function redactBoundedAuthorAssetCard(
   const orderedIds = context.presentationOrder.orderedEpisodeIds;
   const targetOrdinal = context.h.targetOrdinal;
   const resolveMarkerOrdinal = (marker: unknown): number | undefined => {
-    if (typeof marker !== 'string') return undefined;
-    const trimmed = marker.trim();
+    const trimmed = typeof marker === 'string' ? marker.trim() : '';
     if (!trimmed) return undefined;
     const epOrd = orderedIds.indexOf(trimmed);
-    if (epOrd >= 0) return epOrd;
-    return chapterOrdinalById?.get(trimmed);
+    return epOrd >= 0 ? epOrd : chapterOrdinalById?.get(trimmed);
   };
   const isAfterTarget = (marker: unknown): boolean => {
     const ord = resolveMarkerOrdinal(marker);
     return ord !== undefined && ord > targetOrdinal;
   };
-  const BASE_FUTURE_KEYS = [
-    'fromEpisodeId',
-    'firstAppearance',
-    'revealEpisodeId',
-    'revealChapterId',
-    'episodeId',
-    'plannedRevealEpisodeRef',
-  ];
+  const BASE_FUTURE_KEYS =
+    'fromEpisodeId firstAppearance revealEpisodeId revealChapterId episodeId plannedRevealEpisodeRef'.split(
+      ' ',
+    );
   const isRecObj = (v: unknown): v is Record<string, unknown> =>
     Boolean(v && typeof v === 'object' && !Array.isArray(v));
   const hasFutureMarker = (
@@ -343,84 +348,6 @@ export function redactBoundedAuthorAssetCard(
   return redactContainer(original as Record<string, unknown>, false);
 }
 
-function isAdultMarkedRecord(rec: Record<string, unknown>): boolean {
-  return (
-    rec.adultOnly === true ||
-    rec.adult_only === true ||
-    rec.ratingScope === 'adult_only' ||
-    rec.rating_scope === 'adult_only'
-  );
-}
-
-/** 非成人轨下剥离设定卡 `adultOnly` 自定义类别与字段（命中整卡标记返 `null`）。 */
-export function stripAdultFieldsFromAssetCard(
-  card: Record<string, unknown>,
-  cardSchema?: CardSchemaSpec | null,
-): Record<string, unknown> | null {
-  if (isAdultMarkedRecord(card)) return null;
-  const cardType = typeof card.type === 'string' ? card.type.trim() : '';
-  const customCategory =
-    typeof card.customCategory === 'string'
-      ? card.customCategory.trim()
-      : typeof card.custom_category === 'string'
-        ? card.custom_category.trim()
-        : '';
-  const adultCatIds = new Set(
-    (cardSchema?.customCategories ?? [])
-      .filter((c) => c.adultOnly === true)
-      .map((c) => c.id.trim().toLowerCase()),
-  );
-  if (adultCatIds.size > 0) {
-    const cands = [customCategory, cardType].filter(Boolean).flatMap((v) => {
-      const low = v.toLowerCase();
-      return [low, low.replace(/^(?:custom:|category:)/, '')];
-    });
-    if (
-      cands.some(
-        (c) =>
-          adultCatIds.has(c) || adultCatIds.has(`custom:${c}`) || adultCatIds.has(`category:${c}`),
-      )
-    )
-      return null;
-  }
-  const adultFieldKeys = new Set(
-    (cardSchema?.customFields ?? [])
-      .filter((d) => d.adultOnly === true && typeof d.key === 'string' && d.key.trim().length > 0)
-      .map((d) => d.key.trim()),
-  );
-  const stripValue = (val: unknown): unknown => {
-    if (Array.isArray(val)) {
-      return val
-        .filter(
-          (item) =>
-            !(
-              item &&
-              typeof item === 'object' &&
-              !Array.isArray(item) &&
-              isAdultMarkedRecord(item as Record<string, unknown>)
-            ),
-        )
-        .map(stripValue);
-    }
-    if (val && typeof val === 'object') {
-      const rec = val as Record<string, unknown>;
-      if (isAdultMarkedRecord(rec)) return undefined;
-      const next: Record<string, unknown> = {};
-      for (const [k, v] of Object.entries(rec)) {
-        if (adultFieldKeys.has(k)) continue;
-        const cleaned = stripValue(v);
-        if (cleaned !== undefined) next[k] = cleaned;
-      }
-      return next;
-    }
-    return val;
-  };
-  const cleaned = stripValue(card);
-  return cleaned && typeof cleaned === 'object' && !Array.isArray(cleaned)
-    ? (cleaned as Record<string, unknown>)
-    : null;
-}
-
 /** Resolve an asset card under `NativeReadContext` (future/POV/adult + AST gates + stage evolution). */
 export function resolveAssetCardForReadContext(
   original: unknown,
@@ -491,6 +418,7 @@ export function resolveAssetCardForReadContext(
 export interface NarrativeReadWork {
   readonly remaining: number;
   charge(kind: 'sourceReads' | 'visitedNodes' | 'examinedEdges'): void;
+  chargeArchive?(kind: 'sourceReads' | 'visitedNodes' | 'examinedEdges'): void;
 }
 
 /** A comparison only, never an acceptance or source qualification. Callers must
@@ -559,7 +487,7 @@ export interface CoveredNarrativeEntry {
       publication: SourceRef;
     }>;
   };
-  assertCurrent(): void;
+  assertCurrent(signal?: AbortSignal): void;
 }
 
 type Candidate = {
@@ -603,7 +531,8 @@ export class NarrativeReadScope {
   };
   private readonly referenceBodies = new Map<string, string>();
   private readonly redactedEntryBodies = new Map<string, string>();
-  private readonly referenceAssertions = new Map<string, () => void>();
+  private readonly referenceAssertions = new Map<string, (signal?: AbortSignal) => void>();
+  private readonly refAssertionKey = new Map<string, string>();
   private readonly materialQualifications = new Map<string, Promise<MaterialReadEvidence>>();
   private readonly sourceQualifications = new Map<
     string,
@@ -673,7 +602,7 @@ export class NarrativeReadScope {
   private readonly currentText = new Map<string, string>();
   private readonly sourceHashes = new Map<string, string>();
   private readonly entrySnapshots = new Map<string, string>();
-  private readonly worldSelections = new Map<string, () => void>();
+  private readonly worldSelections = new Map<string, (signal?: AbortSignal) => void>();
   private readonly chapterStages = new Map<
     string,
     Awaited<ReturnType<typeof qualifyChapterIndexStage>>
@@ -690,12 +619,18 @@ export class NarrativeReadScope {
       >
     >
   >();
-  private ordinalRegistrations?: ReturnType<typeof readPackageBOrdinalDomainRegistrations>;
+  private ordinalRegistrations?: ReturnType<typeof ReadPackageBOrdinalDomainRegistrations>;
   private readonly closureMemo = new Map<string, boolean>();
   private readonly summaryQualifications = new Map<
     string,
     { snapshot: string; pending: Promise<boolean> }
   >();
+  private readonly summarySourceRefs = new Map<string, SourceRef>();
+  private preparedSummaryEntryIds: Map<string, string> | null = null;
+  private preparedChapterSummaries: Map<
+    string,
+    ReturnType<typeof listChapterSummaries>[number]
+  > | null = null;
   private closureWork = 0;
   private pinWorldGeneration(
     episodeId: string,
@@ -713,7 +648,7 @@ export class NarrativeReadScope {
     context: NativeReadContext,
     effectiveRatingTrack: EffectiveRatingTrackDecision,
     chapterTrackMap: ReadonlyMap<string, ChapterTrackMetadata>,
-    private readonly originalBookend?: import('../runtime/piDurable/nativeOriginalRequestBookend').NativeOriginalRequestBookend,
+    private readonly originalBookend?: import('@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestBookend').NativeOriginalRequestBookend,
     readonly work?: NarrativeReadWork,
   ) {
     this.context = context;
@@ -731,14 +666,12 @@ export class NarrativeReadScope {
     const native = host.nativeTurnReference;
     if (native) meter?.charge('sourceReads');
     const originalBookend = native
-      ? await (
-          await import('../runtime/piDurable/dialogueHostRegistry')
-        ).captureNativeOriginalRequestBookendForProject({
+      ? ((await captureNativeOriginalRequestBookendForProject({
           projectPath: host.projectDir,
           sessionId: native.sessionId ?? host.sessionId,
           originalRequestId: native.originalRequestId,
           toolOccurrence: native.toolOccurrence,
-        })
+        })) as import('@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestBookend').NativeOriginalRequestBookend)
       : undefined;
     meter?.charge('sourceReads');
     await host.validateReadContext();
@@ -851,23 +784,24 @@ export class NarrativeReadScope {
 
   /** Projection of the actual recursive qualification; never a read grant. */
   archiveReadBasis() {
+    const c = this.context,
+      r = this.effectiveRatingTrack;
     return {
       context: {
-        projectPath: this.context.projectPath,
-        workId: this.context.workId,
-        target: this.context.target,
-        h: this.context.h,
-        t: this.context.t,
-        pov: this.context.pov,
-        presentationOrder: this.context.presentationOrder,
+        projectPath: c.projectPath,
+        workId: c.workId,
+        target: c.target,
+        h: c.h,
+        t: c.t,
+        pov: c.pov,
+        presentationOrder: c.presentationOrder,
+        ratingTrack: r.track,
+        allowAdult: r.allowAdult,
       },
       sources: [...this.dependencies.values()],
       products: [...this.products.values()],
       generations: [...this.worldGenerationSnapshots],
-      summaries: [...this.summaryQualifications].map(([id, value]) => ({
-        id,
-        snapshot: value.snapshot,
-      })),
+      summaries: [...this.summaryQualifications].map(([id, v]) => ({ id, snapshot: v.snapshot })),
       entries: [...this.entrySnapshots].map(([id, snapshot]) => ({ id, snapshot })),
     };
   }
@@ -882,21 +816,18 @@ export class NarrativeReadScope {
     return this.planning || this.boundedAuthor;
   }
   isSummaryTimeEligible(storyTimeEnd: number | null): boolean {
-    if (
-      this.context.pov.kind === 'author' &&
-      (this.context.t.kind === 'actual-ordinal-bound' || this.context.t.kind === 'unknown')
-    ) {
+    const { pov, t } = this.context;
+    if (pov.kind === 'author' && (t.kind === 'actual-ordinal-bound' || t.kind === 'unknown'))
       return true;
-    }
-    return (
-      this.context.t.kind === 'ordinal-bound' &&
-      storyTimeEnd !== null &&
-      storyTimeEnd <= this.context.t.ceiling
-    );
+    return t.kind === 'ordinal-bound' && storyTimeEnd !== null && storyTimeEnd <= t.ceiling;
   }
   exclude(reason: string): false {
     this.diagnostics.exclusions[reason] = (this.diagnostics.exclusions[reason] ?? 0) + 1;
     return false;
+  }
+  private drop(reason: string): undefined {
+    this.exclude(reason);
+    return;
   }
 
   /** Retain the actual bounded adjacency selection across later graph awaits. */
@@ -904,13 +835,13 @@ export class NarrativeReadScope {
     const key = JSON.stringify([sql, bindings]);
     const previous = this.worldSelections.get(key);
     if (previous) {
-      previous();
+      previous(this.host.abort);
       return;
     }
     const snapshot = JSON.stringify(rows);
-    this.worldSelections.set(key, () => {
-      this.host.abort.throwIfAborted();
-      this.work?.charge('sourceReads');
+    this.worldSelections.set(key, (signal?: AbortSignal) => {
+      signal?.throwIfAborted();
+      this.chargeArchiveRead(signal);
       if (
         JSON.stringify(
           getDb()
@@ -932,16 +863,28 @@ export class NarrativeReadScope {
     });
     this.host.abort.throwIfAborted();
     if (result.status !== 'current') return this.exclude(`source-${result.status}`);
-    this.dependencies.set(JSON.stringify(ref), ref);
-    if (!this.sourceQualifications.has(JSON.stringify(ref)))
-      this.sourceQualifications.set(JSON.stringify(ref), result);
+    const key = JSON.stringify(ref);
+    this.dependencies.set(key, ref);
+    if (!this.sourceQualifications.has(key)) this.sourceQualifications.set(key, result);
     return true;
   }
 
-  /** Full recursive dependency traversal; display caps never truncate this proof. */
-  async qualifyRefs(rawRefs: unknown, depth = 0, ancestors = new Set<string>()): Promise<boolean> {
+  async qualifyRefs(
+    rawRefs: unknown,
+    depth = 0,
+    ancestors = new Set<string>(),
+    worldGenEpisodeId?: string,
+    summaryEpisodeId?: string,
+  ): Promise<boolean> {
     if (!Array.isArray(rawRefs) || rawRefs.length === 0) return this.exclude('dependency-missing');
     if (depth > 4) return this.exclude('dependency-depth');
+    const anchoring = prepareReadBasisAnchoring(
+      rawRefs,
+      { namespace: 'project', registryId: this.projectId, workId: this.context.workId },
+      this.projectId,
+      worldGenEpisodeId,
+      summaryEpisodeId,
+    );
     for (const raw of rawRefs) {
       this.work?.charge('sourceReads');
       if (++this.closureWork > 4096) return this.exclude('dependency-work-limit');
@@ -955,9 +898,35 @@ export class NarrativeReadScope {
         ref.work.workId !== this.context.workId
       )
         return this.exclude('dependency-other-work');
+      if (anchoring.sumHasWg && ref.domain === 'world-projection') continue;
       const key = JSON.stringify(ref);
+      const classified = classifyReadBasisProjectDoc({
+        ref,
+        key,
+        worldGenEpisodeId,
+        summaryEpisodeId,
+        anchoring,
+      });
       if (ancestors.has(key)) return this.exclude('dependency-cycle');
-      if (this.closureMemo.get(key) === true) continue;
+      if (this.closureMemo.get(classified.memoKey) === true) continue;
+      if (classified.kind !== 'none') {
+        this.work?.charge('sourceReads');
+        const res = await anchorReadProjectDocWithScope({
+          abort: this.host.abort,
+          withScope: withSettledAbortScope,
+          projectPath: this.host.projectDir,
+          projectId: this.projectId,
+          ref,
+          classified,
+          referenceAssertions: this.referenceAssertions,
+          qualifySource,
+          verifyWorldGenBinding: verifyWorldGenerationProjectDocumentBinding,
+          verifySummaryBinding: verifyChapterSummaryProjectDocumentBinding,
+        });
+        if (!res.ok) return this.exclude(res.excludeReason);
+        this.closureMemo.set(classified.memoKey, true);
+        continue;
+      }
       if (!(await this.current(ref))) return false;
       if (ref.domain === 'chapter-file') {
         const chapter = this.chapters.get(ref.sourceId);
@@ -970,9 +939,21 @@ export class NarrativeReadScope {
             ? latestPublishedWorldGeneration(this.projectId, ref.sourceId)
             : undefined;
         const row =
-          ref.domain === 'world-generation' ? generation?.basis : this.summaryBasis(ref.sourceId);
-        const next = new Set(ancestors).add(key);
-        if (!(await this.qualifyRefs(row?.sourceRefs, depth + 1, next))) return false;
+          ref.domain === 'world-generation'
+            ? generation?.basis
+            : parseSummaryBasisJson(
+                readChapterSummaryGeneration(this.projectId, ref.sourceId)?.basisJson,
+              );
+        if (
+          !(await this.qualifyRefs(
+            row?.sourceRefs,
+            depth + 1,
+            new Set(ancestors).add(key),
+            ref.domain === 'world-generation' ? ref.sourceId : undefined,
+            ref.domain === 'chapter-summary' ? ref.sourceId : undefined,
+          ))
+        )
+          return false;
         this.work?.charge('sourceReads');
         const result = await qualifyDerived({
           projectPath: this.host.projectDir,
@@ -990,25 +971,11 @@ export class NarrativeReadScope {
           (ref.domain === 'project-document' || ref.domain === 'creative-field')
         )
       ) {
-        // Whole-document/config/projection inputs have no historical disclosure window.
-        // Current bytes alone cannot prove they contained no future information.
         return this.exclude(`dependency-unbounded-${ref.domain}`);
       }
-      this.closureMemo.set(key, true);
+      this.closureMemo.set(classified.memoKey, true);
     }
     return true;
-  }
-
-  private summaryBasis(
-    episodeId: string,
-    row = readChapterSummaryGeneration(this.projectId, episodeId),
-  ): { sourceRefs?: unknown } | undefined {
-    if (!row?.basisJson || row.basisJson.length > 4 * 1024 * 1024) return undefined;
-    try {
-      return JSON.parse(row.basisJson) as { sourceRefs?: unknown };
-    } catch {
-      return undefined;
-    }
   }
 
   async qualifyEpisode(episodeId: string): Promise<boolean> {
@@ -1017,7 +984,8 @@ export class NarrativeReadScope {
     this.work?.charge('sourceReads');
     const generation = latestPublishedWorldGeneration(this.projectId, episodeId);
     if (!generation?.basis) return this.exclude('generation-unverified');
-    if (!(await this.qualifyRefs(generation.basis.sourceRefs))) return false;
+    if (!(await this.qualifyRefs(generation.basis.sourceRefs, 0, new Set(), episodeId)))
+      return false;
     const work = {
       namespace: 'project' as const,
       registryId: this.projectId,
@@ -1086,7 +1054,8 @@ export class NarrativeReadScope {
         )
           throw new Error('read-summary-changed-during-qualification');
       };
-      if (!(await this.qualifyRefs(this.summaryBasis(episodeId, row)?.sourceRefs))) return false;
+      const basisRefs = parseSummaryBasisJson(row.basisJson)?.sourceRefs;
+      if (!(await this.qualifyRefs(basisRefs, 0, new Set(), undefined, episodeId))) return false;
       assertSame();
       const result = await qualifyDerived({
         projectPath: this.host.projectDir,
@@ -1100,6 +1069,7 @@ export class NarrativeReadScope {
       )
         return this.exclude(`summary-${result.status}`);
       this.products.set(JSON.stringify(observed.observation.ref), observed.observation.ref);
+      this.summarySourceRefs.set(episodeId, observed.observation.ref);
       return true;
     })();
     this.summaryQualifications.set(episodeId, { snapshot, pending });
@@ -1107,31 +1077,45 @@ export class NarrativeReadScope {
   }
 
   async prepareEntries(): Promise<readonly string[]> {
-    // Close the enumeration cursor before owner qualification opens its read transaction.
-    const ids = getDb()
+    const initialDb = getDb();
+    const liveDb = () => {
+      if (!isDbOpen() || !initialDb.open) throw new Error('retrieval-db-closed');
+      return getDb();
+    };
+    const ids = initialDb
       .prepare('SELECT entry_id FROM closure_entry WHERE project_id = ? ORDER BY entry_id')
       .all(this.projectId) as Array<{ entry_id: string }>;
-    const readEntry = getDb().prepare(
-      'SELECT * FROM closure_entry WHERE project_id = ? AND entry_id = ?',
+    this.preparedSummaryEntryIds = new Map(
+      this.context.presentationOrder.orderedEpisodeIds.map((epId) => [
+        chapterSummaryEntryId(this.projectId, epId),
+        epId,
+      ]),
     );
-    for (const { entry_id } of ids) {
-      const row = readEntry.get(this.projectId, entry_id);
-      if (!row) {
-        this.exclude('index-entry-missing');
-        continue;
+    this.preparedChapterSummaries = null;
+    try {
+      for (const { entry_id } of ids) {
+        this.host.abort.throwIfAborted();
+        if (++this.diagnostics.examined % 32 === 0)
+          await yieldToCaller(undefined, { signal: this.host.abort });
+        const row = liveDb()
+          .prepare('SELECT * FROM closure_entry WHERE project_id = ? AND entry_id = ?')
+          .get(this.projectId, entry_id);
+        if (!row) {
+          this.exclude('index-entry-missing');
+          continue;
+        }
+        const candidate = row as Candidate;
+        const qualified = await this.qualifyEntry(candidate);
+        const proofs =
+          qualified === undefined ? [] : Array.isArray(qualified) ? qualified : [qualified];
+        if (proofs.length) {
+          for (const proof of proofs) this.proofs.set(proof.entryId, proof);
+          this.entrySnapshots.set(candidate.entry_id, snapshotClosureEntry(row));
+        }
       }
-      this.host.abort.throwIfAborted();
-      this.diagnostics.examined++;
-      if (this.diagnostics.examined % 32 === 0)
-        await yieldToCaller(undefined, { signal: this.host.abort });
-      const candidate = row as Candidate;
-      const qualified = await this.qualifyEntry(candidate);
-      const proofs =
-        qualified === undefined ? [] : Array.isArray(qualified) ? qualified : [qualified];
-      if (proofs.length) {
-        for (const proof of proofs) this.proofs.set(proof.entryId, proof);
-        this.entrySnapshots.set(candidate.entry_id, JSON.stringify(row));
-      }
+    } finally {
+      this.preparedSummaryEntryIds = null;
+      this.preparedChapterSummaries = null;
     }
     this.diagnostics.eligible = this.proofs.size;
     await this.revalidate();
@@ -1141,60 +1125,53 @@ export class NarrativeReadScope {
   private async qualifyEntry(
     row: Candidate,
   ): Promise<NarrativeEntryProof | NarrativeEntryProof[] | undefined> {
-    if (!this.effectiveRatingTrack.allowAdult && row.rating_scope === 'adult_only') {
-      this.exclude('entry-dual-track-isolated');
-      return;
-    }
+    if (!this.effectiveRatingTrack.allowAdult && row.rating_scope === 'adult_only')
+      return void this.exclude('entry-dual-track-isolated');
     if (row.source_kind === 'chapter_summary') {
-      const episodeId = this.context.presentationOrder.orderedEpisodeIds.find(
-        (id) => chapterSummaryEntryId(this.projectId, id) === row.entry_id,
-      );
-      if (!episodeId) {
-        this.exclude('summary-source-identity-unverified');
-        return;
-      }
-      if (!this.effectiveRatingTrack.allowAdult) {
-        const epMeta = this.chapterTrackMap.get(episodeId);
-        const mappedChapterId = this.episodes.get(episodeId)?.chapterId;
-        const chMeta = mappedChapterId ? this.chapterTrackMap.get(mappedChapterId) : undefined;
+      const episodeId = this.preparedSummaryEntryIds?.get(row.entry_id);
+      if (!episodeId) return void this.exclude('summary-source-identity-unverified');
+      const { allowAdult, track } = this.effectiveRatingTrack;
+      if (!allowAdult) {
+        const chId = this.episodes.get(episodeId)?.chapterId;
         if (
-          shouldExcludeChapterFromTrack(epMeta, this.effectiveRatingTrack.track) ||
-          shouldExcludeChapterFromTrack(chMeta, this.effectiveRatingTrack.track) ||
-          (mappedChapterId !== undefined && this.excludedDualTrackChapterIds.has(mappedChapterId))
-        ) {
-          this.exclude('chapter-dual-track-isolated');
-          return;
-        }
+          shouldExcludeChapterFromTrack(this.chapterTrackMap.get(episodeId), track) ||
+          shouldExcludeChapterFromTrack(chId ? this.chapterTrackMap.get(chId) : undefined, track) ||
+          (chId !== undefined && this.excludedDualTrackChapterIds.has(chId))
+        )
+          return void this.exclude('chapter-dual-track-isolated');
       }
-      const record = listChapterSummaries(this.projectId, { episodeIds: [episodeId] })[0];
-      if (!record || !this.isSummaryTimeEligible(record.storyTimeEnd)) {
-        this.exclude('summary-time-unverified-or-outside-t');
-        return;
-      }
+      if (!isDbOpen()) throw new Error('retrieval-db-closed');
+      this.preparedChapterSummaries ??= new Map(
+        listChapterSummaries(this.projectId).map((rec) => [rec.episodeId, rec]),
+      );
+      const record = this.preparedChapterSummaries.get(episodeId);
+      if (!record || !this.isSummaryTimeEligible(record.storyTimeEnd))
+        return void this.exclude('summary-time-unverified-or-outside-t');
       if (!(await this.qualifySummary(episodeId))) return;
+      if (!isDbOpen()) throw new Error('retrieval-db-closed');
+      const fresh = listChapterSummaries(this.projectId, { episodeIds: [episodeId] })[0];
+      const genSnap = this.summaryQualifications.get(episodeId)?.snapshot;
       const parsed = chapterStateSummarySchema.safeParse(record.summary);
+      const genDrifted =
+        genSnap !== undefined &&
+        JSON.stringify(readChapterSummaryGeneration(this.projectId, episodeId)) !== genSnap;
       if (
+        !fresh ||
+        !this.isSummaryTimeEligible(fresh.storyTimeEnd) ||
+        JSON.stringify(fresh) !== JSON.stringify(record) ||
+        genDrifted ||
         !parsed.success ||
         parsed.data.episodeId !== episodeId ||
-        parsed.data.storyTimeEnd !== record.storyTimeEnd ||
-        JSON.stringify(listChapterSummaries(this.projectId, { episodeIds: [episodeId] })[0]) !==
-          JSON.stringify(record) ||
+        parsed.data.storyTimeEnd !== fresh.storyTimeEnd ||
         buildChapterSummaryBodyText(parsed.data) !== row.body_text
-      ) {
-        this.exclude('summary-anchor-mismatch');
-        return;
-      }
-      if (record.truncated || parsed.data.truncated) {
-        this.exclude('summary-producer-partial');
-        return;
-      }
-      const sourceRef = [...this.products.values()].find(
-        (ref) => ref.domain === 'chapter-summary' && ref.sourceId === episodeId,
-      )!;
+      )
+        return void this.exclude('summary-anchor-mismatch');
+      if (fresh.truncated || record.truncated || parsed.data.truncated)
+        return void this.exclude('summary-producer-partial');
       return {
         entryId: row.entry_id,
         label: this.planning ? 'plan-mode' : 'eligible',
-        sourceRef,
+        sourceRef: this.summarySourceRefs.get(episodeId)!,
         indexHash: row.content_hash,
         byteStatus: 'verified-current',
         domain: 'derived-chapter-summary',
@@ -1203,18 +1180,11 @@ export class NarrativeReadScope {
       };
     }
     if (row.source_kind !== 'chapter') {
-      if (!this.authorReadable) {
-        this.exclude('aggregate-disclosure-unverified');
-        return;
-      }
+      if (!this.authorReadable) return void this.exclude('aggregate-disclosure-unverified');
       if (row.source_kind === 'setting_card') return this.qualifyAssetCardReference(row);
       if (row.source_kind === 'setting_md') return this.qualifySettingReference(row);
       if (row.source_kind === 'material') return this.qualifyMaterialReference(row);
-      if (!this.planning) {
-        this.exclude('aggregate-disclosure-unverified');
-        return;
-      }
-      // Explicit author navigation can expose unverified planning material, never canon.
+      if (!this.planning) return void this.exclude('aggregate-disclosure-unverified');
       return {
         entryId: row.entry_id,
         label: 'plan-mode',
@@ -1223,15 +1193,10 @@ export class NarrativeReadScope {
       };
     }
     const chapterId = row.chapter_id;
-    if (chapterId && this.excludedDualTrackChapterIds.has(chapterId)) {
-      this.exclude('chapter-dual-track-isolated');
-      return;
-    }
+    if (chapterId && this.excludedDualTrackChapterIds.has(chapterId))
+      return void this.exclude('chapter-dual-track-isolated');
     const chapter = chapterId ? this.chapters.get(chapterId) : undefined;
-    if (!chapterId || !chapter) {
-      this.exclude('chapter-outside-h');
-      return;
-    }
+    if (!chapterId || !chapter) return void this.exclude('chapter-outside-h');
     if (this.context.pov.kind === 'character')
       return this.qualifyCharacterExcerpts(row, chapterId, chapter.episodeId);
     let stage = this.chapterStages.get(chapterId);
@@ -1336,10 +1301,12 @@ export class NarrativeReadScope {
       this.exclude('character-disclosure-span-unverified');
       return [];
     }
-    const registrations = (this.ordinalRegistrations ??= readPackageBOrdinalDomainRegistrations(
-      this.host.projectDir,
-      this.host.abort,
-    ));
+    this.host.abort.throwIfAborted();
+    const registrations = (this.ordinalRegistrations ??=
+      readPackageBOrdinalDomainRegistrationsViaPort<
+        ReturnType<typeof ReadPackageBOrdinalDomainRegistrations>
+      >(this.host.projectDir, new AbortController().signal));
+    this.host.abort.throwIfAborted();
     if (
       !registrations.registrations.some(
         (ref) =>
@@ -1356,14 +1323,16 @@ export class NarrativeReadScope {
     if (!pending) {
       pending = import('../narrativeTime/packageBSourceCapture').then(
         ({ capturePackageBAcceptedFacts }) =>
-          capturePackageBAcceptedFacts({
-            projectPath: this.host.projectDir,
-            sessionId: native.sessionId ?? this.host.sessionId,
-            originalRequestId: native.originalRequestId,
-            toolOccurrence,
-            episodeId,
-            signal: this.host.abort,
-          }),
+          withSettledAbortScope(this.host.abort, (signal) =>
+            capturePackageBAcceptedFacts({
+              projectPath: this.host.projectDir,
+              sessionId: native.sessionId ?? this.host.sessionId,
+              originalRequestId: native.originalRequestId,
+              toolOccurrence,
+              episodeId,
+              signal,
+            }),
+          ),
       );
       this.acceptedCaptures.set(episodeId, pending);
     }
@@ -1477,8 +1446,8 @@ export class NarrativeReadScope {
         )
         .digest('hex')}`;
       const bodyText = text.slice(start, end);
-      const assertCurrent = () => {
-        this.host.abort.throwIfAborted();
+      const assertCurrent = (signal?: AbortSignal) => {
+        signal?.throwIfAborted();
         registrations.assertSourcesCurrent();
         capture.assertFinalSourcesCurrent();
       };
@@ -1509,9 +1478,9 @@ export class NarrativeReadScope {
         if (!previous.basis.supportingFacts.some((value) => value.factId === fact.factId))
           previous.basis.supportingFacts.push(support);
         const assertPrevious = previous.assertCurrent;
-        previous.assertCurrent = () => {
-          assertPrevious();
-          assertCurrent();
+        previous.assertCurrent = (signal?: AbortSignal) => {
+          assertPrevious(signal);
+          assertCurrent(signal);
         };
       } else
         this.coveredEntries.set(entryId, {
@@ -1635,10 +1604,12 @@ export class NarrativeReadScope {
     }
     if (!(await this.current(source.ref))) return;
     source.assertCurrent();
-    this.referenceAssertions.set(row.entry_id, () => {
-      this.host.abort.throwIfAborted();
-      source.assertCurrent();
-    });
+    if (!this.referenceAssertions.has('__asset_card_source__'))
+      this.referenceAssertions.set(
+        '__asset_card_source__',
+        (s) => (s?.throwIfAborted(), source.assertCurrent()),
+      );
+    this.refAssertionKey.set(row.entry_id, '__asset_card_source__');
     this.referenceBodies.set(row.entry_id, source.text);
     const gateSnaps = this.getCustomTableSnapshots(
       Array.from(source.byId.values(), (c) => c.original),
@@ -1693,22 +1664,16 @@ export class NarrativeReadScope {
   }
 
   private async qualifySettingReference(row: Candidate): Promise<NarrativeEntryProof | undefined> {
-    const [
-      { qualifySettingLinkIndex },
-      { readSettingLinkSource, assertSettingLinkSourceCurrent },
-      { resolveSettingMdRatingScope },
-    ] = await Promise.all([
-      import('./settingLinkQualification'),
-      import('./settingLinkSource'),
-      import('./settingMd'),
-    ]);
+    const { qualifySettingLinkIndex } = await import('./settingLinkQualification');
+    const { readSettingLinkSource } = await import('@closure/storage-engine/db/settingLinkSource');
+    const { resolveSettingMdRatingScope } = await import('@closure/storage-engine/db/settingMd');
     this.host.abort.throwIfAborted();
     const links = (this.settingQualification ??= qualifySettingLinkIndex(
       getDb(),
       this.host.projectDir,
       this.projectId,
-      this.host.abort,
     ));
+    this.host.abort.throwIfAborted();
     const qualification = links.documentQualifications.get(row.entry_id) ?? links.empty;
     const basis = links.bases.find((item) => item.input.entryId === row.entry_id);
     const label = this.planning ? ('plan-mode' as const) : ('eligible' as const);
@@ -1724,10 +1689,7 @@ export class NarrativeReadScope {
         settingLinks: qualification,
       };
     }
-    if (basis.input.workId !== this.context.workId) {
-      this.exclude('setting-work-mismatch');
-      return;
-    }
+    if (basis.input.workId !== this.context.workId) return this.drop('setting-work-mismatch');
     const source = readSettingLinkSource(
       getDb(),
       this.host.projectDir,
@@ -1743,25 +1705,21 @@ export class NarrativeReadScope {
           source.parsed.body,
           basis.input.relativePath,
         ) === 'adult_only')
-    ) {
-      this.exclude('setting-dual-track-isolated');
-      return;
-    }
+    )
+      return this.drop('setting-dual-track-isolated');
     if (
       JSON.stringify(source.input) !== JSON.stringify(basis.input) ||
       source.parsed.body !== row.body_text
-    ) {
-      this.exclude('setting-source-or-body-anchor-mismatch');
-      return;
-    }
-    const assertCurrent = () => {
-      this.host.abort.throwIfAborted();
-      assertSettingLinkSourceCurrent(getDb(), this.host.projectDir, basis);
+    )
+      return this.drop('setting-source-or-body-anchor-mismatch');
+    if (!this.referenceAssertions.has('__setting_link_index__')) {
       links.assertCurrent();
-      this.host.abort.throwIfAborted();
-    };
-    assertCurrent();
-    this.referenceAssertions.set(row.entry_id, assertCurrent);
+      this.referenceAssertions.set('__setting_link_index__', (s) => {
+        s?.throwIfAborted();
+        links.assertCurrent();
+      });
+    }
+    this.refAssertionKey.set(row.entry_id, '__setting_link_index__');
     this.referenceBodies.set(row.entry_id, source.parsed.body);
     return {
       entryId: row.entry_id,
@@ -1782,38 +1740,27 @@ export class NarrativeReadScope {
     );
     const { readMaterialEvidence } = await import('./retrievalMaterialEvidence');
     this.host.abort.throwIfAborted();
-    // The existing craft decoder owns the shared material chunk identity syntax.
     const craftId = `mat:${row.entry_id.slice(this.projectId.length + 1)}`;
     const decoded = row.entry_id.startsWith(`${this.projectId}:`)
       ? decodeMaterialChunkCraftId(craftId)
       : null;
-    if (!decoded) {
-      this.exclude('material-chunk-identity-invalid');
-      return;
-    }
+    if (!decoded) return this.drop('material-chunk-identity-invalid');
     if (
       !this.effectiveRatingTrack.allowAdult &&
       getMaterialRow(decoded.materialId)?.ratingScope === 'adult_only'
-    ) {
-      this.exclude('material-dual-track-isolated');
-      return;
-    }
+    )
+      return this.drop('material-dual-track-isolated');
     let pending = this.materialQualifications.get(decoded.materialId);
     if (!pending) {
-      pending = readMaterialEvidence(
-        decoded.materialId,
-        this.host.projectDir,
-        this.projectId,
-        this.host.abort,
+      pending = withSettledAbortScope(this.host.abort, (signal) =>
+        readMaterialEvidence(decoded.materialId, this.host.projectDir, this.projectId, signal),
       );
       this.materialQualifications.set(decoded.materialId, pending);
     }
     const read = await pending;
     this.host.abort.throwIfAborted();
-    if (read.status !== 'current' || read.body === undefined || !read.assertCurrent) {
-      this.exclude(`material-${read.status}:${read.reason}`);
-      return;
-    }
+    if (read.status !== 'current' || read.body === undefined || !read.assertCurrent)
+      return this.drop(`material-${read.status}:${read.reason}`);
     const span = lookupMaterialChunkSpans([craftId]).get(craftId);
     if (
       !span ||
@@ -1823,13 +1770,12 @@ export class NarrativeReadScope {
       span.charEnd <= span.charStart ||
       span.charEnd > read.body.length ||
       read.body.slice(span.charStart, span.charEnd) !== row.body_text
-    ) {
-      this.exclude('material-current-body-anchor-mismatch');
-      return;
-    }
+    )
+      return this.drop('material-current-body-anchor-mismatch');
     const spanSnapshot = JSON.stringify(span),
       assertBodyCurrent = read.assertCurrent;
-    this.referenceAssertions.set(row.entry_id, () => {
+    this.referenceAssertions.set(row.entry_id, (signal) => {
+      signal?.throwIfAborted();
       assertBodyCurrent();
       if (JSON.stringify(lookupMaterialChunkSpans([craftId]).get(craftId)) !== spanSnapshot)
         throw new Error('material-span-changed-during-read');
@@ -1848,16 +1794,16 @@ export class NarrativeReadScope {
     };
   }
 
-  /** The exact body used to qualify a non-chapter anchor; never parser Markdown. */
-  referenceBody(entryId: string): string | undefined {
-    this.referenceAssertions.get(entryId)?.();
-    return this.referenceBodies.get(entryId);
+  private readQualifiedBody(map: Map<string, string>, id: string): string | undefined {
+    const k = this.refAssertionKey.get(id) ?? (this.referenceAssertions.has(id) ? id : undefined);
+    if (k) this.referenceAssertions.get(k)?.(this.host.abort);
+    return map.get(id);
   }
-
-  /** Bounded-author redacted canonical card JSON when future reveal fields were stripped. */
+  referenceBody(entryId: string): string | undefined {
+    return this.readQualifiedBody(this.referenceBodies, entryId);
+  }
   redactedEntryBody(entryId: string): string | undefined {
-    this.referenceAssertions.get(entryId)?.();
-    return this.redactedEntryBodies.get(entryId);
+    return this.readQualifiedBody(this.redactedEntryBodies, entryId);
   }
 
   /** Synchronous final check over the actual recursively qualified witnesses. */
@@ -1865,90 +1811,91 @@ export class NarrativeReadScope {
     this.host.abort.throwIfAborted();
     if (this.originalBookend) this.work?.charge('sourceReads');
     this.originalBookend?.assertCurrent();
-    this.assertArchiveSourcesCurrent();
+    this.assertArchiveSourcesCurrent(this.host.abort);
   }
 
-  /** Retained source witnesses only. Native archive qualification separately
-   * proves the completed child and its exact delivered query/result set. */
-  assertArchiveSourcesCurrent(): void {
-    this.host.abort.throwIfAborted();
-    for (const ref of [...this.dependencies.values(), ...this.products.values()]) {
-      this.work?.charge('sourceReads');
-      const observed = observeSourceLive(this.host.projectDir, ref, this.host.abort);
-      if (!observed.ok || !sameSourceRevision(ref, observed.observation.ref))
-        throw new Error(`read-source-changed:${ref.domain}:${ref.sourceId}`);
-    }
-    for (const source of this.sourceQualifications.values()) {
-      this.work?.charge('sourceReads');
-      assertQualifiedSourceReadsCurrent([source]);
-    }
-    this.ordinalRegistrations?.assertSourcesCurrent();
-    for (const capture of this.captureAssertions.values()) capture.assertFinalSourcesCurrent();
-    for (const assertCurrent of this.referenceAssertions.values()) assertCurrent();
-    for (const assertCurrent of this.worldSelections.values()) assertCurrent();
-    for (const [episodeId, snapshot] of this.worldGenerationSnapshots) {
-      this.work?.charge('sourceReads');
-      if (JSON.stringify(latestPublishedWorldGeneration(this.projectId, episodeId)) !== snapshot)
-        throw new Error(`read-dependency-changed:${episodeId}`);
-    }
-    const entry = getDb().prepare(
-      'SELECT * FROM closure_entry WHERE project_id = ? AND entry_id = ?',
-    );
+  private chargeArchiveRead(signal?: AbortSignal): void {
+    (signal ? this.work?.charge : this.work?.chargeArchive)?.call(this.work, 'sourceReads');
+  }
+
+  private assertEntrySnapshotsCurrent(signal?: AbortSignal): void {
+    if (!isDbOpen()) throw new Error('retrieval-db-closed');
+    const entry = getDb().prepare('SELECT * FROM closure_entry WHERE project_id=? AND entry_id=?');
     for (const [id, snapshot] of this.entrySnapshots) {
-      this.work?.charge('sourceReads');
-      if (JSON.stringify(entry.get(this.projectId, id)) !== snapshot)
+      signal?.throwIfAborted();
+      this.chargeArchiveRead(signal);
+      if (snapshotClosureEntry(entry.get(this.projectId, id)) !== snapshot)
         throw new Error(`read-index-changed:${id}`);
     }
-    this.host.abort.throwIfAborted();
+  }
+
+  private assertPinnedSyncWitnesses(signal?: AbortSignal): void {
+    for (const assertCurrent of this.referenceAssertions.values()) assertCurrent(signal);
+    for (const assertCurrent of this.worldSelections.values()) assertCurrent(signal);
+    this.ordinalRegistrations?.assertSourcesCurrent();
+    for (const capture of this.captureAssertions.values()) capture.assertFinalSourcesCurrent();
+    for (const [ep, snap] of this.worldGenerationSnapshots) {
+      this.chargeArchiveRead(signal);
+      if (JSON.stringify(latestPublishedWorldGeneration(this.projectId, ep)) !== snap)
+        throw new Error(`read-dependency-changed:${ep}`);
+    }
+    this.assertEntrySnapshotsCurrent(signal);
+  }
+
+  /** Retained source witnesses only (archive qualification runs separately). */
+  assertArchiveSourcesCurrent(signal?: AbortSignal): void {
+    signal?.throwIfAborted();
+    runWithPathGuardFlightMemo(() => {
+      const passCache = createObserveSourceLivePassCache();
+      for (const ref of [...this.dependencies.values(), ...this.products.values()]) {
+        this.chargeArchiveRead(signal);
+        const observed = observeSourceLive(this.host.projectDir, ref, signal, passCache);
+        if (!observed.ok || !sameSourceRevision(ref, observed.observation.ref))
+          throw new Error(`read-source-changed:${ref.domain}:${ref.sourceId}`);
+      }
+      for (const [key, source] of this.sourceQualifications) {
+        if (this.dependencies.has(key) && source.expected?.work.namespace !== 'global') continue;
+        this.chargeArchiveRead(signal);
+        assertQualifiedSourceReadsCurrent([source]);
+      }
+      this.assertPinnedSyncWitnesses(signal);
+    });
+    signal?.throwIfAborted();
   }
 
   async revalidate(): Promise<void> {
-    this.host.abort.throwIfAborted();
+    const { projectDir: projectPath, abort: signal } = this.host;
+    signal.throwIfAborted();
     this.work?.charge('sourceReads');
     await this.host.validateReadContext!();
+    const memo = new Map<string, SourceQualification>(),
+      derivedMemo = new Map<string, DerivedQualification>();
     for (const ref of this.dependencies.values()) {
-      this.host.abort.throwIfAborted();
+      signal.throwIfAborted();
       this.work?.charge('sourceReads');
-      const result = await qualifySource({
-        projectPath: this.host.projectDir,
-        ref,
-        signal: this.host.abort,
-      });
-      if (result.status !== 'current')
+      if ((await qualifySource({ projectPath, ref, signal })).status !== 'current')
         throw new Error(`read-source-changed:${ref.domain}:${ref.sourceId}`);
     }
     for (const ref of this.products.values()) {
       this.work?.charge('sourceReads');
-      const result = await qualifyDerived({
-        projectPath: this.host.projectDir,
-        product: ref,
-        signal: this.host.abort,
-      });
+      const result = await qualifyDerived({ projectPath, product: ref, signal, memo, derivedMemo });
       if (result.status !== 'current' || !sameSourceRevision(ref, result.product))
         throw new Error(`read-dependency-changed:${ref.sourceId}`);
     }
     for (const capture of this.captureAssertions.values()) await capture.assertCurrent();
-    const entry = getDb().prepare(
-      'SELECT * FROM closure_entry WHERE project_id = ? AND entry_id = ?',
-    );
-    for (const [id, snapshot] of this.entrySnapshots) {
-      this.host.abort.throwIfAborted();
+    if (this.dependencies.size + this.products.size + this.captureAssertions.size > 0) {
       this.work?.charge('sourceReads');
-      if (JSON.stringify(entry.get(this.projectId, id)) !== snapshot)
-        throw new Error(`read-index-changed:${id}`);
+      await this.host.validateReadContext!();
     }
-    this.work?.charge('sourceReads');
-    await this.host.validateReadContext!();
-    this.host.abort.throwIfAborted();
-    for (const source of this.sourceQualifications.values()) {
-      this.work?.charge('sourceReads');
-      assertQualifiedSourceReadsCurrent([source]);
-    }
-    for (const assertCurrent of this.referenceAssertions.values()) assertCurrent();
-    for (const assertCurrent of this.worldSelections.values()) assertCurrent();
-    this.ordinalRegistrations?.assertSourcesCurrent();
-    for (const capture of this.captureAssertions.values()) capture.assertFinalSourcesCurrent();
-    if (this.originalBookend) this.work?.charge('sourceReads');
-    this.originalBookend?.assertCurrent();
+    signal.throwIfAborted();
+    runWithPathGuardFlightMemo(() => {
+      for (const source of this.sourceQualifications.values()) {
+        this.work?.charge('sourceReads');
+        assertQualifiedSourceReadsCurrent([source]);
+      }
+      this.assertPinnedSyncWitnesses(signal);
+      if (this.originalBookend) this.work?.charge('sourceReads');
+      this.originalBookend?.assertCurrent();
+    });
   }
 }

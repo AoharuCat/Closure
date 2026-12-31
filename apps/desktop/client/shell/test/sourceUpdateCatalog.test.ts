@@ -75,15 +75,11 @@ vi.mock('../main/fs/sourceObserver', async (original) => {
   };
 });
 vi.mock('node:fs', async (original) => {
-  const actual = await original<typeof import('node:fs')>();
-  const value = {
-    ...actual,
-    openSync: ((...args: Parameters<typeof actual.openSync>) => {
-      if (String(args[0]) === deniedRead.file)
-        throw Object.assign(new Error('owned fixture EACCES'), { code: 'EACCES' });
-      return actual.openSync(...args);
-    }) as typeof actual.openSync,
-  };
+  const { wrapFsWithDeniedRead } = await import('./helpers/deniedReadFsMock');
+  const value = wrapFsWithDeniedRead(
+    await original<typeof import('node:fs')>(),
+    () => deniedRead.file,
+  );
   return { ...value, default: value };
 });
 const TEST_HOME = vi.hoisted(
@@ -105,8 +101,8 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
     throw new Error('no model allowed');
   }),
 }));
-import { closeDb, getDb } from '../main/db/index';
-import { ensureProject, getProject } from '../main/db/projectRepository';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { ensureProject, getProject } from '@closure/storage-engine/db/projectRepository';
 import { inspectSourceUpdateCatalog } from '../main/runtime/sourceUpdates/sourceUpdateCatalog';
 import {
   planSourceUpdateGaps,

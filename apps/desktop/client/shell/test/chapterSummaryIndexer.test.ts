@@ -58,10 +58,10 @@ import {
   pruneOrphanChapterSummaryEntries,
   reindexChapterSummaryEntry,
 } from '../main/db/chapterSummaryIndexer';
-import { closeDb, getDb } from '../main/db/index';
-import { ensureProject, getProject } from '../main/db/projectRepository';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { ensureProject, getProject } from '@closure/storage-engine/db/projectRepository';
 import { observeSourceLive, resolveProjectWorkIdentity } from '../main/fs/sourceObserver';
-import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
+import { resetSqliteVecState } from '@closure/storage-engine/db/sqliteVecLoader';
 import {
   insertWorldSlice,
   listChapterSummaries,

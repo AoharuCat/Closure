@@ -21,26 +21,26 @@ import {
   type LeaderMilestoneEventPayload,
   type ModelRetryStatusEvent,
 } from '@closure/shared-contracts';
-import { getLogger } from '../../logger';
-import { resolveProjectEffectiveRatingTrack } from '../../ipc/showcaseExecutionPolicy';
-import { stripRestrictedTextBlocks } from '../../ipc/toolHandlers/restrictedBlockSanitizer';
+import { getLogger } from '@closure/shell-core/logger';
+import { resolveProjectEffectiveRatingTrack } from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { stripRestrictedTextBlocks } from '@closure/shell-core/core/restrictedBlockSanitizer';
 import {
   buildSisterTrackFieldsFromRun,
   dedupeTrimmedStrings as dedupeStrings,
   runAdvancedNodePendingRecoveryCatchup,
 } from './dagNodeRecoveryCatchup';
-import { emitDeepInquiryEvent } from './eventBus';
+import { emitDeepInquiryEvent } from '@closure/creative-domains/runtime/deepInquiry/eventBus';
 import {
   runSemanticCoverageMapAudit,
   toLegacyWorldbuildingCoverageScores,
-} from './coverageMapAudit';
+} from '@closure/creative-domains/runtime/deepInquiry/coverageMapAudit';
 import {
   defaultDispositionForCategory,
   formatExpertRosterLayer1ForPrompt,
   listExpertProfilesLayer1,
   resolveFormationForInquiry,
   resolveInquiryGenrePreset,
-} from './genreSisterTemplates';
+} from '@closure/creative-domains/runtime/deepInquiry/genreSisterTemplates';
 import {
   completeWithStrictSchema,
   divergenceAndGapsOutputSchema,
@@ -53,38 +53,38 @@ import {
   redTeamCritiqueOutputSchema,
   type ProposedPossibilityCandidate,
 } from './inquiryReconcile';
-import { normalizeInquiryPathKey } from './livingGapTree';
+import { normalizeInquiryPathKey } from '@closure/creative-domains/runtime/deepInquiry/livingGapTree';
 import {
   projectFinalReportsAndSources,
   projectInquiryBriefMarkdown,
   projectInquiryPlanMarkdown,
   projectRedTeamRoundMarkdown,
   verifySealedCardOnDisk,
-} from './markdownProjector';
-import * as pg from './deepInquiryPromptGuard';
+} from '@closure/creative-domains/runtime/deepInquiry/markdownProjector';
+import * as pg from '@closure/creative-domains/runtime/deepInquiry/deepInquiryPromptGuard';
 import {
   DynamicRequestLeaseTracker,
   estimateTextTokens,
   isInquiryRoleAntigravityAcp,
   type InquiryModelDriver,
-} from './modelDriver';
+} from '@closure/creative-domains/runtime/deepInquiry/modelDriver';
 import { docVerify } from './pageIndexTools';
 import { buildInquiryApplyPlanCandidates } from './producerV2';
 import { isBudgetInterruptedCard, runSisterCardsBatch } from './sisterNetwork';
-import { reportDeepInquiryPartialRunFailure as reportPartialRun } from './inquiryRecoveryHelpers';
+import { reportDeepInquiryPartialRunFailure as reportPartialRun } from '@closure/creative-domains/runtime/deepInquiry/inquiryRecoveryHelpers';
 import {
   buildAwaitingAuthorDedupeKey,
   createAwaitingAuthorNotifier,
   shouldDowngradeContradictionCriticalToDigest,
-} from './awaitingAuthorNotifyHelpers';
+} from '@closure/creative-domains/runtime/deepInquiry/awaitingAuthorNotifyHelpers';
 import {
   DIVERGENCE_SELECTION_INSTRUCTION_PREFIX,
   formatDivergenceSelectionInstruction,
   formatQuestionWithInstructions,
   formatUserInstructionsBlock,
   resolveLiveNodeInstructions,
-} from './authorDecisionHelpers';
-import type { DeepInquirySqliteStore, StoredInquiryRunConfig } from './sqliteStore';
+} from '@closure/creative-domains/runtime/deepInquiry/authorDecisionHelpers';
+import type { DeepInquirySqliteStore, StoredInquiryRunConfig } from '@closure/creative-domains/runtime/deepInquiry/sqliteStore';
 
 export {
   buildAwaitingAuthorDedupeKey,
@@ -223,7 +223,7 @@ export async function notifyLeaderInquiryEvent(input: {
   let liveSessionId = input.store?.getRunSummary(input.runId)?.sourceSessionId;
   if (!liveSessionId && !input.store) {
     try {
-      const { withExistingDeepInquiryStoreReadonly } = await import('./sqliteStore');
+      const { withExistingDeepInquiryStoreReadonly } = await import('@closure/creative-domains/runtime/deepInquiry/sqliteStore');
       liveSessionId = withExistingDeepInquiryStoreReadonly(
         input.projectRoot,
         (roStore) => roStore.getRunSummary(input.runId)?.sourceSessionId,
@@ -248,7 +248,7 @@ export async function notifyLeaderInquiryEvent(input: {
       const [
         { collectDeepInquiryAdultScope, isDeepInquiryRunAdultRestricted },
         { withExistingDeepInquiryStoreReadonly },
-      ] = await Promise.all([import('./inquiryGraphV20'), import('./sqliteStore')]);
+      ] = await Promise.all([import('./inquiryGraphV20'), import('@closure/creative-domains/runtime/deepInquiry/sqliteStore')]);
       const adultScope = collectDeepInquiryAdultScope(input.projectRoot);
       const checkRestricted = (s: DeepInquirySqliteStore): boolean => {
         const run = s.getRunSummary(input.runId);
@@ -295,7 +295,7 @@ export async function notifyLeaderInquiryEvent(input: {
     createdAtMs: Date.now(),
   };
   try {
-    const agentIpcMod = await import('../../ipc/agentIpc');
+    const agentIpcMod = await import('../../ipc/agentIpc/runLeaseRegistry');
     const getRuntime = (agentIpcMod as { getAgentRuntime?: () => unknown }).getAgentRuntime;
     const runtime = (typeof getRuntime === 'function' ? getRuntime() : undefined) as
       | { notifyLeaderEvent?: (sid: string, payload: Record<string, unknown>) => Promise<boolean> }
@@ -334,7 +334,7 @@ export async function resetAwaitingAuthorWakeGateViaRuntime(
   reason = 'deep_inquiry_decide',
 ): Promise<void> {
   try {
-    const agentIpcMod = await import('../../ipc/agentIpc');
+    const agentIpcMod = await import('../../ipc/agentIpc/runLeaseRegistry');
     const getRuntime = (agentIpcMod as { getAgentRuntime?: () => unknown }).getAgentRuntime;
     const runtime = (typeof getRuntime === 'function' ? getRuntime() : undefined) as
       | { resetAwaitingAuthorWakeGate?: (input: { runId?: string; reason?: string }) => number }

@@ -1,9 +1,9 @@
-import { canonicalJsonHash } from '../runtime/storeRuntimeCore';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import type { ResolvedModel } from '@closure/shared-contracts';
 import { rerank } from '@closure/model-protocols';
-import { getLogger } from '../logger';
-import { emitRuntimeIncident } from '../observability/incidentSink';
-import type { LocalRerankerProvider } from '../model/localReranker/provider';
+import { getLogger } from '@closure/shell-core/logger';
+import { emitRuntimeIncident } from '@closure/shell-core/observability/incidentSink';
+import type { LocalRerankerProvider } from '@closure/pi-runtime-host/model/localReranker/provider';
 import {
   GTE_RECIPE,
   waitForRerank,
@@ -12,15 +12,19 @@ import {
   type RerankRequestIdentity,
   type RerankReason,
   type RerankTrace,
-} from '../model/localReranker/types';
+} from '@closure/shell-core/model/localReranker/types';
 import {
   buildEvidenceWindow,
   RERANK_QUERY_LIMIT,
   RERANK_QUERY_CHAR_LIMIT,
   RERANK_SOURCE_CHAR_LIMIT,
-} from '../model/localReranker/windows';
-import { LocalEmbeddingError } from '../model/localEmbedding/types';
-import { isProjectIdLocalOnly, isProjectLocalOnly } from '../sync/projectLocalOnlyPolicy';
+} from '@closure/shell-core/model/localReranker/windows';
+import { LocalEmbeddingError } from '@closure/pi-runtime-host/model/localEmbedding/types';
+import {
+  isProjectIdLocalOnly,
+  isProjectLocalOnly,
+} from '@closure/storage-engine/sync/projectLocalOnlyPolicy';
+import { requireModelResolutionPort } from '@closure/shell-core/core/modelResolutionPort';
 import type { resolveRerankModel as ResolveRerankModel } from '../ipc/modelGatewayIpc';
 
 export type RerankStatus =
@@ -273,8 +277,10 @@ export async function rerankCandidates<
       // injected resolver is not local-only aware, so local-only projects skip it.
       if (!localOnly || !deps?.resolveModel) {
         if (!deps?.resolveModel) {
-          defaultResolveRerankModel = (await import('../ipc/modelGatewayIpc')).resolveRerankModel;
-          const resolveRerank: typeof ResolveRerankModel = defaultResolveRerankModel;
+          defaultResolveRerankModel = requireModelResolutionPort(
+            'resolveRerankModel',
+          ) as () => ResolvedModel | null;
+          const resolveRerank = defaultResolveRerankModel as typeof ResolveRerankModel;
           if (localOnly) defaultResolveRerankModel = () => resolveRerank(undefined, { localOnly });
         }
         model = (deps?.resolveModel ?? defaultResolveRerankModel!)();

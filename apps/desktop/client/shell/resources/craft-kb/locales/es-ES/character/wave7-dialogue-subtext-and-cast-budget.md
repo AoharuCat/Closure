@@ -53,7 +53,7 @@ Incluso un guardián o informante breve deja de sonar a menú de misiones cuando
 
 ---
 
-## 5. Red coral, espejos del protagonista y ecología antigirasol
+## 5. Red coral, espejos del protagonista y vínculos independientes
 
 El fallo más discreto de un elenco largo es el **reparto girasol**: todos miran solo al protagonista y carecen de cuentas pendientes, tratos o afectos entre sí. Si el héroe sale de la sala, todo se congela.
 

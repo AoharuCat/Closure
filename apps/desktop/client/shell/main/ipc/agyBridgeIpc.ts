@@ -23,7 +23,7 @@ import type {
   ModelRef,
   ResolvedModel,
 } from '@closure/shared-contracts';
-import { resolveModel } from './modelGatewayIpc';
+import { resolveModel } from '@closure/pi-runtime-host/runtime/modelGateway/modelResolution';
 import {
   clearBridgeNonMethodologyActiveSkill,
   defaultAgyBridgeHomeRoot,
@@ -39,11 +39,13 @@ import {
   resolveAgyBridgeConsentState,
   revokeAgyBridgeConsent,
   type AgyBridgeConsentStore,
-} from './agyBridgeConsent';
+} from '@closure/shell-core/ipc/agyBridgeConsent';
 import { isEmptyTurnFailure, observeAgyCliAgentState } from './agyCliLog';
-import { resolveDefaultAgyRealHome } from '../runtime/cliBridge/antigravityHostHome';
-import { disposeAntigravityAcpHostPool } from '../runtime/cliBridge/antigravityAcpHostPool';
-import { getLogger } from '../logger';
+import { resolveDefaultAgyRealHome } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityHostHome';
+import { disposeAntigravityAcpHostPool } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpHostPool';
+import { wrapChainErrorSentinelSender } from '@closure/pi-runtime-host/runtime/piDurable/chainErrorSentinelMetadata';
+import { isTerminalUnrecoverableChapterErrorSnapshot } from '../runtime/piDurable/dialogueHost/ports/chapterCheckpointErrorPolicy';
+import { getLogger } from '@closure/shell-core/logger';
 
 // ── agy MCP 工具桥 IPC + 车道生产实现（子4 W4）──
 //
@@ -208,27 +210,7 @@ function isAbortLikeError(err: unknown): boolean {
   return err instanceof Error && err.name === 'AbortError';
 }
 
-// ── 09-20 F17 W3（design §3/§4-2）：桥会话记录的事件发送器 + 本地执行缝 runtime 注入 ──
-
-/**
- * 把 chain/child 事件发送器、skillExecutor 取件缝与 activeSkill turn 入口快照挂到桥会话
- * 记录上。装配落位说明（design §3「record 装配时注入——按 deps 缝就近落位」）：桥 turn
- * 执行器（本文件 createAgyBridgeTurnProduction）是 deps 与记录相遇的唯一缝——workflow 桥
- * 分支经 runBridgeExecutor → 注入的 turn fn 走到这里，BridgeTurnRequest 无事件字段（协议层
- * 契约），记录装配是认可落位。
- *
- * 发送器语义（mirror closureChainIpc makeChainEventSender + agentIpc sendEvent）：
- *   - touch 桥会话 idle 续活（design §4-2）——链内事件不经管道，发送器内 touch 是
- *     「30min 帧口径 idle 清扫误杀在途链」的第二道保险（第一道 = 本地工具执行起止 touch；
- *     F-501 起另有在途计数豁免，清扫直接跳过 in-flight 记录）；
- *   - getWin 广播 `agent:stream-event`，载荷 {...event, sessionId, projectPath}——与
- *     agent 车道同通道同载荷（workflow emitChainEvent → agentIpc sendEvent），写章链
- *     进度/产物/节点卡按 record.sessionId 进 UI 时间线（键位与 HTTP 车道同），dispatch_* /
- *     spawn_agent 的子 agent 组经 emitChildEvent 可见（dogfood R2 #3 同型缺口）。
- * getWin 缺席 → 发送器置 undefined（工具 ctx 省略事件通道，优雅零事件——mirror
- * makeChainEventSender 的 getWin 缺省返 undefined 形态）；agentRuntime 与窗口无关，
- * 独立注入。
- */
+/** Attach bridge chain/child/notice event senders and turn-scoped runtime snapshots to the session record. */
 export function attachBridgeRecordEventSenders(
   record: BridgeSessionRecord,
   deps: AgyBridgeProductionDeps,
@@ -241,7 +223,7 @@ export function attachBridgeRecordEventSenders(
       | ChildStreamEvent
       | { type: 'bridge-notice'; data: AgyBridgeNoticeData },
   ): void => {
-    record.lastActivityAt = Date.now(); // idle 续活（design §4-2）
+    record.lastActivityAt = Date.now();
     if (getWin === undefined) return;
     try {
       getWin()?.webContents.send('agent:stream-event', {
@@ -250,10 +232,17 @@ export function attachBridgeRecordEventSenders(
         projectPath: record.projectDir,
       });
     } catch {
-      // Window may have been closed（mirror agentIpc sendEvent / makeChainEventSender 守卫）
+      // Window may have been closed
     }
   };
-  record.emitChainEvent = getWin !== undefined ? send : undefined;
+  record.emitChainEvent =
+    getWin !== undefined
+      ? wrapChainErrorSentinelSender(
+          send,
+          () => deps.agentRuntime?.()?.getChainSnapshot?.(record.sessionId),
+          isTerminalUnrecoverableChapterErrorSnapshot,
+        )
+      : undefined;
   record.emitChildEvent = getWin !== undefined ? send : undefined;
   // CR-09-25-…-10：桥执行缝运行期通知（收窄期工具拒绝等）→ bridge-notice 事件面——与
   // agent 车道 onNotice（workflow emit → sendEvent）同通道同载荷形态。缺席（getWin 缺）

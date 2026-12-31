@@ -1,31 +1,11 @@
-/**
- * Story 4.3 Step 4（design §3.6 / §5）：chapterReviewSlice 行为测。
- * Story 7.1 B1（design §4.2）：选区指挥精修扩展（compileIntent / confirmRedoWithIntent / B1 state）测。
- * 09-13 子3 W4（design §5.3/F2）：五本地态 BySession 键控 + 七动作 sessionId 尾参测
- * （写作页审批迁移——后台会话直审不切走，两会话本地态不互串）+ metadataFromPausedSummary
- * final 扩展（reviewSummary/lintReport/'accept' 注入）。
- *
- * 覆盖：
- * - setPausedReview：metadata 落 state。
- * - 三动作（continue/redo/abort）调 shared/api resumeChapterChain（→ closure:resume-chapter-chain IPC）
- *   + 据返回 summary 和解 pausedReview（completed/aborted → clear；paused → 更新下一 checkpoint 载荷；error → clear + 不静默）。
- * - registerProjectReset：项目切换清无归属键（跨项目不泄漏，[[state-management]] 硬约束）。
- * - Story 7.1 B1：compileIntent 调 compileRevisionIntent IPC + 和解（intent 非空 → compiledIntent；
- *   null/error → intentCompileError）；confirmRedoWithIntent 调 resume redo + revisionIntent 透传 + 清 B1 state；
- *   setReviewSelection / clearCompiledIntent；项目隔离 reset 清 B1 state。
- * - W4：双会话键控隔离（A 在途 reviewResuming 不挡 B 动作 / B 动作按 B 的 pausedReview 键）。
- *
- * 范式判据：slice 只路由 metadata + 派发机械控制信号；resume 结果和解除纯代码确定性。
- *
- * 测试照 ui/testing.md seam-mock 约定：只组合被测 slice + 必要 deps + vi.mock shared/api/agent
- * （slice 经分层约束不直连 window，照 writeChapterTrigger 模式 vi.mock）。
- */
+/** Story 4.3/7.1/W4: chapterReviewStore 行为与项目/会话隔离测（seam-mock shared/api/agent）。 */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { create } from 'zustand';
 import {
-  createChapterReviewSlice,
+  useChapterReviewStore,
   metadataFromPausedSummary,
-} from '../src/shared/store/chapterReviewSlice';
+  type ChapterReviewState as ChapterReviewSlice,
+} from '../src/shared/store/chapterReviewStore';
+import { createDomainStoreProxy } from './helpers/domainStoreProxy';
 import { runProjectResets } from '../src/shared/store/resetRegistry';
 import { __clearAgentEventTracks, rememberSessionProject } from '../src/shared/store/agentEvents';
 import { useToastStore } from '../src/shared/store/toastStore';
@@ -43,7 +23,7 @@ const apiMocks = vi.hoisted(() => ({
 }));
 vi.mock('../src/shared/api/agent', () => apiMocks);
 
-type TestState = import('../src/shared/store/chapterReviewSlice').ChapterReviewSlice & {
+type TestState = ChapterReviewSlice & {
   currentProject: { path?: string } | null;
   agentSessionId: string | null;
   resolvedLocale: string;
@@ -63,15 +43,27 @@ type TestState = import('../src/shared/store/chapterReviewSlice').ChapterReviewS
 const pendingPatchSpy = vi.fn();
 const switchAgentSessionSpy = vi.fn(async () => {});
 
-const useTestStore = create<TestState>()((...a) => ({
-  ...createChapterReviewSlice(...a),
-  currentProject: { path: '/proj' },
-  agentSessionId: 'session-1',
-  resolvedLocale: 'en-US',
-  switchAgentSession: switchAgentSessionSpy,
-  setPendingPatch: pendingPatchSpy,
-  escalateFindingsBySession: {},
-}));
+const useTestStore = createDomainStoreProxy<TestState>(
+  useChapterReviewStore,
+  [
+    'currentProject',
+    'agentSessionId',
+    'resolvedLocale',
+    'switchAgentSession',
+    'setPendingPatch',
+    'escalateFindingsBySession',
+    'chainRunBySession',
+  ],
+  {
+    currentProject: { path: '/proj' },
+    agentSessionId: 'session-1',
+    resolvedLocale: 'en-US',
+    switchAgentSession: switchAgentSessionSpy,
+    setPendingPatch: pendingPatchSpy,
+    escalateFindingsBySession: {},
+    chainRunBySession: {},
+  },
+);
 
 // 文件级单 spy（vitest 4 `vi.spyOn` 对已挂 mock 直接复用 × zustand 快照血缘传播——
 // task 08-29-vitest4-ui-migration design §3.1 范式）：showToast 恒挂一次，no-op stub
@@ -133,6 +125,7 @@ beforeEach(() => {
   pendingPatchSpy.mockReset();
   switchAgentSessionSpy.mockReset();
   useToastStore.setState({ toasts: [] });
+  useTestStore.setState({ currentProject: { path: '/proj' } });
   useTestStore.setState({
     pausedReviewBySession: {},
     reviewResumingBySession: {},
@@ -141,7 +134,6 @@ beforeEach(() => {
     intentCompilingBySession: {},
     intentCompileErrorBySession: {},
     escalateFindingsBySession: {},
-    currentProject: { path: '/proj' },
     agentSessionId: 'session-1',
     resolvedLocale: 'en-US',
   });
@@ -400,7 +392,7 @@ describe('chapterReviewSlice — reviewAcceptFinal（W5 终稿 accept slice 化�
     expect(pendingPatchSpy).not.toHaveBeenCalled();
     const toastText = String(toastSpy.mock.calls[0][0]);
     expect(toastText).toContain('第八章');
-    expect(toastText).toContain('chapters/');
+    expect(toastText).toContain('Final draft saved:');
   });
 
   it('completed + chapter_accept 未直落 → envelope 进 setPendingPatch（chapter_candidate）+ 待审阅文案', async () => {
@@ -630,7 +622,7 @@ describe('chapterReviewSlice — CR-3/CR-13/CR-8（escalate 失效 + fallback �
     expect(pendingPatchSpy).not.toHaveBeenCalled();
     expect(toastSpy).toHaveBeenCalledTimes(1);
     // store locale = en-US（文件级 fixture）——断言英文文案关键片段。
-    expect(String(toastSpy.mock.calls[0][0])).toContain('no chapter candidate');
+    expect(String(toastSpy.mock.calls[0][0])).toContain('no candidate or save confirmation');
   });
 
   it('CR-5：reviewAcceptFinal 第三参 feedback → IPC action=accept 载荷透传；缺省不带字段', async () => {
@@ -1090,7 +1082,7 @@ describe('chapterReviewSlice — #93 P0-2/P0-3 resume 终态 chapter_accept enve
     await useTestStore.getState().reviewContinue();
 
     expect(pendingPatchSpy).toHaveBeenCalledTimes(1);
-    expect(String(toastSpy.mock.calls[0][0])).toContain('decision required');
+    expect(String(toastSpy.mock.calls[0][0])).toContain('review needed');
   });
 
   it('completed + chapterPersisted（auto 档 shell 已直落）→ 不 stage（防双写）+ 落盘 toast', async () => {
@@ -1109,7 +1101,7 @@ describe('chapterReviewSlice — #93 P0-2/P0-3 resume 终态 chapter_accept enve
     expect(pendingPatchSpy).not.toHaveBeenCalled();
     const toastText = String(toastSpy.mock.calls[0][0]);
     expect(toastText).toContain('Chapter complete');
-    expect(toastText).toContain('saved directly');
+    expect(toastText).toContain('saved automatically');
   });
 
   it('completed + accept 路由但无 envelope（章映射失败 skip）→ 不 stage + error toast 透传 errors（不静默）', async () => {
@@ -1287,8 +1279,8 @@ describe.each(['en-US', 'zh-CN'])('chapter resume terminal messages in %s', (loc
       name: 'candidate awaiting review',
       summary: { chapter_accept: candidate, draftTitle: 'Harbor', draftWordCount: 2800 },
       english:
-        'Chapter complete: "Harbor" (2800 characters) — chapter candidate pending review before saving',
-      chinese: '写章完成：《Harbor》（2800 字）——章节候选待审阅后落盘',
+        'Chapter complete: "Harbor" (2800 characters) — candidate pending review before saving',
+      chinese: '写章完成：《Harbor》（2800 字）——章节候选待审阅后保存',
       patchCount: 1,
     },
     {
@@ -1298,8 +1290,8 @@ describe.each(['en-US', 'zh-CN'])('chapter resume terminal messages in %s', (loc
         routeDecision: { decision: 'escalate_user', reason: 'review' },
       },
       english:
-        'Chapter complete: chapter ch_001 — decision required: accept the review card as canon or reject for revision',
-      chinese: '写章完成：章节 ch_001——灰区裁决：审阅卡 accept=接受为真相 / reject=改稿',
+        'Chapter complete: chapter ch_001 — review needed: accept to save, or reject to revise',
+      chinese: '写章完成：章节 ch_001——需人工确认：审阅卡接受即保存，拒绝则改稿',
       patchCount: 1,
     },
     {
@@ -1310,9 +1302,8 @@ describe.each(['en-US', 'zh-CN'])('chapter resume terminal messages in %s', (loc
         draftTitle: 'Harbor',
         draftWordCount: 2800,
       },
-      english:
-        'Chapter complete: "Harbor" (2800 characters) — saved directly to chapters/ (automatic mode)',
-      chinese: '写章完成：《Harbor》（2800 字）——已直接落盘 chapters/（全自动档）',
+      english: 'Chapter complete: "Harbor" (2800 characters) — saved automatically',
+      chinese: '写章完成：《Harbor》（2800 字）——已自动保存（全自动档）',
       patchCount: 0,
     },
     {
@@ -1341,8 +1332,8 @@ describe.each(['en-US', 'zh-CN'])('chapter resume terminal messages in %s', (loc
           ],
         },
       },
-      english: 'Story updates (Original note): 1 setting patches pending review',
-      chinese: '正文反哺（Original note）：1 个设定补丁待审阅',
+      english: 'Setting sync (Original note): 1 update(s) pending review',
+      chinese: '设定同步（Original note）：1 处待审阅',
       patchCount: 1,
     },
     {
@@ -1350,8 +1341,8 @@ describe.each(['en-US', 'zh-CN'])('chapter resume terminal messages in %s', (loc
       summary: {
         storySyncLanded: { note: 'Original note', fields: ['world_setting', 'asset_cards'] },
       },
-      english: 'Story updates (Original note): world_setting, asset_cards saved automatically',
-      chinese: '正文反哺（Original note）：world_setting、asset_cards 已自动落盘',
+      english: 'Setting sync (Original note): world_setting, asset_cards saved automatically',
+      chinese: '设定同步（Original note）：world_setting、asset_cards 已自动保存',
       patchCount: 0,
     },
   ];

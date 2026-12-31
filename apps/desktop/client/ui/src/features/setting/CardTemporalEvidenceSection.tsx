@@ -1,24 +1,6 @@
 /**
- * 八类设定卡通用 H/T/POV 实际状态与正文证据区 + 作者旧版记录序浏览（S5 D2.1 / AC10）。
- *
- * 严格遵循叙事域、角色关系图与卡片时态状态契约：
- * - 八类设定卡统一通过已登记的 H/T/POV 选项（`desktop.readCharacterGraphSelectionOptions` ->
- *   `desktop.selectCharacterGraphContext`）获取真实原生 `GraphContext`，直接调用冻结接口
- *   `desktop.readCardTemporalState({ requestId, context, cardId: card.id, budget: CARD_TEMPORAL_STATE_LIMITS })`。
- * - 通用卡片时态状态（`readCardTemporalState`）无需关系图节点映射；无关系节点的设定卡照常查询。
- *   关系图节点映射规则（`readCharacterGraphCharacters` + `resolveProvenCharacterNodeIds`）仅用于
- *   保留的角色关系图局部边查询（`queryCharacterGraph`）。
- * - 绝不把旧版记录序（`legacy-record-order`）当作实际故事时间 T 自动选用，也绝不把未知 T 静默选为「最新」；
- *   按 `horizonId` 刷新选项，原样保留原生返回的 `ordinalDomainRef`（含 `revision`）与字符串 `point`。
- * - 真实展示后端返回的 `fields`（含直接按原序展示的 `field.history`，绝不在前端二次排序或 reduce）、
- *   顶层 `history`（已核验断言记录集合，跨时间域无全局时间全序保证；完整保留 `replace` / `remove` / 反证，
- *   绝不过滤删除或替换）、`evidenceOnly`、`evidence`、`gaps`、`truncated` 与 `status`（`available` /
- *   `partial` / `unavailable`）；实际时间坐标严格使用 `assertion.time.value.tick`（原始字符串）与
- *   `domainId@r{revision}`，绝不使用 `patch.storyTime` 或做数值转换；存在 `gaps` 或 `truncated` 或
- *   `partial` 时明确警示非完整事实定论。
- * - 正文证据通过 `desktop.openCharacterGraphEvidence({ requestId, context, evidence })` 打开，仅当存在真实
- *   `navigationRef` 时可触发跳转；角色主观视角（Character POV）当前无整章跳转，真实展示不可用，绝不伪造句柄/偏移/路由。
- * - 绝不从 `authorProfile` 或作者 `relationship_graph` 伪造时态事实、标签或主体身份。
+ * 八类设定卡通用 H/T/POV 实际状态、正文证据与作者旧版记录序浏览；不将 `legacy-record-order`
+ * 当作实际时间 T，不伪造句柄/事实或二次排序 `history`。
  */
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
@@ -46,12 +28,14 @@ import { Button, FluentIcon, Select } from '../../shared/components/fluent';
 import { CollapseMotion } from '../../shared/components/motion';
 import { fetchWorldOverview, fetchWorldSubjectDetail } from '../../shared/api/worldState';
 import { useAppStore } from '../../shared/store/appStore';
+import { useWorldStateStore } from '../../shared/store/worldStateStore';
 import type { NovelChapterMeta } from '../../shared/store/novelChapterSlice';
 import { randomUUID } from '../../shared/util/id';
 import { openWriting } from '../editor/openWriting';
 import { characterGraphNavigationRoute } from '../characterGraph/characterGraphNavigation';
 import { buildSnapshotEntries, type WorldSnapshotEntry } from '../world-state/worldPatchValue';
 import { makeSceneJumpResolver } from '../world-state/worldSceneJump';
+import { getDesktopBridge } from '../../shared/api/callDesktop';
 
 export { CARD_TEMPORAL_STATE_LIMITS };
 
@@ -59,12 +43,7 @@ export { CARD_TEMPORAL_STATE_LIMITS };
 export const EMPTY_FOCUS_NODE_IDS: readonly string[] = Object.freeze([]);
 
 export type CardTemporalStatus =
-  | 'subject-unset'
-  | 'bridge-unavailable'
-  | 'loading'
-  | 'error'
-  | 'empty'
-  | 'ready';
+  'subject-unset' | 'bridge-unavailable' | 'loading' | 'error' | 'empty' | 'ready';
 
 export interface DerivedCardTemporalState {
   status: 'subject-unset' | 'unavailable' | 'empty' | 'ready';
@@ -79,10 +58,7 @@ export type ProvenCharacterNodeResolution =
   | { status: 'unmapped'; reason: 'character-node-unmapped' }
   | { status: 'ambiguous'; reason: 'character-node-ambiguous' };
 
-/**
- * 纯函数：解析角色卡在关系图中的真实已验证 `nodeId`（仅用于角色关系图边查询 `queryCharacterGraph`，
- * 通用 `readCardTemporalState` 不依赖任何图节点映射）。
- */
+/** 解析角色卡在关系图中的已验证 `nodeId`（仅用于 `queryCharacterGraph`）。 */
 export function resolveProvenCharacterNodeIds(input: {
   cardId: string;
   choices?: CharacterGraphCharacterChoices | null;
@@ -139,21 +115,13 @@ export function resolveProvenCharacterNodeIds(input: {
   return { status: 'mapped', nodeIds: [validParentIds[0]] };
 }
 
-/**
- * 纯函数：仅当原生返回的 `times` 中恰好存在唯一一个 `actual-ordinal` 项时才返回其 ID；
- * 绝不选用 `legacy-record-order` 作为实际时间 T，也绝不在存在多个时间项或空项时静默挑选「最新」。
- */
+/** 仅当 `times` 中恰好有唯一一个 `actual-ordinal` 项时返回其 ID。 */
 export function selectDefaultActualTimeId(times: GraphReadSelectionOptions['times']): string {
   const actualTimes = times.filter((tm) => tm.kind === 'actual-ordinal');
   return actualTimes.length === 1 ? actualTimes[0].id : '';
 }
 
-/**
- * 纯函数：从 `establishedSubjectId` 与 `WorldSubjectDetail` 派生指定旧版记录序上限
- * （`recordOrderCeiling`，兼容旧入参名 `asOfT`）下的主体记录序累加预览与事件列表。
- * 注意：`WorldPatch.storyTime` / `WorldAnchorRow.t` 是旧版记录序而非实际故事时间域（`ReadOrdinalDomainRef`）；
- * 绝不读取 `card.authorProfile` 或作者 `relationship_graph`。
- */
+/** 从 `establishedSubjectId` 与 `WorldSubjectDetail` 派生旧版记录序上限预览（非实际时间域）。 */
 export function deriveCardTemporalState(input: {
   establishedSubjectId: string | null;
   detail: WorldSubjectDetail | null;
@@ -198,9 +166,7 @@ export function deriveCardTemporalState(input: {
   };
 }
 
-/**
- * 纯函数：构造 H/T/POV 上下文选择请求（仅使用 `readCharacterGraphSelectionOptions` 返回的已登记项）。
- */
+/** 构造 H/T/POV 上下文选择请求。 */
 export function buildCharacterTemporalSelection(input: {
   projectId: string;
   requestId?: string;
@@ -223,10 +189,7 @@ export function buildCharacterTemporalSelection(input: {
   };
 }
 
-/**
- * 纯函数：构造通用八类卡时态状态读取请求（直接使用 `selectCharacterGraphContext` 返回的原生 `GraphContext`
- * 与冻结常量 `CARD_TEMPORAL_STATE_LIMITS`，绝不伪造或强转 `GraphContext`）。
- */
+/** 构造通用八类卡时态状态读取请求。 */
 export function buildCardTemporalStateRequest(input: {
   requestId?: string;
   context: GraphContext;
@@ -247,12 +210,7 @@ export function buildCardTemporalStateRequest(input: {
   };
 }
 
-/**
- * 纯函数：格式化 NarrativeAssertion 的精确实际故事时间坐标。
- * 严格使用 `assertion.time.domain.domainId`、`assertion.time.domain.revision` 与
- * 原始字符串 `assertion.time.value.tick`，绝不读取 `assertion.patch.storyTime`，
- * 绝不做 Number 转换，也绝不虚构 `assertion.time.point`；缺失或非精确序值返回 null。
- */
+/** 格式化 `NarrativeAssertion` 的精确实际故事时间坐标（缺失或非精确值返回 null）。 */
 export function formatAssertionActualTime(assertion: NarrativeAssertion): {
   label: string;
   domainId: string;
@@ -260,9 +218,7 @@ export function formatAssertionActualTime(assertion: NarrativeAssertion): {
   tick: string;
 } | null {
   const tm = assertion.time;
-  if (!tm || tm.value.kind !== 'exact') {
-    return null;
-  }
+  if (!tm || tm.value.kind !== 'exact') return null;
   return {
     label: `${tm.domain.domainId}@r${tm.domain.revision}:${tm.value.tick}`,
     domainId: tm.domain.domainId,
@@ -286,17 +242,13 @@ function decodeJsonPointerSegment(seg: string): string {
   return seg.replace(/~1/g, '/').replace(/~0/g, '~');
 }
 
-/**
- * 将 JSON Pointer 字段路径映射为面向小说作者的可读面包屑名称。
- */
+/** 将 JSON Pointer 字段路径映射为可读面包屑名称。 */
 export function humanizeTemporalFieldPath(
   path: string,
   t: (key: string, vars?: Record<string, string | number>) => string,
 ): string {
   const knownKey = KNOWN_FIELD_PATH_KEYS[path];
-  if (knownKey) {
-    return t(knownKey);
-  }
+  if (knownKey) return t(knownKey);
   if (path.startsWith('/relations/')) {
     const target = path
       .slice('/relations/'.length)
@@ -339,14 +291,14 @@ function resolveFieldEffectiveScalar(state: unknown, path: string): string {
         break;
       }
     }
-    if (cursor !== undefined) {
-      return formatSnapshotScalar(cursor);
-    }
+    if (cursor !== undefined) return formatSnapshotScalar(cursor);
   }
   return formatSnapshotScalar(state);
 }
 
 type DomainPillTone = 'fact' | 'belief' | 'claim';
+const BELIEF_DOMAINS = new Set(['belief', 'cognitive', 'character_belief', 'character-belief']);
+const CLAIM_DOMAINS = new Set(['public-claim', 'social', 'rumor', 'unspoken_subtext']);
 
 function resolveDomainBadge(input: {
   domain: string;
@@ -357,85 +309,67 @@ function resolveDomainBadge(input: {
   t: (key: string, vars?: Record<string, string | number>) => string;
 }): { tone: DomainPillTone; label: string } {
   const { domain, path, pov, perspectiveSubjectId, characterNameByRef, t } = input;
-  const isBelief =
-    Boolean(perspectiveSubjectId) ||
-    pov?.kind === 'character' ||
-    domain === 'belief' ||
-    domain === 'cognitive' ||
-    domain === 'character_belief' ||
-    domain === 'character-belief';
-  if (isBelief) {
-    const resolvedName =
-      (perspectiveSubjectId ? characterNameByRef.get(perspectiveSubjectId) : undefined) ??
-      (pov?.kind === 'character' && pov.cardId ? characterNameByRef.get(pov.cardId) : undefined) ??
-      (pov?.kind === 'character' ? characterNameByRef.get(pov.subjectId) : undefined);
-    return {
-      tone: 'belief',
-      label: resolvedName
-        ? t('settingPage.temporal.domainBelief', { name: resolvedName })
-        : t('settingPage.temporal.domainBeliefGeneric'),
-    };
+  if (perspectiveSubjectId || pov?.kind === 'character' || BELIEF_DOMAINS.has(domain)) {
+    const name =
+      (perspectiveSubjectId && characterNameByRef.get(perspectiveSubjectId)) ||
+      (pov?.kind === 'character' &&
+        ((pov.cardId && characterNameByRef.get(pov.cardId)) ||
+          characterNameByRef.get(pov.subjectId)));
+    const label = name
+      ? t('settingPage.temporal.domainBelief', { name })
+      : t('settingPage.temporal.domainBeliefGeneric');
+    return { tone: 'belief', label };
   }
-  const isClaim =
-    domain === 'public-claim' ||
-    domain === 'social' ||
-    domain === 'rumor' ||
-    domain === 'unspoken_subtext' ||
-    path.startsWith('/rumor/');
-  if (isClaim) {
-    return {
-      tone: 'claim',
-      label: t('settingPage.temporal.domainPublicClaim'),
-    };
+  if (CLAIM_DOMAINS.has(domain) || path.startsWith('/rumor/')) {
+    return { tone: 'claim', label: t('settingPage.temporal.domainPublicClaim') };
   }
-  return {
-    tone: 'fact',
-    label: t('settingPage.temporal.domainFact'),
-  };
+  return { tone: 'fact', label: t('settingPage.temporal.domainFact') };
 }
 
-function formatFriendlyOp(
-  op: NarrativeAssertion['patch']['op'],
+const OP_LABEL_KEYS: Record<string, string> = {
+  replace: 'settingPage.temporal.opSet',
+  increment: 'settingPage.temporal.opIncrement',
+  append: 'settingPage.temporal.opAppend',
+  remove: 'settingPage.temporal.opRemove',
+};
+const formatFriendlyOp = (op: NarrativeAssertion['patch']['op'], t: (k: string) => string) =>
+  t(OP_LABEL_KEYS[op] ?? `settingPage.temporal.actualState.op.${String(op)}`);
+
+export function formatScopeSummary(
+  scope: CardTemporalScope,
   t: (key: string, vars?: Record<string, string | number>) => string,
+  characterNameByRef: ReadonlyMap<string, string>,
 ): string {
-  switch (op) {
-    case 'replace':
-      return t('settingPage.temporal.opSet');
-    case 'increment':
-      return t('settingPage.temporal.opIncrement');
-    case 'append':
-      return t('settingPage.temporal.opAppend');
-    case 'remove':
-      return t('settingPage.temporal.opRemove');
-    default:
-      return t(`settingPage.temporal.actualState.op.${String(op)}`);
-  }
-}
-
-function formatScopeSummary(scope: CardTemporalScope): string {
+  const { h, t: tm, pov } = scope;
   const hPart =
-    scope.h.kind === 'chapter-bounded'
-      ? `H:ch#${scope.h.targetOrdinal}${scope.h.includeTargetPublished ? '(published)' : scope.h.includeTargetPreEdit ? '(pre-edit)' : ''}`
-      : scope.h.kind === 'whole-book-author-plan'
-        ? 'H:whole-book-author-plan'
-        : `H:unavailable(${scope.h.reason})`;
+    h.kind === 'chapter-bounded'
+      ? t('settingPage.temporal.scopeChapter', { ordinal: h.targetOrdinal })
+      : t(
+          `settingPage.temporal.${h.kind === 'whole-book-author-plan' ? 'scopeAuthorPlan' : 'scopeUnavailable'}`,
+        );
   const tPart =
-    scope.t.kind === 'actual-ordinal-bound'
-      ? `T:${scope.t.ordinalDomainRef.domainId}@r${scope.t.ordinalDomainRef.revision}:${scope.t.point}`
-      : scope.t.kind === 'ordinal-bound'
-        ? `T:legacy<=${scope.t.ceiling}`
-        : `T:unknown(${scope.t.reason})`;
-  const povPart =
-    scope.pov.kind === 'character'
-      ? `POV:character(${scope.pov.cardId ? `${scope.pov.cardId}/` : ''}${scope.pov.subjectId})`
-      : scope.pov.kind === 'unavailable'
-        ? `POV:unavailable(${scope.pov.reason})`
-        : `POV:${scope.pov.kind}`;
+    tm.kind === 'actual-ordinal-bound'
+      ? t('settingPage.temporal.scopeTimePoint', { point: tm.point })
+      : tm.kind === 'ordinal-bound'
+        ? t('settingPage.temporal.scopeLegacyOrder', { ceiling: tm.ceiling })
+        : t('settingPage.temporal.scopeTimeUnknown');
+  let povPart = t('settingPage.temporal.povReader');
+  if (pov.kind === 'author') povPart = t('settingPage.temporal.povAuthor');
+  else if (pov.kind === 'unavailable') povPart = t('settingPage.temporal.scopePovUnavailable');
+  else if (pov.kind === 'character') {
+    const ref =
+      (pov.cardId && characterNameByRef.get(pov.cardId)) || characterNameByRef.get(pov.subjectId);
+    povPart = t('settingPage.temporal.scopePovCharacter', {
+      name: ref ?? pov.cardId ?? pov.subjectId,
+    });
+  }
   return `${hPart} · ${tPart} · ${povPart}`;
 }
 
 export interface CardTemporalEvidenceSectionProps {
   card: AssetCard;
+  /** False while parent collapse drawer is closed so zero IPCs fire eagerly. */
+  enabled?: boolean;
   establishedSubjectId: string | null;
   focusNodeIds?: readonly string[];
   nodeMappingStatus?: 'mapped' | 'unmapped' | 'ambiguous';
@@ -446,6 +380,7 @@ export interface CardTemporalEvidenceSectionProps {
 
 export function CardTemporalEvidenceSection({
   card,
+  enabled = true,
   establishedSubjectId,
   focusNodeIds = EMPTY_FOCUS_NODE_IDS,
   nodeMappingStatus,
@@ -457,8 +392,8 @@ export function CardTemporalEvidenceSection({
   const sceneGraph = useAppStore((s) => s.creativeFields.scene_graph);
   const episodeOutlines = useAppStore((s) => s.creativeFields.episode_outlines);
   const novelChapters = useAppStore((s) => s.novelChapters as NovelChapterMeta[]);
-  const goWorldSubject = useAppStore((s) => s.goWorldSubject);
-  const setActiveSidebarPanel = useAppStore((s) => s.setActiveSidebarPanel);
+  const goWorldSubject = useWorldStateStore((s) => s.goWorldSubject);
+  const setActivePage = useAppStore((s) => s.setActivePage);
 
   const characterNameByRef = useMemo(() => {
     const map = new Map<string, string>();
@@ -521,7 +456,7 @@ export function CardTemporalEvidenceSection({
   const activeCharRequestIdRef = useRef<string | null>(null);
 
   const readDesktop = useCallback(
-    () => (typeof window !== 'undefined' ? window.closureDesktop : undefined),
+    () => (typeof window !== 'undefined' ? getDesktopBridge() : undefined),
     [],
   );
 
@@ -560,6 +495,7 @@ export function CardTemporalEvidenceSection({
   const hasAnyHtpovBridge = hasCardTemporalBridge || hasCharRelationGraphBridge;
 
   const loadWorldTemporal = useCallback(async () => {
+    if (!enabled) return;
     if (!establishedSubjectId || !projectId || !hasWorldBridge) {
       setDetail(null);
       setAnchors([]);
@@ -587,16 +523,18 @@ export function CardTemporalEvidenceSection({
         setLoading(false);
       }
     }
-  }, [establishedSubjectId, projectId, hasWorldBridge]);
+  }, [enabled, establishedSubjectId, projectId, hasWorldBridge]);
 
   useEffect(() => {
+    if (!enabled) return;
     setRecordOrderCeiling(null);
     void loadWorldTemporal();
-  }, [loadWorldTemporal]);
+  }, [enabled, loadWorldTemporal]);
 
   // 为全部八类设定卡加载已登记 H/T/POV 选项（无需预先存在关系节点或本地 subjectId）
   useEffect(() => {
     cancelInFlightCharRead(projectId);
+    if (!enabled) return;
     setCharOptions(null);
     setCharOptionsError(null);
     setCardTemporalState(null);
@@ -651,6 +589,7 @@ export function CardTemporalEvidenceSection({
       cancelInFlightCharRead(projectId);
     };
   }, [
+    enabled,
     card.id,
     card.type,
     projectId,
@@ -671,7 +610,7 @@ export function CardTemporalEvidenceSection({
         setCharTimeId('');
         return;
       }
-      if (!projectId || !hasAnyHtpovBridge) return;
+      if (!enabled || !projectId || !hasAnyHtpovBridge) return;
       const desktop = readDesktop();
       if (!desktop?.characterGraph?.readCharacterGraphSelectionOptions) return;
       const needsScopedOptions =
@@ -715,6 +654,7 @@ export function CardTemporalEvidenceSection({
         });
     },
     [
+      enabled,
       projectId,
       hasAnyHtpovBridge,
       hasCardTemporalBridge,
@@ -731,7 +671,7 @@ export function CardTemporalEvidenceSection({
       timeId: string,
       viewpointId: string,
     ) => {
-      if (!projectId || !hasAnyHtpovBridge) return;
+      if (!enabled || !projectId || !hasAnyHtpovBridge) return;
       const desktop = readDesktop();
       if (!desktop?.characterGraph?.selectCharacterGraphContext) return;
       if (!horizonId || !timeId || !viewpointId) {
@@ -876,6 +816,7 @@ export function CardTemporalEvidenceSection({
       }
     },
     [
+      enabled,
       card.id,
       card.type,
       stableFocusNodeIds,
@@ -888,6 +829,7 @@ export function CardTemporalEvidenceSection({
 
   useEffect(() => {
     if (
+      enabled &&
       projectId &&
       hasAnyHtpovBridge &&
       charOptions &&
@@ -898,6 +840,7 @@ export function CardTemporalEvidenceSection({
       void runTemporalSelectionQuery(charOptions, charHorizonId, charTimeId, charViewpointId);
     }
   }, [
+    enabled,
     projectId,
     hasAnyHtpovBridge,
     charOptions,
@@ -935,7 +878,8 @@ export function CardTemporalEvidenceSection({
         : establishedSubjectId;
     if (!targetSubjectId) return;
     goWorldSubject(targetSubjectId);
-    setActiveSidebarPanel('world');
+    useWorldStateStore.getState().setWorldActiveTab('state');
+    setActivePage('world_sandbox');
   };
 
   const handleOpenEvidence = async (context: GraphContext, ev: GraphEvidence) => {
@@ -1144,7 +1088,11 @@ export function CardTemporalEvidenceSection({
               className="card-form-rel-badge"
               data-card-temporal-assertion-perspective={assertion.perspectiveSubjectId}
             >
-              {`POV:${assertion.perspectiveSubjectId}`}
+              {t('settingPage.temporal.scopePovCharacter', {
+                name:
+                  characterNameByRef.get(assertion.perspectiveSubjectId) ??
+                  assertion.perspectiveSubjectId,
+              })}
             </span>
           )}
           {assertion.contradicts.length > 0 && (
@@ -1286,11 +1234,23 @@ export function CardTemporalEvidenceSection({
                     }}
                   >
                     <option value="">{t('settingPage.temporal.selectChapterPlaceholder')}</option>
-                    {charOptions.horizons.map((h) => (
-                      <option key={h.id} value={h.id}>
-                        {`${h.ordinal}. ${h.chapterId}${h.boundary ? ` (${h.boundary})` : ''}`}
-                      </option>
-                    ))}
+                    {charOptions.horizons.map((h) => {
+                      const ch = novelChapters.find((c) => c.id === h.chapterId)?.title;
+                      const lbl = ch
+                        ? `${h.ordinal}. ${ch}`
+                        : t('settingPage.temporal.scopeChapter', { ordinal: h.ordinal });
+                      const bKey =
+                        h.boundary === 'before-episode'
+                          ? 'horizonBoundaryBefore'
+                          : h.boundary === 'through-published-episode'
+                            ? 'horizonBoundaryThrough'
+                            : '';
+                      return (
+                        <option key={h.id} value={h.id}>
+                          {bKey ? `${lbl} · ${t(`settingPage.temporal.${bKey}`)}` : lbl}
+                        </option>
+                      );
+                    })}
                   </Select>
                 </label>
                 <label className="card-form-temporal-control">
@@ -1300,9 +1260,7 @@ export function CardTemporalEvidenceSection({
                     aria-label={t('settingPage.temporal.htpovTimeLabel')}
                     data-card-temporal-time-select
                     value={charTimeId}
-                    onChange={(e) => {
-                      setCharTimeId(e.target.value);
-                    }}
+                    onChange={(e) => setCharTimeId(e.target.value)}
                   >
                     <option value="">{t('settingPage.temporal.selectTimePlaceholder')}</option>
                     {charOptions.times.map((tm) => (
@@ -1327,16 +1285,19 @@ export function CardTemporalEvidenceSection({
                       aria-label={t('settingPage.temporal.povCharacterLabel')}
                       data-card-temporal-pov-select
                       value={charViewpointId}
-                      onChange={(e) => {
-                        setCharViewpointId(e.target.value);
-                      }}
+                      onChange={(e) => setCharViewpointId(e.target.value)}
                     >
                       <option value="">
                         {t('settingPage.temporal.selectPovCharacterPlaceholder')}
                       </option>
                       {charOptions.viewpoints.map((vp) => (
                         <option key={vp.id} value={vp.id}>
-                          {vp.kind === 'reader' ? 'reader' : `${vp.cardId} (${vp.subjectId})`}
+                          {vp.kind === 'reader'
+                            ? t('settingPage.temporal.povReader')
+                            : ((vp.cardId ? characterNameByRef.get(vp.cardId) : undefined) ??
+                              characterNameByRef.get(vp.subjectId) ??
+                              vp.cardId ??
+                              vp.subjectId)}
                         </option>
                       ))}
                     </Select>
@@ -1407,7 +1368,7 @@ export function CardTemporalEvidenceSection({
                           })}
                         </span>
                         <code className="card-temporal-raw-path" data-card-temporal-state-scope>
-                          {formatScopeSummary(cardTemporalState.scope)}
+                          {formatScopeSummary(cardTemporalState.scope, t, characterNameByRef)}
                         </code>
                       </div>
                       {(cardTemporalState.status === 'partial' ||
@@ -1495,12 +1456,12 @@ export function CardTemporalEvidenceSection({
                                 >
                                   <div className="card-temporal-evolution-header">
                                     <div className="card-temporal-evolution-title-group">
-                                      <span className="card-temporal-field-title">
+                                      <span
+                                        className="card-temporal-field-title"
+                                        title={field.path}
+                                      >
                                         {humanizeTemporalFieldPath(field.path, t)}
                                       </span>
-                                      <code className="card-temporal-raw-path" title={field.path}>
-                                        {field.path}
-                                      </code>
                                       <span
                                         className={`card-temporal-domain-pill card-temporal-domain-pill--${domainBadge.tone}`}
                                         data-card-temporal-domain-pill={domainBadge.tone}

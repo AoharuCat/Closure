@@ -1,4 +1,11 @@
-import { readSourceUpdateActionHistoryInTx } from './sourceUpdateResumeFacts';
+import {
+  isRetiredSourceUpdateAttempt,
+  readSourceUpdateActionHistoryInTx,
+} from '@closure/pi-runtime-host/runtime/piDurable/sourceUpdateResumeFacts';
+import {
+  queryChildBindingsByParentSessionInTx,
+  queryOccurrencesByProducerSessionInTx,
+} from '@closure/pi-runtime-host/runtime/piDurable/hostSchemaIndexes';
 import { createHash } from 'node:crypto';
 import {
   loadAgentPrompt,
@@ -10,77 +17,69 @@ import {
 } from '@closure/desktop-agent';
 import {
   worldPatchAxisSchema,
-  worldSubjectSchema,
   sceneGraphSchema,
   isCliProtocol,
+  workbenchSourceUpdatePacketSchema,
+  workbenchSourceUpdatePrepareInputSchema,
   type ModelRef,
   type ResolvedModel,
   type PiNativeChapterSourceBasis,
   type PiNativeOperationCapture,
   type PiNativeOperationRef,
   type PiNativeToolSpec,
-} from '@closure/shared-contracts';
-import { resolveModel } from '../../ipc/modelGatewayIpc';
-import {
-  workbenchSourceUpdatePacketSchema,
-  workbenchSourceUpdatePrepareInputSchema,
   type WorkbenchSourceUpdatePacket,
   type WorkbenchSourceUpdatePrepareInput,
 } from '@closure/shared-contracts';
+import { resolveModel } from '@closure/pi-runtime-host/runtime/modelGateway/modelResolution';
 import {
   resolveProjectWorkIdentity,
   observeSourceLive,
   validateExpectedSources,
 } from '../../fs/sourceObserver';
-import { withProjectLock } from '../../fs/projectWriteLock';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import { readChapterSource, resolveEpisodeMetaForChapter } from '../../db/chapterChunkIndexer';
-import { assertWithinProject } from '../../ipc/pathGuard';
-import { readNativeConsumedFile } from '../nativeConsumedFiles';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
+import { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
 import {
   createNativeChapterSourceValidator,
   nativeChapterWorldSource,
 } from '../nativeChapterSourceReceipt';
 import { readWorldSourceProjection } from '../../db/worldStateRepository';
 import { captureNativeSourceBasis } from './nativeOrdinarySource';
+import { validateSourceUpdateWithOwnReceipts } from './sourceUpdateExtendedReceipt';
 import {
   readNativeOperationCapture,
-  parseNativeConfiguredRole,
   type NativeOperationCapture,
-} from './nativeOperation';
-import { nativeSourceHash, nativeSourceJson } from './nativeOperationTool';
-import { isPlainObject } from './runBudget';
-import type { BetterSqliteTransactionContext } from './sqliteAdapter';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
+import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
+import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import path from 'node:path';
 
-export const SOURCE_UPDATE_ACTION_KIND = 'closure.source-update-action';
-export const SOURCE_UPDATE_CLAIM_KIND = 'closure.source-update-claim';
-export const SOURCE_UPDATE_RESULT_KIND = 'closure.source-update-result';
-export const SOURCE_UPDATE_REVISION = 'closure.source-update-action';
+import {
+  SOURCE_UPDATE_ACTION_KIND,
+  SOURCE_UPDATE_CLAIM_KIND,
+  SOURCE_UPDATE_RESULT_KIND,
+  SOURCE_UPDATE_REVISION,
+  parseNativeSourceUpdateArtifact,
+  readNativeSourceUpdateInTx,
+  type NativeSourceUpdateArtifact,
+  type SourceUpdateAnnotationIdentities,
+} from '@closure/pi-runtime-host/runtime/piDurable/sourceUpdateKinds';
+export {
+  SOURCE_UPDATE_ACTION_KIND,
+  SOURCE_UPDATE_CLAIM_KIND,
+  SOURCE_UPDATE_RESULT_KIND,
+  SOURCE_UPDATE_REVISION,
+  parseNativeSourceUpdateArtifact,
+  readNativeSourceUpdateInTx,
+  type NativeSourceUpdateArtifact,
+  type SourceUpdateAnnotationIdentities,
+};
 const fail = (reason: string): never => {
   throw new Error(`native-source-update-${reason}`);
 };
 const sha = (value: string | Buffer) => createHash('sha256').update(value).digest('hex');
-const positive = (value: unknown): value is number =>
-  typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
-
-export interface SourceUpdateAnnotationIdentities {
-  worldSourceSha256: string;
-  subjects: { id: string; type: string; name?: string; sourceCardId?: string }[];
-}
-const annotationSubjectSchema = worldSubjectSchema
-  .pick({ id: true, type: true, name: true, sourceCardId: true })
-  .strict();
-
-export interface NativeSourceUpdateArtifact {
-  version: 1;
-  packet: WorkbenchSourceUpdatePacket;
-  basis: PiNativeChapterSourceBasis;
-  files: { chapterId: string; source: ReturnType<typeof readNativeConsumedFile>['source'] }[];
-  modelCapture: NativeOperationCapture | null;
-  worldManifest: PiNativeToolSpec | null;
-  modelConfigSha256?: string;
-  annotationIdentities?: SourceUpdateAnnotationIdentities;
-}
 const captures = new WeakMap<object, NativeSourceUpdateArtifact>();
 
 /** Private evidence for configured routing and supported model controls.
@@ -151,8 +150,7 @@ export function sourceUpdateModelConfigSha256(
   return configured;
 }
 
-/** Main author endpoint, before extraction or host creation. The argument object
- * itself is the opaque process-local carrier; IPC/model JSON cannot mint it. */
+/** Author-owned capture endpoint; IPC/model JSON cannot mint it. */
 export async function captureNativeSourceUpdateAction(
   input: WorkbenchSourceUpdatePrepareInput,
   captureModels: () => PiNativeOperationCapture,
@@ -417,103 +415,6 @@ export function consumeNativeSourceUpdateCapture(
   return structuredClone(artifact);
 }
 
-export function parseNativeSourceUpdateArtifact(value: unknown): NativeSourceUpdateArtifact {
-  if (
-    !isPlainObject(value) ||
-    Object.keys(value)
-      .filter((key) => key !== 'modelConfigSha256' && key !== 'annotationIdentities')
-      .sort()
-      .join(',') !== 'basis,files,modelCapture,packet,version,worldManifest' ||
-    value.version !== 1
-  )
-    return fail('artifact-corrupt');
-  if (
-    'modelConfigSha256' in value &&
-    (typeof value.modelConfigSha256 !== 'string' || !/^[a-f0-9]{64}$/.test(value.modelConfigSha256))
-  )
-    return fail('artifact-config-proof-corrupt');
-  const packet = workbenchSourceUpdatePacketSchema.parse(value.packet);
-  if (
-    !isPlainObject(value.basis) ||
-    value.basis.version !== 1 ||
-    !isPlainObject(value.basis.project)
-  )
-    return fail('artifact-source-mismatch');
-  const basis = value.basis as unknown as PiNativeChapterSourceBasis;
-  if ('annotationIdentities' in value) {
-    const identities = value.annotationIdentities;
-    if (
-      !isPlainObject(identities) ||
-      Object.keys(identities).sort().join(',') !== 'subjects,worldSourceSha256' ||
-      !isPlainObject(value.basis.world) ||
-      basis.world.state !== 'present' ||
-      typeof identities.worldSourceSha256 !== 'string' ||
-      !/^[a-f0-9]{64}$/.test(identities.worldSourceSha256) ||
-      identities.worldSourceSha256 !== basis.world.valueSha256 ||
-      !Array.isArray(identities.subjects)
-    )
-      return fail('artifact-annotation-identities-corrupt');
-    const subjects = identities.subjects.map((subject) => annotationSubjectSchema.parse(subject));
-    if (new Set(subjects.map((subject) => subject.id)).size !== subjects.length)
-      return fail('artifact-annotation-identities-corrupt');
-  }
-  if (
-    nativeSourceHash(basis) !== packet.sourceBasisSha256 ||
-    !Array.isArray(value.files) ||
-    value.files.length !== packet.selections.length
-  )
-    return fail('artifact-source-mismatch');
-  for (let index = 0; index < value.files.length; index++) {
-    const file = value.files[index];
-    if (
-      !isPlainObject(file) ||
-      file.chapterId !== packet.selections[index].chapterId ||
-      !isPlainObject(file.source) ||
-      file.source.sha256 !== packet.selections[index].rawChapterSha256 ||
-      !isPlainObject(file.source.fingerprint)
-    )
-      return fail('artifact-file-mismatch');
-  }
-  if (packet.budget === null) {
-    if (
-      value.modelCapture !== null ||
-      value.worldManifest !== null ||
-      value.modelConfigSha256 !== undefined
-    )
-      return fail('artifact-model-mismatch');
-  } else {
-    const capture = value.modelCapture;
-    if (
-      !isPlainObject(capture) ||
-      capture.projectPath !== packet.projectPath ||
-      capture.planId !== packet.budget.planId ||
-      capture.ceilingTokens !== packet.budget.ceilingTokens ||
-      !isPlainObject(capture.roles) ||
-      Object.keys(capture.roles).length !== 1
-    )
-      return fail('artifact-model-mismatch');
-    for (const model of packet.models) {
-      const selection = parseNativeConfiguredRole(capture.roles[model.role]);
-      if (
-        selection.permissionMode !== 'readonly' ||
-        (selection.toolCandidates?.length ?? 0) !== 0 ||
-        nativeSourceHash(selection) !== model.selectionSha256 ||
-        nativeSourceHash(selection.modelRef) !== nativeSourceHash(model.modelRef) ||
-        nativeSourceHash(selection.fallbacks) !== nativeSourceHash(model.fallbacks)
-      )
-        return fail('artifact-model-mismatch');
-    }
-    if (
-      !isPlainObject(value.worldManifest) ||
-      value.worldManifest.id !== 'write_world_events' ||
-      typeof value.worldManifest.description !== 'string' ||
-      !isPlainObject(value.worldManifest.parametersJson)
-    )
-      return fail('artifact-publication-manifest-mismatch');
-  }
-  return structuredClone(value) as unknown as NativeSourceUpdateArtifact;
-}
-
 export async function validateNativeSourceUpdateArtifact(
   artifact: NativeSourceUpdateArtifact,
   own?: {
@@ -532,20 +433,25 @@ export async function validateNativeSourceUpdateArtifact(
   const identity = resolveProjectWorkIdentity(packet.projectPath);
   if (!identity.ok || nativeSourceHash(identity.identity) !== nativeSourceHash(packet.work))
     return fail('work-drift');
-  // A derived world output is not a consumed dependency on its own previous
-  // projection. The separate native world guard may advance only by exact
-  // adjacent confirmed own receipts; every other consumed fact remains frozen.
-  const current = captureNativeSourceBasis(packet.projectPath);
-  const compared = own ? { ...current, world: artifact.basis.world } : current;
-  if (nativeSourceHash(compared) !== packet.sourceBasisSha256) return fail('source-drift');
+  const expectedRefs = packet.selections.flatMap((item) => item.sourceRefs);
   if (own) {
-    const source = await createNativeChapterSourceValidator({
+    await validateSourceUpdateWithOwnReceipts({
       projectPath: packet.projectPath,
       basis: artifact.basis,
-      readReceipts: own.readReceipts,
+      sourceBasisSha256: packet.sourceBasisSha256,
+      expectedRefs,
+      own,
+      captureBasis: captureNativeSourceBasis,
+      createValidator: createNativeChapterSourceValidator,
     });
-    source.bindOperation(own.operation);
-    await source.validateSource();
+  } else {
+    if (nativeSourceHash(captureNativeSourceBasis(packet.projectPath)) !== packet.sourceBasisSha256)
+      return fail('source-drift');
+    const result = await validateExpectedSources({
+      projectPath: packet.projectPath,
+      expected: expectedRefs,
+    });
+    if (result.some((item) => !item.ok)) return fail('source-qualification-changed');
   }
   for (const file of artifact.files) {
     const absolute = path.join(packet.projectPath, 'chapters', `${file.chapterId}.md`);
@@ -553,86 +459,6 @@ export async function validateNativeSourceUpdateArtifact(
     if (nativeSourceHash(readNativeConsumedFile(absolute).source) !== nativeSourceHash(file.source))
       return fail('chapter-drift');
   }
-  const result = await validateExpectedSources({
-    projectPath: packet.projectPath,
-    expected: packet.selections.flatMap((item) => item.sourceRefs),
-  });
-  if (result.some((item) => !item.ok)) return fail('source-qualification-changed');
-}
-
-/** Exact original native write, binding and map. Safe for a detached read
- * transaction; this function never opens a host or grants/cancels work. */
-export function readNativeSourceUpdateInTx(
-  tx: Pick<BetterSqliteTransactionContext, 'getSync' | 'allSync'>,
-  input: { operation: PiNativeOperationRef; actor: string },
-) {
-  const { operation } = input;
-  const rows = tx.allSync<{ conversation_id: string }>(
-    "SELECT conversation_id FROM closure_pi_session_map WHERE project_path=? AND map_kind='oneshot' AND business_id=? LIMIT 2",
-    operation.projectPath,
-    operation.sessionId,
-  );
-  if (rows.length !== 1) return fail('map-unavailable');
-  const conversationId = rows[0].conversation_id;
-  const binding: unknown = JSON.parse(
-    tx.getSync<{ binding_json: string }>(
-      'SELECT binding_json FROM closure_pi_bindings WHERE conversation_id=? AND request_id=?',
-      conversationId,
-      operation.originalRequestId,
-    )?.binding_json ?? 'null',
-  );
-  const submission: unknown = JSON.parse(
-    tx.getSync<{ record: string }>(
-      'SELECT record FROM submissions WHERE conversation_id=? AND request_id=?',
-      Number(conversationId),
-      operation.originalRequestId,
-    )?.record ?? 'null',
-  );
-  if (
-    !isPlainObject(binding) ||
-    binding.conversationId !== conversationId ||
-    binding.requestId !== operation.originalRequestId ||
-    !isPlainObject(binding.authority) ||
-    binding.authority.actor !== input.actor ||
-    binding.authority.projectPath !== operation.projectPath ||
-    !isPlainObject(binding.authority.revisions) ||
-    !isPlainObject(submission) ||
-    submission.type !== 'write' ||
-    !positive(submission.id) ||
-    !positive(submission.entry) ||
-    submission.requestId !== operation.originalRequestId ||
-    String(submission.conversationId) !== conversationId
-  )
-    return fail('original-unavailable');
-  const entry: unknown = JSON.parse(
-    tx.getSync<{ record: string }>('SELECT record FROM entries WHERE id=?', submission.entry)
-      ?.record ?? 'null',
-  );
-  if (
-    !isPlainObject(entry) ||
-    entry.kind !== SOURCE_UPDATE_ACTION_KIND ||
-    entry.id !== submission.entry ||
-    String(entry.conversationId) !== conversationId
-  )
-    return fail('original-entry-mismatch');
-  const artifact = parseNativeSourceUpdateArtifact(entry.data);
-  const packetHash = nativeSourceHash(artifact);
-  if (
-    artifact.packet.projectPath !== operation.projectPath ||
-    binding.authority.revisions[SOURCE_UPDATE_REVISION] !== packetHash ||
-    operation.sessionId !== `source-update:${sha(artifact.packet.actionId)}` ||
-    operation.originalRequestId !== `${operation.sessionId}:original` ||
-    binding.payloadHash !==
-      nativeSourceHash({
-        type: 'write',
-        requestId: operation.originalRequestId,
-        entry: { kind: SOURCE_UPDATE_ACTION_KIND, data: nativeSourceJson(artifact) },
-      })
-  )
-    return fail('original-packet-mismatch');
-  if (artifact.modelCapture === null && binding.runBudget !== undefined)
-    return fail('no-model-budget-forged');
-  return { artifact, packetHash, conversationId, binding, entry, submission };
 }
 
 export function sourceUpdateOperation(projectPath: string, actionId: string): PiNativeOperationRef {
@@ -687,95 +513,88 @@ export function assertNativeSourceUpdateNoOverlapInTx(
     stages = packet.stages;
   const rows = tx.allSync<{ record: string; business_id: string; request_id: string }>(
     `SELECT e.record,m.business_id,b.request_id FROM entries e
-    JOIN closure_pi_session_map m ON m.conversation_id=CAST(e.conversation_id AS TEXT) AND m.map_kind='oneshot'
-    JOIN closure_pi_bindings b ON b.conversation_id=m.conversation_id AND json_extract(b.binding_json,'$.authority.revisions."closure.source-update-action"') IS NOT NULL
-    WHERE m.project_path=? AND json_extract(e.record,'$.kind')=? AND json_extract(e.record,'$.data.packet.actionId')!=?
+    CROSS JOIN closure_pi_session_map m ON m.conversation_id=CAST(e.conversation_id AS TEXT) AND m.map_kind='oneshot'
+    CROSS JOIN closure_pi_bindings b ON b.conversation_id=m.conversation_id AND json_extract(b.binding_json,'$.authority.revisions."closure.source-update-action"') IS NOT NULL
+    WHERE m.project_path=? AND json_extract(e.record,'$.kind')='${SOURCE_UPDATE_ACTION_KIND}' AND json_extract(e.record,'$.data.packet.actionId')!=?
       AND EXISTS(SELECT 1 FROM json_each(e.record,'$.data.packet.selections') c WHERE json_extract(c.value,'$.chapterId') IN (${chapters.map(() => '?').join(',')}))
       AND EXISTS(SELECT 1 FROM json_each(e.record,'$.data.packet.stages') s WHERE s.value IN (${stages.map(() => '?').join(',')})) LIMIT 32769`,
     packet.projectPath,
-    SOURCE_UPDATE_ACTION_KIND,
     packet.actionId,
     ...chapters,
     ...stages,
   );
   if (rows.length > 32768) return fail('overlap-window-exhausted');
+  const rowSessionIds = [...new Set(rows.map((r) => r.business_id))];
+  const sharedMembers = queryChildBindingsByParentSessionInTx(tx, rowSessionIds);
+  if (sharedMembers.length > 32768) return fail('overlap-membership-window-exhausted');
+  type EffectRow = { status: string; authority_json: string };
+  const sharedEffects = queryOccurrencesByProducerSessionInTx<EffectRow>(tx, rowSessionIds, {
+    columns: 'status,authority_json',
+    origin: 'native-operation-tool',
+    excludeTerminal: true,
+  });
+  if (sharedEffects.length > 32768) return fail('overlap-effect-window-exhausted');
   for (const row of rows) {
-    const operation = {
+    const op = {
       projectPath: packet.projectPath,
       sessionId: row.business_id,
       originalRequestId: row.request_id,
     };
-    const previous = readNativeSourceUpdateInTx(tx, { operation, actor });
+    const previous = readNativeSourceUpdateInTx(tx, { operation: op, actor });
     const authority = tx.getSync<{ cancelled: number }>(
       "SELECT cancelled FROM closure_pi_authority WHERE scope='conversation' AND scope_id=?",
       previous.conversationId,
     );
-    const history = readSourceUpdateActionHistoryInTx(tx, operation, actor);
+    const history = readSourceUpdateActionHistoryInTx(tx, op, actor);
     const resultData = history.terminal?.data;
     let unknown =
-      resultData?.state === 'recovery' ||
+      (!authority?.cancelled && resultData?.state === 'recovery') ||
       (history.latest !== undefined && history.terminal === undefined);
-    const members = tx.allSync<{ conversation_id: string; binding_json: string }>(
-      'SELECT conversation_id,binding_json FROM closure_pi_bindings LIMIT 32769',
-    );
-    if (members.length > 32768) return fail('overlap-membership-window-exhausted');
     const ids = new Set([previous.conversationId]);
-    for (const member of members) {
+    const opHash = nativeSourceHash(op);
+    for (const member of sharedMembers) {
       const binding: unknown = JSON.parse(member.binding_json);
       const refs =
-        isPlainObject(binding) &&
-        isPlainObject(binding.authority) &&
-        isPlainObject(binding.authority.revisions)
+        isPlainObject(binding) && isPlainObject(binding.authority)
           ? binding.authority.revisions
           : undefined;
-      const snapshot: unknown =
-        typeof refs?.['closure.operation'] === 'string'
-          ? JSON.parse(refs['closure.operation'])
-          : undefined;
+      const opText = isPlainObject(refs) ? refs['closure.operation'] : undefined;
+      const snapshot: unknown = typeof opText === 'string' ? JSON.parse(opText) : undefined;
       if (
         isPlainObject(snapshot) &&
         isPlainObject(snapshot.parentOperation) &&
-        nativeSourceHash(snapshot.parentOperation.operation) === nativeSourceHash(operation)
+        nativeSourceHash(snapshot.parentOperation.operation) === opHash
       )
         ids.add(member.conversation_id);
     }
     for (const id of ids) {
+      const tasks = tx.allSync<{ record: string }>(
+        'SELECT record FROM tasks WHERE conversation_id=? LIMIT 32769',
+        Number(id),
+      );
       const attempts = tx.allSync<{ status: string; outcome_json: string | null }>(
         "SELECT status,outcome_json FROM closure_pi_attempts WHERE conversation_id=? AND status!='denied' LIMIT 32769",
         id,
       );
-      if (attempts.length > 32768) return fail('overlap-attempt-window-exhausted');
-      if (
-        attempts.some((item) => {
-          const outcome: unknown = JSON.parse(item.outcome_json ?? 'null');
-          return (
-            item.status !== 'settled' ||
-            !isPlainObject(outcome) ||
-            !isPlainObject(outcome.runBudget) ||
-            typeof outcome.runBudget.settledTokens !== 'number' ||
-            outcome.runBudget.violation !== undefined
-          );
-        })
-      )
+      if (tasks.length > 32768 || attempts.length > 32768)
+        return fail('overlap-attempt-window-exhausted');
+      if (tasks.some((item) => JSON.parse(item.record).state?.status !== 'terminal'))
+        unknown = true;
+      if (attempts.some((item) => !isRetiredSourceUpdateAttempt(item.status, item.outcome_json)))
         unknown = true;
     }
-    const effects = tx.allSync<{ status: string; authority_json: string }>(
-      "SELECT status,authority_json FROM closure_pi_occurrences WHERE origin='native-operation-tool' AND status NOT IN ('confirmed','failed-no-effect') LIMIT 32769",
-    );
-    if (effects.length > 32768) return fail('overlap-effect-window-exhausted');
     if (
-      effects.some((item) => {
-        const authority = JSON.parse(item.authority_json);
-        const text = authority?.revisions?.['closure.native-tool-producer'];
+      sharedEffects.some((item) => {
+        const text = JSON.parse(item.authority_json)?.revisions?.['closure.native-tool-producer'];
         const producer = typeof text === 'string' ? JSON.parse(text) : undefined;
-        return (
-          isPlainObject(producer) &&
-          nativeSourceHash(producer.operation) === nativeSourceHash(operation)
-        );
+        return isPlainObject(producer) && nativeSourceHash(producer.operation) === opHash;
       })
     )
       unknown = true;
     if (!authority || unknown || (!authority.cancelled && resultData === undefined))
-      return fail(`overlapping-operation:${operation.sessionId}:${operation.originalRequestId}`);
+      return fail(`overlapping-operation:${op.sessionId}:${op.originalRequestId}`);
   }
 }
+
+import { registerNativeDialoguePorts } from '@closure/shell-core/core/nativeDialoguePorts';
+registerNativeDialoguePorts({ sourceUpdateOperation: sourceUpdateOperation as never });

@@ -24,6 +24,8 @@ import { AgentMessages } from '../src/features/agent-panel/AgentMessages';
 import { AgentInput } from '../src/features/agent-panel/AgentInput';
 import { WritingPage } from '../src/features/writing/WritingPage';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useChapterReviewStore } from '../src/shared/store/chapterReviewStore';
+import { useSourceUpdatesStore } from '../src/shared/store/sourceUpdatesStore';
 import type { ChainRunState } from '../src/shared/store/chainStreamBuffer';
 import type { IncompleteChapterOutput } from '@closure/shared-contracts/contracts/chapter-review-presentation';
 
@@ -101,15 +103,18 @@ beforeEach(() => {
     writingChapterId: null,
     writingView: 'run',
     selectedChainSessionId: sessionId,
-    pausedReviewBySession: {},
-    reviewResumingBySession: {},
     pendingQuestionsBySession: {},
     pendingPassageResolveBySession: {},
     chainRunBySession: { [sessionId]: run },
     chainTimelineBySession: {},
     chainRunAnchorByProject: { [project.path]: sessionId },
-    sourceUpdatesMode: 'closed',
   });
+  useChapterReviewStore.setState({
+    pausedReviewBySession: {},
+    reviewResumingBySession: {},
+    reviewResumeErrorBySession: {},
+  });
+  useSourceUpdatesStore.setState({ sourceUpdatesMode: 'closed' });
   preload.agent.getAgentSession.mockResolvedValue({
     id: sessionId,
     projectPath: project.path,
@@ -187,17 +192,23 @@ describe('C-E current paused entry wiring', () => {
         errors: ['native-manual-chapter-fresh-checkpoint-claim-required'],
       });
     });
-    expect(useAppStore.getState().pausedReviewBySession[sessionId]?.draftContent).toBe(
+    expect(useChapterReviewStore.getState().pausedReviewBySession[sessionId]?.draftContent).toBe(
       'Prior complete draft',
     );
-    expect(useAppStore.getState().pausedReviewBySession[sessionId]?.incompleteOutput).toEqual(
-      incompleteOutput,
-    );
+    expect(
+      useChapterReviewStore.getState().pausedReviewBySession[sessionId]?.incompleteOutput,
+    ).toEqual(incompleteOutput);
     expect(useAppStore.getState().chainRunBySession[sessionId]).toBe(run);
     expect(screen.getAllByRole('button', { name: 'Continue this run' })).toHaveLength(2);
+    const resumeErrors = screen.getAllByTestId('writing-paused-resume-error');
+    expect(resumeErrors).toHaveLength(2);
+    for (const errEl of resumeErrors) {
+      expect(errEl).toBeVisible();
+      expect(errEl).toHaveTextContent('native-manual-chapter-fresh-checkpoint-claim-required');
+    }
     expect(
-      screen.getByText('Continuing was not confirmed. The paused draft is retained.'),
-    ).toBeVisible();
+      useChapterReviewStore.getState().reviewResumeErrorBySession[sessionId]?.message,
+    ).toContain('native-manual-chapter-fresh-checkpoint-claim-required');
     expect(container.querySelector('.agent-input-textarea')).toBe(input);
     expect(input).toHaveValue('Keep my unsent instruction');
     expect(useAppStore.getState().agentSessionId).toBe('visible-conversation');
@@ -304,7 +315,9 @@ describe('C-E current paused entry wiring', () => {
     await waitFor(() =>
       expect(screen.getAllByText('Next retained checkpoint body')).toHaveLength(2),
     );
-    expect(useAppStore.getState().pausedReviewBySession[sessionId]?.incompleteOutput).toBe(next);
+    expect(
+      useChapterReviewStore.getState().pausedReviewBySession[sessionId]?.incompleteOutput,
+    ).toBe(next);
     for (const toggle of screen.getAllByRole('button', { name: 'Previous complete draft' })) {
       fireEvent.click(toggle);
     }

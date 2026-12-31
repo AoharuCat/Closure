@@ -8,11 +8,11 @@
       "license": "MIT",
       "sourceUrl": "https://github.com/Mr-remon219/search-boost/tree/a218d8a5002944f9fc73c24a330f2cb144573740",
       "noticeFiles": [
-        "apps/desktop/client/shell/main/research/vendor/search-boost/upstream/LICENSE"
+        "packages/media-research/src/research/vendor/search-boost/upstream/LICENSE"
       ],
       "evidenceFiles": [
         "NOTICE",
-        "apps/desktop/client/shell/main/research/vendor/search-boost/README.md"
+        "packages/media-research/src/research/vendor/search-boost/README.md"
       ],
       "sourceNote": "Pinned upstream source closure is preserved unchanged beside the original MIT license. Adapted TypeScript provider protocols and fusion algorithms use Closure's bounded research transport and credential controls; the vendor README records the adaptation boundary. Additional single-file Reddit collector reference: search-boost 0.3.0-beta2, commit db746603ce7064866fcca0077d03affe6d68cfda, preserved unchanged as upstream/reddit.mjs with the same retained MIT copyright. The production adapter uses Closure transport; the core remains 0.2.4. See the vendor README for the exact source path/hash and adaptation ledger. Additional shared workflow, Searcher/Summarizer, Pi Fast/Complex templates and parallel-contract assets use the same stable 0.2.4 commit a218d8a5002944f9fc73c24a330f2cb144573740 with retained MIT copyright; parallel-provenance.json records the eight original paths/hashes and host bindings. Product skills and roles use the existing native catalog/runtime."
     },
@@ -99,7 +99,7 @@
       ],
       "originalCatalog": "LICENSES/native-runtime.MANIFEST.json",
       "bundle": {
-        "packageId": "quickjs-wasi@3.7.1",
+        "packageId": "quickjs-wasi@3.10.0",
         "files": [
           "quickjs.wasm",
           "README.md"
@@ -107,12 +107,12 @@
       },
       "evidenceFiles": [
         "LICENSES/native-runtime.MANIFEST.json",
-        "apps/desktop/client/shell/main/runtime/codeMode/resources.ts"
+        "packages/pi-runtime-host/src/runtime/codeMode/resources.ts"
       ],
-      "sourceNote": "The installed quickjs-wasi 3.7.1 package (the runtime-resolved top-level copy Closure loads quickjs.wasm from) declares its bundled QuickJS-NG engine. The approved original-license catalog supplies the fixed source commit and MIT text; no separate component release version is supplied."
+      "sourceNote": "The installed quickjs-wasi 3.10.0 package (the runtime-resolved top-level copy Closure loads quickjs.wasm from) declares its bundled QuickJS-NG engine. The approved original-license catalog supplies the fixed source commit and MIT text; no separate component release version is supplied."
     },
     {
-      "id": "embedded/mbedtls-in-quickjs-wasi@3.7.1",
+      "id": "embedded/mbedtls-in-quickjs-wasi@3.10.0",
       "name": "Mbed TLS",
       "version": "",
       "license": "Apache-2.0 OR GPL-2.0-or-later",
@@ -122,7 +122,7 @@
       ],
       "originalCatalog": "LICENSES/native-runtime.MANIFEST.json",
       "bundle": {
-        "packageId": "quickjs-wasi@3.7.1",
+        "packageId": "quickjs-wasi@3.10.0",
         "files": [
           "extensions/crypto/crypto.so",
           "package.json"
@@ -133,17 +133,17 @@
         "apps/desktop/client/shell/electron-builder.yml",
         "apps/desktop/client/shell/electron-builder.portable.yml"
       ],
-      "sourceNote": "The original-license catalog identifies Mbed TLS inside quickjs-wasi crypto.so. That binary is present in the packaged quickjs-wasi 3.7.1 runtime directory resolved by the host. The preserved text contains both declared license alternatives; this entry does not choose a license branch or infer an Mbed TLS release version."
+      "sourceNote": "The original-license catalog identifies Mbed TLS inside quickjs-wasi crypto.so. That binary is present in the packaged quickjs-wasi 3.10.0 runtime directory resolved by the host. The preserved text contains both declared license alternatives; this entry does not choose a license branch or infer an Mbed TLS release version."
     },
     {
-      "id": "embedded/ada-url-in-quickjs-wasi@3.7.1",
+      "id": "embedded/ada-url-in-quickjs-wasi@3.10.0",
       "name": "ada-url",
       "version": "",
       "license": "UNKNOWN",
       "sourceUrl": null,
       "noticeFiles": [],
       "bundle": {
-        "packageId": "quickjs-wasi@3.7.1",
+        "packageId": "quickjs-wasi@3.10.0",
         "files": [
           "extensions/url/url.so",
           "README.md"
@@ -153,48 +153,48 @@
         "apps/desktop/client/shell/electron-builder.yml",
         "apps/desktop/client/shell/electron-builder.portable.yml"
       ],
-      "sourceNote": "The installed quickjs-wasi 3.7.1 README explicitly identifies ada-url in its bundled URL extension. The present url.so is packaged with the runtime. This installed package and the approved original-license catalog supply no separate pinned ada-url version, source URL or original license text; those fields remain unknown rather than inheriting the wrapper MIT declaration."
+      "sourceNote": "The installed quickjs-wasi 3.10.0 README explicitly identifies ada-url in its bundled URL extension. The present url.so is packaged with the runtime. This installed package and the approved original-license catalog supply no separate pinned ada-url version, source URL or original license text; those fields remain unknown rather than inheriting the wrapper MIT declaration."
     },
     {
-      "id": "embedded/dlmalloc-in-quickjs-wasi@3.7.1",
+      "id": "embedded/dlmalloc-in-quickjs-wasi@3.10.0",
       "name": "dlmalloc",
       "version": "",
       "license": "UNKNOWN",
       "sourceUrl": null,
       "noticeFiles": [],
       "bundle": {
-        "packageId": "quickjs-wasi@3.7.1",
+        "packageId": "quickjs-wasi@3.10.0",
         "files": [
           "quickjs.wasm",
           "README.md"
         ]
       },
       "evidenceFiles": [
-        "apps/desktop/client/shell/main/runtime/codeMode/resources.ts"
+        "packages/pi-runtime-host/src/runtime/codeMode/resources.ts"
       ],
-      "sourceNote": "The installed quickjs-wasi 3.7.1 README explicitly describes dlmalloc heap metadata within its WASM VM snapshots. The matching quickjs.wasm is the file resolved by Closure runtime. No separately pinned allocator version, source URL or original license text is available in these inputs; the entry records the package declaration with those limitations."
+      "sourceNote": "The installed quickjs-wasi 3.10.0 README explicitly describes dlmalloc heap metadata within its WASM VM snapshots. The matching quickjs.wasm is the file resolved by Closure runtime. No separately pinned allocator version, source URL or original license text is available in these inputs; the entry records the package declaration with those limitations."
     },
     {
-      "id": "original-notices/pi-monorepo@867444aa64f64a5dd69efe74a620530fa5fd37ea",
+      "id": "original-notices/pi-monorepo@968e93846beaa5c881d32ed95dd8b7be072e323f",
       "packageIds": [
-        "@earendil-works/chord@1.8.0",
-        "@earendil-works/pi-ai@1.8.0",
-        "@earendil-works/pi-codemode@1.8.0",
-        "@earendil-works/pi-durable@1.8.0",
-        "@earendil-works/pi-schema@1.8.0",
-        "@earendil-works/pi-telemetry@1.8.0"
+        "@earendil-works/chord@1.11.0",
+        "@earendil-works/pi-ai@1.11.0",
+        "@earendil-works/pi-codemode@1.11.0",
+        "@earendil-works/pi-durable@1.11.0",
+        "@earendil-works/pi-schema@1.11.0",
+        "@earendil-works/pi-telemetry@1.11.0"
       ],
       "license": "MIT",
       "expectedSourceUrl": "https://github.com/earendil-works/pi",
       "noticeFiles": [
-        "LICENSES/pi-runtime-1.8.0-MIT.txt"
+        "LICENSES/pi-runtime-1.11.0-MIT.txt"
       ],
       "originalCatalog": "LICENSES/native-runtime.MANIFEST.json",
       "evidenceFiles": [
         "LICENSES/native-runtime.MANIFEST.json",
         "apps/desktop/client/shell/package.json"
       ],
-      "sourceNote": "The current resolved six Pi packages are 1.8.0, declare MIT and the same earendil-works/pi repository (commit 867444aa64f64a5dd69efe74a620530fa5fd37ea). Installed 1.8.0 pi-ai and pi-durable LICENSE bytes exactly match LICENSES/pi-runtime-1.8.0-MIT.txt; supplement all six 1.8.0 package records with those unchanged original bytes, including packages whose tarballs omit the notice. Transitive @earendil-works/pi-images@0.1.1 ships its own upstream LICENSE directly in its tarball. pi-agent-core remains absent from the runtime dependency graph and is not added."
+      "sourceNote": "The current resolved six Pi packages are 1.11.0, declare MIT and the same earendil-works/pi repository (commit 968e93846beaa5c881d32ed95dd8b7be072e323f). Installed 1.11.0 pi-ai and pi-durable LICENSE bytes exactly match LICENSES/pi-runtime-1.11.0-MIT.txt; supplement all six 1.11.0 package records with those unchanged original bytes, including packages whose tarballs omit the notice. Transitive @earendil-works/pi-images@0.1.1 ships its own upstream LICENSE directly in its tarball. pi-agent-core remains absent from the runtime dependency graph and is not added."
     },
     {
       "id": "vendored/NovelAIPromptStudio@2.0.10",

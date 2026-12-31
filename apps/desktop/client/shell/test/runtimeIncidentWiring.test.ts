@@ -14,20 +14,20 @@ import {
 } from '../main/ipc/agentIncidentBridge';
 import { createWebSearchHandler } from '../main/ipc/toolHandlers/searchHandlers';
 import { createWikiReadHandler } from '../main/ipc/toolHandlers/wikiHandlers';
-import { EngineGate } from '../main/research/netGuard';
-import { WIKI_SITE_PRESETS } from '../main/research/wikiSites';
+import { EngineGate } from '@closure/shell-core/research/netGuard';
+import { WIKI_SITE_PRESETS } from '@closure/media-research/research/wikiSites';
 import {
   clearRuntimeIncidentListenersForTests,
   emitRuntimeIncident,
   registerRuntimeIncidentListener,
-} from '../main/observability/incidentSink';
+} from '@closure/shell-core/observability/incidentSink';
 import { createRuntimeIncidentInbox } from '../main/observability/runtimeIncidentInbox';
-import { TavernSandboxManager } from '../main/runtime/tavernCompat/sandbox/sandboxManager';
+import { TavernSandboxManager } from '@closure/creative-domains/runtime/tavernCompat/sandbox/sandboxManager';
 
 const NORMAL_PROJECT = path.resolve('/tmp/closure-w2-incident-normal');
 const SANDBOX_PROJECT = path.resolve('/tmp/showcase-sandbox/00000-demo');
 
-vi.mock('../main/ipc/showcaseExecutionPolicy', () => ({
+vi.mock('@closure/shell-core/core/showcaseExecutionPolicy', () => ({
   isShowcaseSandboxTarget: (input: { projectPath?: string } | string) => {
     const p = typeof input === 'string' ? input : (input?.projectPath ?? '');
     return p.includes('00000') || p.includes('showcase-sandbox');
@@ -328,22 +328,25 @@ describe('Wave 2: Shell <-> Agent RuntimeIncidentBridge & subsystem emitters', (
       },
     });
 
-    // 2. onDialogueStreamError with 429 rate limit -> opens circuit + Tier D quota card
+    // 2. onDialogueStreamError with local admission denial -> neither opens circuit nor pushes card;
+    //    real 429 rate limit -> opens circuit WITHOUT pushing duplicate dialogue Tier D card.
     inbox.resetProviderCircuit();
     streamEvents = [];
     agentHooks?.onDialogueStreamError?.({
       projectPath: NORMAL_PROJECT,
       sessionId: 'sess-leader-1',
+      errorMessage: 'model-admission-denied:tool-refresh-offered-definition-mismatch',
+    });
+    expect(inbox.isProviderCircuitOpen()).toBe(false);
+    expect(streamEvents).toHaveLength(0);
+
+    agentHooks?.onDialogueStreamError?.({
+      projectPath: NORMAL_PROJECT,
+      sessionId: 'sess-leader-1',
       errorMessage: 'HTTP 429 rate limit exceeded',
     });
-    await vi.waitFor(() => {
-      expect(streamEvents.length).toBeGreaterThanOrEqual(1);
-    });
     expect(inbox.isProviderCircuitOpen()).toBe(true);
-    expect(streamEvents[0]).toMatchObject({
-      type: 'runtime_incident_card',
-      card: { subsystem: 'dialogue', tier: 'D', category: 'quota' },
-    });
+    expect(streamEvents).toHaveLength(0);
 
     // 3. wakeLeader throwing 401 -> opens circuit + degrades to Tier D card
     inbox.resetProviderCircuit();

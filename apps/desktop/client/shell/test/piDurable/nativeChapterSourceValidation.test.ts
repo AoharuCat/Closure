@@ -1,5 +1,4 @@
-// Consolidated M3b (nativeChapterSourceSeam, nativeChapterSourceValidator,
-// nativeChapterSourceWorld): shared node:os + electron mocks.
+// Consolidated M3b (nativeChapterSourceSeam, nativeChapterSourceValidator, nativeChapterSourceWorld).
 import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -9,7 +8,6 @@ import type {
   PiNativeChapterSourceReceipt,
   WorldPatchInput,
 } from '@closure/shared-contracts';
-
 const TEST_HOME = vi.hoisted(() => {
   const fixtureFs = process.getBuiltinModule('node:fs');
   const fixturePath = process.getBuiltinModule('node:path');
@@ -38,14 +36,14 @@ import {
   loadProject,
   saveProject,
 } from '../../main/sync';
-import { closeDb, getDb } from '../../main/db/index';
-import { ensureProject } from '../../main/db/projectRepository';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
 import {
   insertWorldSlice,
   readWorldSourceProjection,
   WORLD_SOURCE_BYTE_LIMIT,
 } from '../../main/db/worldStateRepository';
-import { isProjectLockHeld, withProjectLock } from '../../main/fs/projectWriteLock';
+import { isProjectLockHeld, withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import {
   assertNativeChapterSourceReceiptsCurrent,
   createNativeChapterSourceValidator,
@@ -65,10 +63,8 @@ import {
 const hash = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
 beforeAll(() => mkdirSync(TEST_HOME, { recursive: true }));
 afterAll(closeDb);
-
 describe('nativeChapterSourceSeam', () => {
   const baseDoc = (): Record<string, unknown> => ({ meta: { version: 1, theme: 'theme' } });
-
   describe('task3 direct-write seam: extended source tool ids and frozen builders', () => {
     it('extends NATIVE_CHAPTER_SOURCE_TOOL_IDS with the existing direct-write ids and current formal adapters', () => {
       expect(NATIVE_CHAPTER_SOURCE_TOOL_IDS).toEqual([
@@ -98,10 +94,14 @@ describe('nativeChapterSourceSeam', () => {
         'relationship_graph_apply',
         'relationship_graph_undo',
         'relationship_graph_layout',
+        'screenwriting_blueprint_commit',
+        'dismiss_stale_fields',
+        'deep_inquiry_apply',
+        'sync_chapter_state',
+        'safe_entity_rename',
       ]);
       expect(NATIVE_CHAPTER_SOURCE_TOOL_IDS).not.toContain('author_profile_update');
     });
-
     it('observes outline and scene_graph through their document keys for direct-write adapters', () => {
       const doc = {
         ...baseDoc(),
@@ -130,7 +130,6 @@ describe('nativeChapterSourceSeam', () => {
         present: false,
       });
     });
-
     it('proves an existing-chapter passage rewrite as chapter-source with non-null before fileSha256', () => {
       const project = baseDoc();
       const beforeBytes = Buffer.from('old passage body');

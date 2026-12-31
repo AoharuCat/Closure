@@ -4,6 +4,7 @@ import type {
   BrowserResearchListRequest,
   BrowserResearchListResult,
 } from '@closure/shared-contracts/contracts/browser-research-ui';
+import { getDesktopBridge } from '../../shared/api/callDesktop';
 
 type BrowserResearchDesktopBridge = {
   research?: {
@@ -24,7 +25,7 @@ export interface BrowserResearchUpdatedDetail {
 }
 
 function getBridge(): BrowserResearchDesktopBridge | undefined {
-  return window.closureDesktop as BrowserResearchDesktopBridge | undefined;
+  return getDesktopBridge() as BrowserResearchDesktopBridge | undefined;
 }
 
 export function hasBrowserResearchListBridge(): boolean {

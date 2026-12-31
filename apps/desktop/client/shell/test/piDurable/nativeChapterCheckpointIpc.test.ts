@@ -25,7 +25,7 @@ vi.mock('electron', () => ({
   ipcMain: { handle: seam.handle },
   app: { getPath: () => seam.userData || process.env.APPDATA!, isPackaged: false },
 }));
-vi.mock('../../main/ipc/agentIpc', () => ({
+vi.mock('../../main/ipc/agentIpc/runLeaseRegistry', () => ({
   getAgentRuntime: () => {
     if (!seam.runtime) throw new Error('owned-runtime-unavailable');
     return seam.runtime;
@@ -41,6 +41,7 @@ vi.mock('../../main/ipc/agentIpc', () => ({
     };
   },
   CHAIN_RUN_LEASE_ID: 'owned-native-checkpoint-ipc',
+  clearSessionUserStopped: () => {},
   registerStreamAbortController: () => {},
   unregisterStreamAbortController: () => {},
   setChainRunStubSession: () => {},
@@ -52,14 +53,18 @@ vi.mock('../../main/sync', async (original) => ({
   loadProject: (path: string) => JSON.parse(readFileSync(join(path, 'project.yaml'), 'utf8')),
 }));
 import { registerClosureChainIpc } from '../../main/ipc/closureChainIpc';
-import { allowPath } from '../../main/ipc/pathGuard';
-import { closeDb as closeShellDb } from '../../main/db';
-import { ensureProject } from '../../main/db/projectRepository';
+import {
+  createChapterSummaryQualifier,
+  resolveResumeEffectivePermissionMode,
+} from '../../main/ipc/chapterResumeAuthorityHelper';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
+import { closeDb as closeShellDb } from '@closure/storage-engine/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
 import {
   closeDialogueHostsForProject,
   nativeDialoguePorts,
 } from '../../main/runtime/piDurable/dialogueHostRegistry';
-import { captureNativeOperation } from '../../main/runtime/piDurable/nativeOperation';
+import { captureNativeOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import {
   readNativeChapterProjectDocument,
   readNativeChapterWorldSource,
@@ -256,7 +261,15 @@ async function cold() {
   );
   closers.push(second.close);
   seam.runtime = second.runtime;
-  registerClosureChainIpc();
+  const sentEvents: Array<{ channel: string; payload: Record<string, unknown> }> = [];
+  const fakeWin = {
+    webContents: {
+      send: (channel: string, payload: Record<string, unknown>) =>
+        sentEvents.push({ channel, payload }),
+    },
+  };
+  seam.handle.mockClear();
+  registerClosureChainIpc(() => fakeWin as never);
   const handle = seam.handle.mock.calls.find(
     ([channel]) => channel === 'closure:resume-chapter-chain',
   )?.[1] as (
@@ -265,7 +278,7 @@ async function cold() {
   ) => Promise<{ status: string; runId?: string; errors?: string[] }>;
   expect(handle).toBeTypeOf('function');
   const db = new Database(join(path, '.closure', 'runtime', 'pi-durable.sqlite'));
-  return { path, parent, paused, db, handle, modelCalls: () => modelCalls };
+  return { path, parent, paused, db, handle, sentEvents, modelCalls: () => modelCalls };
 }
 
 describe('actual resume IPC to cold native workflow', () => {
@@ -342,4 +355,148 @@ describe('actual resume IPC to cold native workflow', () => {
       }
     },
   );
+
+  it('resumes a resumable draft-writer-agent error checkpoint via action=continue and emits sentinel metadata on refusal', async () => {
+    const fixture = await cold();
+    try {
+      const row = fixture.db
+        .prepare(
+          'SELECT snapshot_json, operation_json FROM closure_pi_chapter_checkpoints WHERE parent_session_id=? AND run_id=?',
+        )
+        .get(fixture.parent.id, fixture.paused.runId) as {
+        snapshot_json: string;
+        operation_json: string;
+      };
+      const baseSnap = JSON.parse(row.snapshot_json) as Record<string, unknown>;
+      const draftErrorSnap = {
+        ...baseSnap,
+        status: 'error',
+        resumable: true,
+        currentNodeId: 'draft-writer-agent',
+        failedNodeId: 'draft-writer-agent',
+        completedNodes: ['brief-compiler-node', 'brief-reviewer-node', 'revision-optimizer-node'],
+        errors: ['draft-writer-agent failed: upstream stream disconnected'],
+      };
+      const { canonicalJsonHash } = await import('@closure/shell-core/core/storeRuntimeCore');
+      const errHash = canonicalJsonHash(draftErrorSnap as never);
+      fixture.db
+        .prepare(
+          'UPDATE closure_pi_chapter_checkpoints SET snapshot_json=?, snapshot_hash=? WHERE parent_session_id=? AND run_id=?',
+        )
+        .run(JSON.stringify(draftErrorSnap), errHash, fixture.parent.id, fixture.paused.runId);
+      fixture.db
+        .prepare(
+          'UPDATE closure_pi_chapter_current SET snapshot_hash=?, status=? WHERE parent_session_id=? AND run_id=?',
+        )
+        .run(errHash, 'paused', fixture.parent.id, fixture.paused.runId);
+
+      const resumed = await fixture.handle(makeMainFrameEvent(), {
+        projectPath: fixture.path,
+        sessionId: fixture.parent.id,
+        action: 'continue',
+        expectedRunId: fixture.paused.runId,
+      });
+      expect(resumed.status, JSON.stringify(resumed)).not.toBe('error');
+      expect(fixture.modelCalls()).toBeGreaterThan(0);
+
+      // Now verify terminal unrecoverable error refusal emits sentinel metadata with resumable:false.
+      const fatalFixture = await cold();
+      try {
+        const fRow = fatalFixture.db
+          .prepare(
+            'SELECT snapshot_json FROM closure_pi_chapter_checkpoints WHERE parent_session_id=? AND run_id=?',
+          )
+          .get(fatalFixture.parent.id, fatalFixture.paused.runId) as { snapshot_json: string };
+        const fSnap = {
+          ...(JSON.parse(fRow.snapshot_json) as Record<string, unknown>),
+          status: 'error',
+          resumable: true,
+          currentNodeId: 'draft-writer-agent',
+          failedNodeId: 'draft-writer-agent',
+          completedNodes: ['brief-compiler-node', 'brief-reviewer-node', 'revision-optimizer-node'],
+          errors: ['native-chapter-checkpoint-terminal'],
+        };
+        const fHash = canonicalJsonHash(fSnap as never);
+        fatalFixture.db
+          .prepare(
+            'UPDATE closure_pi_chapter_checkpoints SET snapshot_json=?, snapshot_hash=? WHERE parent_session_id=? AND run_id=?',
+          )
+          .run(JSON.stringify(fSnap), fHash, fatalFixture.parent.id, fatalFixture.paused.runId);
+        fatalFixture.db
+          .prepare(
+            'UPDATE closure_pi_chapter_current SET snapshot_hash=?, status=? WHERE parent_session_id=? AND run_id=?',
+          )
+          .run(fHash, 'paused', fatalFixture.parent.id, fatalFixture.paused.runId);
+        const refused = await fatalFixture.handle(makeMainFrameEvent(), {
+          projectPath: fatalFixture.path,
+          sessionId: fatalFixture.parent.id,
+          action: 'continue',
+          expectedRunId: fatalFixture.paused.runId,
+        });
+        expect(refused.status).toBe('error');
+        const sentinel = fatalFixture.sentEvents.find(
+          (e) =>
+            e.channel === 'agent:stream-event' &&
+            e.payload.type === 'chain-node-done' &&
+            (e.payload.data as { nodeId?: string; status?: string })?.nodeId === '__chain_run__' &&
+            (e.payload.data as { status?: string })?.status === 'error',
+        );
+        expect((sentinel?.payload.data as { metadata?: unknown })?.metadata).toEqual({
+          resumable: false,
+          failedNodeId: 'draft-writer-agent',
+          completedNodes: ['brief-compiler-node', 'brief-reviewer-node', 'revision-optimizer-node'],
+        });
+      } finally {
+        fatalFixture.db.close();
+      }
+    } finally {
+      fixture.db.close();
+    }
+  });
+
+  it('restores resume effective permissionMode Fail-Closed and rejects unqualified summary calls', async () => {
+    const restoredCalls: Array<{ id: string; mode: string }> = [];
+    const discussionRes = resolveResumeEffectivePermissionMode('/work/novel', 'sess-1', {
+      getSession: () => ({ permissionMode: 'discussion', capabilityMode: 'standard' }),
+      setSessionPermissionMode: (id, mode) => restoredCalls.push({ id, mode }),
+    });
+    expect(discussionRes.permissionMode).toBe('execution');
+    expect(restoredCalls).toEqual([{ id: 'sess-1', mode: 'execution' }]);
+
+    const missingRes = resolveResumeEffectivePermissionMode('/work/novel', 'sess-2', {
+      getSession: () => undefined,
+    });
+    expect(missingRes.permissionMode).toBe('execution');
+
+    const readonlyCalls: string[] = [];
+    const readonlyRes = resolveResumeEffectivePermissionMode('/work/novel', 'sess-ro', {
+      getSession: () => ({ permissionMode: 'readonly', capabilityMode: 'readonly' }),
+      setSessionPermissionMode: (id) => readonlyCalls.push(id),
+    });
+    expect(readonlyRes.permissionMode).toBe('readonly');
+    expect(readonlyCalls).toEqual([]);
+
+    const sandboxRes = resolveResumeEffectivePermissionMode(
+      join('/work', 'showcase-sandbox', 'magical-girl-rice-shower'),
+      'sess-sb',
+      {
+        getSession: () => ({ permissionMode: 'discussion', capabilityMode: 'standard' }),
+        setSessionPermissionMode: (id) => readonlyCalls.push(id),
+      },
+    );
+    expect(sandboxRes.permissionMode).toBe('discussion');
+    expect(readonlyCalls).toEqual([]);
+
+    // Outside an active chapter-summary-node scope, materialize_chapter_summary MUST fail closed.
+    await expect(
+      createChapterSummaryQualifier({
+        projectDir: '/work/novel',
+        sessionId: 'sess-1',
+        params: { episodeId: 'ep-1' },
+        abort: new AbortController().signal,
+        nativeTurnReference: { sessionId: 'child-1', originalRequestId: 'child-req-1' },
+        nativeDialoguePorts,
+      }),
+    ).rejects.toThrow('workbench-summary-current-chain-required');
+  });
 });

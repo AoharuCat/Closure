@@ -3,10 +3,12 @@ import { LocationRegular } from '@fluentui/react-icons';
 import type { z } from 'zod';
 import type { outlinePhaseSchema, EpisodeOutline } from '@closure/shared-contracts';
 import { useAppStore } from '../../shared/store/appStore';
+import { useAtlasEcosystemStore } from '../../shared/store/atlasEcosystemStore';
 import { OutlineFluentIcon } from '../editor/fluentOutlineIcons';
 import { RowMoveMenu } from '../editor/RowMoveMenu';
 import { episodeStatusCounts } from '../editor/outlinePanelModel';
 import { resolveOutlineLocationInfo, type OutlineAssetCardLite } from './StoryUnitsSection';
+import { Button } from '../../shared/components/fluent';
 
 type OutlinePhase = z.infer<typeof outlinePhaseSchema>;
 type Translate = (key: string, vars?: Record<string, string | number>) => string;
@@ -66,7 +68,7 @@ export function PhaseCard({
   const assetCards = useAppStore(
     (s) => s.creativeFields.asset_cards as ReadonlyArray<OutlineAssetCardLite> | undefined,
   );
-  const atlasSnapshot = useAppStore((s) => s.atlasSnapshot);
+  const atlasSnapshot = useAtlasEcosystemStore((s) => s.atlasSnapshot);
 
   const locationLabels = useMemo(() => {
     const rawRefs: string[] = [];
@@ -141,7 +143,9 @@ export function PhaseCard({
           {index + 1}
         </span>
         {/* 键盘入口：卡片本身不是按钮（卡内还有「⋯」），选中走这个原生按钮——点击冒泡到卡片 onClick。 */}
-        <button
+        <Button
+          appearance="transparent"
+          size="small"
           type="button"
           className="outline-phase-select"
           aria-current={selected ? 'true' : undefined}
@@ -149,7 +153,7 @@ export function PhaseCard({
           <span className="outline-phase-title" title={title}>
             {title}
           </span>
-        </button>
+        </Button>
         <RowMoveMenu
           index={index}
           ariaLabel={t('outlinePage.rowActionsAria', { title })}

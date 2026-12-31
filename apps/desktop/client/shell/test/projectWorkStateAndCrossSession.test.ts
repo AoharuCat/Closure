@@ -3,8 +3,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
-import { openManagedSqliteDatabase } from '../main/db';
-import { allowWritableProjectRoot, revokeWritableProjectRoot } from '../main/ipc/pathGuard';
+import { openManagedSqliteDatabase } from '@closure/storage-engine/db';
+import {
+  allowWritableProjectRoot,
+  revokeWritableProjectRoot,
+} from '@closure/shell-core/core/pathGuard';
 import {
   buildProjectWorkStateSummary,
   resolveOrLoadSessionForWakeupWithRuntime,
@@ -19,16 +22,16 @@ import { createRuntimeIncidentInbox } from '../main/observability/runtimeInciden
 import {
   clearRuntimeIncidentListenersForTests,
   registerRuntimeIncidentListener,
-} from '../main/observability/incidentSink';
+} from '@closure/shell-core/observability/incidentSink';
 import { rebindInquiryRunOwnerSession } from '../main/runtime/deepInquiry/inquiryGraphV20';
-import { reportDeepInquiryBranchWriterFailure } from '../main/runtime/deepInquiry/inquiryRecoveryHelpers';
+import { reportDeepInquiryBranchWriterFailure } from '@closure/creative-domains/runtime/deepInquiry/inquiryRecoveryHelpers';
 import { notifyLeaderInquiryEvent } from '../main/runtime/deepInquiry/recursiveDagEngine';
 import {
   closeDeepInquiryStoreForProject,
   getDeepInquiryStore,
   hasInquiryDbOnDisk,
   type StoredInquiryRunConfig,
-} from '../main/runtime/deepInquiry/sqliteStore';
+} from '@closure/creative-domains/runtime/deepInquiry/sqliteStore';
 
 const tempDirs: string[] = [];
 
@@ -448,7 +451,7 @@ describe('Deep Inquiry cross-session owner rebind & deep_inquiry_read list mode'
     rebindInquiryRunOwnerSession(dir, 'run-wake-1', 'sess-rebound-9999');
 
     const notifyLeaderEvent = vi.fn().mockResolvedValue(true);
-    const agentIpcMod = await import('../main/ipc/agentIpc');
+    const agentIpcMod = await import('../main/ipc/agentIpc/runLeaseRegistry');
     vi.spyOn(agentIpcMod, 'getAgentRuntime').mockReturnValue({
       notifyLeaderEvent,
     } as unknown as ReturnType<typeof agentIpcMod.getAgentRuntime>);
@@ -746,7 +749,7 @@ describe('RuntimeIncidentInbox cross-session background subsystem visibility', (
 describe('agentIpc lease release drains pending leader wakeups', () => {
   it('calls drainPendingLeaderWakeupsForProject when acquireProjectRun().release() or releaseProjectRun() clears the leader lease', async () => {
     const agentPkg = await import('@closure/desktop-agent');
-    const agentIpc = await import('../main/ipc/agentIpc');
+    const agentIpc = await import('../main/ipc/agentIpc/runLeaseRegistry');
     const proj = makeTempProject();
 
     expect(typeof agentPkg.drainPendingLeaderWakeupsForProject).toBe('function');

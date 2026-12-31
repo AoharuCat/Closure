@@ -24,8 +24,8 @@ import { afterEach, expect, it, vi } from 'vitest';
 import {
   captureNativeAuthorOperation,
   captureNativeOperation,
-} from '../../main/runtime/piDurable/nativeOperation';
-import { getDb } from '../../main/db';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
+import { getDb } from '@closure/storage-engine/db';
 import {
   readSourceUpdateStageState,
   planSourceUpdateGaps,
@@ -59,29 +59,33 @@ vi.mock('electron', () => ({
   BrowserWindow: { getAllWindows: () => [] },
   ipcMain: { handle: vi.fn() },
 }));
-vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({ keys: [] }) }));
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveEmbeddingModel: () => null,
-  resolveRerankModel: () => null,
-  resolveSummaryModel: () => null,
-  resolveModel: () => {
-    if (!state.model) throw new Error('No model configured for deterministic action');
-    return {
-      keyId: 'owned',
-      modelId: 'bounded',
-      protocol: 'openai-compatible',
-      baseUrl: 'http://owned.invalid',
-      apiKey: 'offline',
-      capability: 'text',
-    };
-  },
-  handleGenerateText: () => {
-    throw new Error('no provider');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('no provider');
-  },
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: () => ({ keys: [] }),
 }));
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveEmbeddingModel: () => null,
+    resolveRerankModel: () => null,
+    resolveSummaryModel: () => null,
+    resolveModel: () => {
+      if (!state.model) throw new Error('No model configured for deterministic action');
+      return {
+        keyId: 'owned',
+        modelId: 'bounded',
+        protocol: 'openai-compatible',
+        baseUrl: 'http://owned.invalid',
+        apiKey: 'offline',
+        capability: 'text',
+      };
+    },
+    handleGenerateText: () => {
+      throw new Error('no provider');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('no provider');
+    },
+  })),
+);
 vi.mock('../../main/runtime/piDurable/nativeAuthorActionWrite', async (original) => {
   const module =
     await original<typeof import('../../main/runtime/piDurable/nativeAuthorActionWrite')>();
@@ -140,9 +144,9 @@ vi.mock('../../main/runtime/piDurable/nativeOperationTool', async (original) => 
       }),
   };
 });
-import { ensureProject } from '../../main/db/projectRepository';
-import { closeDb } from '../../main/db';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { closeDb } from '@closure/storage-engine/db';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
@@ -159,9 +163,8 @@ import {
   waitForSummaryIndexQueue,
 } from '../../main/db/worldStateMaterialize';
 import { resolveProjectWorkIdentity } from '../../main/fs/sourceObserver';
-import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '../../main/runtime/piDurable/nativeSessionPresentationWitness';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
-
+import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '@closure/pi-runtime-host/runtime/piDurable/nativeSessionPresentationWitness';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 const hosts: ClosureDialogueHost[] = [],
   allowed: string[] = [];
 afterEach(async () => {
@@ -383,7 +386,6 @@ async function prepare(
   });
   return current.ports.prepareNativeSourceUpdate!(input);
 }
-
 async function prepareWorld(
   current: ClosureDialogueHost,
   root: string,

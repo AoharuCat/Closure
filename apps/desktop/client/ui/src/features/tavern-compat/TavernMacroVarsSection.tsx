@@ -14,13 +14,14 @@ import { useAppStore } from '../../shared/store/appStore';
 import { useTavernCompatStore } from '../../shared/store/tavernCompatStore';
 import { notifySandboxReadonly } from '../tour/sandboxGuard';
 import { persistTavernProjectBindingPatch } from './tavernBindingOverrides';
-import { scanPresetMacroVariables } from './tavernPresetGrouping';
+import { scanPresetMacroVariables } from './tavernMacroScanner';
 
 export interface TavernMacroVarsSectionProps {
   preset: TavernPresetAsset | null;
   projectPath: string | null;
   track?: EnhancedPolicyTrack;
   isSandboxShowcase: boolean;
+  defaultExpanded?: boolean;
 }
 
 export function TavernMacroVarsSection({
@@ -28,6 +29,7 @@ export function TavernMacroVarsSection({
   projectPath,
   track = 'all_ages',
   isSandboxShowcase,
+  defaultExpanded = false,
 }: TavernMacroVarsSectionProps) {
   const locale = useAppStore((s) => s.resolvedLocale ?? 'zh-CN');
   const { t } = useI18n(locale);
@@ -119,7 +121,7 @@ export function TavernMacroVarsSection({
 
   return (
     <SettingsExpander
-      defaultExpanded={false}
+      defaultExpanded={defaultExpanded}
       keepMounted
       icon={<FluentIcon name="code" />}
       header={t('tavernCompat.macroVars.sectionTitle')}

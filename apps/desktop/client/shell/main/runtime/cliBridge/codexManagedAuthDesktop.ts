@@ -4,13 +4,13 @@ import {
   decryptSecretBuffer,
   encryptSecretBuffer,
   isStrongOsEncryptionAvailable,
-} from '../../security/strictSecretVault';
-import { createCodexManagedAuthService, type CodexManagedAuthService } from './codex/managedAuth';
+} from '@closure/shell-core/security/strictSecretVault';
+import { createCodexManagedAuthService, type CodexManagedAuthService } from '@closure/pi-runtime-host/runtime/cliBridge/codex/managedAuth';
 import {
   createCodexDedicatedLoginService,
   type CodexDedicatedLoginService,
   type CodexLoginConnectionPort,
-} from './codex/dedicatedLogin';
+} from '@closure/pi-runtime-host/runtime/cliBridge/codex/dedicatedLogin';
 
 let managedAuth: CodexManagedAuthService | undefined;
 let dedicatedLogin: CodexDedicatedLoginService | undefined;

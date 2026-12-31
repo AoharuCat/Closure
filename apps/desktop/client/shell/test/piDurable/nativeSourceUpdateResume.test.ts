@@ -1,12 +1,12 @@
 import { expect, it, vi } from 'vitest';
 // This pure capture test opens no DB; avoid the shared teardown importing the
 // entire native graph merely to close a handle that was never created.
-vi.mock('../../main/db/index', () => ({ closeDb: () => undefined }));
+vi.mock('@closure/storage-engine/db', () => ({ closeDb: () => undefined }));
 import {
   captureNativeModelRetry,
   captureNativeSourceUpdateModelRetry,
   readNativeModelRetryCapture,
-} from '../../main/runtime/piDurable/nativeModelRetry';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeModelRetry';
 
 it('source-update retry capture is exact-purpose, logical-step and stable-author-action bound', () => {
   const input = {

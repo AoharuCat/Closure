@@ -1,10 +1,12 @@
 import {
   detectConservativeRatingScope,
   isAdultOnlyAssetCard,
+  resolveSceneEpisodeIds,
   shouldExcludeChapterFromTrack,
   type PromiseRegistry,
   type RelationshipGraph,
   type SceneGraph,
+  type SceneNodeAccessorInput,
 } from '@closure/shared-contracts';
 
 const asRec = (v: unknown): Record<string, unknown> | undefined =>
@@ -186,15 +188,17 @@ export function collectBlockedAdultIds(
       const rec = asRec(node);
       const id = strOf(rec?.id);
       if (!id) continue;
-      const assetRefs = Array.isArray(rec?.assetRefs)
-        ? rec.assetRefs.filter((r): r is string => typeof r === 'string')
-        : [];
+      const assetRefs = tagsOf(rec?.assetRefs) ?? [];
       const spans = Array.isArray(rec?.presentationSpans) ? rec.presentationSpans : [];
-      const hitsBlockedEp =
-        spans.some((sp) => {
-          const ep = strOf(asRec(sp)?.episodeId);
-          return Boolean(ep && blockedEpisodeIds.has(ep));
-        }) || Boolean(strOf(rec?.episodeId) && blockedEpisodeIds.has(strOf(rec?.episodeId)!));
+      const hitsBlockedEp = [
+        ...resolveSceneEpisodeIds(rec as SceneNodeAccessorInput),
+        rec?.episodeId,
+        ...spans.map((sp) => asRec(sp)?.episodeId),
+        ...(tagsOf(asRec(rec?.placement)?.episodeIds) ?? []),
+      ].some((ep) => {
+        const epId = strOf(ep);
+        return Boolean(epId && blockedEpisodeIds.has(epId));
+      });
       if (
         hitsBlockedEp ||
         isAdultTaggedRecord(rec, { blockedEpisodeIds, blockedEntityIds }) ||

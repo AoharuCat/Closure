@@ -18,13 +18,13 @@ import {
   readLocalSyncState,
   readRawTreeBlobOids,
 } from '../../main/cloudSync';
-import { writeStoredConflicts } from '../../main/cloudSync/cloudSyncMergeResolver';
-import { commitGitTree, writeRawFilesToGitTree } from '../../main/cloudSync/gitTreeCodec';
+import { writeStoredConflicts } from '@closure/creative-domains/cloudSync/cloudSyncMergeResolver';
+import { commitGitTree, writeRawFilesToGitTree } from '@closure/creative-domains/cloudSync/gitTreeCodec';
 import {
   closeAllHindsightDbs,
   closeGlobalHindsightDb,
   openGlobalHindsightDb,
-} from '../../main/runtime/hindsight/store';
+} from '@closure/storage-engine/runtime/hindsight/store';
 import {
   DEFAULT_TEST_SCOPES,
   InMemoryS3Backend,

@@ -4,6 +4,7 @@ import {
   chapterReadEligibility,
   isAdultOnlyAssetCard,
   resolveChapterIdForEpisode,
+  resolveSceneEpisodeIds,
   stripChapterFrontmatter,
   canonicalSourceRefJson,
   sameSourceIdentity,
@@ -11,6 +12,7 @@ import {
   sceneGraphSchema,
   episodeOutlinesSchema,
   promiseRegistrySchema,
+  type EpisodeAccessorInput,
   type SourceBoundAnnotation,
   type PublishedSourceSpan,
   type DerivedQualification,
@@ -36,24 +38,24 @@ import {
   assertQualifiedSourceReadsCurrent,
   resolveProjectWorkIdentity,
 } from '../fs/sourceObserver';
-import { isShowcaseSandboxTarget } from '../ipc/showcaseExecutionPolicy';
-import { readCardSchemaOptionalSync } from '../ipc/toolHandlers/cardSchemaAndGraphHandlers';
+import { isShowcaseSandboxTarget } from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { readCardSchemaOptionalSync } from '@closure/storage-engine/db/cardSchemaReader';
 import {
   isRestrictedJsonRecord,
   pruneRestrictedJsonValue,
-} from '../ipc/toolHandlers/restrictedBlockSanitizer';
-import { readNativeChapterProjectDocumentWithSha } from '../runtime/nativeChapterSourceReceipt';
-import { projectReadContextFacts } from '../runtime/piDurable/readContextProjectFacts';
-import { sourceUpdateOperation } from '../runtime/piDurable/sourceUpdateActions';
-import { nativeSourceHash } from '../runtime/piDurable/nativeOperationTool';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
+import { readNativeChapterProjectDocumentWithShaReadonly } from '../runtime/nativeChapterSourceReceipt';
+import { projectReadContextFacts } from '@closure/storage-engine/fs/readContextProjectFacts';
+import type { sourceUpdateOperation as SourceUpdateOpFn } from '../runtime/piDurable/sourceUpdateActions';
+import { sourceUpdateOperation } from '@closure/shell-core/core/nativeDialoguePorts';
+import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import type { PiNativeSourceUpdatePublication } from '../runtime/piDurable/dialogueHost';
 import {
   GroundingSourceUnavailable,
   readAcceptedGroundingSource,
   type AcceptedGroundingSource,
 } from './acceptedGroundingSource';
-import { readQualifiedReadContextFacts } from '../runtime/piDurable/readQualifiedReadContextFacts';
-
+import { readQualifiedReadContextFacts } from '@closure/pi-runtime-host/runtime/piDurable/readQualifiedReadContextFacts';
 const ADULT_PRUNE_OPTS = { stripAuthorOnly: false, stripAdultOnly: true } as const;
 
 function collectAnchorIdsDeep(value: unknown, out: Set<string>): void {
@@ -71,24 +73,21 @@ function collectAnchorIdsDeep(value: unknown, out: Set<string>): void {
 function filterSceneGraphForCaptureTrack(
   graph: SceneGraph,
   adultEpisodeIds: ReadonlySet<string>,
+  episodes?: readonly EpisodeAccessorInput[],
 ): { graph: SceneGraph; adultSceneIds: Set<string> } {
   const adultSceneIds = new Set<string>();
   const keptNodes = graph.nodes.filter((node) => {
-    const anchors = [
+    const epHits = [
+      ...resolveSceneEpisodeIds(node, episodes),
       node.episodeId,
-      ...(
-        (node as { presentationSpans?: ReadonlyArray<{ episodeId?: string }> }).presentationSpans ??
-        []
-      ).map((s) => s.episodeId),
-    ].filter((v): v is string => typeof v === 'string' && v.length > 0);
-    if (
-      anchors.some((ep) => adultEpisodeIds.has(ep)) ||
-      isRestrictedJsonRecord(node as unknown as Record<string, unknown>, ADULT_PRUNE_OPTS)
-    ) {
-      adultSceneIds.add(node.id);
-      return false;
-    }
-    return true;
+      ...(node.presentationSpans ?? []).map((s) => s.episodeId),
+      ...(node.placement?.status === 'scheduled' ? node.placement.episodeIds : []),
+    ];
+    const restricted =
+      epHits.some((e) => Boolean(e) && adultEpisodeIds.has(e!)) ||
+      isRestrictedJsonRecord(node as unknown as Record<string, unknown>, ADULT_PRUNE_OPTS);
+    if (restricted) adultSceneIds.add(node.id);
+    return !restricted;
   });
   const keptIds = new Set(keptNodes.map((n) => n.id));
   const keptEdges = graph.edges.filter(
@@ -102,11 +101,9 @@ function filterSceneGraphForCaptureTrack(
     const keptPlanIds = new Set(
       keptNodes.map((n) => n.timePlanRef?.planId).filter((id): id is string => Boolean(id)),
     );
-    const keptPlans = nextNt.plans.filter(
-      (p) =>
-        keptPlanIds.has(p.planId) &&
-        !isRestrictedJsonRecord(p as unknown as Record<string, unknown>, ADULT_PRUNE_OPTS),
-    );
+    const isRest = (v: unknown) =>
+      isRestrictedJsonRecord(v as Record<string, unknown>, ADULT_PRUNE_OPTS);
+    const keptPlans = nextNt.plans.filter((p) => keptPlanIds.has(p.planId) && !isRest(p));
     const refAnchorIds = new Set<string>();
     for (const p of keptPlans) collectAnchorIdsDeep(p, refAnchorIds);
     const byId = new Map(nextNt.anchors.map((a) => [a.anchorId, a] as const));
@@ -122,11 +119,7 @@ function filterSceneGraphForCaptureTrack(
           q.push(id);
         }
     }
-    const keptAnchors = nextNt.anchors.filter(
-      (a) =>
-        refAnchorIds.has(a.anchorId) &&
-        !isRestrictedJsonRecord(a as unknown as Record<string, unknown>, ADULT_PRUNE_OPTS),
-    );
+    const keptAnchors = nextNt.anchors.filter((a) => refAnchorIds.has(a.anchorId) && !isRest(a));
     nextNt = { ...nextNt, plans: keptPlans, anchors: keptAnchors };
   }
   return {
@@ -340,7 +333,7 @@ export async function capturePackageBSourceEvidence(request: PackageBSourceCaptu
   const adultEpisodeIds = allowAdult
     ? new Set<string>()
     : collectAdultProjectEpisodeIds(input.projectPath);
-  const snapshot = readNativeChapterProjectDocumentWithSha(input.projectPath);
+  const snapshot = readNativeChapterProjectDocumentWithShaReadonly(input.projectPath);
   const adultCardIds = new Set<string>();
   if (!allowAdult) {
     const cardSchema = readCardSchemaOptionalSync(input.projectPath);
@@ -635,7 +628,10 @@ export async function capturePackageBSourceEvidence(request: PackageBSourceCaptu
                 nativeDialoguePorts.readNativeSourceUpdate &&
                 nativeDialoguePorts.readNativeSourceUpdateAxisCompletions
               ) {
-                const operation = sourceUpdateOperation(input.projectPath, detail.actionId);
+                const operation = sourceUpdateOperation(
+                  input.projectPath,
+                  detail.actionId,
+                ) as ReturnType<typeof SourceUpdateOpFn>;
                 const view = await nativeDialoguePorts.readNativeSourceUpdate({
                   operation,
                   limit: 1,
@@ -696,7 +692,11 @@ export async function capturePackageBSourceEvidence(request: PackageBSourceCaptu
       let safeEpisodes = episodes.data;
       let safeRegistryData = registry.success ? registry.data : undefined;
       if (!allowAdult) {
-        const filteredGraph = filterSceneGraphForCaptureTrack(graph.data, adultEpisodeIds);
+        const filteredGraph = filterSceneGraphForCaptureTrack(
+          graph.data,
+          adultEpisodeIds,
+          episodes.data,
+        );
         safeGraph = filteredGraph.graph;
         safeEpisodes = pruneRestrictedJsonValue(
           episodes.data.filter(

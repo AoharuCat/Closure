@@ -4,6 +4,7 @@ import {
   type DramaticBudget,
   type PerformanceMotivation,
   type PerformanceMotivationSource,
+  type RelationAdvanceCap,
   type SceneAuthoredBy,
   type SceneCadenceAndAnchors,
   type SceneCraftBlueprint,
@@ -13,10 +14,7 @@ import {
 } from '@closure/shared-contracts';
 
 export type SecondaryGroupKey =
-  | 'scenario3x3'
-  | 'staging'
-  | 'cadenceAndAnchors'
-  | 'novelTranslationCues';
+  'scenario3x3' | 'staging' | 'cadenceAndAnchors' | 'novelTranslationCues';
 
 export const DRAFT_DEBOUNCE_MS = 400;
 export const MAX_TRANSLATION_CUES = 4;
@@ -52,6 +50,8 @@ export type CraftStringFieldKey =
 
 export type CraftDraft = Record<CraftStringFieldKey, string> & {
   weight: DramaticBudget | '';
+  relationAdvanceCap: RelationAdvanceCap | '';
+  relationAdvanceCapNote: string;
   activePhilosophyLens?: CanonicalCreativePhilosophyArchetype[];
   perfSource?: PerformanceMotivationSource | '';
   perfBeatHook?: string;
@@ -278,6 +278,8 @@ export const SECONDARY_ACCORDIONS: ReadonlyArray<{
 export function draftFromBlueprint(bp: SceneCraftBlueprint | undefined): CraftDraft {
   return {
     weight: bp?.weight ?? '',
+    relationAdvanceCap: bp?.relationAdvanceCap ?? '',
+    relationAdvanceCapNote: bp?.relationAdvanceCapNote ?? '',
     activePhilosophyLens: normalizeCreativePhilosophyArchetypes(bp?.activePhilosophyLens),
     goal: bp?.goal ?? '',
     obstacle: bp?.obstacle ?? '',
@@ -418,6 +420,8 @@ export function buildCraftBlueprintFromDraft(
 
   return {
     weight: draft.weight || undefined,
+    relationAdvanceCap: draft.relationAdvanceCap || undefined,
+    relationAdvanceCapNote: cleanText(draft.relationAdvanceCapNote),
     ...(normalizedLens.length > 0
       ? { activePhilosophyLens: normalizedLens }
       : lensCleared

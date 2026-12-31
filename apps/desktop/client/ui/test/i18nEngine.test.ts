@@ -2,12 +2,17 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import {
+  CORE_HOISTED_KEY_PATHS,
+  I18N_CORE_DOMAINS,
+  I18N_FEATURE_DOMAINS,
+} from '../src/shared/i18n/domains';
+import {
   I18nMergeCollisionError,
+  compileLocaleCoreAndDomains,
   compileLocaleDirectory,
-  compileLocaleDirectorySharded,
   deepMergeI18nMessages,
 } from '../vite-plugins/i18nPrecompilePlugin';
 import {
@@ -17,12 +22,20 @@ import {
   availableLocales,
   buildAiCollaborationLanguageDirective,
   detectSystemLocale,
+  ensureI18nDomains,
+  getActiveRequestedDomains,
+  getLoadedDomains,
   getLoadedLocales,
   getLocaleMeta,
   hasTranslationKey,
+  isDomainLoaded,
+  isLocaleCoreLoaded,
   isLocaleLoaded,
   loadLocale,
+  loadLocaleCore,
   normalizeLocaleTag,
+  preloadLocaleForSwitch,
+  topKeyToDomain,
   translate,
   translateOr,
   useI18n,
@@ -42,6 +55,7 @@ describe('i18nEngine (precompiled JSON lazy-loading + 10-locale registry)', () =
   const originalClosureDesktop = (window as unknown as Record<string, unknown>).closureDesktop;
 
   afterEach(() => {
+    cleanup();
     if (originalClosureDesktop === undefined) {
       delete (window as unknown as Record<string, unknown>).closureDesktop;
     } else {
@@ -279,32 +293,154 @@ describe('i18nEngine (precompiled JSON lazy-loading + 10-locale registry)', () =
     expect(splitDirective).toContain('[zh-TW]');
   });
 
-  it('splits locale YAML domains into two byte-balanced disjoint shards whose merge equals full compile', async () => {
+  it('splits locale YAML domains into core + 12 disjoint feature domains whose merge equals full compile', async () => {
     const ruDir = path.resolve(__dirname, '../src/shared/i18n/ru-RU');
     const full = compileLocaleDirectory(ruDir, 'ru-RU');
-    const sharded = compileLocaleDirectorySharded(ruDir, 'ru-RU');
+    const split = compileLocaleCoreAndDomains(ruDir, 'ru-RU');
 
-    expect(sharded.shardFiles[0].length).toBeGreaterThan(0);
-    expect(sharded.shardFiles[1].length).toBeGreaterThan(0);
+    expect(split.coreFiles).toHaveLength(4);
+    expect(Object.keys(split.domains)).toHaveLength(12);
 
-    const p1Keys = new Set(Object.keys(sharded.shards[0]));
-    const p2Keys = new Set(Object.keys(sharded.shards[1]));
-    for (const k of p1Keys) {
-      expect(p2Keys.has(k)).toBe(false);
+    const coreBytes = Buffer.byteLength(JSON.stringify(split.core), 'utf8');
+    expect(coreBytes).toBeLessThan(480 * 1024);
+
+    for (const [domain, tree] of Object.entries(split.domains)) {
+      const bytes = Buffer.byteLength(JSON.stringify(tree), 'utf8');
+      expect(bytes, `ru-RU-${domain} exceeds 220 KiB`).toBeLessThan(220 * 1024);
     }
 
-    const merged = { ...sharded.shards[0], ...sharded.shards[1] };
+    // Merging core + all 12 feature domains reproduces full compile verbatim
+    const merged: Record<string, unknown> = {};
+    const origins = new Map<string, string>();
+    for (const file of Object.values(split.domains)) {
+      deepMergeI18nMessages(merged, file, {
+        locale: 'ru-RU',
+        currentFile: 'feature',
+        keyOrigin: origins,
+      });
+    }
+    const coreOnly: Record<string, unknown> = {};
+    for (const topKey of Object.keys(split.core)) {
+      if (!(topKey in split.topKeyToDomain)) {
+        coreOnly[topKey] = split.core[topKey];
+      }
+    }
+    deepMergeI18nMessages(merged, coreOnly, {
+      locale: 'ru-RU',
+      currentFile: 'core',
+      keyOrigin: origins,
+    });
     expect(merged).toEqual(full.messages);
 
-    // Byte balance check: each ru-RU shard stays well below the 1400 KiB single-chunk budget
-    const p1Bytes = Buffer.byteLength(JSON.stringify(sharded.shards[0]), 'utf8');
-    const p2Bytes = Buffer.byteLength(JSON.stringify(sharded.shards[1]), 'utf8');
-    expect(p1Bytes).toBeLessThan(900 * 1024);
-    expect(p2Bytes).toBeLessThan(900 * 1024);
-
-    // Runtime virtual loader merges both shards seamlessly
+    // Runtime virtual loader in test mode returns the complete merged tree cleanly
     _resetI18nCacheForTest();
     const loadedRu = await loadLocale('ru-RU');
     expect(loadedRu).toEqual(full.messages);
+  });
+
+  it('hoists every CORE_HOISTED_KEY_PATHS leaf verbatim into core for en-US, zh-CN, and ru-RU', () => {
+    const i18nRoot = path.resolve(__dirname, '../src/shared/i18n');
+    const readPath = (obj: unknown, kp: string): unknown =>
+      kp.split('.').reduce<unknown>((acc, seg) => {
+        if (acc && typeof acc === 'object') return (acc as Record<string, unknown>)[seg];
+        return undefined;
+      }, obj);
+    expect(I18N_CORE_DOMAINS).toHaveLength(4);
+    expect(I18N_FEATURE_DOMAINS).toHaveLength(12);
+
+    for (const locale of ['en-US', 'zh-CN', 'ru-RU'] as const) {
+      const split = compileLocaleCoreAndDomains(path.join(i18nRoot, locale), locale);
+      for (const kp of CORE_HOISTED_KEY_PATHS) {
+        const expected = readPath(split.messages, kp);
+        expect(expected, `${locale} missing source key ${kp}`).toBeDefined();
+        expect(readPath(split.core, kp), `${locale} missing hoisted key ${kp}`).toEqual(expected);
+      }
+      expect(Buffer.byteLength(JSON.stringify(split.core), 'utf8')).toBeLessThan(480 * 1024);
+    }
+  });
+
+  it('loadLocaleCore loads only core + hoisted chrome keys with zero feature domains fetched', async () => {
+    _resetI18nCacheForTest();
+    await loadLocaleCore('ru-RU');
+    expect(isLocaleCoreLoaded('ru-RU')).toBe(true);
+    expect(getLoadedDomains('ru-RU')).toEqual([]);
+    expect(getActiveRequestedDomains()).toEqual([]);
+
+    for (const key of [
+      'welcome.brand',
+      'settings.closeDialogMinimizeToTray',
+      'settings.modelReadiness.missingTextModelTitle',
+      'fileEditor.close',
+      'kbIndex.indexedSuccess',
+      'guide.v3.helpMenuOnboarding',
+    ]) {
+      expect(translate('ru-RU', key)).not.toBe(key);
+    }
+    expect(getLoadedDomains('ru-RU')).toEqual([]);
+  });
+
+  it('ensureI18nDomains loads only requested domains and preserves hoisted keys on deep merge', async () => {
+    _resetI18nCacheForTest();
+    await loadLocaleCore('en-US');
+    const hoistedClose = translate('en-US', 'fileEditor.close');
+    const hoistedBrand = translate('en-US', 'welcome.brand');
+    expect(isDomainLoaded('visualStudio', 'en-US')).toBe(false);
+    expect(isDomainLoaded('outline', 'en-US')).toBe(false);
+
+    await ensureI18nDomains(['visualStudio', 'outline'], 'en-US');
+    expect(getLoadedDomains('en-US').sort()).toEqual(['outline', 'visualStudio']);
+    expect(getActiveRequestedDomains().sort()).toEqual(['outline', 'visualStudio']);
+    expect(isDomainLoaded('settings', 'en-US')).toBe(false);
+    expect(translate('en-US', 'fileEditor.close')).toBe(hoistedClose);
+    expect(translate('en-US', 'welcome.brand')).toBe(hoistedBrand);
+    expect(translate('en-US', 'fileEditor.confirmCloseDesc', { name: 'ch1.md' })).toContain(
+      'ch1.md',
+    );
+    expect(translate('en-US', 'structure.visualBadge.adoptedTitle')).not.toBe(
+      'structure.visualBadge.adoptedTitle',
+    );
+  });
+
+  it('preloadLocaleForSwitch preloads core + activeRequestedDomains only for zero-flash switching', async () => {
+    _resetI18nCacheForTest();
+    await loadLocaleCore('en-US');
+    await ensureI18nDomains(['atlas', 'decon'], 'en-US');
+
+    expect(await preloadLocaleForSwitch('zh-CN')).toBe('zh-CN');
+    expect(isLocaleCoreLoaded('zh-CN')).toBe(true);
+    expect(getLoadedDomains('zh-CN').sort()).toEqual(['atlas', 'decon']);
+    expect(isDomainLoaded('outline', 'zh-CN')).toBe(false);
+    expect(isDomainLoaded('settings', 'zh-CN')).toBe(false);
+  });
+
+  it('self-heals missing feature keys via topKeyToDomain lookup in useI18n', async () => {
+    expect(topKeyToDomain.decon).toBe('decon');
+    expect(topKeyToDomain.atlas).toBe('atlas');
+    expect(topKeyToDomain.structure).toBe('outline');
+    expect(topKeyToDomain.tavernCompat).toBe('models');
+
+    _resetI18nCacheForTest();
+    await loadLocaleCore('en-US');
+    expect(isDomainLoaded('visualStudio', 'en-US')).toBe(false);
+
+    render(React.createElement(Probe, { locale: 'en-US', msgKey: 'fileEditor.confirmCloseDesc' }));
+    await waitFor(() => {
+      expect(screen.getByTestId('ready').textContent).toBe('true');
+      expect(isDomainLoaded('visualStudio', 'en-US')).toBe(true);
+      expect(screen.getByTestId('value').textContent).not.toBe('fileEditor.confirmCloseDesc');
+    });
+  });
+
+  it('deep-merges guide namespaces cleanly without clobbering sibling hoisted branches', async () => {
+    _resetI18nCacheForTest();
+    await loadLocaleCore('zh-CN');
+    const helpMenu = translate('zh-CN', 'guide.v3.helpMenuOnboarding');
+    const reopenWizard = translate('zh-CN', 'guide.v2.reopenWizard');
+    expect(isDomainLoaded('guide', 'zh-CN')).toBe(false);
+
+    await ensureI18nDomains(['guide'], 'zh-CN');
+    expect(isDomainLoaded('guide', 'zh-CN')).toBe(true);
+    expect(translate('zh-CN', 'guide.v3.helpMenuOnboarding')).toBe(helpMenu);
+    expect(translate('zh-CN', 'guide.v2.reopenWizard')).toBe(reopenWizard);
   });
 });

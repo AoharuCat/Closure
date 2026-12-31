@@ -16,12 +16,13 @@ import {
   deleteTargetKindSchema,
   deleteTargetSchema,
 } from '@closure/shared-contracts/server';
-import { assertSafePath } from '../pathGuard';
+import { assertSafePath } from '@closure/shell-core/core/pathGuard';
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../showcaseExecutionPolicy';
-import { executeChapterRollback, previewDeleteImpact } from '../safeDeleteCoordinator';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { previewDeleteImpact } from '../safeDelete/analysisSignals';
+import { executeChapterRollback } from '../safeDelete/executeChapterRollback';
 import { deleteReassignmentsSchema, extendedChapterDeletePolicySchema } from '../safeDeleteSchemas';
 import type { ToolHandler } from './types';
 

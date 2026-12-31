@@ -11,7 +11,7 @@ const state = vi.hoisted(() => ({
   writable: '',
   metadata: undefined as { path: string; entered: () => void; released: Promise<void> } | undefined,
 }));
-vi.mock('../../main/model/localEmbedding/catalog', async () => {
+vi.mock('@closure/storage-engine/model/localEmbedding/catalog', async () => {
   const { createHash } = await import('node:crypto');
   const paths = [
     'README.md',
@@ -70,10 +70,10 @@ import {
   ARTIFACT_ID,
   MODEL,
   REVISION,
-} from '../../main/model/localEmbedding/catalog';
-import { ArtifactStore } from '../../main/model/localEmbedding/artifactStore';
-import { verifyArtifactsForLoad } from '../../main/model/localEmbedding/artifacts';
-import { assertPublicHttpUrl } from '../../main/research/netGuard';
+} from '@closure/storage-engine/model/localEmbedding/catalog';
+import { ArtifactStore } from '@closure/pi-runtime-host/model/localEmbedding/artifactStore';
+import { verifyArtifactsForLoad } from '@closure/pi-runtime-host/model/localEmbedding/artifacts';
+import { assertPublicHttpUrl } from '@closure/shell-core/research/netGuard';
 
 const offlinePublicUrlGuard = (targetUrl: string, signal?: AbortSignal) =>
   assertPublicHttpUrl(targetUrl, [], async () => ['93.184.216.34'], signal);

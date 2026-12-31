@@ -23,7 +23,7 @@ import {
   preprocessPage,
   undecodableShare,
   unpackMoeSkinTemplate,
-} from '../main/research/searchBoostPagePreprocess';
+} from '@closure/media-research/research/searchBoostPagePreprocess';
 import { htmlToMarkdown } from '../main/ipc/toolHandlers/fetchHandlers';
 
 const BASE = 'https://example.com/docs/page';

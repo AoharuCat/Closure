@@ -52,7 +52,6 @@ import {
   getToolDisclosureThreshold,
   RESIDENT_MCP_SCHEMA_BUDGET_BYTES,
 } from '../src/tool/progressiveDisclosure';
-import { RETIRED_LEGACY_READ_TOOL_COUNT } from '../src/tool/internalLegacyDelegates';
 import { toolInputJsonSchema } from '../src/tool/jsonSchema';
 import {
   assertToolAllowed,
@@ -62,12 +61,12 @@ import {
   stricterMode,
 } from '../src/runtime/toolPolicy';
 import { loadAgentPrompt } from '../src/prompt/agentPrompt';
+import { writeChapterTool } from '../src/tool/write-chapter';
 import {
   isAuthorizedDirectWriteMode,
   loadChainProjectInput,
   projectCharacterGraphEdges,
-  writeChapterTool,
-} from '../src/tool/write-chapter';
+} from '../src/tool/writeChapter/paramsAndProjectInput';
 import { compilePromiseTasks } from '../src/nodes/brief-compiler-node';
 import { extractRelationalGraphActionsFromWrites } from '../src/nodes/world-extractor-node';
 import { planBriefStructuralFingerprint, runChain } from '../src/runtime/chainRunner';
@@ -1289,8 +1288,8 @@ describe('Creation Loop & Tools Architecture Contract Guardrails', () => {
     expect(discussIds).not.toContain('sync_chapter_state');
   });
 
-  it('20. W3A/Wave 6B guardrail: all 38 legacy read tools retired from public registry, 6 facades + 8 promoted readonly tools threshold=0, resident MCP schema within 64 KiB budget, and new W3A tools have pure Draft-7 object schemas', () => {
-    expect(RETIRED_LEGACY_READ_TOOL_COUNT).toBe(38);
+  it('20. W3A/Wave 6B guardrail: all 37 legacy read tools retired from public registry, 6 facades + 8 promoted readonly tools threshold=0, resident MCP schema within 64 KiB budget, and new W3A tools have pure Draft-7 object schemas', () => {
+    expect(LEGACY_SCATTERED_READ_TOOL_IDS.length).toBe(37);
     const publicIds = new Set(registry.ids());
     for (const legacyId of LEGACY_SCATTERED_READ_TOOL_IDS) {
       expect(publicIds.has(legacyId), `retired ${legacyId} must not be public`).toBe(false);

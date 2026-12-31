@@ -38,11 +38,11 @@ vi.mock('electron', async () => {
     shell: {},
   };
 });
-import { closeDb } from '../main/db';
-import { ensureProject } from '../main/db/projectRepository';
-import { allowPath } from '../main/ipc/pathGuard';
+import { closeDb } from '@closure/storage-engine/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
 import { registerProjectIpc } from '../main/ipc/projectIpc';
-import { captureAuthorizedNativeProject } from '../main/ipc/nativeProjectAuthority';
+import { captureAuthorizedNativeProject } from '../main/core/nativeProjectAuthority';
 import {
   closeAllDialogueHosts,
   closeDialogueHostsForProject,
@@ -50,7 +50,7 @@ import {
 import {
   openClosurePiDurableRuntime,
   type ClosurePiDurableRuntime,
-} from '../main/runtime/piDurable/factory';
+} from '@closure/pi-runtime-host/runtime/piDurable/factory';
 import { installAtlasNativeHost } from '../main/atlas/nativeActions';
 import { makeFauxModels, NO_RETRY_NO_COMPACTION } from './piDurable/piDurableFixture';
 import { rmBestEffort } from './rmBestEffort';

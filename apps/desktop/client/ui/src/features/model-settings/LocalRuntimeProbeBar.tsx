@@ -1,16 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { LocalRuntimeProbeItem } from '@closure/shared-contracts';
-import {
-  Badge,
-  Button,
-  FluentIcon,
-  MessageBar,
-  MessageBarBody,
-  Spinner,
-} from '../../shared/components/fluent';
+import { Badge, Button, FluentIcon, Spinner } from '../../shared/components/fluent';
 import { SettingsCard } from '../../shared/components/settings/SettingsCard';
 import { resolveLocalRuntimeOpenAiBaseUrl } from './localLoopback';
 import './local-runtime-probe.css';
+import { getDesktopNamespace } from '../../shared/api/callDesktop';
+import { AlertBanner, InlineNotice } from '../../shared/components/feedback';
 
 type Props = {
   t: (key: string, vars?: Record<string, string | number>) => string;
@@ -51,7 +46,7 @@ export function LocalRuntimeProbeBar({ t, onSelectRuntime }: Props) {
     const seq = ++probeSeqRef.current;
     const isCurrentProbe = () => mountedRef.current && probeSeqRef.current === seq;
 
-    const probe = window.closureDesktop?.models?.probeLocalRuntimes;
+    const probe = getDesktopNamespace('models')?.probeLocalRuntimes;
     if (typeof probe !== 'function') {
       if (!isCurrentProbe()) return;
       setUnavailable(true);
@@ -105,21 +100,25 @@ export function LocalRuntimeProbeBar({ t, onSelectRuntime }: Props) {
       {showBody ? (
         <div className="local-runtime-probe-list">
           {unavailable && (
-            <MessageBar layout="multiline" intent="info">
-              <MessageBarBody>{t('settings.localRuntimeProbe.unavailable')}</MessageBarBody>
-            </MessageBar>
+            <AlertBanner intent="info">{t('settings.localRuntimeProbe.unavailable')}</AlertBanner>
           )}
 
           {probeError && (
-            <MessageBar layout="multiline" intent="error" role="alert">
-              <MessageBarBody>{probeError}</MessageBarBody>
-            </MessageBar>
+            <AlertBanner intent="error" role="alert">
+              {probeError}
+            </AlertBanner>
           )}
 
           {probedOnce && !unavailable && !probeError && items.length === 0 && (
-            <p className="local-runtime-probe-empty" role="status">
+            <InlineNotice
+              intent="neutral"
+              compact
+              animated={false}
+              className="local-runtime-probe-empty"
+              role="status"
+            >
               {t('settings.localRuntimeProbe.empty')}
-            </p>
+            </InlineNotice>
           )}
 
           {items.map((item) => {

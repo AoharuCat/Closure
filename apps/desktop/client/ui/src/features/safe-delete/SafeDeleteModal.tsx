@@ -16,9 +16,6 @@ import {
   DialogSurface,
   DialogTitle,
   FluentIcon,
-  MessageBar,
-  MessageBarBody,
-  MessageBarTitle,
   Spinner,
 } from '../../shared/components/fluent';
 import {
@@ -32,6 +29,7 @@ import { SegmentedControl } from '../../shared/components/SegmentedControl';
 import { useModalStackRegistration } from '../../shared/store/modalStackStore';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
+import { useAtlasEcosystemStore } from '../../shared/store/atlasEcosystemStore';
 import { useToastStore } from '../../shared/store/toastStore';
 import { syncWorkspaceAfterSafeDeleteMutation, useSafeDeleteStore } from './safeDeleteStore';
 import {
@@ -40,15 +38,10 @@ import {
   formatVisualBacklinkRefText,
 } from './safeDeleteI18n';
 import './safeDelete.css';
+import { AlertBanner, InlineNotice } from '../../shared/components/feedback';
 export { buildSafeDeleteTopSummary, formatVisualBacklinkRefText };
 export type BlastBucketKey =
-  | 'visual_assets'
-  | 'scenes'
-  | 'outlines'
-  | 'promises'
-  | 'atlas'
-  | 'graph'
-  | 'derived';
+  'visual_assets' | 'scenes' | 'outlines' | 'promises' | 'atlas' | 'graph' | 'derived';
 type VisualAssetDeletePolicy = 'keep_referenced_canon' | 'unbind_and_soft_delete_to_trash';
 type VisualBacklinkRoleKey =
   | 'safeDelete.visualRoleCover'
@@ -154,7 +147,7 @@ export function SafeDeleteModal() {
   const novelChapters = useAppStore((s) => s.novelChapters);
   const creativeFields = useAppStore((s) => s.creativeFields);
   const assetCards = useAppStore((s) => (s as { assetCards?: unknown }).assetCards);
-  const atlasSnapshot = useAppStore((s) => s.atlasSnapshot);
+  const atlasSnapshot = useAtlasEcosystemStore((s) => s.atlasSnapshot);
   const currentProjectName = useAppStore((s) => s.currentProject?.name);
   const { t } = useI18n(resolvedLocale);
   const modalOpen = useSafeDeleteStore((s) => s.modalOpen);
@@ -595,49 +588,44 @@ export function SafeDeleteModal() {
             </div>
 
             {loading && (
-              <div role="status" className="safe-delete-loading">
-                <Spinner size="tiny" />
+              <InlineNotice
+                intent="neutral"
+                icon={<Spinner size="tiny" />}
+                compact
+                animated={false}
+                role="status"
+                className="safe-delete-loading"
+              >
                 <span>{t('overviewSetup.safeDelete_loadingImpact')}</span>
-              </div>
+              </InlineNotice>
             )}
 
             {errorText && (
-              <MessageBar
-                intent="error"
-                layout="multiline"
-                role="alert"
-                data-testid="safe-delete-error-banner"
-              >
-                <MessageBarBody>{errorText}</MessageBarBody>
-              </MessageBar>
+              <AlertBanner intent="error" role="alert" data-testid="safe-delete-error-banner">
+                {errorText}
+              </AlertBanner>
             )}
 
             {/* Recommended Soft Action */}
             {report?.recommendedSoftAction && (
-              <MessageBar
+              <AlertBanner
                 intent="info"
-                layout="multiline"
                 data-testid="safe-delete-soft-recommendation"
+                title={<>{t('overviewSetup.safeDelete_softActionTitle')}</>}
               >
-                <MessageBarBody>
-                  <MessageBarTitle>{t('overviewSetup.safeDelete_softActionTitle')}</MessageBarTitle>
-                  {formatRecommendedSoftAction(report.recommendedSoftAction, t)}
-                </MessageBarBody>
-              </MessageBar>
+                {formatRecommendedSoftAction(report.recommendedSoftAction, t)}
+              </AlertBanner>
             )}
 
             {/* Lock / Block Warning */}
             {report?.blockedReason && (
-              <MessageBar
+              <AlertBanner
                 intent="warning"
-                layout="multiline"
                 data-testid="safe-delete-blocked-warning"
+                title={<>{blockedWarningTitle}</>}
               >
-                <MessageBarBody>
-                  <MessageBarTitle>{blockedWarningTitle}</MessageBarTitle>
-                  {report.blockedReason}
-                </MessageBarBody>
-              </MessageBar>
+                {report.blockedReason}
+              </AlertBanner>
             )}
 
             {/* Wave 9B 7th Bucket Visual Asset 2-Policy Selector */}
@@ -693,13 +681,9 @@ export function SafeDeleteModal() {
                   />
                 </div>
               ) : (
-                <MessageBar
-                  intent="info"
-                  layout="multiline"
-                  data-testid="visual-asset-unused-notice"
-                >
-                  <MessageBarBody>{t('safeDelete.visualPolicyUnusedNotice')}</MessageBarBody>
-                </MessageBar>
+                <AlertBanner intent="info" data-testid="visual-asset-unused-notice">
+                  {t('safeDelete.visualPolicyUnusedNotice')}
+                </AlertBanner>
               ))}
 
             {/* Intermediate Chapter 2-Policy Selector */}
@@ -988,14 +972,16 @@ export function SafeDeleteModal() {
                     />
                   )}
                   {disabledReasonText && (
-                    <p
+                    <InlineNotice
+                      intent="warning"
+                      compact
+                      animated={false}
                       className="safe-delete-disabled-hint"
                       role="status"
                       data-testid="safe-delete-disabled-hint"
                     >
-                      <FluentIcon name="warning" />
                       <span>{disabledReasonText}</span>
-                    </p>
+                    </InlineNotice>
                   )}
                 </div>
               )}

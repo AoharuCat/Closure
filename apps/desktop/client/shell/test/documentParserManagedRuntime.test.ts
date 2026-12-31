@@ -8,17 +8,17 @@ import { afterEach, it, expect, vi } from 'vitest';
 import {
   createManagedDocumentParserRuntime,
   type MineruManagedLease,
-} from '../main/research/documentParserManagedRuntime';
+} from '@closure/media-research/research/documentParserManagedRuntime';
 import {
   configureDocumentParserRuntime,
   createMineruResourceInventory,
   documentParserLocalCapability,
   type MineruPrivateResourceManifest,
-} from '../main/research/documentParserRuntime';
-import { getLogger } from '../main/logger';
+} from '@closure/media-research/research/documentParserRuntime';
+import { getLogger } from '@closure/shell-core/logger';
 import { rmBestEffort } from './rmBestEffort';
 vi.mock('electron', () => ({ net: { fetch: vi.fn() } }));
-vi.mock('../main/db/index', () => ({ closeDb: vi.fn() }));
+vi.mock('@closure/storage-engine/db', () => ({ closeDb: vi.fn() }));
 const roots: string[] = [];
 afterEach(() => {
   vi.restoreAllMocks();

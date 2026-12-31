@@ -6,7 +6,7 @@ import {
   VECTOR_POLICIES,
   vectorIntegrationDescriptor,
 } from './vectorIntegration';
-import { vectorDigest } from './vectorStore';
+import { vectorDigest } from '@closure/storage-engine/db/vectorStore';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises';
@@ -16,9 +16,8 @@ import {
   type CraftKbRatingScope,
   type ResolvedModel,
 } from '@closure/shared-contracts';
-
+import { requireModelResolutionPort } from '@closure/shell-core/core/modelResolutionPort';
 import { vectorWriterDb as getDb } from './vectorIntegration';
-
 import { EMBED_DIM } from './closureIndexer';
 import {
   buildIdentityText,
@@ -26,28 +25,28 @@ import {
   isNativeSummaryControlError,
   resolveDocSummary,
   type ResolvedDocSummary,
-} from './docSummary';
+} from '@closure/storage-engine/db/docSummary';
 import type {
   DocSummaryIndexBaseline,
   DocSummaryIndexPublication,
   DocSummaryNativeContext,
   DocSummaryTarget,
-} from './docSummaryNativeRoute';
+} from '@closure/storage-engine/db/docSummaryNativeRoute';
 import {
   parseCraftMd,
   extractCraftName,
   deriveCraftId,
   normalizeCraftRatingScope,
-} from './craftMd';
+} from '@closure/storage-engine/db/craftMd';
 import {
   getActiveCraftKbLocale,
   getBundledCraftRatingScopes,
   listCraftMdFiles,
-} from './craftKbPaths';
+} from '@closure/storage-engine/db/craftKbPaths';
 // E10.2b Wave 2（F-05）：reindexAllCraft 末尾串接卡 sweep。单向依赖（卡 repository 不 import
 // 本模块——dim 读取走 craftVecDim leaf，见该文件头注记）。
 import { reindexAllCards } from './closureCraftCardRepository';
-import { getLogger } from '../logger';
+import { getLogger } from '@closure/shell-core/logger';
 
 /**
  * Global craft KB reindex indexer (ADR-3 / Story 2.1). Mirrors `closureIndexer`
@@ -67,17 +66,10 @@ import { getLogger } from '../logger';
  * vector (#body full text + #identity name+type+summary, design §1.3).
  */
 
-/**
- * Read the current `closure_craft_vec` embedding dimension from the live schema
- * (mirror of `getCurrentVecDim` for the craft table). null when the table is
- * absent (vec extension not loaded, or not yet created).
- *
- * E10.2b Wave 2: implementation moved to the `craftVecDim.ts` leaf (breaks the
- * indexer ↔ card-repository cycle — see that file). Re-exported here so the
- * existing import points (materialIndexer / retrieval side) stay untouched.
- */
-
-export { getCurrentCraftVecDim } from './craftVecDim';
+/** Compatibility diagnostic; dimension is an explicit recipe property, never a readiness witness. */
+export function getCurrentCraftVecDim(_db?: unknown): number | null {
+  return vectorIntegrationDescriptor()?.dimension ?? null;
+}
 
 /**
  * Dependency-injection seam (mirrors closureIndexer.ReindexDeps). Tests pass
@@ -170,7 +162,8 @@ async function prepareCraftDoc(
   deps.nativeSummaryContext?.abortSignal.throwIfAborted();
   if (deps.signal?.aborted) return;
   const resolveSummary =
-    deps.resolveSummaryModel ?? (await import('../ipc/modelGatewayIpc')).resolveSummaryModel;
+    deps.resolveSummaryModel ??
+    (requireModelResolutionPort('resolveSummaryModel') as () => ResolvedModel | null);
   const db = getDb();
   ensureCraftRatingScopeColumn(db);
 

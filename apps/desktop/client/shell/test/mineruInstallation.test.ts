@@ -6,14 +6,14 @@ import type {
   installMineruDocumentParserRuntime,
 } from '../main/research/mineruLeaseProvider';
 import { createMainMineruInstallation } from '../main/bootstrap/mineruInstallation';
-import { createLocalResources } from '../main/runtime/localResources';
-import { getLogger } from '../main/logger';
+import { createLocalResources } from '@closure/shell-core/core/localResources';
+import { getLogger } from '@closure/shell-core/logger';
 
 const factory = vi.hoisted(() => vi.fn<typeof installMineruDocumentParserRuntime>());
 vi.mock('../main/research/mineruLeaseProvider', () => ({
   installMineruDocumentParserRuntime: factory,
 }));
-vi.mock('../main/db/index', () => ({ closeDb: vi.fn() }));
+vi.mock('@closure/storage-engine/db', () => ({ closeDb: vi.fn() }));
 
 // Synthetic factory arguments only. They certify no real resources/calibration.
 const manifest: MineruLeaseProviderOptions['manifest'] = {

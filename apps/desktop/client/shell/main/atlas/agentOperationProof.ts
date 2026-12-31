@@ -3,35 +3,38 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { z } from 'zod';
 import { isId, isRecord, jsonDiagnostics, stableStringify } from '@closure/shared-contracts/atlas';
 import type { PiNativeLiveToolOccurrence, PiNativeOperationRef } from '@closure/shared-contracts';
-import type { BetterSqliteTransactionContext } from '../runtime/piDurable/sqliteAdapter';
-import type { NativeOriginalRequestBookend } from '../runtime/piDurable/nativeOriginalRequestBookend';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
+import type { NativeOriginalRequestBookend } from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestBookend';
 import {
   currentNativeToolOccurrence,
-  nativeSourceHash,
   type NativeToolProducer,
 } from '../runtime/piDurable/nativeOperationTool';
-import { readRunBudgetFromBindingJson } from '../runtime/piDurable/runBudget';
-import { parseNativeOperationSnapshot } from '../runtime/piDurable/nativeOperation';
+import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
+import { readRunBudgetFromBindingJson } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
+import { parseNativeOperationSnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import {
   LIVE_TOOL_ORIGIN_SCAN_LIMIT,
   parseNativeLiveToolOccurrence,
   qualifyNativeAuthorToolProducer,
   qualifyNativeWorkbenchToolProducer,
-} from '../runtime/piDurable/nativeOriginalRequestWitness';
-import { PREPARATION_ORIGIN_MEMO } from '../runtime/piDurable/nativePreparationWitness';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
+import { PREPARATION_ORIGIN_MEMO } from '@closure/pi-runtime-host/runtime/piDurable/nativePreparationWitness';
 import { assertWorkbenchInheritedEffect } from '../runtime/piDurable/workbenchInheritance';
 import {
   WORKBENCH_ANSWER_KIND,
   WORKBENCH_QUESTION_KIND,
-} from '../runtime/piDurable/workbenchAuthority';
+} from '@closure/pi-runtime-host/runtime/piDurable/workbenchAuthority';
 import {
   atlasAgentParamsSchema,
   type AtlasAgentDependencies,
   type AtlasAgentToolContext,
 } from './agentActions';
 import { atlasGenerationRequestSchema } from './generation';
-
-export const ATLAS_STEP_REVISION = 'closure.atlas-step';
+import {
+  ATLAS_STEP_REVISION,
+  registerPiDurableHostPorts,
+} from '@closure/shell-core/core/piDurableHostPorts';
+export { ATLAS_STEP_REVISION };
 export const ATLAS_OPERATION_ROLES = ['atlas-authoring', 'atlas-design'] as const;
 const key = z.string().min(1).max(4096),
   sha = z.string().regex(/^[a-f0-9]{64}$/);
@@ -334,7 +337,6 @@ export interface AtlasAgentOperationAdmission {
   operationId: string;
   target?: AtlasPostProjectionTarget;
 }
-
 export function requireAtlasOperation(value: unknown, reason: string): asserts value {
   if (!value) throw new Error(`native-atlas-${reason}`);
 }
@@ -800,7 +802,6 @@ export function validateAtlasAgentOperationAction(
     }
   }
 }
-
 export function readAtlasBusinessApproval(
   tx: BetterSqliteTransactionContext,
   deps: AtlasAgentDependencies,
@@ -920,3 +921,5 @@ export function readAtlasBusinessApproval(
     ancestryHash: nativeSourceHash(ancestry),
   };
 }
+// biome-ignore format: keep compact port registration within god-file line budget
+registerPiDurableHostPorts({ atlas: { requireAtlasOperation: requireAtlasOperation as never, readCurrentRootAtlasGate: readCurrentRootAtlasGate as never, readAtlasBusinessApproval: readAtlasBusinessApproval as never, atlasEnablingScope: atlasEnablingScope as never, readAtlasAcceptedProducer: readAtlasAcceptedProducer as never, readAtlasStepInTx: readAtlasStepInTx as never, atlasAcceptedCall: atlasAcceptedCall as never, armAtlasOperationGate: armAtlasOperationGate as never, atlasStepKeys: atlasStepKeys as never, isAtlasBootstrapOperationInput: isAtlasBootstrapOperationInput as never, atlasStepSchema } });

@@ -2,13 +2,14 @@ import type { PiNativeOperationOneShotInput, SdkNwmViewBinding } from '@closure/
 import type { NarrativeReadScope } from '../../db/narrativeReadQualification';
 import { publishedVectorIntegrationOwner } from '../../db/vectorIntegration';
 import type { SdkNwmProject } from '../../graphRag/application';
-import { createSdkNwmHostCallbacks } from '../../graphRag/hostCallbacks';
-import type { SdkNwmOperationAuthority } from '../../graphRag/runtime';
-import { nativeSourceHash } from './nativeOperationTool';
+import type { createSdkNwmHostCallbacks as CreateSdkNwmHostCallbacksFn } from '../../graphRag/hostCallbacks';
+import { getPiDurableHostPorts } from '@closure/shell-core/core/piDurableHostPorts';
+import type { SdkNwmOperationAuthority } from '@closure/storage-engine/graphRag/embeddedSqliteRuntime';
+import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import {
   withNativeRemoteEmbeddingAdmission,
   type NativeRemoteEmbeddingAdmission,
-} from '../../model/remoteEmbeddingProvider';
+} from '@closure/pi-runtime-host/model/remoteEmbeddingProvider';
 
 export type SdkNwmNativeEmbedding = SdkNwmProject['embedding'];
 export interface SdkNwmNativeQueryInput {
@@ -73,11 +74,7 @@ export function createSdkNwmNativeAuthority(input: {
     signal = AbortSignal.any([input.signal, stopping.signal]);
   const flights = new Set<Promise<unknown>>();
   let closing: Promise<void> | undefined;
-  const assertCurrent = () => {
-    signal.throwIfAborted();
-    input.assertCurrent();
-    physical.assertCurrent();
-    input.scope.assertSourcesCurrent();
+  const assertScopeBinding = () => {
     if (
       nativeSourceHash(input.scope.context) !== contextHash ||
       binding.projectId !== input.scope.projectId ||
@@ -85,15 +82,28 @@ export function createSdkNwmNativeAuthority(input: {
     )
       throw new Error('sdk-nwm/native-scope-binding-changed');
   };
+  const assertAuthorityLive = () => {
+    signal.throwIfAborted();
+    physical.assertCurrent();
+    input.assertCurrent();
+    assertScopeBinding();
+  };
+  const assertCurrent = () => {
+    assertAuthorityLive();
+    input.scope.assertSourcesCurrent();
+  };
   const revalidate = async () => {
-    assertCurrent();
-    await input.revalidate();
+    assertAuthorityLive();
+    // Query callers perform extra read-context narrowing in input.revalidate();
+    // index callers delegate solely to admitted.assertAction(), which scope.revalidate() already runs.
+    if (input.kind === 'query') await input.revalidate();
     await input.scope.revalidate();
-    assertCurrent();
+    assertAuthorityLive();
   };
   const model = input.model;
   const authority: SdkNwmNativeAuthority = {
     signal,
+    revalidatedScope: input.scope,
     assertCurrent,
     revalidate,
     callback(request, call) {
@@ -114,7 +124,13 @@ export function createSdkNwmNativeAuthority(input: {
         const callbackSignal = AbortSignal.any([signal, call.signal]);
         callbackSignal.throwIfAborted();
         if (model) {
-          const callbacks = createSdkNwmHostCallbacks({
+          const createCallbacks = getPiDurableHostPorts().sdkNwmHostCallbacks
+            ?.createSdkNwmHostCallbacks as typeof CreateSdkNwmHostCallbacksFn | undefined;
+          if (typeof createCallbacks !== 'function')
+            throw new Error(
+              'core-port-unregistered:piDurableHostPorts.sdkNwmHostCallbacks.createSdkNwmHostCallbacks',
+            );
+          const callbacks = createCallbacks({
             model,
             embedding: {
               provider: physical.owner.provider,
@@ -139,6 +155,12 @@ export function createSdkNwmNativeAuthority(input: {
           return result;
         }
         if (request.kind !== 'embed') throw new Error('sdk-nwm/native-index-llm-forbidden');
+        const assertCallbackCurrent = () => {
+          callbackSignal.throwIfAborted();
+          physical.assertCurrent();
+          input.assertCurrent();
+          assertScopeBinding();
+        };
         const result = await embed(() =>
           physical.owner.provider.embed(
             {
@@ -149,7 +171,7 @@ export function createSdkNwmNativeAuthority(input: {
               selectionRevision: input.embedding.selectionRevision,
               priority: 'background',
               signal: callbackSignal,
-              assertCurrent,
+              assertCurrent: assertCallbackCurrent,
             },
             request.texts.map((text) => ({ kind: 'document' as const, title: '', text })),
           ),

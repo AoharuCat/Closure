@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EmbeddingSettingsDesktopApi, ModelConfig } from '@closure/shared-contracts';
 import { EmbeddingSettingsSection } from '../src/features/model-settings/EmbeddingSettingsSection';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useKbIndexStore } from '../src/shared/store/kbIndexStore';
+import { useLocalEmbeddingStore } from '../src/shared/store/localEmbeddingStore';
 import { translate } from '../src/shared/i18n/useI18n';
 import {
   embeddingStatus,
@@ -17,6 +19,7 @@ const config: ModelConfig = {
   embeddingModel: { keyId: 'cloud-key', modelId: 'cloud-embedding' },
 };
 let bridge: EmbeddingSettingsDesktopApi;
+const orig = useLocalEmbeddingStore.getState();
 const real = useAppStore.getState();
 function mount(
   persist: typeof real.setModelConfig = vi.fn(async (_value: ModelConfig) => {}),
@@ -49,18 +52,18 @@ async function openDetails() {
   await userEvent.click(screen.getByRole('button', { name: 'Advanced diagnostics & details' }));
 }
 beforeEach(() => {
-  useAppStore.setState({
+  useAppStore.setState({ currentProject: null });
+  const { readLocalEmbedding, watchLocalEmbedding, runLocalEmbeddingCommand } = orig;
+  useLocalEmbeddingStore.setState({
     localEmbeddingStatus: null,
     localEmbeddingError: null,
     localEmbeddingAction: null,
     localEmbeddingReading: false,
-    readLocalEmbedding: real.readLocalEmbedding,
-    watchLocalEmbedding: real.watchLocalEmbedding,
-    runLocalEmbeddingCommand: real.runLocalEmbeddingCommand,
-    currentProject: null,
-    indexStatus: null,
-    fetchIndexStatus: vi.fn(async () => {}),
+    readLocalEmbedding,
+    watchLocalEmbedding,
+    runLocalEmbeddingCommand,
   });
+  useKbIndexStore.setState({ indexStatus: null, fetchIndexStatus: vi.fn(async () => {}) });
   bridge = {
     read: vi.fn(async () => embeddingStatus()),
     command: vi.fn(async () => ({ ok: true as const, status: embeddingStatus() })),
@@ -71,15 +74,11 @@ beforeEach(() => {
   Object.assign(window, {
     closureDesktop: {
       localMl: {
-        ...(bridge?.read !== undefined ? { embeddingRead: bridge.read } : {}),
-        ...(bridge?.command !== undefined ? { embeddingCommand: bridge.command } : {}),
-        ...(bridge?.readGlobalBudget !== undefined
-          ? { embeddingReadGlobalBudget: bridge.readGlobalBudget }
-          : {}),
-        ...(bridge?.updateGlobalBudget !== undefined
-          ? { embeddingUpdateGlobalBudget: bridge.updateGlobalBudget }
-          : {}),
-        ...(bridge?.onChanged !== undefined ? { embeddingOnChanged: bridge.onChanged } : {}),
+        embeddingRead: bridge.read,
+        embeddingCommand: bridge.command,
+        embeddingReadGlobalBudget: bridge.readGlobalBudget,
+        embeddingUpdateGlobalBudget: bridge.updateGlobalBudget,
+        embeddingOnChanged: bridge.onChanged,
       },
     },
   });
@@ -251,7 +250,7 @@ it('pending and failed targets retain the actual original provider identity', as
   expect(screen.getByText('Current backend').parentElement).toHaveTextContent('Cloud');
   expect(screen.getByRole('button', { name: 'Load now' })).toBeTruthy();
   act(() => {
-    useAppStore.setState({
+    useLocalEmbeddingStore.setState({
       localEmbeddingStatus: {
         ...status,
         activation: { phase: 'failed', errorCode: 'target-build-failed' },
@@ -447,7 +446,7 @@ it('Stop unloads a retained local owner and an in-flight remote target with the 
   });
   await openDetails();
   expect(screen.getByText('Not loaded')).toBeTruthy();
-  expect(useAppStore.getState().localEmbeddingStatus?.activeBackend).toBeNull();
+  expect(useLocalEmbeddingStore.getState().localEmbeddingStatus?.activeBackend).toBeNull();
 });
 
 it('verified files without a current owner or runtime do not expose unload', async () => {
@@ -492,7 +491,7 @@ it('renders a single localized error MessageBar when download fails with identic
   await userEvent.click(await screen.findByRole('button', { name: '一键下载' }));
 
   await screen.findByText('文件准备失败：模型下载地址或重定向来源校验未通过');
-  expect(useAppStore.getState().localEmbeddingError).toBe('artifact-source-invalid');
+  expect(useLocalEmbeddingStore.getState().localEmbeddingError).toBe('artifact-source-invalid');
   expect(screen.queryByText(/artifact-source-invalid/)).toBeNull();
   expect(screen.queryByText(/请求未完成/)).toBeNull();
   const alertsContainer = container.querySelector('.local-model-card__alerts');
@@ -519,7 +518,7 @@ it('localizes independent transport errors via formatEmbeddingErrorCode and dedu
   expect(container.querySelectorAll('.local-model-card__alerts .fui-MessageBar')).toHaveLength(1);
 
   act(() => {
-    useAppStore.setState({
+    useLocalEmbeddingStore.setState({
       localEmbeddingStatus: {
         ...initial,
         runtime: { phase: 'failed', errorCode: 'fresh-process-required' },
@@ -559,7 +558,7 @@ it('suppresses no-embedding-model red alert while loading or running local backe
 
   // Even under cloud backend while runtime is still loading, no-embedding-model stays suppressed.
   act(() => {
-    useAppStore.setState({
+    useLocalEmbeddingStore.setState({
       localEmbeddingStatus: embeddingStatus({
         backend: 'remote',
         runtime: { phase: 'loading', errorCode: null },
@@ -592,7 +591,7 @@ it('follows local status and triggers loadModelConfig once when embeddingBackend
 
     // Repeated status pushes must not re-trigger loadModelConfig.
     act(() => {
-      useAppStore.setState({
+      useLocalEmbeddingStore.setState({
         localEmbeddingStatus: { ...localReady, runtime: { phase: 'ready', errorCode: null } },
       });
     });

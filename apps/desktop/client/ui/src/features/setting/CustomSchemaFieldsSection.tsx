@@ -26,6 +26,7 @@ import {
   FormNumberControl,
   FormTextControl,
 } from './formControls';
+import { FieldError } from '../../shared/components/feedback';
 
 export interface CandidateCardItem {
   id: string;
@@ -605,13 +606,13 @@ export function CustomSchemaFieldsSection({
                   {renderCustomControl(def)}
 
                   {validationError && (
-                    <span
+                    <FieldError
                       className="card-form-rel-warning"
                       role="alert"
                       data-custom-field-error={def.key}
                     >
                       {validationError}
-                    </span>
+                    </FieldError>
                   )}
                 </div>
               );

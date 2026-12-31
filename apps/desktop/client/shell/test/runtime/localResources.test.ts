@@ -4,7 +4,7 @@ import {
   LocalResourceAdmissionError,
   type LocalResource,
   type LocalResourcePriority,
-} from '../../main/runtime/localResources';
+} from '@closure/shell-core/core/localResources';
 
 function deferred<T>() {
   let resolve!: (value: T) => void;

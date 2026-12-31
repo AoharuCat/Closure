@@ -32,6 +32,7 @@ import type {
 } from '@closure/shared-contracts';
 import type { VisualStudioApiResult } from '../../../../shared/api/visualStudioApi';
 import { readVisualAssetMetadataRecord } from './visualStudioWave6Helpers';
+import { getDesktopBridge } from '../../../../shared/api/callDesktop';
 
 export interface EvolutionGraphNode extends VersionTreeNodeInput {
   readonly source: 'asset' | 'studio_version';
@@ -136,7 +137,7 @@ interface EvolutionPreloadMethods {
 
 function readBridge(): EvolutionPreloadMethods | undefined {
   if (typeof window === 'undefined') return undefined;
-  return (window.closureDesktop as { visualStudio?: EvolutionPreloadMethods } | undefined)
+  return (getDesktopBridge() as { visualStudio?: EvolutionPreloadMethods } | undefined)
     ?.visualStudio;
 }
 

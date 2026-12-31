@@ -41,13 +41,13 @@ Never open cultivation novels with two chapters reciting continental lore and ni
 - **Tiered Reactions Over Cheap Applause**: When the hero flashes overwhelming realm or treasure in an arena or auction, show distinct class reactions—menial servants lowering heads checking if they spoke out of turn, peer rivals crushing knuckles gauging gaps, elders pausing teacups midair to recalculate recruitment bids.
 - **Escalation Chain**: Grassroots survival (stones/pills) → peer quotas & sect standing (tournaments/secret realms) → faction veins & borders (sect wars / righteous-vs.-demonic clashes) → Dao supremacy & cosmic tribulations.
 
-## Fatal Pitfalls & Anti-Collapse Iron Rules
+## Common Pitfalls & Practical Fixes
 
-- **Trap 1: Tone whiplash breaking reader promises**. **Iron Rule**: Lock your main driving axis and pacing beat during volume outlining; every arc closing must honor the book's core vow.
-- **Trap 2: Copy-pasted arrogant young-master tavern brawls every city**. **Iron Rule**: Root every clash in concrete resource stakes or past karma—define the foe's win condition and blind spots before they step onstage.
-- **Trap 3: Ascending maps wiping the entire cast like a new save file**. **Iron Rule**: Every map jump carries active unresolved causal threads, keepsakes, or cross-realm faction anchors.
-- **Trap 4: Ceiling inflation and costless cross-tier sweeps**. **Iron Rule**: Pin fixed social reference constants (e.g., prefectural elites cap at Foundation); punching up demands mechanic counters, burned consumables, or info gaps—followed by honest recovery time.
-- **Trap 5: Double-standard slaughter and uncontrolled harem creep**. **Iron Rule**: Keep bonds and bloodshed tethered tightly to world karma laws and character `oocAnchors`.
+- **Trap 1: Tone whiplash breaking reader promises**. **Recommended Fix**: Lock your main driving axis and pacing beat during volume outlining; every arc closing must honor the book's core vow.
+- **Trap 2: Copy-pasted arrogant young-master tavern brawls every city**. **Recommended Fix**: Root every clash in concrete resource stakes or past karma—define the foe's win condition and blind spots before they step onstage.
+- **Trap 3: Ascending maps wiping the entire cast like a new save file**. **Recommended Fix**: Every map jump carries active unresolved causal threads, keepsakes, or cross-realm faction anchors.
+- **Trap 4: Ceiling inflation and costless cross-tier sweeps**. **Recommended Fix**: Pin fixed social reference constants (e.g., prefectural elites cap at Foundation); punching up demands mechanic counters, burned consumables, or info gaps—followed by honest recovery time.
+- **Trap 5: Double-standard slaughter and uncontrolled harem creep**. **Recommended Fix**: Keep bonds and bloodshed tethered tightly to world karma laws and character `oocAnchors`.
 
 ## Anti-Trope & Innovation Angles
 
@@ -74,12 +74,3 @@ Recommended world-rule seeds:
   3. **Costly Clash**: Break encirclement using planted ward flaws, pill quirks, or multi-party distrust—paying clear burn to claim the core prize.
   4. **Seclusion Payoff**: Refine spoils into qualitative realm or divine-art leaps, show tiered onlookers reacting, and spot a mysterious seal on the loot launching next volume's karma.
 - **Prose Craft Tip**: Skip hollow beam-spam explosions—write **burning lungs starved of Qi, sword hilts humming through bruised knuckles, wind shifts, and terrain footing**, giving furnace heat, herb purity, and craftsman grit physical reality.
-
-## Wave 7–9B Engineering Integration Notes
-
-- **S/A/B/C Character Tiers & Context Budget**: Protagonist and core Dao partner/master at **Tier S** (lock `oocAnchors`, multi-volume `growth_curve`, and `suppressionArcs` on mentors/cheats to stop babysitting carries); sect elders, demonic lords, and rival prodigies at **Tier A** (`npcAutonomy` + `CognitionGraph` blind spots so border clashes don't alert distant patriarchs next chapter); alchemists/market scouts at **Tier B**; outer servants/tavern rogues at 3-line **Tier C**.
-- **`CustomSystemTables` Recommended Ledgers**: Use the dual-ledger template—① `cultivation_core` (`mode: "singleton_kv"`, `category: "attribute_sheet"`) tracking realm, bottleneck lock enums, Qi reserves, and monotonic Merit points; ② `spirit_stone_ledger` (`mode: "append_ledger"`, `category: "inventory_ledger"`) auditing bulk spirit stones and rare herbs to prevent chapter-300 hyperinflation, displaying full sheets only at realm leaps and arc closes.
-- **`StoryUnit` & `PATTERN_SEEDS` Skeleton**: Solo progression pairs **`webnovel-prerequisite-ladder`** (breakthrough spine fed by stone/manual/ward prerequisite lines); sect management suits **`webnovel-ensemble-faction-weave`**. Run **5–10 chapter** units highlighting **Tangible Loot** and **Foreshadowing Hooks** (Soul-Lamp pings / upper-realm karma).
-- **`Atlas` Spatial Topology & Transit Costs**: Model five clean layers (`Mortal Towns → Outer Bazaars → Inner Sect Peaks → Forbidden Secret Realms → Cross-Province / Upper Planes`), pinning `mortal_foot`, `sword_flight`, and high-cost `teleport_array` cooldowns alongside jade-slip dispatch lag so reinforcement timings stay rock-solid.
-- **`WorldSim V2` Faction Clocks & Undercurrent Hooks**: Default to **`undercurrent_auto`**. Wire **`FactionWorldClock`** timers to decennial sect tournaments, century realm openings, Qi-tide ebbs, and frontline attrition while Tier-A elders and rivals run **`ActorAgendaClock`** plots over Grade-3 veins or internal coups.
-- **`BookStyleKit` Visual Mood Anchors**: Eastern ink-wash painterly realism—mist-shrouded azure peaks, gnarled cliff pines, cold silver moonlight along sword edges contrasting warm amber pill-furnace flames—firmly banning Western plate armor and cheap neon web-game effects.

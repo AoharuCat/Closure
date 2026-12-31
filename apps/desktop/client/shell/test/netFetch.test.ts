@@ -26,7 +26,7 @@ const { fetch, fromPartition } = vi.hoisted(() => {
 });
 
 // No database is opened here; satisfy the shared cleanup hook without loading its graph.
-vi.mock('../main/db/index', () => ({ closeDb: vi.fn() }));
+vi.mock('@closure/storage-engine/db', () => ({ closeDb: vi.fn() }));
 
 vi.mock('electron', () => ({
   session: { fromPartition, defaultSession: { fetch: vi.fn() } },
@@ -40,7 +40,7 @@ import {
   expectOk,
   netFetch,
   readBodyWithCap,
-} from '../main/research/netFetch';
+} from '@closure/media-research/research/netFetch';
 import {
   getResearchSession,
   retainMineruMainRequestOrigin,

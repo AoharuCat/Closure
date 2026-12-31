@@ -1,16 +1,19 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { homedir } from 'node:os';
-import { IdentityMigrationRefusal, migrateWorkspaceIdentity } from '../fs/identityMigration';
+import {
+  IdentityMigrationRefusal,
+  migrateWorkspaceIdentity,
+} from '@closure/storage-engine/fs/identityMigration';
 import {
   userWorkspaceIdentity,
   workspaceMigrationNeedsRecovery,
-} from '../fs/identityMigrationProof';
+} from '@closure/storage-engine/fs/identityMigrationProof';
 import {
   WORKSPACE_DIRECTORY_NAME,
   LEGACY_WORKSPACE_DIRECTORY_NAME,
 } from '@closure/shared-contracts';
-import { assertSafePath, assertWithinProject } from '../ipc/pathGuard';
+import { assertSafePath, assertWithinProject } from '@closure/shell-core/core/pathGuard';
 
 export interface WorkspaceStartupAdmission {
   readonly root: string;
@@ -93,8 +96,8 @@ export async function admitRegisteredProjectIdentity(
     { projectDocumentSchema },
     { readStrictCachedProjectDocument },
   ] = await Promise.all([
-    import('../fs/projectWriteLock'),
-    import('../db/projectRepository'),
+    import('@closure/storage-engine/fs/projectWriteLock'),
+    import('@closure/storage-engine/db/projectRepository'),
     import('../runtime/nativeChapterSourceReceipt'),
     import('@closure/shared-contracts'),
     import('../sync'),

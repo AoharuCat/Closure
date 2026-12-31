@@ -1,5 +1,7 @@
 import {
   resolveChapterIdForEpisode,
+  resolveSceneChapterIndices,
+  resolveSceneEpisodeIds,
   shouldExcludeChapterFromTrack,
   type ResolvableChapter,
   type ResolvableEpisode,
@@ -66,7 +68,12 @@ function topoSortSelected(graph: SceneGraph, selected: Set<string>): string[] {
   const sortKey = (id: string): [number, number, number, string] => {
     const n = nodeById.get(id);
     if (!n) return [Number.MAX_SAFE_INTEGER, 0, 0, id];
-    return [n.storyTime, n.presentationOrder.chapter, n.presentationOrder.pos, id];
+    return [
+      n.storyTime,
+      resolveSceneChapterIndices(n)[0] ?? Number.MAX_SAFE_INTEGER,
+      n.presentationOrder?.pos ?? 0,
+      id,
+    ];
   };
   const compareKey = (a: string, b: string): number => {
     const ka = sortKey(a);
@@ -282,12 +289,9 @@ export function resolveBatchScenePlan(input: BatchScenePlanInput): BatchScenePla
  * - 由 batch-planning（groupScenesByChapter）+ batch-signals 共用 helper（interface-contracts helper 复用先于重造）。
  */
 export function resolveSceneEpisodeCandidates(
-  node: Pick<SceneNode, 'episodeId' | 'presentationSpans'>,
+  node: Parameters<typeof resolveSceneEpisodeIds>[0],
 ): string[] {
-  if (node.presentationSpans && node.presentationSpans.length > 0) {
-    return node.presentationSpans.map((s) => s.episodeId);
-  }
-  return node.episodeId ? [node.episodeId] : [];
+  return resolveSceneEpisodeIds(node);
 }
 
 export interface ChapterGroupResult {

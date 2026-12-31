@@ -11,30 +11,34 @@ import type {
   PiNativeToolSpec,
   NativeReadContextQuestion,
 } from '@closure/shared-contracts';
-vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({ keys: [] }) }));
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: (ref: ModelRef) => ({
-    ...ref,
-    protocol: 'openai-compatible',
-    baseUrl: 'https://reentry.invalid/v1',
-    apiKey: 'fixture',
-    capability: 'text',
-  }),
-  handleGenerateText: () => {
-    throw new Error('unexpected provider');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('unexpected provider');
-  },
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: () => ({ keys: [] }),
 }));
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: (ref: ModelRef) => ({
+      ...ref,
+      protocol: 'openai-compatible',
+      baseUrl: 'https://reentry.invalid/v1',
+      apiKey: 'fixture',
+      capability: 'text',
+    }),
+    handleGenerateText: () => {
+      throw new Error('unexpected provider');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('unexpected provider');
+    },
+  })),
+);
 import { openClosureDialogueHost } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
-import { captureNativeAuthorOperation } from '../../main/runtime/piDurable/nativeOperation';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { captureNativeAuthorOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { captureNativeSourceBasis } from '../../main/runtime/piDurable/nativeOrdinarySource';
 import { createNativeChapterSourceValidator } from '../../main/runtime/nativeChapterSourceReceipt';
-import { currentNativePreparationContext } from '../../main/runtime/piDurable/nativePreparationWitness';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
-import { closeDb } from '../../main/db';
+import { currentNativePreparationContext } from '@closure/pi-runtime-host/runtime/piDurable/nativePreparationWitness';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
+import { closeDb } from '@closure/storage-engine/db';
 const deferred = () => {
   let resolve!: () => void;
   const promise = new Promise<void>((r) => {

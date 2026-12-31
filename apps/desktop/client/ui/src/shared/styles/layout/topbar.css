@@ -31,7 +31,7 @@ html[data-window-fullscreen="true"] .topbar-traffic-light-spacer {
 .workspace-brand {
   display: flex;
   align-items: center;
-  gap: var(--space-2xs, 6px);
+  gap: var(--space-2xs);
   font-family: var(--font-display);
   font-size: var(--text-md);
   font-weight: 600;
@@ -254,7 +254,7 @@ html[data-window-fullscreen="true"] .topbar-traffic-light-spacer {
   width: auto;
   margin: var(--space-xs) calc(-1 * var(--closure-dialog-pad)) calc(-1 * var(--closure-dialog-pad));
   padding: var(--space-lg) var(--closure-dialog-pad);
-  border-top: 1px solid var(--border-subtle, var(--colorNeutralStroke2));
+  border-top: 1px solid var(--border-subtle);
   border-radius: 0 0 calc(var(--borderRadiusXLarge) - 1px) calc(var(--borderRadiusXLarge) - 1px);
   background-color: var(--colorNeutralBackground3);
 }
@@ -399,8 +399,8 @@ html[data-window-fullscreen="true"] .topbar-traffic-light-spacer {
 
 .shortcuts-section-title {
   margin: 0 0 var(--space-xs);
-  font-size: var(--fontSizeBase300, 14px);
-  line-height: var(--lineHeightBase300, 20px);
+  font-size: var(--fontSizeBase300);
+  line-height: var(--lineHeightBase300);
   font-weight: 600;
   color: var(--on-surface);
 }
@@ -417,7 +417,7 @@ html[data-window-fullscreen="true"] .topbar-traffic-light-spacer {
   align-items: center;
   gap: var(--space-xl);
   min-height: 32px;
-  border-bottom: 1px solid var(--colorNeutralStroke2, var(--border-subtle));
+  border-bottom: 1px solid var(--colorNeutralStroke2);
 }
 
 .shortcuts-row:last-child {
@@ -425,7 +425,7 @@ html[data-window-fullscreen="true"] .topbar-traffic-light-spacer {
 }
 .shortcuts-row dt {
   min-width: 0;
-  font-size: var(--fontSizeBase300, 14px);
+  font-size: var(--fontSizeBase300);
   color: var(--on-surface);
 }
 .shortcuts-row dd {
@@ -437,14 +437,14 @@ html[data-window-fullscreen="true"] .topbar-traffic-light-spacer {
   display: inline-block;
   min-width: 1.6em;
   padding: 1px var(--space-sm);
-  border: 1px solid var(--colorNeutralStroke1, var(--outline-variant));
+  border: 1px solid var(--colorNeutralStroke1);
   border-bottom-width: 2px;
   border-radius: var(--radius-2xs);
-  background: var(--colorNeutralBackground2, var(--surface-container));
+  background: var(--colorNeutralBackground2);
   color: var(--on-surface-variant);
   font-family: inherit;
-  font-size: var(--fontSizeBase200, 12px);
-  line-height: var(--lineHeightBase200, 16px);
+  font-size: var(--fontSizeBase200);
+  line-height: var(--lineHeightBase200);
   text-align: center;
 }
 
@@ -459,11 +459,11 @@ html[data-window-fullscreen="true"] .topbar-traffic-light-spacer {
   flex-direction: column;
   gap: var(--space-xs);
   padding: var(--space-sm) var(--space-md);
-  border: 1px solid var(--colorNeutralStroke2, var(--outline-variant));
+  border: 1px solid var(--colorNeutralStroke2);
   border-radius: var(--radius-md);
-  background: var(--colorNeutralBackground2, var(--surface-container));
+  background: var(--colorNeutralBackground2);
   color: var(--on-surface);
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
   line-height: 1.5;
 }
 

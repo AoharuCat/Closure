@@ -2,14 +2,17 @@ import { existsSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import type Database from 'better-sqlite3';
 import { WORKSPACE_DIRECTORY_NAME, type GatewayBlockedClaimDto } from '@closure/shared-contracts';
-import { openManagedSqliteDatabase } from '../db';
-import { assertProjectRestoreAdmissionOpen, projectWriteKey } from '../fs/projectWriteLock';
+import { openManagedSqliteDatabase } from '@closure/storage-engine/db';
+import {
+  assertProjectRestoreAdmissionOpen,
+  projectWriteKey,
+} from '@closure/storage-engine/fs/projectWriteLock';
 import {
   durableGatewayOpenProjects,
   releaseGatewayResourceClaim,
   type PiDurableGatewayHandle,
 } from './durableGatewayFacade';
-import { defaultDurableStoreClock } from './storeRuntimeCore';
+import { defaultDurableStoreClock } from '@closure/shell-core/core/storeRuntimeCore';
 
 function resolveCanonicalProjectRoot(projectPath: string): string {
   const abs = path.resolve(projectPath);

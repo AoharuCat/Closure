@@ -22,22 +22,18 @@ import {
   formatModelTerminalError,
 } from '../src/shared/utils/modelRetryDisplay';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useDeepInquiryStore } from '../src/shared/store/deepInquiryStore';
 import { translate } from '../src/shared/i18n/useI18n';
 import { loadYamlDocument } from '../src/shared/utils/yaml';
 import zhDcRaw from '../src/shared/i18n/zh-CN/workbench.yaml?raw';
 import enDcRaw from '../src/shared/i18n/en-US/workbench.yaml?raw';
 
-class ResizeObserverStub {
-  observe(): void {}
-  unobserve(): void {}
-  disconnect(): void {}
-}
 if (typeof window !== 'undefined' && typeof window.ResizeObserver !== 'function') {
-  Object.defineProperty(window, 'ResizeObserver', {
-    value: ResizeObserverStub,
-    configurable: true,
-    writable: true,
-  });
+  window.ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as never;
 }
 
 const PROJECT_PATH = '/proj/stage2-novel';
@@ -201,6 +197,7 @@ describe('Stage 2 DeepInquiryWorkbench v2 Behavior', () => {
     cleanup();
     eventListener = null;
     useAppStore.setState(initialState, true);
+    useDeepInquiryStore.setState(useDeepInquiryStore.getInitialState(), true);
 
     const run1 = makeRunSummary();
     const detail1 = makeDetail(run1);
@@ -447,7 +444,7 @@ describe('Stage 2 DeepInquiryWorkbench v2 Behavior', () => {
     });
 
     // Switch to Report tab: toggle Story Bible <-> Audit Dossier, verify SOURCES badge, stage apply plan
-    fireEvent.click(screen.getByRole('tab', { name: /双文体报告与落盘/ }));
+    fireEvent.click(screen.getByRole('tab', { name: /双文体报告与保存/ }));
     expect(await screen.findByText(/故事圣经定稿/)).toBeTruthy();
     fireEvent.click(screen.getByTestId('di-report-style-audit'));
     expect(await screen.findByText(/严谨考据档案/)).toBeTruthy();
@@ -555,7 +552,7 @@ describe('Stage 2 DeepInquiryWorkbench v2 Behavior', () => {
     const runningLamp = deriveRunStatusLamp(runningWithPending, t);
     expect(runningLamp.tier).toBe('p1');
     expect(runningLamp.label).toBe('专家协同推进中');
-    expect(runningLamp.label).not.toContain('待你拍板');
+    expect(runningLamp.label).not.toContain('待你确认');
 
     const runningWithPendingAndError = makeRunSummary({
       status: 'running',
@@ -566,14 +563,14 @@ describe('Stage 2 DeepInquiryWorkbench v2 Behavior', () => {
     const partialErrLamp = deriveRunStatusLamp(runningWithPendingAndError, t);
     expect(partialErrLamp.tier).toBe('p0');
     expect(partialErrLamp.label).toBe('推进中 · 1/3 路异常');
-    expect(partialErrLamp.label).not.toContain('待你拍板');
+    expect(partialErrLamp.label).not.toContain('待你确认');
 
     const awaitingLamp = deriveRunStatusLamp(
       makeRunSummary({ status: 'awaiting-author', pendingAuthorDecisionCount: 6 }),
       t,
     );
     expect(awaitingLamp.tier).toBe('p0');
-    expect(awaitingLamp.label).toBe('待你拍板');
+    expect(awaitingLamp.label).toBe('待你确认');
 
     // Rendered top header lamp and ActivityLeaseBar stay consistent for running + pending decisions
     const detail = makeDetail(runningWithPendingAndError);
@@ -596,7 +593,7 @@ describe('Stage 2 DeepInquiryWorkbench v2 Behavior', () => {
     const titleLamp = document.querySelector('.di-run-detail__lamp-label');
     expect(titleLamp?.textContent).toBe('推进中 · 1/2 路异常');
     expect(leaseBadge.textContent).toBe('推进中 · 1/2 路异常');
-    expect(titleLamp?.textContent).not.toContain('待你拍板');
+    expect(titleLamp?.textContent).not.toContain('待你确认');
   });
 
   it('maps cli-acp-stream-idle-timeout to friendly idle-timeout copy and exposes banner + card retry actions while excluding reframed cards', async () => {
@@ -767,7 +764,7 @@ describe('Stage 2 DeepInquiryWorkbench v2 Behavior', () => {
     });
 
     // 1) DeepCreativeRunTabs: running+pending never flips to yellow warning; running+failed shows error
-    useAppStore.setState({
+    useDeepInquiryStore.setState({
       diWorkbenchMode: 'inquiry',
       diRuns: [runningClean, runningWithErr, awaitingRun],
       diOpenRunIds: ['run-clean', 'run-err', 'run-await'],
@@ -784,12 +781,12 @@ describe('Stage 2 DeepInquiryWorkbench v2 Behavior', () => {
     tabsRender.unmount();
 
     // 2) DeepInquiryFocusStrip: running with pendingAuthorDecisionCount > 0 stays running, not awaiting
-    useAppStore.setState({ diRuns: [runningWithErr] });
+    useDeepInquiryStore.setState({ diRuns: [runningWithErr] });
     const stripRender = render(<DeepInquiryFocusStrip />);
     expect(screen.getByTestId('agent-di-focus-strip').getAttribute('data-focus-state')).toBe(
       'running',
     );
-    expect(screen.getByTestId('agent-di-focus-top-badge').textContent).not.toContain('拍板');
+    expect(screen.getByTestId('agent-di-focus-top-badge').textContent).not.toContain('确认');
     stripRender.unmount();
 
     // 3) Workbench task capsule helper places running+pending in running group (with partial error), only awaiting-author in waiting
@@ -883,7 +880,7 @@ describe('Stage 2 DeepInquiryWorkbench v2 Behavior', () => {
       run: pausedRun,
     });
 
-    useAppStore.setState({
+    useDeepInquiryStore.setState({
       diWorkbenchMode: 'inquiry',
       diRuns: [pausedRun],
       diCurrentRunId: pausedRun.runId,

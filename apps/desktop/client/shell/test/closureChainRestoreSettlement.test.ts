@@ -14,6 +14,7 @@ const state = vi.hoisted(() => ({
   notify: vi.fn(),
   release: vi.fn(),
   releaseResume: vi.fn(),
+  clearedSnapshots: [] as string[],
   ports: {} as Record<string, unknown>,
   controllers: new Map<string, AbortController>(),
 }));
@@ -25,10 +26,10 @@ vi.mock('electron', () => ({
   BrowserWindow: { getAllWindows: () => [] },
   app: { getPath: () => process.env.USERPROFILE, isPackaged: false },
 }));
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ info() {}, warn() {}, error() {}, debug() {} }),
 }));
-vi.mock('../main/ipc/agentIpc', () => ({
+vi.mock('../main/ipc/agentIpc/runLeaseRegistry', () => ({
   getAgentRuntime: () => state.runtime,
   acquireProjectRun: () => ({ ok: true, release: state.release }),
   CHAIN_RUN_LEASE_ID: 'accepted-chain',
@@ -63,15 +64,17 @@ vi.mock('../main/runtime/piDurable/nativeManualChapterRead', () => ({
   readNativeManualChapterLandingDetached: async () =>
     state.manualLanded ? { landed: true } : undefined,
 }));
-vi.mock('../main/runtime/piDurable/nativeOneShotRouting', () => ({
+vi.mock('@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting', () => ({
   captureRoutedNativeOperation: () => ({}),
 }));
 vi.mock('../main/ipc/modelGatewayIpc', () => ({
   resolveModel: () => null,
   resolveEmbeddingModel: () => null,
 }));
-vi.mock('../main/ipc/configIpc', () => ({
+vi.mock('@closure/shell-core/config/taskModelSlots', () => ({
   readTaskModelSlots: () => undefined,
+}));
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
 }));
 vi.mock('../main/sync', async (original) => {
@@ -87,7 +90,7 @@ import {
 } from '../../../agent/src/agent/persistence';
 import { createSession, getSession } from '../../../agent/src/agent/session';
 import { registerClosureChainIpc } from '../main/ipc/closureChainIpc';
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
 const roots: string[] = [];
 function deferred() {
   let resolve!: () => void;
@@ -161,6 +164,9 @@ beforeEach(() => {
       artifacts: { chapter_brief_input: { episodeId: 'ep1', brief: { goal: 'fixture' } } },
     }),
     claimChapterSnapshotForResume: async () => {},
+    clearChainSnapshot: (sid: string) => {
+      state.clearedSnapshots.push(sid);
+    },
     releaseChapterSnapshotResume: state.releaseResume,
     notifyLeaderChainCompleted: (...args: unknown[]) => state.notify(...args),
     reExtractChapter: (...args: unknown[]) => state.run(...args),
@@ -346,4 +352,83 @@ it('actual re-extract handler keeps abort-finally persistence and cleanup in the
     'accepted-cleanup',
   ]);
   hold.release();
+});
+
+it('refuses terminal error chapter snapshot cleanly, seals stale paused checkpoint, and avoids live-record-corrupt', async () => {
+  const parent = createSession({ agentName: 'writer', projectPath: state.path });
+  state.parent = parent.id;
+  state.clearedSnapshots.length = 0;
+  let resumedRunExecuted = false;
+  state.run.mockImplementation(async () => {
+    resumedRunExecuted = true;
+    return { status: 'completed', errors: [] };
+  });
+  const persisted: unknown[] = [];
+  const fakeOp = {
+    projectPath: state.path,
+    sessionId: 'director-child',
+    originalRequestId: 'child:director-child',
+  };
+  const fakeRef = {
+    projectPath: state.path,
+    parentSessionId: parent.id,
+    runId: 'err-run-1',
+    revision: 4,
+    snapshotHash: 'hash-4',
+  };
+  state.runtime.loadChainSnapshotForResume = async () => ({
+    runId: 'err-run-1',
+    status: 'error',
+    resumable: true,
+    errors: ['native-enhanced-chapter-original-mismatch'],
+    currentNodeId: 'draft-writer-agent',
+    completedNodes: ['brief-compiler-node'],
+    artifacts: { chapter_brief_input: { episodeId: 'ep4', brief: { goal: 'fixture' } } },
+  });
+  state.ports.readNativeChapterCheckpoint = async () => ({
+    ref: fakeRef,
+    operation: fakeOp,
+    snapshot: {
+      runId: 'err-run-1',
+      status: 'error',
+      resumable: true,
+      errors: ['native-enhanced-chapter-original-mismatch'],
+    },
+  });
+  state.ports.persistNativeChapterCheckpoint = async (input: unknown) => {
+    persisted.push(input);
+    return { ...fakeRef, revision: 5 };
+  };
+
+  const result = (await state.handlers.get('closure:resume-chapter-chain')!(mainEvent, {
+    projectPath: state.path,
+    sessionId: parent.id,
+    action: 'continue',
+    expectedRunId: 'err-run-1',
+  })) as RunChapterChainSummary;
+
+  expect(result.status).toBe('error');
+  expect(result.runId).toBe('err-run-1');
+  expect(result.errors?.[0]).toContain('chapter_chain_terminal_error:');
+  expect(result.errors?.[0]).not.toContain('live-record-corrupt');
+  expect(resumedRunExecuted).toBe(false);
+  expect(state.clearedSnapshots).toEqual([parent.id]);
+  expect(persisted).toHaveLength(1);
+  expect((persisted[0] as { snapshot: { resumable: boolean } }).snapshot.resumable).toBe(false);
+
+  // Already-terminal checkpoint error from loadChainSnapshotForResume also returns structured refusal.
+  state.clearedSnapshots.length = 0;
+  state.runtime.loadChainSnapshotForResume = async () => {
+    throw new Error('native-chapter-checkpoint-terminal');
+  };
+  const terminalRes = (await state.handlers.get('closure:resume-chapter-chain')!(mainEvent, {
+    projectPath: state.path,
+    sessionId: parent.id,
+    action: 'continue',
+    expectedRunId: 'err-run-2',
+  })) as RunChapterChainSummary;
+  expect(terminalRes.status).toBe('error');
+  expect(terminalRes.runId).toBe('err-run-2');
+  expect(terminalRes.errors?.[0]).toContain('chapter_chain_terminal_error:');
+  expect(state.clearedSnapshots).toEqual([parent.id]);
 });

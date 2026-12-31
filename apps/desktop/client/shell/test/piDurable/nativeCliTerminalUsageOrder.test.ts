@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import '../../main/ipc/modelGatewayIpc';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -13,7 +14,6 @@ import type {
   ModelConfig,
   PiNativeToolSpec,
 } from '@closure/shared-contracts';
-
 const selected = vi.hoisted(() => ({
   config: undefined as ModelConfig | undefined,
   home: undefined as string | undefined,
@@ -26,7 +26,9 @@ vi.mock('node:os', async (importOriginal) => ({
     return selected.home;
   },
 }));
-vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => selected.config }));
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: () => selected.config,
+}));
 vi.mock('../../main/ipc/clientIdentity', () => ({
   computeClientUserAgent: () => 'owned-terminal-order/1',
 }));
@@ -34,16 +36,16 @@ import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
-import { registerCliProviderAdapter } from '../../main/runtime/cliBridge/providerRegistry';
-import { setCliBridgeConsent } from '../../main/runtime/cliBridge/consent';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { registerCliProviderAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry';
+import { setCliBridgeConsent } from '@closure/pi-runtime-host/runtime/cliBridge/consent';
 import {
   createClaudeTurn,
   ClaudeCliTurnError,
   type ClaudeSdk,
-} from '../../main/runtime/cliBridge/claudeCode/sdkSession';
-import { claudeEnvironment } from '../../main/runtime/cliBridge/claudeCode/environment';
-import type { OwnedClaudeProcesses } from '../../main/runtime/cliBridge/claudeCode/process';
+} from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/sdkSession';
+import { claudeEnvironment } from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/environment';
+import type { OwnedClaudeProcesses } from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/process';
 import { rmBestEffort } from './piDurableFixture';
 import { INSTALLED_ELECTRON_RUNTIME } from '../helpers/installedElectronRuntime';
 

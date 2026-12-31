@@ -2,10 +2,10 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { access, mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { Options, SDKUserMessage } from '@closure/claude-cli-sdk';
-import { resolveClaudeExecutable } from '../main/runtime/cliBridge/claudeCode/environment';
-import { loadClaudeSdk } from '../main/runtime/cliBridge/claudeCode/sdkSession';
-import { probeClaudeCompatibility } from '../main/runtime/cliBridge/claudeCode/compatibilityProbe';
-import { qualifyClaudeCompatibility } from '../main/runtime/cliBridge/claudeCode/compatibility';
+import { resolveClaudeExecutable } from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/environment';
+import { loadClaudeSdk } from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/sdkSession';
+import { probeClaudeCompatibility } from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/compatibilityProbe';
+import { qualifyClaudeCompatibility } from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/compatibility';
 import type { ChildProcess } from 'node:child_process';
 
 const processes: {
@@ -26,10 +26,7 @@ function closed(name: string, children: ChildProcess[]): void {
 }
 afterAll(async () => {
   if (!process.env.CLOSURE_CLAUDE_COMPAT_RECEIPT) return;
-  const directory = path.resolve(
-    process.cwd(),
-    '../../../../.trellis/tasks/10-11-cli-bridge-claude/research/forward-compat-20261016',
-  );
+  const directory = path.resolve(process.cwd(), '../../../../tmp/claude-compat-receipts');
   const file = path.resolve(process.env.CLOSURE_CLAUDE_COMPAT_RECEIPT);
   if (path.dirname(file) !== directory) throw new Error('fixture-receipt-ownership');
   await mkdir(directory, { recursive: true });
@@ -176,17 +173,20 @@ describe.runIf(process.env.CLOSURE_CLAUDE_LOOPBACK_TEST === '1')(
         query: (args: Parameters<typeof sdk.query>[0]) => {
           const spawn = args.options!.spawnClaudeCodeProcess!;
           const original = args.prompt as AsyncIterable<SDKUserMessage>;
-          async function* missingImage() {
-            for await (const user of original)
+          async function* missingImage(): AsyncGenerator<SDKUserMessage, void, unknown> {
+            for await (const user of original) {
+              if (user.message.role !== 'user' || !Array.isArray(user.message.content)) {
+                yield user;
+                continue;
+              }
               yield {
                 ...user,
                 message: {
                   ...user.message,
-                  content: Array.isArray(user.message.content)
-                    ? user.message.content.filter((part) => part.type !== 'image')
-                    : user.message.content,
+                  content: user.message.content.filter((part) => part.type !== 'image'),
                 },
               };
+            }
           }
           return sdk.query({
             ...args,
@@ -255,20 +255,23 @@ describe.runIf(process.env.CLOSURE_CLAUDE_LOOPBACK_TEST === '1')(
         query: (args: Parameters<typeof sdk.query>[0]) => {
           const spawn = args.options!.spawnClaudeCodeProcess!;
           const original = args.prompt as AsyncIterable<SDKUserMessage>;
-          async function* missingHistory() {
-            for await (const user of original)
+          async function* missingHistory(): AsyncGenerator<SDKUserMessage, void, unknown> {
+            for await (const user of original) {
+              if (user.message.role !== 'user' || !Array.isArray(user.message.content)) {
+                yield user;
+                continue;
+              }
               yield {
                 ...user,
                 message: {
                   ...user.message,
-                  content: Array.isArray(user.message.content)
-                    ? user.message.content.filter(
-                        (part) =>
-                          part.type !== 'text' || !part.text.includes('committedNativeTranscript'),
-                      )
-                    : user.message.content,
+                  content: user.message.content.filter(
+                    (part) =>
+                      part.type !== 'text' || !part.text.includes('committedNativeTranscript'),
+                  ),
                 },
               };
+            }
           }
           return sdk.query({
             ...args,

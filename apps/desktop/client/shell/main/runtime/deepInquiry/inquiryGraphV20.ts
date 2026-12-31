@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import path from 'node:path';
-import * as yaml from 'yaml';
 import { compileDialogueAndInquiryRulesSummary, getAgentSession } from '@closure/desktop-agent';
 import { loadProject } from '../../sync';
+import { readProjectDocumentRecordSync } from '@closure/storage-engine/sync/projectShardedReader';
 import {
   assetCardsSchema,
   CAUSAL_RIPPLE_CHANNEL_FACTORS,
@@ -43,44 +43,47 @@ import {
   type WorldSimEdge,
   type WorldSimEdgeSentiment,
 } from '@closure/shared-contracts';
-import { getDb, isDbOpen, openManagedSqliteDatabase } from '../../db';
-import { resolveRegistryStateRoot } from '../../db/registryStateRoot';
-import { getProject, listProjects } from '../../db/projectRepository';
-import { getCustomWorldTable, listCustomWorldTables } from '../../db/worldCustomTablesRepository';
+import { getDb, isDbOpen, openManagedSqliteDatabase } from '@closure/storage-engine/db';
+import { resolveRegistryStateRoot } from '@closure/storage-engine/db/registryStateRoot';
+import { getProject, listProjects } from '@closure/storage-engine/db/projectRepository';
+import {
+  getCustomWorldTable,
+  listCustomWorldTables,
+} from '@closure/storage-engine/db/worldCustomTablesRepository';
 import { collectAdultProjectEpisodeIds } from '../../db/worldStateRepository';
-import { assertWritableSafePath } from '../../ipc/pathGuard';
+import { assertWritableSafePath } from '@closure/shell-core/core/pathGuard';
 import {
   assertNotShowcaseSandboxBilling,
   assertNotShowcaseSandboxWrite,
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../../ipc/showcaseExecutionPolicy';
-import { readCardSchemaOptionalSync } from '../../ipc/toolHandlers/cardSchemaAndGraphHandlers';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { readCardSchemaOptionalSync } from '@closure/storage-engine/db/cardSchemaReader';
 import {
   collectProjectAdultMaterialRelKeys,
   hasRestrictedFrontmatterDocument,
   isRestrictedAdultRelativePath,
   isRestrictedJsonRecord,
   stripRestrictedTextBlocks,
-} from '../../ipc/toolHandlers/restrictedBlockSanitizer';
-import { resolveAndValidateInquiryCreationTrack } from './deepInquiryDualTrackGuard';
-import { emitDeepInquiryEvent } from './eventBus';
-import { getLogger } from '../../logger';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
+import { resolveAndValidateInquiryCreationTrack } from '@closure/creative-domains/runtime/deepInquiry/deepInquiryDualTrackGuard';
+import { emitDeepInquiryEvent } from '@closure/creative-domains/runtime/deepInquiry/eventBus';
+import { getLogger } from '@closure/shell-core/logger';
 import {
   buildWorldSandboxActorSisterTemplate,
   resolveInquiryGenrePreset,
   resolveWorldSandboxParameters,
   WORLD_SANDBOX_FORMATION,
   WORLD_SANDBOX_REFEREE_TEMPLATE,
-} from './genreSisterTemplates';
+} from '@closure/creative-domains/runtime/deepInquiry/genreSisterTemplates';
 import {
   buildSandboxActorIsolatedPrompt,
   type SandboxActorIsolatedPromptInput,
 } from './readingMarkdownHelpers';
 export { buildSandboxActorIsolatedPrompt, type SandboxActorIsolatedPromptInput };
-import { buildStructuralCoverageMapAudit } from './coverageMapAudit';
+import { buildStructuralCoverageMapAudit } from '@closure/creative-domains/runtime/deepInquiry/coverageMapAudit';
 import { completeWithStrictSchema, sandboxBranchesOutputSchema } from './inquiryReconcile';
-import { normalizeInquiryPathKey } from './livingGapTree';
+import { normalizeInquiryPathKey } from '@closure/creative-domains/runtime/deepInquiry/livingGapTree';
 import {
   buildWorkspaceArtifactRelDir,
   projectAuthorRulingMarkdown,
@@ -89,7 +92,7 @@ import {
   projectInquiryPlanMarkdown,
   sealCardDeliveryOnDisk,
   verifySealedCardOnDisk,
-} from './markdownProjector';
+} from '@closure/creative-domains/runtime/deepInquiry/markdownProjector';
 import {
   DynamicRequestLeaseTracker,
   estimateTextTokens,
@@ -97,7 +100,7 @@ import {
   getDeepInquiryModelDriver,
   registerActiveRunLeaseTracker,
   unregisterActiveRunLeaseTracker,
-} from './modelDriver';
+} from '@closure/creative-domains/runtime/deepInquiry/modelDriver';
 import { queryDeepInquiryAtlasContext, queryNovelTemporalContext } from './novelContextTools';
 import { buildVerifiedCitation } from './pageIndexTools';
 import {
@@ -110,7 +113,7 @@ import {
   type BranchWriterRunResult,
   type RunDeepInquiryBranchWriterInput,
 } from './branchAgentRunner';
-import { discardProjectBranchRef } from './branchGitPlumbing';
+import { discardProjectBranchRef } from '@closure/creative-domains/runtime/deepInquiry/branchGitPlumbing';
 import { dryRunDeepInquiryBranchMerge } from './branchMergeCoordinator';
 import {
   cleanupShadowBranchWorkspace,
@@ -118,8 +121,8 @@ import {
   getProjectShadowSlotUsage,
   rehydrateShadowWorkspaceRegistration,
   resolveShadowWorkspaceContext,
-} from './branchShadowWorkspace';
-import { applyAuthorDecisionToStore, resolveDetailDecisionEcho } from './authorDecisionHelpers';
+} from '@closure/creative-domains/runtime/deepInquiry/branchShadowWorkspace';
+import { applyAuthorDecisionToStore, resolveDetailDecisionEcho } from '@closure/creative-domains/runtime/deepInquiry/authorDecisionHelpers';
 import {
   buildTerminalRunMilestoneDedupeKey,
   executeRecursiveInquiryDagLoop,
@@ -127,7 +130,7 @@ import {
   resetAwaitingAuthorWakeGateViaRuntime,
   type DeferredDagTerminalCompletionInfo,
 } from './recursiveDagEngine';
-import { runWithoutRunPhaseObserver } from '../../model/runPhaseContext';
+import { runWithoutRunPhaseObserver } from '@closure/shell-core/model/runPhaseContext';
 import { isBudgetInterruptedCard, runSisterCardsBatch } from './sisterNetwork';
 import { getSharedRuntimeIncidentCoordinator } from '../../observability/runtimeIncidentCoordinator';
 import {
@@ -136,7 +139,7 @@ import {
   reportDeepInquiryBranchWriterFailure,
   reportDeepInquiryFailureIncident,
   shouldPreserveShadowWorkspaceOnError,
-} from './inquiryRecoveryHelpers';
+} from '@closure/creative-domains/runtime/deepInquiry/inquiryRecoveryHelpers';
 import {
   buildInquiryBudgetRunPatch,
   computeInquiryBudgetTargets,
@@ -156,7 +159,7 @@ import {
   clearActiveSisterCardsForRun,
   registerActiveDeepWork,
   unregisterActiveDeepWork,
-} from './multiOpenConcurrency';
+} from '@closure/creative-domains/runtime/deepInquiry/multiOpenConcurrency';
 import {
   getDeepInquiryStore,
   hasInquiryDbOnDisk,
@@ -164,7 +167,7 @@ import {
   withExistingDeepInquiryStoreReadonly,
   type DeepInquirySqliteStore,
   type StoredInquiryRunConfig,
-} from './sqliteStore';
+} from '@closure/creative-domains/runtime/deepInquiry/sqliteStore';
 
 interface ActiveInquiryController {
   readonly runId: string;
@@ -356,16 +359,8 @@ function readRawAssetCardsForTrack(projectRoot: string): unknown[] {
   } catch {
     /* fallback */
   }
-  try {
-    const yamlPath = path.join(projectRoot, 'project.yaml');
-    if (!existsSync(yamlPath)) return [];
-    const raw = yaml.parse(readFileSync(yamlPath, 'utf8').replace(/^\uFEFF/, '')) as {
-      asset_cards?: unknown;
-    } | null;
-    return Array.isArray(raw?.asset_cards) ? raw.asset_cards : [];
-  } catch {
-    return [];
-  }
+  const raw = readProjectDocumentRecordSync(projectRoot) as { asset_cards?: unknown } | null;
+  return Array.isArray(raw?.asset_cards) ? raw.asset_cards : [];
 }
 const DERIVED_MEDIA_ID_PREFIX = 'derived-media-id:';
 export function matchesAdultMaterialRef(

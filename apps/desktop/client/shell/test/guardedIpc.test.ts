@@ -21,7 +21,7 @@ const {
   shellOpenExternalSpy: vi.fn(),
 }));
 
-vi.mock('../main/db/index', () => ({ closeDb: vi.fn() }));
+vi.mock('@closure/storage-engine/db', () => ({ closeDb: vi.fn(), isDbOpen: vi.fn(() => false) }));
 vi.mock('electron', () => ({
   app: appMock,
   ipcMain: {
@@ -35,7 +35,7 @@ vi.mock('electron', () => ({
 vi.mock('electron-updater', () => ({
   default: { autoUpdater: { on: vi.fn(), downloadUpdate: vi.fn(), quitAndInstall: vi.fn() } },
 }));
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: vi.fn(), info: vi.fn(), error: vi.fn() }),
 }));
 
@@ -53,8 +53,8 @@ import { requireCurrentMainFrame as requireNativeMainFrame } from '../main/ipc/n
 import {
   assertNotShowcaseSandboxWrite,
   registerShowcaseSenderProjectResolver,
-} from '../main/ipc/showcaseExecutionPolicy';
-import { SecurityMiddlewareError } from '../main/security/securityAndScopeMiddleware';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { SecurityMiddlewareError } from '@closure/shell-core/security/securityAndScopeMiddleware';
 import { _resetUpdateIpcRegistrationForTest, registerUpdateIpc } from '../main/ipc/updateIpc';
 import { registerWritingRulesAndBatchIpc } from '../main/ipc/toolHandlers/writingRulesAndBatchHandlers';
 import { getAppVersion } from '../main/appVersion';

@@ -67,7 +67,7 @@ it('validates canonical draft outputs and discovery without accepting body/unkno
 
 // These module-only checks have no global database. Avoid constructing the
 // production database import graph solely for shell setup's teardown hook.
-vi.mock('../../main/db/index', () => ({
+vi.mock('@closure/storage-engine/db', () => ({
   closeDb: () => undefined,
   getDb: () => {
     throw new Error('unowned global DB');

@@ -17,8 +17,10 @@ const state = vi.hoisted(() => ({
   config: { keys: [] } as Pick<ModelConfig, 'keys' | 'enhancedGeneration'>,
   judgeResolutions: 0,
 }));
-vi.mock('../../main/ipc/configIpc', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => state.config,
+}));
+vi.mock('@closure/shell-core/config/configPathsAndSecrets', () => ({
   encrypt: () => {
     throw new Error('no credentials in fixture');
   },
@@ -26,33 +28,37 @@ vi.mock('../../main/ipc/configIpc', () => ({
     throw new Error('no credentials in fixture');
   },
 }));
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: (ref: { keyId: string; modelId: string }) => {
-    if (ref.keyId === 'judge') {
-      state.judgeResolutions++;
-      throw new Error('decision must never enter chat resolution');
-    }
-    return {
-      ...(ref.keyId === 'default' ? { keyId: 'writer', modelId: 'draft' } : ref),
-      protocol: 'openai-compatible',
-    };
-  },
-  handleGenerateText: () => {
-    throw new Error('unconfigured real provider');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('unconfigured real provider');
-  },
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: (ref: { keyId: string; modelId: string }) => {
+      if (ref.keyId === 'judge') {
+        state.judgeResolutions++;
+        throw new Error('decision must never enter chat resolution');
+      }
+      return {
+        ...(ref.keyId === 'default' ? { keyId: 'writer', modelId: 'draft' } : ref),
+        protocol: 'openai-compatible',
+      };
+    },
+    handleGenerateText: () => {
+      throw new Error('unconfigured real provider');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('unconfigured real provider');
+    },
+  })),
+);
+vi.mock('@closure/shell-core/core/watchedProjectRegistry', () => ({
+  getSenderWatchedProjectDir: () => undefined,
 }));
-vi.mock('../../main/ipc/projectIpc', () => ({ getSenderWatchedProjectDir: () => undefined }));
 
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
-import { captureNativeOperation } from '../../main/runtime/piDurable/nativeOperation';
-import { canonicalJsonHash } from '../../main/runtime/storeRuntimeCore';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { captureNativeOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { rmBestEffort } from './piDurableFixture';
 
 const root = mkdtempSync(join(tmpdir(), 'native-enhanced-authority-'));

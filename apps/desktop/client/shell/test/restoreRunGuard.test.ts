@@ -28,12 +28,12 @@ vi.mock('electron', () => ({
   BrowserWindow: { getAllWindows: () => [] },
 }));
 
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: vi.fn(), info: vi.fn(), error: vi.fn(), fatal: vi.fn() }),
 }));
 
-vi.mock('../main/db/projectRepository', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../main/db/projectRepository')>()),
+vi.mock('@closure/storage-engine/db/projectRepository', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@closure/storage-engine/db/projectRepository')>()),
   listProjects: vi.fn(() => []),
   getProject: vi.fn(() => undefined),
 }));
@@ -51,9 +51,13 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
   resolveModel: vi.fn(),
   enrichSlotAssignment: vi.fn(),
 }));
-vi.mock('../main/ipc/configIpc', () => ({
+vi.mock('@closure/shell-core/config/taskModelSlots', () => ({
   readTaskModelSlots: vi.fn(() => undefined),
+}));
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: vi.fn(() => ({ keys: [] })),
+}));
+vi.mock('../main/config/userPreferencesStore', () => ({
   readUserPreferencesFromDisk: vi.fn(() => ({})),
 }));
 
@@ -64,7 +68,7 @@ import {
   isProjectLeaderRunActive,
   releaseBgRun,
   releaseProjectRun,
-} from '../main/ipc/agentIpc';
+} from '../main/ipc/agentIpc/runLeaseRegistry';
 import {
   assertNoActiveProjectRunForRestore,
   initRepo,
@@ -78,8 +82,8 @@ import {
   flushProjectNow,
   stopBackupSchedulerForTest,
 } from '../main/ipc/backupScheduler';
-import { initProjectsRoot } from '../main/ipc/pathGuard';
-import { withProjectLock } from '../main/fs/projectWriteLock';
+import { initProjectsRoot } from '@closure/shell-core/core/pathGuard';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 
 // 注册 gitIpc 全量 handler（真身——捕获 ipcMain.handle 注册记录供 getHandler 取用）。
 const qualifiedFrame = { isDestroyed: () => false };

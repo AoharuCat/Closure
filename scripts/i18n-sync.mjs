@@ -106,7 +106,7 @@ const SINGLE_SEGMENT_DYNAMIC_ROOTS = new Set([
 /** Source files containing non-i18n domain path templates like `materials.${id}` or `assets.${group}.${id}`. */
 const NON_I18N_TEMPLATE_FILES = new Set([
   'packages/shared-contracts/src/contracts/safe-delete.ts',
-  'apps/desktop/client/shell/main/runtime/deepInquiry/branchStructuredMerge.ts',
+  'packages/creative-domains/src/runtime/deepInquiry/branchStructuredMerge.ts',
   'apps/desktop/client/ui/src/features/safe-delete/SafeDeleteModal.tsx',
 ]);
 

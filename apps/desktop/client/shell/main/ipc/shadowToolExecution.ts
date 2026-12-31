@@ -25,6 +25,7 @@ import {
   isToolAllowedInShadowBranch,
   nativeReadContextSchema,
   projectDocumentSchema,
+  requireProjectDocumentLenient,
   screenwritingBlueprintCommitInputSchema,
   storyDecisionsUpdateRequestSchema,
   writeWorldStateRequestSchema,
@@ -48,40 +49,43 @@ import {
   bootstrapAtlasWorkspace,
   buildAtlasCommandFromAgentParams,
 } from '../atlas/agentActions';
-import { registerShadowWorkspaceLockResolver, withProjectLock } from '../fs/projectWriteLock';
+import {
+  registerShadowWorkspaceLockResolver,
+  withProjectLock,
+} from '@closure/storage-engine/fs/projectWriteLock';
 import { registerSelfWrite } from '../fs/projectWatcher';
 import {
   appendBranchJournalOp,
   resolveShadowWorkspaceContext,
   type ShadowWorkspaceRegistration,
-} from '../runtime/deepInquiry/branchShadowWorkspace';
+} from '@closure/creative-domains/runtime/deepInquiry/branchShadowWorkspace';
 import {
   acquireProjectHindsightDbForRead,
   promoteScopeAndReflect,
   reflectHindsightMentalModels,
   retainHindsightMemory,
   retractHindsightMemory,
-} from '../runtime/hindsight';
-import { OVERVIEW_META_KEYS } from '../runtime/researchAuthor/authorApplicationState';
+} from '@closure/storage-engine/runtime/hindsight';
+import { OVERVIEW_META_KEYS } from '@closure/pi-runtime-host/runtime/researchAuthor/authorApplicationState';
 import { applyFieldPatchesWithSkipped, loadProject, saveProject } from '../sync';
-import { assertNotManagedProjectDocument } from './managedProjectDocument';
+import { assertNotManagedProjectDocument } from '@closure/storage-engine/ipc/managedProjectDocument';
 import {
   assertNotDangerousExecutableFile,
   assertNotInternalProjectMetadataPath,
   assertStrictlyInside,
   assertWithinProject,
   isSafePath,
-} from './pathGuard';
+} from '@closure/shell-core/core/pathGuard';
 import {
   assertNotShowcaseSandboxWrite,
   isShowcaseSandboxReadonlyError,
   runWithShadowRatingTrackClamp,
-} from './showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   executeShadowUnifiedReadFacade,
   isShadowUnifiedReadFacade,
 } from './shadowUnifiedReadBridge';
-import { registerShadowWorkspaceNotifyChecker } from './toolNotify';
+import { registerShadowWorkspaceNotifyChecker } from '@closure/shell-core/core/toolNotify';
 import {
   checkCreativeFieldWriteAllowedForTrack,
   valueContainsAdultSignal,
@@ -93,7 +97,7 @@ import {
   isRestrictedAdultRelativePath,
   resolveRealPathWithAncestors,
   stripRestrictedTextBlocks,
-} from './toolHandlers/restrictedBlockSanitizer';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
 import { handleScreenwritingBlueprintCommit } from './toolHandlers/screenwritingBlueprintHandlers';
 import { configureWritingStyleAndRulesHandler } from './toolHandlers/writingRulesAndBatchHandlers';
 import type { ToolExecuteResponse } from './toolHandlers/types';
@@ -910,7 +914,10 @@ async function handleShadowFormalProjectTool(
           '无法读取影子项目 project.yaml。',
           'project-doc-unavailable',
         );
-      const next = projectDocumentSchema.parse(structuredClone(current));
+      const next = requireProjectDocumentLenient(
+        structuredClone(current),
+        'handleShadowFormalProjectTool',
+      );
       Object.assign(next.meta, data);
       next.meta.version = (next.meta.version ?? 0) + 1;
       next.meta.updated_at = new Date().toISOString();

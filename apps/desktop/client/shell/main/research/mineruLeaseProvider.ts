@@ -2,14 +2,14 @@ import { randomUUID } from 'node:crypto';
 import { constants, lstatSync, realpathSync } from 'node:fs';
 import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { assertWithinProject } from '../ipc/pathGuard';
-import { getLogger } from '../logger';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
+import { getLogger } from '@closure/shell-core/logger';
 import {
   isMacosSystemRootSymlinkAlias,
   normalizeScopePathForCompare,
   type CaseSensitivityProbeDeps,
-} from '../platform/macosPath';
-import type { LocalResources } from '../runtime/localResources';
+} from '@closure/shell-core/platform/macosPath';
+import type { LocalResources } from '@closure/shell-core/core/localResources';
 import {
   createOwnedWindowsProcess,
   type OwnedWindowsProcess,
@@ -18,17 +18,17 @@ import {
   createManagedDocumentParserRuntime,
   type MineruManagedLease,
   type MineruManagedRuntimePorts,
-} from './documentParserManagedRuntime';
+} from '@closure/media-research/research/documentParserManagedRuntime';
 import {
   configureDocumentParserRuntime,
   type MineruBeforeIndex,
   type MineruPrivateResourceManifest,
   type MineruPrivateRuntimeOwner,
   type MineruRuntimeResourceRegistration,
-} from './documentParserRuntime';
-import { readDocumentParseArtifact } from './documentParseArtifacts';
-import type { DocumentParseJob, DocumentParseJobOriginal } from './documentParseJob';
-import type { DocumentParseNativeStore } from './documentParseNativeStore';
+} from '@closure/media-research/research/documentParserRuntime';
+import { readDocumentParseArtifact } from '@closure/media-research/research/documentParseArtifacts';
+import type { DocumentParseJob, DocumentParseJobOriginal } from '@closure/media-research/research/documentParseJob';
+import type { DocumentParseNativeStore } from '@closure/media-research/research/documentParseNativeStore';
 import { retainMineruMainRequestOrigin } from './researchSession';
 
 type Tier = MineruPrivateResourceManifest['calibratedTiers'][number];

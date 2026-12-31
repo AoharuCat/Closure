@@ -260,6 +260,8 @@ nav:
   setting: "설정집"
   character_graph: "인물 관계"
   world_map: "세계 도감"
+  worldSandbox: 세계 샌드박스
+  world_sandbox: 세계 샌드박스
   materials: "자료"
   craft: "작법"
   decon: "작품 분석"

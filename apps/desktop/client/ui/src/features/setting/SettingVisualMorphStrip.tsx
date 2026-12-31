@@ -12,6 +12,7 @@ import { Badge, Button, FluentIcon, Tooltip } from '../../shared/components/flue
 import { useVisualHostHydration } from '../../shared/hooks/useVisualHostHydration';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
+import { useVisualStudioStore } from '../../shared/store/visualStudioStore';
 import { studioMediaUrl } from '../editor/visualAssets/studio/studioMediaUrl';
 import { formatVisualDirectorCandidateRationale } from '../editor/visualAssets/studio/visualDirectorI18n';
 
@@ -97,19 +98,17 @@ function findDirectorCandidateForCard(
  */
 export function SettingVisualHeadAvatar({ card, projectPath }: SettingVisualHeadAvatarProps) {
   useVisualHostHydration({ projectPath: projectPath ?? null });
-  const {
-    resolvedLocale,
-    storeProjectPath,
-    visualAssets,
-    setVisualActiveStudioTab,
-    setActivePage,
-  } = useAppStore(
+  const { resolvedLocale, storeProjectPath, setActivePage } = useAppStore(
     useShallow((s) => ({
       resolvedLocale: s.resolvedLocale,
       storeProjectPath: s.currentProject?.path,
+      setActivePage: s.setActivePage,
+    })),
+  );
+  const { visualAssets, setVisualActiveStudioTab } = useVisualStudioStore(
+    useShallow((s) => ({
       visualAssets: s.visualAssets,
       setVisualActiveStudioTab: s.setVisualActiveStudioTab,
-      setActivePage: s.setActivePage,
     })),
   );
 
@@ -132,7 +131,9 @@ export function SettingVisualHeadAvatar({ card, projectPath }: SettingVisualHead
 
   return (
     <Tooltip label={label}>
-      <button
+      <Button
+        appearance="transparent"
+        size="small"
         type="button"
         className="card-visual-c-avatar"
         data-setting-visual-c-avatar={card.id}
@@ -150,7 +151,7 @@ export function SettingVisualHeadAvatar({ card, projectPath }: SettingVisualHead
         ) : (
           <FluentIcon name="image" width={14} height={14} />
         )}
-      </button>
+      </Button>
     </Tooltip>
   );
 }
@@ -167,26 +168,26 @@ export function SettingVisualMorphStrip({
   projectId,
 }: SettingVisualMorphStripProps) {
   useVisualHostHydration({ projectId: projectId ?? null, projectPath: projectPath ?? null });
-  const {
-    resolvedLocale,
-    storeProjectPath,
-    storeProjectId,
-    visualAssets,
-    visualDirectorPlan,
-    visualDirectorPolicy,
-    setVisualActiveStudioTab,
-    setActivePage,
-    dismissVisualDirectorCandidate,
-  } = useAppStore(
+  const { resolvedLocale, storeProjectPath, storeProjectId, setActivePage } = useAppStore(
     useShallow((s) => ({
       resolvedLocale: s.resolvedLocale,
       storeProjectPath: s.currentProject?.path,
       storeProjectId: s.currentProject?.projectId,
+      setActivePage: s.setActivePage,
+    })),
+  );
+  const {
+    visualAssets,
+    visualDirectorPlan,
+    visualDirectorPolicy,
+    setVisualActiveStudioTab,
+    dismissVisualDirectorCandidate,
+  } = useVisualStudioStore(
+    useShallow((s) => ({
       visualAssets: s.visualAssets,
       visualDirectorPlan: s.visualDirectorPlan,
       visualDirectorPolicy: s.visualDirectorPolicy,
       setVisualActiveStudioTab: s.setVisualActiveStudioTab,
-      setActivePage: s.setActivePage,
       dismissVisualDirectorCandidate: s.dismissVisualDirectorCandidate,
     })),
   );
@@ -284,7 +285,9 @@ export function SettingVisualMorphStrip({
         </Button>
 
         <div className="card-visual-morph-strip__anchors" data-setting-visual-anchors="true">
-          <button
+          <Button
+            appearance="transparent"
+            size="small"
             type="button"
             className={`card-visual-anchor-chip${baseThumbUrl ? ' has-media' : ''}`}
             data-setting-base-anchor={card.id}
@@ -305,7 +308,7 @@ export function SettingVisualMorphStrip({
             <span className="card-visual-anchor-chip__label">
               {t('settingPage.visualMorph.baseSheetLabel')}
             </span>
-          </button>
+          </Button>
 
           {stages.slice(0, 4).map((stage) => {
             const stageAsset = matchAssetForSubject(visualAssets, card.id, stage.stageId);
@@ -314,7 +317,9 @@ export function SettingVisualMorphStrip({
                 ? studioMediaUrl(effectivePath, stageAsset.relativePath)
                 : undefined;
             return (
-              <button
+              <Button
+                appearance="transparent"
+                size="small"
                 key={stage.stageId}
                 type="button"
                 className={`card-visual-anchor-chip${stageUrl ? ' has-media' : ''}`}
@@ -334,7 +339,7 @@ export function SettingVisualMorphStrip({
                   <FluentIcon name="history" width={14} height={14} />
                 )}
                 <span className="card-visual-anchor-chip__label">{stage.label}</span>
-              </button>
+              </Button>
             );
           })}
 
@@ -345,7 +350,9 @@ export function SettingVisualMorphStrip({
                 ? studioMediaUrl(effectivePath, masqAsset.relativePath)
                 : undefined;
             return (
-              <button
+              <Button
+                appearance="transparent"
+                size="small"
                 key={masq.personaId}
                 type="button"
                 className={`card-visual-anchor-chip is-masquerade${masqUrl ? ' has-media' : ''}`}
@@ -367,7 +374,7 @@ export function SettingVisualMorphStrip({
                 <span className="card-visual-anchor-chip__label">
                   {t('settingPage.visualMorph.masqChipLabel', { codename: masq.codename })}
                 </span>
-              </button>
+              </Button>
             );
           })}
         </div>

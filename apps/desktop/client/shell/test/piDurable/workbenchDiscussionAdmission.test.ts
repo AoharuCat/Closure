@@ -1,6 +1,6 @@
-import { allowPath } from '../../main/ipc/pathGuard';
-import { ensureProject } from '../../main/db/projectRepository';
-import { closeDb } from '../../main/db';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { closeDb } from '@closure/storage-engine/db';
 // Actual native original intake/tool/entries/claim/child budget; external calls/config/auth wholly mocked.
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -27,29 +27,32 @@ vi.mock('electron', () => ({
     },
   },
 }));
-vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({ keys: [] }) }));
-const config = vi.hoisted(() => ({ baseUrl: 'http://owned.invalid' }));
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: (ref: ModelRef) => ({
-    ...ref,
-    protocol: 'openai-compatible',
-    baseUrl: config.baseUrl,
-    apiKey: 'offline',
-    capability: 'text',
-  }),
-  handleGenerateText: () => {
-    throw new Error('unexpected provider');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('unexpected provider');
-  },
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: () => ({ keys: [] }),
 }));
-import { captureNativeAuthorOperation } from '../../main/runtime/piDurable/nativeOperation';
+const config = vi.hoisted(() => ({ baseUrl: 'http://owned.invalid' }));
+const noProv = vi.hoisted(() => () => {
+  throw new Error('unexpected provider');
+});
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: (ref: ModelRef) => ({
+      ...ref,
+      protocol: 'openai-compatible',
+      baseUrl: config.baseUrl,
+      apiKey: 'offline',
+      capability: 'text',
+    }),
+    handleGenerateText: noProv,
+    handleGenerateTextStream: noProv,
+  })),
+);
+import { captureNativeAuthorOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 const hosts: ClosureDialogueHost[] = [],
   cleanups: Array<() => void> = [];
 afterEach(async () => {
@@ -468,7 +471,6 @@ it.each([
   },
   30_000,
 );
-
 it.each(['explicit-ref', 'last-read'] as const)(
   'three no-outline members use %s material and finish after two reads with maxRounds=1',
   async (materialSource) => {

@@ -14,26 +14,33 @@ import {
   type NativeMentionByteAssemblyReceipt,
 } from '@closure/shared-contracts';
 import { observeSourceLive, qualifySource, resolveProjectWorkIdentity } from '../fs/sourceObserver';
-import { withProjectLock } from '../fs/projectWriteLock';
-import { readNativeConsumedFile } from '../runtime/nativeConsumedFiles';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import {
-  assertNativeChapterSourceCurrent,
   nativeConsumedFileStateSchema,
-  readNativeChapterProjectDocumentWithSha,
-} from '../runtime/nativeChapterSourceReceipt';
-import { nativeSourceHash } from '../runtime/piDurable/nativeOperationTool';
-import { projectReadContextFacts } from '../runtime/piDurable/readContextProjectFacts';
+  readNativeConsumedFile,
+} from '@closure/storage-engine/fs/nativeConsumedFiles';
+import { readNativeChapterProjectDocumentWithShaReadonly } from '@closure/storage-engine/fs/nativeProjectDocument';
+import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
+import {
+  assertNativeChapterSourceCurrentViaPort,
+  readNativeChapterAcceptedInputDetachedViaPort,
+  readNativeMentionByteAssemblyDetachedViaPort,
+} from '@closure/shell-core/core/dbRuntimePorts';
+import {
+  DEFAULT_NATIVE_DIALOGUE_ACTOR,
+  getNativeDialoguePorts,
+} from '@closure/shell-core/core/nativeDialoguePorts';
+import type { assertNativeChapterSourceCurrent as AssertCurrent } from '../runtime/nativeChapterSourceReceipt';
+import type { readNativeChapterAcceptedInputDetached as ReadAccepted } from '../runtime/piDurable/dialogueHost';
+import type { readNativeMentionByteAssemblyDetached as ReadAssembly } from '../runtime/piDurable/nativeManualChapterRead';
+import { projectReadContextFacts } from '@closure/storage-engine/fs/readContextProjectFacts';
 import {
   queryMentionLedger,
   readMentionBasisJson,
   upsertEpisodeMentions,
   type MentionRowInsert,
-} from './mentionLedgerRepository';
-import { getDb } from './index';
-import { readNativeMentionByteAssemblyDetached } from '../runtime/piDurable/nativeManualChapterRead';
-import { readNativeChapterAcceptedInputDetached } from '../runtime/piDurable/dialogueHost';
-import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '../runtime/piDurable/nativeSessionPresentationWitness';
-
+} from '@closure/storage-engine/db/mentionLedgerRepository';
+import { getDb } from '@closure/storage-engine/db';
 export const MENTION_SCAN_RECIPE = 'mention.coarse-accepted-bytes.v1';
 /** UTF-16/search/match budgets, not a claim about execution time or semantic coverage. */
 export const MENTION_SCAN_LIMITS = Object.freeze({
@@ -60,7 +67,6 @@ export class MentionScanWorkLimitError extends Error {
     this.name = 'MentionScanWorkLimitError';
   }
 }
-
 /** One complete reference request shares the admitted single-scan limits.
  * Memoization retains only a previously scanned immutable witness; source, stored
  * product and original occurrence are still checked at each final bookend. */
@@ -76,7 +82,6 @@ export class MentionValidationRequest {
     this.used.set(unit, next);
   }
 }
-
 /** Count raw candidates without allocating the shared scanner's match objects.
  * Cross-card duplicates and overlapping hits count because the shared scanner
  * collects them before resolving overlap. Nothing is scanned/truncated as a partial success. */
@@ -129,7 +134,6 @@ export function assertMentionScanWork(
   signal?.throwIfAborted();
   return { bodyCodeUnits: body.length, needles, searchCodeUnitPairs, matches };
 }
-
 /** Admission only; naming/alias/overlap semantics remain in the shared scanner. */
 export function buildBoundedMentionCoarseScan(
   body: string,
@@ -198,7 +202,6 @@ const record = (value: unknown): Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : {};
-
 /** Canonical stored row payload; timestamps are not generation or source identity. */
 export function mentionRowsHash(rows: readonly MentionRowInsert[]): string {
   return nativeSourceHash(
@@ -217,7 +220,6 @@ export function mentionRowsHash(rows: readonly MentionRowInsert[]): string {
       })),
   );
 }
-
 export function readMentionCardIndex(doc: Record<string, unknown>): MentionCardIndexEntry[] {
   const raw = doc.asset_cards;
   if (raw === undefined) return [];
@@ -249,7 +251,6 @@ export function readMentionCardIndex(doc: Record<string, unknown>): MentionCardI
     };
   });
 }
-
 function scanRows(
   body: string,
   cards: readonly MentionCardIndexEntry[],
@@ -269,7 +270,6 @@ function scanRows(
     ),
   });
 }
-
 /** Reopen the original native input/checkpoint and confirmed original chapter writer. */
 async function acceptedChapter(
   projectDir: string,
@@ -280,7 +280,8 @@ async function acceptedChapter(
   signal.throwIfAborted();
   if (path.resolve(operation.projectPath) !== path.resolve(projectDir))
     throw new Error('mention-native-other-project');
-  const accepted = readNativeChapterAcceptedInputDetached(operation);
+  const accepted =
+    readNativeChapterAcceptedInputDetachedViaPort<ReturnType<typeof ReadAccepted>>(operation);
   signal.throwIfAborted();
   if (accepted.episodeId !== episodeId) throw new Error('mention-native-input-unavailable');
   return accepted.historical;
@@ -290,13 +291,13 @@ function currentInputs(
   projectDir: string,
   episodeId: string,
   chapterId: string,
-  signal: AbortSignal,
+  signal?: AbortSignal,
 ) {
-  signal.throwIfAborted();
+  signal?.throwIfAborted();
   const identity = resolveProjectWorkIdentity(projectDir);
   if (!identity.ok || identity.identity.registryId !== projectId)
     throw new Error('mention-work-unavailable');
-  const document = readNativeChapterProjectDocumentWithSha(projectDir);
+  const document = readNativeChapterProjectDocumentWithShaReadonly(projectDir);
   const facts = projectReadContextFacts(document.doc);
   // Mapping is canonical and all-or-nothing; do not filter malformed entries into a guessed match.
   if (
@@ -339,14 +340,13 @@ function currentInputs(
   };
   return { document, sourceRefs, cards, scanInputs };
 }
-
 function assertFiles(
   projectDir: string,
   basis: MentionBasis,
-  signal: AbortSignal,
+  signal?: AbortSignal,
   requireOriginalDocument = false,
 ) {
-  signal.throwIfAborted();
+  signal?.throwIfAborted();
   const work = basis.sourceRefs[0]!.work;
   if (work.namespace !== 'project') throw new Error('mention-basis-work-mismatch');
   const current = currentInputs(
@@ -377,10 +377,9 @@ function assertFiles(
     nativeSourceHash(current.scanInputs) !== nativeSourceHash(basis.scanInputs)
   )
     throw new Error('mention-scan-inputs-changed');
-  signal.throwIfAborted();
+  signal?.throwIfAborted();
   return current;
 }
-
 /** Fresh deterministic scan only. Caller draft/declaration/plans never become evidence. */
 export async function recordNativeMentionScan(
   projectId: string,
@@ -388,7 +387,9 @@ export async function recordNativeMentionScan(
   episodeId: string,
   signal: AbortSignal,
 ) {
-  const native = await assertNativeChapterSourceCurrent(projectDir);
+  const native = (await assertNativeChapterSourceCurrentViaPort(projectDir)) as Awaited<
+    ReturnType<typeof AssertCurrent>
+  >;
   signal.throwIfAborted();
   if (!native || native.toolId !== 'record_episode_mentions')
     throw new Error('mention-native-producer-unavailable');
@@ -474,7 +475,6 @@ export async function recordNativeMentionScan(
     sourceRefs: basis.sourceRefs,
   };
 }
-
 export interface MentionSourceQualification {
   episodeId: string;
   byteAssembly: 'current' | 'stale' | 'unverified';
@@ -486,14 +486,13 @@ export interface MentionSourceQualification {
   /** Current refs only. Projected scan inputs stay receipt-bound; they are not a component SourceRef. */
   sourceRefs?: z.infer<typeof sourceLifecycleRefSchema>[];
 }
-
 /** No await between this final same-product/file check and the caller's response. */
 export function assertMentionSnapshotCurrent(
   projectId: string,
   projectDir: string,
   episodeId: string,
   raw: string,
-  signal: AbortSignal,
+  signal?: AbortSignal,
   expectedReceipt?: NativeMentionByteAssemblyReceipt,
   request = new MentionValidationRequest(),
   requireOriginalDocument = false,
@@ -507,7 +506,7 @@ export function assertMentionSnapshotCurrent(
   )
     throw new Error('mention-basis-work-mismatch');
   if (expectedReceipt) {
-    const current = readNativeMentionByteAssemblyDetached(
+    const current = readNativeMentionByteAssemblyDetachedViaPort<ReturnType<typeof ReadAssembly>>(
       {
         operation: basis.native.operation,
         occurrenceKey: basis.native.occurrenceKey,
@@ -559,9 +558,8 @@ export function assertMentionSnapshotCurrent(
   // document check. External writers can still act after this synchronous bookend.
   assertFiles(projectDir, basis, signal, requireOriginalDocument);
   scannedWitnesses.get(request)!.set(raw, expectedRowsHash);
-  signal.throwIfAborted();
+  signal?.throwIfAborted();
 }
-
 /** Request-local read validation of a witness minted only by the fresh writer. */
 export async function qualifyMentionEpisode(
   projectId: string,
@@ -598,8 +596,17 @@ export async function qualifyMentionEpisode(
       accepted.landingSha256 !== basis.native.landingSha256
     )
       throw new Error('mention-native-proof-changed');
-    const { nativeDialoguePorts } = await import('../runtime/piDurable/dialogueHostRegistry');
-    const receipt = await nativeDialoguePorts.readNativeMentionByteAssembly?.({
+    const readDialoguePorts = getNativeDialoguePorts().readNativeDialoguePorts;
+    const dialoguePorts = (
+      typeof readDialoguePorts === 'function' ? readDialoguePorts(projectDir) : undefined
+    ) as
+      | {
+          readNativeMentionByteAssembly?: (
+            input: unknown,
+          ) => Promise<NativeMentionByteAssemblyReceipt | undefined>;
+        }
+      | undefined;
+    const receipt = await dialoguePorts?.readNativeMentionByteAssembly?.({
       operation: basis.native.operation,
       occurrenceKey: basis.native.occurrenceKey,
       paramsHash: basis.native.paramsHash,

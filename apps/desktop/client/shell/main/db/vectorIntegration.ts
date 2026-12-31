@@ -14,6 +14,20 @@ import {
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises';
 import path from 'node:path';
 import type Database from 'better-sqlite3';
+import { runTrackedBoundedVectorSearch } from './vectorQueryTimeoutHelper';
+export { LOCAL_EMBEDDING_QUERY_TIMEOUT_MS } from './vectorQueryTimeoutHelper';
+import {
+  fetchMissingGlobalChunkProofs,
+  fetchMissingGlobalChunkQualifyRows,
+  readCraftOrGlobalChunkContentHash,
+  readCraftOrGlobalChunkOwnerMeta,
+  readCraftOrGlobalChunkSourceProof,
+  revokeCraftOrGlobalChunkAck,
+  scopedGlobalMaterialChunkRows,
+  seedEntryAndCraftOwnerRows,
+  updateCraftOrGlobalChunkSourceProof,
+  upsertProjectionRow as upsertProjection,
+} from '@closure/storage-engine/db/vectorGlobalMaterialChunks';
 import {
   foldPathForDenyOrKey,
   sameSourceRevision,
@@ -28,7 +42,7 @@ import type {
   EmbeddingInput,
   EmbeddingRequestContext,
   GlobalMaterialEmbeddingPort,
-} from '../model/localEmbedding/types';
+} from '@closure/pi-runtime-host/model/localEmbedding/types';
 import {
   createRecipe,
   describeEmbeddingRecipe,
@@ -36,26 +50,29 @@ import {
   prepareInputs,
   MAX_RETAINED_RGB_BYTES,
   MAX_RGB_PIXELS,
-} from '../model/localEmbedding/recipe';
+} from '@closure/pi-runtime-host/model/localEmbedding/recipe';
 import {
   normalizeRemoteEmbeddingDescriptor,
   REMOTE_EMBEDDING_REQUEST_TIMEOUT_MS,
   type RemoteEmbeddingDescriptor,
-} from '../model/remoteEmbeddingProvider';
+} from '@closure/pi-runtime-host/model/remoteEmbeddingProvider';
 import {
   applyRollbackGenerationRows,
   prepareRollbackSnapshotFile,
   type PreparedRollbackSnapshot,
-} from './vectorRollbackSnapshot';
+} from '@closure/storage-engine/db/vectorRollbackSnapshot';
 import { version as applicationVersion } from '../../package.json';
-import type { RetrievalQuerySession } from './retrievalQuerySession';
-import { SqliteVecVectorStore } from './sqliteVecVectorStore';
+import type { RetrievalQuerySession } from '@closure/storage-engine/db/retrievalQuerySession';
+import { SqliteVecVectorStore } from '@closure/storage-engine/db/sqliteVecVectorStore';
 import {
   prepareVectorBatch,
   probeProjectionSpaceEquivalence,
   type VectorBatchResult,
-} from './vectorMigration';
+} from '@closure/storage-engine/db/vectorMigration';
 import {
+  flushPendingVectorShardDeletes,
+  pruneIdleVectorStoreHandles,
+  scheduleCoalescedShardGc,
   validateVector,
   vectorDigest,
   vectorPayloadKey,
@@ -64,18 +81,24 @@ import {
   type VectorBinding,
   type VectorCandidate,
   type VectorPayload,
+  type VectorRecord,
   type VectorStore,
-} from './vectorStore';
-import { getDb, openManagedSqliteDatabase } from './index';
-import { decodeMaterialChunkCraftId } from './materialIndexer';
+} from '@closure/storage-engine/db/vectorStore';
+import { getDb, openManagedSqliteDatabase } from '@closure/storage-engine/db';
+import { decodeMaterialChunkCraftId } from '@closure/storage-engine/db/globalMaterialChunkStore';
+import { ModelResolutionError } from '@closure/shell-core/core/modelResolutionPort';
 import type {
   GlobalMaterialDerivedIndexAction,
   GlobalMaterialDerivedIndexInput,
 } from '../runtime/piDurable/globalMaterialOwner';
-import { getProjectById } from './projectRepository';
-import { getLogger } from '../logger';
-import { LOCAL_EXECUTE_PENDING_LIMIT, type LocalResources } from '../runtime/localResources';
-import { registeredAssetEntryId } from './registeredAssetIdentity';
+import { getProjectById } from '@closure/storage-engine/db/projectRepository';
+import type { QualifiedWriterEntryRead } from './archiveGuardAbortScope';
+import { getLogger } from '@closure/shell-core/logger';
+import {
+  LOCAL_EXECUTE_PENDING_LIMIT,
+  type LocalResources,
+} from '@closure/shell-core/core/localResources';
+import { registeredAssetEntryId } from '@closure/storage-engine/db/registeredAssetIdentity';
 import {
   expectedVectorKinds,
   getNonBlockingVectorBackfillMode,
@@ -149,6 +172,7 @@ type Host = {
   selectionRevision: string;
   generationId?: string;
   accepting: boolean;
+  lastEmbedCompletedAtMs?: number;
   cancellation: AbortController;
   retirement?: Promise<void>;
   retirementFailed?: boolean;
@@ -159,6 +183,7 @@ type Host = {
   invalidStores: Set<string>;
   deletionFence: object;
   deleting: number;
+  gcTimer?: ReturnType<typeof setTimeout>;
 };
 let host: Host | undefined;
 // The App still owns this shared pool when retirement leaves no provider (e.g. FTS-only).
@@ -172,10 +197,17 @@ let closing:
     }
   | undefined;
 let localColdStartHook: ((signal?: AbortSignal) => Promise<boolean>) | undefined;
+const runColdStart = (shouldRun: boolean, signal?: AbortSignal, rethrowOnAbort?: boolean) =>
+  maybeRunVectorColdStartHook({ shouldRun, hook: localColdStartHook, signal, rethrowOnAbort });
 export function setVectorIntegrationColdStartHook(
   hook?: (signal?: AbortSignal) => Promise<boolean>,
 ): void {
   localColdStartHook = hook;
+}
+export async function ensureLocalEmbeddingReadyForRead(signal?: AbortSignal): Promise<boolean> {
+  signal?.throwIfAborted();
+  await runColdStart(!host?.accepting && !closing && !target, signal, true);
+  return Boolean(host?.accepting);
 }
 type Target = {
   host: Host;
@@ -272,10 +304,9 @@ export function cancelProjectVectorWork(projectId: string, reason?: unknown): vo
   try {
     host?.owner.cancelProject?.(projectId, reason);
   } catch {
-    // Best-effort cancellation on project teardown/switch.
+    // Best-effort cancellation.
   }
 }
-
 export interface VectorGenerationReceipt {
   readonly targetGenerationId: string;
   readonly selectedTargetRevision: string;
@@ -333,9 +364,7 @@ function targetReceipt(value: Target): VectorGenerationReceipt {
 export function pendingVectorGeneration(): VectorGenerationReceipt | undefined {
   return target && targetReceipt(target);
 }
-/** Exact published object identity, including a committed owner awaiting OLD
- * exit or fail-closed cleanup. This is not a readiness/availability claim. Main
- * uses it to distinguish desired-config ABA from the actually published owner. */
+/** Published object identity (not a readiness claim); used by main to distinguish desired-config ABA. */
 export function publishedVectorIntegrationOwner(): VectorIntegrationOwner | undefined {
   return host?.owner;
 }
@@ -434,6 +463,7 @@ function globalBusinessAddress(id: string, parsed: boolean, value: Target): bool
 function previousGlobalEntries(
   db: Database.Database,
   value: Target,
+  globalChunks = false,
 ): Array<Record<string, unknown>> {
   const members = cleanupMembership(value);
   const payloads = db
@@ -447,23 +477,22 @@ function previousGlobalEntries(
     group.push(payload);
     byEntry.set(payload.entry_id, group);
   }
-  return (
-    db
-      .prepare(
-        "SELECT * FROM closure_craft_entry WHERE source_kind IN ('material_chunk','document_parse')",
-      )
-      .all() as Array<Record<string, unknown>>
-  ).filter((row) => {
-    const id = String(row.craft_id),
-      parsed = row.source_kind === 'document_parse';
+  const sourceRows = globalChunks
+    ? scopedGlobalMaterialChunkRows(db, () => true)
+    : (db
+        .prepare(
+          "SELECT * FROM closure_craft_entry WHERE source_kind IN ('material_chunk','document_parse')",
+        )
+        .all() as Array<Record<string, unknown>>);
+  return sourceRows.filter((row) => {
+    const id = String(globalChunks ? row.chunk_id : row.craft_id),
+      parsed = !globalChunks && row.source_kind === 'document_parse';
     if (!globalBusinessAddress(id, parsed, value)) return false;
     if (typeof row.source_proof_json === 'string')
       return admittedGlobalProof(row.source_proof_json, members, parsed, false);
     if (row.source_proof_json !== null) return false;
     const lineage = byEntry.get(id) ?? [],
       policy = parsed ? VECTOR_POLICIES.documentParse : VECTOR_POLICIES.materials;
-    // A namespace-bearing parser address is an actual writer business identity.
-    // Material addresses lack that namespace: a matching current owner payload is required.
     const owned = lineage.filter(
       (payload) =>
         payload.policy === policy &&
@@ -509,8 +538,24 @@ function syncGlobalMaterialState(db: Database.Database, value: Target): void {
 function scopedRows(
   db: Database.Database,
   value: Target,
-  table: 'closure_entry' | 'closure_craft_entry' | 'closure_craft_card',
+  table:
+    | 'closure_entry'
+    | 'closure_craft_entry'
+    | 'closure_craft_card'
+    | 'closure_global_material_chunk',
 ): Array<Record<string, unknown>> {
+  if (table === 'closure_global_material_chunk') {
+    if (!value.admission.globalMaterials?.length) return [];
+    if (db !== value.db) return previousGlobalEntries(db, value, true);
+    const materialMembers = globalMaterialMembership(value.admission, false);
+    return scopedGlobalMaterialChunkRows(db, (row) =>
+      admittedGlobalProof(
+        typeof row.source_proof_json === 'string' ? row.source_proof_json : null,
+        materialMembers,
+        false,
+      ),
+    );
+  }
   if (table === 'closure_entry')
     return db
       .prepare(
@@ -596,6 +641,7 @@ function publicationBaseline(db: Database.Database, value: Target): string {
   return vectorDigest([
     scopedRows(db, value, 'closure_entry'),
     scopedRows(db, value, 'closure_craft_entry'),
+    scopedRows(db, value, 'closure_global_material_chunk'),
     scopedRows(db, value, 'closure_craft_card'),
     scopedPayloads(db, value),
     scopedSettingLinks(db, value),
@@ -611,7 +657,7 @@ function scopedSettingLinks(db: Database.Database, value: Target): Array<Record<
 function syncWriterProjection(
   db: Database.Database,
   value: Target,
-  table: 'closure_entry' | 'closure_craft_entry',
+  table: 'closure_entry' | 'closure_craft_entry' | 'closure_global_material_chunk',
   key: string,
 ): void {
   const next = scopedRows(value.db!, value, table),
@@ -698,24 +744,6 @@ async function readTarget(value: Target): Promise<Projection[]> {
   value.readback = rows.length;
   return rows;
 }
-function upsertProjection(
-  db: Database.Database,
-  table: 'closure_entry' | 'closure_craft_entry' | 'closure_vector_payload' | 'closure_relation',
-  row: Record<string, unknown>,
-  key: string,
-): void {
-  // Column names are trusted existing SQLite schema, not renderer/config input.
-  const columns = (db.pragma(`table_info(${table})`) as Array<{ name: string }>).map(
-    (column) => column.name,
-  );
-  const names = columns.map((column) => `"${column}"`);
-  db.prepare(
-    `INSERT INTO ${table}(${names.join(',')}) VALUES(${columns.map(() => '?').join(',')}) ON CONFLICT(${key}) DO UPDATE SET ${columns
-      .filter((column) => column !== key)
-      .map((column) => `"${column}"=excluded."${column}"`)
-      .join(',')}`,
-  ).run(...columns.map((column) => row[column]));
-}
 async function disposeTarget(value: Target): Promise<void> {
   if (value.committed) {
     // SQL and the active pointer already committed. Retry only the unfinished
@@ -738,8 +766,7 @@ async function disposeTarget(value: Target): Promise<void> {
       actionError = error;
     }
     try {
-      // Stop/unload now, so a native owner can settle a running embed; waiting
-      // for build first would deadlock shutdown on the very work it must cancel.
+      // Stop/unload now so a native owner can settle any running embed.
       const retirement = retireHost(value.host);
       const [, retired] = await Promise.allSettled([value.build, retirement]);
       if (retired.status === 'rejected') throw retired.reason;
@@ -759,8 +786,7 @@ async function disposeTarget(value: Target): Promise<void> {
       actionError ??= error;
     }
     if (actionError !== undefined) {
-      // Revocation refuses execution, not cleanup. Keep the failed/cancelled
-      // work receipt while reporting a successfully joined disposal as such.
+      // Revocation refuses execution, not cleanup.
       value.error = String(actionError);
       if (value.state !== 'cancelled') value.state = 'failed';
     }
@@ -774,8 +800,7 @@ async function disposeTarget(value: Target): Promise<void> {
   return disposal;
 }
 
-/** Explicit bounded source admission, private SQL projection, immutable Lance
- * generation. Preparing this handle never retires or publishes over OLD. */
+/** Explicit bounded source admission, private SQL projection, immutable generation. */
 export function prepareTargetVectorGeneration(
   owner: VectorIntegrationOwner,
   admission: VectorGenerationAdmission,
@@ -927,7 +952,7 @@ export function prepareTargetVectorGeneration(
           await value.build;
           assertTarget(value);
           value.state = 'activating';
-          const { withProjectLock } = await import('../fs/projectWriteLock');
+          const { withProjectLock } = await import('@closure/storage-engine/fs/projectWriteLock');
           const lock = async (index: number): Promise<void> => {
             if (index < value.inputs!.projectPaths.length)
               return withProjectLock(value.inputs!.projectPaths[index]!, () => lock(index + 1));
@@ -957,6 +982,7 @@ export function prepareTargetVectorGeneration(
                   );
                   syncWriterProjection(db, value, 'closure_entry', 'entry_id');
                   syncWriterProjection(db, value, 'closure_craft_entry', 'craft_id');
+                  syncWriterProjection(db, value, 'closure_global_material_chunk', 'chunk_id');
                   syncGlobalMaterialState(db, value);
                   // Publish source rows before their basis-dependent setting links.
                   // Mention and all other producers keep their own relation rows.
@@ -1057,6 +1083,9 @@ export function vectorIntegrationDescriptor(): Descriptor | undefined {
 export function vectorIntegrationAvailable(): boolean {
   return writerHost()?.accepting === true;
 }
+export function vectorIntegrationLastEmbedAtMs(): number | null {
+  return writerHost()?.lastEmbedCompletedAtMs ?? null;
+}
 /** Operation isolation only: neither this witness nor the descriptor certifies native/model readiness. */
 export function captureVectorIntegrationWitness(): (() => void) | undefined {
   const captured = writerHost();
@@ -1068,13 +1097,14 @@ export function captureVectorIntegrationWitness(): (() => void) | undefined {
 }
 function stopHost(captured: Host): void {
   captured.accepting = false;
+  if (captured.gcTimer) clearTimeout(captured.gcTimer);
+  captured.gcTimer = undefined;
   captured.cancellation.abort(new Error('vector-integration/admission-closed'));
 }
 export function stopVectorIntegrationAdmission(): void {
   if (host) stopHost(host);
   if (target) stopHost(target.host);
 }
-/** One captured unload/physical-settlement/handle-close operation; failures remain held. */
 function retireHost(captured: Host): Promise<void> {
   if (captured.retirement) return captured.retirement;
   captured.retirement = Promise.resolve().then(async () => {
@@ -1088,8 +1118,7 @@ function retireHost(captured: Host): Promise<void> {
       errors.push(error);
     }
     await Promise.allSettled([...captured.operations]);
-    // An explicit retry rejoins the same retained preparations, including a
-    // failed SQL retirement or delivered lease release. No new resource opens.
+    // Rejoin retained preparations on explicit retry; no new resource opens.
     if (captured.retirementFailed)
       for (const preparation of [...captured.preparations]) {
         try {
@@ -1115,6 +1144,7 @@ function retireHost(captured: Host): Promise<void> {
     }
     if (errors.length) throw new AggregateError(errors, 'vector-integration/retirement-incomplete');
     if (captured.preparations.size) throw new Error('vector-integration/preparations-not-disposed');
+    flushPendingVectorShardDeletes(captured.owner.directory);
     captured.retirementFailed = false;
   });
   const retirement = captured.retirement;
@@ -1127,9 +1157,7 @@ function retireHost(captured: Host): Promise<void> {
   stopHost(captured);
   return retirement;
 }
-/** Destructive retirement only, AFTER the selection owner has qualified its target
- * generation. Preparing a target must not call this or mutate the healthy current host.
- * This neither stages/activates a target nor seals/drains a shared resource pool. */
+/** Destructive retirement only after target qualification; does not mutate shared pool. */
 export function retireVectorIntegration(expectedOwner: VectorIntegrationOwner): Promise<void> {
   if (closing) return Promise.reject(new Error('vector-integration/terminal-close-started'));
   if (target) return Promise.reject(new Error('vector-generation/selection-busy'));
@@ -1222,7 +1250,7 @@ export function closeVectorIntegration(beforeSharedSeal?: () => Promise<void>): 
   return operation;
 }
 
-export { initVectorProjection } from './vectorProjectionSchema';
+export { initVectorProjection } from '@closure/storage-engine/db/vectorProjectionSchema';
 
 export type VectorOriginal =
   | {
@@ -1332,7 +1360,7 @@ interface SourceReaderPassMemo {
     | undefined;
   craftFilesById?: Map<
     string,
-    ReturnType<typeof import('./craftKbPaths').listCraftMdFiles>[number]
+    ReturnType<typeof import('@closure/storage-engine/db/craftKbPaths').listCraftMdFiles>[number]
   >;
 }
 interface SourceReaderPassMemoBox {
@@ -1353,9 +1381,8 @@ function createSourceReaderPassMemo(): SourceReaderPassMemo {
   };
 }
 let cachedObserverMod: typeof import('../fs/sourceObserver') | undefined;
-let cachedNativeReceiptMod: typeof import('../runtime/nativeChapterSourceReceipt') | undefined;
 let cachedMaterialIndexerMod: typeof import('./materialIndexer') | undefined;
-let cachedCraftKbPathsMod: typeof import('./craftKbPaths') | undefined;
+let cachedCraftKbPathsMod: typeof import('@closure/storage-engine/db/craftKbPaths') | undefined;
 let cachedDocumentParseMod: typeof import('./documentParseIndexConsumer') | undefined;
 
 interface DirInodeIdentity {
@@ -1659,17 +1686,8 @@ export async function embedVectorDocument(
   options: { projectId: string; generation: string; signal?: AbortSignal },
 ): Promise<number[] | null> {
   let captured = isSkipVectorEmbedMode() ? undefined : writerHost();
-  if (!captured?.accepting && !closing && !target && !targetWriter.getStore()) {
-    if (
-      await maybeRunVectorColdStartHook({
-        shouldRun: true,
-        hook: localColdStartHook,
-        signal: options.signal,
-        rethrowOnAbort: true,
-      })
-    )
-      captured = writerHost();
-  }
+  const coldStartable = !captured?.accepting && !closing && !target && !targetWriter.getStore();
+  if (await runColdStart(coldStartable, options.signal, true)) captured = writerHost();
   if (!captured?.accepting) return null;
   const descriptor = captured.owner.provider.descriptor,
     requestId = randomUUID();
@@ -1695,6 +1713,7 @@ export async function embedVectorDocument(
   let result: VectorEmbeddingResult;
   try {
     result = await operation;
+    captured.lastEmbedCompletedAtMs = Date.now();
   } finally {
     captured.operations.delete(operation);
   }
@@ -1712,38 +1731,32 @@ export async function embedVectorDocument(
   return validateVector(result.vectors[0]!, descriptor.dimension);
 }
 
+type SourceReaderFn = (memo?: SourceReaderPassMemo, activeSignal?: AbortSignal | null) => boolean;
+
 function buildSourceReaderWithDeps(
   snapshot: SourceSnapshot,
   allowCreate: boolean,
   signal: AbortSignal | undefined,
   deps: {
     observer: typeof import('../fs/sourceObserver');
-    native?: typeof import('../runtime/nativeChapterSourceReceipt');
     material?: typeof import('./materialIndexer');
-    craft?: typeof import('./craftKbPaths');
+    craft?: typeof import('@closure/storage-engine/db/craftKbPaths');
     parserOwner?: Host;
     parserRead?: DocumentParseIndexRead;
     parserDescriptor?: Descriptor;
     parserWitness?: () => void;
   },
-): (memo?: SourceReaderPassMemo) => boolean {
-  const {
-    observer,
-    native,
-    material,
-    craft,
-    parserOwner,
-    parserRead,
-    parserDescriptor,
-    parserWitness,
-  } = deps;
+): SourceReaderFn {
+  const { observer, material, craft, parserOwner, parserRead, parserDescriptor, parserWitness } =
+    deps;
   const ownerWitnesses = snapshot.refs
     .filter((ref) => ref.work.namespace === 'global' && ref.domain === 'material')
     .map((ref) => material!.captureGlobalMaterialOwnerReadWitness(ref.globalMaterialOwner));
-  return (memo?: SourceReaderPassMemo) =>
+  return (memo?: SourceReaderPassMemo, sig: AbortSignal | null | undefined = signal) =>
     targetWriter.exit(() => {
+      const s = sig ?? undefined;
       try {
-        signal?.throwIfAborted();
+        s?.throwIfAborted();
         // Reuse a single-call synchronous passCache when caller has no batch memo so
         // `resolveProjectWorkIdentity` and `snapshot.refs` share one live project.yaml
         // stat check per synchronous invocation without ever persisting across awaits.
@@ -1764,10 +1777,10 @@ function buildSourceReaderWithDeps(
           )
             return false;
           parserWitness();
-          signal?.throwIfAborted();
+          s?.throwIfAborted();
         }
         if (snapshot.work.namespace === 'project') {
-          signal?.throwIfAborted();
+          s?.throwIfAborted();
           let registration: ReturnType<typeof getProjectById>;
           if (memo && memo.projectById.has(snapshot.work.registryId)) {
             registration = memo.projectById.get(snapshot.work.registryId);
@@ -1775,7 +1788,7 @@ function buildSourceReaderWithDeps(
             registration = getProjectById(snapshot.work.registryId);
             memo?.projectById.set(snapshot.work.registryId, registration);
           }
-          signal?.throwIfAborted();
+          s?.throwIfAborted();
           if (
             !registration?.path ||
             path.resolve(registration.path) !== path.resolve(snapshot.projectPath)
@@ -1788,7 +1801,7 @@ function buildSourceReaderWithDeps(
             liveWork = observer.resolveProjectWorkIdentity(snapshot.projectPath, callPassCache);
             memo?.workIdentity.set(snapshot.projectPath, liveWork);
           }
-          signal?.throwIfAborted();
+          s?.throwIfAborted();
           if (
             !liveWork.ok ||
             liveWork.identity.namespace !== 'project' ||
@@ -1797,14 +1810,16 @@ function buildSourceReaderWithDeps(
             return false;
         }
         for (const witness of ownerWitnesses) {
-          signal?.throwIfAborted();
+          s?.throwIfAborted();
           witness.assertCurrent();
-          signal?.throwIfAborted();
+          s?.throwIfAborted();
         }
         const original = snapshot.original;
-        signal?.throwIfAborted();
+        s?.throwIfAborted();
         let selectedCraft:
-          | ReturnType<typeof import('./craftKbPaths').listCraftMdFiles>[number]
+          | ReturnType<
+              typeof import('@closure/storage-engine/db/craftKbPaths').listCraftMdFiles
+            >[number]
           | undefined;
         if (original?.kind === 'file' && original.craftId) {
           if (memo) {
@@ -1820,9 +1835,9 @@ function buildSourceReaderWithDeps(
               .find((file) => file.craftId === original.craftId);
           }
         }
-        signal?.throwIfAborted();
-        if (!originalCurrent(snapshot, allowCreate, selectedCraft, signal, memo)) return false;
-        signal?.throwIfAborted();
+        s?.throwIfAborted();
+        if (!originalCurrent(snapshot, allowCreate, selectedCraft, s, memo)) return false;
+        s?.throwIfAborted();
         if (snapshot.original?.kind === 'file' && snapshot.original.craftId) {
           const original = snapshot.original;
           if (
@@ -1835,7 +1850,7 @@ function buildSourceReaderWithDeps(
             return false;
         }
         for (const value of snapshot.derived) {
-          signal?.throwIfAborted();
+          s?.throwIfAborted();
           const derivedKey = memo ? `${value.domain}\0${value.projectId}\0${value.sourceId}` : '';
           let current: string;
           if (memo && memo.derived.has(derivedKey)) {
@@ -1844,12 +1859,12 @@ function buildSourceReaderWithDeps(
             current = readDerivedSnapshot(value);
             memo?.derived.set(derivedKey, current);
           }
-          signal?.throwIfAborted();
+          s?.throwIfAborted();
           if (current !== value.value) return false;
         }
         if (snapshot.original?.kind === 'creative-card') {
           const original = snapshot.original;
-          signal?.throwIfAborted();
+          s?.throwIfAborted();
           if (memo) {
             let cardMap = memo.projectCards.get(snapshot.projectPath);
             if (cardMap === undefined) {
@@ -1869,12 +1884,12 @@ function buildSourceReaderWithDeps(
               }
               memo.projectCards.set(snapshot.projectPath, cardMap);
             }
-            signal?.throwIfAborted();
+            s?.throwIfAborted();
             if (!cardMap || cardMap.get(original.id) !== original.value) return false;
           } else {
             // Reuse callPassCache populated above to avoid uncached YAML re-parses.
             const c = observer.readObserverProjectAssetCards(snapshot.projectPath, callPassCache);
-            signal?.throwIfAborted();
+            s?.throwIfAborted();
             if (
               !Array.isArray(c) ||
               JSON.stringify(c.find((x: { id?: string }) => x.id === original.id)) !==
@@ -1884,7 +1899,7 @@ function buildSourceReaderWithDeps(
           }
         }
         for (const ref of snapshot.refs) {
-          signal?.throwIfAborted();
+          s?.throwIfAborted();
           const obsKey = memo
             ? `${snapshot.projectPath}\0${ref.work.namespace}\0${ref.work.namespace === 'project' ? `${ref.work.workId}\0${ref.work.registryId}` : ''}\0${ref.domain}\0${ref.sourceId}`
             : '';
@@ -1892,15 +1907,15 @@ function buildSourceReaderWithDeps(
           if (memo && memo.liveObs.has(obsKey)) {
             live = memo.liveObs.get(obsKey)!;
           } else {
-            live = observer.observeSourceLive(snapshot.projectPath, ref, signal, callPassCache);
+            live = observer.observeSourceLive(snapshot.projectPath, ref, s, callPassCache);
             memo?.liveObs.set(obsKey, live);
           }
-          signal?.throwIfAborted();
+          s?.throwIfAborted();
           if (!live.ok || !sameSourceRevision(ref, live.observation.ref)) return false;
         }
         return true;
       } catch {
-        signal?.throwIfAborted();
+        s?.throwIfAborted();
         return false;
       }
     });
@@ -1910,13 +1925,11 @@ function tryBuildSourceReaderSync(
   snapshot: SourceSnapshot,
   allowCreate = false,
   signal?: AbortSignal,
-): ((memo?: SourceReaderPassMemo) => boolean) | null {
+): SourceReaderFn | null {
   signal?.throwIfAborted();
   if (snapshot.documentParse) return null;
   const observer = cachedObserverMod;
   if (!observer) return null;
-  const needsNative = snapshot.original?.kind === 'creative-card';
-  if (needsNative && !cachedNativeReceiptMod) return null;
   const needsMaterial = snapshot.refs.some(
     (ref) => ref.work.namespace === 'global' && ref.domain === 'material',
   );
@@ -1925,7 +1938,6 @@ function tryBuildSourceReaderSync(
   if (needsCraft && !cachedCraftKbPathsMod) return null;
   return buildSourceReaderWithDeps(snapshot, allowCreate, signal, {
     observer,
-    native: needsNative ? cachedNativeReceiptMod : undefined,
     material: needsMaterial ? cachedMaterialIndexerMod : undefined,
     craft: needsCraft ? cachedCraftKbPathsMod : undefined,
   });
@@ -1935,17 +1947,11 @@ async function sourceReader(
   snapshot: SourceSnapshot,
   allowCreate = false,
   signal?: AbortSignal,
-): Promise<(memo?: SourceReaderPassMemo) => boolean> {
+): Promise<SourceReaderFn> {
   const sync = tryBuildSourceReaderSync(snapshot, allowCreate, signal);
   if (sync) return sync;
   signal?.throwIfAborted();
   const observer = cachedObserverMod ?? (cachedObserverMod = await import('../fs/sourceObserver'));
-  signal?.throwIfAborted();
-  const native =
-    snapshot.original?.kind === 'creative-card'
-      ? (cachedNativeReceiptMod ??
-        (cachedNativeReceiptMod = await import('../runtime/nativeChapterSourceReceipt')))
-      : undefined;
   signal?.throwIfAborted();
   const material = snapshot.refs.some(
     (ref) => ref.work.namespace === 'global' && ref.domain === 'material',
@@ -1955,7 +1961,8 @@ async function sourceReader(
   signal?.throwIfAborted();
   const craft =
     snapshot.original?.kind === 'file' && snapshot.original.craftId
-      ? (cachedCraftKbPathsMod ?? (cachedCraftKbPathsMod = await import('./craftKbPaths')))
+      ? (cachedCraftKbPathsMod ??
+        (cachedCraftKbPathsMod = await import('@closure/storage-engine/db/craftKbPaths')))
       : undefined;
   signal?.throwIfAborted();
   const parserOwner = snapshot.documentParse ? writerHost() : undefined;
@@ -1975,7 +1982,6 @@ async function sourceReader(
   signal?.throwIfAborted();
   return buildSourceReaderWithDeps(snapshot, allowCreate, signal, {
     observer,
-    native,
     material,
     craft,
     parserOwner,
@@ -2240,8 +2246,6 @@ function storeFor(
     throw new Error('vector-integration/store-awaiting-idle-close');
   let opening = captured.stores.get(key);
   if (!opening) {
-    // A crash may occur after store creation but before the first address projection. The
-    // non-overwriting open-or-create path reopens it; all exact schema/binding checks still run.
     opening = SqliteVecVectorStore.open(captured.owner.directory, binding, 'open-or-create');
     captured.stores.set(key, opening);
     void opening.catch(() => {
@@ -2251,38 +2255,39 @@ function storeFor(
   return opening;
 }
 
-/** Close idle handles only; historical tables remain on disk. No SDK operation or
- * caller-held preparation may lose its handle while it can still read or publish. */
+function scheduleRetiredShardGc(captured: Host): void {
+  if (captured !== host || !captured.accepting || closing || target) return;
+  captured.gcTimer = scheduleCoalescedShardGc(captured.gcTimer, 250, () => {
+    captured.gcTimer = undefined;
+    if (captured !== host || !captured.accepting || closing || target) return;
+    if (captured.operations.size || captured.deleting || captured.preparations.size)
+      return scheduleRetiredShardGc(captured);
+    void reconcileVectorPayloads().catch(() => undefined);
+  });
+}
+
 async function pruneIdleStores(captured: Host): Promise<void> {
   if (captured.operations.size || captured.deleting || !captured.accepting) return;
   const openings = [...captured.stores.entries()];
   const opened = await Promise.allSettled(openings.map(([, opening]) => opening));
   if (captured.operations.size || captured.deleting || !captured.accepting) return;
-  const retained = new Set(
-    (
-      vectorWriterDb()
-        .prepare('SELECT DISTINCT binding_json FROM closure_vector_payload')
-        .all() as Array<{ binding_json: string }>
-    ).map((row) => vectorDigest(JSON.parse(row.binding_json))),
-  );
-  const prepared = new Set([...captured.preparations].map((value) => value.bindingKey));
-  // No await between the complete ownership/operation snapshot and these synchronous closes.
-  for (const [index, result] of opened.entries()) {
-    const [key, opening] = openings[index]!;
-    if (result.status !== 'fulfilled' || captured.stores.get(key) !== opening || prepared.has(key))
-      continue;
-    if (!captured.invalidStores.has(key) && retained.has(key)) continue;
-    try {
-      result.value.close();
-      captured.stores.delete(key);
-      captured.invalidStores.delete(key);
-    } catch (error) {
+  pruneIdleVectorStoreHandles({
+    directory: captured.owner.directory,
+    stores: captured.stores,
+    invalidStores: captured.invalidStores,
+    openings,
+    opened,
+    retainedBindingRows: vectorWriterDb()
+      .prepare('SELECT DISTINCT binding_json FROM closure_vector_payload')
+      .all() as Array<{ binding_json: string }>,
+    preparedKeys: new Set([...captured.preparations].map((value) => value.bindingKey)),
+    sweepOrphans: !target && captured === host && captured.preparations.size === 0,
+    onCloseError: (bindingKey, error) =>
       getLogger().warn(
-        { err: String(error), bindingKey: key },
+        { err: String(error), bindingKey },
         'vector idle close unconfirmed; handle retained',
-      );
-    }
-  }
+      ),
+  });
 }
 
 export interface PreparedVectors {
@@ -2290,9 +2295,9 @@ export interface PreparedVectors {
   readonly modelId: string | null;
   readonly reason?: string;
   assertCurrent(): void;
-  /** Called synchronously INSIDE the original publication transaction, after its source/owner CAS and entry write. */
+  /** Called synchronously inside the original publication transaction. */
   publish(ownerHash: string): void;
-  /** Call after the original transaction settles, including refusal/rollback/unused fallback. */
+  /** Call after the original transaction settles. */
   dispose(): void;
 }
 export function pendingWriterVectors(assertCurrent: () => void, reason: string): PreparedVectors {
@@ -2324,10 +2329,7 @@ export function prepareGlobalMaterialLexicalVectors(
     publish: () => {
       assertSource();
       for (const id of entryIds)
-        db.prepare('UPDATE closure_craft_entry SET source_proof_json=? WHERE craft_id=?').run(
-          JSON.stringify(snapshot),
-          id,
-        );
+        updateCraftOrGlobalChunkSourceProof(db, id, JSON.stringify(snapshot));
     },
     dispose: () => {},
   };
@@ -2338,7 +2340,7 @@ function assertLexicalAdmission(
   captured: Host | undefined,
   descriptor: Descriptor | undefined,
   staging: Target | undefined,
-  resolutionError?: typeof import('../ipc/modelGatewayIpc').ModelResolutionError,
+  resolutionError?: typeof ModelResolutionError,
 ): void {
   if (!captured) {
     if (writerHost()?.accepting && !isSkipVectorEmbedMode())
@@ -2411,29 +2413,16 @@ export async function prepareWriterVectors(
     globalMaterial && policy === VECTOR_POLICIES.documentParse && !!source.documentParse;
   const globalAdmission = globalMaterial ? globalMaterialWriter.getStore() : undefined;
   const globalAction = globalAdmission?.action;
-  if (
-    await maybeRunVectorColdStartHook({
-      shouldRun:
-        !captured?.accepting &&
-        !staging &&
-        !closing &&
-        !target &&
-        !globalAdmission &&
-        items.length > 0,
-      hook: localColdStartHook,
-    })
-  )
-    captured = writerHost();
+  const canColdStart =
+    !captured?.accepting && !staging && !closing && !target && !globalAdmission && items.length > 0;
+  if (await runColdStart(canColdStart)) captured = writerHost();
   if (globalAdmission && captured?.owner !== globalAdmission.modelOwner)
     throw new Error('vector-integration/global-material-model-owner-mismatch');
   const db = vectorWriterDb();
   const descriptor = captured ? normalizeDescriptor(captured.owner.provider.descriptor) : undefined;
   // Load the existing pure configuration error type without adding a startup
   // module cycle or classifying arbitrary internal errors by their message/name.
-  const resolutionError =
-    descriptor?.mode === 'remote'
-      ? (await import('../ipc/modelGatewayIpc')).ModelResolutionError
-      : undefined;
+  const resolutionError = descriptor?.mode === 'remote' ? ModelResolutionError : undefined;
   if (staging) {
     staging.guards.add(source.current);
     if (globalAction) staging.actionGuards.add(globalAction.assertCurrent);
@@ -2497,23 +2486,25 @@ export async function prepareWriterVectors(
   }
   const publishSource = () => {
     if (ownerKind === 'claim') return;
-    const table = ownerKind === 'entry' ? 'closure_entry' : 'closure_craft_entry',
-      column = ownerKind === 'entry' ? 'entry_id' : 'craft_id';
+    const proofJson = JSON.stringify(snapshot);
     for (const id of pendingInputs.keys()) {
-      db.prepare(`UPDATE ${table} SET source_proof_json=? WHERE ${column}=?`).run(
-        JSON.stringify(snapshot),
-        id,
-      );
+      if (ownerKind === 'entry')
+        db.prepare('UPDATE closure_entry SET source_proof_json=? WHERE entry_id=?').run(
+          proofJson,
+          id,
+        );
+      else updateCraftOrGlobalChunkSourceProof(db, id, proofJson);
     }
   };
   const publishPending = () => {
     if (ownerKind !== 'claim') {
-      const table = ownerKind === 'entry' ? 'closure_entry' : 'closure_craft_entry';
-      const column = ownerKind === 'entry' ? 'entry_id' : 'craft_id';
       for (const [id, expected] of pendingInputs) {
-        const current = db.prepare(`SELECT content_hash FROM ${table} WHERE ${column}=?`).get(id) as
-          | { content_hash: string | null }
-          | undefined;
+        const current =
+          ownerKind === 'entry'
+            ? (db.prepare('SELECT content_hash FROM closure_entry WHERE entry_id=?').get(id) as
+                | { content_hash: string | null }
+                | undefined)
+            : readCraftOrGlobalChunkContentHash(db, id);
         if (!current?.content_hash) continue;
         const previous = db
           .prepare(`SELECT payload_json FROM closure_vector_payload
@@ -2537,12 +2528,13 @@ export async function prepareWriterVectors(
           observed.size !== expected.size ||
           [...expected].some(([key, count]) => observed.get(key) !== count)
         ) {
-          // Raw document hashes omit generated summaries. A changed rendered identity
-          // without a new exact pair acknowledgement is pending, even for the same file
-          // and recipe. Keep the historical payload bytes/proofs; revoke only this SQL ack.
-          db.prepare(
-            `UPDATE ${table} SET content_hash=NULL,model=NULL,dim=NULL WHERE ${column}=? AND content_hash=?`,
-          ).run(id, current.content_hash);
+          if (ownerKind === 'entry') {
+            db.prepare(
+              'UPDATE closure_entry SET content_hash=NULL,model=NULL,dim=NULL WHERE entry_id=? AND content_hash=?',
+            ).run(id, current.content_hash);
+          } else {
+            revokeCraftOrGlobalChunkAck(db, id, current.content_hash);
+          }
         }
       }
     }
@@ -2625,26 +2617,28 @@ export async function prepareWriterVectors(
   };
   captured.preparations.add(preparation);
   const decodedImages: DecodedImageLease[] = [];
-  let disposed = false;
+  let disposed = false,
+    retiredOnPublish = false;
   const dispose = () => {
     if (disposed) return;
+    let retiredUnpublished = 0;
     db.transaction(() => {
       for (const key of preparation.keys) {
         if (
           [...captured.preparations].some((other) => other !== preparation && other.keys.has(key))
         )
           continue;
-        db.prepare(
-          'UPDATE closure_vector_payload SET retired=1 WHERE payload_key=? AND owner_hash IS NULL',
-        ).run(key);
+        retiredUnpublished += db
+          .prepare(
+            'UPDATE closure_vector_payload SET retired=1 WHERE payload_key=? AND owner_hash IS NULL',
+          )
+          .run(key).changes;
       }
     })();
-    while (decodedImages.length) {
-      decodedImages[0]!.release();
-      decodedImages.shift();
-    }
+    while (decodedImages.length) decodedImages.shift()!.release();
     disposed = true;
     captured.preparations.delete(preparation);
+    if (!staging && (retiredOnPublish || retiredUnpublished > 0)) scheduleRetiredShardGc(captured);
   };
   preparation.dispose = dispose;
   let reused = 0,
@@ -2831,12 +2825,12 @@ export async function prepareWriterVectors(
           priority: 'background' as const,
           signal: sig ?? captured.cancellation.signal,
         };
-        return (
-          await captured.owner.provider.embed(
-            ctx,
-            texts.map((text) => ({ kind: 'document' as const, title: '', text })),
-          )
-        ).vectors;
+        const embedded = await captured.owner.provider.embed(
+          ctx,
+          texts.map((text) => ({ kind: 'document' as const, title: '', text })),
+        );
+        captured.lastEmbedCompletedAtMs = Date.now();
+        return embedded.vectors;
       },
     };
     for (const [index, payload] of payloads.entries()) {
@@ -2911,6 +2905,7 @@ export async function prepareWriterVectors(
         },
         batch.map((item) => embeddingInputs[item.index]!),
       );
+      captured.lastEmbedCompletedAtMs = Date.now();
       signal.throwIfAborted();
       check();
       if (
@@ -3069,9 +3064,12 @@ export async function prepareWriterVectors(
         }
         for (const [index, key] of keys.entries()) {
           const entryId = items[index]!.entryId;
-          db.prepare(
-            'UPDATE closure_vector_payload SET retired=1 WHERE owner_kind=? AND entry_id=? AND payload_key NOT IN (SELECT value FROM json_each(?))',
-          ).run(ownerKind, entryId, JSON.stringify(keys));
+          const retiredRes = db
+            .prepare(
+              'UPDATE closure_vector_payload SET retired=1 WHERE owner_kind=? AND entry_id=? AND payload_key NOT IN (SELECT value FROM json_each(?))',
+            )
+            .run(ownerKind, entryId, JSON.stringify(keys));
+          if (retiredRes.changes > 0) retiredOnPublish = true;
           db.prepare(
             'UPDATE closure_vector_payload SET binding_json=?,payload_json=?,source_json=?,owner_hash=?,retired=0,effect_error=NULL WHERE payload_key=?',
           ).run(
@@ -3099,13 +3097,14 @@ export async function prepareWriterVectors(
       ).run(String(error), key);
     dispose();
     globalAction?.assertCurrent();
-    getLogger().warn(
-      {
-        ...diagnostic(),
-        stage,
-        err: String(error),
-        outcomeErrors: effects?.outcomes.filter((outcome) => outcome.reason !== undefined),
-      },
+    const errMsg = error instanceof Error ? error.message : String(error);
+    const outcomeErrors = effects?.outcomes.flatMap((o) => {
+      const r: unknown = o.reason;
+      return r === undefined ? [] : [`${o.status}:${r instanceof Error ? r.message : String(r)}`];
+    });
+    const log = stage === 'source-check' && errMsg.includes('source-changed') ? 'debug' : 'warn';
+    getLogger()[log](
+      { ...diagnostic(), stage, err: errMsg, outcomeErrors },
       'vector stage pending; previous payloads retained for reconcile',
     );
     return pending(String(error));
@@ -3114,8 +3113,7 @@ export async function prepareWriterVectors(
   }
 }
 
-/** Require every global material block/chunk to have been published by this actual target writer.
- * readTarget subsequently verifies every acknowledged payload against the native store. */
+/** Require every global material block/chunk to have been published by this actual target writer. */
 export function assertGlobalMaterialTargetEntries(entryIds: readonly string[]): void {
   const value = targetWriter.getStore();
   if (!value) throw new Error('vector-generation/target-writer-required');
@@ -3146,7 +3144,7 @@ export async function hasCurrentGlobalDocumentParseVectors(
   let assertReadCurrent = assertCapturedCurrent;
   const operation = (async () => {
     signal.throwIfAborted();
-    let inventory: { id: string; proof: string; assertCurrent: () => void } | undefined;
+    let inventory: QualifiedWriterEntryRead | undefined;
     if (
       (
         await qualifyWriterEntries('craft', [inventoryId], signal, (read) => {
@@ -3159,7 +3157,7 @@ export async function hasCurrentGlobalDocumentParseVectors(
     const qualified = inventory;
     assertReadCurrent = () => {
       assertCapturedCurrent();
-      qualified.assertCurrent();
+      qualified.assertCurrent(signal);
     };
     const { documentParseInventory, ...source } = JSON.parse(qualified.proof) as SourceSnapshot;
     if (!documentParseInventory || !source.documentParse || source.work.namespace !== 'global')
@@ -3232,7 +3230,7 @@ export async function hasCurrentGlobalDocumentParseVectors(
     }
     const current = () => {
       assertCapturedCurrent();
-      qualified.assertCurrent();
+      qualified.assertCurrent(signal);
       if (
         JSON.stringify(readEntries()) !== JSON.stringify(entries) ||
         JSON.stringify(readRows()) !== JSON.stringify(rows)
@@ -3302,17 +3300,13 @@ export async function qualifyWriterEntries(
   lane: 'entry' | 'craft',
   ids: readonly string[],
   signal?: AbortSignal,
-  onQualified?: (read: { id: string; proof: string; assertCurrent: () => void }) => void,
+  onQualified?: (read: QualifiedWriterEntryRead) => void,
 ): Promise<string[]> {
   signal?.throwIfAborted();
   if (ids.length === 0) return [];
   const table = lane === 'entry' ? 'closure_entry' : 'closure_craft_entry',
     column = lane === 'entry' ? 'entry_id' : 'craft_id';
-  const qualified: Array<{
-    id: string;
-    current: (memo?: SourceReaderPassMemo) => boolean;
-    proof: string;
-  }> = [];
+  const qualified: Array<{ id: string; current: SourceReaderFn; proof: string }> = [];
   const db = vectorWriterDb();
   const rowMap = new Map<
     string,
@@ -3331,12 +3325,16 @@ export async function qualifyWriterEntries(
       project_id?: string;
     }>;
     for (const r of fetched) rowMap.set(r.id, r);
+    if (lane === 'craft') {
+      for (const r of fetchMissingGlobalChunkQualifyRows(db, slice, rowMap)) rowMap.set(r.id, r);
+    }
   }
   if (rowMap.size === 0) return [];
   // Pre-warm lazy modules once before the scan so pass1Memo never crosses an async boundary.
-  if (!cachedObserverMod) cachedObserverMod = await import('../fs/sourceObserver');
-  if (!cachedNativeReceiptMod)
-    cachedNativeReceiptMod = await import('../runtime/nativeChapterSourceReceipt');
+  if (!cachedObserverMod) {
+    cachedObserverMod = await import('../fs/sourceObserver');
+    signal?.throwIfAborted();
+  }
   let pass1Memo = createSourceReaderPassMemo();
   const QUALIFY_YIELD_CHUNK = 64;
   for (let idx = 0; idx < ids.length; idx += 1) {
@@ -3380,7 +3378,7 @@ export async function qualifyWriterEntries(
       )
         continue;
       const syncReader = tryBuildSourceReaderSync(snapshot, false, signal);
-      let current: (memo?: SourceReaderPassMemo) => boolean;
+      let current: SourceReaderFn;
       if (syncReader) {
         current = syncReader;
       } else {
@@ -3418,9 +3416,10 @@ export async function qualifyWriterEntries(
     }>) {
       proofMap.set(r.id, r.source_proof_json);
     }
+    if (lane === 'craft') fetchMissingGlobalChunkProofs(db, slice, proofMap);
   }
   const pass2Memo = createSourceReaderPassMemo();
-  const pass2Checked = new Map<(memo?: SourceReaderPassMemo) => boolean, boolean>();
+  const pass2Checked = new Map<SourceReaderFn, boolean>();
   const result: string[] = [];
   for (const value of qualified) {
     signal?.throwIfAborted();
@@ -3437,15 +3436,16 @@ export async function qualifyWriterEntries(
       onQualified?.({
         id: value.id,
         proof: value.proof,
-        assertCurrent: () => {
-          signal?.throwIfAborted();
-          if (
-            !value.current() ||
-            (singleProofStmt.get(value.id) as { source_proof_json: string } | undefined)
-              ?.source_proof_json !== value.proof
-          )
+        assertCurrent: (checkSignal?: AbortSignal) => {
+          checkSignal?.throwIfAborted();
+          const latestProof =
+            lane === 'entry'
+              ? (singleProofStmt.get(value.id) as { source_proof_json: string } | undefined)
+                  ?.source_proof_json
+              : readCraftOrGlobalChunkSourceProof(db, value.id);
+          if (!value.current(undefined, checkSignal ?? null) || latestProof !== value.proof)
             throw new Error('archive-entry-source-changed');
-          signal?.throwIfAborted();
+          checkSignal?.throwIfAborted();
         },
       });
       result.push(value.id);
@@ -3538,13 +3538,14 @@ async function qualifiedProjection(
     if (initialMemo && initialMemo.ownerRows.has(ownerKey)) {
       ownerMeta = initialMemo.ownerRows.get(ownerKey);
     } else {
-      const table = row.owner_kind === 'entry' ? 'closure_entry' : 'closure_craft_entry';
-      const column = row.owner_kind === 'entry' ? 'entry_id' : 'craft_id';
-      const fetched = vectorWriterDb()
-        .prepare(
-          `SELECT source_kind,source_proof_json,content_hash FROM ${table} WHERE ${column}=?`,
-        )
-        .get(row.entry_id) as OwnerRowMeta | undefined;
+      const fetched =
+        row.owner_kind === 'entry'
+          ? (vectorWriterDb()
+              .prepare(
+                'SELECT source_kind,source_proof_json,content_hash FROM closure_entry WHERE entry_id=?',
+              )
+              .get(row.entry_id) as OwnerRowMeta | undefined)
+          : readCraftOrGlobalChunkOwnerMeta(vectorWriterDb(), row.entry_id);
       ownerMeta = fetched ?? null;
       initialMemo?.ownerRows.set(ownerKey, ownerMeta);
     }
@@ -3569,7 +3570,7 @@ async function qualifiedProjection(
     ? memoBox?.current.proofResult.get(row.source_json)
     : undefined;
   let source: SourceSnapshot;
-  let read: (memo?: SourceReaderPassMemo) => boolean;
+  let read: SourceReaderFn;
   let sourceOk: boolean;
   if (preCachedProof && preCachedProof.source !== undefined) {
     source = preCachedProof.source;
@@ -3645,18 +3646,19 @@ async function qualifiedProjection(
     (source.original?.kind === 'image-asset' || source.documentParse || archiveRead) &&
     finalGuards
   ) {
+    const guardSignal = archiveRead ? undefined : signal;
     finalGuards.push(() => {
-      signal?.throwIfAborted();
-      const sourceCurrent = read();
-      signal?.throwIfAborted();
+      guardSignal?.throwIfAborted();
+      const sourceCurrent = read(undefined, archiveRead ? null : signal);
+      guardSignal?.throwIfAborted();
       if (!sourceCurrent) return false;
       const current = vectorWriterDb()
         .prepare('SELECT * FROM closure_vector_payload WHERE payload_key=?')
         .get(row.payload_key);
-      signal?.throwIfAborted();
+      guardSignal?.throwIfAborted();
       const matches =
         vectorDigest(current ?? null) === vectorDigest(row) && imageProjectionMatches(row, source);
-      signal?.throwIfAborted();
+      guardSignal?.throwIfAborted();
       return matches;
     });
   }
@@ -3678,18 +3680,16 @@ async function qualifiedProjection(
       ownerMeta.content_hash === row.owner_hash
     );
   }
-  const current = vectorWriterDb()
-    .prepare(
-      row.owner_kind === 'entry'
-        ? 'SELECT content_hash FROM closure_entry WHERE entry_id=?'
-        : 'SELECT content_hash FROM closure_craft_entry WHERE craft_id=?',
-    )
-    .get(row.entry_id) as { content_hash: string | null } | undefined;
+  const current =
+    row.owner_kind === 'entry'
+      ? (vectorWriterDb()
+          .prepare('SELECT content_hash FROM closure_entry WHERE entry_id=?')
+          .get(row.entry_id) as { content_hash: string | null } | undefined)
+      : readCraftOrGlobalChunkContentHash(vectorWriterDb(), row.entry_id);
   signal?.throwIfAborted();
   return current?.content_hash !== null && current?.content_hash === row.owner_hash;
 }
 
-/** Complete SQL eligibility is supplied before ANN; every returned physical key is requalified afterwards. */
 export async function searchWriterVectors(
   query: string,
   lane: 'entry' | 'craft',
@@ -3700,33 +3700,20 @@ export async function searchWriterVectors(
     signal?: AbortSignal;
     session?: RetrievalQuerySession;
     claims?: boolean;
+    timeoutMs?: number;
     onArchiveSelection?: (basis: unknown, assertCurrent: () => void) => void;
   } = {},
 ): Promise<Array<{ entryId: string; vectorKind: string; distance: number }>> {
-  options.signal?.throwIfAborted();
-  if (
-    !host?.accepting &&
-    !closing &&
-    !target &&
-    query.trim() &&
-    eligibleIds.length > 0 &&
-    localColdStartHook
-  ) {
-    try {
-      await localColdStartHook(options.signal);
-    } catch (error) {
-      if (options.signal?.aborted) throw error;
-    }
-    options.signal?.throwIfAborted();
-  }
-  const captured = host;
-  const operation = searchWriterVectorsImpl(query, lane, eligibleIds, limit, options);
-  captured?.operations.add(operation);
-  try {
-    return await operation;
-  } finally {
-    captured?.operations.delete(operation);
-  }
+  return runTrackedBoundedVectorSearch({
+    getCaptured: () => host,
+    hasActiveQuery: Boolean(query.trim()) && eligibleIds.length > 0,
+    timeoutMs: options.timeoutMs,
+    remoteDefaultTimeoutMs: REMOTE_EMBEDDING_REQUEST_TIMEOUT_MS,
+    callerSignal: options.signal,
+    warmUp: ensureLocalEmbeddingReadyForRead,
+    execute: (s) =>
+      searchWriterVectorsImpl(query, lane, eligibleIds, limit, { ...options, signal: s }),
+  });
 }
 async function searchWriterVectorsImpl(
   query: string,
@@ -3752,7 +3739,6 @@ async function searchWriterVectorsImpl(
         state: !captured?.accepting ? 'unavailable' : 'empty-query-or-selection',
       },
       () => {
-        options.signal?.throwIfAborted();
         if (host !== captured || captured?.accepting !== accepting)
           throw new Error('archive-vector-selection-changed');
       },
@@ -3783,41 +3769,13 @@ async function searchWriterVectorsImpl(
   signal.throwIfAborted();
   const rows = readRows(),
     sourceGuards: Array<() => boolean> = [];
-  if (!cachedObserverMod) cachedObserverMod = await import('../fs/sourceObserver');
-  if (!cachedNativeReceiptMod)
-    cachedNativeReceiptMod = await import('../runtime/nativeChapterSourceReceipt');
+  if (!cachedObserverMod) {
+    cachedObserverMod = await import('../fs/sourceObserver');
+    signal?.throwIfAborted();
+  }
   const passMemoBox: SourceReaderPassMemoBox = { current: createSourceReaderPassMemo() };
-  const seedOwnerRows = (memo: SourceReaderPassMemo, targetRows: readonly Projection[]) => {
-    const db = vectorWriterDb();
-    for (const kind of ['entry', 'craft'] as const) {
-      const missing: string[] = [];
-      for (const r of targetRows) {
-        if (r.owner_kind === kind && !memo.ownerRows.has(`${kind}\0${r.entry_id}`)) {
-          missing.push(r.entry_id);
-        }
-      }
-      if (missing.length === 0) continue;
-      const unique = [...new Set(missing)];
-      const table = kind === 'entry' ? 'closure_entry' : 'closure_craft_entry';
-      const col = kind === 'entry' ? 'entry_id' : 'craft_id';
-      const stmt = db.prepare(
-        `SELECT ${col} AS id, source_kind, source_proof_json, content_hash FROM ${table} WHERE ${col} IN (SELECT value FROM json_each(?))`,
-      );
-      for (let offset = 0; offset < unique.length; offset += 500) {
-        const slice = unique.slice(offset, offset + 500);
-        for (const id of slice) memo.ownerRows.set(`${kind}\0${id}`, null);
-        for (const fetched of stmt.all(JSON.stringify(slice)) as Array<
-          { id: string } & OwnerRowMeta
-        >) {
-          memo.ownerRows.set(`${kind}\0${fetched.id}`, {
-            source_kind: fetched.source_kind,
-            source_proof_json: fetched.source_proof_json,
-            content_hash: fetched.content_hash,
-          });
-        }
-      }
-    }
-  };
+  const seedOwnerRows = (memo: SourceReaderPassMemo, targetRows: readonly Projection[]) =>
+    seedEntryAndCraftOwnerRows(vectorWriterDb(), targetRows, memo.ownerRows);
   seedOwnerRows(passMemoBox.current, rows);
   const spaceByPolicy = new Map<string, string>();
   const eligible: Projection[] = [];
@@ -3856,7 +3814,6 @@ async function searchWriterVectorsImpl(
     signal.throwIfAborted();
   }
   const archiveGuard = () => {
-    options.signal?.throwIfAborted();
     assertHost(captured, descriptor);
     if (
       JSON.stringify(readRows()) !== JSON.stringify(rows) ||
@@ -3897,6 +3854,7 @@ async function searchWriterVectorsImpl(
     ],
     options.session,
   );
+  captured.lastEmbedCompletedAtMs = Date.now();
   assertHost(captured, descriptor);
   signal.throwIfAborted();
   if (
@@ -3927,28 +3885,22 @@ async function searchWriterVectorsImpl(
     signal.throwIfAborted();
     const store = await storeFor(captured, binding, bindingDigest);
     signal.throwIfAborted();
-    const storeBindingDigest =
+    const storeDigest =
       store instanceof SqliteVecVectorStore ? store.bindingDigest : vectorDigest(store.binding);
-    if (bindingDigest !== storeBindingDigest) {
-      throw new Error('vector-retrieval/binding-changed');
-    }
+    if (bindingDigest !== storeDigest) throw new Error('vector-retrieval/binding-changed');
     const rowBudget = Math.max(limit, group.length);
     const searchResult = await store.search(
       result.vectors[0]!,
-      group.map((row) => row.payload_key),
+      group.map((r) => r.payload_key),
       { limit: rowBudget, rowBudget, deduplicateEntries: false },
     );
     signal.throwIfAborted();
     assertHost(captured, descriptor);
     signal.throwIfAborted();
-    for (const candidate of searchResult.candidates) {
-      rawCandidates.push(candidate);
-    }
+    for (const candidate of searchResult.candidates) rawCandidates.push(candidate);
   }
   rawCandidates.sort((a, b) => a.distance - b.distance);
-  // Brand-new Pass 2 memo constructed strictly AFTER every `await storeFor` / `await store.search`
-  // completes (zero reuse from Pass 1, zero cross-await persistence). Hydrating in global distance
-  // order stops once `limit` live-qualified distinct entries are confirmed.
+  // Brand-new Pass 2 memo constructed strictly after store queries complete.
   const payloadByKeyStmt = getDb().prepare(
     'SELECT * FROM closure_vector_payload WHERE payload_key=?',
   );
@@ -3986,9 +3938,7 @@ async function searchWriterVectorsImpl(
   const selected: Array<{ entryId: string; vectorKind: string; distance: number }> = [];
   for (const hit of best.values()) {
     signal.throwIfAborted();
-    if (imageGuards.has(hit.entryId) && !imageGuards.get(hit.entryId)!.every((guard) => guard()))
-      continue;
-    signal.throwIfAborted();
+    if (imageGuards.get(hit.entryId)?.every((guard) => guard()) === false) continue;
     selected.push(hit);
   }
   signal.throwIfAborted();
@@ -4018,32 +3968,26 @@ async function reconcileVectorPayloadsImpl(
   captured: Host,
   options: { projectId?: string },
 ): Promise<{ removed: number; unknown: number; unpublished: number }> {
+  const db = getDb();
+  const tbl = 'closure_vector_payload';
   const rows = (
     options.projectId === undefined
-      ? getDb().prepare('SELECT * FROM closure_vector_payload').all()
-      : getDb()
-          .prepare(`SELECT * FROM closure_vector_payload WHERE lane='entry' AND json_extract(binding_json,'$.work.namespace')='project'
-      AND json_extract(binding_json,'$.work.registryId')=?`)
+      ? db.prepare(`SELECT * FROM ${tbl}`).all()
+      : db
+          .prepare(
+            `SELECT * FROM ${tbl} WHERE lane='entry' AND json_extract(binding_json,'$.work.namespace')='project' AND json_extract(binding_json,'$.work.registryId')=?`,
+          )
           .all(options.projectId)
   ) as Projection[];
-  let removed = 0,
-    unknown = 0;
-  let processed = 0;
+  const w = 'WHERE payload_key=? AND retired=1 AND rollback_json IS NULL';
+  const pendingStmt = db.prepare(`SELECT 1 FROM ${tbl} ${w}`);
+  const deleteStmt = db.prepare(`DELETE FROM ${tbl} ${w}`);
+  const errorStmt = db.prepare(`UPDATE ${tbl} SET effect_error=? WHERE payload_key=?`);
+  let [removed, unknown, processed] = [0, 0, 0];
   for (const row of rows.filter((value) => value.retired === 1 && value.rollback_json === null)) {
-    if (processed > 0 && processed % 4 === 0) {
-      await yieldToEventLoop();
-    }
+    if (processed > 0 && processed % 4 === 0) await yieldToEventLoop();
     processed += 1;
-    // Fence preparations that began before this destructive effect, and refuse new preparation
-    // while it is physically unsettled. No queue or persistent generation authority is introduced.
-    if (
-      !getDb()
-        .prepare(
-          'SELECT 1 FROM closure_vector_payload WHERE payload_key=? AND retired=1 AND rollback_json IS NULL',
-        )
-        .get(row.payload_key)
-    )
-      continue;
+    if (!pendingStmt.get(row.payload_key)) continue;
     captured.deletionFence = {};
     captured.deleting++;
     try {
@@ -4051,25 +3995,16 @@ async function reconcileVectorPayloadsImpl(
       await store.remove([row.payload_key]);
       if ((await store.get([row.payload_key])).has(row.payload_key))
         throw new Error('vector-integration/delete-unacknowledged');
-      removed += getDb()
-        .prepare(
-          'DELETE FROM closure_vector_payload WHERE payload_key=? AND retired=1 AND rollback_json IS NULL',
-        )
-        .run(row.payload_key).changes;
+      removed += deleteStmt.run(row.payload_key).changes;
     } catch (error) {
       unknown++;
-      getDb()
-        .prepare('UPDATE closure_vector_payload SET effect_error=? WHERE payload_key=?')
-        .run(String(error), row.payload_key);
+      errorStmt.run(String(error), row.payload_key);
     } finally {
       captured.deleting--;
     }
   }
-  return {
-    removed,
-    unknown,
-    unpublished: rows.filter((row) => !row.retired && row.owner_hash === null).length,
-  };
+  const unpublished = rows.filter((row) => !row.retired && row.owner_hash === null).length;
+  return { removed, unknown, unpublished };
 }
 
 export async function hasCurrentVectorProjection(
@@ -4102,12 +4037,11 @@ async function hasCurrentVectorProjectionImpl(
 ): Promise<boolean> {
   const descriptor = captured.owner.provider.descriptor;
   const ownerKind = policy === VECTOR_POLICIES.claims ? 'claim' : lane;
-  const read = () =>
-    vectorWriterDb()
-      .prepare(
-        `SELECT * FROM closure_vector_payload WHERE lane=? AND entry_id=? AND owner_kind=? AND owner_hash IS NOT NULL AND retired=0 AND policy=? ORDER BY payload_key`,
-      )
-      .all(lane, entryId, ownerKind, policy) as Projection[];
+  const db = vectorWriterDb();
+  const rowsStmt = db.prepare(
+    'SELECT * FROM closure_vector_payload WHERE lane=? AND entry_id=? AND owner_kind=? AND owner_hash IS NOT NULL AND retired=0 AND policy=? ORDER BY payload_key',
+  );
+  const read = () => rowsStmt.all(lane, entryId, ownerKind, policy) as Projection[];
   const rows = read(),
     baseline = JSON.stringify(rows),
     expectedKinds = expectedVectorKinds(policy);
@@ -4115,11 +4049,11 @@ async function hasCurrentVectorProjectionImpl(
   const kinds = new Set<string>(),
     finalGuards: Array<() => boolean> = [];
   for (const row of rows) {
-    const decodedBinding = vectorBindingSchema.safeParse(JSON.parse(row.binding_json));
-    const decodedPayload = vectorPayloadSchema.safeParse(JSON.parse(row.payload_json));
-    if (!decodedBinding.success || !decodedPayload.success) return false;
-    const binding = decodedBinding.data,
-      payload = decodedPayload.data;
+    const dBinding = vectorBindingSchema.safeParse(JSON.parse(row.binding_json));
+    const dPayload = vectorPayloadSchema.safeParse(JSON.parse(row.payload_json));
+    if (!dBinding.success || !dPayload.success) return false;
+    const binding = dBinding.data,
+      payload = dPayload.data;
     if (
       binding.spaceId !== space(descriptor, policy) ||
       binding.dimension !== descriptor.dimension ||
@@ -4130,32 +4064,44 @@ async function hasCurrentVectorProjectionImpl(
     )
       return false;
     kinds.add(payload.vectorKind);
-    let store: VectorStore | undefined;
+    assertHost(captured, descriptor);
+    let record: VectorRecord | undefined;
+    let storageFailure: { error: unknown } | undefined;
     try {
-      store = await storeFor(captured, binding);
-      const record = (await store.get([row.payload_key])).get(row.payload_key);
-      assertHost(captured, descriptor);
-      if (!record || vectorDigest(record.payload) !== vectorDigest(payload)) return false;
-      validateVector(record.vector, binding.dimension);
-      if (!(await qualifiedProjection(row, finalGuards))) return false;
+      const store = await storeFor(captured, binding);
+      record = (await store.get([row.payload_key])).get(row.payload_key);
     } catch (error) {
+      storageFailure = { error };
+    }
+    assertHost(captured, descriptor);
+    if (!storageFailure && record) {
+      if (vectorDigest(record.payload) !== vectorDigest(payload)) return false;
+      try {
+        validateVector(record.vector, binding.dimension);
+      } catch (error) {
+        storageFailure = { error };
+      }
+    }
+    if (storageFailure) {
       const key = vectorDigest(binding);
       if (captured.stores.get(key)) captured.invalidStores.add(key);
       getLogger().warn(
-        { entryId, policy, err: String(error) },
+        { entryId, policy, err: String(storageFailure.error) },
         'vector payload readback unavailable; writer repair required',
       );
       return false;
     }
+    if (!record || !(await qualifiedProjection(row, finalGuards))) return false;
   }
-  return (
-    finalGuards.every((guard) => guard()) &&
-    JSON.stringify(read()) === baseline &&
-    rows.every((row) => {
-      const current = vectorWriterDb()
-        .prepare('SELECT retired,owner_hash FROM closure_vector_payload WHERE payload_key=?')
-        .get(row.payload_key) as { retired: number; owner_hash: string | null } | undefined;
-      return current?.retired === 0 && current.owner_hash === row.owner_hash;
-    })
+  const stmt = db.prepare(
+    'SELECT retired,owner_hash FROM closure_vector_payload WHERE payload_key=?',
   );
+  if (!finalGuards.every((guard) => guard()) || JSON.stringify(read()) !== baseline) return false;
+  for (const row of rows) {
+    const cur = stmt.get(row.payload_key) as
+      | { retired: number; owner_hash: string | null }
+      | undefined;
+    if (cur?.retired !== 0 || cur.owner_hash !== row.owner_hash) return false;
+  }
+  return true;
 }

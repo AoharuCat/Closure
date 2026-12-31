@@ -1,7 +1,7 @@
 import { parse as load } from 'yaml';
 import { appHelpDocumentSchema, lookupAppHelp } from '@closure/shared-contracts';
-import en from '../../../ui/src/shared/i18n/en-US/guide.yaml?raw';
-import zh from '../../../ui/src/shared/i18n/zh-CN/guide.yaml?raw';
+import en from '../../resources/help/en-US/guide.yaml?raw';
+import zh from '../../resources/help/zh-CN/guide.yaml?raw';
 
 function document(raw: string) {
   const root = load(raw) as { guide?: unknown };

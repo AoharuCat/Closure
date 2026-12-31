@@ -26,9 +26,6 @@ import {
   FluentIcon,
   InfoLabel,
   Input,
-  MessageBar,
-  MessageBarActions,
-  MessageBarBody,
   Radio,
   RadioGroup,
   Select,
@@ -948,17 +945,11 @@ export function RolesEnhancedGenerationGroup({
       ) : null}
 
       {!validation.ok ? (
-        <MessageBar layout="multiline" intent="warning" role="alert">
-          <MessageBarBody>
-            <span>{t('modelRoles.enhancedValidationPending')}</span>
-            <ul className="model-roles-issue-list">
-              {uniqueIssueMessages.map((msg) => (
-                <li key={msg}>{msg}</li>
-              ))}
-            </ul>
-          </MessageBarBody>
-          {hasUnpersistedEdit ? (
-            <MessageBarActions>
+        <AlertBanner
+          intent="warning"
+          role="alert"
+          extraActions={
+            hasUnpersistedEdit ? (
               <Button
                 type="button"
                 size="small"
@@ -967,13 +958,21 @@ export function RolesEnhancedGenerationGroup({
               >
                 {t('modelRoles.enhancedDiscardDraft')}
               </Button>
-            </MessageBarActions>
-          ) : null}
-        </MessageBar>
+            ) : undefined
+          }
+        >
+          <span>{t('modelRoles.enhancedValidationPending')}</span>
+          <ul className="model-roles-issue-list">
+            {uniqueIssueMessages.map((msg) => (
+              <li key={msg}>{msg}</li>
+            ))}
+          </ul>
+        </AlertBanner>
       ) : hasUnpersistedEdit ? (
-        <MessageBar layout="multiline" intent="info" role="status">
-          <MessageBarBody>{t('modelRoles.enhancedReadyToSaveHint')}</MessageBarBody>
-          <MessageBarActions>
+        <AlertBanner
+          intent="info"
+          role="status"
+          extraActions={
             <Button
               type="button"
               size="small"
@@ -982,8 +981,10 @@ export function RolesEnhancedGenerationGroup({
             >
               {t('settings.save')}
             </Button>
-          </MessageBarActions>
-        </MessageBar>
+          }
+        >
+          {t('modelRoles.enhancedReadyToSaveHint')}
+        </AlertBanner>
       ) : null}
 
       <h5 className="model-roles-subheading">{t('modelRoles.enhancedDualTrackHeading')}</h5>

@@ -432,7 +432,7 @@ describe('Slice S5 — Decision Settings & Roles UI', () => {
     );
     expect(onReloadConfig).toHaveBeenCalledTimes(2);
     expect(
-      screen.getByText('当前接管：默认决策路由 · 内容尺度分级裁判 · TVD 成败断言裁判'),
+      screen.getByText('当前接管：默认决策路由 · 内容尺度分级裁判 · 达标核验裁判'),
     ).toBeTruthy();
 
     // Unload runtime to free VRAM.
@@ -625,7 +625,7 @@ describe('Slice S5 — Decision Settings & Roles UI', () => {
     expect(await screen.findByText(tZh('localDecision.runtimeDownloadSuccess'))).toBeTruthy();
     expect(screen.getByText('已就绪 · 待机')).toBeTruthy();
     expect(
-      screen.getByText('当前接管：默认决策路由 · 内容尺度分级裁判 · TVD 成败断言裁判'),
+      screen.getByText('当前接管：默认决策路由 · 内容尺度分级裁判 · 达标核验裁判'),
     ).toBeTruthy();
     expect(screen.queryByRole('button', { name: '修复内置引擎' })).toBeNull();
 
@@ -705,7 +705,7 @@ describe('Slice S5 — Decision Settings & Roles UI', () => {
 
     // 0. Default all_ages tab hides R18 direct trigger and defaults postGenerationTagging to false (#1405).
     expect(screen.queryByRole('switch', { name: '遇到 R18 显式标签直接触发增强生成' })).toBeNull();
-    expect(screen.getByRole('switch', { name: '生成落盘后自动分级打标并缓存' })).not.toBeChecked();
+    expect(screen.getByRole('switch', { name: '生成保存后自动分级打标并缓存' })).not.toBeChecked();
 
     // Switch to R18 track tab to test R18 tagged-direct, manualEnabled, and all 3 preflight/fallback switches.
     fireEvent.click(screen.getByTestId('enhanced-track-tab-r18'));
@@ -737,9 +737,9 @@ describe('Slice S5 — Decision Settings & Roles UI', () => {
 
     // 3. Toggle all 3 preflight/fallback switches on R18 track and verify persistence.
     const r18Switch = screen.getByRole('switch', { name: '遇到 R18 显式标签直接触发增强生成' });
-    const postTagSwitch = screen.getByRole('switch', { name: '生成落盘后自动分级打标并缓存' });
+    const postTagSwitch = screen.getByRole('switch', { name: '生成保存后自动分级打标并缓存' });
     const safetyFallbackSwitch = screen.getByRole('switch', {
-      name: '普通流式生成遇安全拦截拒答时自动转入增强生成',
+      name: '遇拒答自动丢弃草稿并按阶梯重试',
     });
 
     expect(r18Switch).toBeChecked();
@@ -764,18 +764,16 @@ describe('Slice S5 — Decision Settings & Roles UI', () => {
 
     // 4. Switch to 'tvd' while manualEnabled is armed and evaluator is unset -> blocks save until evaluator assigned!
     const countBeforeTvd = persistedConfigs.length;
-    const tvdRadio = screen.getByRole('radio', { name: /严格达标模式/ });
+    const tvdRadio = screen.getByRole('radio', { name: /严格达标模式（达标核验裁判）/ });
     fireEvent.click(tvdRadio);
 
     expect(
-      await screen.findByText(
-        'TVD 测试驱动模式下开启增强生成时，必须指定「目标完成度裁判（Evaluator）」模型。',
-      ),
+      await screen.findByText('严格达标模式下开启增强生成时，必须指定「目标完成度裁判」模型。'),
     ).toBeTruthy();
     expect(persistedConfigs.length).toBe(countBeforeTvd);
 
     // Assign evaluator -> automatically persists valid TVD config!
-    const evaluatorSelect = screen.getByLabelText('目标完成度裁判（Evaluator）');
+    const evaluatorSelect = screen.getByLabelText('目标完成度裁判');
     fireEvent.change(evaluatorSelect, {
       target: { value: `${MANAGED_LOCAL_DECISION_KEY_ID}::${RECOMMENDED_LOCAL_DECISION_MODEL_ID}` },
     });
@@ -803,7 +801,7 @@ describe('Slice S5 — Decision Settings & Roles UI', () => {
     // Tier 1: Hard-required stages displayed.
     expect(screen.getByText('硬需求环节（无回退）')).toBeTruthy();
     expect(screen.getByText('内容尺度分级（Classifier）')).toBeTruthy();
-    expect(screen.getByText('TVD 调用成败断言（Evaluator）')).toBeTruthy();
+    expect(screen.getByText('达标核验裁判')).toBeTruthy();
 
     // Tier 2: Default decision model + 4 optional stages.
     const defaultSelect = screen.getByLabelText('默认决策模型');

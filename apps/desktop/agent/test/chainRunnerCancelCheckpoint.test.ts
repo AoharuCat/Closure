@@ -426,4 +426,131 @@ describe('finite cancellation metadata barrier', () => {
     await Promise.resolve();
     expect(f.effects).not.toHaveBeenCalled();
   });
+
+  it('closes brief-reviewer-node with onNodeDone and completedNodes on Pass 2 early-exit so continue skips straight to writer', async () => {
+    const events: string[] = [];
+    let compilerRuns = 0;
+    let reviewerRuns = 0;
+    let writerRuns = 0;
+    const nodes: ChainNodeDef[] = [
+      {
+        id: 'brief-compiler-node',
+        node: {
+          contract: {
+            nodeId: 'brief-compiler-node',
+            displayName: 'Brief Compiler',
+            inputSchemaName: 's',
+            outputSchemaName: 'o',
+            requiredArtifactKeys: [],
+            producedArtifactKeys: ['chapter_brief'],
+            sideEffects: [],
+          },
+          run: async () => {
+            compilerRuns += 1;
+            return {
+              stateKey: 'chapter_brief',
+              artifact: {
+                goal: '推进核心冲突',
+                pov: 'char-1',
+                plotPoints: ['场1'],
+                promiseTasks: [],
+                doNotWrite: compilerRuns === 1 ? ['旧禁写'] : ['旧禁写', '新禁写'],
+              },
+            };
+          },
+        },
+      },
+      {
+        id: 'brief-reviewer-node',
+        checkpointStage: 'brief',
+        node: {
+          contract: {
+            nodeId: 'brief-reviewer-node',
+            displayName: 'Brief Reviewer',
+            inputSchemaName: 's',
+            outputSchemaName: 'o',
+            requiredArtifactKeys: ['chapter_brief'],
+            producedArtifactKeys: ['plan_review'],
+            sideEffects: ['call_model'],
+          },
+          run: async () => {
+            reviewerRuns += 1;
+            return {
+              stateKey: 'plan_review',
+              artifact: {
+                verdict: 'revise',
+                summary: '信息差冲突',
+                findings: [
+                  {
+                    dimension: 'red-line',
+                    severity: 'hard',
+                    grounding: 'brief.goal',
+                    note: '触发红线约束',
+                  },
+                ],
+              },
+            };
+          },
+        },
+      },
+      {
+        id: 'draft-writer-agent',
+        node: {
+          contract: {
+            nodeId: 'draft-writer-agent',
+            displayName: 'Writer',
+            inputSchemaName: 's',
+            outputSchemaName: 'o',
+            requiredArtifactKeys: ['chapter_brief'],
+            producedArtifactKeys: ['draft.initial'],
+            sideEffects: ['call_model'],
+          },
+          run: async () => {
+            writerRuns += 1;
+            return {
+              stateKey: 'draft.initial',
+              artifact: { title: '第七章', text: '正式正文落地。', wordCount: 7 },
+            };
+          },
+        },
+      },
+    ];
+    const loops = [{ from: 'brief-compiler-node', through: 'brief-reviewer-node', cap: 2 }];
+    const paused = await runChain(
+      {
+        chain: nodes,
+        initialArtifacts: {},
+        requirement: 'ep-7',
+        loops,
+        onVerdictOverwritten: (nodeId) => events.push(`overwrite:${nodeId}`),
+        onNodeDone: (nodeId, status) => events.push(`done:${nodeId}:${status}`),
+      },
+      deps(new AbortController().signal),
+    );
+    expect(paused.status).toBe('paused');
+    expect(paused.escalatePause).toBe(true);
+    expect(compilerRuns).toBe(2);
+    expect(reviewerRuns).toBe(1);
+    expect(writerRuns).toBe(0);
+    expect(paused.completedNodes).toContain('brief-reviewer-node');
+    expect(paused.pendingNodes).not.toContain('brief-reviewer-node');
+    const overwriteIdx = events.indexOf('overwrite:brief-reviewer-node');
+    expect(overwriteIdx).toBeGreaterThan(-1);
+    expect(events[overwriteIdx + 1]).toBe('done:brief-reviewer-node:done');
+
+    const resumed = await runChain(
+      {
+        chain: nodes,
+        initialArtifacts: paused.artifacts,
+        resumedCompletedNodes: paused.completedNodes,
+        requirement: 'ep-7',
+        loops,
+      },
+      deps(new AbortController().signal),
+    );
+    expect(resumed.status).toBe('completed');
+    expect(compilerRuns).toBe(2);
+    expect(reviewerRuns).toBe(1);
+    expect(writerRuns).toBe(1);
+  });
 });

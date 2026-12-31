@@ -1,6 +1,6 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import path from 'node:path';
-vi.mock('../main/db/index', () => ({ closeDb: () => undefined }));
+vi.mock('@closure/storage-engine/db', () => ({ closeDb: () => undefined }));
 
 // An entirely virtual filesystem/child. No ACL API, create/delete or credential IO runs.
 const fake = vi.hoisted(() => ({
@@ -38,7 +38,7 @@ import {
   CodexAuthenticationLifecycle,
   secureCodexAuthenticationRoot,
   CODEX_AUTHENTICATION_HELPER_TIMEOUT_MS,
-} from '../main/runtime/cliBridge/codex/authentication';
+} from '@closure/pi-runtime-host/runtime/cliBridge/codex/authentication';
 
 const parent = process.platform === 'win32' ? 'C:\\合成 父目录' : '/virtual-parent';
 beforeEach(() => {
@@ -426,22 +426,67 @@ describe('authentication byte/ownership state (pure virtual files)', () => {
       fake.writeFile.mock.calls.some(([value]) => value.endsWith('.closure-auth-retained.json')),
     ).toBe(false);
   });
-  it('preserves a changed copy when its fresh ACL proof becomes unqualified', async () => {
-    const state = lifecycle();
-    await state.owner.initialize();
-    fake.files.set(state.owned, Buffer.from('synthetic-rotated'));
-    await expect(state.owner.check()).rejects.toMatchObject({
-      code: 'codex-authentication-state-changed',
-    });
-    fake.aclResult = 'unqualified';
-    await expect(state.owner.finish()).rejects.toMatchObject({
-      authenticationDiagnostic: { ownedChanged: true, aclVerified: false, retention: 'unverified' },
-    });
-    expect(fake.files.get(state.owned)?.toString()).toBe('synthetic-rotated');
-    expect(
-      fake.writeFile.mock.calls.some(([value]) => value.endsWith('.closure-auth-retained.json')),
-    ).toBe(false);
-  });
+  it.runIf(process.platform === 'win32')(
+    'preserves a changed copy when its fresh ACL proof becomes unqualified',
+    async () => {
+      const state = lifecycle();
+      await state.owner.initialize();
+      fake.files.set(state.owned, Buffer.from('synthetic-rotated'));
+      await expect(state.owner.check()).rejects.toMatchObject({
+        code: 'codex-authentication-state-changed',
+      });
+      fake.aclResult = 'unqualified';
+      await expect(state.owner.finish()).rejects.toMatchObject({
+        authenticationDiagnostic: {
+          ownedChanged: true,
+          aclVerified: false,
+          retention: 'unverified',
+        },
+      });
+      expect(fake.files.get(state.owned)?.toString()).toBe('synthetic-rotated');
+      expect(
+        fake.writeFile.mock.calls.some(([value]) => value.endsWith('.closure-auth-retained.json')),
+      ).toBe(false);
+    },
+  );
+  it.runIf(process.platform !== 'win32')(
+    'preserves a changed copy when its fresh POSIX mode becomes unqualified',
+    async () => {
+      const state = lifecycle();
+      await state.owner.initialize();
+      fake.files.set(state.owned, Buffer.from('synthetic-rotated'));
+      await expect(state.owner.check()).rejects.toMatchObject({
+        code: 'codex-authentication-state-changed',
+      });
+      fake.lstat.mockImplementationOnce(async () => ({
+        isDirectory: () => false,
+        isFile: () => true,
+        isSymbolicLink: () => false,
+        size: fake.files.get(state.owned)?.length ?? 0,
+        uid: process.getuid?.(),
+        mode: 0o600,
+      }));
+      fake.lstat.mockImplementation(async (value) => ({
+        isDirectory: () => !fake.files.has(value),
+        isFile: () => fake.files.has(value),
+        isSymbolicLink: () => fake.linked.has(value),
+        size: fake.files.get(value)?.length ?? 0,
+        uid: process.getuid?.(),
+        mode: value === state.owned ? 0o644 : 0o700,
+      }));
+      await expect(state.owner.finish()).rejects.toMatchObject({
+        authenticationDiagnostic: {
+          ownedChanged: true,
+          aclVerified: false,
+          retention: 'unverified',
+        },
+      });
+      expect(fake.files.get(state.owned)?.toString()).toBe('synthetic-rotated');
+      expect(
+        fake.writeFile.mock.calls.some(([value]) => value.endsWith('.closure-auth-retained.json')),
+      ).toBe(false);
+    },
+  );
   it('refuses a pre-existing retention receipt without overwriting it or leaking the IO error', async () => {
     const state = lifecycle();
     await state.owner.initialize();
@@ -610,7 +655,7 @@ describe('parent-directory fs.watch lifecycle, error trigger, and managed pendin
       source,
       bytes,
       bytes,
-      managedStub as unknown as import('../main/runtime/cliBridge/codex/managedAuth').CodexManagedAuthLease,
+      managedStub as unknown as import('@closure/pi-runtime-host/runtime/cliBridge/codex/managedAuth').CodexManagedAuthLease,
     );
     await owner.initialize();
 

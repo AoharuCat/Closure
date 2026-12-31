@@ -3,13 +3,13 @@ import { Button, FluentIcon, Input, ToggleButton } from '../../shared/components
 import { PanelEmpty } from '../../shared/components/panel';
 import { VirtualList } from '../../shared/components/VirtualList';
 import { deconQuerySlice, hasDeconQuerySlice } from '../../shared/api/decon';
-import type { useAppStore } from '../../shared/store/appStore';
+import type { useDeconStore } from '../../shared/store/deconStore';
 import { isDeconCanonPayloadLike } from './deconView';
 import { DeconCanonEntryCard, renderDeconTruncatedHint } from './DeconCanonEntryCard';
 
 export { renderDeconTruncatedHint };
 
-export type DeconDetailData = NonNullable<ReturnType<typeof useAppStore.getState>['deconDetail']>;
+export type DeconDetailData = NonNullable<ReturnType<typeof useDeconStore.getState>['deconDetail']>;
 export type DeconCanonEntryList = DeconDetailData['canon'];
 export type DeconTranslateFn = (key: string, vars?: Record<string, string | number>) => string;
 

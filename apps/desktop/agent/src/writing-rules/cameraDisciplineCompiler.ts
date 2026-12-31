@@ -167,7 +167,7 @@ const BASE_STYLE_PACK_DIRECTIVE: Record<BaseStylePackId, string> = {
 
 const INTIMACY_SUBPACK_DIRECTIVE: Record<ContextualIntimacyPack, string> = {
   platform_safe_edge:
-    '局部亲密子包【合规张力留白】：靠距离逼近、呼吸交错与衣角阻尼拉满暧昧，点到即止。',
+    '局部亲密子包【合规张力留白】：靠距离逼近、呼吸交错与衣角轻碰带出暧昧张力，点到即止。',
   natural_plain: '局部亲密子包【自然平实温存】：贴合日常情侣真实肢体依偎与家常体温，清爽不造作。',
   sensory_literary: '局部亲密子包【感官文学细描】：细腻铺展肌肤温差、水泽声息与心理防线松动层次。',
   raw_direct: '局部亲密子包【直白灼热张力】：不绕弯掩饰生理渴望与肢体掌控力度，正面写透感官冲击。',

@@ -14,9 +14,19 @@
 :where(.closure-segmented--compact) {
   padding: var(--space-3xs);
   width: fit-content;
-  border-radius: var(--borderRadiusLarge, 6px);
-  background: var(--colorNeutralBackground3, var(--surface-container));
-  border: 1px solid var(--colorNeutralStroke2, var(--border-subtle));
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-radius: var(--borderRadiusLarge);
+  background: var(--colorNeutralBackground3);
+  border: 1px solid var(--colorNeutralStroke2);
+}
+
+:where(.closure-segmented--pill::-webkit-scrollbar),
+:where(.closure-segmented--compact::-webkit-scrollbar) {
+  display: none;
 }
 
 :where(.closure-segmented--compact) {
@@ -61,7 +71,9 @@
 :where(.closure-segmented--pill .closure-segmented__option),
 :where(.closure-segmented--compact .closure-segmented__option) {
   position: relative;
-  border-radius: var(--borderRadiusMedium, 4px);
+  white-space: nowrap;
+  flex-shrink: 0;
+  border-radius: var(--borderRadiusMedium);
   min-height: 26px;
   padding: var(--space-3xs) var(--space-md);
   font-size: var(--text-xs);
@@ -74,7 +86,7 @@
 
 :where(.closure-segmented--md.closure-segmented--pill .closure-segmented__option),
 :where(.closure-segmented--md.closure-segmented--compact .closure-segmented__option) {
-  min-height: var(--ui-control-height, 32px);
+  min-height: var(--ui-control-height);
   padding: var(--space-2xs) var(--space-lg);
   font-size: var(--text-base);
 }
@@ -100,7 +112,7 @@
 :where(
   .closure-segmented--compact .closure-segmented__option[aria-checked="true"]:hover:not(:disabled)
 ) {
-  background: var(--accent-strong, var(--accent));
+  background: var(--accent-strong);
   color: var(--on-accent);
 }
 
@@ -117,7 +129,7 @@
   position: absolute;
   inset: -1px;
   z-index: 0;
-  border-radius: var(--borderRadiusMedium, 4px);
+  border-radius: var(--borderRadiusMedium);
   background: var(--accent);
   border: 1px solid var(--accent);
   box-shadow: var(--elevation-2);
@@ -129,8 +141,8 @@
     .closure-segmented__option[aria-checked="true"]:hover:not(:disabled)
     .closure-segmented__indicator
 ) {
-  background: var(--accent-strong, var(--accent));
-  border-color: var(--accent-strong, var(--accent));
+  background: var(--accent-strong);
+  border-color: var(--accent-strong);
 }
 
 :where(.closure-segmented__content) {
@@ -152,8 +164,8 @@
   gap: var(--space-2xs);
   padding: var(--space-sm) var(--space-md);
   border-radius: var(--radius-md);
-  border: 1px solid var(--colorNeutralStroke2, var(--border-subtle));
-  background: var(--colorNeutralBackground1, var(--surface));
+  border: 1px solid var(--colorNeutralStroke2);
+  background: var(--colorNeutralBackground1);
   color: var(--on-surface);
 }
 

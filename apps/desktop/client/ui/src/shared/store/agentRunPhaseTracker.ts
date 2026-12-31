@@ -6,7 +6,32 @@ import type { AgentRunPhaseEvent } from '@closure/shared-contracts';
  * Uses a single recursive `setTimeout` (no `setInterval`) while any subscribed session is active.
  */
 export const STREAM_STALL_MS = 60_000;
+export const STREAM_STALL_PROSE_MS = 90_000;
+export const STREAM_STALL_EXTENDED_MS = 180_000;
 export const RUN_PHASE_TICK_MS = 1_000;
+
+export type StreamActivityChannel = 'text' | 'reasoning' | 'tool';
+
+export function resolveStallThresholdMs(opts: {
+  phase?: string | null;
+  channel?: StreamActivityChannel | null;
+  hasReceivedFirstDelta?: boolean;
+}): number {
+  const { phase, channel, hasReceivedFirstDelta } = opts;
+  if (
+    phase === 'tool_running' ||
+    phase === 'thinking' ||
+    phase === 'reasoning' ||
+    channel === 'reasoning' ||
+    channel === 'tool'
+  ) {
+    return STREAM_STALL_EXTENDED_MS;
+  }
+  if (channel === 'text' || hasReceivedFirstDelta) {
+    return STREAM_STALL_PROSE_MS;
+  }
+  return STREAM_STALL_MS;
+}
 
 interface ActiveRunPhaseEntry {
   sessionId: string;
@@ -14,6 +39,7 @@ interface ActiveRunPhaseEntry {
   lastActivityAtMs: number;
   phase: AgentRunPhaseEvent | null;
   hasReceivedFirstDelta: boolean;
+  lastChannel: StreamActivityChannel | null;
   stalled: boolean;
   passive: boolean;
 }
@@ -85,7 +111,12 @@ function onHeartbeatTick(): void {
   const now = Date.now();
   const notified: string[] = [];
   for (const [sid, entry] of activeRuns) {
-    entry.stalled = now - entry.lastActivityAtMs >= STREAM_STALL_MS;
+    const thresholdMs = resolveStallThresholdMs({
+      phase: entry.phase?.phase,
+      channel: entry.lastChannel,
+      hasReceivedFirstDelta: entry.hasReceivedFirstDelta,
+    });
+    entry.stalled = now - entry.lastActivityAtMs >= thresholdMs;
     if ((listenersBySession.get(sid)?.size ?? 0) > 0) notified.push(sid);
   }
   for (const sid of notified) emitSession(sid);
@@ -120,6 +151,7 @@ const makeEntry = (
   lastActivityAtMs,
   phase,
   hasReceivedFirstDelta: false,
+  lastChannel: null,
   stalled: false,
   passive,
 });
@@ -161,6 +193,8 @@ export function recordSessionRunPhase(
     existing.phase = phase;
     existing.lastActivityAtMs = now;
     existing.stalled = false;
+    if (phase.phase === 'tool_running') existing.lastChannel = 'tool';
+    else if (existing.lastChannel === 'tool') existing.lastChannel = null;
   }
   syncTickTimer();
   emitSession(sessionId);
@@ -170,6 +204,7 @@ export function noteSessionRunActivity(
   sessionId: string,
   opts?: {
     firstDelta?: boolean;
+    channel?: StreamActivityChannel;
     clearPhase?: boolean;
     phaseFallback?: AgentRunPhaseEvent | null;
     ensureActive?: boolean;
@@ -186,6 +221,7 @@ export function noteSessionRunActivity(
   }
   entry.lastActivityAtMs = now;
   entry.stalled = false;
+  if (opts?.channel) entry.lastChannel = opts.channel;
   if (opts?.firstDelta) entry.hasReceivedFirstDelta = true;
   if (opts?.clearPhase) entry.phase = null;
   else if (opts?.phaseFallback !== undefined) entry.phase = opts.phaseFallback;
@@ -221,6 +257,11 @@ export function readSessionRunPhaseSnapshot(
   const entry = activeRuns.get(sessionId);
   if (!entry) return { ...IDLE_SNAPSHOT, sessionId };
   const silentMs = Math.max(0, now - entry.lastActivityAtMs);
+  const thresholdMs = resolveStallThresholdMs({
+    phase: entry.phase?.phase,
+    channel: entry.lastChannel,
+    hasReceivedFirstDelta: entry.hasReceivedFirstDelta,
+  });
   return {
     sessionId,
     active: true,
@@ -228,7 +269,7 @@ export function readSessionRunPhaseSnapshot(
     lastActivityAtMs: entry.lastActivityAtMs,
     phase: entry.phase,
     hasReceivedFirstDelta: entry.hasReceivedFirstDelta,
-    stalled: entry.stalled || silentMs >= STREAM_STALL_MS,
+    stalled: entry.stalled || silentMs >= thresholdMs,
     elapsedSeconds: Math.floor(Math.max(0, now - entry.runStartedAtMs) / 1000),
     silentSeconds: Math.floor(silentMs / 1000),
   };

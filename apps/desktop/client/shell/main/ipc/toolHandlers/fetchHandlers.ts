@@ -7,24 +7,28 @@ import {
   type DocParserConfig,
   type SearchConfig,
 } from '@closure/shared-contracts';
-import { getLogger } from '../../logger';
-import { isShowcaseSandboxTarget } from '../showcaseExecutionPolicy';
-import { netFetch, readTextWithCap, ResearchNetworkError } from '../../research/netFetch';
-import { assertPublicHttpUrl, SsrfBlockedError, urlOrigin } from '../../research/netGuard';
-import { xSourceIdentity as xIdentity, type XPost } from '../../research/searchBoostXPipeline';
-import { runXSearch, type XSearchDeps } from '../../research/searchBoostXRunner';
-import { redditPermalinkIdentity } from '../../research/searchBoostRedditModel';
+import { getLogger } from '@closure/shell-core/logger';
+import { isShowcaseSandboxTarget } from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { netFetch, readTextWithCap, ResearchNetworkError } from '@closure/media-research/research/netFetch';
+import {
+  assertPublicHttpUrl,
+  SsrfBlockedError,
+  urlOrigin,
+} from '@closure/shell-core/research/netGuard';
+import { xSourceIdentity as xIdentity, type XPost } from '@closure/media-research/research/searchBoostXPipeline';
+import { runXSearch, type XSearchDeps } from '@closure/media-research/research/searchBoostXRunner';
+import { redditPermalinkIdentity } from '@closure/media-research/research/searchBoostRedditModel';
 import {
   runRedditRead,
   renderRedditReadMarkdown,
   redditPageReadBlockForUrl,
   refreshRedditReadEvidence,
   type RedditReadDeps,
-} from '../../research/searchBoostRedditRunner';
-import { readSearchConfig } from '../../research/searchConfig';
-import { readDocParserConfig } from '../../research/docParserConfigV2';
+} from '@closure/media-research/research/searchBoostRedditRunner';
+import { readSearchConfig } from '@closure/media-research/research/searchConfig';
+import { readDocParserConfig } from '@closure/media-research/research/docParserConfigV2';
 import { setResearchSessionAllowlist } from '../../research/researchSession';
-import { captureRenderedPage, type RenderCaptureOutcome } from '../../research/renderCapture';
+import { captureRenderedPage, type RenderCaptureOutcome } from '@closure/media-research/research/renderCapture';
 import {
   buildUrlCacheKey,
   getResearchCacheEntry,
@@ -43,7 +47,7 @@ import {
   SearchBoostPageError,
   type SearchBoostPageReadResult,
   type SearchBoostPageServiceDeps,
-} from '../../research/searchBoostPageService';
+} from '@closure/media-research/research/searchBoostPageService';
 import type { ToolHandler, ToolExecuteResponse } from './types';
 
 // ── Constants ──

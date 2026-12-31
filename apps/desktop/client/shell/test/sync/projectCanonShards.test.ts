@@ -14,7 +14,7 @@ import path from 'node:path';
 import YAML from 'yaml';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { projectDocumentSchema } from '@closure/shared-contracts';
-import { atomicWriteFileAsync, renameWithRetry } from '../../main/fs/asyncAtomicFs';
+import { atomicWriteFileAsync, renameWithRetry } from '@closure/storage-engine/fs/asyncAtomicFs';
 import {
   CANON_LAYOUT_VERSION,
   CANON_SHARD_FILES,
@@ -39,13 +39,13 @@ import {
 import {
   assertNotManagedProjectDocument,
   isManagedProjectDocumentPath,
-} from '../../main/ipc/managedProjectDocument';
+} from '@closure/storage-engine/ipc/managedProjectDocument';
 import {
   inferFileDomain,
   isCanonShardPath,
   mergeCanonShardYamlThreeWay,
   mergeShardedProjectThreeWay,
-} from '../../main/runtime/deepInquiry/branchStructuredMerge';
+} from '@closure/creative-domains/runtime/deepInquiry/branchStructuredMerge';
 
 function buildFullAllFieldsProject(name = 'Full Canon Book') {
   const base = createEmptyProjectDocument(name, 'novel', {
@@ -64,14 +64,9 @@ function buildFullAllFieldsProject(name = 'Full Canon Book') {
     presentationOrder: { chapter: 1, pos: storyTime },
     role: 'normal' as const,
   });
-
-  const doc = projectDocumentSchema.parse({
+  return projectDocumentSchema.parse({
     ...base,
-    narrative_domain: {
-      version: 1,
-      cardNodes: [{ cardId: 'char_1', nodeId: 'rn_1' }],
-      issues: [],
-    },
+    narrative_domain: { version: 1, cardNodes: [{ cardId: 'char_1', nodeId: 'rn_1' }], issues: [] },
     novel: {
       chapters: [
         {
@@ -267,12 +262,18 @@ function buildFullAllFieldsProject(name = 'Full Canon Book') {
       promise_registry: { version: 2, source: 'user', locked: false, dependsOn: [], stale: false },
     },
   });
-  return doc;
 }
 
+const writeMonolithicProjectYaml = (dir: string, doc: unknown) => {
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(
+    path.join(dir, 'project.yaml'),
+    YAML.stringify(projectDocumentSchema.parse(doc)),
+    'utf8',
+  );
+};
 describe('Wave 23A Lane 4: Option A+ Canon Shards, Frozen Read Cache, Async renameWithRetry & Sharded Merge', () => {
   let tmpDir: string;
-
   beforeEach(() => {
     tmpDir = path.join(
       os.tmpdir(),
@@ -282,7 +283,6 @@ describe('Wave 23A Lane 4: Option A+ Canon Shards, Frozen Read Cache, Async rena
     invalidateParsedProjectDocumentCache();
     resetParsedProjectDocumentCacheStats();
   });
-
   afterEach(() => {
     invalidateParsedProjectDocumentCache();
     rmSync(tmpDir, { recursive: true, force: true });
@@ -291,7 +291,7 @@ describe('Wave 23A Lane 4: Option A+ Canon Shards, Frozen Read Cache, Async rena
   it('1. migrates all 23 ProjectDocument fields losslessly with verified SHA-256 backup + atomic write and idempotent re-run', async () => {
     const projectDir = path.join(tmpDir, 'full-book');
     const doc = buildFullAllFieldsProject();
-    saveProject(projectDir, doc);
+    writeMonolithicProjectYaml(projectDir, doc);
 
     const monolithicBytes = readFileSync(path.join(projectDir, 'project.yaml'));
     const expectedSha = createHash('sha256').update(monolithicBytes).digest('hex');
@@ -366,7 +366,7 @@ describe('Wave 23A Lane 4: Option A+ Canon Shards, Frozen Read Cache, Async rena
     // Case A: meta.project_id === '00000'
     const dirA = path.join(tmpDir, 'sandbox-meta');
     const docA = createEmptyProjectDocument('Showcase A', 'novel', { project_id: '00000' });
-    saveProject(dirA, docA);
+    writeMonolithicProjectYaml(dirA, docA);
     const rawA = readFileSync(path.join(dirA, 'project.yaml'));
     const resA = await migrateProjectToCanonShards(dirA);
     expect(resA).toEqual({
@@ -380,7 +380,7 @@ describe('Wave 23A Lane 4: Option A+ Canon Shards, Frozen Read Cache, Async rena
 
     // Case B: explicit options.projectId === '00000'
     const dirB = path.join(tmpDir, 'sandbox-opt');
-    saveProject(dirB, createEmptyProjectDocument('Showcase B', 'novel'));
+    writeMonolithicProjectYaml(dirB, createEmptyProjectDocument('Showcase B', 'novel'));
     const resB = await migrateProjectToCanonShards(dirB, { projectId: '00000' });
     expect(resB).toEqual({
       status: 'skipped-sandbox',
@@ -391,7 +391,7 @@ describe('Wave 23A Lane 4: Option A+ Canon Shards, Frozen Read Cache, Async rena
 
     // Case C: showcase-sandbox/magical-girl-rice-shower path
     const dirC = path.join(tmpDir, 'showcase-sandbox', 'magical-girl-rice-shower');
-    saveProject(dirC, createEmptyProjectDocument('Showcase C', 'novel'));
+    writeMonolithicProjectYaml(dirC, createEmptyProjectDocument('Showcase C', 'novel'));
     const resC = await migrateProjectToCanonShards(dirC);
     expect(resC).toEqual({
       status: 'skipped-sandbox',
@@ -404,7 +404,7 @@ describe('Wave 23A Lane 4: Option A+ Canon Shards, Frozen Read Cache, Async rena
   it('3. pure-read loadProject / loadProjectReadonly / loadProjectAsync perform ZERO disk writes on monolithic and sharded projects', async () => {
     const legacyDir = path.join(tmpDir, 'legacy-pure-read');
     const doc = buildFullAllFieldsProject('Legacy Pure Read');
-    saveProject(legacyDir, doc);
+    writeMonolithicProjectYaml(legacyDir, doc);
     const beforeFiles = readdirSync(legacyDir).sort();
     const beforeStat = statSync(path.join(legacyDir, 'project.yaml'));
 
@@ -422,7 +422,7 @@ describe('Wave 23A Lane 4: Option A+ Canon Shards, Frozen Read Cache, Async rena
   it('4. dirty-shard write-through writes ONLY modified shards and leaves untouched shards with identical mtime/ino', async () => {
     const projectDir = path.join(tmpDir, 'dirty-shard-proof');
     const doc = buildFullAllFieldsProject('Dirty Shard Book');
-    saveProject(projectDir, doc);
+    writeMonolithicProjectYaml(projectDir, doc);
     const mig = await migrateProjectToCanonShards(projectDir);
     expect(mig.status).toBe('migrated');
 
@@ -724,15 +724,15 @@ describe('Wave 23A Lane 4: Option A+ Canon Shards, Frozen Read Cache, Async rena
 
     // Measure monolithic save latency vs sharded dirty-shard save latency + frozen cache hit latency
     const monoDir = path.join(tmpDir, 'large-book-mono');
-    saveProject(monoDir, doc);
+    writeMonolithicProjectYaml(monoDir, doc);
     const monoT0 = performance.now();
     for (let i = 0; i < 5; i += 1) {
       doc.meta.version += 1;
-      saveProject(monoDir, doc);
+      writeMonolithicProjectYaml(monoDir, doc);
     }
     const monoSaveMs = (performance.now() - monoT0) / 5;
 
-    saveProject(projectDir, doc);
+    writeMonolithicProjectYaml(projectDir, doc);
     const monolithicSize = statSync(path.join(projectDir, 'project.yaml')).size;
     expect(monolithicSize).toBeGreaterThan(150_000);
 
@@ -813,7 +813,7 @@ describe('Wave 23A Lane 4: Option A+ Canon Shards, Frozen Read Cache, Async rena
     // Remove narrative_domain to exercise the real cold-cache upgrade write path.
     const { narrative_domain: _dropped, ...withoutNwm } = full;
     const preUpgradeDoc = projectDocumentSchema.parse(withoutNwm);
-    saveProject(projectDir, preUpgradeDoc);
+    writeMonolithicProjectYaml(projectDir, preUpgradeDoc);
 
     const mig = await migrateProjectToCanonShards(projectDir);
     expect(mig.status).toBe('migrated');

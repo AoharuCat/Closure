@@ -11,6 +11,8 @@ import { MarkdownEditor } from './file-editor/MarkdownEditor';
 import { CodeEditor } from './file-editor/CodeEditor';
 import { ReadOnlyPreview } from './file-editor/ReadOnlyPreview';
 import { SourceModeBanner } from './SourceModeBanner';
+import type { CharacterLoreCognitionOverlay } from './characterLoreHoverExtension';
+import type { ReviewHighlightQuote } from './TiptapEditor';
 
 // File-tab IDs are process-local and unique. Keep the source route across editor remounts, too.
 const sourceRangeTabs = new Set<string>();
@@ -32,9 +34,13 @@ export function isManagedProjectDocumentUiPath(fileName: string, filePath: strin
 export function TextFileEditor({
   file,
   hideOutline = false,
+  reviewHighlightQuotes,
+  cognitionByCardId,
 }: {
   file: FileTab;
   hideOutline?: boolean;
+  reviewHighlightQuotes?: readonly ReviewHighlightQuote[];
+  cognitionByCardId?: Readonly<Record<string, CharacterLoreCognitionOverlay>>;
 }) {
   const ext = getFileExtension(file.name);
   const isManagedProjectDocument = isManagedProjectDocumentUiPath(file.name, file.path);
@@ -80,5 +86,13 @@ export function TextFileEditor({
     );
   }
   if (sourceRangeTabs.has(file.id)) return <CodeEditor key={file.id} file={file} />;
-  return <MarkdownEditor key={file.id} file={file} hideOutline={hideOutline} />;
+  return (
+    <MarkdownEditor
+      key={file.id}
+      file={file}
+      hideOutline={hideOutline}
+      reviewHighlightQuotes={reviewHighlightQuotes}
+      cognitionByCardId={cognitionByCardId}
+    />
+  );
 }

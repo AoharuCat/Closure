@@ -5,8 +5,6 @@ import {
   Field,
   FluentIcon,
   Input,
-  MessageBar,
-  MessageBarBody,
   Select,
   Textarea,
 } from '../../shared/components/fluent';
@@ -26,6 +24,7 @@ import type { NovelChapterMeta } from '../../shared/store/novelChapterTypes';
 import { sameProjectPath } from '../../shared/store/projectRunBusy';
 import { clampPercent, localizeCocreationError } from './helpers';
 import './cocreation.css';
+import { AlertBanner } from '../../shared/components/feedback';
 
 export interface ForeshadowGanttChartProps {
   projectPath?: string;
@@ -416,9 +415,9 @@ export function ForeshadowGanttChart({
       </div>
 
       {error && (
-        <MessageBar intent="error" layout="multiline" role="alert">
-          <MessageBarBody>{error}</MessageBarBody>
-        </MessageBar>
+        <AlertBanner intent="error" role="alert">
+          {error}
+        </AlertBanner>
       )}
 
       {showForm && !readOnly && (
@@ -567,7 +566,9 @@ export function ForeshadowGanttChart({
                   '--gantt-width': `${clampPercent(row.widthPercent)}%`,
                 } as CSSProperties;
                 return (
-                  <button
+                  <Button
+                    appearance="transparent"
+                    size="small"
                     key={row.itemId}
                     type="button"
                     className={`cc-gantt__row${selected ? ' cc-gantt__row--selected' : ''}`}
@@ -600,7 +601,7 @@ export function ForeshadowGanttChart({
                         })}
                       </span>
                     </span>
-                  </button>
+                  </Button>
                 );
               })}
             </div>

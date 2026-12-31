@@ -3,8 +3,11 @@ import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import type { SceneEdge, SceneGraph } from '@closure/shared-contracts';
 import { useAppStore } from '../../shared/store/appStore';
+import { useStructureStore } from '../../shared/store/structureStore';
+import { useAtlasEcosystemStore } from '../../shared/store/atlasEcosystemStore';
+import { useWorldStateStore } from '../../shared/store/worldStateStore';
 import { hasActiveBlockingModal, useModalStackStore } from '../../shared/store/modalStackStore';
-import { isProjectRunActive } from '../../shared/store/agentSessionSlice';
+import { isProjectRunActive } from '../../shared/store/agentSessionHelpers';
 import { useI18n } from '../../shared/i18n/useI18n';
 import {
   Button,
@@ -19,13 +22,12 @@ import { PanelBody, PanelShell, PanelToolbar } from '../../shared/components/pan
 import { ContentTransition, SlideIn } from '../../shared/components/motion';
 import { ResizeHandle } from '../../shared/components/ResizeHandle';
 import { SceneTimePlanEditor } from './SceneTimePlanEditor';
-import { useSpatialValidationEnabled } from './ValidationOverlay';
-import { isSceneGraphLike } from './layout';
+import { useSpatialValidationEnabled } from './stream/analysisLensModel';
+import { isSceneGraphLike } from './stream/sceneGraphGuards';
 import { buildAddEdgeAction, clampStoryTime } from './sceneGraphEditModel';
 import { useSceneGraphEdit } from './useSceneGraphEdit';
 import { useSceneDetailDerived } from './useSceneDetailDerived';
 import { flashSceneElement, locateScrollBehavior } from './sceneFlash';
-import { isInCollapsedZone, preferVisibleInstance, revealStructureTarget } from './structureZones';
 import {
   SCENE_DETAIL_TABS,
   resizeSceneDetailPaneBy,
@@ -77,12 +79,14 @@ export {
  * 挂载点应常驻（W10b 在 `.structure-layout` 里无条件渲染）：点击来源记录与
  * Esc / 空白关闭的监听随组件存活，栏本身按选中条件渲染。
  */
-export function SceneDetailPane() {
-  const { sceneGraph, selectedNodeId, setSelectedNodeId } = useAppStore(
+export function SceneDetailPane({ isActive = true }: { isActive?: boolean } = {}) {
+  const sceneGraph = useAppStore((s) =>
+    isSceneGraphLike(s.creativeFields.scene_graph)
+      ? (s.creativeFields.scene_graph as SceneGraph)
+      : undefined,
+  );
+  const { selectedNodeId, setSelectedNodeId } = useStructureStore(
     useShallow((s) => ({
-      sceneGraph: isSceneGraphLike(s.creativeFields.scene_graph)
-        ? (s.creativeFields.scene_graph as SceneGraph)
-        : undefined,
       selectedNodeId: s.selectedNodeId,
       setSelectedNodeId: s.setSelectedNodeId,
     })),
@@ -90,9 +94,7 @@ export function SceneDetailPane() {
   const tourActive = useTourStore((s) => s.active);
 
   useEffect(() => {
-    if (tourActive && selectedNodeId !== null) {
-      setSelectedNodeId(null);
-    }
+    if (tourActive && selectedNodeId !== null) setSelectedNodeId(null);
   }, [tourActive, selectedNodeId, setSelectedNodeId]);
 
   // 选中节点从图里消失（agent patch 删除 / 切项目部分水合）→ 自动关闭。
@@ -128,10 +130,11 @@ export function SceneDetailPane() {
   }, [selectedNodeId]);
 
   useEffect(() => {
+    if (!isActive) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented) return;
       if (useModalStackStore.getState().hasAnyModal() || hasActiveBlockingModal()) return;
-      if (useAppStore.getState().selectedNodeId === null) return;
+      if (useStructureStore.getState().selectedNodeId === null) return;
       const target = e.target instanceof Element ? e.target : null;
       if (target?.closest(ESC_IGNORE_SELECTOR)) return;
       setSelectedNodeId(null);
@@ -146,7 +149,7 @@ export function SceneDetailPane() {
         if (target.closest('[data-skeleton="workbench"]')) regionRef.current = 'workbench';
         else if (target.closest('[data-skeleton="causal"]')) regionRef.current = 'causal';
       }
-      if (useAppStore.getState().selectedNodeId === null) return;
+      if (useStructureStore.getState().selectedNodeId === null) return;
       if (isBlankCanvasTarget(target)) setSelectedNodeId(null);
     };
     window.addEventListener('keydown', onKey);
@@ -155,7 +158,7 @@ export function SceneDetailPane() {
       window.removeEventListener('keydown', onKey);
       document.removeEventListener('click', onClick, true);
     };
-  }, [setSelectedNodeId]);
+  }, [setSelectedNodeId, isActive]);
 
   const display = node ?? lastNode;
   if (tourActive || !sceneGraph || !display) return null;
@@ -209,8 +212,7 @@ const SceneDetailPaneView = forwardRef<HTMLElement, ViewProps>(function SceneDet
     atlasContinuityIssues,
     focusWorldMap,
     worldSimDashboard,
-    setProjectTreeOpen,
-    setActiveSidebarPanel,
+    setActivePage,
     setWorldActiveTab,
     loadWorldSimDashboard,
   } = useShallowSelect();
@@ -405,28 +407,14 @@ const SceneDetailPaneView = forwardRef<HTMLElement, ViewProps>(function SceneDet
 
   const handleLocate = () => {
     const escaped = escapeSelector(node.id);
-    const doc = window.document;
-    const scoped = doc.querySelector(
-      `[data-skeleton="${openerRefs.region.current}"] [data-node-id="${escaped}"]`,
-    );
-    const opener = openerRefs.opener.current;
-    const openerOfNode =
-      opener !== null && opener.getAttribute('data-node-id') === node.id ? opener : null;
-    const visible = (el: Element | null) => (el !== null && !isInCollapsedZone(el) ? el : null);
-    const cell =
-      visible(scoped) ??
-      visible(openerOfNode) ??
-      preferVisibleInstance(doc.querySelectorAll(`[data-node-id="${escaped}"]`)) ??
-      scoped ??
-      openerOfNode;
-    revealStructureTarget(cell, (el) => {
-      el.scrollIntoView?.({
-        block: 'nearest',
-        inline: 'nearest',
-        behavior: locateScrollBehavior(),
-      });
-      flashSceneElement(el, 'locate');
+    const cell = window.document.querySelector(`[data-node-id="${escaped}"]`);
+    if (!cell) return;
+    cell.scrollIntoView?.({
+      block: 'nearest',
+      inline: 'nearest',
+      behavior: locateScrollBehavior(),
     });
+    flashSceneElement(cell, 'locate');
   };
 
   const handleCopyId = () => {
@@ -638,8 +626,7 @@ const SceneDetailPaneView = forwardRef<HTMLElement, ViewProps>(function SceneDet
                   onBindDisguiser={handleBindDisguiser}
                   onWriteScenePatch={writeScenePatch}
                   onOpenUndercurrentClock={() => {
-                    setProjectTreeOpen(true);
-                    setActiveSidebarPanel('world');
+                    setActivePage('world_sandbox');
                     setWorldActiveTab('undercurrent');
                     void loadWorldSimDashboard();
                   }}
@@ -690,6 +677,8 @@ const SceneDetailPaneView = forwardRef<HTMLElement, ViewProps>(function SceneDet
                   resolvedLocale={resolvedLocale}
                   swallowEscape={swallowEscape}
                   onWriteScenePatch={writeScenePatch}
+                  twistAudit={twistAudit}
+                  onBindDisguiser={handleBindDisguiser}
                   fieldId={fieldId}
                   t={t}
                 />
@@ -723,7 +712,7 @@ const SceneDetailPaneView = forwardRef<HTMLElement, ViewProps>(function SceneDet
 // ── store selector ──
 
 function useShallowSelect() {
-  return useAppStore(
+  const app = useAppStore(
     useShallow((s) => ({
       sceneGraph: isSceneGraphLike(s.creativeFields.scene_graph)
         ? (s.creativeFields.scene_graph as SceneGraph)
@@ -732,24 +721,36 @@ function useShallowSelect() {
       episodeOutlines: s.creativeFields.episode_outlines as EpisodeOutline[] | undefined,
       rawAssetCards: s.creativeFields.asset_cards,
       rawPromiseRegistry: s.creativeFields.promise_registry,
-      setSelectedNodeId: s.setSelectedNodeId,
       sendAgentMessage: s.sendAgentMessage,
       resolvedLocale: s.resolvedLocale,
-      drawerTitleFocus: s.drawerTitleFocus,
-      setDrawerTitleFocus: s.setDrawerTitleFocus,
       agentRunActive: isProjectRunActive(s),
-      validationOverlayOn: s.overlayToggles.validation,
-      setOverlayToggles: s.setOverlayToggles,
       novelChapters: s.novelChapters,
       currentProject: s.currentProject,
+      focusWorldMap: s.focusWorldMap,
+      setActivePage: s.setActivePage,
+    })),
+  );
+  const structure = useStructureStore(
+    useShallow((s) => ({
+      setSelectedNodeId: s.setSelectedNodeId,
+      drawerTitleFocus: s.drawerTitleFocus,
+      setDrawerTitleFocus: s.setDrawerTitleFocus,
+      validationOverlayOn: s.overlayToggles.validation,
+      setOverlayToggles: s.setOverlayToggles,
+    })),
+  );
+  const atlas = useAtlasEcosystemStore(
+    useShallow((s) => ({
       atlasSnapshot: s.atlasSnapshot,
       atlasContinuityIssues: s.atlasContinuityIssues,
-      focusWorldMap: s.focusWorldMap,
+    })),
+  );
+  const world = useWorldStateStore(
+    useShallow((s) => ({
       worldSimDashboard: s.worldSimDashboard,
-      setProjectTreeOpen: s.setProjectTreeOpen,
-      setActiveSidebarPanel: s.setActiveSidebarPanel,
       setWorldActiveTab: s.setWorldActiveTab,
       loadWorldSimDashboard: s.loadWorldSimDashboard,
     })),
   );
+  return { ...app, ...structure, ...atlas, ...world };
 }

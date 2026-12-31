@@ -1,8 +1,8 @@
 import type { IpcMainInvokeEvent } from 'electron';
 import path from 'node:path';
 import { foldPathForDenyOrKey } from '@closure/shared-contracts';
-import { emitClassifiedTaskFailureIncident } from '../observability/incidentSink';
-import { registerGuardedIpc } from '../security/guardedIpc';
+import { emitClassifiedTaskFailureIncident } from '@closure/shell-core/observability/incidentSink';
+import { createDomainActionRegistrar } from '../security/domainAction';
 import {
   assertNotShowcaseSandboxBilling,
   assertNotShowcaseSandboxWrite,
@@ -12,7 +12,7 @@ import {
   resolveExecutionPolicy,
   resolveProjectEffectiveRatingTrack,
   resolveSenderWatchedProjectDirSafe,
-} from './showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { canManageAuthorDualTrackProject } from './dualTrackShellHelpers';
 import type {
   DeconApproveReviewResult,
@@ -69,16 +69,23 @@ import {
   listDeconReviews,
   listEffectiveDeconEntitiesWithAudit,
   upsertDeconReview,
-} from '../db/closure-decon';
-import { listDeconCanonEntries } from '../db/closure-canon';
-import { buildChapterHeadings, chapterShortLabel } from '../db/chapterHeadings';
+} from '@closure/storage-engine/db/closure-decon';
+import { listDeconCanonEntries } from '@closure/storage-engine/db/closure-canon';
+import {
+  buildChapterHeadings,
+  chapterShortLabel,
+} from '@closure/storage-engine/db/chapterHeadings';
 import {
   captureGlobalMaterialAuthorizationForMainFrame,
   getMaterialRow,
 } from '../db/materialIndexer';
 import type { CapturedGlobalMaterialAuthorization } from '../runtime/piDurable/globalMaterialOwner';
-import { getProject, getProjectById, listProjects } from '../db/projectRepository';
-import { getLogger } from '../logger';
+import {
+  getProject,
+  getProjectById,
+  listProjects,
+} from '@closure/storage-engine/db/projectRepository';
+import { getLogger } from '@closure/shell-core/logger';
 import {
   DECON_INTERRUPTED_NOTE,
   checkDeconJobFreshness,
@@ -95,7 +102,7 @@ import {
   DECON_THINKING_TOKEN_FACTOR,
   estimateDeconCost,
   type DeconEstimateThinkingSlot,
-} from '../decon/deconBudget';
+} from '@closure/creative-domains/decon/deconBudget';
 import {
   cancelInflightDeconPipeline,
   DeconJobGoneError,
@@ -107,7 +114,7 @@ import {
   registerInflightDeconPipeline,
   type DeconPipelineHandle,
 } from '../decon/deconRun';
-import type { DeconGenerateText } from '../decon/deconLlmCore';
+import type { DeconGenerateText } from '@closure/creative-domains/decon/deconLlmCore';
 import {
   prepareDeconNativeOperation,
   cancelDeconNativeOperation,
@@ -117,7 +124,7 @@ import {
 import { runDeconP1a } from '../decon/p1Dictionary';
 import { runDeconP1b } from '../decon/p1Extract';
 import { runDeconP1c } from '../decon/p1Aggregate';
-import { getEffectiveDeconDictionary, listEffectiveDeconEntities } from '../decon/p1ScopedStore';
+import { getEffectiveDeconDictionary, listEffectiveDeconEntities } from '@closure/creative-domains/decon/p1ScopedStore';
 import { runDeconP2 } from '../decon/p2Canon';
 import { runDeconP3a } from '../decon/p3Label';
 import {
@@ -140,10 +147,10 @@ import {
   runDeconP5SceneAnnotation,
 } from '../decon/p5Output';
 import { runDeconP6 } from '../decon/p6Craft';
-import { getScopePrefs } from '../imageStudio/communityDictionaryDownloader';
+import { getScopePrefs } from '@closure/media-research/imageStudio/communityDictionaryDownloader';
 import { sendDeconProgress } from './deconNotify';
-import { readTaskModelSlots } from './configIpc';
-import { assertSafePath, assertWithinProject } from './pathGuard';
+import { readTaskModelSlots } from '@closure/shell-core/config/taskModelSlots';
+import { assertSafePath, assertWithinProject } from '@closure/shell-core/core/pathGuard';
 import {
   coerceDeconBudget,
   coerceDeconCreateInput,
@@ -160,7 +167,7 @@ import {
 } from './deconQueryIpc';
 import { registerDeconEntityOverrideIpc } from './deconEntityOverrideIpc';
 import { registerDeconLocalExportIpc } from './deconLocalExport';
-import { getDb } from '../db/index';
+import { getDb } from '@closure/storage-engine/db';
 
 function errMsg(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -1983,102 +1990,43 @@ function extractDeconShowcaseTarget(event: IpcMainInvokeEvent | undefined, input
 export function registerDeconIpc(): void {
   const handlers = createDeconIpcHandlers();
   registeredDeconHandlers = handlers;
-  const extractTarget = (input: unknown) => extractDeconShowcaseTarget(undefined, input);
-
-  registerGuardedIpc('decon:create', {
-    frame: 'main',
-    sandboxPolicy: 'deny-showcase-billing',
-    extractSandboxTarget: extractTarget,
-    handler: (e, input: unknown) => {
-      assertNotShowcaseSandboxBilling(extractDeconShowcaseTarget(e, input));
-      return handlers.createDecon(input, e);
-    },
-  });
-  registerGuardedIpc('decon:start', {
-    frame: 'main',
-    extractSandboxTarget: extractTarget,
-    handler: (e, input: unknown) => {
-      assertNotShowcaseSandboxBilling(extractDeconShowcaseTarget(e, input));
-      return handlers.startDecon(input, e);
-    },
-  });
-  registerGuardedIpc('decon:pause', {
-    frame: 'main',
-    extractSandboxTarget: extractTarget,
-    handler: (e, input: unknown) => {
-      assertNotShowcaseSandboxWrite(extractDeconShowcaseTarget(e, input));
-      return handlers.pauseDecon(input, e);
-    },
-  });
-  registerGuardedIpc('decon:cancel', {
-    frame: 'main',
-    extractSandboxTarget: extractTarget,
-    handler: (e, input: unknown) => {
-      assertNotShowcaseSandboxWrite(extractDeconShowcaseTarget(e, input));
-      return handlers.cancelDecon(input, e);
-    },
-  });
-  registerGuardedIpc('decon:delete', {
-    frame: 'main',
-    extractSandboxTarget: extractTarget,
-    handler: (e, input: unknown) => {
-      assertNotShowcaseSandboxWrite(extractDeconShowcaseTarget(e, input));
-      return handlers.deleteDecon(input, e);
-    },
-  });
-  registerGuardedIpc('decon:get', {
-    frame: 'main',
-    handler: (e, input: unknown) => handlers.getDecon(input, e),
-  });
-  registerGuardedIpc('decon:list', {
-    frame: 'main',
-    handler: (e, input: unknown) => handlers.listDecon(input, e),
-  });
-  registerGuardedIpc('decon:approve-review', {
-    frame: 'main',
-    sandboxPolicy: 'deny-showcase-billing',
-    extractSandboxTarget: extractTarget,
-    handler: (e, input: unknown) => {
-      assertNotShowcaseSandboxBilling(extractDeconShowcaseTarget(e, input));
-      return handlers.approveDeconReview(input, e);
-    },
-  });
-  registerGuardedIpc('decon:confirm-rerun', {
-    frame: 'main',
-    extractSandboxTarget: extractTarget,
-    handler: (e, input: unknown) => {
-      assertNotShowcaseSandboxBilling(extractDeconShowcaseTarget(e, input));
-      return handlers.confirmRerunDecon(input, e);
-    },
-  });
-  registerGuardedIpc('decon:products', {
-    frame: 'main',
-    handler: (e, input: unknown) => handlers.productsDecon(input, e),
-  });
-  registerGuardedIpc('decon:reports', {
-    frame: 'main',
-    handler: (e, input: unknown) => handlers.reportsDecon(input, e),
-  });
-  registerGuardedIpc('decon:export-style', {
-    frame: 'main',
-    extractSandboxTarget: extractTarget,
-    handler: (e, input: unknown) => {
-      assertNotShowcaseSandboxWrite(extractDeconShowcaseTarget(e, input));
-      return handlers.exportStyleDecon(input, e);
-    },
-  });
-  registerGuardedIpc('decon:list-plot-ruler-sources', {
-    frame: 'main',
-    handler: (e, input: unknown) => handlers.listPlotRulerSourcesDecon(input, e),
-  });
-  registerGuardedIpc('decon:export-plot-ruler', {
-    frame: 'main',
-    extractSandboxTarget: extractTarget,
-    handler: (e, input: unknown) => {
-      assertNotShowcaseSandboxWrite(extractDeconShowcaseTarget(e, input));
-      return handlers.exportPlotRulerDecon(input, e);
-    },
-  });
+  const reg = createDomainActionRegistrar({ frame: 'main', auth: 'optional-project-bound' });
+  const resolveProjectTarget = (input: unknown) => {
+    const t = extractDeconShowcaseTarget(undefined, input);
+    const str = (v: unknown) => (typeof v === 'string' ? v : undefined);
+    return {
+      projectId: str(t.projectId),
+      projectPath: str(t.projectPath),
+      projectDir: str(t.projectDir),
+    };
+  };
+  const act = (
+    channel: string,
+    sandboxWrite: 'allow' | 'write' | 'billing',
+    fn: (input: unknown, e: IpcMainInvokeEvent) => unknown,
+  ) =>
+    reg.action({
+      channel,
+      sandboxWrite,
+      resolveProjectTarget,
+      handler: ({ event }, input: unknown) => fn(input, event),
+    });
+  act('decon:create', 'billing', (input, e) => handlers.createDecon(input, e));
+  act('decon:start', 'billing', (input, e) => handlers.startDecon(input, e));
+  act('decon:pause', 'write', (input, e) => handlers.pauseDecon(input, e));
+  act('decon:cancel', 'write', (input, e) => handlers.cancelDecon(input, e));
+  act('decon:delete', 'write', (input, e) => handlers.deleteDecon(input, e));
+  act('decon:get', 'allow', (input, e) => handlers.getDecon(input, e));
+  act('decon:list', 'allow', (input, e) => handlers.listDecon(input, e));
+  act('decon:approve-review', 'billing', (input, e) => handlers.approveDeconReview(input, e));
+  act('decon:confirm-rerun', 'billing', (input, e) => handlers.confirmRerunDecon(input, e));
+  act('decon:products', 'allow', (input, e) => handlers.productsDecon(input, e));
+  act('decon:reports', 'allow', (input, e) => handlers.reportsDecon(input, e));
+  act('decon:export-style', 'write', (input, e) => handlers.exportStyleDecon(input, e));
+  act('decon:list-plot-ruler-sources', 'allow', (input, e) =>
+    handlers.listPlotRulerSourcesDecon(input, e),
+  );
+  act('decon:export-plot-ruler', 'write', (input, e) => handlers.exportPlotRulerDecon(input, e));
   const sliceDeps = {
     resolveAuthoritativeContext: resolveDeconAuthoritativeContext,
     authorizeJob: authorizeDeconJobForContext,

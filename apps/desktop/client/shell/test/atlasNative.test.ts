@@ -4,15 +4,15 @@ import { expect, it, vi } from 'vitest';
 import { saveProject } from '../main/sync';
 import { createEmptyAtlas, serializeAtlasDocument } from '@closure/shared-contracts/atlas';
 import { buildNativeReadContext, nativeReadContextSchema } from '@closure/shared-contracts';
-import { AtlasProjectStorage } from '../main/atlas/projectStorage';
+import { AtlasProjectStorage } from '@closure/creative-domains/atlas/projectStorage';
 import { fixture } from './atlasNative.fixture';
-import { withProjectLock, isProjectLockHeld } from '../main/fs/projectWriteLock';
+import { withProjectLock, isProjectLockHeld } from '@closure/storage-engine/fs/projectWriteLock';
 import * as watcher from '../main/fs/projectWatcher';
-import { assertSafePath, assertWithinProject } from '../main/ipc/pathGuard';
-import { captureAuthorizedNativeProject } from '../main/ipc/nativeProjectAuthority';
+import { assertSafePath, assertWithinProject } from '@closure/shell-core/core/pathGuard';
+import { captureAuthorizedNativeProject } from '../main/core/nativeProjectAuthority';
 import { nativeSourceHash } from '../main/runtime/piDurable/nativeOperationTool';
-import { DEFAULT_SINGLE_INSTANCE_LEASE_MS } from '../main/runtime/piDurable/ownerFence';
-import { withNativeReadonlySnapshot } from '../main/runtime/piDurable/nativeReadonlySnapshot';
+import { DEFAULT_SINGLE_INSTANCE_LEASE_MS } from '@closure/pi-runtime-host/runtime/piDurable/ownerFence';
+import { withNativeReadonlySnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlySnapshot';
 import { ensureDialogueHost } from '../main/runtime/piDurable/dialogueHostRegistry';
 
 it('native read -> author save -> confirmed receipt -> fresh runtime reopen -> selective undo and redo use zero model attempts', async () => {
@@ -358,7 +358,16 @@ it('actual Host installation and explicit Main refresh keep final guards readonl
     ...before,
     lease_expires_at_ms: tick + DEFAULT_SINGLE_INSTANCE_LEASE_MS,
   });
+  const beforeReadRows = withNativeReadonlySnapshot(f.root, (tx) => ({
+    conversations: tx.allSync('SELECT id FROM conversations').length,
+    entries: tx.allSync('SELECT id FROM entries').length,
+  }));
   const captured = await atlas.openAuthoredRead();
+  const afterReadRows = withNativeReadonlySnapshot(f.root, (tx) => ({
+    conversations: tx.allSync('SELECT id FROM conversations').length,
+    entries: tx.allSync('SELECT id FROM entries').length,
+  }));
+  expect(afterReadRows).toEqual(beforeReadRows);
   const built = buildNativeReadContext({
     selection: { version: 1, hBoundary: 'whole-book-author-plan', pov: 'author' },
     projectPath: captured.projectPath,

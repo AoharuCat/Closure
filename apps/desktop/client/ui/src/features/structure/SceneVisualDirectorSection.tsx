@@ -9,6 +9,7 @@ import { Badge, Button, FluentIcon } from '../../shared/components/fluent';
 import { useVisualHostHydration } from '../../shared/hooks/useVisualHostHydration';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
+import { useVisualStudioStore } from '../../shared/store/visualStudioStore';
 import { studioMediaUrl } from '../editor/visualAssets/studio/studioMediaUrl';
 import { formatVisualDirectorCandidateRationale } from '../editor/visualAssets/studio/visualDirectorI18n';
 
@@ -29,7 +30,11 @@ export function matchSceneVisualState(options: {
   const activeAssets = options.visualAssets.filter(
     (a) => !a.deletedAt && a.blurOverride !== 'force_blur' && a.rail !== 'adult_only',
   );
+  // Prefer explicit sceneId binding when present before falling back to path substring matching.
   const adoptedAsset =
+    activeAssets.find(
+      (a) => (a as VisualAssetRecord & { sceneId?: string }).sceneId === options.nodeId,
+    ) ??
     activeAssets.find((a) => `${a.assetId} ${a.relativePath}`.toLowerCase().includes(normNode)) ??
     (normEp
       ? activeAssets.find((a) => {
@@ -98,22 +103,24 @@ export function SceneVisualDirectorSection({
   projectId,
 }: SceneVisualDirectorSectionProps) {
   useVisualHostHydration({ projectId: projectId ?? null, projectPath: projectPath ?? null });
+  const { resolvedLocale, setActivePage } = useAppStore(
+    useShallow((s) => ({
+      resolvedLocale: s.resolvedLocale,
+      setActivePage: s.setActivePage,
+    })),
+  );
   const {
-    resolvedLocale,
     visualAssets,
     visualDirectorPlan,
     visualDirectorPolicy,
     setVisualActiveStudioTab,
-    setActivePage,
     dismissVisualDirectorCandidate,
-  } = useAppStore(
+  } = useVisualStudioStore(
     useShallow((s) => ({
-      resolvedLocale: s.resolvedLocale,
       visualAssets: s.visualAssets,
       visualDirectorPlan: s.visualDirectorPlan,
       visualDirectorPolicy: s.visualDirectorPolicy,
       setVisualActiveStudioTab: s.setVisualActiveStudioTab,
-      setActivePage: s.setActivePage,
       dismissVisualDirectorCandidate: s.dismissVisualDirectorCandidate,
     })),
   );

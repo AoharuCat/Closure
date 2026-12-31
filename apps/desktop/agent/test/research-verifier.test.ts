@@ -12,6 +12,7 @@ import {
   createResearchVerifier,
   mapVerdictToOutcome,
   resolveAnchorStoryTime,
+  VERIFIER_COMPLETE_BRIEF_MAX_ROUNDS,
   VERIFIER_MAX_ROUNDS,
   VERIFIER_TOOL_IDS,
   type VerifierAmmo,
@@ -351,8 +352,34 @@ describe('createResearchVerifier — 核实子循环', () => {
     }
   });
 
-  it('VERIFIER_MAX_ROUNDS 缺省 = 20（独立保险丝）', () => {
-    expect(VERIFIER_MAX_ROUNDS).toBe(20);
+  it('VERIFIER_MAX_ROUNDS 收紧至 8，完整任务卡收紧至 4，并引导单轮并行批量抽查', async () => {
+    expect(VERIFIER_MAX_ROUNDS).toBe(8);
+    expect(VERIFIER_COMPLETE_BRIEF_MAX_ROUNDS).toBe(4);
+
+    const seenBudgets: number[] = [];
+    const seenPrompts: string[] = [];
+    const mockCreateLoop = vi.fn(async () => ({
+      loop: (args: { budget: number }) => async (req: { userPrompt: string }) => {
+        seenBudgets.push(args.budget);
+        seenPrompts.push(req.userPrompt);
+        return {
+          status: 'stopped' as const,
+          content: `${JSON.stringify(passVerdict())}\n<VERIFICATION_VERDICT_READY>`,
+          messages: [],
+          rounds: 1,
+        };
+      },
+    }));
+
+    const verifier = createResearchVerifier({
+      ...makeVerifierDeps(vi.fn() as unknown as GenerateFn),
+      createNativeLoop: mockCreateLoop as never,
+    });
+    await verifier(verifyInput({ chapterBrief: { goal: '抵达 B 城' } }));
+    await verifier(verifyInput({ chapterBrief: {} }));
+
+    expect(seenBudgets).toEqual([4, 8]);
+    expect(seenPrompts[0]).toContain('并行批量');
   });
 
   it('stablePrefix 携任务卡+简报+弹药 → verdict 收束 → pass outcome', async () => {
@@ -501,7 +528,7 @@ describe('createResearchVerifier — 核实子循环', () => {
     expect(outA.kind).toBe(outB.kind);
   });
 
-  it('fetchAmmo seam 注入生效（弹药来自机械统计，随请求递入非核实期自算）', async () => {
+  it('fetchAmmo seam 注入生效（弹药来自机械统计，随请求递入非核实期自算；弹药降级不把 4/4 pass 误降级为 degraded）', async () => {
     const fetchAmmo = vi.fn(
       async (): Promise<VerifierAmmo> => ({
         intervals: [],
@@ -515,10 +542,13 @@ describe('createResearchVerifier — 核实子循环', () => {
         textRound(`${JSON.stringify(passVerdict())}\n<VERIFICATION_VERDICT_READY>`),
       );
     const verifier = createResearchVerifier(makeVerifierDeps(generate, { fetchAmmo }));
-    await verifier(verifyInput({ episodeId: 'ep-42' }));
+    const outcome = await verifier(verifyInput({ episodeId: 'ep-42' }));
     expect(fetchAmmo).toHaveBeenCalledTimes(1);
     expect(fetchAmmo.mock.calls[0][0].episodeId).toBe('ep-42');
-    // 降级注记进稳定前缀（弹药部分不可得可见）。
+    // 降级注记进稳定前缀（弹药部分不可得可见），但绝不把已核实 4/4 pass 降级为 degraded:true。
     expect(generate.mock.calls[0][0][0].content).toContain('世界状态查询不可用');
+    expect(generate.mock.calls[0][0].at(-1)?.content ?? '').toContain('archive_issues');
+    expect(outcome).toEqual({ kind: 'pass', verdict: passVerdict() });
+    expect('degraded' in outcome).toBe(false);
   });
 });

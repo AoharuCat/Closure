@@ -15,27 +15,27 @@ vi.mock('electron', () => ({
   BrowserWindow: { getAllWindows: () => [] },
   app: { isPackaged: false },
 }));
-import * as factory from '../../main/runtime/piDurable/factory';
+import * as factory from '@closure/pi-runtime-host/runtime/piDurable/factory';
 import * as service from '../../main/research/documentParseService';
-import { createDocumentParseNativeStore } from '../../main/research/documentParseNativeStore';
+import { createDocumentParseNativeStore } from '@closure/media-research/research/documentParseNativeStore';
 import {
   newDocumentParseJob,
   type DocumentParseOriginal,
-} from '../../main/research/documentParseJob';
-import { captureDocumentParserConfig } from '../../main/research/docParserConfigV2';
+} from '@closure/media-research/research/documentParseJob';
+import { captureDocumentParserConfig } from '@closure/media-research/research/docParserConfigV2';
 import {
   openGlobalMaterialOwner,
   type GlobalMaterialOwnerRuntime,
 } from '../../main/runtime/piDurable/globalMaterialOwner';
-import { readNativeConsumedFile } from '../../main/runtime/nativeConsumedFiles';
+import { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
 import {
   assertGlobalMaterialColdCancellation,
   bindGlobalMaterialOwner,
   registerMaterial,
   getMaterialRow,
 } from '../../main/db/materialIndexer';
-import { closeDb } from '../../main/db';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { closeDb } from '@closure/storage-engine/db';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { materialIdFor } from '../../main/ipc/toolHandlers/materialIngest';
 import { boot, fixture, mainFrame, mutateDb, readDb } from './globalMaterialOwnerFixture';
 

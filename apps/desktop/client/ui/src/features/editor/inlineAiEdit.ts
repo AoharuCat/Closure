@@ -1,3 +1,4 @@
+import { resolveSceneChapterIndices } from '@closure/shared-contracts/renderer';
 import {
   compileBookScreenwritingConstitution,
   formatConditionalFeedbackPromptBlock,
@@ -22,6 +23,12 @@ import {
   type SceneGraph,
   type SceneNode,
 } from '@closure/shared-contracts';
+import {
+  appendUniqueFeedbackSegments,
+  mergeAuthorialBudgetIntoSystemParts,
+  resolveLiveAuthorialBlockForInlineAi,
+  type InlineAiAuthorialContextInput,
+} from './inlineAiAuthorialBudget';
 import { translate } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
 import { normalizeProjectPathForCompare } from '../../shared/store/projectRunBusy';
@@ -34,6 +41,7 @@ import {
   matchesSectionFile,
   stripOuterMarkdownFence,
 } from './inlineStyleContext';
+import { getDesktopBridge } from '../../shared/api/callDesktop';
 
 export { resolveChapterAwareEnhancedPolicyTrack, stripOuterMarkdownFence };
 
@@ -264,16 +272,14 @@ const INLINE_AI_PROMPTS: Readonly<Record<string, InlineAiLocalePromptPack>> = {
 };
 
 function resolveInlineAiPromptPack(locale: string): InlineAiLocalePromptPack {
-  const trimmed = locale?.trim() || 'en-US';
-  if (INLINE_AI_PROMPTS[trimmed]) return INLINE_AI_PROMPTS[trimmed]!;
-  const lower = trimmed.toLowerCase();
-  if (lower.startsWith('zh-tw') || lower.startsWith('zh-hk') || lower.startsWith('zh-hant')) {
-    return INLINE_AI_PROMPTS['zh-TW']!;
-  }
-  const matchedKey = Object.keys(INLINE_AI_PROMPTS).find(
-    (k) => k.toLowerCase() === lower || k.toLowerCase().split('-')[0] === lower.split('-')[0],
+  const t = locale?.trim() || 'en-US';
+  if (INLINE_AI_PROMPTS[t]) return INLINE_AI_PROMPTS[t]!;
+  const lo = t.toLowerCase();
+  if (/^zh-(tw|hk|hant)/.test(lo)) return INLINE_AI_PROMPTS['zh-TW']!;
+  const hit = Object.keys(INLINE_AI_PROMPTS).find(
+    (k) => k.toLowerCase() === lo || k.toLowerCase().split('-')[0] === lo.split('-')[0],
   );
-  return matchedKey ? INLINE_AI_PROMPTS[matchedKey]! : INLINE_AI_PROMPTS['en-US']!;
+  return hit ? INLINE_AI_PROMPTS[hit]! : INLINE_AI_PROMPTS['en-US']!;
 }
 
 export interface InlineCraftContextSceneBlueprint {
@@ -282,15 +288,13 @@ export interface InlineCraftContextSceneBlueprint {
   craftBlueprint: SceneCraftBlueprint;
 }
 
-export interface InlineCraftContextInput {
+export interface InlineCraftContextInput extends InlineAiAuthorialContextInput {
   authorOpinionsMarkdown?: string;
   proseScaleCalibration?: ProseScaleCalibration;
   sceneBlueprints?: ReadonlyArray<InlineCraftContextSceneBlueprint>;
   conditionalFeedbackBlock?: string;
   cameraDiscipline?: CameraDisciplineConfig;
   styleExemplarLibrary?: ProjectStyleExemplarLibrary | null;
-  allowAdult?: boolean;
-  maxChars?: number;
 }
 
 export interface InlineChapterCraftStateSnapshot {
@@ -333,14 +337,19 @@ export interface ResolvedInlineChapterCraftContext {
 }
 
 function hasCraftBlueprintContent(bp: SceneCraftBlueprint | undefined): bp is SceneCraftBlueprint {
+  const hasText = (v: unknown) => typeof v === 'string' && v.trim().length > 0;
   if (!bp) return false;
-  if (bp.weight || bp.goal?.trim() || bp.obstacle?.trim() || bp.tacticShift?.trim()) return true;
-  if (bp.polarity) return true;
-  if (bp.novelTranslationCues && bp.novelTranslationCues.some((c) => c.trim().length > 0))
+  if (
+    bp.weight ||
+    hasText(bp.goal) ||
+    hasText(bp.obstacle) ||
+    hasText(bp.tacticShift) ||
+    bp.polarity
+  )
     return true;
-  const nested = [bp.scenario3x3, bp.staging, bp.cadenceAndAnchors, bp.infoGapHook];
-  return nested.some(
-    (obj) => obj && Object.values(obj).some((v) => typeof v === 'string' && v.trim().length > 0),
+  if (bp.novelTranslationCues?.some(hasText)) return true;
+  return [bp.scenario3x3, bp.staging, bp.cadenceAndAnchors, bp.infoGapHook].some(
+    (obj) => obj && Object.values(obj).some(hasText),
   );
 }
 
@@ -358,22 +367,18 @@ export function resolveInlineChapterCraftContext(
   }
 
   const chapters = state.novelChapters ?? [];
-  const findById = (id: string | null | undefined) =>
-    id ? chapters.find((ch) => ch.id === id) : undefined;
-  const findByActiveFile = () =>
+  const byId = (id: string | null | undefined) =>
+    id ? chapters.find((c) => c.id === id) : undefined;
+  const byFile = () =>
     state.activeFilePath
-      ? chapters.find((ch) =>
-          (ch.sections ?? []).some((sec) =>
-            matchesSectionFile(sec.contentFile, state.activeFilePath!),
-          ),
+      ? chapters.find((c) =>
+          (c.sections ?? []).some((s) => matchesSectionFile(s.contentFile, state.activeFilePath!)),
         )
       : undefined;
-
-  const preferWritingChapter =
-    state.activePage === 'writing' && state.mainView !== 'file' && Boolean(state.writingChapterId);
-  const matchedChapter = preferWritingChapter
-    ? (findById(state.writingChapterId) ?? findByActiveFile() ?? findById(state.activeChapterId))
-    : (findByActiveFile() ?? findById(state.writingChapterId) ?? findById(state.activeChapterId));
+  const matchedChapter =
+    state.activePage === 'writing' && state.mainView !== 'file' && state.writingChapterId
+      ? (byId(state.writingChapterId) ?? byFile() ?? byId(state.activeChapterId))
+      : (byFile() ?? byId(state.writingChapterId) ?? byId(state.activeChapterId));
 
   const chapterId =
     matchedChapter?.id ?? state.writingChapterId ?? state.activeChapterId ?? undefined;
@@ -393,14 +398,12 @@ export function resolveInlineChapterCraftContext(
         targetEpisodes.push(ep);
       }
     };
-    for (const refId of matchedChapter?.episodeRefs ?? []) {
+    for (const refId of matchedChapter?.episodeRefs ?? [])
       addEpisode(episodes.find((ep) => ep.id === refId));
-    }
     if (targetEpisodes.length === 0) {
       if (chapterId) addEpisode(episodes.find((ep) => ep.id === chapterId));
       if (chapterOrder !== undefined) addEpisode(episodes.find((ep) => ep.index === chapterOrder));
     }
-
     const nodeById = new Map<string, SceneNode>(nodes.map((n) => [n.id, n] as const));
     const seenSceneIds = new Set<string>();
     const visitNode = (node: SceneNode | undefined) => {
@@ -410,30 +413,25 @@ export function resolveInlineChapterCraftContext(
       for (const tag of node.lineTags ?? []) sceneTags.add(tag);
       if (node.pacingRole) sceneTags.add(node.pacingRole);
       if (node.outcomeType) sceneTags.add(node.outcomeType);
-      if (sceneBlueprints.length < 4 && hasCraftBlueprintContent(node.craftBlueprint)) {
+      if (sceneBlueprints.length < 4 && hasCraftBlueprintContent(node.craftBlueprint))
         sceneBlueprints.push({
           sceneId: node.id,
           title: node.title,
           craftBlueprint: node.craftBlueprint,
         });
-      }
     };
-
     const epCtx =
       episodes.length > 0
         ? { episodes: episodes.map((e) => ({ id: e.id, index: e.index })) }
         : undefined;
     for (const ep of targetEpisodes) {
       for (const refId of ep.sceneRefs ?? []) visitNode(nodeById.get(refId));
-      for (const node of nodes) {
-        if (isSceneInEpisode(node, ep.id, epCtx)) visitNode(node);
-      }
+      for (const node of nodes) if (isSceneInEpisode(node, ep.id, epCtx)) visitNode(node);
     }
-    if (chapterOrder !== undefined) {
-      for (const node of nodes) {
-        if (node.presentationOrder?.chapter === chapterOrder) visitNode(node);
-      }
-    }
+    if (chapterOrder !== undefined)
+      for (const node of nodes)
+        if (resolveSceneChapterIndices(node, epCtx?.episodes).includes(chapterOrder))
+          visitNode(node);
   }
 
   const matchedConditional = matchConditionalFeedbackRules(conditionalRules, {
@@ -482,24 +480,23 @@ export function formatInlineCraftContextBlock(input: InlineCraftContextInput): s
   );
   if (validScenes.length > 0) {
     const used = parts.reduce((acc, p) => acc + p.length + 2, 0);
+    const scenes = validScenes.slice(0, 4).map((e, i) => ({
+      sceneId: e.sceneId || `scene-${i + 1}`,
+      title: e.title,
+      role: 'normal' as const,
+      assetRefs: [],
+      location_refs: [],
+      craftBlueprint: e.craftBlueprint,
+      infoReleaseEntries: [],
+    }));
     const sceneMarkdown = formatSceneExecutionContractMarkdown(
-      {
-        scenes: validScenes.slice(0, 4).map((e, i) => ({
-          sceneId: e.sceneId || `scene-${i + 1}`,
-          title: e.title,
-          role: 'normal',
-          assetRefs: [],
-          location_refs: [],
-          craftBlueprint: e.craftBlueprint,
-          infoReleaseEntries: [],
-        })),
-        onStageCharacters: [],
-      },
+      { scenes, onStageCharacters: [] },
       { maxChars: Math.max(400, Math.min(1200, maxChars - used)) },
     );
     if (sceneMarkdown.trim()) parts.push(sceneMarkdown.trim());
   }
   if (input.conditionalFeedbackBlock?.trim()) parts.push(input.conditionalFeedbackBlock.trim());
+  mergeAuthorialBudgetIntoSystemParts(parts, input, maxChars);
   if (parts.length === 0) return '';
   const combined = parts.join('\n\n');
   return combined.length <= maxChars
@@ -517,7 +514,7 @@ export function buildInlineAiMessages(
   const feedbackBlock = options?.conditionalFeedbackBlock?.trim();
   const systemParts = [pack.system];
   if (craftBlock) systemParts.push(craftBlock);
-  if (feedbackBlock && !craftBlock?.includes(feedbackBlock)) systemParts.push(feedbackBlock);
+  appendUniqueFeedbackSegments(systemParts, craftBlock, feedbackBlock);
   const prefix = request.prefixContext ? request.prefixContext.slice(-600) : '';
   const suffix = request.suffixContext ? request.suffixContext.slice(0, 400) : '';
   const customHint = request.customInstruction?.trim();
@@ -559,33 +556,28 @@ function resolveInlineAiPrimaryRef(
     (armed || (policyTrack === 'r18' && enhanced.r18TagDirectTrigger)) &&
     (enhanced.executionMode ?? 'tvd') === 'tagged-direct';
   if (useDirect) {
+    const tvd = rawEnhanced.tvdModel;
     const candidates: EnhancedModelAssignment[] = [
       ...(rawEnhanced.directModel ? [rawEnhanced.directModel] : []),
       ...(rawEnhanced.taggedRetry?.enabled ? rawEnhanced.taggedRetry.models : []),
-      ...(rawEnhanced.tvdModel?.mode === 'specific'
-        ? [rawEnhanced.tvdModel.model]
-        : rawEnhanced.tvdModel?.mode === 'tagged'
-          ? rawEnhanced.tvdModel.models
-          : []),
+      ...(tvd?.mode === 'specific' ? [tvd.model] : tvd?.mode === 'tagged' ? tvd.models : []),
     ];
     const keys = modelConfig.keys ?? [];
     for (const c of candidates) {
       if (!c?.keyId || !c?.modelId) continue;
-      if (keys.length > 0) {
-        const key = keys.find((item) => item.id === c.keyId);
-        if (
-          !key ||
+      const key = keys.length > 0 ? keys.find((item) => item.id === c.keyId) : undefined;
+      if (
+        keys.length > 0 &&
+        (!key ||
           key.decision ||
           !(key.models ?? []).some(
             (m) =>
               m.id === c.modelId &&
               m.enabled !== false &&
               (m.capability === undefined || m.capability === 'text'),
-          )
-        ) {
-          continue;
-        }
-      }
+          ))
+      )
+        continue;
       return {
         primaryRef: { keyId: c.keyId, modelId: c.modelId },
         hasSafetyFallback: Boolean(enhanced.safetyRefusalFallback),
@@ -600,7 +592,13 @@ function resolveLiveInlineConditionalFeedbackBlock(
 ): string | undefined {
   const s = useAppStore.getState();
   const projectPath = s.currentProject?.path;
-  if (!projectPath || !s.projectWritingRulesByPath) return undefined;
+  const allowAdult = track ? toEnhancedPolicyTrack(track) === 'r18' : false;
+  const authorialBlock = resolveLiveAuthorialBlockForInlineAi(
+    s.creativeFields as Record<string, unknown> | undefined,
+    s.writingChapterId ?? s.activeChapterId ?? undefined,
+    allowAdult,
+  );
+  if (!projectPath || !s.projectWritingRulesByPath) return authorialBlock || undefined;
   const sceneGraph =
     s.sceneGraphDraft?.graph ??
     s.sceneGraphCommitted?.graph ??
@@ -613,20 +611,21 @@ function resolveLiveInlineConditionalFeedbackBlock(
     null;
   const philosophy = (s.creativeFields as Record<string, unknown> | undefined)
     ?.creative_philosophy as { archetypes?: string[] } | undefined;
-  return resolveInlineChapterCraftContext({
+  const fbBlock = resolveInlineChapterCraftContext({
     projectPath,
     activePage: s.activePage,
     mainView: s.mainView,
     activeFilePath: s.activeFilePath,
     writingChapterId: s.writingChapterId,
     activeChapterId: s.activeChapterId,
-    allowAdult: track ? toEnhancedPolicyTrack(track) === 'r18' : false,
+    allowAdult,
     philosophyLenses: philosophy?.archetypes,
     novelChapters: s.novelChapters,
     writingRulesByPath: s.projectWritingRulesByPath,
     sceneGraph,
     episodeOutlines,
   }).conditionalFeedbackBlock;
+  return [fbBlock, authorialBlock].filter(Boolean).join('\n\n') || undefined;
 }
 
 export async function requestInlineAiGeneration(
@@ -640,7 +639,7 @@ export async function requestInlineAiGeneration(
     conditionalFeedbackBlock?: string;
   },
 ): Promise<string> {
-  const bridge = typeof window !== 'undefined' ? window.closureDesktop : undefined;
+  const bridge = typeof window !== 'undefined' ? getDesktopBridge() : undefined;
   if (!bridge || typeof bridge.models?.generateText !== 'function') {
     throw new Error('inline-ai-bridge-unavailable');
   }

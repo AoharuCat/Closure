@@ -19,7 +19,7 @@ import {
   DEFAULT_READONLY_SUBAGENT_MAX_ROUNDS,
   buildReadonlyEvidenceFallback,
   createReadonlyConvergenceGuard,
-} from '../src/runtime/workflow/childAndBgRuntime';
+} from '../src/runtime/workflow/childReadonlyGuards';
 import { createWorkflowRuntime } from '../src/runtime/workflow';
 import { closeDb } from '../src/agent/persistence';
 import type { GenerateFn } from '../src/nodes/llm-node';
@@ -444,8 +444,8 @@ describe('WS-1: unified retrieval modes, source-changed transparency, zero ghost
     expect(DEFAULT_CLOSURE_PROMPT).toContain('read-context-unavailable:source-changed');
   });
 
-  it('sets council/chain-researcher default maxRounds to 60 and enforces gentle N-1 wrap-up + final-round tool block + fallback', async () => {
-    expect(DEFAULT_CHAIN_CONSULTATION_LIMITS.maxRounds).toBe(60);
+  it('bounds chain-consultation maxRounds to 8 while preserving standalone 60-round defaults and N-1 wrap-up', async () => {
+    expect(DEFAULT_CHAIN_CONSULTATION_LIMITS.maxRounds).toBe(8);
     expect(DEFAULT_COUNCIL_MAX_ROUNDS).toBe(60);
     expect(DEFAULT_READONLY_SUBAGENT_MAX_ROUNDS).toBe(60);
 
@@ -570,5 +570,16 @@ describe('WS-1: unified retrieval modes, source-changed transparency, zero ghost
       closeDb(projectPath);
       rmBestEffort(projectPath);
     }
+  });
+
+  it('guides caller to bind whole-book-author-plan when diagnose_impacts lacks ripple scope while preserving reason', async () => {
+    const diagnoseTool = registry.get('diagnose_impacts');
+    expect(diagnoseTool).toBeDefined();
+    const res = await diagnoseTool!.execute({}, makeCtx());
+    expect(res.metadata?.ok).toBe(false);
+    expect(res.metadata?.degraded).toBe(true);
+    expect(res.metadata?.reason).toBe('read-context-ripple-scope-unavailable');
+    expect(res.output).toContain('whole-book-author-plan');
+    expect(res.output).toContain('ask_author(readContextChoices)');
   });
 });

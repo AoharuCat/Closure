@@ -2,7 +2,8 @@ import type { SourceBoundAnnotation, PublishedSourceSpan } from './source-bound-
 import type { WorldPatch, WorldSubject } from './world-state';
 import type { ReadContextT } from './read-context';
 import { applyPatches } from './world-state-reduce';
-import type { AssetCard, RelationshipGraph } from './creative-fields';
+import type { AssetCard } from './creativeFields/assetCardUnionSchema';
+import type { RelationshipGraph } from './creativeFields/relationshipGraph';
 import { projectCardRelationships } from './narrative-domain';
 
 export interface NarrativeAssertion {

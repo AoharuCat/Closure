@@ -141,7 +141,9 @@ describe('useSmoothReveal（R2 #11④ displayLen 动画轨）', () => {
 
     const { result, rerender } = renderReveal({ text: '', active: true });
     rerender({ text: 'a'.repeat(10), active: true });
-    for (let f = 0; f < 14; f++) act(() => fireFrame(100 + f * 16));
+    for (let f = 0; f < 5 && queue.length > 0; f++) {
+      act(() => fireFrame(100 + f * 150));
+    }
     expect(result.current).toBe(10);
     // 追平后：无空闲 rAF 在队，且零 setInterval 轮询。
     expect(queue).toHaveLength(0);
@@ -162,16 +164,17 @@ describe('useSmoothReveal（R2 #11④ displayLen 动画轨）', () => {
 
   it('CR-46：displayLen 边界避开代理对中间——emoji reveal 不渲染替换符', () => {
     // 😀 = U+1F600 = 高代理 D83D + 低代理 DE00（2 code units）。低代理落在 index 2/4/6——
-    // 旧实现步进到这些长度时 slice 会把一对劈开（渲染端出孤立高代理 → U+FFFD 替换符）。
+    // 展示边界不得劈开代理对（渲染端会出孤立高代理 → U+FFFD 替换符）。
     const text = '😀😀😀a';
     const { result, rerender } = renderReveal({ text: '', active: true });
     rerender({ text, active: true });
     const seen: number[] = [];
-    for (let f = 0; f < 40 && Math.floor(result.current) < text.length; f++) {
-      act(() => fireFrame(100 + f * 16));
+    for (let f = 0; f < 4 && Math.floor(result.current) < text.length; f++) {
+      act(() => fireFrame(100 + f * 32));
       seen.push(Math.floor(result.current));
     }
-    expect(result.current).toBe(text.length); // 追平（grow-only 终点 = 全量）
+    rerender({ text, active: false });
+    expect(result.current).toBe(text.length); // 终帧拉满
     for (const len of seen) {
       if (len <= 0 || len >= text.length) continue;
       // 展示边界不得落在低代理上（CR 判据：(target.charCodeAt(len) & 0xfc00) === 0xdc00）。

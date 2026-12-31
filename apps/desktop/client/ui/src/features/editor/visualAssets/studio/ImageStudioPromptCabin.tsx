@@ -23,9 +23,6 @@ import {
   MenuList,
   MenuPopover,
   MenuTrigger,
-  MessageBar,
-  MessageBarActions,
-  MessageBarBody,
   Popover,
   PopoverSurface,
   PopoverTrigger,
@@ -36,7 +33,7 @@ import {
   Textarea,
   Tooltip,
 } from '../../../../shared/components/fluent';
-import { AlertBanner, StatusIndicator } from '../../../../shared/components/feedback';
+import { AlertBanner, StatusIndicator, InlineNotice } from '../../../../shared/components/feedback';
 import type { SettingsSection } from '../../../../shared/store/panelsSlice';
 import { CollapseMotion, ContentTransition } from '../../../../shared/components/motion';
 import { ComposerProDeckDictionary } from './ComposerProDeckDictionary';
@@ -588,30 +585,33 @@ export function ImageStudioPromptCabin({
 
             {/* Live AI draft edit banner with one-click Undo (from #338) */}
             {lastAiEdit && (
-              <MessageBar intent="info" data-testid="vs-ai-draft-banner">
-                <MessageBarBody>
-                  {t('imageStudio.workbench.aiDraft.bannerPrefix', { summary: lastAiEdit.summary })}
-                </MessageBarBody>
-                <MessageBarActions>
-                  <Button
-                    size="small"
-                    appearance="secondary"
-                    icon={<FluentIcon name="undo" />}
-                    data-testid="vs-ai-draft-undo-btn"
-                    onClick={onUndoAiEdit}
-                  >
-                    {t('imageStudio.workbench.aiDraft.undoBtn')}
-                  </Button>
-                  <Button
-                    size="small"
-                    appearance="subtle"
-                    data-testid="vs-ai-draft-dismiss-btn"
-                    onClick={onDismissAiEdit}
-                  >
-                    {t('imageStudio.atlas.dismissBanner')}
-                  </Button>
-                </MessageBarActions>
-              </MessageBar>
+              <AlertBanner
+                intent="info"
+                data-testid="vs-ai-draft-banner"
+                extraActions={
+                  <>
+                    <Button
+                      size="small"
+                      appearance="secondary"
+                      icon={<FluentIcon name="undo" />}
+                      data-testid="vs-ai-draft-undo-btn"
+                      onClick={onUndoAiEdit}
+                    >
+                      {t('imageStudio.workbench.aiDraft.undoBtn')}
+                    </Button>
+                    <Button
+                      size="small"
+                      appearance="subtle"
+                      data-testid="vs-ai-draft-dismiss-btn"
+                      onClick={onDismissAiEdit}
+                    >
+                      {t('imageStudio.atlas.dismissBanner')}
+                    </Button>
+                  </>
+                }
+              >
+                {t('imageStudio.workbench.aiDraft.bannerPrefix', { summary: lastAiEdit.summary })}
+              </AlertBanner>
             )}
 
             {/* Primary Positive Prompt: Draggable Tag Blocks <-> Multi-line Text */}
@@ -1007,9 +1007,15 @@ export function ImageStudioPromptCabin({
             </div>
 
             {stealthStatus && (
-              <p className="vs-muted" role="status">
+              <InlineNotice
+                intent="neutral"
+                compact
+                animated={false}
+                className="vs-muted"
+                role="status"
+              >
                 {stealthStatus}
-              </p>
+              </InlineNotice>
             )}
 
             {/* On-demand Managed Multi-Direction AI Planning & Operation History Drawer Entry */}
@@ -1194,20 +1200,16 @@ export function ImageStudioPromptCabin({
       </ContentTransition>
 
       {/* Shared Live Feedback Area */}
-      {compileError && (
-        <MessageBar intent="error">
-          <MessageBarBody>{compileError}</MessageBarBody>
-        </MessageBar>
-      )}
+      {compileError && <AlertBanner intent="error">{compileError}</AlertBanner>}
 
       {actionNotice && (
-        <MessageBar
+        <AlertBanner
           intent={actionNotice.intent}
           data-testid="vs-compose-action-notice"
           data-status-intent={actionNotice.intent}
         >
-          <MessageBarBody>{actionNotice.message}</MessageBarBody>
-        </MessageBar>
+          {actionNotice.message}
+        </AlertBanner>
       )}
 
       {compiledPreviewText && (

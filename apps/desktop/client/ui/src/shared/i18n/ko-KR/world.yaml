@@ -1,81 +1,19 @@
 # ── worldState ──
 worldState:
-  title: "세계 상태"
-  noProject: "세계 상태를 보려면 프로젝트를 여세요."
-  segmentLabel: "세계 뷰"
-  segmentTime: "시점"
-  segmentSubject: "주체"
-  searchPlaceholder: "주체 검색…"
-  searchTimePlaceholder: "시점 검색…"
-  noMatch: "일치하는 주체 없음"
-  noMatchQuery: "「{query}」와(과) 일치하는 주체가 없습니다"
-  noMatchTimeQuery: "「{query}」와(과) 일치하는 시점이 없습니다"
-  subjectsEmpty: "아직 주체가 없습니다"
-  activeStripLabel: "최근 등장 / 활성"
+  title: 세계 샌드박스
+  noProject: 프로젝트를 열면 세계 샌드박스를 볼 수 있습니다.
   timePoint: "제{t}시점"
   timePointNamed: "{label} · 제{t}시점"
-  anchorActivity: "주체 {subjects}개 · 변경 {patches}건"
-  anchorSceneTitle: "「{title}」"
-  lastChangeAt: "마지막 변화: 제{t}시점"
-  neverWritten: "등록됨 (변화 없음)"
-  totalCounts: "주체 {subjects}개 · 변경 {patches}건 · 시점 {anchors}개"
-  emptyTitle: "본문에서 아직 세계 상태가 추출되지 않았습니다"
-  emptyDescription: "한 챕터 집필을 마치면 세계 상태가 자동으로 추출되어 여기에 표시됩니다."
   loading: "세계 상태 불러오는 중…"
   errorTitle: "세계 상태 로드 실패"
   retry: "다시 시도"
-  extracting: "세계 추출 중…"
-  refresh: "새로고침"
   back: "뒤로"
-  backToTime: "시점 목록으로"
-  backToSubject: "주체 목록으로"
-  rawHint: "원문: {raw}"
-  axesFilterLabel: "축별 필터"
-  sceneTitle: "장면 「{title}」"
-  sliceSummary: "주체 {subjects}개 · 변경 {patches}건"
   sliceNoChanges: "이 시점에는 변경이 없습니다."
-  axisFilteredEmpty: "현재 축 필터 조건에서 표시할 변경이 없습니다."
-  groupPatchesCount: "{count}건 변경"
-  enterSubject: "이 주체의 전체 변경 보기"
-  replayTargetNow: "재생: 현재"
-  replayTargetAt: "재생: {target}"
-  replayTargetLabel: "{label} · 제{t}시점"
-  replayTargetBare: "제{t}시점"
-  replayHint: "시점 옆의 점이나 가위 버튼을 눌러 해당 시점으로 되돌려 보세요"
-  replayBackHint: "클릭해 현재로 돌아가기"
-  cutHere: "이 시점부터 재생"
-  cutHereAt: "제{t}시점으로 시선 이동"
-  snapshotTitle: "현재 스냅샷"
-  snapshotScopeLatest: "최신 상태"
-  snapshotScopeAt: "제{t}시점 상태"
-  snapshotCount: "{count}항목"
-  snapshotDrillHint: "키를 눌러 해당 데이터의 모든 변경 내역 추적"
   snapshotEmpty: "이 시점에는 아직 상태가 없습니다(모든 변경보다 앞선 시점)."
-  pathDrillLabel: "만 보기:"
-  pathDrillHint: "이 항목의 모든 변경 내역"
-  clearPathFilter: "지우기"
-  laterFolded: "이후 변경 {count}건이 재생 시점 뒤에 숨겨져 있습니다 — 클릭해 현재로 복귀"
-  subjectNoChanges: "이 주체에는 아직 기록된 변경이 없습니다."
   jumpToScene: "장면으로 이동"
-  jumpToSceneNoChapter: "이 장면에 해당하는 챕터를 찾을 수 없습니다"
   clearSearch: "검색 지우기"
-  resetFilters: "필터 초기화"
   openSettingCard: "설정 카드 열기"
-  openSettingCardMissing: "연결된 설정 카드가 더 이상 존재하지 않습니다"
   locateOnAtlas: "세계 도감에서 위치 보기"
-  spatialSync:
-    cardTitle: "지도 공간 동기화 알림"
-    syncAction: "도감에서 원클릭 동기화"
-    targetsCount: "지도 요소 {count}곳 관련"
-    disposition:
-      impact: "변경 확인 대기"
-      locked: "잠금 보호됨"
-      stale: "근거 만료됨"
-      unknown: "상태 확인 대기"
-  issueLabels:
-    broken-relative: "기준 누락"
-    invalid-op: "잘못된 연산"
-    spatial-sync: "공간 동기화 필요"
   valueLayers:
     objective: "객관"
     reader_perceived: "독자 인지"
@@ -89,6 +27,10 @@ worldState:
     location: "장소"
     organization: "조직"
     entity: "미등록 주체"
+    golden_finger: 특수 능력
+    rule: 규칙
+    lore: 설정
+    concept: 개념
   axisLabels:
     physical: "물리"
     cognitive: "인지"
@@ -131,76 +73,65 @@ worldState:
     military_strength: "군사력"
     faction: "소속 세력"
     group: "소속 집단"
-  modeLabel: "세계 상태 탭"
-  modeStateStream: "변화 궤적"
-  modeSystemTables: "시스템 표"
-  modeUndercurrent: "암류 시계"
-  origins:
-    amendment: "작가 수정"
-    undercurrent: "암류 진화"
+    injury: 부상
+    health: 건강
+    goal: 목표
+    secret: 비밀
+    affiliation: 소속
+    weapon: 무기
+    defense: 방어
+    effect: 효과
+    power: 능력
+    state: 상태
   sim:
-    subtitle: "활약 인물 {actors}명 · 도래 예정 {ripples}건"
-    loading: "암류 시계 불러오는 중…"
-    errorTitle: "암류 시계 로드 실패"
-    bridgeUnavailableTitle: "암류 시계 준비되지 않음"
-    bridgeUnavailableDesc: "현재 실행 환경이 세계 시뮬레이션 서비스에 연결되지 않았습니다. 잠시 후 다시 시도하거나 앱을 재시작하세요."
-    autonomyLabel: "세계 자율도"
-    modePassive: "순수 기장"
+    loading: 막후 움직임 불러오는 중…
+    errorTitle: 막후 움직임을 불러오지 못했습니다
+    autonomyLabel: 진행 모드
+    modePassive: 사실만 기록
     modePassiveTip: "본문에서 객관적 상태만 추출하며 모든 막후 자동 추론을 일시 중지합니다(수동 추론 및 기록 조회는 유지)."
-    modeAuto: "암류 진화"
-    modeAutoTip: "권장 기본값: 스토리 유닛 경계나 큰 시간 이동 시 활약 인물과 거시 시계를 자동 추론하고, 자동 검증 및 안전 앵커 저장 후 조용히 반영합니다."
-    modeEmergent: "고도 창발"
+    modeAuto: 막후 자동 진행
+    modeAutoTip: "권장 기본값: 단락 끝이나 큰 시간 경과 시 주요 인물 계획과 세력 사건을 자동 진행하고 안전 기준점을 조용히 저장합니다."
+    modeEmergent: 자유 전개
     modeEmergentTip: "여러 인물의 물밑 동맹, 자원 쟁탈, 변수 강도를 완화해 권모술수·군상극·다세력 혼전 구간에 적합합니다."
-    passivePausedHint: "현재 순수 기장 모드이므로 막후 암류 자동 진화가 일시 정지되었습니다."
-    legacySilentHint: "현재 작품은 무음 호환 모드를 유지 중입니다. 「암류 진화」로 전환하면 막후 자동 진행이 활성화됩니다."
-    runUnitBtn: "이번 유닛 암류 추론"
+    passivePausedHint: 사실만 기록 모드입니다. 집필 후 자동 진행은 멈춰 있으며, 수동으로 1회 실행할 수 있습니다.
+    runUnitBtn: 수동으로 1회 실행
     runningUnitBtn: "추론 중…"
-    runningStatusBar: "이번 유닛의 막후 암류와 인과 파문을 추론하는 중…"
-    rollbackBtn: "직전 되돌리기"
-    rollbackTipAvailable: "최근 추론 직전의 안전 앵커 상태로 되돌리며, 본문 챕터 초안은 건드리지 않습니다."
-    rollbackTipAnchor: "앵커 #{anchor} 이전 상태로 되돌리며, 본문 챕터 초안은 건드리지 않습니다."
+    rollbackBtn: 지난 실행 되돌리기
+    rollbackTipAvailable: 작성한 본문은 건드리지 않고 최근 막후 기록만 되돌립니다.
     rollbackTipEmpty: "되돌릴 수 있는 추론 스냅샷이 없습니다"
-    rollbackConfirmTitle: "직전 암류 추론을 되돌릴까요?"
-    rollbackConfirmDesc: "최근 막후 추론으로 기록된 인물 행보, 인과 파문, 이면 관계 및 시스템 표 연동 수치를 취소합니다. 본문 챕터 초안은 수정되지 않습니다."
-    rollbackConfirmOk: "되돌리기 확인"
-    rollbackSuccess: "직전 암류 추론을 되돌렸습니다"
+    rollbackConfirmTitle: 지난 막후 진행을 되돌릴까요?
+    rollbackConfirmDesc: 막후 기록(인물 계획, 연쇄 반응, 관계 변화, 규칙표 연동 값)만 되돌리며 본문은 변경되지 않습니다.
+    rollbackConfirmOk: 되돌리기
+    rollbackSuccess: 지난 진행을 되돌렸습니다
     rollbackFailed: "되돌리기 실패: {reason}"
-    runSuccess: "이번 유닛 암류 추론이 완료되어 안전 앵커와 함께 저장되었습니다"
-    runFailed: "암류 추론 실패: {reason}"
-    modeSaved: "세계 자율도를 「{mode}」(으)로 전환했습니다"
-    modeFailed: "자율도 전환 실패: {reason}"
-    overrideSuccess: "해당 암류 처리 상태를 업데이트했습니다"
-    overrideFailed: "암류 상태 업데이트 실패: {reason}"
-    sectionActorsTitle: "활약 인물 의제"
-    sectionActorsInfo: "핵심 활약 인물만 추적하며(일반 조연은 방해 없음) 인물의 인지 사각지대와 수정 방지 잠금을 엄격히 준수합니다."
-    actorsEmpty: "아직 활성화된 핵심 인물 의제가 없습니다."
-    showMoreActors: "나머지 인물 {count}명 펼치기"
-    collapseMoreActors: "나머지 인물 접기"
-    actorLockedTip: "수정 방지 잠금 보호됨: 암류 추론이 핵심 인물상을 함부로 고치지 않습니다"
-    actorStatusNearFlip: "이탈 임박"
+    runSuccess: 막후 진행이 완료되어 안전 기준점에 저장되었습니다
+    runFailed: "진행 실패: {reason}"
+    modeFailed: "진행 모드 전환 실패: {reason}"
+    overrideSuccess: 항목 상태를 업데이트했습니다
+    overrideFailed: "상태 업데이트 실패: {reason}"
+    sectionActorsTitle: 주요 인물 막후 계획
+    actorsEmpty: 현재 활성화된 주요 인물 막후 계획이 없습니다.
+    actorLockedTip: "편집 잠금 보호됨: 핵심 인물 설정은 변경되지 않습니다"
+    actorStatusNearFlip: 결렬 임박
     actorStatusFlipped: "원칙 도달"
-    actorStatusAdvancing: "순조롭게 진행 중"
-    actorProgressAria: "{name}의 의제 및 이탈 압력 {pct}%"
-    flipThreshold: "이탈 임계 {pct}%"
+    actorProgressAria: "{name} 배반 위험 {pct}%"
+    flipThreshold: 배반 위험 {pct}%
     actorStepProgress: "진행 {done}/{total}단계"
-    nextCollisionAt: "다음 충돌 지점: 약 {episode}"
-    nextCollisionUnknown: "충돌 챕터 미지정"
-    focusOnGraph: "관계 보드에서 포커스"
-    openActorCard: "설정 카드 열기"
-    sectionMacroTitle: "거시 세력 및 세계 카운트다운"
-    macroEmpty: "진행 중인 거시 카운트다운이나 세력 경보가 없습니다."
+    nextCollisionAt: "충돌 예고: 약 {episode}"
+    nextCollisionUnknown: 충돌 장이 정해지지 않음
+    focusOnGraph: 관계도에서 보기
+    openActorCard: 설정 편집
+    sectionMacroTitle: 세력 및 주요 사건 카운트다운
+    macroEmpty: 진행 중인 세력·주요 사건 카운트다운이 없습니다.
     clockRemaining: "{remaining}칸 남음"
     clockTriggered: "발동됨"
-    openSystemTable: "표 보기"
-    openAtlas: "도감 보기"
-    macroTableAlertTitle: "시스템 표 임계 경보"
+    openSystemTable: 규칙표 보기
+    openAtlas: 지도에서 보기
+    macroTableAlertTitle: 규칙표 임계 경고
     macroAtlasPressureTitle: "도감 판세 압력"
-    macroPressureBadge: "압력 {pct}%"
-    sectionFeedTitle: "최근 암류 및 인과 파문"
-    feedEmpty: "도래 예정인 인과 파문이나 최근 막후 행보가 없습니다."
-    auditBlockedBanner: "암류 {count}건이 작가 잠금 또는 제약 조건에 걸려 반영 보류 중입니다"
-    ripplesSubheading: "곧 도래할 인과 파문"
-    recentMovesSubheading: "최근 막후에 둔 수"
+    sectionFeedTitle: 연쇄 반응 및 예정 사건
+    feedEmpty: 대기 중인 연쇄 반응이나 최근 막후 움직임이 없습니다.
+    auditBlockedBanner: 작가 잠금 또는 제약으로 {count}건의 막후 변화가 보류되었습니다
     rippleEtaEpisode: "{episode} 도래 예상"
     rippleArrived: "도래함"
     rippleManifested: "본문 반영됨"
@@ -210,34 +141,20 @@ worldState:
       express_courier: "파발 급보"
       merchant_rumor: "상단 소문"
       heavy_logistics: "대규모 보급 행군"
-    showReason: "사유 보기"
-    hideReason: "사유 접기"
-    showMoreFeed: "나머지 동향 {count}건 펼치기"
-    collapseMoreFeed: "동향 접기"
-    deferOrIgnore: "이 암류 보류/무시"
-    deferNextUnit: "다음 스토리 유닛으로 보류"
-    deferCustomEpisode: "지정 챕터로 보류…"
-    deferCustomPlaceholder: "예: 제26장"
-    deferCustomApply: "보류 적용"
-    ignoreItem: "이 암류 조용히 무시"
+    deferNextUnit: 다음 장으로 연기
+    ignoreItem: 이 연쇄 반응 무시
     restoreItem: "추적 복원"
-    mutedGroupTitle: "무시됨 / 보류됨 ({count})"
-    undercurrentOverlayTitle: "막후 암류 중첩 기록"
     episodeFallback: "제{id}장"
-    starterPackBtn: "장르 스타터 팩"
-    starterPackTitle: "장르별 세계 시뮬레이션 스타터 팩 일괄 장착"
-    starterPackDesc: "권장 자율도 단계를 자동 정렬하고 해당 장르의 대표 세력 시계 및 활약 인물 의제 참고안을 불러옵니다."
+    starterPackBtn: 장르 템플릿 적용
+    starterPackTitle: 장르별 막후 템플릿 적용
+    starterPackDesc: 권장 진행 모드를 맞추고 대표적인 세력 카운트다운과 인물 계획 템플릿을 불러옵니다.
     starterPackRecommendedBadge: "이 책 추천"
-    starterPackMeta: "세력 시계 {clocks}개 · 인물 의제 템플릿 {actors}개"
-    actionFailed: "작업에 실패했습니다"
-    starterPackAppliedToast: "스타터 팩 \"{name}\" 적용 완료: 세력 시계 {clocks}개, 인물 시계 {actors}개를 생성했습니다."
-    starterPackAlreadyAppliedToast: "스타터 팩 \"{name}\"이(가) 이미 적용되어 있습니다(중복 {skipped}건 건너뜀)."
-    starterPackFailedToast: "스타터 팩 적용 실패: {error}"
+    starterPackMeta: 사건 카운트다운 {clocks}개 · 인물 계획 템플릿 {actors}개
+    starterPackAppliedToast: "템플릿 「{name}」 적용됨: 세력 {clocks}개, 인물 계획 {actors}개 생성."
+    starterPackAlreadyAppliedToast: 템플릿 「{name}」 항목이 이미 존재합니다 (중복 {skipped}개 건너뜀).
+    starterPackFailedToast: "템플릿 적용 실패: {error}"
   systemTables:
-    tablesSubtitle: "표 {tables}개 · {rows}행"
     createTable: "새 시스템 표"
-    openWideEditor: "넓은 화면에서 시스템 표 편집"
-    openWideEditorHint: "설정 페이지의 전체 너비 보기에서 사용자 지정 시스템 표·열 구조·이력 스냅샷을 편집"
     editTableSchema: "표 구조 편집"
     deleteTable: "표 삭제"
     deleteTableConfirmTitle: "사용자 지정 시스템 표를 삭제할까요?"
@@ -340,7 +257,7 @@ worldState:
       timeScrubNow: "현재 최신"
       timeScrubPoint: "제{t}시점"
       timeScrubCustomPlaceholder: "T#"
-      timeScrubApply: "단면 보기"
+      timeScrubApply: 장별 보기
       timeScrubBanner: "제{t}시점 과거 스냅샷 미리보기 중 (변동 {applied}건 적용됨 · 이후 변동 {future}건 숨김)"
       returnToLive: "최신 상태로 돌아가기"
       dataSection: "데이터 편집 영역"
@@ -368,7 +285,7 @@ worldState:
       resetDraftBtn: "미제출 수정 초기화"
       dryRunBtn: "드라이런 시뮬레이션"
       commitBtn: "커밋 확인"
-      mutationCommitted: "시스템 표 변경 사항이 커밋되었습니다"
+      mutationCommitted: "시스템 표 변경 사항이 저장되었습니다"
       dryRunPassedTitle: "드라이런 통과 (아직 DB에 미기록)"
       dryRunFailedTitle: "드라이런 차단: 제약 {count}건 위반"
       dryRunNoChanges: "이번 작업으로 변경된 셀 수치가 없습니다."
@@ -400,14 +317,158 @@ worldState:
       noMetricColumn: "현재 표에 투영 가능한 지표 열이 없습니다"
       configureHint: "연결 장소 열이 미지정이면 행 키로 지도 장소를 매칭합니다. 「표 구조 편집」에서 정확히 지정할 수 있습니다."
       emptyRows: "장소별로 묶을 수 있는 데이터 행이 아직 없습니다."
-  sandboxReadonlyBanner: "데모 샌드박스 읽기 전용 모드: 자유롭게 탐색할 수 있으며 수정과 수동 틱 실행은 잠겨 있습니다."
   tables:
-    sandboxReadonlyBanner: "데모 샌드박스 읽기 전용 모드: 시스템 표, 시점 이력 탐색, HUD 미리보기, 감사 로그는 자유롭게 볼 수 있으며 생성·편집·삭제는 잠겨 있습니다."
-  undercurrent:
-    sandboxReadonlyBanner: "데모 샌드박스 읽기 전용 모드: 행위자, 세력 시계, 인과 파동은 자유롭게 볼 수 있으며 수동 틱·롤백·자율도/항목 변경은 잠겨 있습니다."
-  deepInquiryGap: 전후 인과 공백 추궁
-  deepInquirySlicePrompt: 세계 상태 시점 「{anchor}」을(를) 기준으로 전후 인과 연쇄, 정보 격차 변화, 미해결 공백을 단계별로 파고들어 주세요.
-  deepInquirySubjectPrompt: "세계 상태 주체 「{name}」(유형: {category})의 시점별 변화에서 인과 단절, 동기 공백, 전후 파급 효과를 추궁해 주세요."
+    sandboxReadonlyBanner: "샘플북(읽기 전용): 규칙표, 기록, 집필 참고, 변경 내역을 자유롭게 볼 수 있으며 생성·편집·삭제는 잠겨 있습니다."
+  epistemic:
+    tier:
+      actor: 직접 경험
+      witness: 목격
+      inferred: 추론
+      hearsay: 소문
+      rumorFalse: 왜곡된 소문
+    tierTooltip: "인식 출처: {tier}"
+    defaultTierNote: 신뢰 단계가 지정되지 않아 기본 단계로 분류되었습니다
+    conflictCountNote: 충돌하는 소문이 {count}건 있습니다
+    bannerTitle: 소문 충돌 {conflicts} · 지난 인식 {outdated}
+    collapse: 접기
+    expandDetails: 상세 펼치기
+    conflictGroupTitle: 소문 충돌 ({count})
+    outdatedGroupTitle: 지난 인식 ({count})
+    knownTruthPrefix: "알려진 사실: "
+    rumorClaimPrefix: "소문 내용: "
+    staleBeliefPrefix: "인물의 기존 인식: "
+    currentWorldPrefix: "현재 사실: "
+    stripAria: 인식 단계 필터
+# ── worldSandbox ──
+# 世界沙盘整页（Wave A1）
+worldSandbox:
+  tabsLabel: 세계 샌드박스 탭
+  tabUndercurrent: 막후 움직임
+  tabEpistemic: 인물 정보차
+  tabTables: 수치·규칙표
+  tabHistory: 변화 기록
+  readonlyPill: 샘플북 (읽기 전용)
+  feedFilterAll: 전체
+  feedFilterInFlight: 진행 중
+  feedFilterArrived: 반영됨
+  promoteActor: 주요 인물 추가
+  promoteActorTitle: 인물을 막후 계획 추적 대상에 추가
+  promoteActorEmpty: 추가할 수 있는 다른 인물이 없습니다
+  promoteActorSearch: 인물 검색…
+  actorSafe: 안정 (제어됨)
+  actorSurfacePrefix: "표면: "
+  actorHiddenPrefix: "이면: "
+  actorDeferBtn: 행동 보류
+  epistemic:
+    filterAll: 전체
+    searchPlaceholder: 인물 또는 사실 검색…
+    onlyGapSwitch: 인식 차이만 보기
+    alertsFalseTitle: 거짓 소문을 믿음
+    alertsOutdatedTitle: 정보가 오래됨
+    alertsEmptyTitle: 정보 일치
+    alertsEmptyDesc: 현재 모든 인물의 정보가 최신 전개와 일치합니다.
+    believedWrongPrefix: "인물 인식: "
+    truthPrefix: "진실: "
+    stalePrefix: "옛 정보: "
+    latestPrefix: "최신: "
+    compareOnGraph: 관계도에서 시점 비교
+    matrixCorner: 핵심 사실 \ 인물
+    matrixEmptyTitle: 인물 정보차 기록이 아직 없습니다
+    matrixEmptyDesc: 집필 후 사실을 추출하면 인물별 파악 수준이 비교 표시됩니다.
+    badgeFalse: 오인
+    badgeOutdated: 지연
+    inspectorPlaceholder: 셀을 클릭해 근거와 출처를 확인하세요.
+    inspectorSource: "출처: {tier}"
+    inspectorFocusGraph: 근거 확인
+    highlightInMatrix: 표에서 위치 찾기
+    factTitles:
+      identity_blue_rose_vigil: 푸른 장미 야경꾼 정체
+      world_echo_canal_retreat: 19년 전 봉인된 메아리 수로
+      event_greenhouse_silver_glow: 제3온실의 은청빛 미광
+      rumor_belltower_13th_chime: 열세 번째 밤종 괴담
+      event_greenhouse_light_cause: 온실 미광의 실제 원인
+  tables:
+    quickShorthandBtn: 속기 생성
+    detailDesignerBtn: 상세 생성
+    spatialLinked: 지도 연동
+    chipNum: 숫자 num
+    chipStr: 문자 str
+    chipBool: 토글 bool
+    chipEnum: 옵션 enum
+    chipList: 태그 list
+    chipProg: 성장도 prog
+    presetCultivationSpec: realm:enum(연기|축기|금단|원영)=연기 경지 | level:num>=1=1 레벨 | hp:num(0..100)[pt]=100 체력 | exp:prog(lv->level;100,300,800) 경험치 | tags:list 상태 태그
+    presetFactionSpec: name:str 세력명 | treasury:num>=0[만냥] 재고 | morale:num(0..100)[%] 사기 | stance:enum(동맹|중립|적대)=중립 태도 | active:bool=true 활성
+    presetCluesSpec: clue:str 단서 요약 | progress:num(0..100)[%] 해독률 | verified:bool=false 확인됨 | holder:str 보유자 | tags:list 태그
+    shorthandErr:
+      empty: 열 속기는 비워 둘 수 없습니다
+      missing_colon: '{col}번째 열: ":" 구분자가 없습니다'
+      duplicate_key: '{col}번째 열: 키 "{key}"가 중복됩니다'
+      invalid_key: '{col}번째 열: 키 "{key}"가 올바르지 않습니다'
+      enum_empty: "{col}번째 열: enum() 옵션은 비울 수 없습니다"
+      calc_empty: "{col}번째 열: calc() 수식은 비울 수 없습니다"
+      invalid_level_ref: '{col}번째 열: levelColRef "{key}"가 올바르지 않습니다'
+      invalid_prog_thresholds: "{col}번째 열: prog 기준값이 올바르지 않습니다"
+      invalid_max_ref: "{col}번째 열: maxColRef가 올바르지 않습니다"
+      invalid_range: "{col}번째 열: 숫자 범위가 올바르지 않습니다"
+      unknown_spec: '{col}번째 열: 형식 "{raw}"을 인식할 수 없습니다'
+      invalid_default: '{col}번째 열: "{key}"의 기본값 "{raw}"이 올바르지 않습니다'
+    shorthandSectionCopy: 속기 복사
+    shorthandCopied: 속기 정의를 복사했습니다
+    shorthandDialogTitle: 6요소 속기 테이블 생성
+    shorthandDialogDesc: 간단한 한 줄 정의로 능력치 카드나 추적표를 만들고 열 미리보기를 즉시 확인하세요.
+    shorthandTableName: 표 이름
+    shorthandTableNamePlaceholder: "예: 주인공 상태표"
+    shorthandTableId: 표 ID
+    shorthandTableIdPlaceholder: "예: hero_vitals"
+    shorthandModeLabel: 표 형식
+    typeShortText: 문자
+    typeShortNum: 숫자
+    typeShortCurrency: 화폐
+    typeShortBool: 스위치
+    typeShortEnum: 선택
+    typeShortList: 태그
+    typeShortCooldown: 재사용 대기
+    typeShortProg: 성장도
+    typeShortFormula: 계산
+    shorthandModeCard: 속성 카드
+    shorthandModeTable: 다중 행 표
+    shorthandChipsLabel: 요소 삽입
+    shorthandPresetsLabel: 대표 예시
+    shorthandPresetCultivation: 수련 속성 카드
+    shorthandPresetFaction: 세력 자원표
+    shorthandPresetClues: 단서 진행표
+    shorthandInputLabel: 열 속기 (| 또는 줄바꿈 구분)
+    shorthandPreviewTitle: 실시간 열 미리보기 ({count}열)
+    shorthandPreviewEmpty: 위 요소 칩을 누르거나 입력하면 열 구조가 표시됩니다.
+    shorthandPreviewColKey: 키 이름
+    shorthandPreviewColLabel: 표시 이름
+    shorthandPreviewColType: 유형
+    shorthandPreviewColExtra: 범위 / 옵션 / 단위
+    shorthandSubmit: 규칙표 만들기
+    shorthandReadonlyHint: 샘플북은 읽기 전용입니다. 구문 미리보기는 가능하지만 생성은 잠겨 있습니다.
+    listSearchPlaceholder: 표 필터…
+    groupRuleTracker: 규칙 추적
+    groupAttributeSheet: 인물 속성 카드
+    groupFaction: 세력과 자원
+    groupOther: 기타 장부
+  history:
+    viewBySubject: 인물·대상별
+    viewByTime: 시간순
+    searchPlaceholder: 인물, 장소, 아이템 검색…
+    searchTimePlaceholder: 장 또는 시점 검색…
+    rewindLabel: "당시로 이동:"
+    rewindNow: 최신 상태
+    rewindAt: 제{t} 시점
+    snapshotTitle: 당시 상태
+    changesTitle: 항목별 변화
+    selectHintTitle: 왼쪽에서 항목 선택
+    selectHintDesc: 인물, 장소 또는 시점을 선택하면 당시 상태와 변화 내역이 함께 표시됩니다.
+    axisAll: 전체
+    originUndercurrent: 막후에서
+    changesCount: "{count}건 변화"
+    sliceEntitiesCount: "{subjects}개 대상 · {patches}건 변화"
+    emptyTimeline: 아직 변화 기록이 없습니다. 한 장을 작성하면 자동 추출됩니다.
 
 # ── characterGraph ──
 characterGraph:
@@ -687,8 +748,8 @@ characterGraph:
     amendmentOrigin: "작가 수정"
     deferRelated: "연관 암류 보류/무시"
   chessDetail:
-    paneLabel: "활약 인물 상세"
-    tierBadge: "{tier}급 활약 인물"
+    paneLabel: "인물 행동 상세"
+    tierBadge: "{tier}급 주요 인물"
     tabMoves: "인물 동향"
     tabRelations: "판세 관계"
     agendaSection: "현재 독립 의제"
@@ -724,6 +785,34 @@ characterGraph:
     exportFailed: "인물 포스터 팩 내보내기 실패: {error}"
     exportingBtn: 포스터 내보내는 중...
     exportBtn: 인물 포스터 팩 내보내기
+  v2:
+    timelineToggle: 장별 타임라인
+    searchPlaceholder: 인물 또는 관계 검색…
+    savedDot: 저장됨
+    tableView: 표
+    exportJson: 관계 데이터 내보내기 (JSON)
+    historyBtn: 작업 기록
+    historyTitle: 작업 및 실행 취소 기록
+    historyEmpty: 기록된 편집 작업이 없습니다
+    zoomOut: 축소
+    zoomIn: 확대
+    isolatedShown: "고립 인물: 켜짐 ({count})"
+    isolatedHidden: "고립 인물: 꺼짐 ({count})"
+    legendBtn: 범례
+    legendBaseline: 작가 기준선 (실선)
+    legendEvolved: 변화 극성 (실선)
+    tierGroupS: 핵심 주연 · S
+    tierGroupA: 주요 인물 · A
+    tierGroupOther: 조연 및 미연결
+    relationFilterLabel: 관계 필터
+    filterAll: 전체 ({count})
+    filterDiscrepancy: 인식 차이
+    filterUndercurrent: 막후 움직임
+    colEndpoints: 관련 인물
+    colRelation: 관계 및 설명
+    colTrack: 상태
+    noActiveAgenda: 진행 중인 계획 없음
+    relationCountShort: 연결 {count}개
 
 # ── timeline ──
 timeline:
@@ -826,6 +915,13 @@ timeline:
   createAndSwitchConfirmMsg: "노드 {oid}를 기준으로 평행 분기 「{to}」을(를) 생성하고 즉시 전환합니다. 현재 분기 「{from}」의 미저장 변경 사항은 자동으로 안전 저장됩니다."
   branchSwitched: "브랜치 「{branch}」(으)로 전환했습니다"
   branchSwitchedAutoSaved: "이전 분기를 자동 저장하고 「{branch}」(으)로 전환했습니다"
+  commitStatus:
+    aiTaskEnded: "AI 작업 종료"
+    completed: "완료됨"
+    error: "오류"
+    aborted: "중단됨"
+    interrupted: "끊김"
+    paused: "일시정지"
   milestoneCategories:
     chapter-settle: "챕터 확정"
     safety-anchor: "안전 앵커"

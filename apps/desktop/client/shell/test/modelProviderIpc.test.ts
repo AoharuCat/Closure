@@ -35,15 +35,20 @@ const configIpcMocks = vi.hoisted(() => ({
     | undefined
     | (() => import('@closure/shared-contracts').ModelConfig),
 }));
-vi.mock('../main/ipc/configIpc', async (importOriginal) => {
-  const original = await importOriginal<typeof import('../main/ipc/configIpc')>();
+vi.mock('@closure/shell-core/config/modelConfigReaders', async (importOriginal) => {
+  const original =
+    await importOriginal<typeof import('@closure/shell-core/config/modelConfigReaders')>();
   configIpcMocks.realReadModelConfigFromDisk = original.readModelConfigFromDisk;
-  return { ...original, readModelConfigFromDisk: configIpcMocks.readModelConfigFromDisk };
+  return {
+    ...original,
+    readModelConfigFromDisk: configIpcMocks.readModelConfigFromDisk,
+  };
 });
 
-import { _setModelConfigDirForTest, registerConfigIpc } from '../main/ipc/configIpc';
+import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
+import { registerConfigIpc } from '../main/ipc/configIpc';
 import { registerModelProviderIpc } from '../main/ipc/modelProviderIpc';
-import { registerCliProviderAdapter } from '../main/runtime/cliBridge/providerRegistry';
+import { registerCliProviderAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry';
 
 const ORIGINAL_FETCH = globalThis.fetch;
 const TEST_MODEL_DIR = path.join(process.cwd(), 'test-tmp-model-provider');

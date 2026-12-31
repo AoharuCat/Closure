@@ -5,6 +5,14 @@ import { moveItem } from '../src/features/editor/outlinePanelModel';
 import { phaseDetailPaneStore } from '../src/features/outline/phaseDetailPaneState';
 import { ClosureFluentProvider } from '../src/shared/themes/ClosureFluentProvider';
 import { useAppStore } from '../src/shared/store/appStore';
+import {
+  useOutlineViewStore,
+  type OutlineInspectorTarget,
+  type OutlineJumpTarget,
+  type OutlineViewMode,
+  type OutlineViewState,
+} from '../src/shared/store/outlineViewStore';
+import { useStructureStore, type StructureState } from '../src/shared/store/structureStore';
 import { useConfirmStore } from '../src/shared/store/confirmStore';
 import { useSafeDeleteStore } from '../src/features/safe-delete';
 import { translate } from '../src/shared/i18n/useI18n';
@@ -15,21 +23,7 @@ declare global {
   }
 }
 
-/**
- * F6-sliceA（09-27-fluent2-outline-structure 片A）+ W11c（design §16.6）行为锁定：
- *
- * 1. §7.3「拖拽提供菜单/键盘移动替代」——每个可拖拽条目（阶段卡 / 转折点 / 约束）有常显的
- *    「⋯」Fluent Menu，移动项带邻项目标文案；键盘路径 = 原生 button 可聚焦 + Fluent Menu 内建
- *    方向键导航。移动与拖拽走同一状态流（moveItem 纯投影 → setItems → markEdited → debounce
- *    updateField）。W11c：同一菜单尾部给「删除」，阶段与有内容的行删除前确认。
- * 2. §7.3 状态区分——集纲生命周期徽章（planned/drafted/revised/locked）按 data-status 分色。
- * 3. §9 首次空白——无卷时渲染真实空态（为什么空 + 第一步），有卷时不渲染。
- * 4. 集纲行「⋯」：查看对应结构 / 交给工作台讨论 / 删除此集（确认）。
- * 5. outline.* 与 outlinePage.* i18n 键在 zh-CN/en-US 双语完备。
- *
- * 本文件用真实 timers（Fluent Menu 开合 + findByRole 轮询与 fake timers 相克）；
- * debounce 落盘断言用真实 600ms 等待。
- */
+/** F6-sliceA + W11c 行为锁定：菜单/键盘移动替代、集纲生命周期徽章、真实空态、集纲行菜单与双语 i18n（真实 timers）。 */
 
 const makePhase = (id: string, title: string) => ({ id, title });
 
@@ -64,12 +58,20 @@ const bodyRect = vi.spyOn(document.body, 'getBoundingClientRect');
 const offsetParent = vi.spyOn(HTMLElement.prototype, 'offsetParent', 'get');
 
 function setupStore(overrides: Record<string, unknown> = {}) {
-  // 先落定项目：首帧 setState（currentProject null→/demo）触发切换订阅 →
-  // runProjectResets 会把同一帧写入的项目级数据清掉；第二帧同 path 不再切换，
-  // 数据得以保留（mirror projectSubscription 的 path 比较）。
-  useAppStore.setState({ currentProject: { name: 'Demo', path: '/demo', type: 'novel' } } as any);
+  const {
+    outlineView,
+    outlineViewHydratedPath,
+    viewMode,
+    inspectorTarget,
+    outlineJumpTarget,
+    setFocusIssueTargets,
+    setStructureChapterFocus,
+    ...appOverrides
+  } = overrides;
+  const project = { name: 'Demo', path: '/demo', type: 'novel' as const };
+  useAppStore.setState({ currentProject: project } as any);
   useAppStore.setState({
-    currentProject: { name: 'Demo', path: '/demo', type: 'novel' },
+    currentProject: project,
     projectDocumentHydrated: true,
     creativeFields: {},
     fieldMetadata: {},
@@ -77,20 +79,34 @@ function setupStore(overrides: Record<string, unknown> = {}) {
     fieldRedoStack: [],
     agentRunStates: {},
     resolvedLocale: 'en-US',
-    outlineView: {
+    sendAgentMessage: vi.fn(async () => undefined),
+    updateField: vi.fn(),
+    ...appOverrides,
+  } as any);
+  useOutlineViewStore.setState({
+    outlineView: (outlineView as OutlineViewState | undefined) ?? {
       selectedPhaseId: null,
       detailOpen: false,
       draftsOpen: { characters: false, arc: false, pacing: false },
       viewMode: 'grid',
     },
-    outlineViewHydratedPath: '/demo',
-    viewMode: 'grid',
-    inspectorTarget: null,
-    outlineJumpTarget: null,
-    sendAgentMessage: vi.fn(async () => undefined),
-    updateField: vi.fn(),
-    ...overrides,
-  } as any);
+    outlineViewHydratedPath:
+      outlineViewHydratedPath !== undefined ? (outlineViewHydratedPath as string | null) : '/demo',
+    viewMode: (viewMode as OutlineViewMode | undefined) ?? 'grid',
+    inspectorTarget: (inspectorTarget as OutlineInspectorTarget | undefined) ?? null,
+    outlineJumpTarget: (outlineJumpTarget as OutlineJumpTarget | undefined) ?? null,
+  });
+  useStructureStore.setState({
+    ...(setFocusIssueTargets
+      ? { setFocusIssueTargets: setFocusIssueTargets as StructureState['setFocusIssueTargets'] }
+      : {}),
+    ...(setStructureChapterFocus
+      ? {
+          setStructureChapterFocus:
+            setStructureChapterFocus as StructureState['setStructureChapterFocus'],
+        }
+      : {}),
+  });
   (globalThis.window as any) = globalThis.window ?? {};
   (window as any).closureDesktop = { setting: { syncField: vi.fn(async () => undefined) } };
 }
@@ -147,6 +163,12 @@ function installFluentLayoutStubs() {
 
 const cardTitles = (root: ParentNode = document) =>
   [...root.querySelectorAll('.outline-phase .outline-phase-title')].map((el) => el.textContent);
+const renderOutline = () =>
+  render(
+    <ClosureFluentProvider>
+      <OutlineEditor />
+    </ClosureFluentProvider>,
+  );
 
 async function openPaneTab(id: string, tab: 'summary' | 'episodes' | 'links') {
   await click(
@@ -188,11 +210,7 @@ describe('OutlineEditor row menus: move alternatives + delete', () => {
         },
       },
     });
-    render(
-      <ClosureFluentProvider>
-        <OutlineEditor />
-      </ClosureFluentProvider>,
-    );
+    renderOutline();
     await act(async () => {});
     expect(cardTitles()).toEqual(['Volume One', 'Volume Two', 'Volume Three']);
 
@@ -201,7 +219,7 @@ describe('OutlineEditor row menus: move alternatives + delete', () => {
 
     expect(cardTitles()).toEqual(['Volume Two', 'Volume One', 'Volume Three']);
     // 菜单不会顺带选中卡片（触发钮 stopPropagation）
-    expect(useAppStore.getState().outlineView.detailOpen).toBe(false);
+    expect(useOutlineViewStore.getState().outlineView.detailOpen).toBe(false);
 
     await flushDebounce();
     const write = (updateField as any).mock.calls.find(([field]: any[]) => field === 'outline');
@@ -219,11 +237,7 @@ describe('OutlineEditor row menus: move alternatives + delete', () => {
         outline: { phases: [makePhase('p1', 'Volume One'), makePhase('p2', 'Volume Two')] },
       },
     });
-    render(
-      <ClosureFluentProvider>
-        <OutlineEditor />
-      </ClosureFluentProvider>,
-    );
+    renderOutline();
 
     await click(screen.getByRole('button', { name: 'More actions for "Volume One"' }));
     const above = await screen.findByRole('menuitem', { name: 'Already first' });
@@ -240,11 +254,7 @@ describe('OutlineEditor row menus: move alternatives + delete', () => {
         outline: { phases: [makePhase('p1', 'Volume One'), makePhase('p2', 'Volume Two')] },
       },
     });
-    render(
-      <ClosureFluentProvider>
-        <OutlineEditor />
-      </ClosureFluentProvider>,
-    );
+    renderOutline();
     await act(async () => {});
     await click(
       document.querySelector('[data-phase-id="p1"] .outline-phase-select') as HTMLElement,
@@ -270,7 +280,7 @@ describe('OutlineEditor row menus: move alternatives + delete', () => {
       onCompleted?.();
       useSafeDeleteStore.getState().closeModal();
     });
-    expect(useAppStore.getState().outlineView).toMatchObject({
+    expect(useOutlineViewStore.getState().outlineView).toMatchObject({
       selectedPhaseId: null,
       detailOpen: false,
     });
@@ -284,11 +294,7 @@ describe('OutlineEditor row menus: move alternatives + delete', () => {
         outline: { phases: [makePhase('p1', 'Volume One'), makePhase('p2', 'Volume Two')] },
       },
     });
-    render(
-      <ClosureFluentProvider>
-        <OutlineEditor />
-      </ClosureFluentProvider>,
-    );
+    renderOutline();
     await act(async () => {});
     await click(
       document.querySelector('[data-phase-id="p2"] .outline-phase-select') as HTMLElement,
@@ -434,11 +440,7 @@ describe('F6-sliceA state distinctions and empty states', () => {
         ],
       },
     });
-    render(
-      <ClosureFluentProvider>
-        <OutlineEditor />
-      </ClosureFluentProvider>,
-    );
+    renderOutline();
     await act(async () => {});
     await openPaneTab('p1', 'episodes');
     const badges = [
@@ -504,11 +506,7 @@ describe('F6 CR-9 (three-layer CR 2026-09-28, §7.3): episode-row context action
         scene_graph: graphWithCh0Scene,
       },
     });
-    render(
-      <ClosureFluentProvider>
-        <OutlineEditor />
-      </ClosureFluentProvider>,
-    );
+    renderOutline();
     await act(async () => {});
     await openPaneTab('p1', 'episodes');
 
@@ -534,11 +532,7 @@ describe('F6 CR-9 (three-layer CR 2026-09-28, §7.3): episode-row context action
         scene_graph: graphWithCh0Scene,
       },
     });
-    render(
-      <ClosureFluentProvider>
-        <OutlineEditor />
-      </ClosureFluentProvider>,
-    );
+    renderOutline();
     await act(async () => {});
     await openPaneTab('p1', 'episodes');
 
@@ -570,11 +564,7 @@ describe('F6 CR-9 (three-layer CR 2026-09-28, §7.3): episode-row context action
         scene_graph: graphWithCh0Scene,
       },
     });
-    render(
-      <ClosureFluentProvider>
-        <OutlineEditor />
-      </ClosureFluentProvider>,
-    );
+    renderOutline();
     await act(async () => {});
     await openPaneTab('p1', 'episodes');
 
@@ -599,11 +589,7 @@ describe('F6 CR-9 (three-layer CR 2026-09-28, §7.3): episode-row context action
         ],
       },
     });
-    render(
-      <ClosureFluentProvider>
-        <OutlineEditor />
-      </ClosureFluentProvider>,
-    );
+    renderOutline();
     await act(async () => {});
     await openPaneTab('p1', 'episodes');
 
@@ -630,11 +616,7 @@ describe('F6 CR-9 (three-layer CR 2026-09-28, §7.3): episode-row context action
         episode_outlines: [makeEpisode('ep1', 0, 'First', 'p1')],
       },
     });
-    render(
-      <ClosureFluentProvider>
-        <OutlineEditor />
-      </ClosureFluentProvider>,
-    );
+    renderOutline();
     await act(async () => {});
     await openPaneTab('p1', 'episodes');
     await click(screen.getByRole('button', { name: 'Actions for "First"' }));

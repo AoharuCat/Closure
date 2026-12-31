@@ -4,7 +4,7 @@ import path from 'node:path';
 import Database from 'better-sqlite3';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../main/ipc/configIpc', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [], defaultModel: undefined }),
 }));
 
@@ -17,17 +17,17 @@ vi.mock('../../main/ipc/modelGatewayIpc', () => ({
 import {
   DynamicRequestLeaseTracker,
   extractStructuredJson,
-} from '../../main/runtime/deepInquiry/modelDriver';
-import { applyClosureLcmSchema } from '../../main/runtime/lcm/lcmSchema';
-import { projectEntry } from '../../main/runtime/lcm/partCoverage';
-import { indexLcmRetrievalItems, searchLcmArchive } from '../../main/runtime/lcm/retrieval';
+} from '@closure/creative-domains/runtime/deepInquiry/modelDriver';
+import { applyClosureLcmSchema } from '@closure/pi-runtime-host/runtime/lcm/lcmSchema';
+import { projectEntry } from '@closure/pi-runtime-host/runtime/lcm/partCoverage';
+import { indexLcmRetrievalItems, searchLcmArchive } from '@closure/pi-runtime-host/runtime/lcm/retrieval';
 import {
   computeDynamicLeaseRequestAmount,
   mergeAttemptOutcomeJson,
   parseAttemptRunBudgetHold,
   parseRunBudgetBindingBlock,
-} from '../../main/runtime/piDurable/runBudget';
-import { BetterSqliteAdapter } from '../../main/runtime/piDurable/sqliteAdapter';
+} from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
+import { BetterSqliteAdapter } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 
 const tempDirs: string[] = [];
 

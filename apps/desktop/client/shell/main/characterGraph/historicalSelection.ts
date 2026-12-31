@@ -5,14 +5,14 @@ import {
   worldSliceSchema,
   type SourceRef,
 } from '@closure/shared-contracts';
-import { getDb } from '../db';
+import { getDb } from '@closure/storage-engine/db';
 import { NarrativeReadScope } from '../db/narrativeReadQualification';
-import { resolveReadCharacterSubject } from '../db/retrievalIdentity';
+import { resolveReadCharacterSubject } from '@closure/storage-engine/db/retrievalIdentity';
 import { getWorldSubject, latestPublishedWorldGeneration } from '../db/worldStateRepository';
 import { observeSourceLive } from '../fs/sourceObserver';
 import type { ToolHandlerContext } from '../ipc/toolHandlers/types';
-import type { ReadContextProjectFacts } from '../runtime/piDurable/readContextProjectFacts';
-import { nativeSourceHash } from '../runtime/piDurable/nativeOperationTool';
+import type { ReadContextProjectFacts } from '@closure/storage-engine/fs/readContextProjectFacts';
+import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import {
   CharacterGraphBudgetExceeded,
   CharacterGraphUnavailable,

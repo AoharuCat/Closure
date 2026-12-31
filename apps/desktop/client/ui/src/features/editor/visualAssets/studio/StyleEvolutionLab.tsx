@@ -4,23 +4,14 @@ import type {
   VisualStylePack,
   VisualWeightSamplingConfig,
 } from '@closure/shared-contracts';
-import {
-  Badge,
-  Button,
-  Field,
-  FluentIcon,
-  Input,
-  MessageBar,
-  MessageBarBody,
-  Slider,
-  Textarea,
-} from '../../../../shared/components/fluent';
+import { Badge, Button, Field, FluentIcon, Input, Slider, Textarea } from '../../../../shared/components/fluent';
 import {
   visualStudioApi,
   type EvolvedStyleCandidate,
   type PromptCardItem,
 } from '../../../../shared/api/visualStudioApi';
 import { useAppStore } from '../../../../shared/store/appStore';
+import { useVisualStudioStore } from '../../../../shared/store/visualStudioStore';
 import { isSandboxShowcaseMeta } from '../../../tour/sandboxGuard';
 import {
   STORAGE_KEYS,
@@ -30,6 +21,7 @@ import {
 } from '../../../../shared/store/storage';
 import { extractArtistsFromPromptText } from './visualStudioWave6Helpers';
 import type { LoadIntoComposerTabPayload } from './visualStudioDraftStore';
+import { AlertBanner } from '../../../../shared/components/feedback';
 
 interface PersistedEvolutionState {
   readonly cards: PromptCardItem[];
@@ -263,13 +255,13 @@ export function StyleEvolutionLab({
 }: StyleEvolutionLabProps) {
   const currentProject = useAppStore((s) => s.currentProject);
   const isReadOnly = isSandboxShowcaseMeta(currentProject);
-  const stylePacks = useAppStore((s) => s.visualStylePacks);
-  const exploreRound = useAppStore((s) => s.visualExploreRound);
-  const styleBusy = useAppStore((s) => s.visualStyleBusy);
-  const styleError = useAppStore((s) => s.visualStyleError);
-  const runVisualStyleExplore = useAppStore((s) => s.runVisualStyleExplore);
-  const reviewVisualStyleCandidate = useAppStore((s) => s.reviewVisualStyleCandidate);
-  const saveVisualStylePack = useAppStore((s) => s.saveVisualStylePack);
+  const stylePacks = useVisualStudioStore((s) => s.visualStylePacks);
+  const exploreRound = useVisualStudioStore((s) => s.visualExploreRound);
+  const styleBusy = useVisualStudioStore((s) => s.visualStyleBusy);
+  const styleError = useVisualStudioStore((s) => s.visualStyleError);
+  const runVisualStyleExplore = useVisualStudioStore((s) => s.runVisualStyleExplore);
+  const reviewVisualStyleCandidate = useVisualStudioStore((s) => s.reviewVisualStyleCandidate);
+  const saveVisualStylePack = useVisualStudioStore((s) => s.saveVisualStylePack);
 
   const defaultCards = useMemo(() => buildDefaultCards(t), [t]);
   const persistedInitial = useMemo(() => readPersistedEvolutionState(projectId), [projectId]);
@@ -548,7 +540,7 @@ export function StyleEvolutionLab({
         candidates: res.data.candidates,
         projectId,
       });
-      useAppStore.setState({ visualExploreRound: res.data });
+      useVisualStudioStore.setState({ visualExploreRound: res.data });
       setActiveCandidateIdx(0);
       setDecisions({});
       setStatusNotice(t('imageStudio.workbench.evolution.runBackcross'));
@@ -891,19 +883,19 @@ export function StyleEvolutionLab({
         </div>
 
         {styleError && (
-          <MessageBar intent="error">
-            <MessageBarBody>{styleError}</MessageBarBody>
-          </MessageBar>
+          <AlertBanner intent="error">
+{styleError}
+</AlertBanner>
         )}
         {localError && (
-          <MessageBar intent="error" data-testid="vs-style-error-notice">
-            <MessageBarBody>{localError}</MessageBarBody>
-          </MessageBar>
+          <AlertBanner intent="error" data-testid="vs-style-error-notice">
+{localError}
+</AlertBanner>
         )}
         {statusNotice && (
-          <MessageBar intent="success" data-testid="vs-style-status-notice">
-            <MessageBarBody>{statusNotice}</MessageBarBody>
-          </MessageBar>
+          <AlertBanner intent="success" data-testid="vs-style-status-notice">
+{statusNotice}
+</AlertBanner>
         )}
 
         <Field

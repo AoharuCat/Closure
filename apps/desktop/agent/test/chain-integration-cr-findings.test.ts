@@ -513,33 +513,29 @@ describe('HIGH-1 FIXED: feedback-ledger-node 在生产链可达（BMad CR-001 fi
 // HIGH-2 FIXED：completeness-verify-node 在生产链可达（移 route 前）
 // ════════════════════════════════════════════════════════════════════════════
 
-describe('HIGH-2 FIXED: completeness-verify-node 在生产链可达（BMad CR-002 fix）', () => {
-  it('route=accept_as_truth → completeness-verify L2 generate 被调用 + artifact 产出', async () => {
+describe('HIGH-2 FIXED: completeness-verify-node 在生产链可达（0-LLM 轻脉搏）', () => {
+  it('route=accept_as_truth → completeness-verify 0-LLM 节点执行 + artifact 产出', async () => {
     const generate = makeGenerate({ routeDecisions: ['accept_as_truth'] });
     const snapshot = await runChainFull(generate);
 
-    // CR-002 fix：completeness-verify 移 route 前（multi-review 后），through-break 前可达
     expect(snapshot.status).toBe('completed');
     expect(snapshot.completedNodes).toContain('completeness-verify-node');
 
-    // generate 调用序列含 completeness-verify → HIGH-2 FIXED
+    // 0-LLM 轻脉搏传感器不消耗 LLM 调用，仍完整产出契约 artifact
     const sequence = getCallSequence(generate);
-    expect(sequence).toContain('completeness-verify');
-
-    // completeness_verify_result artifact 产出
+    expect(sequence).not.toContain('completeness-verify');
     expect(snapshot.artifacts['completeness_verify_result']).toBeDefined();
   });
 
-  it('route=auto_revise（W1a 链内回环）→ completeness-verify L2 generate 被调用（环体每轮跑）', async () => {
+  it('route=auto_revise（链内回环）→ completeness-verify 环体每轮以 0-LLM 执行', async () => {
     const generate = makeGenerate({ routeDecisions: ['auto_revise', 'accept_as_truth'] });
     const snapshot = await runChainFull(generate);
 
-    // W1a：auto_revise 链内回环一次 → 二判 accept 终态；completeness-verify 在环体内每轮跑（2 次）
     expect(snapshot.status).toBe('completed');
     expect(snapshot.completedNodes).toContain('completeness-verify-node');
 
     const sequence = getCallSequence(generate);
-    expect(sequence.filter((c) => c === 'completeness-verify').length).toBe(2);
+    expect(sequence.filter((c) => c === 'completeness-verify').length).toBe(0);
     expect(snapshot.artifacts['completeness_verify_result']).toBeDefined();
   });
 });
@@ -617,7 +613,7 @@ describe('HIGH-3 lineage（W1d 新链 redo 语义）：写手位重跑到链尾 
     // **C1 revision-optimizer 不重跑**（completed 前缀保留——M3 移除边界：规划侧 + C1 留 completed）；
     // **brief-reviewer 不重跑**（规划环节点保留）；提取段重跑到链尾（story-sync 每轮重提取）。
     const allCalls = getCallSequence(generate);
-    const redoCalls = allCalls.slice(13);
+    const redoCalls = allCalls.slice(12);
     expect(redoCalls).not.toContain('brief-reviewer');
     expect(redoCalls).not.toContain('revision-optimizer');
     expect(redoCalls.filter((c) => c === 'draft-writer')).toHaveLength(1);
@@ -653,9 +649,9 @@ describe('HIGH-3 lineage（W1d 新链 redo 语义）：写手位重跑到链尾 
     });
     expect(redoSnapshot.status).toBe('completed');
 
-    // 首次：13（含 Wave 19B 并行双审 +1）；redo：12（含 Wave 19B 并行双审 +1）= 25
-    expect(generate.mock.calls.length).toBe(25);
-    const redoCalls = getCallSequence(generate).slice(13);
+    // 首次：12（completeness 0-LLM 后减 1）；redo：11 = 23
+    expect(generate.mock.calls.length).toBe(23);
+    const redoCalls = getCallSequence(generate).slice(12);
     expect(redoCalls.filter((c) => c === 'story-sync')).toHaveLength(1);
   });
 });

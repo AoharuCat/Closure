@@ -4,12 +4,13 @@ import type {
   PiNativeChapterSourceMutationReceipt,
 } from '@closure/shared-contracts';
 import { nativeChapterSourceMutationSchema } from '../nativeChapterSourceReceipt';
-import { sanitizeProfileNoteLines } from '../../ipc/toolHandlers/authorProfileHandlers';
-import { nativeSourceHash, type NativeToolProducer } from './nativeOperationTool';
-import { isPlainObject, parseAttemptRunBudgetHold, sameRunBudgetBindingBlock } from './runBudget';
-import { parseNativeLiveToolOccurrence } from './nativeOriginalRequestWitness';
-import type { BetterSqliteTransactionContext } from './sqliteAdapter';
-import { readWorkbenchInputOrigin } from './workbenchInputOrigin';
+import { sanitizeProfileNoteLines } from '@closure/shell-core/core/authorProfilePure';
+import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
+import type { NativeToolProducer } from '@closure/pi-runtime-host/runtime/piDurable/nativeProducerConstants';
+import { isPlainObject, parseAttemptRunBudgetHold, sameRunBudgetBindingBlock } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
+import { parseNativeLiveToolOccurrence } from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
+import { readWorkbenchInputOrigin } from '@closure/pi-runtime-host/runtime/piDurable/workbenchInputOrigin';
 
 const refuse = (reason: string): never => {
   throw new Error(`native-profile-source-${reason}`);

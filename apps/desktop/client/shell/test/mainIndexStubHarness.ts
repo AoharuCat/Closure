@@ -121,7 +121,7 @@ const UNSUB_IPC =
 const NOOP_TBL: Readonly<Record<string, string>> = {
   'ipc/chatgptIpc': 'registerChatGPTIpc',
   'ipc/register05xIpc': 'register05xIpc',
-  'ipc/nativeProjectAuthority': 'captureAuthorizedNativeProject',
+  'core/nativeProjectAuthority': 'captureAuthorizedNativeProject',
   'ipc/preWriteStyleContextBridge': 'registerTextModelReadinessProbeBridge',
   'ipc/safeDeleteCoordinator': 'registerSafeDeleteIpc',
   'ipc/toolGatewayInstall': 'installToolGatewayShellCore',
@@ -138,18 +138,18 @@ const NOOP_TBL: Readonly<Record<string, string>> = {
   'db/chapterChunkWatcher': 'startChapterChunkWatcher,stopChapterChunkWatcher',
   'db/closureRerank': 'setLocalRerankResolver',
   'db/craftKbWatcher': 'startCraftKbWatcher,stopCraftKbWatcher',
-  'db/docSummaryNativeRoute': 'setDocSummaryNativeRouter',
+  '@closure/storage-engine/db/docSummaryNativeRoute': 'setDocSummaryNativeRouter',
   'db/materialWatcher':
     'startGlobalMaterialWatcher,stopGlobalMaterialWatcher,stopProjectMaterialWatcher',
   'db/settingMdWatcher': 'startSettingMdWatcher,stopSettingMdWatcher',
   'decon/deconLlmCore': 'installDeconLlmCoreProduction',
   'fs/projectWatcher': 'watchProject,unwatchProject,registerSelfWrite',
-  'model/optionalDecisionRunner': 'setOptionalDecisionLocalRuntimeResolver',
+  '@closure/pi-runtime-host/model/optionalDecisionRunner': 'setOptionalDecisionLocalRuntimeResolver',
   'observability/runtime': 'startObservability,stopObservability',
   orisonFileProtocol: 'fetchOrisonFile,fetchClosureFile',
-  'runtime/codeMode/resources': 'configureCodeModeResources',
-  'runtime/deepInquiry/sqliteStore': 'closeAllDeepInquiryStores',
-  'runtime/piDurable/nativeOneShotRouting': 'runRoutedNativeOneShot',
+  '@closure/pi-runtime-host/runtime/codeMode/resources': 'configureCodeModeResources',
+  '@closure/creative-domains/runtime/deepInquiry/sqliteStore': 'closeAllDeepInquiryStores',
+  '@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting': 'runRoutedNativeOneShot',
   'runtime/restoreResourceHolds': 'sealProjectWatchersForRestore,sealProjectTranscriptsForRestore',
   sync: 'subscribeProjectSaved,saveProject,loadProject',
   'bootstrap/globalMaterialFirstRelease':
@@ -157,10 +157,10 @@ const NOOP_TBL: Readonly<Record<string, string>> = {
 };
 const ASYNC_TBL: Readonly<Record<string, string>> = {
   'db/closureCraftIndexer': 'scanAndReindexCraftKb',
-  'db/derivedIndexBus': 'disposeDerivedIndexBus',
+  'db/derivedIndexBus': 'disposeDerivedIndexBus,cancelAndDrainProject',
   'db/embeddingIndexReconcile': 'reconcileEmbeddingIndexOnStartup',
-  'net/appProxyManager': 'initAppProxyManager,shutdownAppProxy',
-  'runtime/cliBridge/antigravityAcpHostPool': 'disposeAntigravityAcpHostPool',
+  '@closure/shell-core/net/appProxyManager': 'initAppProxyManager,shutdownAppProxy',
+  '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpHostPool': 'disposeAntigravityAcpHostPool',
   'runtime/deepInquiry/inquiryGraphV20': 'stopAndDrainAllInquiryRuns',
   'runtime/deepInquiry/readingEngine': 'stopAndDrainAllReadingSessions',
   'runtime/piDurable/globalMaterialOwner': 'closeAllGlobalMaterialOwners',
@@ -178,7 +178,7 @@ function buildDefaultFactories(
 ): Record<string, MainIndexStubFactory> {
   const f: Record<string, MainIndexStubFactory> = {};
   const set = (p: string, fn: MainIndexStubFactory) => {
-    f[`../main/${p}`] = fn;
+    f[p.startsWith('@closure/') ? p : `../main/${p}`] = fn;
   };
   for (const x of SIMPLE_IPC.split(',')) set(`ipc/${x}Ipc`, map(`register${cap(x)}Ipc`));
   for (const x of UNSUB_IPC.split(',')) set(`ipc/${x}Ipc`, map(`register${cap(x)}Ipc`, unsub));
@@ -254,7 +254,8 @@ function buildDefaultFactories(
       n,
       { disposeSharedVisualPipelineService: an() },
     ),
-    'ipc/agentIpc': map('getAgentRuntime,registerAgentIpc,sealAgentRunsForRestore', n, {
+    'ipc/agentIpc': map('registerAgentIpc', n),
+    'ipc/agentIpc/runLeaseRegistry': map('getAgentRuntime,sealAgentRunsForRestore', n, {
       isProjectLeaderRunActive: vi.fn(fal),
     }),
     'ipc/agyBridge': map('setProductionAgyBridgeRuntime', n, {
@@ -280,10 +281,20 @@ function buildDefaultFactories(
         dispose: n(),
       })),
     }),
-    'ipc/configIpc': map(cfg, n, {
+    'ipc/configIpc': map(cfg, n),
+    'config/userPreferencesStore': () => ({
       readUserPreferencesFromDisk: emptyObj,
+      setUserPreferencesChangedListener: n(),
+      applyResearchProxyFromDisk: n(),
+      updateUserPreferencesFromMain: vi.fn((patch: unknown) => patch),
+    }),
+    'config/modelConfigReaders': () => ({
       readModelConfigFromDisk: vi.fn(() => ({ keys: [] })),
+    }),
+    'config/modelConfigWriters': () => ({
       updateModelConfigFromMain: vi.fn((fn: (c: unknown) => unknown) => fn({ keys: [] })),
+    }),
+    'config/configPathsAndSecrets': () => ({
       getModelDir: vi.fn(() => ud(userDataDir)),
     }),
     'ipc/durableGatewayInstall': map(dur, n, { runDurableStartupRecovery: an() }),
@@ -297,8 +308,8 @@ function buildDefaultFactories(
       wasAntigravityCliUsed: fal,
       createSsrfGuardedImageDownloadFetch: unsub(),
     }),
-    'ipc/pathGuard': async (o) => ({
-      ...(await o<typeof import('../main/ipc/pathGuard')>()),
+    'core/pathGuard': async (o) => ({
+      ...(await o<typeof import('@closure/shell-core/core/pathGuard')>()),
       ...kv('initProjectsRoot,allowReadableStaticRoot', n),
     }),
     'ipc/projectOpenCoordinator': map('cancelAllProjectOpenSessions', n, {
@@ -306,7 +317,7 @@ function buildDefaultFactories(
     }),
     'ipc/showcaseSandboxIpc': map(sb),
     'ipc/tavernCompatIpc': map('registerTavernCompatIpc', n, { shutdownTavernCompatRuntime: an() }),
-    'ipc/toolNotify': map('notifyUI', n, {
+    'core/toolNotify': map('notifyUI', n, {
       registerShadowWorkspaceNotifyChecker: unsub(),
       subscribeToolEventsInternal: () => () => {},
     }),
@@ -360,7 +371,7 @@ function buildDefaultFactories(
       withDocumentParseNativeOwnerOpening: <T>(op: () => T) => op(),
     }),
     'research/managedResearchEngine': async (o) => ({
-      ...(await o<typeof import('../main/research/managedResearchEngine')>()),
+      ...(await o<typeof import('@closure/media-research/research/managedResearchEngine')>()),
       stopManagedResearchEngine: an(),
     }),
     'runtime/deepInquiry/resumabilityBridge': () => ({
@@ -379,10 +390,6 @@ function buildDefaultFactories(
       resolveInitialWindowMaterial: () => ({ options: {}, resolution: {}, state: {} }),
     }),
     windowState: () => ({ loadWindowState: () => null, trackWindowState: n() }),
-    'workers/computeWorkerClient': () => ({
-      hasActiveClosureComputeWorker: fal,
-      disposeClosureComputeWorker: an(),
-    }),
   };
   for (const [p, fn] of Object.entries(custom)) set(p, fn);
   f.electron = () => createElectronStub({ userDataDir });

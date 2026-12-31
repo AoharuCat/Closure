@@ -15,27 +15,27 @@ import {
   captureManuscriptExportSnapshot,
   assertManuscriptExportSnapshotCurrent,
   ManuscriptExportSnapshotError,
-} from '../fs/manuscriptExportSnapshot';
+} from '@closure/media-research/fs/manuscriptExportSnapshot';
 import {
   buildPrintableHtmlWithVisuals,
   filterAndSanitizeExportChapters,
   resolveManuscriptVisualBundle,
   type ManuscriptExportScope,
   type VisualExportProjectBindings,
-} from '../fs/manuscriptExportVisuals';
+} from '@closure/media-research/fs/manuscriptExportVisuals';
 import {
   enforceAuthoritativeExportVisualBindings,
   resolveAuthoritativeManuscriptExportContext,
-} from '../imageStudio/visualDiskScanAuthority';
+} from '@closure/media-research/imageStudio/visualDiskScanAuthority';
 import {
   buildAllowedOffscreenFileUrls,
   isAllowedOffscreenRenderRequestUrl,
   resolveCanonicalTempDir,
 } from '../imageStudio/visualCoverAndPosterRenderer';
 import { resolveDialogOwnerWindow, showSaveDialogForEvent } from '../platform/macosDialog';
-import { getProject } from '../db/projectRepository';
-import { registerGuardedIpc } from '../security/guardedIpc';
-import { authorizedNativeProject } from './nativeProjectAuthority';
+import { getProject } from '@closure/storage-engine/db/projectRepository';
+import { createDomainActionRegistrar } from '../security/domainAction';
+import { captureAuthorizedNativeProject } from '../core/nativeProjectAuthority';
 import {
   allowRevealableFile,
   assertExternalSaveDialogPath,
@@ -43,17 +43,17 @@ import {
   assertWithinProject,
   assertWritableSafePath,
   isSafePath,
-} from './pathGuard';
+} from '@closure/shell-core/core/pathGuard';
 import {
   assertNotShowcaseSandboxWrite,
   assertSenderBoundToProject,
   resolveSenderActiveProjectScope,
-} from './showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   enforceRawPdfExportHtmlForTrack,
   mapSnapshotChaptersForExport,
 } from './dualTrackShellHelpers';
-import { getLogger } from '../logger';
+import { getLogger } from '@closure/shell-core/logger';
 
 const PDF_EXPORT_CSP =
   "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:;";
@@ -129,10 +129,27 @@ export function buildSafePrintableHtml(title: string, rawHtml: string, locale?: 
   ].join('\n');
 }
 
-function authorize(event: IpcMainInvokeEvent, projectPath: string): void {
-  if (!event.senderFrame || event.senderFrame !== event.sender.mainFrame)
-    throw new Error('manuscript-export:untrusted-frame');
-  authorizedNativeProject(event, projectPath);
+function rethrowFrameError(error: unknown): never {
+  throw error instanceof Error && error.message === 'native IPC: untrusted-frame'
+    ? new Error('manuscript-export:untrusted-frame')
+    : error;
+}
+
+function captureAuthorization(event: IpcMainInvokeEvent, projectPath: string) {
+  try {
+    const captured = captureAuthorizedNativeProject(event, projectPath);
+    return {
+      assertCurrent(): void {
+        try {
+          captured.assertCurrent();
+        } catch (error) {
+          rethrowFrameError(error);
+        }
+      },
+    };
+  } catch (error) {
+    rethrowFrameError(error);
+  }
 }
 
 function buildSuggestedPdfFilename(suggested?: string, title?: string): string {
@@ -155,32 +172,33 @@ export function registerManuscriptExportIpc(): void {
       throw error;
     }
   };
-  registerGuardedIpc(MANUSCRIPT_EXPORT_CHANNELS.capture, {
-    frame: 'main',
-    handler: async (event: IpcMainInvokeEvent, raw: unknown) => {
+  const reg = createDomainActionRegistrar({ frame: 'main', auth: 'optional-project-bound' });
+  reg.action({
+    channel: MANUSCRIPT_EXPORT_CHANNELS.capture,
+    sandboxWrite: 'allow',
+    handler: async ({ event }, raw: unknown) => {
       const input = manuscriptExportRequestSchema.parse(raw);
-      authorize(event, input.projectPath);
+      const auth = captureAuthorization(event, input.projectPath);
       const snapshot = await read(() => captureManuscriptExportSnapshot(input, ports));
-      authorize(event, input.projectPath);
+      auth.assertCurrent();
       return snapshot;
     },
   });
-  registerGuardedIpc(MANUSCRIPT_EXPORT_CHANNELS.assertCurrent, {
-    frame: 'main',
-    handler: async (event: IpcMainInvokeEvent, raw: unknown) => {
+  reg.action({
+    channel: MANUSCRIPT_EXPORT_CHANNELS.assertCurrent,
+    sandboxWrite: 'allow',
+    handler: async ({ event }, raw: unknown) => {
       const snapshot = manuscriptExportSnapshotSchema.parse(raw);
-      authorize(event, snapshot.projectPath);
+      const auth = captureAuthorization(event, snapshot.projectPath);
       await read(() => assertManuscriptExportSnapshotCurrent(snapshot, ports));
-      authorize(event, snapshot.projectPath);
+      auth.assertCurrent();
       return;
     },
   });
-  registerGuardedIpc(MANUSCRIPT_EXPORT_CHANNELS.pdf, {
-    frame: 'main',
-    handler: async (
-      event: IpcMainInvokeEvent,
-      raw: unknown,
-    ): Promise<ExportManuscriptPdfResult> => {
+  reg.action({
+    channel: MANUSCRIPT_EXPORT_CHANNELS.pdf,
+    sandboxWrite: 'allow',
+    handler: async ({ event }, raw: unknown): Promise<ExportManuscriptPdfResult> => {
       if (!raw || typeof raw !== 'object') {
         return { ok: false, error: 'Invalid PDF export payload' };
       }
@@ -204,7 +222,7 @@ export function registerManuscriptExportIpc(): void {
         if (!parsedSnap.success) {
           return { ok: false, error: 'manuscript-export:snapshot-invalid' };
         }
-        authorize(event, parsedSnap.data.projectPath);
+        captureAuthorization(event, parsedSnap.data.projectPath);
         const snap = parsedSnap.data;
         snapshotProjectPath = path.resolve(snap.projectPath);
         title = title || snap.project.name;

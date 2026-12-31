@@ -8,7 +8,7 @@ vi.mock('electron', () => ({
   BrowserWindow: { getAllWindows: vi.fn(() => []) },
 }));
 
-import { isManagedProjectDocumentPath } from '../main/ipc/managedProjectDocument';
+import { isManagedProjectDocumentPath } from '@closure/storage-engine/ipc/managedProjectDocument';
 import { writeFileHandler } from '../main/ipc/toolHandlers/fileHandlers';
 
 const tempDirs: string[] = [];

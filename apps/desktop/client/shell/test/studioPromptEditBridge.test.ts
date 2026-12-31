@@ -24,16 +24,16 @@ import {
   readLockedStylePackSummaryForProject,
   readRecentVisualAssetsForProject,
 } from '../main/imageStudio/liveStudioDraftMirror';
-import { getDb } from '../main/db/index';
-import * as projectRepositoryMod from '../main/db/projectRepository';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { getDb } from '@closure/storage-engine/db';
+import * as projectRepositoryMod from '@closure/storage-engine/db/projectRepository';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { createStudioPromptEditHandler } from '../main/ipc/toolHandlers/studioPromptEditHandlers';
 import type { ToolHandlerContext } from '../main/ipc/toolHandlers/types';
 import { listRegisteredTools } from '../main/ipc/toolExecution';
-import { workbenchEffectTargets } from '../main/ipc/workbenchEffects';
+import { workbenchEffectTargets } from '@closure/shell-core/core/workbenchEffects';
 import { getIpcChannelPolicy } from '../../../../../packages/shared-contracts/src/ipc/channelRegistry';
 
-vi.mock('../main/db/index', () => ({ closeDb: vi.fn(), getDb: vi.fn() }));
+vi.mock('@closure/storage-engine/db', () => ({ closeDb: vi.fn(), getDb: vi.fn() }));
 vi.mock('electron', () => ({
   BrowserWindow: { getAllWindows: vi.fn(() => []) },
   app: { getPath: vi.fn(() => 'C:/tmp/closure-test-userdata'), isPackaged: false },

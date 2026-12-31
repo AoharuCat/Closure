@@ -12,22 +12,24 @@ import {
 import {
   createGatewayModels,
   type GatewayDispatchCall,
-} from '../../main/runtime/piDurable/modelsGateway';
-import { registerCliProviderAdapter } from '../../main/runtime/cliBridge/providerRegistry';
+} from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { registerCliProviderAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry';
 import { rmBestEffort } from './piDurableFixture';
-import { _setModelConfigDirForTest } from '../../main/ipc/configIpc';
+import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
 
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: () => {
-    throw new Error('fixture must resolve only its declared models');
-  },
-  handleGenerateText: () => {
-    throw new Error('unscripted HTTP transport');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('unscripted HTTP transport');
-  },
-}));
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: () => {
+      throw new Error('fixture must resolve only its declared models');
+    },
+    handleGenerateText: () => {
+      throw new Error('unscripted HTTP transport');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('unscripted HTTP transport');
+    },
+  })),
+);
 const roots: string[] = [];
 const hosts: ClosureDialogueHost[] = [];
 const registrations: Array<() => void> = [];

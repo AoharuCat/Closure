@@ -12,15 +12,15 @@ import {
   wipeImagePrivateMetadata,
   type ExportChapterInput,
   type VisualExportProjectBindings,
-} from '../main/fs/manuscriptExportVisuals';
-import { stripFrontmatter } from '../main/fs/manuscriptExportSanitizer';
-import { enforceAuthoritativeExportVisualBindings } from '../main/imageStudio/visualDiskScanAuthority';
+} from '@closure/media-research/fs/manuscriptExportVisuals';
+import { stripFrontmatter } from '@closure/media-research/fs/manuscriptExportSanitizer';
+import { enforceAuthoritativeExportVisualBindings } from '@closure/media-research/imageStudio/visualDiskScanAuthority';
 import {
   assertManuscriptExportSnapshotCurrent,
   captureManuscriptExportSnapshot,
-} from '../main/fs/manuscriptExportSnapshot';
+} from '@closure/media-research/fs/manuscriptExportSnapshot';
 import { buildSafePrintableHtml } from '../main/ipc/manuscriptExportIpc';
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
 
 // CRC32 helper so synthetic PNG chunks (IHDR, tEXt, IDAT, IEND) are 100% spec-valid.
 const CRC_TABLE = (() => {

@@ -5,16 +5,16 @@ import {
   shouldExcludeChapterFromTrack,
 } from '@closure/shared-contracts';
 import type { GraphLayout } from '@closure/shared-contracts/contracts/character-graph';
-import { SHOWCASE_SANDBOX_PROJECT_ID } from '../db/projectRepository';
-import { assertSafePath } from '../ipc/pathGuard';
+import { SHOWCASE_SANDBOX_PROJECT_ID } from '@closure/storage-engine/db/projectRepository';
+import { assertSafePath } from '@closure/shell-core/core/pathGuard';
 import {
   buildProjectChapterTrackMap,
   SHOWCASE_SANDBOX_READONLY_ERROR,
   ShowcaseSandboxReadonlyError,
-} from '../ipc/showcaseExecutionPolicy';
-import { readNativeChapterProjectDocumentWithSha } from '../runtime/nativeChapterSourceReceipt';
-import { nativeSourceHash } from '../runtime/piDurable/nativeOperationTool';
-import { projectReadContextFacts } from '../runtime/piDurable/readContextProjectFacts';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { readNativeChapterProjectDocumentWithShaReadonly } from '../runtime/nativeChapterSourceReceipt';
+import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
+import { projectReadContextFacts } from '@closure/storage-engine/fs/readContextProjectFacts';
 import {
   assertGraphContextLocator,
   boundedGraphRequest,
@@ -58,7 +58,7 @@ export function createShowcaseReadonlyNativeCharacterGraph(input: {
   const loadSnap = (abort?: AbortSignal) => {
     checkLive(abort);
     assertSafePath(projectPath);
-    const { doc: raw, source } = readNativeChapterProjectDocumentWithSha(projectPath);
+    const { doc: raw, source } = readNativeChapterProjectDocumentWithShaReadonly(projectPath);
     const parsed = projectDocumentSchema.safeParse(raw);
     if (!parsed.success) throw new CharacterGraphUnavailable('project-document-invalid');
     const doc = parsed.data;

@@ -19,7 +19,7 @@ vi.mock('electron', () => ({
   },
   app: { isPackaged: false },
 }));
-import * as factory from '../../main/runtime/piDurable/factory';
+import * as factory from '@closure/pi-runtime-host/runtime/piDurable/factory';
 import * as service from '../../main/research/documentParseService';
 import * as indexConsumer from '../../main/db/documentParseIndexConsumer';
 import {
@@ -36,8 +36,8 @@ import {
   readGlobalDocumentParseIndex,
   upsertMaterialRow,
 } from '../../main/db/materialIndexer';
-import { closeDb, getDb } from '../../main/db';
-import { ensureProject } from '../../main/db/projectRepository';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
 import {
   runGlobalMaterialDerivedIndex,
   vectorWriterDb,
@@ -60,39 +60,39 @@ import {
   documentParseRecipe,
   newDocumentParseJob,
   type DocumentParseOriginal,
-} from '../../main/research/documentParseJob';
-import * as nativeStore from '../../main/research/documentParseNativeStore';
-import * as parserRuntime from '../../main/research/documentParserRuntime';
+} from '@closure/media-research/research/documentParseJob';
+import * as nativeStore from '@closure/media-research/research/documentParseNativeStore';
+import * as parserRuntime from '@closure/media-research/research/documentParserRuntime';
 import {
   decodeDocumentParseArchive,
   documentParseManifestHash,
   persistDocumentParseArchive,
-} from '../../main/research/documentParseArtifacts';
-import { readDocumentParseSource } from '../../main/research/documentParseSource';
+} from '@closure/media-research/research/documentParseArtifacts';
+import { readDocumentParseSource } from '@closure/media-research/research/documentParseSource';
 import { ingestMaterial, derivedRelPathFor } from '../../main/ipc/toolHandlers/materialIngest';
 import { observeSourceLive, resolveProjectWorkIdentity } from '../../main/fs/sourceObserver';
 import { readGlobalMaterialPublication } from '../../main/runtime/piDurable/globalMaterialPublication';
-import { captureDocumentParserConfig } from '../../main/research/docParserConfigV2';
+import { captureDocumentParserConfig } from '@closure/media-research/research/docParserConfigV2';
 import {
   assertDocumentParseIndexReadback,
   documentParseIndexProjection,
 } from '../../main/db/documentParseIndexConsumer';
 import { hasCurrentGlobalDocumentParseVectors } from '../../main/db/vectorIntegration';
 import { stopVectorIntegrationAdmission } from '../../main/db/vectorIntegration';
-import { SqliteVecVectorStore } from '../../main/db/sqliteVecVectorStore';
+import { SqliteVecVectorStore } from '@closure/storage-engine/db/sqliteVecVectorStore';
 import {
   vectorBindingSchema,
   vectorPayloadSchema,
   vectorPayloadKey,
-} from '../../main/db/vectorStore';
+} from '@closure/storage-engine/db/vectorStore';
 import Database from 'better-sqlite3';
 import type { DocumentParseIndexLocator } from '../../main/db/documentParseIndexConsumer';
 import {
   captureVectorGenerationInputs,
   type VectorGenerationAdmission,
 } from '../../main/db/vectorRebuild';
-import { createLocalResources } from '../../main/runtime/localResources';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { createLocalResources } from '@closure/shell-core/core/localResources';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { boot, fixture, mainFrame, readDb } from './globalMaterialOwnerFixture';
 
 const sha = (bytes: string | Uint8Array) => createHash('sha256').update(bytes).digest('hex');
@@ -185,13 +185,13 @@ import {
   createRecipe,
   describeEmbeddingRecipe,
   MAX_BATCH,
-} from '../../main/model/localEmbedding/recipe';
+} from '@closure/pi-runtime-host/model/localEmbedding/recipe';
 import type {
   BackendSession,
   EmbeddingDimension,
   LocalEmbeddingSelection,
   GlobalMaterialEmbeddingPort,
-} from '../../main/model/localEmbedding/types';
+} from '@closure/pi-runtime-host/model/localEmbedding/types';
 
 function installModel(owner: GlobalMaterialOwnerRuntime, home: string) {
   const recipe = createRecipe({
@@ -478,9 +478,9 @@ it('GN02 ordinary global material chunks preserve actual UTF16 spans and lexical
   );
   const chunks = getDb()
     .prepare(
-      "SELECT craft_id,body_text,content_hash,source_proof_json FROM closure_craft_entry WHERE source_kind='material_chunk'",
+      'SELECT chunk_id AS craft_id,body_text,content_hash,source_proof_json FROM closure_global_material_chunk WHERE material_id=?',
     )
-    .all() as Array<{
+    .all(f.job.sourceId) as Array<{
     craft_id: string;
     body_text: string;
     content_hash: string | null;
@@ -856,8 +856,8 @@ it('GN11 a genuine empty-output material COW publishes actual writer spans and d
   expect(current.scope).toBe('global');
   expect(
     getDb()
-      .prepare("SELECT count(*) AS n FROM closure_craft_entry WHERE source_kind='material_chunk'")
-      .get(),
+      .prepare('SELECT count(*) AS n FROM closure_global_material_chunk WHERE material_id=?')
+      .get(f.job.sourceId),
   ).toEqual({ n: 0 });
   expect(
     getDb()
@@ -871,10 +871,8 @@ it('GN11 a genuine empty-output material COW publishes actual writer spans and d
 it('GN12 material live-state CAS preserves a concurrent actual curation update after an empty-output target is ready', async () => {
   const f = await emptyOutputMaterial();
   const rows = getDb()
-    .prepare(
-      "SELECT * FROM closure_craft_entry WHERE source_kind='material_chunk' ORDER BY craft_id",
-    )
-    .all();
+    .prepare('SELECT * FROM closure_global_material_chunk WHERE material_id=? ORDER BY chunk_id')
+    .all(f.job.sourceId);
   const target = prepareTargetVectorGeneration(
     nextOwner(f, 'material-cas'),
     generationAdmission(f.source),
@@ -890,9 +888,9 @@ it('GN12 material live-state CAS preserves a concurrent actual curation update a
     expect(
       getDb()
         .prepare(
-          "SELECT * FROM closure_craft_entry WHERE source_kind='material_chunk' ORDER BY craft_id",
+          'SELECT * FROM closure_global_material_chunk WHERE material_id=? ORDER BY chunk_id',
         )
-        .all(),
+        .all(f.job.sourceId),
     ).toEqual(rows);
     expect(publishedVectorIntegrationOwner()).toBe(f.inference.integration);
   } finally {
@@ -904,14 +902,14 @@ it('GN13 a persisted foreign namespace proof is preserved by a real empty-output
   const f = await emptyOutputMaterial();
   const row = getDb()
     .prepare(
-      "SELECT craft_id,source_proof_json FROM closure_craft_entry WHERE source_kind='material_chunk' LIMIT 1",
+      'SELECT chunk_id AS craft_id,source_proof_json FROM closure_global_material_chunk WHERE material_id=? LIMIT 1',
     )
-    .get() as { craft_id: string; source_proof_json: string };
+    .get(f.job.sourceId) as { craft_id: string; source_proof_json: string };
   const corrupt = JSON.parse(row.source_proof_json);
   corrupt.refs[0].globalMaterialOwner.scope.libraryGeneration++;
   const proof = JSON.stringify(corrupt);
   getDb()
-    .prepare('UPDATE closure_craft_entry SET source_proof_json=? WHERE craft_id=?')
+    .prepare('UPDATE closure_global_material_chunk SET source_proof_json=? WHERE chunk_id=?')
     .run(proof, row.craft_id);
   const target = prepareTargetVectorGeneration(
     nextOwner(f, 'foreign-proof-control'),
@@ -921,7 +919,7 @@ it('GN13 a persisted foreign namespace proof is preserved by a real empty-output
   await target.activate();
   expect(
     getDb()
-      .prepare('SELECT source_proof_json FROM closure_craft_entry WHERE craft_id=?')
+      .prepare('SELECT source_proof_json FROM closure_global_material_chunk WHERE chunk_id=?')
       .get(row.craft_id),
   ).toEqual({ source_proof_json: proof });
   expect(f.inference.global).not.toHaveBeenCalled();
@@ -1037,9 +1035,9 @@ it('GN17 actually empty retained markdown preserves complete extraction but refu
 
 // Actual API-v2 issuer + actual Task9 runtime/provider. Only physical model
 // verification/loading/inference is controlled, as in Task2's released fixture.
-import { LocalEmbeddingRuntime } from '../../main/model/localEmbedding/runtime';
-import { LocalEmbeddingProvider } from '../../main/model/localEmbedding/provider';
-import { createFileRunBudgetPlanStore } from '../../main/runtime/piDurable/runPlanStore';
+import { LocalEmbeddingRuntime } from '@closure/pi-runtime-host/model/localEmbedding/runtime';
+import { LocalEmbeddingProvider } from '@closure/pi-runtime-host/model/localEmbedding/provider';
+import { createFileRunBudgetPlanStore } from '@closure/pi-runtime-host/runtime/piDurable/runPlanStore';
 const heldActions: Array<{
   action: GlobalMaterialDerivedIndexAction;
   raw?: TargetVectorGeneration;
@@ -1230,9 +1228,9 @@ async function prepareHeldTarget(
 function materialRows(id: string) {
   return getDb()
     .prepare(
-      "SELECT craft_id,body_text,content_hash FROM closure_craft_entry WHERE source_kind='material_chunk' AND json_extract(source_proof_json,'$.refs[0].sourceId')=? ORDER BY craft_id",
+      "SELECT chunk_id AS craft_id,body_text,content_hash FROM closure_global_material_chunk WHERE material_id=? AND json_extract(source_proof_json,'$.refs[0].sourceId')=? ORDER BY chunk_id",
     )
-    .all(id) as Array<{ craft_id: string; body_text: string; content_hash: string | null }>;
+    .all(id, id) as Array<{ craft_id: string; body_text: string; content_hash: string | null }>;
 }
 async function currentNumericRows(
   rows: Array<{ craft_id: string }>,
@@ -1449,15 +1447,17 @@ it('GN25 postcommit old cleanup failure keeps actual active pointer and explicit
   await expect(staged.activate()).rejects.toThrow(/retirement-incomplete/);
   expect(staged.receipt.activationCommitted).toBe(true);
   expect(publishedVectorIntegrationOwner()).toBe(next.integration);
-  const committed = getDb().prepare('SELECT * FROM closure_craft_entry ORDER BY craft_id').all();
+  const committed = getDb()
+    .prepare('SELECT * FROM closure_global_material_chunk ORDER BY chunk_id')
+    .all();
   expect(committed.length).toBeGreaterThan(0);
   const changes = getDb().prepare('SELECT total_changes() AS n').get(),
     payloads = getDb().prepare('SELECT * FROM closure_vector_payload ORDER BY payload_key').all();
   await release(action);
   expect(tries).toBe(2);
-  expect(getDb().prepare('SELECT * FROM closure_craft_entry ORDER BY craft_id').all()).toEqual(
-    committed,
-  );
+  expect(
+    getDb().prepare('SELECT * FROM closure_global_material_chunk ORDER BY chunk_id').all(),
+  ).toEqual(committed);
   expect(getDb().prepare('SELECT total_changes() AS n').get()).toEqual(changes);
   expect(
     getDb().prepare('SELECT * FROM closure_vector_payload ORDER BY payload_key').all(),
@@ -1806,7 +1806,7 @@ it('GN34 actual SQLite publication and disposal faults retain the same preparati
     const result = await embed(context, inputs);
     privateDb = vectorWriterDb();
     privateDb.exec(
-      "CREATE TEMP TRIGGER fail_publication BEFORE INSERT ON closure_craft_entry BEGIN SELECT RAISE(ABORT,'controlled-publication-failed'); END",
+      "CREATE TEMP TRIGGER fail_publication BEFORE INSERT ON closure_global_material_chunk BEGIN SELECT RAISE(ABORT,'controlled-publication-failed'); END",
     );
     privateDb.exec(
       "CREATE TEMP TRIGGER fail_disposal BEFORE UPDATE OF retired ON closure_vector_payload WHEN NEW.retired=1 AND OLD.owner_hash IS NULL BEGIN SELECT RAISE(ABORT,'controlled-disposal-failed'); END",

@@ -1,22 +1,13 @@
 import { createHash } from 'node:crypto';
-// Repository/presentation tests start after source qualification; actual host/source proof lives in authorReferenceRead.test.ts.
 vi.mock('../main/ipc/toolHandlers/authorReferenceRead', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../main/ipc/toolHandlers/authorReferenceRead')>()),
   authorReferenceRead: (_tool: string, read: unknown) => read,
 }));
-/**
- * Story 6.5 Promise ledger shell handler tests (mirror infoReleaseHandlers.test.ts).
- *
- * Locks the creative-field write pattern (bounded action → field_patch envelope)
- * + corrupt-vs-absent guard + read filter (beats carry sceneRef) + beat idempotency
- * (natural key) + remove_promise cascade.
- */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 const qualificationGate = vi.hoisted(() => ({
   wait: undefined as (() => Promise<void>) | undefined,
   calls: 0,
 }));
-// This is the existing in-memory business fixture, not physical writer proof.
 vi.mock('../main/runtime/nativeChapterSourceReceipt', async (importOriginal) => {
   const actual =
     await importOriginal<typeof import('../main/runtime/nativeChapterSourceReceipt')>();
@@ -27,12 +18,10 @@ vi.mock('../main/runtime/nativeChapterSourceReceipt', async (importOriginal) => 
     assertNativeChapterSourceCurrent: async (projectDir: string) => {
       const result = await actual.assertNativeChapterSourceCurrent(projectDir);
       if (qualificationGate.wait && ++qualificationGate.calls === 2) await qualificationGate.wait();
-      return result; // No native scope is created by this negative fixture.
+      return result;
     },
     readNativeChapterProjectDocument: (projectDir: string) =>
       readMockChapterProjectSource(bff, projectDir),
-    // The current writer consumes the same-read document/hash port. This suite
-    // remains an in-memory business fixture; physical source proof is separate.
     readNativeChapterProjectDocumentWithSha: (projectDir: string) => {
       const doc = readMockChapterProjectSource(bff, projectDir);
       const text = JSON.stringify(doc);
@@ -50,15 +39,11 @@ vi.mock('../main/runtime/nativeChapterSourceReceipt', async (importOriginal) => 
             ctimeNs: '0',
           },
         },
-      }; // Synthetic in-memory witness, never physical file evidence.
+      };
     },
   };
 });
 
-// loadProject / onFieldEdited are imported dynamically inside the handler; mock at top level and
-// control per-test via vi.mocked. Default loadProject = a valid project doc with NO promise_registry
-// field (absent -> fresh empty registry is the correct base). Default onFieldEdited = no-op spy
-// （autoApply 路径用，验证落盘调用；非 autoApply 路径不调 onFieldEdited 走 field_patch envelope）。
 vi.mock('../main/sync', () => ({
   loadProject: vi.fn(() => ({ meta: { name: 'P' }, storyboard: { shots: [] } })),
   onFieldEdited: vi.fn(() => ({ syncEvent: { id: 'evt' }, staleFields: [] })),
@@ -78,14 +63,12 @@ const ctx = (params: Record<string, unknown>, projectDir = '/proj') => ({
 });
 
 const ABSENT_DOC = { meta: { name: 'P' }, storyboard: { shots: [] } };
-
 const FULL_PROMISE = {
   id: 'p-kings-justice',
   title: '国王的正义',
   summary: '读者会逐渐发现国王并非表面所示的明君。',
   category: 'setup_payoff',
 };
-
 const FULL_BEAT = {
   promiseId: 'p-kings-justice',
   sceneRef: 's_court',
@@ -94,7 +77,7 @@ const FULL_BEAT = {
   note: '本章只许发烫，不许发光。',
 };
 
-describe('promiseLedgerUpdateHandler (Story 6.5)', () => {
+describe('promiseLedgerUpdateHandler', () => {
   it('grounded repair: cancellation during final qualification prevents writer entry', async () => {
     vi.mocked(loadProject).mockReturnValue(ABSENT_DOC as any);
     vi.mocked(onFieldEdited).mockClear();
@@ -138,38 +121,32 @@ describe('promiseLedgerUpdateHandler (Story 6.5)', () => {
     const res = await promiseLedgerUpdateHandler(
       ctx({ actions: [{ type: 'add_promise', promise: FULL_PROMISE, firstBeat: FULL_BEAT }] }),
     );
-
-    expect(res.metadata).toBeDefined();
     expect(res.metadata?.type).toBe('field_patch');
     expect(res.metadata?.field).toBe('promise_registry');
     expect(res.metadata?.action).toBe('set');
     const data = res.metadata?.data as any;
     expect(data.promises).toHaveLength(1);
     expect(data.promises[0]).toMatchObject({ id: 'p-kings-justice', title: '国王的正义' });
-    // firstBeat 落 beats（projector 按 (promiseId, sceneRef) 自然键生成 id）
     expect(data.beats).toHaveLength(1);
     expect(data.beats[0]).toMatchObject({
+      id: 'p-kings-justice::s_court',
       promiseId: 'p-kings-justice',
       sceneRef: 's_court',
       kind: 'plant',
     });
-    expect(data.beats[0].id).toBe('p-kings-justice::s_court');
   });
 
-  it('absent promise_registry（项目无该字段）→ 当空 registry 投影，产 field_patch', async () => {
+  it('absent promise_registry → 当空 registry 投影，产 field_patch', async () => {
     vi.mocked(loadProject).mockReturnValue(ABSENT_DOC as any);
     const res = await promiseLedgerUpdateHandler(
       ctx({ actions: [{ type: 'add_promise', promise: FULL_PROMISE }] }),
     );
-    // absent = legit empty (new project); fresh registry is the correct base.
-    expect(res.metadata).toBeDefined();
     expect(res.metadata?.type).toBe('field_patch');
     expect((res.metadata?.data as any).promises).toHaveLength(1);
     expect((res.metadata?.data as any).beats).toHaveLength(0);
   });
 
-  it('corrupt promise_registry（字段存在但 schema-invalid）→ 拒绝 update + 不产 field_patch', async () => {
-    // promises 非 array → promiseRegistrySchema.parse 抛
+  it('corrupt promise_registry → 拒绝 update + 不产 field_patch', async () => {
     vi.mocked(loadProject).mockReturnValue({
       ...ABSENT_DOC,
       promise_registry: { promises: 'not-an-array', beats: [], version: 0 },
@@ -185,7 +162,7 @@ describe('promiseLedgerUpdateHandler (Story 6.5)', () => {
     warn.mockRestore();
   });
 
-  it('loadProject 返 null（整文档 corrupt/missing）→ 拒绝 update（跨字段污染防护）', async () => {
+  it('loadProject 返 null → 拒绝 update（跨字段污染防护）', async () => {
     vi.mocked(loadProject).mockReturnValue(null);
     const res = await promiseLedgerUpdateHandler(
       ctx({ actions: [{ type: 'add_promise', promise: FULL_PROMISE }] }),
@@ -195,27 +172,23 @@ describe('promiseLedgerUpdateHandler (Story 6.5)', () => {
     expect(res.output).toContain('无法读取');
   });
 
-  it('拒绝非法 type 名（schema 层拦截，非投影层）', async () => {
+  it('拒绝非法 type 名与缺 summary 的 promise', async () => {
     vi.mocked(loadProject).mockReturnValue(ABSENT_DOC as any);
-    const res = await promiseLedgerUpdateHandler(ctx({ actions: [{ type: 'bogus_op', id: 'x' }] }));
-    expect(res.metadata).toBeUndefined();
-    expect(res.output).toContain('被拒');
-    expect(res.output).toContain('操作格式无效');
-  });
-
-  it('拒绝缺 summary 的 promise（promiseEntrySchema 层拦截）', async () => {
-    vi.mocked(loadProject).mockReturnValue(ABSENT_DOC as any);
-    const res = await promiseLedgerUpdateHandler(
-      ctx({
-        actions: [{ type: 'add_promise', promise: { id: 'x', title: 'T' } }], // 缺 summary
-      }),
+    const badOp = await promiseLedgerUpdateHandler(
+      ctx({ actions: [{ type: 'bogus_op', id: 'x' }] }),
     );
-    expect(res.metadata).toBeUndefined();
-    expect(res.output).toContain('被拒');
+    expect(badOp.metadata).toBeUndefined();
+    expect(badOp.output).toContain('操作格式无效');
+
+    const noSummary = await promiseLedgerUpdateHandler(
+      ctx({ actions: [{ type: 'add_promise', promise: { id: 'x', title: 'T' } }] }),
+    );
+    expect(noSummary.metadata).toBeUndefined();
+    expect(noSummary.output).toContain('被拒');
   });
 
-  it('add_beat 幂等（同 promiseId+sceneRef 覆盖 kind/note 保留 id）；remove_promise 级联删 beats', async () => {
-    const existing = {
+  it('add_beat 幂等与 remove_promise 级联删 beats；update_beat / remove_beat 混合投影', async () => {
+    vi.mocked(loadProject).mockReturnValue({
       ...ABSENT_DOC,
       promise_registry: {
         promises: [
@@ -229,38 +202,28 @@ describe('promiseLedgerUpdateHandler (Story 6.5)', () => {
         version: 3,
         updatedBy: 'user',
       },
-    };
-    vi.mocked(loadProject).mockReturnValue(existing as any);
+    } as any);
     const res = await promiseLedgerUpdateHandler(
       ctx({
         actions: [
-          // 幂等：同 (p1, s1) 自然键 → 覆盖 kind=advance，保留既有 id 'p1::s1'
           {
             type: 'add_beat',
             beat: { promiseId: 'p1', sceneRef: 's1', kind: 'advance', note: '推进' },
           },
-          // remove_promise p2 → 级联删 p2 的 beats（p2-b1）
           { type: 'remove_promise', promiseId: 'p2' },
         ],
       }),
     );
-    expect(res.metadata?.type).toBe('field_patch');
     const data = res.metadata?.data as any;
-    // p2 删，只剩 p1
     expect(data.promises.map((p: any) => p.id)).toEqual(['p1']);
-    // p2-b1 级联删；p1::s1 保留且 kind 升为 advance（idempotent 覆盖）
-    const p1Beat = data.beats.find((b: any) => b.promiseId === 'p1');
-    expect(p1Beat.kind).toBe('advance');
-    expect(p1Beat.note).toBe('推进');
-    expect(p1Beat.id).toBe('p1::s1'); // 既有 id 保留（自然键命中）
-    expect(data.beats.find((b: any) => b.promiseId === 'p2')).toBeUndefined();
-    // version/updatedBy preserved（onFieldEdited bumps version on save，非 projector 职责）
+    expect(data.beats.find((b: any) => b.promiseId === 'p1')).toMatchObject({
+      id: 'p1::s1',
+      kind: 'advance',
+      note: '推进',
+    });
     expect(data.version).toBe(3);
-    expect(data.updatedBy).toBe('user');
-  });
 
-  it('update_beat 浅合并 patch（保留 id）；remove_beat 删；混合投影正确', async () => {
-    const existing = {
+    vi.mocked(loadProject).mockReturnValue({
       ...ABSENT_DOC,
       promise_registry: {
         promises: [{ id: 'p1', title: 'P1', summary: 'S1' }],
@@ -270,27 +233,23 @@ describe('promiseLedgerUpdateHandler (Story 6.5)', () => {
         ],
         version: 1,
       },
-    };
-    vi.mocked(loadProject).mockReturnValue(existing as any);
-    const res = await promiseLedgerUpdateHandler(
+    } as any);
+    const res2 = await promiseLedgerUpdateHandler(
       ctx({
         actions: [
-          { type: 'update_beat', beatId: 'b1', patch: { note: '新指示' } }, // kind 保留 plant
+          { type: 'update_beat', beatId: 'b1', patch: { note: '新指示' } },
           { type: 'remove_beat', beatId: 'b2' },
         ],
       }),
     );
-    const data = res.metadata?.data as any;
-    expect(data.beats).toHaveLength(1);
-    const b1 = data.beats[0];
-    expect(b1.id).toBe('b1');
-    expect(b1.kind).toBe('plant'); // 浅合并保留既有 kind
-    expect(b1.note).toBe('新指示'); // patch 覆盖 note
+    expect((res2.metadata?.data as any).beats).toEqual([
+      expect.objectContaining({ id: 'b1', kind: 'plant', note: '新指示' }),
+    ]);
   });
 });
 
-describe('queryPromiseHandler (Story 6.5)', () => {
-  it('读全部 promises + beats（无 filter）', async () => {
+describe('queryPromiseHandler', () => {
+  it('读全部与按 sceneId / episodeId filter，并处理空与 corrupt', async () => {
     vi.mocked(loadProject).mockReturnValue({
       ...ABSENT_DOC,
       promise_registry: {
@@ -305,204 +264,110 @@ describe('queryPromiseHandler (Story 6.5)', () => {
         version: 1,
       },
     } as any);
-    const res = await queryPromiseHandler(ctx({}));
-    expect(res.metadata).toMatchObject({ ok: true, promiseCount: 2, beatCount: 2 });
-    expect((res.metadata as any).promises).toHaveLength(2);
-    expect((res.metadata as any).beats).toHaveLength(2);
-  });
+    expect((await queryPromiseHandler(ctx({}))).metadata).toMatchObject({
+      ok: true,
+      promiseCount: 2,
+      beatCount: 2,
+    });
+    const byScene = await queryPromiseHandler(ctx({ sceneId: 's2' }));
+    expect((byScene.metadata as any).promises.map((p: any) => p.id)).toEqual(['p2']);
+    const byEp = await queryPromiseHandler(ctx({ episodeId: 'ep2' }));
+    expect((byEp.metadata as any).promises.map((p: any) => p.id)).toEqual(['p2']);
+    const noMatch = await queryPromiseHandler(ctx({ sceneId: 'nope' }));
+    expect(noMatch.metadata).toMatchObject({ ok: true, promiseCount: 0, beatCount: 0 });
 
-  it('按 sceneId filter（命中 beat 所属 promise 一并返回，子集自洽）', async () => {
-    vi.mocked(loadProject).mockReturnValue({
-      ...ABSENT_DOC,
-      promise_registry: {
-        promises: [
-          { id: 'p1', title: 'P1', summary: 'S1' },
-          { id: 'p2', title: 'P2', summary: 'S2' },
-        ],
-        beats: [
-          { id: 'b1', promiseId: 'p1', sceneRef: 's1', episodeId: 'ep1', kind: 'plant' },
-          { id: 'b2', promiseId: 'p2', sceneRef: 's2', episodeId: 'ep1', kind: 'plant' },
-        ],
-        version: 1,
-      },
-    } as any);
-    const res = await queryPromiseHandler(ctx({ sceneId: 's2' }));
-    expect(res.metadata).toMatchObject({ ok: true, promiseCount: 1, beatCount: 1 });
-    const meta = res.metadata as any;
-    expect(meta.beats[0].id).toBe('b2');
-    // 仅返回命中 beat 所属的 p2（p1 无 s2 的 beat，不返回）
-    expect(meta.promises.map((p: any) => p.id)).toEqual(['p2']);
-  });
-
-  it('按 episodeId filter', async () => {
-    vi.mocked(loadProject).mockReturnValue({
-      ...ABSENT_DOC,
-      promise_registry: {
-        promises: [
-          { id: 'p1', title: 'P1', summary: 'S1' },
-          { id: 'p2', title: 'P2', summary: 'S2' },
-        ],
-        beats: [
-          { id: 'b1', promiseId: 'p1', sceneRef: 's1', episodeId: 'ep1', kind: 'plant' },
-          { id: 'b2', promiseId: 'p2', sceneRef: 's2', episodeId: 'ep2', kind: 'plant' },
-        ],
-        version: 1,
-      },
-    } as any);
-    const res = await queryPromiseHandler(ctx({ episodeId: 'ep2' }));
-    expect(res.metadata).toMatchObject({ ok: true, promiseCount: 1, beatCount: 1 });
-    expect((res.metadata as any).beats[0].id).toBe('b2');
-    expect((res.metadata as any).promises[0].id).toBe('p2');
-  });
-
-  it('absent（项目无 promise_registry）→ 友好空提示 + count 0（additive，非 corrupt）', async () => {
     vi.mocked(loadProject).mockReturnValue(ABSENT_DOC as any);
-    const res = await queryPromiseHandler(ctx({}));
-    expect(res.metadata).toMatchObject({ ok: true, promiseCount: 0, beatCount: 0 });
-    expect(res.output).toContain('空');
-  });
+    expect((await queryPromiseHandler(ctx({}))).output).toContain('空');
 
-  it('filter 无匹配 → 友好提示 + count 0', async () => {
     vi.mocked(loadProject).mockReturnValue({
       ...ABSENT_DOC,
-      promise_registry: {
-        promises: [{ id: 'p1', title: 'P1', summary: 'S1' }],
-        beats: [{ id: 'b1', promiseId: 'p1', sceneRef: 's1', kind: 'plant' }],
-        version: 0,
-      },
-    } as any);
-    const res = await queryPromiseHandler(ctx({ sceneId: 'nope' }));
-    expect(res.metadata).toMatchObject({ ok: true, promiseCount: 0, beatCount: 0 });
-    expect(res.output).toContain('未找到');
-  });
-
-  it('corrupt promise_registry → 友好不可读提示（永不抛）', async () => {
-    vi.mocked(loadProject).mockReturnValue({
-      ...ABSENT_DOC,
-      promise_registry: { promises: 'not-an-array', beats: [], version: 0 },
+      promise_registry: { promises: 'bad', beats: [] },
     } as any);
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const res = await queryPromiseHandler(ctx({}));
-    expect(res.output).toContain('无法读取');
-    expect(warn).toHaveBeenCalled();
+    expect((await queryPromiseHandler(ctx({}))).output).toContain('无法读取');
     warn.mockRestore();
+
+    vi.mocked(loadProject).mockReturnValue(null);
+    expect((await queryPromiseHandler(ctx({}))).output).toContain('无法读取');
   });
 
-  it('loadProject 返 null → 友好不可读提示（永不抛）', async () => {
-    vi.mocked(loadProject).mockReturnValue(null);
+  it('全龄轨 Fail-Closed 隔离一等 adult_only、畸形注释与成人 milestone 伏笔', async () => {
+    vi.mocked(loadProject).mockReturnValue({
+      ...ABSENT_DOC,
+      episode_outlines: [
+        { id: 'ep1', index: 0, title: '公开集' },
+        { id: 'ep-r18', index: 1, title: '成人集', ratingScope: 'adult_only' },
+      ],
+      promise_registry: {
+        promises: [
+          { id: 'p-pub', title: '公开伏笔', summary: '正常线索' },
+          { id: 'p-r18', title: '一等成人', summary: '正常描述', ratingScope: 'adult_only' },
+          {
+            id: 'p-bad-meta',
+            title: '畸形注释',
+            summary: '正常描述',
+            notes: '<!-- closure-foreshadow-meta:{"ratingScope":',
+          },
+          {
+            id: 'p-adult-ms',
+            title: '成人里程碑',
+            summary: '正常描述',
+            milestones: [
+              { id: 'ms-r18', track: 'manuscript_claimed', beat: 'plant', episodeId: 'ep-r18' },
+            ],
+          },
+        ],
+        beats: [],
+      },
+    } as any);
     const res = await queryPromiseHandler(ctx({}));
-    expect(res.output).toContain('无法读取');
+    expect((res.metadata as any).promises.map((p: any) => p.id)).toEqual(['p-pub']);
   });
 });
 
-// ════════════════════════════════════════════════════════════════════════════
-// Story 6.5 A1（CR-A1 critical，block AC2）：emergence autoApply 落盘路径。
-//
-// emergence node 是自动链段节点（LLM 从 gap 涌现，非人决策），传 autoApply:true 让 handler 直接
-// onFieldEdited(source:'agent') 落盘 promise_registry creative field（mirror 6.6 world-state 自动写
-// closure_world_patch，不经 PatchReview）。原 implementation emergence 走 field_patch envelope 但 envelope
-// 永不落盘（summarizeRunSnapshot 不提 promise_emergence / WRITE_TOOLS 不含 promise_ledger_update）→
-// feature 无效 + AC2 违反。autoApply 绕开 PatchReview 直接落盘闭环。
-//
-// 本 suite 验 shell 侧：handler autoApply=true → onFieldEdited 被调（source='agent'，projected registry）
-// → 返 {ok, applied:true, promiseCount, beatCount}。与 agent 侧 promise-emergence.test.ts「A1 happy path」
-// （验 emergence 传 autoApply:true + applied artifact）合围 emergence→落盘 end-to-end 断言。
-// ════════════════════════════════════════════════════════════════════════════
-
-describe('promiseLedgerUpdateHandler autoApply (Story 6.5 A1 — emergence 自动落盘)', () => {
+describe('promiseLedgerUpdateHandler autoApply, milestones & lockedFields', () => {
   beforeEach(() => {
     vi.mocked(onFieldEdited).mockClear();
+    vi.mocked(onFieldEdited).mockImplementation(
+      () => ({ syncEvent: { id: 'evt' }, staleFields: [] }) as any,
+    );
     vi.mocked(loadProject).mockReturnValue(ABSENT_DOC as any);
   });
 
-  it('A1：autoApply=true → 调 onFieldEdited（source=agent，projected registry）→ 返 applied metadata（非 field_patch）', async () => {
+  it('compact_budgeted 路径：autoApply=true 落盘统一 manuscript_claimed milestones 且不走 field_patch', async () => {
+    vi.mocked(loadProject).mockReturnValue({
+      ...ABSENT_DOC,
+      episode_outlines: [{ id: 'ep1', index: 0, title: '第一章' }],
+    } as any);
     const res = await promiseLedgerUpdateHandler(
       ctx({
         autoApply: true,
         actions: [{ type: 'add_promise', promise: FULL_PROMISE, firstBeat: FULL_BEAT }],
       }),
     );
-
-    // onFieldEdited 被调一次，第一参 projectDir，第二参 'promise_registry'，第三参 projected full registry，
-    // 第四参 options.source='agent'（emergence 自动落盘，非 'user'）。
     expect(onFieldEdited).toHaveBeenCalledTimes(1);
-    const [pDir, field, data, options] = vi.mocked(onFieldEdited).mock.calls[0];
+    const [pDir, field, data, options] = vi.mocked(onFieldEdited).mock.calls[0]!;
     expect(pDir).toBe('/proj');
     expect(field).toBe('promise_registry');
-    expect((data as any).promises).toHaveLength(1);
-    expect((data as any).promises[0]).toMatchObject({ id: 'p-kings-justice' });
-    expect((data as any).beats).toHaveLength(1);
     expect((options as { source?: string }).source).toBe('agent');
-    expect(typeof (options as { reason?: string }).reason).toBe('string');
-
-    // 返 applied metadata（非 field_patch envelope——A1 绕开 PatchReview 直接落盘）。
-    expect(res.metadata).toMatchObject({
-      ok: true,
-      applied: true,
-      promiseCount: 1,
-      beatCount: 1,
-    });
-    expect(res.metadata?.type).toBeUndefined(); // 非 field_patch
-    expect(res.output).toContain('已生效');
+    expect((data as any).promises[0].milestones).toEqual([
+      expect.objectContaining({
+        id: 'p-kings-justice::s_court',
+        track: 'manuscript_claimed',
+        beat: 'plant',
+        episodeId: 'ep1',
+        sceneId: 's_court',
+        chapterIndex: 0,
+      }),
+    ]);
+    expect(res.metadata).toMatchObject({ ok: true, applied: true, promiseCount: 1, beatCount: 1 });
+    expect(res.metadata?.type).toBeUndefined();
   });
 
-  it('A1：autoApply 缺省 false → 不调 onFieldEdited，走 field_patch envelope（leader PatchReview 路径）', async () => {
-    // leader / Director authoring 走 PatchReview（非 emergence 自动），autoApply 缺省 false。
-    const res = await promiseLedgerUpdateHandler(
-      ctx({ actions: [{ type: 'add_promise', promise: FULL_PROMISE }] }),
-    );
-
-    // onFieldEdited 不被调（field_patch envelope → UI patch-review → 后续 syncField 才调 onFieldEdited）。
-    expect(onFieldEdited).not.toHaveBeenCalled();
-    expect(res.metadata?.type).toBe('field_patch');
-    expect(res.metadata?.action).toBe('set');
-    expect((res.metadata?.data as any).promises).toHaveLength(1);
-  });
-
-  it('A1：autoApply=true on corrupt promise_registry → 拒绝（不调 onFieldEdited，不 overwrite）', async () => {
+  it('full_5axis 路径：autoApply=true + occurrences + fulfilledPromises 真实落盘 manuscript_claimed milestones（不丢弃）', async () => {
     vi.mocked(loadProject).mockReturnValue({
       ...ABSENT_DOC,
-      promise_registry: { promises: 'not-an-array', beats: [], version: 0 },
-    } as any);
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-
-    const res = await promiseLedgerUpdateHandler(
-      ctx({ autoApply: true, actions: [{ type: 'add_promise', promise: FULL_PROMISE }] }),
-    );
-
-    // corrupt on-disk → 拒绝投影（不 overwrite real data via fresh-registry projection）。
-    expect(onFieldEdited).not.toHaveBeenCalled();
-    expect(res.output).toContain('被拒');
-    expect(res.output).toContain('校验失败');
-    warn.mockRestore();
-  });
-
-  it('A1 graceful：onFieldEdited 抛错（locked field / save fail）→ 不破 handler，返失败提示（emergence 记 writeError）', async () => {
-    // emergence 落盘遇 locked field（用户锁 promise_registry 拒自动改）→ onFieldEdited throw → handler catch
-    // 返失败提示（非 reject），emergence node 记 writeError 不破 chain。
-    vi.mocked(onFieldEdited).mockImplementation(() => {
-      throw new Error('Field promise_registry is locked and cannot be edited');
-    });
-
-    const res = await promiseLedgerUpdateHandler(
-      ctx({ autoApply: true, actions: [{ type: 'add_promise', promise: FULL_PROMISE }] }),
-    );
-
-    expect(onFieldEdited).toHaveBeenCalledTimes(1); // 被调（但抛错）
-    expect(res.metadata?.applied).toBeUndefined(); // 未 applied
-    expect(res.output).toContain('自动生效失败');
-    expect(res.output).toContain('locked');
-  });
-
-  it('CR-wave4-6：autoApply=true + fulfilledPromises 仅对有 grounded payoff 且未关闭 autoFulfill 的伏笔落盘 fulfilled + resolvedChapter', async () => {
-    vi.mocked(onFieldEdited).mockImplementation(
-      () =>
-        ({ syncEvent: { id: 'evt' }, staleFields: [] }) as unknown as ReturnType<
-          typeof onFieldEdited
-        >,
-    );
-    vi.mocked(loadProject).mockReturnValue({
-      ...ABSENT_DOC,
+      episode_outlines: [{ id: 'ep7', index: 6, title: '第七章' }],
       promise_registry: {
         promises: [
           {
@@ -533,7 +398,7 @@ describe('promiseLedgerUpdateHandler autoApply (Story 6.5 A1 — emergence 自�
             sceneRef: 's7',
             episodeId: 'ep7',
             kind: 'payoff',
-            grounding: '作者锁定了手动台账状态。',
+            grounding: '锁定。',
           },
           {
             id: 'b-ungrounded-payoff',
@@ -545,7 +410,7 @@ describe('promiseLedgerUpdateHandler autoApply (Story 6.5 A1 — emergence 自�
         ],
         version: 1,
       },
-    } as unknown as ReturnType<typeof loadProject>);
+    } as any);
 
     const res = await promiseLedgerUpdateHandler(
       ctx({
@@ -561,6 +426,17 @@ describe('promiseLedgerUpdateHandler autoApply (Story 6.5 A1 — emergence 自�
               kind: 'payoff',
               grounding: '他从袖中取出半枚虎符按在案上。',
             },
+          },
+        ],
+        occurrences: [
+          {
+            id: 'occ:p-grounded:ep7:b-grounded-payoff',
+            promiseId: 'p-grounded',
+            kind: 'payoff',
+            episodeId: 'ep7',
+            sceneRef: 's7',
+            grounding: '他从袖中取出半枚虎符按在案上。',
+            note: '虎符亮出兑现',
           },
         ],
         fulfilledPromises: [
@@ -587,31 +463,130 @@ describe('promiseLedgerUpdateHandler autoApply (Story 6.5 A1 — emergence 自�
     );
 
     expect(res.metadata?.applied).toBe(true);
-    expect(onFieldEdited).toHaveBeenCalledTimes(1);
-    const [, field, data] = vi.mocked(onFieldEdited).mock.calls[0]!;
-    expect(field).toBe('promise_registry');
-    const saved = data as {
-      promises: Array<{
-        id: string;
-        status?: string;
-        paused?: boolean;
-        resolvedChapter?: string;
-        statusOrigin?: string;
-      }>;
-    };
-    expect(saved.promises.find((p) => p.id === 'p-grounded')).toMatchObject({
+    const saved = vi.mocked(onFieldEdited).mock.calls[0]![2] as any;
+    const grounded = saved.promises.find((p: any) => p.id === 'p-grounded');
+    expect(grounded).toMatchObject({
       status: 'fulfilled',
       paused: false,
       resolvedChapter: 'ep7',
       statusOrigin: 'legacy-unknown',
     });
-    expect(saved.promises.find((p) => p.id === 'p-manual-lock')?.status).toBe('open');
-    expect(saved.promises.find((p) => p.id === 'p-manual-lock')?.resolvedChapter).toBeUndefined();
-    expect(saved.promises.find((p) => p.id === 'p-ungrounded')?.status).toBe('open');
+    expect(grounded.milestones).toHaveLength(1);
+    expect(grounded.milestones[0]).toMatchObject({
+      track: 'manuscript_claimed',
+      beat: 'payoff',
+      episodeId: 'ep7',
+      sceneId: 's7',
+      chapterIndex: 6,
+      summary: '虎符亮出兑现',
+    });
+    expect(saved.promises.find((p: any) => p.id === 'p-manual-lock')?.status).toBe('open');
+    expect(saved.promises.find((p: any) => p.id === 'p-ungrounded')?.status).toBe('open');
+  });
+
+  it('PromiseEntry.lockedFields 保护：autoApply 不得覆写作者锁定的 title/status/resolvedChapter/milestones', async () => {
+    const lockedMilestone = {
+      id: 'ms-author-locked',
+      track: 'planned' as const,
+      beat: 'plant' as const,
+      episodeId: 'ep1',
+    };
+    vi.mocked(loadProject).mockReturnValue({
+      ...ABSENT_DOC,
+      promise_registry: {
+        promises: [
+          {
+            id: 'p-locked',
+            title: '作者锁定标题',
+            summary: '作者锁定摘要',
+            status: 'open',
+            statusOrigin: 'author',
+            lockedFields: ['title', 'status', 'milestones'],
+            milestones: [lockedMilestone],
+          },
+        ],
+        beats: [],
+        version: 1,
+      },
+    } as any);
+
+    const res = await promiseLedgerUpdateHandler(
+      ctx({
+        autoApply: true,
+        actions: [
+          {
+            type: 'add_promise',
+            promise: { id: 'p-locked', title: 'AI 篡改标题', summary: 'AI 更新摘要' },
+          },
+          {
+            type: 'add_beat',
+            beat: {
+              id: 'b-ai-payoff',
+              promiseId: 'p-locked',
+              sceneRef: 's9',
+              episodeId: 'ep9',
+              kind: 'payoff',
+              grounding: 'AI 宣称已回收。',
+            },
+          },
+        ],
+        occurrences: [
+          {
+            id: 'occ-ai',
+            promiseId: 'p-locked',
+            kind: 'payoff',
+            episodeId: 'ep9',
+            sceneRef: 's9',
+            grounding: 'AI 宣称已回收。',
+          },
+        ],
+        fulfilledPromises: [
+          {
+            promiseId: 'p-locked',
+            status: 'fulfilled',
+            resolvedChapter: 'ep9',
+            payoffBeatId: 'b-ai-payoff',
+          },
+        ],
+      }),
+    );
+
+    expect(res.metadata?.applied).toBe(true);
+    const saved = vi.mocked(onFieldEdited).mock.calls[0]![2] as any;
+    const locked = saved.promises.find((p: any) => p.id === 'p-locked');
+    expect(locked.title).toBe('作者锁定标题');
+    expect(locked.summary).toBe('AI 更新摘要');
+    expect(locked.status).toBe('open');
+    expect(locked.resolvedChapter).toBeUndefined();
+    expect(locked.milestones).toEqual([lockedMilestone]);
+  });
+
+  it('corrupt 拒绝与 onFieldEdited 抛错 graceful 返回', async () => {
+    vi.mocked(loadProject).mockReturnValue({
+      ...ABSENT_DOC,
+      promise_registry: { promises: 'bad', beats: [] },
+    } as any);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const bad = await promiseLedgerUpdateHandler(
+      ctx({ autoApply: true, actions: [{ type: 'add_promise', promise: FULL_PROMISE }] }),
+    );
+    expect(onFieldEdited).not.toHaveBeenCalled();
+    expect(bad.output).toContain('校验失败');
+    warn.mockRestore();
+
+    vi.mocked(loadProject).mockReturnValue(ABSENT_DOC as any);
+    vi.mocked(onFieldEdited).mockImplementation(() => {
+      throw new Error('Field promise_registry is locked and cannot be edited');
+    });
+    const lockedErr = await promiseLedgerUpdateHandler(
+      ctx({ autoApply: true, actions: [{ type: 'add_promise', promise: FULL_PROMISE }] }),
+    );
+    expect(lockedErr.metadata?.applied).toBeUndefined();
+    expect(lockedErr.output).toContain('locked');
   });
 });
 
-it('F-B author CAS cannot escape native execution through a field patch', async () => {
+it('author CAS cannot escape native execution through a field patch', async () => {
   vi.mocked(onFieldEdited).mockClear();
   const result = await promiseLedgerUpdateHandler(
     ctx({

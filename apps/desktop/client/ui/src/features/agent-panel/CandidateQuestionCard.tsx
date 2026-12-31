@@ -1,9 +1,10 @@
+import './agent-chain-review.css';
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useAppStore } from '../../shared/store/appStore';
 import { useShallow } from 'zustand/react/shallow';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { Button, FluentIcon, Textarea } from '../../shared/components/fluent';
-import { FieldError } from '../../shared/components/feedback';
+import { FieldError, InlineNotice } from '../../shared/components/feedback';
 import { SpringCollapse } from '../../shared/components/motion';
 import { SegmentedControl } from '../../shared/components/SegmentedControl';
 import {
@@ -27,10 +28,11 @@ import {
   cleanCandidateHeadlineForAuthor,
   sanitizeCandidateAxisTag,
   sanitizeCandidateDetailForAuthor,
+  stripParentheticalInternalEpisodeIds,
 } from './questionDisplayFormat';
 
 function normalizeQuestionMarkdown(raw = ''): string {
-  return raw.replace(/\\n/g, '\n');
+  return stripParentheticalInternalEpisodeIds(raw.replace(/\\n/g, '\n'));
 }
 
 /**
@@ -66,6 +68,36 @@ type QuestionCardProps = {
   t: (key: string, vars?: Record<string, string | number>) => string;
 };
 
+function resolveChapterContentCardLabelKey(question: {
+  questionId: string;
+  question: string;
+}): string {
+  if (
+    question.questionId.startsWith('chapter-content:plan:') ||
+    /plan[-_]?escalat/i.test(question.questionId)
+  ) {
+    return 'agent.planEscalateCardLabel';
+  }
+  if (question.questionId.startsWith('chapter-content:research:')) {
+    return 'agent.researchSuspendCardLabel';
+  }
+  if (question.questionId.startsWith('chapter-content:review:')) {
+    return 'agent.draftReviewCardLabel';
+  }
+  const text = question.question ?? '';
+  if (/写前规划审核|规划冲突|规划审核发现|writing plan/i.test(text)) {
+    return 'agent.planEscalateCardLabel';
+  }
+  if (
+    /写前核查|写前资料核查|写前自查核对|写前自查|出发核查|核查挂起|动笔前自查|research_contradiction|verify_exhausted|pre-?write research/i.test(
+      text,
+    )
+  ) {
+    return 'agent.researchSuspendCardLabel';
+  }
+  return 'agent.draftReviewCardLabel';
+}
+
 function QuestionCardItem({
   sessionId,
   projectPath,
@@ -84,13 +116,16 @@ function QuestionCardItem({
   const isReadContext =
     question.readContextQuestion !== undefined ||
     question.questionId.startsWith(READ_CONTEXT_QUESTION_PREFIX);
+  const isChapterContent = question.questionId.startsWith('chapter-content:');
   const writable = !isDiscussion && !isReadContext;
   const cardLabel = t(
     isDiscussion
       ? 'workbench.discussionPlanTitle'
       : isReadContext
         ? 'agent.readContext.choiceLabel'
-        : 'agent.questionCardLabel',
+        : isChapterContent
+          ? resolveChapterContentCardLabelKey(question)
+          : 'agent.questionCardLabel',
   );
   const ordinalOptions =
     question.ordinalDomains?.status === 'available' ? question.ordinalDomains.options : [];
@@ -225,9 +260,15 @@ function QuestionCardItem({
         <div className="agent-question-card-open-hint">{t('agent.readContext.choiceHint')}</div>
       )}
       {ordinalNotice && (
-        <div className="agent-question-card-open-hint" role="status">
+        <InlineNotice
+          intent="neutral"
+          compact
+          animated={false}
+          className="agent-question-card-open-hint"
+          role="status"
+        >
           {ordinalNotice}
-        </div>
+        </InlineNotice>
       )}
       {hasCandidates && (
         <SegmentedControl
@@ -271,7 +312,9 @@ function QuestionCardItem({
                     })
                 : selection.storyTime !== undefined
                   ? t('agent.readContext.legacyCeiling', { ceiling: selection.storyTime })
-                  : t('agent.readContext.unbound');
+                  : selection.hBoundary === 'target-chapter'
+                    ? t('agent.readContext.upToCurrentChapter')
+                    : t('agent.readContext.unbound');
             const visibleHeadline = cleanCandidateHeadlineForAuthor(candidate.headline);
             const visibleAxisTag = sanitizeCandidateAxisTag(candidate.axisTag);
             const visibleDetail = sanitizeCandidateDetailForAuthor(candidate.detail, {
@@ -285,13 +328,15 @@ function QuestionCardItem({
                 className={`agent-question-candidate${selected ? ' is-selected' : ''}`}
               >
                 <div className="agent-question-candidate-row">
-                  <button
+                  <Button
+                    appearance="transparent"
+                    size="small"
                     {...buttonProps}
                     className="agent-question-candidate-label closure-segmented__candidate-radio"
                   >
                     <span className="closure-segmented__radio-dot" aria-hidden="true" />
                     <span className="agent-question-candidate-headline">{visibleHeadline}</span>
-                  </button>
+                  </Button>
                   {visibleAxisTag && (
                     <span className="agent-question-candidate-axis" title={visibleAxisTag}>
                       {visibleAxisTag}

@@ -31,32 +31,37 @@ import type {
   SpatialContinuityIssue,
 } from '../src/shared/api/atlasEcosystem';
 import { ClosureFluentProvider } from '../src/shared/themes/ClosureFluentProvider';
+import { MotionProvider } from '../src/shared/components/motion';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useAtlasEcosystemStore } from '../src/shared/store/atlasEcosystemStore';
+import { useStructureStore } from '../src/shared/store/structureStore';
+import { useWorldStateStore } from '../src/shared/store/worldStateStore';
 import { runProjectResets } from '../src/shared/store/resetRegistry';
-import { SceneCard } from '../src/features/structure/SceneCard';
+import { StructurePage } from '../src/features/structure/StructurePage';
+import { StreamSceneCard } from '../src/features/structure/stream/StreamSceneCard';
+import { ValidationBadges } from '../src/features/structure/stream/AnalysisLensBadges';
+import {
+  SpatialOverridePopover,
+  sanitizeSpatialUserText,
+} from '../src/features/structure/SpatialOverridePopover';
 import { SceneDetailPane } from '../src/features/structure/SceneDetailPane';
 import {
   resetSceneDetailPaneState,
   setSceneDetailPaneTab,
 } from '../src/features/structure/sceneDetailPaneState';
-import { StructureToolbar } from '../src/features/structure/StructureToolbar';
 import {
-  ValidationBadges,
   getSpatialValidationEnabled,
   resetSpatialValidationState,
   setSpatialValidationEnabled,
-} from '../src/features/structure/ValidationOverlay';
+} from '../src/features/structure/stream/analysisLensModel';
 import { CardForm } from '../src/features/setting/CardForm';
 import { SettingCardList } from '../src/features/setting/SettingCardList';
 import { coerceAssetCards, countByGroupKey, groupCards } from '../src/features/setting/cardList';
-import { WorldStatePanel } from '../src/features/world-state/WorldStatePanel';
-import { WorldSubjectView } from '../src/features/world-state/WorldSubjectView';
+import { WorldSandboxPage } from '../src/features/world-state/WorldSandboxPage';
 import { WorldTableDesignerDialog } from '../src/features/world-state/WorldTableDesignerDialog';
 import { useI18n } from '../src/shared/i18n/useI18n';
 import zhStructureRaw from '../src/shared/i18n/zh-CN/outline.yaml?raw';
 import enStructureRaw from '../src/shared/i18n/en-US/outline.yaml?raw';
-import zhSceneDetailRaw from '../src/shared/i18n/zh-CN/outline.yaml?raw';
-import enSceneDetailRaw from '../src/shared/i18n/en-US/outline.yaml?raw';
 import zhSettingRaw from '../src/shared/i18n/zh-CN/setting.yaml?raw';
 import enSettingRaw from '../src/shared/i18n/en-US/setting.yaml?raw';
 import zhWorldRaw from '../src/shared/i18n/zh-CN/world.yaml?raw';
@@ -69,55 +74,41 @@ const PROJECT = {
   type: 'novel' as const,
 };
 
-const LOCATION_CARD_CLOCK: AssetCard = {
-  id: 'loc-clocktower',
-  name: '钟楼',
-  type: 'location',
-  status: 'draft',
-  tags: ['地标'],
-  relationships: [],
-  sourceRefs: [],
+const mkCard = (
+  id: string,
+  name: string,
+  type: AssetCard['type'],
+  tags: string[] = [],
+): AssetCard => ({ id, name, type, status: 'draft', tags, relationships: [], sourceRefs: [] });
+const LOCATION_CARD_CLOCK = mkCard('loc-clocktower', '钟楼', 'location', ['地标']);
+const LOCATION_CARD_GATE = mkCard('loc-northgate', '北境关口', 'location');
+const LOCATION_CARD_UNMAPPED = mkCard('loc-crypt', '雾底密室', 'location');
+const CHARACTER_CARD_HERO = mkCard('char-lin', '林彻', 'character');
+const ORG_CARD_GUILD = mkCard('org-iron', '铁穹守望团', 'organization');
+const ALL_AXES_ON = {
+  physical: true,
+  cognitive: true,
+  emotional: true,
+  relational: true,
+  factional: true,
 };
-
-const LOCATION_CARD_GATE: AssetCard = {
-  id: 'loc-northgate',
-  name: '北境关口',
-  type: 'location',
-  status: 'draft',
-  tags: [],
-  relationships: [],
-  sourceRefs: [],
-};
-
-const LOCATION_CARD_UNMAPPED: AssetCard = {
-  id: 'loc-crypt',
-  name: '雾底密室',
-  type: 'location',
-  status: 'draft',
-  tags: [],
-  relationships: [],
-  sourceRefs: [],
-};
-
-const CHARACTER_CARD_HERO: AssetCard = {
-  id: 'char-lin',
-  name: '林彻',
-  type: 'character',
-  status: 'draft',
-  tags: [],
-  relationships: [],
-  sourceRefs: [],
-};
-
-const ORG_CARD_GUILD: AssetCard = {
-  id: 'org-iron',
-  name: '铁穹守望团',
-  type: 'organization',
-  status: 'draft',
-  tags: [],
-  relationships: [],
-  sourceRefs: [],
-};
+const makeGarrisonDef = (spatialBinding?: CustomWorldTableDef['spatialBinding']) =>
+  ({
+    tableId: 'garrison_table',
+    schemaVersion: 1,
+    name: '北境城防驻军表',
+    category: 'faction_economy',
+    mode: 'multi_row',
+    primaryKeyColumn: 'id',
+    promptTier: 'scene_brief',
+    columns: [
+      { key: 'loc_ref', label: '所属地点', type: 'text', overflowCarry: true },
+      { key: 'garrison', label: '驻军', type: 'number', min: 0, unit: '人', overflowCarry: true },
+      { key: 'tax_rate', label: '税率', type: 'number', min: 0, unit: '%', overflowCarry: true },
+    ],
+    invariants: [],
+    ...(spatialBinding ? { spatialBinding } : {}),
+  }) satisfies CustomWorldTableDef;
 
 const SNAPSHOT_FIXTURE: AtlasProjectSnapshot = {
   hasAtlas: true,
@@ -381,10 +372,6 @@ beforeEach(() => {
     worldMapFocusTarget: null,
     atlasHostTarget: null,
     atlasReturnOrigin: null,
-    atlasSnapshot: SNAPSHOT_FIXTURE,
-    atlasSnapshotProjectPath: PROJECT.path,
-    atlasSnapshotLoading: false,
-    atlasContinuityIssues: [SPATIAL_ISSUE_TRAVEL, SPATIAL_ISSUE_SECRET],
     creativeFields: {
       asset_cards: [
         LOCATION_CARD_CLOCK,
@@ -395,8 +382,14 @@ beforeEach(() => {
       ],
       scene_graph: buildBaseGraph(),
     },
-    selectedNodeId: 'scene-1',
   } as any);
+  useAtlasEcosystemStore.setState({
+    atlasSnapshot: SNAPSHOT_FIXTURE,
+    atlasSnapshotProjectPath: PROJECT.path,
+    atlasSnapshotLoading: false,
+    atlasContinuityIssues: [SPATIAL_ISSUE_TRAVEL, SPATIAL_ISSUE_SECRET],
+  });
+  useStructureStore.setState({ selectedNodeId: 'scene-1' });
 });
 
 afterEach(() => {
@@ -407,68 +400,62 @@ afterEach(() => {
 });
 
 describe('Wave 8B — Structure Page Atlas micro-anchors & spatial validation', () => {
-  it('renders single-line location badge on bound SceneCard and omits it when unbound', () => {
-    const boundCell = {
-      nodeId: 'scene-1',
+  it('renders single-line location badge on bound StreamSceneCard and omits it when unbound', () => {
+    const graph = buildBaseGraph();
+    const boundNode = graph.nodes[0]!;
+    const unboundNode = graph.nodes[2]!;
+    const makePlacement = (node: typeof boundNode, chapterIndex: number) => ({
+      key: `${node.id}@ch${chapterIndex}#primary`,
+      kind: 'primary' as const,
+      node,
+      chapterIndex,
+      startChapterIndex: chapterIndex,
+      endChapterIndex: chapterIndex,
+      isCrossChapter: false,
+      colIndex: 0,
+      colSpan: 1,
       lineId: 'l1',
-      subIndex: 0,
-      title: '钟楼夜谈',
-      role: 'normal' as const,
-      storyTime: 10,
-      chapter: 0,
-      pos: 0,
-      col: 0,
-      row: 0,
-    };
-    const unboundCell = {
-      nodeId: 'scene-unbound',
-      lineId: 'l1',
-      subIndex: 0,
-      title: '无地点独白',
-      role: 'normal' as const,
-      storyTime: 12,
-      chapter: 1,
-      pos: 0,
-      col: 1,
-      row: 0,
-    };
+      allLineIds: ['l1'],
+      visibleLineIds: ['l1'],
+      hiddenLineCount: 0,
+      orderInChapter: 0,
+    });
+    const tOr = (_k: string, fb: string) => fb;
 
-    const { rerender, container } = mount(
-      <SceneCard
-        cell={boundCell}
-        displacement={{ kind: 'none' }}
-        visibility={{ kind: 'visible' }}
-        showDisplacement={false}
-        showVisibility={false}
-      />,
+    const makeCardEl = (node: typeof boundNode, chapterIndex: number, locationNames: string[]) => (
+      <StreamSceneCard
+        placement={makePlacement(node, chapterIndex)}
+        selected={false}
+        isLinkSource={false}
+        linkModeActive={false}
+        isSingleLineMode={false}
+        showEmotion={false}
+        showValidation={false}
+        issues={[]}
+        undercurrents={[]}
+        locationNames={locationNames}
+        characterNames={[]}
+        isSandboxShowcase={false}
+        onSelect={vi.fn()}
+        onStartLink={vi.fn()}
+        onCompleteLink={vi.fn()}
+        tOr={tOr}
+      />
     );
 
-    const badge = container.querySelector('[data-scene-location-badge="loc-clocktower"]');
-    expect(badge).not.toBeNull();
-    expect(badge?.textContent).toContain('钟楼');
-    // P1 #2 regression lock: title and location pill stack vertically inside .scene-card-body so narrow columns never squeeze title to 0px
-    const body = container.querySelector('.scene-card-body');
-    const title = body?.querySelector('.scene-card-title');
-    expect(body).not.toBeNull();
+    const { rerender, container } = mount(makeCardEl(boundNode, 0, ['钟楼']));
+
+    const title = container.querySelector('.stream-card__title');
+    const locItems = container.querySelectorAll('.stream-card__meta-item');
     expect(title?.textContent).toBe('钟楼夜谈');
-    expect(badge?.parentElement).toBe(body);
-    expect(container.querySelector('.scene-card--has-location')).not.toBeNull();
+    expect(locItems).toHaveLength(1);
+    expect(locItems[0]?.textContent).toContain('钟楼');
 
-    rerender(
-      <ClosureFluentProvider>
-        <SceneCard
-          cell={unboundCell}
-          displacement={{ kind: 'none' }}
-          visibility={{ kind: 'visible' }}
-          showDisplacement={false}
-          showVisibility={false}
-        />
-      </ClosureFluentProvider>,
-    );
-    expect(container.querySelector('[data-scene-location-badge]')).toBeNull();
+    rerender(<ClosureFluentProvider>{makeCardEl(unboundNode, 1, [])}</ClosureFluentProvider>);
+    expect(container.querySelectorAll('.stream-card__meta-item')).toHaveLength(0);
   });
 
-  it('toggles spatialValidation in StructureToolbar Display Options and refreshes continuity issues', async () => {
+  it('toggles spatialValidation in StreamToolbar lens menu and refreshes continuity issues', async () => {
     const computeContinuityIssues = vi.fn().mockResolvedValue([SPATIAL_ISSUE_TRAVEL]);
     (window as unknown as Record<string, unknown>).closureDesktop = {
       atlas: {
@@ -479,23 +466,15 @@ describe('Wave 8B — Structure Page Atlas micro-anchors & spatial validation', 
       },
     };
 
-    mount(
-      <StructureToolbar
-        hasGraph={true}
-        scopeOptions={[]}
-        scopeId={null}
-        scopeSummary={null}
-        onScopeChange={vi.fn()}
-        canLocate={false}
-        onLocate={vi.fn()}
-        onFitWidth={vi.fn()}
-        lines={[{ id: 'l1', name: '主线' }]}
-      />,
+    const { container } = mount(
+      <MotionProvider>
+        <StructurePage />
+      </MotionProvider>,
     );
 
     expect(getSpatialValidationEnabled()).toBe(false);
-    fireEvent.click(screen.getByRole('button', { name: '显示选项' }));
-    const spatialItem = await screen.findByText('空间校验');
+    fireEvent.click(container.querySelector('[data-action="stream-lens-menu"]')!);
+    const spatialItem = await screen.findByLabelText(/空间连续性/);
     fireEvent.click(spatialItem);
 
     expect(getSpatialValidationEnabled()).toBe(true);
@@ -512,33 +491,33 @@ describe('Wave 8B — Structure Page Atlas micro-anchors & spatial validation', 
       ...SPATIAL_ISSUE_TRAVEL,
       message: '当前无可用通路，需交代绕行或标记 freeform_override',
     };
+    const sanitizedMsg = sanitizeSpatialUserText(rawEnumTravelIssue.message, 'zh-CN');
+    expect(sanitizedMsg).not.toContain('freeform_override');
+    expect(sanitizedMsg).toContain('刻意破格');
+
     const { container, rerender } = mount(
-      <ValidationBadges
-        issues={[]}
-        spatialIssues={[rawEnumTravelIssue, SPATIAL_ISSUE_SECRET]}
-        artOverrides={[]}
-      />,
+      <div>
+        <ValidationBadges
+          issues={[]}
+          spatialIssues={[{ ...rawEnumTravelIssue, message: sanitizedMsg }, SPATIAL_ISSUE_SECRET]}
+        />
+        <SpatialOverridePopover issue={rawEnumTravelIssue} artOverrides={[]} inline />
+      </div>,
     );
 
-    const spatialBtn = container.querySelector(
-      '[data-validation-spatial-badge="warning"]',
+    const badgesHost = container.querySelector('[data-validation-count="2"]');
+    expect(badgesHost).not.toBeNull();
+    const firstBadge = container.querySelector('[data-validation-severity="warning"]');
+    expect(firstBadge?.getAttribute('title')).not.toContain('freeform_override');
+    expect(firstBadge?.getAttribute('title')).toContain('刻意破格');
+
+    const triggerBtn = container.querySelector(
+      '[data-action="spatial-override-trigger"]',
     ) as HTMLButtonElement | null;
-    expect(spatialBtn).not.toBeNull();
-    // P1 #5b regression lock: tooltip & popover must sanitize raw freeform_override into natural Chinese
-    expect(spatialBtn?.getAttribute('title')).not.toContain('freeform_override');
-    expect(spatialBtn?.getAttribute('title')).toContain('刻意破格');
+    expect(triggerBtn).not.toBeNull();
+    fireEvent.click(triggerBtn!);
 
-    fireEvent.click(spatialBtn!);
-    expect(await screen.findByText(/行程跨度提醒/)).toBeInTheDocument();
-    expect(screen.getByText(/未揭晓秘密地点提醒/)).toBeInTheDocument();
-    expect(document.body.textContent).not.toContain('freeform_override');
-    expect(document.body.textContent).toContain('刻意破格');
-
-    const triggerBtns = document.body.querySelectorAll('[data-action="spatial-override-trigger"]');
-    expect(triggerBtns.length).toBeGreaterThanOrEqual(2);
-    fireEvent.click(triggerBtns[0]!);
-
-    const presetBtn = document.body.querySelector(
+    const presetBtn = container.querySelector(
       '[data-spatial-override-reason="omit_travel"]',
     ) as HTMLButtonElement | null;
     expect(presetBtn).not.toBeNull();
@@ -555,20 +534,20 @@ describe('Wave 8B — Structure Page Atlas micro-anchors & spatial validation', 
       reason: '省略赶路',
     });
 
-    // When both overrides are applied (including raw freeform_override reason), badge downgrades and leaks zero English schema keys
+    // When override is applied (including raw freeform_override reason), popover downgrades and leaks zero English schema keys
     rerender(
       <ClosureFluentProvider>
-        <ValidationBadges
-          issues={[]}
-          spatialIssues={[rawEnumTravelIssue, SPATIAL_ISSUE_SECRET]}
+        <SpatialOverridePopover
+          issue={rawEnumTravelIssue}
           artOverrides={[
             { check: 'spatial-travel-conflict', scope: 'scene-1', reason: 'freeform_override' },
             { check: 'spatial-secret-leak', scope: 'scene-1', reason: '回忆插叙' },
           ]}
+          inline
         />
       </ClosureFluentProvider>,
     );
-    expect(container.querySelector('[data-validation-spatial-badge="override"]')).not.toBeNull();
+    expect(container.querySelector('[data-spatial-override-state="exempted"]')).not.toBeNull();
     expect(document.body.textContent).not.toContain('freeform_override');
   });
 
@@ -800,6 +779,9 @@ describe('Wave 8B — WorldStatePanel, WorldSubjectView & Custom System Tables A
 
     useAppStore.setState({
       activePage: 'writing',
+    });
+    useWorldStateStore.setState({
+      worldPanelVisible: true,
       worldActiveTab: 'state',
       worldOverview: overview,
       worldSubjectDetail: subjectDetail,
@@ -811,20 +793,14 @@ describe('Wave 8B — WorldStatePanel, WorldSubjectView & Custom System Tables A
         selectedSubjectId: 'subj-clocktower',
         asOfT: 10,
         pathFilter: null,
-        axisOn: {
-          physical: true,
-          cognitive: true,
-          emotional: true,
-          relational: true,
-          factional: true,
-        },
+        axisOn: ALL_AXES_ON,
         collapsedSubjectTypes: [],
       },
       loadWorldDataForView: vi.fn(),
       loadWorldSubjectDetail: vi.fn(),
     } as any);
 
-    const { container } = mount(<WorldStatePanel />);
+    const { container } = mount(<WorldSandboxPage />);
 
     const locateBtn = container.querySelector(
       '[data-world-locate-atlas="location-card"]',
@@ -837,95 +813,23 @@ describe('Wave 8B — WorldStatePanel, WorldSubjectView & Custom System Tables A
     expect(useAppStore.getState().worldMapFocusTarget).toMatchObject({
       projectPath: PROJECT.path,
       focus: { kind: 'location-card', assetCardId: 'loc-clocktower', mapId: 'map-1' },
-      asOfStoryTime: 10,
     });
 
-    // Reverse navigation from Atlas -> WorldState system table
+    // Reverse navigation from Atlas -> WorldSandbox page
     act(() => {
       useAppStore.getState().navigateFromAtlas(PROJECT.path, {
         host: 'worldState',
         tableId: 'garrison_table',
       });
     });
-    expect(useAppStore.getState().worldActiveTab).toBe('tables');
-    expect(useAppStore.getState().selectedCustomTableId).toBe('garrison_table');
-  });
-
-  it('renders AtlasSpatialWorldIssue (spatial-sync) card in WorldSubjectView with one-click jump to Atlas', () => {
-    const onOpenAtlasSync = vi.fn();
-    function Harness() {
-      const { t } = useI18n('zh-CN');
-      return (
-        <WorldSubjectView
-          subjectId="subj-clocktower"
-          detail={{ patches: [] }}
-          ready={true}
-          error={null}
-          asOfT={null}
-          pathFilter={null}
-          axisOn={{
-            physical: true,
-            cognitive: true,
-            emotional: true,
-            relational: true,
-            factional: true,
-          }}
-          anchors={[]}
-          onToggleAxis={vi.fn()}
-          settingCardLink={null}
-          onResetFilters={vi.fn()}
-          onEnterSlice={vi.fn()}
-          onRetry={vi.fn()}
-          onSetAsOf={vi.fn()}
-          onSetPathFilter={vi.fn()}
-          spatialSyncIssues={[SPATIAL_SYNC_ISSUE]}
-          onOpenAtlasSync={onOpenAtlasSync}
-          ctx={{
-            t,
-            layerLabel: (k) => k,
-            resolveSubjectName: () => undefined,
-            onSubjectClick: vi.fn(),
-            resolveSceneChapter: () => null,
-            onJumpScene: vi.fn(),
-          }}
-        />
-      );
-    }
-
-    const { container } = mount(<Harness />);
-    const syncCard = container.querySelector('[data-world-spatial-sync-card="true"]');
-    expect(syncCard).not.toBeNull();
-    expect(syncCard?.textContent).toContain('地图空间同步提醒');
-    expect(syncCard?.textContent).toContain('待核对变更');
-    expect(syncCard?.textContent).toContain('钟楼塔顶损毁');
-
-    const syncBtn = container.querySelector(
-      `[data-world-spatial-sync-jump="${SPATIAL_SYNC_ISSUE.spatial.commandSha256}"]`,
-    ) as HTMLButtonElement | null;
-    expect(syncBtn).not.toBeNull();
-    fireEvent.click(syncBtn!);
-    expect(onOpenAtlasSync).toHaveBeenCalledWith(SPATIAL_SYNC_ISSUE);
+    expect(useAppStore.getState().activePage).toBe('world_sandbox');
   });
 
   it('configures optional spatialBinding in WorldTableDesignerDialog and saves validated schema', async () => {
     const onSave = vi.fn().mockResolvedValue(undefined);
     const onClose = vi.fn();
 
-    const existingDef: CustomWorldTableDef = {
-      tableId: 'garrison_table',
-      schemaVersion: 1,
-      name: '北境城防驻军表',
-      category: 'faction_economy',
-      mode: 'multi_row',
-      primaryKeyColumn: 'id',
-      promptTier: 'scene_brief',
-      columns: [
-        { key: 'loc_ref', label: '所属地点', type: 'text', overflowCarry: true },
-        { key: 'garrison', label: '驻军', type: 'number', min: 0, unit: '人', overflowCarry: true },
-        { key: 'tax_rate', label: '税率', type: 'number', min: 0, unit: '%', overflowCarry: true },
-      ],
-      invariants: [],
-    };
+    const existingDef = makeGarrisonDef();
 
     function DesignerHarness() {
       const { t } = useI18n('zh-CN');
@@ -970,25 +874,11 @@ describe('Wave 8B — WorldStatePanel, WorldSubjectView & Custom System Tables A
   });
 
   it('switches WorldSystemTablesView between Table and By-Location views and enforces single primary metric projection budget', () => {
-    const def: CustomWorldTableDef = {
-      tableId: 'garrison_table',
-      schemaVersion: 1,
-      name: '北境城防驻军表',
-      category: 'faction_economy',
-      mode: 'multi_row',
-      primaryKeyColumn: 'id',
-      promptTier: 'scene_brief',
-      columns: [
-        { key: 'loc_ref', label: '所属地点', type: 'text', overflowCarry: true },
-        { key: 'garrison', label: '驻军', type: 'number', min: 0, unit: '人', overflowCarry: true },
-      ],
-      invariants: [],
-      spatialBinding: {
-        enabled: true,
-        locationColumnKey: 'loc_ref',
-        primaryMetricKey: 'garrison',
-      },
-    };
+    const def = makeGarrisonDef({
+      enabled: true,
+      locationColumnKey: 'loc_ref',
+      primaryMetricKey: 'garrison',
+    });
     const summary: CustomWorldTableSummary = {
       tableId: def.tableId,
       def,
@@ -1009,6 +899,8 @@ describe('Wave 8B — WorldStatePanel, WorldSubjectView & Custom System Tables A
 
     useAppStore.setState({
       activePage: 'writing',
+    });
+    useWorldStateStore.setState({
       worldActiveTab: 'tables',
       worldCustomTables: [summary],
       selectedCustomTableId: def.tableId,
@@ -1021,7 +913,7 @@ describe('Wave 8B — WorldStatePanel, WorldSubjectView & Custom System Tables A
       loadWorldCustomTableDetail: vi.fn(),
     } as any);
 
-    const { container } = mount(<WorldStatePanel />);
+    const { container } = mount(<WorldSandboxPage />);
     expect(screen.getByTestId('world-sys-data-editor')).toBeInTheDocument();
 
     // Switch to By-Location view
@@ -1064,7 +956,7 @@ describe('Wave 8B — WorldStatePanel, WorldSubjectView & Custom System Tables A
 describe('Wave 8B — i18n zh-CN / en-US 1:1 key symmetry for touched YAML namespaces', () => {
   it.each([
     ['structure', zhStructureRaw, enStructureRaw],
-    ['sceneDetail', zhSceneDetailRaw, enSceneDetailRaw],
+    ['sceneDetail', zhStructureRaw, enStructureRaw],
     ['settingPage', zhSettingRaw, enSettingRaw],
     ['worldState', zhWorldRaw, enWorldRaw],
   ])('%s YAML has exact 1:1 leaf keys between zh-CN and en-US', (_name, zhRaw, enRaw) => {

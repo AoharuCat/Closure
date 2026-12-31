@@ -15,7 +15,6 @@ import type {
   ResearchBrief,
   VerificationVerdict,
 } from '@closure/shared-contracts';
-
 const physicalTarget = vi.hoisted(() => ({
   protocol: 'openai-compatible' as 'openai-compatible' | 'anthropic-compatible',
   baseUrl: 'https://physical.invalid/v1',
@@ -26,42 +25,45 @@ vi.mock('electron', () => ({
   app: { getPath: () => process.env.APPDATA!, isPackaged: false },
   ipcMain: { handle: vi.fn() },
 }));
-vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({ keys: [] }) }));
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: (ref: ModelRef) => ({
-    ...ref,
-    ...physicalTarget,
-    apiKey: 'synthetic-not-a-real-key',
-    capability: 'text',
-    limits: { contextWindow: 32768, maxOutputTokens: 4096 },
-  }),
-  resolveEmbeddingModel: () => null,
-  resolveRerankModel: () => null,
-  handleGenerateText: () => {
-    throw new Error('unexpected provider');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('unexpected provider');
-  },
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: () => ({ keys: [] }),
 }));
-
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: (ref: ModelRef) => ({
+      ...ref,
+      ...physicalTarget,
+      apiKey: 'synthetic-not-a-real-key',
+      capability: 'text',
+      limits: { contextWindow: 32768, maxOutputTokens: 4096 },
+    }),
+    resolveEmbeddingModel: () => null,
+    resolveRerankModel: () => null,
+    handleGenerateText: () => {
+      throw new Error('unexpected provider');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('unexpected provider');
+    },
+  })),
+);
 import { setTaskSlotResolver } from '@closure/desktop-agent';
 import { registry } from '../../../../agent/src/tool/registry';
 import { buildAmmoText, fetchAmmoViaTools } from '../../../../agent/src/nodes/research-verifier';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
-import { ensureProject } from '../../main/db/projectRepository';
-import { closeDb } from '../../main/db/index';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { closeDb } from '@closure/storage-engine/db';
 import { queryArcHandler } from '../../main/ipc/toolHandlers/arcLedgerHandlers';
-import { captureNativeAuthorOperation } from '../../main/runtime/piDurable/nativeOperation';
+import { captureNativeAuthorOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { captureNativeOrdinarySource } from '../../main/runtime/piDurable/nativeOrdinarySource';
 import { createNativeChapterSourceValidator } from '../../main/runtime/nativeChapterSourceReceipt';
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
-import { withNativeReadonlySnapshot } from '../../main/runtime/piDurable/nativeReadonlySnapshot';
-import { generatePiTextAttempt } from '../../main/runtime/piDurable/piTextCarrier';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
+import { withNativeReadonlySnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlySnapshot';
+import { generatePiTextAttempt } from '@closure/pi-runtime-host/runtime/piDurable/piTextCarrier';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import { researchArchiveDependencySchema } from '@closure/shared-contracts/server';
 import { researchArchiveDependencySchema as agentDependencySchema } from '../../../../agent/src/nodes/research-archive-dependencies';
 

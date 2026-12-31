@@ -10,24 +10,28 @@ import {
   vectorIntegrationAvailable,
   type VectorIntegrationOwner,
 } from '../db/vectorIntegration';
-import { validateVector } from '../db/vectorStore';
+import { validateVector } from '@closure/storage-engine/db/vectorStore';
 import { resolveModel } from '../ipc/modelGatewayIpc';
-import { activeEmbeddingAllowed, assertEmbeddingLoadAllowed } from './embeddingLocalOnlyGuard';
-import { getLogger } from '../logger';
-import type { LocalResources } from '../runtime/localResources';
+import {
+  activeEmbeddingAllowed,
+  assertEmbeddingLoadAllowed,
+} from '@closure/pi-runtime-host/model/embeddingLocalOnlyGuard';
+import { getLogger } from '@closure/shell-core/logger';
+import type { LocalResources } from '@closure/shell-core/core/localResources';
 import {
   createRemoteEmbeddingProvider,
   REMOTE_EMBEDDING_REQUEST_TIMEOUT_MS,
-} from './remoteEmbeddingProvider';
-import { ARTIFACT_FILES, ARTIFACT_ID, MODEL, REVISION } from './localEmbedding/catalog';
-import { ArtifactStore } from './localEmbedding/artifactStore';
+} from '@closure/pi-runtime-host/model/remoteEmbeddingProvider';
+import { ARTIFACT_ID } from '@closure/storage-engine/model/localEmbedding/catalog';
+import { ArtifactStore } from '@closure/pi-runtime-host/model/localEmbedding/artifactStore';
 import {
   createTrustedEmbeddingOwner,
   type EmbeddingResidency,
-} from './localEmbedding/owner/factory';
-import { createDocumentParseRegionEmbeddingPort } from './localEmbedding/documentParseRegion';
+} from '@closure/pi-runtime-host/model/localEmbedding/owner/factory';
+import { createDocumentParseRegionEmbeddingPort } from '@closure/pi-runtime-host/model/localEmbedding/documentParseRegion';
 import {
   awaitPromiseWithAbort,
+  buildEmbeddingSettingsSnapshot,
   computeEmbeddingSelection,
   extractEmbeddingErrorCode as code,
   hasLocalEmbeddingArtifactsOnDisk,
@@ -35,37 +39,48 @@ import {
   type EmbeddingGlobalIndexCapture,
   type EmbeddingNativeCleanup,
   type EmbeddingSelection as Selection,
-  type EmbeddingSettingsOptions,
+  type EmbeddingSettingsOptions as BaseEmbeddingSettingsOptions,
   type LocalCandidate,
   type NativeCleanupTransition,
   type PreparedEmbeddingVector,
   type TargetTransition,
 } from './localEmbedding/embeddingSettingsHelpers';
+import type { DocumentParseRegionEmbeddingPort } from '@closure/pi-runtime-host/model/localEmbedding/documentParseRegion';
+import type { GlobalMaterialEmbeddingPort } from '@closure/pi-runtime-host/model/localEmbedding/types';
 import {
   wrapDecodeImageWithIdleActivity,
   wrapDocumentParseRegionPortWithIdleActivity,
   wrapEmbeddingProviderWithIdleActivity,
   wrapRerankBackendWithIdleActivity,
   type RerankerIdleCoordinationHook,
-} from './localEmbedding/idleResidencyTracker';
+} from '@closure/pi-runtime-host/model/localEmbedding/idleResidencyTracker';
 import {
   DEFAULT_LOCAL_MODEL_IDLE_UNLOAD_MS,
   createIdleUnloadController,
   resolveIdleUnloadMs,
   type IdleUnloadController,
   type IdleUnloadControllerStats,
-} from '../runtime/memorySlimming';
-import { admitEmbeddingRuntime, embeddingRuntimeCatalog } from './localEmbedding/owner/admission';
-import type { ResidencyOwner } from './localEmbedding/owner/lifecycle';
-import type { InjectedWorkerResources } from './localEmbedding/owner/transports';
-import type { LocalRerankBackend } from './localReranker/types';
+} from '@closure/pi-runtime-host/runtime/memorySlimming';
+import {
+  admitEmbeddingRuntime,
+  admitEmbeddingRuntimeFromRoots,
+} from '@closure/pi-runtime-host/model/localEmbedding/owner/admission';
+import type { ResidencyOwner } from '@closure/pi-runtime-host/model/localEmbedding/owner/lifecycle';
+import type { InjectedWorkerResources } from '@closure/pi-runtime-host/model/localEmbedding/owner/transports';
+import type { LocalRerankBackend } from '@closure/shell-core/model/localReranker/types';
+export interface EmbeddingSettingsOptions extends BaseEmbeddingSettingsOptions {
+  userDataRoot?: string;
+}
 export type {
   EmbeddingActivationPurpose,
   EmbeddingGlobalIndexCapture,
   EmbeddingNativeCleanup,
-  EmbeddingSettingsOptions,
   PreparedEmbeddingVector,
 };
+const clearWhenSettled = (p: Promise<unknown>, c: () => void) => void p.then(c, c);
+const UNAVAILABLE_COOLDOWN_MS = 60_000;
+const codedError = (message: string, errorCode: string) =>
+  Object.assign(new Error(message), { code: errorCode });
 /** Main-owned settings assembly. It does not treat files or an admission witness as index readiness. */
 export class EmbeddingSettings {
   private readonly artifacts: ArtifactStore;
@@ -91,6 +106,8 @@ export class EmbeddingSettings {
   private readonly fileOperations = new Set<AbortController>();
   private readonly fileSettlements = new Set<Promise<void>>();
   private readonly afterStartupCallbacks = new Set<() => void | Promise<void>>();
+  private readonly watchedBrokers = new WeakSet<object>();
+  private unavailableCooldownUntil = 0;
   private downloadStarted = false;
   private stopped = false;
   private readonly idleController: IdleUnloadController;
@@ -152,9 +169,8 @@ export class EmbeddingSettings {
       );
       return;
     }
-    if (this.rerankRuntime && !this.rerankRuntime.residency?.broker.settled) {
+    if (this.rerankRuntime && !this.rerankRuntime.residency?.broker.settled)
       await this.closeRerankRuntime();
-    }
   }
   onAfterStartup(callback: () => void | Promise<void>): void {
     this.afterStartupCallbacks.add(callback);
@@ -168,12 +184,76 @@ export class EmbeddingSettings {
     readonly now?: () => number;
   }): Promise<{ readonly removed: string[]; readonly skipped: string[] }> {
     if (this.stopped || this.isDownloadActive()) return { removed: [], skipped: [] };
-    if (typeof this.artifacts.sweepStaleStagingDirectories !== 'function') {
+    if (typeof this.artifacts.sweepStaleStagingDirectories !== 'function')
       return { removed: [], skipped: [] };
-    }
     return this.artifacts.sweepStaleStagingDirectories(options);
   }
+  private optionalWorkerRoots(): Partial<InjectedWorkerResources> {
+    return {
+      ...(this.options.userDataRoot ? { userDataRoot: this.options.userDataRoot } : {}),
+      ...(this.options.rerankerWritableRoot
+        ? { rerankerWritableRoot: this.options.rerankerWritableRoot }
+        : {}),
+    };
+  }
+  private now(): number {
+    return (this.options.now ?? Date.now)();
+  }
+  private setRuntime(phase: EmbeddingSettingsStatus['runtime']['phase'], errorCode: string | null) {
+    this.runtime = { phase, errorCode };
+    this.publish();
+  }
+  private trackRetiring(pending: Promise<void>): void {
+    this.retiring = pending;
+    clearWhenSettled(pending, () => {
+      if (this.retiring === pending) this.retiring = undefined;
+    });
+  }
+  private watchActiveLocalBroker(
+    owner: VectorIntegrationOwner,
+    local: ResidencyOwner<EmbeddingResidency> | undefined,
+  ): void {
+    const broker = local?.residency?.broker;
+    if (!broker || this.watchedBrokers.has(broker)) return;
+    this.watchedBrokers.add(broker);
+    void broker.whenInvalidated.then(() => {
+      if (
+        this.stopped ||
+        this.retiring ||
+        this.preparing ||
+        broker.evidence.state !== 'failed' ||
+        this.local !== local ||
+        this.activeOwner !== owner
+      )
+        return;
+      getLogger().warn(
+        { failure: broker.evidence.failure },
+        'local embedding broker failed; retiring active owner',
+      );
+      const epoch = ++this.operationEpoch;
+      const stale = () => this.stopped || epoch !== this.operationEpoch;
+      stopVectorIntegrationAdmission();
+      this.setRuntime('unloading', null);
+      this.trackRetiring(
+        (async () => {
+          try {
+            await broker.retireFailed();
+            if (this.stopped || this.local !== local || this.activeOwner !== owner) return;
+            await this.retireCurrent();
+            if (stale()) return;
+            this.activation = { phase: 'idle', errorCode: null };
+            this.setRuntime('unloaded', null);
+          } catch (err) {
+            getLogger().warn({ err }, 'failed to retire poisoned local embedding owner');
+            if (!stale()) this.setRuntime('failed', code(err));
+          }
+        })(),
+      );
+    });
+  }
   private isOwnerActive(): boolean {
+    const broker = this.local?.residency?.broker;
+    if (broker && (broker.settled || broker.evidence.state === 'failed')) return false;
     return (
       this.runtime.phase === 'ready' &&
       this.snapshot.runtime.phase === 'ready' &&
@@ -186,10 +266,7 @@ export class EmbeddingSettings {
   /** Transparently cold-starts local EmbeddingGemma 2 on demand (single-flight). */
   async ensureLoadedForCall(signal?: AbortSignal): Promise<boolean> {
     if (signal?.aborted) {
-      throw (
-        signal.reason ??
-        Object.assign(new Error('Embedding cold start aborted'), { code: 'selection-changed' })
-      );
+      throw signal.reason ?? codedError('Embedding cold start aborted', 'selection-changed');
     }
     if (this.stopped || this.nativeCleanup) return false;
     try {
@@ -198,21 +275,23 @@ export class EmbeddingSettings {
       return false;
     }
     if (this.isOwnerActive()) return true;
-    if (this.selection.backend !== 'local') return false;
-    if (!this.snapshot.catalog.supported) return false;
-    if (this.artifacts.snapshot.phase === 'downloading') return false;
-    if (!this.hasLocalArtifactsOnDisk()) return false;
+    if (
+      this.now() < this.unavailableCooldownUntil ||
+      this.selection.backend !== 'local' ||
+      !this.snapshot.catalog.supported ||
+      this.artifacts.snapshot.phase === 'downloading' ||
+      !this.hasLocalArtifactsOnDisk()
+    )
+      return false;
     let flight = this.coldStarting;
     if (!flight) {
       const nextRef: { current?: Promise<boolean> } = {};
       const next = (async (): Promise<boolean> => {
         try {
-          if (this.retiring) {
-            await this.retiring.catch(() => {});
-          }
+          if (this.retiring) await this.retiring.catch(() => undefined);
           if (this.stopped || this.nativeCleanup) return false;
           if (this.preparing) {
-            await this.preparing.catch(() => {});
+            await this.preparing.catch(() => undefined);
             if (this.isOwnerActive()) return true;
           }
           try {
@@ -223,21 +302,22 @@ export class EmbeddingSettings {
           if (
             this.stopped ||
             this.nativeCleanup ||
+            this.now() < this.unavailableCooldownUntil ||
             this.selection.backend !== 'local' ||
             !this.snapshot.catalog.supported ||
             this.artifacts.snapshot.phase === 'downloading'
-          ) {
+          )
             return false;
-          }
           const revision = this.revision;
           if (this.artifacts.snapshot.phase !== 'downloaded') {
-            const inspected = await this.command({
-              action: 'inspect',
-              catalogId: ARTIFACT_ID,
-              selectionRevision: revision,
-            });
+            const inspected = await this.runCommand(
+              { action: 'inspect', catalogId: ARTIFACT_ID, selectionRevision: revision },
+              'selection',
+            );
             const phaseAfterInspect: string = this.artifacts.snapshot.phase;
             if (!inspected.ok || phaseAfterInspect !== 'downloaded') {
+              if (!inspected.ok && inspected.error === 'unavailable')
+                this.unavailableCooldownUntil = this.now() + UNAVAILABLE_COOLDOWN_MS;
               return false;
             }
           }
@@ -249,14 +329,20 @@ export class EmbeddingSettings {
             { action: 'load', catalogId: ARTIFACT_ID, selectionRevision: revision },
             'startup',
           );
-          return loaded.ok && this.isOwnerActive();
+          if (loaded.ok && this.isOwnerActive()) {
+            this.unavailableCooldownUntil = 0;
+            return true;
+          }
+          if (!loaded.ok && loaded.error === 'unavailable')
+            this.unavailableCooldownUntil = this.now() + UNAVAILABLE_COOLDOWN_MS;
+          return false;
         } catch (error) {
+          if (code(error) === 'unavailable')
+            this.unavailableCooldownUntil = this.now() + UNAVAILABLE_COOLDOWN_MS;
           getLogger().warn({ err: error }, 'local embedding on-demand cold start failed');
           return false;
         } finally {
-          if (this.coldStarting === nextRef.current) {
-            this.coldStarting = undefined;
-          }
+          if (this.coldStarting === nextRef.current) this.coldStarting = undefined;
         }
       })();
       nextRef.current = next;
@@ -267,10 +353,7 @@ export class EmbeddingSettings {
     signal.throwIfAborted();
     return new Promise<boolean>((resolve, reject) => {
       const onAbort = () =>
-        reject(
-          signal.reason ??
-            Object.assign(new Error('Embedding cold start aborted'), { code: 'selection-changed' }),
-        );
+        reject(signal.reason ?? codedError('Embedding cold start aborted', 'selection-changed'));
       signal.addEventListener('abort', onAbort, { once: true });
       flight!.then(
         (value) => {
@@ -334,36 +417,18 @@ export class EmbeddingSettings {
       this.runtime.phase === 'ready' &&
       this.selection.backend === 'local' &&
       runtime?.state !== 'ready';
-    const catalog = embeddingRuntimeCatalog();
-    return {
+    return buildEmbeddingSettingsSnapshot({
       backend: this.selection.backend,
       selectionRevision: this.revision,
-      activeBackend: this.activeOwner
-        ? this.activeOwner.provider.descriptor.mode === 'remote'
-          ? 'remote'
-          : 'local'
-        : null,
-      activeSelectionRevision: this.activeOwner?.selectionRevision ?? null,
-      activation: this.nativeCleanup
-        ? { phase: 'cleanup-failed', errorCode: 'embedding-retirement-failed' }
-        : { ...this.activation },
-      catalog: {
-        id: ARTIFACT_ID,
-        model: MODEL,
-        revision: REVISION,
-        totalFiles: ARTIFACT_FILES.length,
-        totalBytes: ARTIFACT_FILES.reduce((sum, file) => sum + file.size, 0),
-        supported: !!catalog && catalog.files.length > 0 && catalog.missingArtifacts.length === 0,
-      },
-      artifacts: { ...this.artifacts.snapshot },
-      runtime: this.nativeCleanup
-        ? { phase: 'failed', errorCode: 'embedding-retirement-failed' }
-        : failed
-          ? { phase: 'failed', errorCode: 'fresh-process-required' }
-          : { ...this.runtime },
-      vectorAdmission:
-        !this.nativeCleanup && !failed && !this.stopped && vectorIntegrationAvailable(),
-    };
+      activeOwner: this.activeOwner,
+      nativeCleanup: Boolean(this.nativeCleanup),
+      activation: this.activation,
+      artifacts: this.artifacts.snapshot,
+      runtime: this.runtime,
+      failed,
+      stopped: this.stopped,
+      vectorIntegrationAvailable: vectorIntegrationAvailable(),
+    });
   }
   subscribe(listener: (status: EmbeddingSettingsStatus) => void): () => void {
     this.listeners.add(listener);
@@ -385,9 +450,8 @@ export class EmbeddingSettings {
       this.stopped ||
       revision !== this.revision ||
       this.readSelection().fingerprint !== this.selection.fingerprint
-    ) {
-      throw Object.assign(new Error('Embedding selection changed'), { code: 'selection-changed' });
-    }
+    )
+      throw codedError('Embedding selection changed', 'selection-changed');
   }
   /** Trusted Main only. Acquire before Task11 enters its load/execute callback.
    * Main owns this carrier until embedding replacement or shutdown. Session disposal
@@ -403,8 +467,7 @@ export class EmbeddingSettings {
     signal.throwIfAborted();
     let physical: Promise<unknown> | undefined;
     try {
-      if (this.stopped)
-        throw Object.assign(new Error('Application shutdown'), { code: 'unavailable' });
+      if (this.stopped) throw codedError('Application shutdown', 'unavailable');
       await this.options.resources.runPhysical(
         {
           requestId: 'reranker-runtime-inspect:' + randomUUID(),
@@ -413,7 +476,13 @@ export class EmbeddingSettings {
           signal,
         },
         (ownedSignal) =>
-          (physical = admitEmbeddingRuntime(this.options.runtimeDirectory, ownedSignal)),
+          (physical = this.options.userDataRoot
+            ? admitEmbeddingRuntimeFromRoots({
+                bundledRoot: this.options.runtimeDirectory,
+                userDataRoot: this.options.userDataRoot,
+                signal: ownedSignal,
+              }).then((r) => r.admission)
+            : admitEmbeddingRuntime(this.options.runtimeDirectory, ownedSignal)),
       );
       signal.throwIfAborted();
       return { available: true };
@@ -436,15 +505,29 @@ export class EmbeddingSettings {
       retire(): Promise<void>;
     }>
   > {
-    const fail = (msg: string, code: 'unavailable' | 'selection-changed' = 'unavailable') =>
-      Object.assign(new Error(msg), { code });
+    const fail = (
+      msg: string,
+      code: 'unavailable' | 'selection-changed' = 'unavailable',
+      transientCarrierContention = false,
+    ) =>
+      Object.assign(
+        new Error(msg),
+        transientCarrierContention ? { code, transientCarrierContention: true } : { code },
+      );
     const checkActive = () => {
       signal?.throwIfAborted();
       if (this.stopped) throw fail('Application shutdown', 'selection-changed');
     };
     checkActive();
-    while (this.retiring) {
-      await awaitPromiseWithAbort(this.retiring, signal);
+    while (this.retiring || this.coldStarting) {
+      await awaitPromiseWithAbort(
+        this.retiring ??
+          this.coldStarting!.then(
+            () => undefined,
+            () => undefined,
+          ),
+        signal,
+      );
       checkActive();
     }
     let existing = this.candidate?.owner ?? this.target?.local?.owner ?? this.local;
@@ -458,14 +541,15 @@ export class EmbeddingSettings {
         !cur.broker.evidence.accepting ||
         cur.runtime.state === 'retiring'
       )
-        throw fail('Embedding carrier is opening or retiring');
+        throw fail('Embedding carrier is opening or retiring', 'unavailable', true);
       residency = cur;
     } else {
       while (this.rerankClosing) {
         await awaitPromiseWithAbort(this.rerankClosing, signal);
         checkActive();
       }
-      if (this.preparing) throw fail('Embedding activation owns carrier creation');
+      if (this.preparing)
+        throw fail('Embedding activation owns carrier creation', 'unavailable', true);
       if (!this.rerankOpening && this.rerankRuntime?.residency?.broker.settled !== false)
         this.rerankRuntime = undefined;
       if (!this.rerankRuntime) {
@@ -475,33 +559,22 @@ export class EmbeddingSettings {
           modelDirectory: this.options.packageRoot,
           resources: this.options.resources,
           utility: this.options.utility,
-          ...(this.options.rerankerWritableRoot
-            ? { rerankerWritableRoot: this.options.rerankerWritableRoot }
-            : {}),
+          ...this.optionalWorkerRoots(),
           dimension: 768,
           selectionRevision: this.revision,
         });
         this.rerankRuntime = owner;
         // Only the admitted runtime is initialized; no embedding artifact lookup/load.
         this.rerankOpening = owner.open();
-        void this.rerankOpening.then(
-          () => {
-            this.rerankOpening = undefined;
-          },
-          () => {
-            this.rerankOpening = undefined;
-          },
-        );
+        clearWhenSettled(this.rerankOpening, () => {
+          this.rerankOpening = undefined;
+        });
       }
       const owner = this.rerankRuntime,
         opening = this.rerankOpening;
       let retirement: Promise<void> | undefined;
       const abort = () => {
-        if (opening) {
-          retirement ??= owner.retireFailed();
-          // Observed here and joined below, never interpreted as physical completion.
-          void retirement.catch(() => {});
-        }
+        if (opening) void (retirement ??= owner.retireFailed()).catch(() => undefined);
       };
       signal?.addEventListener('abort', abort, { once: true });
       if (signal?.aborted) abort();
@@ -515,19 +588,15 @@ export class EmbeddingSettings {
         signal?.removeEventListener('abort', abort);
         if (retirement) await retirement;
       }
-      if (!residency)
-        throw Object.assign(new Error('Runtime initialization was refused'), {
-          code: 'unavailable',
-        });
+      if (!residency) throw codedError('Runtime initialization was refused', 'unavailable');
     }
     signal?.throwIfAborted();
     if (
       this.stopped ||
       residency.broker.evidence.state !== 'active' ||
       !residency.broker.evidence.accepting
-    ) {
-      throw Object.assign(new Error('Shared runtime carrier changed'), { code: 'unavailable' });
-    }
+    )
+      throw fail('Shared runtime carrier changed', 'unavailable', true);
     this.idleController.touch();
     return Object.freeze({
       backend: wrapRerankBackendWithIdleActivity(residency.rerankBackend, this.idleController),
@@ -538,9 +607,7 @@ export class EmbeddingSettings {
         residency.broker.evidence.accepting &&
         residency.runtime.state !== 'retiring',
       invalidated: residency.broker.whenInvalidated,
-      retire: async () => {
-        await residency.broker.retireFailed();
-      },
+      retire: () => residency.broker.retireFailed().then(() => undefined),
     });
   }
   private closeRerankRuntime(): Promise<void> {
@@ -554,10 +621,9 @@ export class EmbeddingSettings {
       if (this.rerankRuntime === owner) this.rerankRuntime = undefined;
     });
     this.rerankClosing = closing;
-    const settled = () => {
+    clearWhenSettled(closing, () => {
       if (this.rerankClosing === closing) this.rerankClosing = undefined;
-    };
-    void closing.then(settled, settled);
+    });
     return closing;
   }
   configurationChanged(): void {
@@ -568,10 +634,9 @@ export class EmbeddingSettings {
     }
     if (next.fingerprint === this.selected.fingerprint) return;
     this.selected = next;
+    this.unavailableCooldownUntil = 0;
     this.operationEpoch++;
-    this.loadAbort?.abort(
-      Object.assign(new Error('Embedding selection changed'), { code: 'selection-changed' }),
-    );
+    this.loadAbort?.abort(codedError('Embedding selection changed', 'selection-changed'));
     this.runtime = { phase: 'unloaded', errorCode: null };
     this.activation = { phase: 'pending', errorCode: null };
     this.publish();
@@ -625,8 +690,7 @@ export class EmbeddingSettings {
     epoch: number,
     local: LocalCandidate | undefined,
   ): void {
-    if (this.stopped)
-      throw Object.assign(new Error('Application shutdown'), { code: 'selection-changed' });
+    if (this.stopped) throw codedError('Application shutdown', 'selection-changed');
     const original = selected.model;
     if (original) {
       const resolved = resolveModel(
@@ -637,23 +701,18 @@ export class EmbeddingSettings {
         .update(JSON.stringify({ backend: 'remote', model: resolved }))
         .digest('hex');
       if (fingerprint !== selected.fingerprint)
-        throw Object.assign(new Error('Original remote authority changed'), {
-          code: 'selection-changed',
-        });
+        throw codedError('Original remote authority changed', 'selection-changed');
     } else {
       const runtime = local?.owner.residency?.runtime;
       if (!runtime || runtime.state !== 'ready' || !runtime.descriptor.observedRuntime)
-        throw Object.assign(new Error('Published runtime lost qualification'), {
-          code: 'fresh-process-required',
-        });
+        throw codedError('Published runtime lost qualification', 'fresh-process-required');
     }
-    // Publication is visible synchronously before OLD abort listeners or its exit await.
     if (this.options.publishedVectorOwner() === owner) return;
     if (this.candidateVector !== owner)
-      throw Object.assign(new Error('Embedding owner changed'), { code: 'selection-changed' });
+      throw codedError('Embedding owner changed', 'selection-changed');
     signal.throwIfAborted();
     if (epoch !== this.operationEpoch)
-      throw Object.assign(new Error('Embedding action superseded'), { code: 'selection-changed' });
+      throw codedError('Embedding action superseded', 'selection-changed');
     this.assertCurrent(owner.selectionRevision);
   }
   private observePublication(target: TargetTransition): void {
@@ -664,6 +723,7 @@ export class EmbeddingSettings {
     if (published === target.owner) {
       this.activeOwner = published;
       this.local = target.local?.owner;
+      this.watchActiveLocalBroker(published, this.local);
       if (
         !this.stopped &&
         this.runtime.phase !== 'unloading' &&
@@ -691,16 +751,11 @@ export class EmbeddingSettings {
       const published = this.options.publishedVectorOwner();
       await target.closeNativeAction();
       this.observePublication(target);
-      if (this.options.publishedVectorOwner() !== published) {
-        throw Object.assign(new Error('Embedding owner changed during native cleanup'), {
-          code: 'selection-changed',
-        });
-      }
+      if (this.options.publishedVectorOwner() !== published)
+        throw codedError('Embedding owner changed during native cleanup', 'selection-changed');
     }
     if (target.handle.receipt.cleanupError)
-      throw Object.assign(new Error('Backend retirement remains unresolved'), {
-        code: 'fresh-process-required',
-      });
+      throw codedError('Backend retirement remains unresolved', 'fresh-process-required');
   }
   private reconcileNativeCleanup(): Promise<void> {
     const retained = this.nativeCleanup;
@@ -730,17 +785,13 @@ export class EmbeddingSettings {
       this.runtime = { phase: 'unloaded', errorCode: null };
       this.activation = { phase: 'pending', errorCode: null };
       this.publish();
-      if (this.options.publishedVectorOwner() !== retained.publishedOwner) {
-        throw Object.assign(new Error('Embedding owner changed during native cleanup'), {
-          code: 'selection-changed',
-        });
-      }
+      if (this.options.publishedVectorOwner() !== retained.publishedOwner)
+        throw codedError('Embedding owner changed during native cleanup', 'selection-changed');
     })();
     retained.flight = flight;
-    const settled = () => {
+    clearWhenSettled(flight, () => {
       if (retained.flight === flight) retained.flight = undefined;
-    };
-    void flight.then(settled, settled);
+    });
     return flight;
   }
   private disposeTransition(target: TargetTransition): Promise<void> {
@@ -783,13 +834,10 @@ export class EmbeddingSettings {
         this.publish();
         return;
       }
-      if (this.selection.backend === 'local') {
-        // A download in this App session remains file-only; it never resumes an implicit load.
-        if (this.downloadStarted) return;
+      if (this.selection.backend === 'local' && !this.downloadStarted) {
         if (!status.catalog.supported) {
-          this.runtime = { phase: 'unavailable', errorCode: 'unavailable' };
           this.activation = { phase: 'pending', errorCode: 'unavailable' };
-          this.publish();
+          this.setRuntime('unavailable', 'unavailable');
           return;
         }
         const inspected = await this.command({
@@ -798,9 +846,7 @@ export class EmbeddingSettings {
           selectionRevision: revision,
         });
         if (!inspected.ok)
-          throw Object.assign(new Error('Saved local model verification failed'), {
-            code: inspected.error,
-          });
+          throw codedError('Saved local model verification failed', inspected.error);
         if (
           this.downloadStarted ||
           epoch !== this.operationEpoch ||
@@ -814,6 +860,7 @@ export class EmbeddingSettings {
           return;
         }
       }
+      if (this.selection.backend === 'local' && this.downloadStarted) return;
       const loaded = await this.runCommand(
         { action: 'load', catalogId: ARTIFACT_ID, selectionRevision: revision },
         'startup',
@@ -823,14 +870,11 @@ export class EmbeddingSettings {
         this.publish();
         return;
       }
-      if (!loaded.ok)
-        throw Object.assign(new Error('Saved embedding backend did not activate'), {
-          code: loaded.error,
-        });
+      if (!loaded.ok) throw codedError('Saved embedding backend did not activate', loaded.error);
     } finally {
       for (const callback of this.afterStartupCallbacks) {
         void Promise.resolve()
-          .then(() => callback())
+          .then(callback)
           .catch((error) => {
             getLogger().warn({ err: error }, 'after-startup embedding callback failed');
           });
@@ -842,6 +886,7 @@ export class EmbeddingSettings {
     capture?: EmbeddingGlobalIndexCapture,
     scope?: string,
   ): Promise<EmbeddingSettingsResult> {
+    this.unavailableCooldownUntil = 0;
     return this.runCommand(input, 'selection', capture, scope);
   }
   private async runCommand(
@@ -857,21 +902,16 @@ export class EmbeddingSettings {
     try {
       if (cleanupOnly) {
         if (input.catalogId !== ARTIFACT_ID)
-          throw Object.assign(new Error('Unknown model catalog'), {
-            code: 'artifact-catalog-invalid',
-          });
-        // This command only joins the retained obligation. A later, fresh
-        // command/capture must pass normal guards before any new execution.
+          throw codedError('Unknown model catalog', 'artifact-catalog-invalid');
         await this.reconcileNativeCleanup();
         return { ok: true, status: this.snapshot };
       }
       this.assertCurrent(input.selectionRevision);
       if (input.catalogId !== ARTIFACT_ID)
-        throw Object.assign(new Error('Unknown model catalog'), {
-          code: 'artifact-catalog-invalid',
-        });
+        throw codedError('Unknown model catalog', 'artifact-catalog-invalid');
       switch (input.action) {
         case 'inspect':
+          if (this.preparing && this.artifacts.snapshot.phase === 'downloaded') break;
           await this.fileOperation(async (signal) => {
             await this.artifacts.inspect();
             if (this.artifacts.snapshot.phase === 'verification-required')
@@ -923,26 +963,20 @@ export class EmbeddingSettings {
           break;
         case 'cancel-download':
           if (!input.operationId)
-            throw Object.assign(new Error('Operation identity required'), {
-              code: 'artifact-operation-not-current',
-            });
+            throw codedError('Operation identity required', 'artifact-operation-not-current');
           await this.artifacts.cancel(input.operationId);
           break;
         case 'load': {
           if (this.retiring) await this.retiring;
           this.assertCurrent(input.selectionRevision);
-          if (this.preparing)
-            throw Object.assign(new Error('Model load in progress'), { code: 'embedding-busy' });
+          if (this.preparing) throw codedError('Model load in progress', 'embedding-busy');
           if (this.isOwnerActive() && activeEmbeddingAllowed(this.activeOwner, scope)) break;
           loadEpoch = ++this.operationEpoch;
           this.loadAbort = new AbortController();
           const controller = this.loadAbort;
           if (this.activation.phase !== 'building' && this.activation.phase !== 'retiring')
             this.activation = { phase: 'pending', errorCode: null };
-          this.runtime = { phase: 'loading', errorCode: null };
-          this.publish();
-          // Claim the one settings load before the first await. A second IPC cannot
-          // pass through the candidate cleanup gap and construct another owned worker.
+          this.setRuntime('loading', null);
           const preparing = (async () => {
             await this.closeCandidate();
             this.assertCurrent(input.selectionRevision);
@@ -962,29 +996,17 @@ export class EmbeddingSettings {
         case 'unload':
           this.idleController.clear();
           this.operationEpoch++;
-          this.loadAbort?.abort(
-            Object.assign(new Error('Model unload requested'), { code: 'selection-changed' }),
-          );
+          this.loadAbort?.abort(codedError('Model unload requested', 'selection-changed'));
           stopVectorIntegrationAdmission();
-          this.runtime = { phase: 'unloading', errorCode: null };
-          this.publish();
-          if (!this.retiring) {
-            const pending = this.retireCurrent();
-            this.retiring = pending;
-            const settled = () => {
-              if (this.retiring === pending) this.retiring = undefined;
-            };
-            void pending.then(settled, settled);
-          }
+          this.setRuntime('unloading', null);
+          if (!this.retiring) this.trackRetiring(this.retireCurrent());
           await this.retiring;
           this.activation = { phase: 'idle', errorCode: null };
           this.runtime = { phase: 'unloaded', errorCode: null };
           break;
       }
       if (loadEpoch !== undefined && loadEpoch !== this.operationEpoch)
-        throw Object.assign(new Error('Embedding action superseded'), {
-          code: 'selection-changed',
-        });
+        throw codedError('Embedding action superseded', 'selection-changed');
       this.assertCurrent(input.selectionRevision);
       this.publish();
       return { ok: true, status: this.snapshot };
@@ -1015,10 +1037,7 @@ export class EmbeddingSettings {
         };
         this.publish();
       }
-      if (input.action === 'unload') {
-        this.runtime = { phase: 'failed', errorCode };
-        this.publish();
-      }
+      if (input.action === 'unload') this.setRuntime('failed', errorCode);
       getLogger().warn({ err: error, action: input.action }, 'embedding settings operation failed');
       return { ok: false, error: errorCode, status: this.snapshot };
     }
@@ -1062,31 +1081,20 @@ export class EmbeddingSettings {
       const selected = this.selection;
       let provider;
       let decodeImage: VectorIntegrationOwner['decodeImage'];
-      let embedDocumentParseRegion:
-        | import('./localEmbedding/documentParseRegion').DocumentParseRegionEmbeddingPort
-        | undefined;
-      let embedGlobalMaterial:
-        | import('./localEmbedding/types').GlobalMaterialEmbeddingPort
-        | undefined;
+      let embedDocumentParseRegion: DocumentParseRegionEmbeddingPort | undefined;
+      let embedGlobalMaterial: GlobalMaterialEmbeddingPort | undefined;
       if (selected.backend === 'local') {
-        // A runtime-only rerank host is settled before local embedding creates a
-        // replacement with its verified model root/revision. No parallel utility.
         await this.closeRerankRuntime();
         if (!this.snapshot.catalog.supported)
-          throw Object.assign(new Error('Unqualified platform'), { code: 'unavailable' });
+          throw codedError('Unqualified platform', 'unavailable');
         const modelDirectory = await this.artifacts.getVerifiedDirectory();
         this.assertCurrent(revision);
         signal.throwIfAborted();
-        const paths: InjectedWorkerResources = {
+        const owner = createTrustedEmbeddingOwner({
           workerEntry: this.options.workerEntry,
           runtimeDirectory: this.options.runtimeDirectory,
           modelDirectory,
-          ...(this.options.rerankerWritableRoot
-            ? { rerankerWritableRoot: this.options.rerankerWritableRoot }
-            : {}),
-        };
-        const owner = createTrustedEmbeddingOwner({
-          ...paths,
+          ...this.optionalWorkerRoots(),
           resources: this.options.resources,
           utility: this.options.utility,
           dimension: 768,
@@ -1129,11 +1137,8 @@ export class EmbeddingSettings {
         });
         this.assertCurrent(revision);
         signal.throwIfAborted();
-        if (residency.runtime.state !== 'ready' || !residency.runtime.descriptor.observedRuntime) {
-          throw Object.assign(new Error('Runtime did not qualify'), {
-            code: 'fresh-process-required',
-          });
-        }
+        if (residency.runtime.state !== 'ready' || !residency.runtime.descriptor.observedRuntime)
+          throw codedError('Runtime did not qualify', 'fresh-process-required');
         provider = wrapEmbeddingProviderWithIdleActivity(residency.provider, this.idleController);
         decodeImage = wrapDecodeImageWithIdleActivity(
           residency.decodeImage.bind(residency),
@@ -1159,7 +1164,7 @@ export class EmbeddingSettings {
         this.assertCurrent(revision);
         probeSignal.throwIfAborted();
         if (response.embeddings.length !== 1 || !response.embeddings[0]?.length)
-          throw Object.assign(new Error('Invalid dimension response'), { code: 'invalid-vector' });
+          throw codedError('Invalid dimension response', 'invalid-vector');
         const dimension = response.embeddings[0].length;
         validateVector(response.embeddings[0], dimension);
         provider = createRemoteEmbeddingProvider({
@@ -1195,16 +1200,13 @@ export class EmbeddingSettings {
       };
       next = owner;
       this.candidateVector = owner;
-      this.runtime = { phase: 'ready', errorCode: null };
       this.activation = { phase: 'building', errorCode: null };
-      this.publish();
+      this.setRuntime('ready', null);
       const assertPreparationCurrent = () => {
         this.assertCurrent(revision);
         signal.throwIfAborted();
         if (epoch !== this.operationEpoch)
-          throw Object.assign(new Error('Embedding action superseded'), {
-            code: 'selection-changed',
-          });
+          throw codedError('Embedding action superseded', 'selection-changed');
         capture?.assertCurrent();
         owner.assertCurrent();
       };
@@ -1232,6 +1234,7 @@ export class EmbeddingSettings {
         this.initialInstallations.set(result.owner, epoch);
         this.activeOwner = this.options.publishedVectorOwner();
         this.local = this.activeOwner === owner ? candidate?.owner : undefined;
+        if (this.activeOwner) this.watchActiveLocalBroker(this.activeOwner, this.local);
         if (this.candidate === candidate) this.candidate = undefined;
         if (this.candidateVector === owner) this.candidateVector = undefined;
         if (
@@ -1310,9 +1313,7 @@ export class EmbeddingSettings {
   stopAdmission(): void {
     this.stopped = true;
     this.idleController.dispose();
-    this.loadAbort?.abort(
-      Object.assign(new Error('Application shutdown'), { code: 'selection-changed' }),
-    );
+    this.loadAbort?.abort(codedError('Application shutdown', 'selection-changed'));
     for (const operation of this.fileOperations) operation.abort(new Error('Application shutdown'));
     stopVectorIntegrationAdmission();
   }

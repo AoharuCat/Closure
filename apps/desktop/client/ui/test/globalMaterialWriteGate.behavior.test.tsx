@@ -16,6 +16,10 @@ import { MaterialsPage } from '../src/features/materials/MaterialsPage';
 import { ProvenanceForm } from '../src/features/materials/ProvenanceForm';
 import { OnlineImportDialog } from '../src/features/materials/OnlineImportDialog';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useConfirmStore } from '../src/shared/store/confirmStore';
+import { useCraftStore } from '../src/shared/store/craftStore';
+import { useDeconStore } from '../src/shared/store/deconStore';
+import { useMaterialsStore } from '../src/shared/store/materialsStore';
 import { updateMaterialName, updateMaterialProvenance } from '../src/shared/api/materials';
 import { translate } from '../src/shared/i18n/useI18n';
 
@@ -156,6 +160,10 @@ beforeEach(() => {
   useAppStore.setState({
     resolvedLocale: 'en-US',
     currentProject: project,
+    openFile: noop,
+    setActivePage: noop,
+  } as unknown as Parameters<typeof useAppStore.setState>[0]);
+  useMaterialsStore.setState({
     materialsScope: 'global',
     materialsList: [summary],
     materialsListLoading: false,
@@ -171,29 +179,31 @@ beforeEach(() => {
     },
     materialDetailLoading: false,
     materialDetailError: null,
-    craftDistillLedgers: [],
-    craftDistillProgress: {},
     loadMaterialsList: loadList,
-    loadCraftDistillLedgers: noop,
     loadMaterialDetail: noop,
     clearMaterialDetail: noop,
-    openFile: noop,
-    setActivePage: noop,
     setMaterialsScope: (scope: 'global' | 'project') =>
-      useAppStore.setState({ materialsScope: scope }),
+      useMaterialsStore.setState({ materialsScope: scope }),
     deleteMaterialById: noop,
     reingestMaterialById: noop,
     importMaterialFiles: noop,
-    runCraftDistill: noop,
-    openCraftForMaterial: noop,
-    requestDeconMaterialPrefill: noop,
     patchMaterialProvenance: (
       materialId: string,
       patch: Parameters<ClosureDesktopApi['updateMaterialProvenance']>[0]['patch'],
     ) => updateMaterialProvenance({ materialId, patch }),
     updateMaterialName: (materialId: string, name: string) =>
       updateMaterialName({ materialId, name }),
-  } as unknown as Parameters<typeof useAppStore.setState>[0]);
+  } as unknown as Parameters<typeof useMaterialsStore.setState>[0]);
+  useCraftStore.setState({
+    craftDistillLedgers: [],
+    craftDistillProgress: {},
+    loadCraftDistillLedgers: noop,
+    runCraftDistill: noop,
+    openCraftForMaterial: noop,
+  } as unknown as Parameters<typeof useCraftStore.setState>[0]);
+  useDeconStore.setState({
+    requestDeconMaterialPrefill: noop,
+  } as unknown as Parameters<typeof useDeconStore.setState>[0]);
 });
 afterEach(() => {
   cleanup();
@@ -221,7 +231,7 @@ describe('CR242 provenance write gate', () => {
     await waitFor(() => expect(field('name')).toHaveValue(material.name));
     fireEvent.change(field('author'), { target: { value: 'Unsubmitted author' } });
     field('author').focus();
-    useAppStore.setState({ materialDetailError: 'Previous detail error' });
+    useMaterialsStore.setState({ materialDetailError: 'Previous detail error' });
     view.rerender(<ProvenanceForm materialId={material.materialId} writesDisabled />);
     expect(field('author')).toHaveFocus();
     fireEvent.blur(field('author'));
@@ -246,7 +256,7 @@ describe('CR242 provenance write gate', () => {
     );
   });
   it('project form keeps ordinary save behavior while the global library is unavailable', async () => {
-    useAppStore.setState({
+    useMaterialsStore.setState({
       materialsScope: 'project',
       materialsList: [{ ...summary, scope: 'project', projectId: project.projectId }],
       materialDetail: {
@@ -448,7 +458,7 @@ describe('CR242 mounted online import write gate', () => {
     expect(document.querySelector('[data-online-global-unavailable]')).toBeNull();
   });
   it('a project-page dialog reads global availability without initializing or requiring project-target permission', async () => {
-    useAppStore.setState({ materialsScope: 'project' });
+    useMaterialsStore.setState({ materialsScope: 'project' });
     render(<MaterialsPage />);
     expect(status).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Import online' }));
@@ -464,6 +474,25 @@ describe('CR242 mounted online import write gate', () => {
     );
     expect(status).toHaveBeenCalledTimes(1);
     expect(initialize).not.toHaveBeenCalled();
+  });
+  it('4c9d2382 regression: global -> project -> global scope transition dismisses owned initialize confirm and bumps scopeEpoch', async () => {
+    status.mockResolvedValue({ state: 'initializable', snapshotKey: 'legacy', materialCount: 1 });
+    useConfirmStore.setState({ confirmOpen: false, confirmOptions: null, confirmResolve: null });
+    render(<MaterialsPage />);
+    const enableBtn = await screen.findByRole('button', {
+      name: translate('en-US', 'materials.library.enable'),
+    });
+    fireEvent.click(enableBtn);
+    expect(useConfirmStore.getState().confirmOpen).toBe(true);
+
+    act(() => {
+      useMaterialsStore.setState({ materialsScope: 'project' });
+      useMaterialsStore.setState({ materialsScope: 'global' });
+    });
+
+    await waitFor(() => expect(useConfirmStore.getState().confirmOpen).toBe(false));
+    expect(initialize).not.toHaveBeenCalled();
+    expect(status.mock.calls.length).toBeGreaterThanOrEqual(2);
   });
 });
 

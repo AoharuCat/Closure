@@ -34,15 +34,10 @@ export const ALLOWED_PRIVATE_MARKER_REF_FILES = new Set([
   'scripts/check-docs-hygiene.mjs',
   'scripts/tests/build-mineru-runtime.test.mjs',
   'scripts/tests/release-workflow.test.mjs',
-  'apps/desktop/client/shell/test/p1m3SecProtoPack.test.ts',
-  'apps/desktop/client/shell/test/polishWaveA1InfraSec.test.ts',
 ]);
 
 // 允许包含结构化路径示例正则的文件（不含任何真实用户名）。
-export const ALLOWED_STRUCTURED_PATH_REF_FILES = new Set([
-  'scripts/check-sanitized.mjs',
-  'apps/desktop/client/shell/test/p1m3SecProtoPack.test.ts',
-]);
+export const ALLOWED_STRUCTURED_PATH_REF_FILES = new Set(['scripts/check-sanitized.mjs']);
 
 export const FORBIDDEN_PATH_PATTERNS = [
   {

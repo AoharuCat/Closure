@@ -10,12 +10,14 @@ import {
   creativeBriefSchema,
   creativePreferencesSchema,
   detectConservativeRatingScope,
-  growthCurveFieldSchema,
+  growthCurveSchema,
   inferCreativePhilosophyCandidates,
   infoReleaseMapSchema,
   mergeSceneCraftBlueprint,
   outlineV2Schema,
   projectDocumentSchema,
+  readGrowthCurves,
+  readGrowthCurveSkipCount,
   sceneGraphSchema,
   sceneNodeSchema,
   screenwritingBlueprintCommitInputSchema,
@@ -24,6 +26,7 @@ import {
   type AssetCardMutationActor,
   type CreativeFieldKey,
   type CreativePhilosophyDetectionCandidate,
+  type GrowthCurve,
   type HindsightRetainResult,
   type InfoReleaseEntry,
   type ProseScaleCalibration,
@@ -31,19 +34,24 @@ import {
   type ScreenwritingBlueprintCommitInput,
 } from '@closure/shared-contracts';
 import { registerSelfWrite } from '../../fs/projectWatcher';
-import { withProjectLock } from '../../fs/projectWriteLock';
-import { retainHindsightMemory } from '../../runtime/hindsight';
-import { loadProject, saveProject } from '../../sync';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
+import { retainHindsightMemory } from '@closure/storage-engine/runtime/hindsight';
+import { loadProject, readProjectDocumentReadOnly, saveProject } from '../../sync';
 import {
   assertNotShowcaseSandboxWrite,
   isShowcaseSandboxReadonlyError,
   isShowcaseSandboxTarget,
-} from '../showcaseExecutionPolicy';
-import { notifyUI } from '../toolNotify';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { notifyUI } from '@closure/shell-core/core/toolNotify';
 import {
   checkCreativeFieldWriteAllowedForTrack,
   valueContainsAdultSignal,
 } from './creativeFieldDualTrackGuard';
+import {
+  buildScreenwritingBlueprintErrorResponse,
+  buildScreenwritingBlueprintToolResponse,
+  runWithNativeProjectDocumentReceipt,
+} from './nativeProjectDocumentReceipt';
 import type { ToolHandler } from './types';
 
 type ProjectDocument = ReturnType<typeof projectDocumentSchema.parse>;
@@ -82,6 +90,7 @@ export interface ScreenwritingBlueprintCommitResult {
   readonly writingRulesUpdated: boolean;
   readonly retainedPreferences: readonly HindsightRetainResult[];
   readonly detectedPhilosophyCandidates?: readonly CreativePhilosophyDetectionCandidate[];
+  readonly nativeChapterSourceMutation?: unknown;
 }
 
 function failCommit(reason: string, message: string): ScreenwritingBlueprintCommitResult {
@@ -106,23 +115,42 @@ function cleanStr(v: unknown): string | undefined {
   return typeof v === 'string' && v.trim().length > 0 ? v.trim() : undefined;
 }
 
+function asRecord(v: unknown): Record<string, unknown> {
+  return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+}
+
+function readGrowthCurvesLenient(raw: unknown): { curves: GrowthCurve[]; droppedCount: number } {
+  if (raw == null) return { curves: [], droppedCount: 0 };
+  let droppedCount = readGrowthCurveSkipCount(raw);
+  const curves: GrowthCurve[] = [];
+  for (const item of readGrowthCurves(raw) ?? []) {
+    const parsed = growthCurveSchema.safeParse(item);
+    if (parsed.success) curves.push(parsed.data);
+    else droppedCount += 1;
+  }
+  return { curves, droppedCount };
+}
+
+function pickDefined<T extends Record<string, unknown>>(
+  src: T,
+  keys: readonly (keyof T)[],
+): Partial<T> {
+  const out: Partial<T> = {};
+  for (const k of keys) if (src[k] !== undefined) out[k] = src[k];
+  return out;
+}
+
 function collectTargetIds(input: ScreenwritingBlueprintCommitInput): string[] {
-  const ids: string[] = [];
-  for (const bone of input.characterBones ?? []) ids.push(bone.characterId);
-  if (input.boxScript?.phaseId) ids.push(input.boxScript.phaseId);
-  if (input.boxScript?.unitId) ids.push(input.boxScript.unitId);
-  for (const ep of input.boxScript?.episodeUpdates ?? []) ids.push(ep.episodeId);
-  for (const sc of input.scenes ?? []) {
-    ids.push(sc.id);
-    if (sc.episodeId) ids.push(sc.episodeId);
-  }
-  if (input.decision?.id) ids.push(input.decision.id);
-  if (input.decision?.relatedEpisodeId) ids.push(input.decision.relatedEpisodeId);
-  for (const pref of input.craftPreferences ?? []) {
-    if (pref.chapterId) ids.push(pref.chapterId);
-    for (const ref of pref.entityRefs ?? []) ids.push(ref);
-  }
-  return ids;
+  return [
+    ...(input.characterBones ?? []).map((b) => b.characterId),
+    input.boxScript?.phaseId,
+    input.boxScript?.unitId,
+    ...(input.boxScript?.episodeUpdates ?? []).map((e) => e.episodeId),
+    ...(input.scenes ?? []).flatMap((s) => [s.id, s.episodeId]),
+    input.decision?.id,
+    input.decision?.relatedEpisodeId,
+    ...(input.craftPreferences ?? []).flatMap((p) => [p.chapterId, ...(p.entityRefs ?? [])]),
+  ].filter((id): id is string => Boolean(id));
 }
 
 function readAtlasKnownLocationIds(projectPath: string): Set<string> | null {
@@ -130,30 +158,15 @@ function readAtlasKnownLocationIds(projectPath: string): Set<string> | null {
   if (!existsSync(atlasPath)) return null;
   try {
     const raw = JSON.parse(readFileSync(atlasPath, 'utf8')) as Record<string, unknown>;
-    const ids = new Set<string>();
-    const collect = (arr: unknown) => {
-      if (!Array.isArray(arr)) return;
-      for (const item of arr) {
-        if (!item || typeof item !== 'object') continue;
-        const rec = item as Record<string, unknown>;
-        for (const k of ['id', 'objectId', 'locationId', 'mapId']) {
-          if (typeof rec[k] === 'string' && rec[k].trim()) ids.add(rec[k].trim());
-        }
-      }
-    };
-    collect(raw.objects);
-    collect(raw.locations);
-    collect(raw.maps);
-    if (Array.isArray(raw.domains)) {
-      for (const d of raw.domains) {
-        if (d && typeof d === 'object') {
-          const dr = d as Record<string, unknown>;
-          collect(dr.objects);
-          collect(dr.maps);
-        }
-      }
-    }
-    return ids;
+    const doms = (Array.isArray(raw.domains) ? raw.domains : []).map(asRecord);
+    const items = [
+      raw.objects,
+      raw.locations,
+      raw.maps,
+      ...doms.flatMap((d) => [d.objects, d.maps]),
+    ].flatMap((a) => (Array.isArray(a) ? a : []).map(asRecord));
+    const vals = items.flatMap((r) => [r.id, r.objectId, r.locationId, r.mapId]);
+    return new Set(vals.map(cleanStr).filter((s): s is string => Boolean(s)));
   } catch {
     return null;
   }
@@ -170,18 +183,12 @@ function persistProseScaleCalibrationUnlocked(
   if (existsSync(rulesPath)) {
     try {
       const parsed = JSON.parse(readFileSync(rulesPath, 'utf8'));
-      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed))
-        base = parsed as Record<string, unknown>;
+      base = asRecord(parsed);
     } catch {
       base = {};
     }
   }
-  const existingCal =
-    base.proseScaleCalibration &&
-    typeof base.proseScaleCalibration === 'object' &&
-    !Array.isArray(base.proseScaleCalibration)
-      ? (base.proseScaleCalibration as Record<string, unknown>)
-      : {};
+  const existingCal = asRecord(base.proseScaleCalibration);
   const merged = writingRulesConfigSchema.parse({
     ...createDefaultWritingRulesConfig(),
     ...base,
@@ -191,7 +198,7 @@ function persistProseScaleCalibrationUnlocked(
       ...(calibration.targetProjection || existingCal.targetProjection
         ? {
             targetProjection: {
-              ...((existingCal.targetProjection as Record<string, unknown> | undefined) ?? {}),
+              ...asRecord(existingCal.targetProjection),
               ...(calibration.targetProjection ?? {}),
             },
           }
@@ -225,12 +232,7 @@ function bumpFieldMetadata(
   doc.field_metadata = metaMap;
 }
 
-/**
- * 1-Call Atomic Screenwriting Blueprint Commit Handler (Wave 19B).
- * Fail-Closed on `00000` sandbox & R18 dual-track, single `withProjectLock` + single `saveProject`,
- * respects locked character core fields (`dramaticBone`), auto-syncs `episode.sceneRefs[]`,
- * auto-mirrors `craftBlueprint.infoGapHook` -> `info_release_map`, and forwards `craftPreferences` to Hindsight.
- */
+/** 1-Call Atomic Screenwriting Blueprint Commit Handler (Fail-Closed on 00000 sandbox & R18 dual-track). */
 export async function handleScreenwritingBlueprintCommit(
   projectPath: string,
   rawInput: unknown,
@@ -274,38 +276,36 @@ export async function handleScreenwritingBlueprintCommit(
       fieldLabel: 'screenwriting_blueprint_commit',
     });
 
-    // Pre-validate ALL craftPreferences BEFORE any disk mutation (conservative adult text detection + adult_only/global ban)
     const resolvedPreferences = (input.craftPreferences ?? []).map((pref) => {
-      const combinedText = [pref.content, pref.positiveReplacement ?? '']
-        .filter(Boolean)
-        .join('\n');
-      const inferredScope = detectConservativeRatingScope({ text: combinedText });
-      const hasAdultSignal =
-        inferredScope === 'adult_only' ||
-        valueContainsAdultSignal(combinedText, trackGuard.scope.adultCustomCategoryIds);
-      const effectiveRatingScope: 'general' | 'adult_only' =
-        pref.ratingScope === 'adult_only' || hasAdultSignal ? 'adult_only' : 'general';
-      return { pref, effectiveRatingScope };
+      const text = [pref.content, pref.positiveReplacement ?? ''].filter(Boolean).join('\n');
+      const adult =
+        pref.ratingScope === 'adult_only' ||
+        detectConservativeRatingScope({ text }) === 'adult_only' ||
+        valueContainsAdultSignal(text, trackGuard.scope.adultCustomCategoryIds);
+      return {
+        pref,
+        effectiveRatingScope: (adult ? 'adult_only' : 'general') as 'general' | 'adult_only',
+      };
     });
-
-    const hasAdultPref = resolvedPreferences.some((r) => r.effectiveRatingScope === 'adult_only');
-    if (!trackGuard.allowed || (!trackGuard.allowAdult && hasAdultPref)) {
+    if (
+      !trackGuard.allowed ||
+      (!trackGuard.allowAdult &&
+        resolvedPreferences.some((r) => r.effectiveRatingScope === 'adult_only'))
+    )
       return failCommit(
         trackGuard.reason ?? 'dual-track-isolated',
         trackGuard.message ??
           'screenwriting_blueprint_commit 被双轨安全策略拒绝：全龄/公开轨禁止写入成人向/R18内容或偏好。',
       );
-    }
     if (
       resolvedPreferences.some(
         (r) => r.effectiveRatingScope === 'adult_only' && r.pref.scope === 'global',
       )
-    ) {
+    )
       return failCommit(
         'adult-only-global-forbidden',
         'screenwriting_blueprint_commit 被双轨安全策略拒绝：含成人向/R18标记或正文的偏好禁止写入跨书全局库（scope=global）。',
       );
-    }
 
     const nextDoc: ProjectDocument = structuredClone(currentDoc);
     const touchedFields = new Set<CreativeFieldKey>();
@@ -322,6 +322,27 @@ export async function handleScreenwritingBlueprintCommit(
     let pendingProseScaleCalibration: ProseScaleCalibration | undefined;
     let detectedPhilosophyCandidates: CreativePhilosophyDetectionCandidate[] | undefined;
     let docDirty = false;
+    let rescuedGrowthDropped = 0;
+    if (nextDoc.growth_curve === undefined && typeof readProjectDocumentReadOnly === 'function') {
+      try {
+        let rawGrowth: unknown;
+        readProjectDocumentReadOnly(projectPath, (raw) => {
+          rawGrowth = raw.growth_curve;
+        });
+        if (rawGrowth !== undefined) {
+          const rescued = readGrowthCurvesLenient(rawGrowth);
+          rescuedGrowthDropped = rescued.droppedCount;
+          if (rescued.curves.length > 0) nextDoc.growth_curve = rescued.curves;
+        }
+      } catch {
+        // Proceed with in-memory document state if raw fallback fails.
+      }
+    }
+    const markTouched = (field: CreativeFieldKey, label: string = field) => {
+      touchedFields.add(field);
+      if (!updatedFields.includes(label)) updatedFields.push(label);
+      docDirty = true;
+    };
 
     // 1. Conception (creative_brief + creative_preferences + proseScaleCalibration)
     if (input.conception) {
@@ -336,31 +357,19 @@ export async function handleScreenwritingBlueprintCommit(
           string,
           unknown
         >;
-        const existingPhil =
-          existingBrief.creative_philosophy && typeof existingBrief.creative_philosophy === 'object'
-            ? (existingBrief.creative_philosophy as Record<string, unknown>)
-            : {};
-        const existingTriage =
-          existingPhil.triageNotes &&
-          typeof existingPhil.triageNotes === 'object' &&
-          !Array.isArray(existingPhil.triageNotes)
-            ? (existingPhil.triageNotes as Record<string, unknown>)
+        const existingPhil = asRecord(existingBrief.creative_philosophy);
+        const triage =
+          c.creativePhilosophy?.triageNotes !== undefined || existingPhil.triageNotes !== undefined
+            ? {
+                triageNotes: {
+                  ...asRecord(existingPhil.triageNotes),
+                  ...(c.creativePhilosophy?.triageNotes ?? {}),
+                },
+              }
             : {};
         const mergedPhil =
           c.creativePhilosophy !== undefined
-            ? {
-                ...existingPhil,
-                ...c.creativePhilosophy,
-                ...(c.creativePhilosophy.triageNotes !== undefined ||
-                existingPhil.triageNotes !== undefined
-                  ? {
-                      triageNotes: {
-                        ...existingTriage,
-                        ...(c.creativePhilosophy.triageNotes ?? {}),
-                      },
-                    }
-                  : {}),
-              }
+            ? { ...existingPhil, ...c.creativePhilosophy, ...triage }
             : undefined;
         nextDoc.creative_brief = creativeBriefSchema.parse({
           ...existingBrief,
@@ -385,9 +394,7 @@ export async function handleScreenwritingBlueprintCommit(
           });
           if (candidates.length > 0) detectedPhilosophyCandidates = candidates;
         }
-        touchedFields.add('creative_brief');
-        updatedFields.push('creative_brief');
-        docDirty = true;
+        markTouched('creative_brief');
       }
       if (c.pinnedCraftGuideIds !== undefined) {
         const deduped = Array.from(
@@ -397,9 +404,7 @@ export async function handleScreenwritingBlueprintCommit(
           ...(nextDoc.creative_preferences ?? {}),
           pinnedCraftGuideIds: deduped,
         });
-        touchedFields.add('creative_preferences');
-        updatedFields.push('creative_preferences');
-        docDirty = true;
+        markTouched('creative_preferences');
       }
       if (c.proseScaleCalibration !== undefined) {
         // Deferred until Step 6 after assertScenePlanStateUnchanged passes (zero partial writes on failure)
@@ -411,7 +416,11 @@ export async function handleScreenwritingBlueprintCommit(
     if (input.characterBones?.length) {
       let cards = [...(nextDoc.asset_cards ?? [])];
       let cardsChanged = false;
-      const curves = nextDoc.growth_curve ? growthCurveFieldSchema.parse(nextDoc.growth_curve) : [];
+      const { curves, droppedCount } = readGrowthCurvesLenient(nextDoc.growth_curve);
+      if (droppedCount > 0) {
+        rescuedGrowthDropped += droppedCount;
+        if (curves.length > 0) nextDoc.growth_curve = curves;
+      }
       let curvesChanged = false;
 
       for (const bone of input.characterBones) {
@@ -425,25 +434,18 @@ export async function handleScreenwritingBlueprintCommit(
               reason: `角色卡 ${bone.characterId} 不存在，无法写入 dramaticBone。`,
             });
           } else {
-            // Non-UI callers can NEVER self-escalate to author_ui via payload allowLockedOverwrite
-            const effectiveActor: AssetCardMutationActor =
+            const effectiveActor =
               actor === 'author_ui' && bone.allowLockedOverwrite ? 'author_ui' : actor;
+            const patch = {
+              dramaticBone: { ...(existingCard.dramaticBone ?? {}), ...bone.dramaticBone },
+            };
             const guardRes = applyAssetCardActionsWithGuard(
               cards,
-              [
-                {
-                  op: 'update_card',
-                  cardId: bone.characterId,
-                  patch: {
-                    dramaticBone: { ...(existingCard.dramaticBone ?? {}), ...bone.dramaticBone },
-                  },
-                },
-              ],
+              [{ op: 'update_card', cardId: bone.characterId, patch }],
               { actor: effectiveActor, now: nowIso },
             );
             if (guardRes.blocked.length > 0 || guardRes.stripped.length > 0) {
-              const blk = guardRes.blocked[0];
-              const strp = guardRes.stripped[0];
+              const [blk, strp] = [guardRes.blocked[0], guardRes.stripped[0]];
               blockedCharacterBones.push({
                 characterId: bone.characterId,
                 reason:
@@ -459,102 +461,80 @@ export async function handleScreenwritingBlueprintCommit(
         }
         if (bone.fourBeatJourney) {
           const idx = curves.findIndex((c) => c.character_id === bone.characterId);
-          if (idx >= 0) {
-            curves[idx] = {
-              ...curves[idx]!,
-              fourBeatJourney: { ...(curves[idx]!.fourBeatJourney ?? {}), ...bone.fourBeatJourney },
-            };
-          } else {
-            curves.push({
+          const cur = idx >= 0 ? curves[idx]! : undefined;
+          const next = {
+            ...(cur ?? {
               character_id: bone.characterId,
               start_state: cleanStr(bone.fourBeatJourney.origin) ?? '初始状态',
               turning_points: [],
               regressions: [],
               linked_episode_ids: [],
-              fourBeatJourney: bone.fourBeatJourney,
-            });
-          }
+            }),
+            fourBeatJourney: { ...(cur?.fourBeatJourney ?? {}), ...bone.fourBeatJourney },
+          };
+          if (idx >= 0) curves[idx] = next;
+          else curves.push(next);
           curvesChanged = true;
         }
       }
       if (cardsChanged) {
         nextDoc.asset_cards = cards;
         assetCardsChanged = true;
-        touchedFields.add('asset_cards');
-        updatedFields.push('asset_cards');
-        docDirty = true;
+        markTouched('asset_cards');
       }
       if (curvesChanged) {
         nextDoc.growth_curve = curves;
-        touchedFields.add('growth_curve');
-        updatedFields.push('growth_curve');
-        docDirty = true;
+        markTouched('growth_curve');
       }
     }
 
     // 3. Box-Script Budget (Phase / StoryUnit / Episodes)
     if (input.boxScript) {
-      const bs = input.boxScript;
-      if (bs.budget && (bs.phaseId || bs.unitId)) {
+      const { budget, phaseId, unitId, episodeUpdates } = input.boxScript;
+      if (budget && (phaseId || unitId)) {
         const outline = outlineV2Schema.parse(nextDoc.outline_v2 ?? {});
-        let outlineChanged = false;
-        if (bs.phaseId) {
-          const phase = outline.phases.find((p) => p.id === bs.phaseId);
-          if (phase) {
-            phase.boxScriptBudget = { ...(phase.boxScriptBudget ?? {}), ...bs.budget };
-            outlineChanged = true;
-          }
-        }
-        if (bs.unitId) {
-          for (const phase of outline.phases) {
-            const unit = phase.story_units?.find((u) => u.id === bs.unitId);
-            if (unit) {
-              unit.boxScriptBudget = { ...(unit.boxScriptBudget ?? {}), ...bs.budget };
-              outlineChanged = true;
-            }
-          }
-          const rootUnit = outline.story_units?.find((u) => u.id === bs.unitId);
-          if (rootUnit) {
-            rootUnit.boxScriptBudget = { ...(rootUnit.boxScriptBudget ?? {}), ...bs.budget };
-            outlineChanged = true;
-          }
-        }
-        if (outlineChanged) {
+        const targets = [
+          ...(phaseId ? outline.phases.filter((p) => p.id === phaseId) : []),
+          ...(unitId
+            ? [
+                ...outline.phases.flatMap((p) => p.story_units ?? []),
+                ...(outline.story_units ?? []),
+              ].filter((u) => u.id === unitId)
+            : []),
+        ];
+        for (const t of targets) t.boxScriptBudget = { ...(t.boxScriptBudget ?? {}), ...budget };
+        if (targets.length > 0) {
           nextDoc.outline_v2 = outline;
-          touchedFields.add('outline');
-          updatedFields.push('outline_v2');
-          docDirty = true;
+          markTouched('outline', 'outline_v2');
         }
       }
-      if (bs.episodeUpdates?.length) {
+      if (episodeUpdates?.length) {
         const episodes = [...(nextDoc.episode_outlines ?? [])];
         let epChanged = false;
-        for (const upd of bs.episodeUpdates) {
+        for (const upd of episodeUpdates) {
           const idx = episodes.findIndex((ep) => ep.id === upd.episodeId);
           if (idx < 0) continue;
           episodes[idx] = {
             ...episodes[idx]!,
-            ...(upd.dramaticBudget !== undefined ? { dramaticBudget: upd.dramaticBudget } : {}),
-            ...(upd.activePhilosophyLens !== undefined
-              ? { activePhilosophyLens: upd.activePhilosophyLens }
-              : {}),
-            ...(upd.lensShiftReason !== undefined ? { lensShiftReason: upd.lensShiftReason } : {}),
+            ...pickDefined(upd, [
+              'dramaticBudget',
+              'activePhilosophyLens',
+              'lensShiftReason',
+              'purpose',
+              'core_event',
+              'hook',
+              'emotional_beats',
+              'pacing_beats',
+            ]),
             ...(upd.sceneRefs !== undefined
               ? { sceneRefs: Array.from(new Set(upd.sceneRefs)) }
               : {}),
-            ...(upd.purpose !== undefined ? { purpose: upd.purpose } : {}),
-            ...(upd.core_event !== undefined ? { core_event: upd.core_event } : {}),
-            ...(upd.hook !== undefined ? { hook: upd.hook } : {}),
-            ...(upd.emotional_beats !== undefined ? { emotional_beats: upd.emotional_beats } : {}),
-            ...(upd.pacing_beats !== undefined ? { pacing_beats: upd.pacing_beats } : {}),
           };
           epChanged = true;
         }
         if (epChanged) {
           nextDoc.episode_outlines = episodes;
-          touchedFields.add('episode_outlines');
-          updatedFields.push('episode_outlines');
-          docDirty = true;
+          markTouched('episode_outlines');
         }
       }
     }
@@ -584,51 +564,83 @@ export async function handleScreenwritingBlueprintCommit(
             existing?.craftBlueprint,
             sc.craftBlueprint,
           );
-          const mergedLocationRefs =
+          if (
+            sc.craftBlueprint?.infoGapHook &&
+            !Object.keys(sc.craftBlueprint.infoGapHook).length &&
+            mergedBlueprint
+          )
+            delete mergedBlueprint.infoGapHook;
+          const h = mergedBlueprint?.infoGapHook;
+          const [rKnows, cBlinds, dIrony] = [
+            cleanStr(h?.readerKnows),
+            cleanStr(h?.characterBlinds),
+            cleanStr(h?.dramaticIrony),
+          ];
+          const hasHook = Boolean(rKnows || cBlinds || dIrony);
+          if (!hasHook && mergedBlueprint?.infoGapHook) delete mergedBlueprint.infoGapHook;
+          const nextBp =
+            mergedBlueprint && Object.keys(mergedBlueprint).length ? mergedBlueprint : undefined;
+          const mergedLocs =
             sc.location_refs !== undefined
-              ? Array.from(new Set([...(existing?.location_refs ?? []), ...sc.location_refs]))
-              : existing?.location_refs;
+              ? [
+                  ...new Set([
+                    ...(existing?.locationIds ?? []),
+                    ...(existing?.location_refs ?? []),
+                    ...sc.location_refs,
+                  ]),
+                ]
+              : undefined;
+          const updPl =
+            sc.episodeId !== undefined &&
+            existing?.placement &&
+            (existing.placement.status === 'unscheduled' || existing.episodeId !== sc.episodeId);
+          const nextPlacement = updPl
+            ? { status: 'scheduled' as const, episodeIds: [sc.episodeId!] }
+            : existing?.placement;
           if (atlasLocationIds && sc.location_refs?.length) {
             const unknownLocs = sc.location_refs.filter((loc) => !atlasLocationIds.has(loc));
-            if (unknownLocs.length > 0) {
+            if (unknownLocs.length > 0)
               warnings.push(
                 `场次 ${sc.id} 引用了 maps/atlas.json 中未登记的地点 ID：${unknownLocs.join(', ')}`,
               );
-            }
           }
-
+          const nextBase = existing ?? {
+            id: sc.id,
+            storyTime: sc.storyTime ?? nodes.length,
+            presentationOrder: sc.presentationOrder ?? {
+              chapter: matchedEp?.index ?? 0,
+              pos: nodes.length,
+            },
+            role: sc.role ?? 'normal',
+            lineTags: sc.lineTags ?? [],
+          };
+          const copyBase = { ...nextBase };
+          if (!nextBp) delete copyBase.craftBlueprint;
           const nextNode: SceneNode = sceneNodeSchema.parse({
-            ...(existing ?? {
-              id: sc.id,
-              storyTime: sc.storyTime ?? nodes.length,
-              presentationOrder: sc.presentationOrder ?? {
-                chapter: matchedEp?.index ?? 0,
-                pos: nodes.length,
-              },
-              role: sc.role ?? 'normal',
-              lineTags: sc.lineTags ?? [],
-            }),
+            ...copyBase,
+            ...pickDefined(sc, [
+              'title',
+              'summary',
+              'storyTime',
+              'storyTimeLabel',
+              'presentationOrder',
+              'lineTags',
+              'role',
+              'outcomeType',
+              'pacingRole',
+              'assetRefs',
+            ]),
             id: sc.id,
             ...(resolvedEpId !== undefined ? { episodeId: resolvedEpId } : {}),
-            ...(sc.title !== undefined ? { title: sc.title } : {}),
-            ...(sc.summary !== undefined ? { summary: sc.summary } : {}),
-            ...(sc.storyTime !== undefined ? { storyTime: sc.storyTime } : {}),
-            ...(sc.storyTimeLabel !== undefined ? { storyTimeLabel: sc.storyTimeLabel } : {}),
-            ...(sc.presentationOrder !== undefined
-              ? { presentationOrder: sc.presentationOrder }
+            ...(nextPlacement !== undefined ? { placement: nextPlacement } : {}),
+            ...(mergedLocs !== undefined
+              ? { location_refs: mergedLocs, locationIds: mergedLocs }
               : {}),
-            ...(sc.lineTags !== undefined ? { lineTags: sc.lineTags } : {}),
-            ...(sc.role !== undefined ? { role: sc.role } : {}),
-            ...(sc.outcomeType !== undefined ? { outcomeType: sc.outcomeType } : {}),
-            ...(sc.pacingRole !== undefined ? { pacingRole: sc.pacingRole } : {}),
-            ...(sc.assetRefs !== undefined ? { assetRefs: sc.assetRefs } : {}),
-            ...(mergedLocationRefs !== undefined ? { location_refs: mergedLocationRefs } : {}),
-            ...(mergedBlueprint !== undefined ? { craftBlueprint: mergedBlueprint } : {}),
+            ...(nextBp !== undefined ? { craftBlueprint: nextBp } : {}),
           });
           if (existingIdx >= 0) nodes[existingIdx] = nextNode;
           else nodes.push(nextNode);
           upsertedSceneIds.push(sc.id);
-
           if (matchedEp) {
             const prevRefs = matchedEp.sceneRefs ?? [];
             if (!prevRefs.includes(sc.id)) {
@@ -637,42 +649,47 @@ export async function handleScreenwritingBlueprintCommit(
             }
             updatedEpisodeSceneRefs[matchedEp.id] = [...(matchedEp.sceneRefs ?? [])];
           }
-          const hook = mergedBlueprint?.infoGapHook;
-          if (
-            hook &&
-            (cleanStr(hook.readerKnows) ||
-              cleanStr(hook.characterBlinds) ||
-              cleanStr(hook.dramaticIrony))
-          ) {
-            const entryId = `bp-info-${sc.id}`;
+          const entryId = `bp-info-${sc.id}`;
+          if (hasHook) {
             const entry: InfoReleaseEntry = {
               id: entryId,
               sceneRef: sc.id,
               ...(resolvedEpId ? { episodeId: resolvedEpId } : {}),
-              ...(cleanStr(hook.readerKnows) ? { reveal: [cleanStr(hook.readerKnows)!] } : {}),
-              ...(cleanStr(hook.characterBlinds)
-                ? { withhold: [cleanStr(hook.characterBlinds)!] }
-                : {}),
-              ...(cleanStr(hook.dramaticIrony)
-                ? { dramaticIrony: [cleanStr(hook.dramaticIrony)!] }
-                : {}),
+              ...(rKnows ? { reveal: [rKnows] } : {}),
+              ...(cBlinds ? { withhold: [cBlinds] } : {}),
+              ...(dIrony ? { dramaticIrony: [dIrony] } : {}),
               notes: 'Mirrored from scene craftBlueprint.infoGapHook',
             };
             infoMap = applyInfoReleaseActions(infoMap, [{ op: 'add_entry', entry }]);
             mirroredInfoReleaseIds.push(entryId);
             infoMapChanged = true;
+          } else if (infoMap.entries.some((e) => e.id === entryId)) {
+            infoMap = applyInfoReleaseActions(infoMap, [{ op: 'remove_entry', entryId }]);
+            infoMapChanged = true;
           }
+        }
+        const liveIds = new Set(nodes.map((n) => n.id));
+        const orphanIds = infoMap.entries
+          .filter(
+            (e) =>
+              e.id.startsWith('bp-info-') &&
+              (!liveIds.has(e.sceneRef) || !liveIds.has(e.id.slice(8))),
+          )
+          .map((e) => e.id);
+        if (orphanIds.length) {
+          infoMap = applyInfoReleaseActions(
+            infoMap,
+            orphanIds.map((entryId) => ({ op: 'remove_entry', entryId })),
+          );
+          infoMapChanged = true;
         }
 
         nextDoc.scene_graph = { ...graph, nodes, version: graph.version + 1, updatedBy: 'agent' };
         assertScenePlanFn(currentDoc.scene_graph, nextDoc.scene_graph);
-        touchedFields.add('scene_graph');
-        updatedFields.push('scene_graph');
-        docDirty = true;
+        markTouched('scene_graph');
         if (episodesChanged) {
           nextDoc.episode_outlines = episodes;
-          touchedFields.add('episode_outlines');
-          if (!updatedFields.includes('episode_outlines')) updatedFields.push('episode_outlines');
+          markTouched('episode_outlines');
         }
         if (infoMapChanged) {
           nextDoc.info_release_map = {
@@ -680,8 +697,7 @@ export async function handleScreenwritingBlueprintCommit(
             version: infoMap.version + 1,
             updatedBy: 'agent',
           };
-          touchedFields.add('info_release_map');
-          updatedFields.push('info_release_map');
+          markTouched('info_release_map');
         }
       }
     }
@@ -690,28 +706,22 @@ export async function handleScreenwritingBlueprintCommit(
     if (input.decision) {
       const d = input.decision;
       const id = d.id ?? `dec_bp_${randomUUID().replace(/-/g, '').slice(0, 10)}`;
-      const inquiryRunId = cleanStr(d.sourceInquiryRunId) ?? cleanStr(input.sourceInquiryRunId);
-      const landingState = inquiryRunId
-        ? [cleanStr(d.landingState), `inquiryRun:${inquiryRunId}`].filter(Boolean).join(' | ')
-        : cleanStr(d.landingState);
+      const inq = cleanStr(d.sourceInquiryRunId) ?? cleanStr(input.sourceInquiryRunId);
+      const ls = cleanStr(d.landingState);
+      const landingState = inq ? [ls, `inquiryRun:${inq}`].filter(Boolean).join(' | ') : ls;
       const entry = storyDecisionSchema.parse({
+        ...d,
         id,
-        summary: d.summary,
-        reason: d.reason,
-        risk: d.risk,
-        alternatives: d.alternatives,
-        status: d.status,
-        source: d.source,
-        ...(d.relatedEpisodeId ? { relatedEpisodeId: d.relatedEpisodeId } : {}),
         ...(landingState ? { landingState } : {}),
         createdAt: nowIso,
       });
-      if (!nextDoc.novel) nextDoc.novel = { chapters: [] };
-      const decisions = [...(nextDoc.novel.story_decisions ?? [])];
-      const idx = decisions.findIndex((item) => item.id === id);
-      if (idx >= 0) decisions[idx] = entry;
-      else decisions.push(entry);
-      nextDoc.novel = { ...nextDoc.novel, story_decisions: decisions };
+      const prevD = nextDoc.novel?.story_decisions ?? [];
+      nextDoc.novel = {
+        ...(nextDoc.novel ?? { chapters: [] }),
+        story_decisions: prevD.some((i) => i.id === id)
+          ? prevD.map((i) => (i.id === id ? entry : i))
+          : [...prevD, entry],
+      };
       decisionId = id;
       updatedFields.push('novel.story_decisions');
       docDirty = true;
@@ -721,62 +731,68 @@ export async function handleScreenwritingBlueprintCommit(
     if (docDirty || pendingProseScaleCalibration !== undefined) {
       assertScenePlanFn(currentDoc.scene_graph, nextDoc.scene_graph);
     }
+    const willRetainPrefs =
+      resolvedPreferences.length > 0 && !isShowcaseSandboxTarget({ projectDir: projectPath });
+    const hasAnyEffect = docDirty || pendingProseScaleCalibration !== undefined || willRetainPrefs;
     let saveCallCount = 0;
-    if (docDirty) {
-      nextDoc.meta = {
-        ...nextDoc.meta,
-        version: (nextDoc.meta.version ?? 0) + 1,
-        updated_at: nowIso,
-      };
-      bumpFieldMetadata(nextDoc, touchedFields, nowIso);
-      registerSelfWrite(path.join(projectPath, 'project.yaml'));
-      saveFn(projectPath, nextDoc);
-      saveCallCount = 1;
-    }
-    if (pendingProseScaleCalibration !== undefined) {
-      persistProseScaleCalibrationUnlocked(projectPath, pendingProseScaleCalibration, nowIso);
-      writingRulesUpdated = true;
-      updatedFields.push('writing_rules.proseScaleCalibration');
-    }
-
-    // 7. Forward pre-validated craftPreferences to Hindsight (`author_explicit`, effective conservative ratingScope)
     const retainedPreferences: HindsightRetainResult[] = [];
-    if (resolvedPreferences.length > 0 && !isShowcaseSandboxTarget({ projectDir: projectPath })) {
-      for (const { pref, effectiveRatingScope } of resolvedPreferences) {
-        retainedPreferences.push(
-          retainFn(
-            projectPath,
-            {
-              content: pref.content,
-              ...(pref.positiveReplacement
-                ? { positiveReplacement: pref.positiveReplacement }
-                : {}),
-              source: 'author_explicit',
-              domain: pref.domain,
-              scope: pref.scope,
-              ratingScope: effectiveRatingScope,
-              ...(pref.chapterId ? { chapterId: pref.chapterId } : {}),
-              ...(pref.entityRefs ? { entityRefs: pref.entityRefs } : {}),
-              ...(pref.canonicalKey ? { canonicalKey: pref.canonicalKey } : {}),
-              ...(pref.locked !== undefined ? { locked: pref.locked } : {}),
-              asDirective: true,
-            },
-            { globalDbPath: options.globalHindsightDbPath },
-          ),
-        );
+    const performCommit = () => {
+      if (docDirty) {
+        if (rescuedGrowthDropped > 0)
+          warnings.push(
+            `growth_curve 存在 ${rescuedGrowthDropped} 条畸形历史记录，已按宽容策略跳过并保留有效曲线。`,
+          );
+        nextDoc.meta = {
+          ...nextDoc.meta,
+          version: (nextDoc.meta.version ?? 0) + 1,
+          updated_at: nowIso,
+        };
+        bumpFieldMetadata(nextDoc, touchedFields, nowIso);
+        registerSelfWrite(path.join(projectPath, 'project.yaml'));
+        saveFn(projectPath, nextDoc);
+        saveCallCount = 1;
       }
-      if (retainedPreferences.length > 0) updatedFields.push('hindsight.craftPreferences');
-    }
+      if (pendingProseScaleCalibration !== undefined) {
+        persistProseScaleCalibrationUnlocked(projectPath, pendingProseScaleCalibration, nowIso);
+        writingRulesUpdated = true;
+        updatedFields.push('writing_rules.proseScaleCalibration');
+      }
+      if (willRetainPrefs) {
+        for (const { pref, effectiveRatingScope } of resolvedPreferences) {
+          retainedPreferences.push(
+            retainFn(
+              projectPath,
+              {
+                content: pref.content,
+                source: 'author_explicit',
+                domain: pref.domain,
+                scope: pref.scope,
+                ratingScope: effectiveRatingScope,
+                ...pickDefined(pref, [
+                  'positiveReplacement',
+                  'chapterId',
+                  'entityRefs',
+                  'canonicalKey',
+                  'locked',
+                ]),
+                asDirective: true,
+              },
+              { globalDbPath: options.globalHindsightDbPath },
+            ),
+          );
+        }
+        if (retainedPreferences.length > 0) updatedFields.push('hindsight.craftPreferences');
+      }
+    };
+    const nativeChapterSourceMutation = hasAnyEffect
+      ? (await runWithNativeProjectDocumentReceipt(projectPath, [], performCommit)).mutation
+      : undefined;
 
     // 8. Push UI live-refresh notifications & best-effort asset/SDK-NWM refresh (Hazard #11)
     if (saveCallCount > 0) notifyUI({ type: 'outline:changed', projectPath });
     if (writingRulesUpdated) {
-      notifyUI({
-        type: 'file:changed',
-        projectPath,
-        path: 'settings/writing-rules.json',
-        paths: ['settings/writing-rules.json'],
-      });
+      const p = 'settings/writing-rules.json';
+      notifyUI({ type: 'file:changed', projectPath, path: p, paths: [p] });
     }
     if (retainedPreferences.length > 0) notifyUI({ type: 'hindsight:changed', projectPath });
     if (assetCardsChanged && !isShowcaseSandboxTarget({ projectDir: projectPath })) {
@@ -813,52 +829,29 @@ export async function handleScreenwritingBlueprintCommit(
       writingRulesUpdated,
       retainedPreferences,
       ...(detectedPhilosophyCandidates ? { detectedPhilosophyCandidates } : {}),
+      ...(nativeChapterSourceMutation !== undefined ? { nativeChapterSourceMutation } : {}),
     };
   });
 }
 
 export const screenwritingBlueprintCommitHandler: ToolHandler = async (ctx) => {
   try {
-    // Strip allowLockedOverwrite for LLM/agent tool payloads before handler parsing
-    let sanitizedParams: unknown = ctx.params;
-    if (ctx.params && typeof ctx.params === 'object' && !Array.isArray(ctx.params)) {
-      const rec = ctx.params as Record<string, unknown>;
-      if (Array.isArray(rec.characterBones)) {
-        sanitizedParams = {
+    const rec = asRecord(ctx.params);
+    const sanitizedParams: unknown = Array.isArray(rec.characterBones)
+      ? {
           ...rec,
-          characterBones: rec.characterBones.map((item) => {
-            if (!item || typeof item !== 'object' || Array.isArray(item)) return item;
-            const { allowLockedOverwrite: _stripped, ...rest } = item as Record<string, unknown>;
-            return rest;
+          characterBones: rec.characterBones.map((it) => {
+            const { allowLockedOverwrite: _, ...rest } = asRecord(it);
+            return it && typeof it === 'object' && !Array.isArray(it) ? rest : it;
           }),
-        };
-      }
-    }
+        }
+      : ctx.params;
     const result = await handleScreenwritingBlueprintCommit(ctx.projectDir, sanitizedParams, {
       readContext: ctx.readContext,
       actor: 'agent_tool',
     });
-    return {
-      title: 'screenwriting_blueprint_commit',
-      output: result.message,
-      ...(result.ok ? {} : { isError: true }),
-      metadata: { ...result },
-    };
+    return buildScreenwritingBlueprintToolResponse(result);
   } catch (err) {
-    if (isShowcaseSandboxReadonlyError(err)) {
-      return {
-        title: 'screenwriting_blueprint_commit',
-        output: '00000 示范书处于只读沙盒模式，禁止写入编剧蓝图或沉淀偏好。',
-        isError: true,
-        metadata: { ok: false, reason: 'showcase-sandbox-readonly' },
-      };
-    }
-    const msg = err instanceof Error ? err.message : String(err);
-    return {
-      title: 'screenwriting_blueprint_commit',
-      output: `编剧蓝图原子提交失败：${msg}`,
-      isError: true,
-      metadata: { ok: false, reason: 'commit-error', error: msg },
-    };
+    return buildScreenwritingBlueprintErrorResponse(err, isShowcaseSandboxReadonlyError(err));
   }
 };

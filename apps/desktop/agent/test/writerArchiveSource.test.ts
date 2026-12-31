@@ -41,7 +41,7 @@ import {
   createNativeChapterSourceValidator,
   nativeChapterCreativeMutations,
 } from '../../client/shell/main/runtime/nativeChapterSourceReceipt';
-import { closeDb } from '../../client/shell/main/db/index';
+import { closeDb } from '@closure/storage-engine/db';
 import type { RunSnapshot } from '../src/contracts/run';
 import { createResearchVerifier } from './nativeVerifierFixture';
 import { scriptedNativeLoop } from './scriptedNativeFixtures';
@@ -670,14 +670,7 @@ it('qualified degraded archive reuses research but rechecks permission and clear
   expect(f.stored()?.verifyDegraded).toBeUndefined();
 });
 
-it.each([
-  'query_chapter_summary',
-  'query_arc_summary',
-  'query_story',
-  'query_relations',
-  'get_entry',
-  'query_mentions',
-])(
+it.each(['query_chapter_summary', 'query_story', 'query_relations', 'get_entry', 'query_mentions'])(
   'Q7 %s still refuses absent actual transitive producer proof even when prose omits the read',
   async (tool) => {
     const f = await fixture();

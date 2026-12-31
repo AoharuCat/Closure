@@ -16,8 +16,8 @@ import {
   type ChatGPTAttemptContext,
   type ChatGPTPiOptions,
   type ChatGPTPiOAuthPort,
-} from '../main/auth/chatgpt/piOAuth';
-import { DIRECT_SCOPE, RESOURCE, TOKEN_URL } from '../main/auth/chatgpt/types';
+} from '@closure/pi-runtime-host/auth/chatgpt/piOAuth';
+import { DIRECT_SCOPE, RESOURCE, TOKEN_URL } from '@closure/pi-runtime-host/auth/chatgpt/types';
 
 type CallbackRequest = { method: string; headers: { host: string }; url: string };
 type CallbackResponse = { writeHead(status: number): void; end(body: string): void };
@@ -118,7 +118,7 @@ afterEach(() => {
 
 describe('frozen Pi1.4 actual public OAuth facade with fake I/O', () => {
   it('performs real public callback/PKCE/hooks/credential conversion, returning login and third-argument refresh fetch', async () => {
-    expect(PI_AI_VERSION).toBe('1.8.0');
+    expect(PI_AI_VERSION).toBe('1.11.0');
     const oauth = openaiProvider().auth!.oauth!;
     expect(publicPort(oauth).chatGPTDesktopInterfaceVersion).toBe(1);
     expect(

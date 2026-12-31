@@ -2,8 +2,8 @@ import { lstatSync, mkdirSync, realpathSync, rmdirSync, statSync } from 'node:fs
 import os from 'node:os';
 import path from 'node:path';
 import { WORKSPACE_DIRECTORY_NAME, foldPathForDenyOrKey } from '@closure/shared-contracts';
-import { resolveClosureUserDirs } from '../bootstrap/closureUserDirs';
-import { normalizeScopePathForCompare } from '../platform/macosPath';
+import { resolveClosureUserDirs } from '@closure/shell-core/bootstrap/closureUserDirs';
+import { normalizeScopePathForCompare } from '@closure/shell-core/platform/macosPath';
 import {
   consumeTransientFileGrantForPath,
   getProjectsRoot,
@@ -13,9 +13,9 @@ import {
   isSystemSensitiveDirectoryPath,
   issueTransientFileGrant,
   realResolve,
-} from './pathGuard';
-import { isInsideOrAtExistingProject } from './projectPathOwnership';
-import { isShowcaseSandboxTarget } from './showcaseExecutionPolicy';
+} from '@closure/shell-core/core/pathGuard';
+import { isInsideOrAtExistingProject } from '@closure/storage-engine/ipc/projectPathOwnership';
+import { isShowcaseSandboxTarget } from '@closure/shell-core/core/showcaseExecutionPolicy';
 
 export const CREATE_PROJECT_PARENT_PURPOSE = 'create-project-parent';
 export const CREATE_PROJECT_PARENT_TTL_MS = 5 * 60_000;

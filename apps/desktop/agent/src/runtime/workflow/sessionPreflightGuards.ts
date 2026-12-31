@@ -6,16 +6,6 @@ import type { NativeTurnReference } from '../../types';
 /** 本地前置预检辅助调用（hindsight_read_summary 等）的保守短超时，超时即降级放行主对话。 */
 export const PREFLIGHT_LOCAL_TOOL_TIMEOUT_MS = 8_000;
 
-export interface HindsightPreflightProviderQuery {
-  readonly projectPath: string;
-  readonly chapterId?: string | null;
-  readonly maxChars?: number;
-}
-
-export type HindsightPreflightProvider = (
-  query: HindsightPreflightProviderQuery,
-) => Promise<string | null | undefined> | string | null | undefined;
-
 export async function runBoundedPreflightCall<T>(opts: {
   readonly signal: AbortSignal;
   readonly timeoutMs?: number;
@@ -70,7 +60,6 @@ export async function loadHindsightSummaryForNote(opts: {
   readonly targetChapterId?: string;
   readonly signal: AbortSignal;
   readonly nativeTurnReference?: NativeTurnReference;
-  readonly provider: HindsightPreflightProvider | null;
   readonly timeoutMs?: number;
   readonly onRunPhase?: (event: AgentRunPhaseEvent) => void;
 }): Promise<string> {
@@ -81,23 +70,6 @@ export async function loadHindsightSummaryForNote(opts: {
     startedAtMs: Date.now(),
   });
   try {
-    if (opts.provider) {
-      const provider = opts.provider;
-      const res = await runBoundedPreflightCall({
-        signal: opts.signal,
-        timeoutMs: opts.timeoutMs,
-        label: 'hindsight_opinions_provider',
-        run: () =>
-          Promise.resolve(
-            provider({
-              projectPath: opts.projectPath,
-              chapterId: opts.targetChapterId ?? null,
-              maxChars: 1600,
-            }),
-          ),
-      });
-      return res.timedOut ? '' : (res.value ?? '');
-    }
     const res = await runBoundedPreflightCall({
       signal: opts.signal,
       timeoutMs: opts.timeoutMs,

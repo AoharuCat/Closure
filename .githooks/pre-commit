@@ -3,7 +3,7 @@
 # Installed via: node scripts/setup-git-hooks.mjs (or `pnpm hooks:install`).
 set -eu
 
-STAGED_ALL=$(git diff --cached --name-only --diff-filter=ACMR)
+STAGED_ALL=$(git -c core.quotepath=false diff --cached --name-only --diff-filter=ACMRD)
 if [ -z "$STAGED_ALL" ]; then
   exit 0
 fi
@@ -13,6 +13,9 @@ node scripts/check-sanitized.mjs --staged
 
 HAS_CODE=0
 HAS_MD=0
+HAS_IPC=0
+HAS_I18N=0
+HAS_TONE=0
 
 set -f
 OLD_IFS=$IFS
@@ -27,6 +30,21 @@ for file in $STAGED_ALL; do
       HAS_MD=1
       ;;
   esac
+  case "$file" in
+    *ipc/manifests/*.manifest.ts|*channelRegistry.ts)
+      HAS_IPC=1
+      ;;
+  esac
+  case "$file" in
+    *shared/i18n/*|*craft-kb/*)
+      HAS_I18N=1
+      ;;
+  esac
+  case "$file" in
+    *shared/i18n/*|*client/ui/src/features/*)
+      HAS_TONE=1
+      ;;
+  esac
 done
 IFS=$OLD_IFS
 set +f
@@ -36,7 +54,7 @@ if [ "$HAS_CODE" -eq 1 ]; then
 
   if [ -x "./node_modules/.bin/biome" ] || [ -f "./node_modules/.bin/biome" ]; then
     # Blocking Biome check for all staged JS/TS/TSX/CSS files (chunked to stay well under Windows 32KB cmdline limit)
-    if ! git diff --cached --name-only --diff-filter=ACMR \
+    if ! git -c core.quotepath=false diff --cached --name-only --diff-filter=ACMR \
       | grep -E '\.(js|jsx|mjs|cjs|ts|tsx|css)$' \
       | tr '\n' '\0' \
       | xargs -0 -r -n 80 ./node_modules/.bin/biome format --no-errors-on-unmatched; then
@@ -47,10 +65,24 @@ if [ "$HAS_CODE" -eq 1 ]; then
 fi
 
 if [ "$HAS_MD" -eq 1 ]; then
+  # Keep --public-only so uncommitted private mounted docs cannot falsely block public commits.
   node scripts/check-docs-hygiene.mjs --public-only
 fi
 
-STAGED_TESTS=$(git diff --cached --name-only --diff-filter=ACMR | grep -E '\.test\.(ts|tsx|js|jsx|mjs|cjs)$' || true)
+if [ "$HAS_IPC" -eq 1 ]; then
+  node scripts/codegen-ipc.mjs --check
+fi
+
+if [ "$HAS_I18N" -eq 1 ]; then
+  node scripts/check-i18n-parity.mjs --require-all-10
+  node scripts/i18n-sync.mjs --report-dead --fail-on-dead
+fi
+
+if [ "$HAS_TONE" -eq 1 ]; then
+  node scripts/quality/check-tone-hygiene.mjs
+fi
+
+STAGED_TESTS=$(git -c core.quotepath=false diff --cached --name-only --diff-filter=ACMR | grep -E '\.test\.(ts|tsx|js|jsx|mjs|cjs)$' || true)
 if [ -n "$STAGED_TESTS" ]; then
   set -f
   # shellcheck disable=SC2086

@@ -14,16 +14,16 @@ import {
   prepareNativeEnhancedMedia,
   classifyNativeEnhancedInputMedia,
 } from '../../main/runtime/piDurable/nativeEnhancedMedia';
-import { encodeNativeImageReference } from '../../main/runtime/piDurable/nativeGenerationTransport';
+import { encodeNativeImageReference } from '@closure/pi-runtime-host/runtime/piDurable/nativeGenerationTransport';
 import {
   withNativeEnhancedSolverVisibility,
   assertNativeEnhancedHistoryVisible,
 } from '../../main/runtime/piDurable/nativeEnhancedVisibility';
 import { readFileHandler } from '../../main/ipc/toolHandlers/fileHandlers';
 import { rmBestEffort } from './piDurableFixture';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
-import type { NativeEnhancedCapture } from '../../main/runtime/piDurable/nativeEnhancedCapture';
-import type { NativeEnhancedGoalState } from '../../main/runtime/piDurable/nativeEnhancedGoalStore';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
+import type { NativeEnhancedCapture } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedCapture';
+import type { NativeEnhancedGoalState } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedGoalStore';
 
 // The test runner is Electron RUN_AS_NODE. Bridge decoding to real Electron main
 // rather than claiming a mock pixel decoder passed. The production validator
@@ -63,7 +63,7 @@ vi.mock('../../main/db/mentionLedgerDegrade', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../main/db/mentionLedgerDegrade')>()),
   degradeMentionLedgerForChapterFile: async () => {},
 }));
-vi.mock('../../main/ipc/toolNotify', () => ({
+vi.mock('@closure/shell-core/core/toolNotify', () => ({
   notifyUI: () => {},
   registerShadowWorkspaceNotifyChecker: () => {},
 }));

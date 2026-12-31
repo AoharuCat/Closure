@@ -11,7 +11,7 @@ const { loadProject, saveProject } = vi.hoisted(() => ({
 vi.mock('../main/sync', () => ({ loadProject, saveProject }));
 
 // notifyUI 需 mock 避免 BrowserWindow.getAllWindows() 在 test env 抛。
-vi.mock('../main/ipc/toolNotify', () => ({
+vi.mock('@closure/shell-core/core/toolNotify', () => ({
   notifyUI: vi.fn(),
   registerShadowWorkspaceNotifyChecker: vi.fn(),
 }));

@@ -44,20 +44,26 @@ agent:
   compactFailed: "压缩请求失败"
   nativeResponseFailed: "回复失败"
   prewriteGate:
-    blockedBannerTitle: "第 {chapter} 章写前护栏已拦截"
-    skipBannerTitle: "第 {chapter} 章需你确认是否跳过护栏"
+    blockedBannerTitle: "第 {chapter} 章开写前检查未通过"
+    blockedBannerTitleCurrent: "当前章节开写前检查未通过"
+    skipBannerTitleCurrent: "当前章节需你确认是否跳过检查"
+    skipBannerTitle: "第 {chapter} 章需你确认是否跳过检查"
     blockedBannerDesc: "开写前存在尚未就绪的关键条件，请先一键前往补齐。"
-    noModelBlockedDesc: "未配置可用的文本生成模型，属于不可跳过的底座阻断项，请先完成模型配置。"
-    sandboxBlockedDesc: "00000 展示沙盒项目受只读保护，禁止跳过写前护栏。"
+    noModelBlockedDesc: "未配置可用的文本生成模型，属于不可跳过的基础阻断项，请先完成模型配置。"
+    sandboxBlockedDesc: "00000 展示沙盒项目受只读保护，禁止跳过开写前检查。"
     sameTurnRejectedDesc: "已拒绝同轮自动跳过。请先查看缺失项与风险，若确定要继续，请点击下方按钮确认。"
     unknownCheckFallback: "存在待补齐的写前检查项"
     openDeconLightweightBtn: "去拆书提取范段"
-    skipRiskHint: "非模型缺口如确需先行开写，可经二次确认跳过本轮护栏。"
-    skipBtn: "已知风险，跳过护栏直接开写"
-    skipConfirmTitle: "确认跳过第 {chapter} 章写前护栏？"
+    skipRiskHint: "非模型缺口如确需先行开写，可经二次确认跳过本轮检查。"
+    skipBtn: "已知风险，跳过检查直接开写"
+    skipConfirmTitle: "确认跳过第 {chapter} 章开写前检查？"
     skipConfirmBody: "当前仍有 {count} 项写前检查未通过。跳过后可能出现文风未定型、设定脱节或信息锚点缺失，确定继续开写吗？"
-    skipAuthorMessage: "我已知晓风险，确认跳过第 {chapter} 章写前护栏，请直接开写。"
-    skipAuthorMessageWithToken: "我已知晓风险，确认跳过第 {chapter} 章写前护栏（确认令牌：{token}），请直接开写。"
+    skipAuthorMessage: "我已知晓风险，确认跳过第 {chapter} 章开写前检查，请直接开写。"
+    skipAuthorMessageWithToken: "我已知晓风险，确认跳过第 {chapter} 章开写前检查（确认令牌：{token}），请直接开写。"
+    skipConfirmTitleCurrent: "确认跳过当前章节开写前检查？"
+    skipConfirmBodyCurrent: "当前仍有 {count} 项写前检查未通过。跳过后可能出现文风未定型、设定脱节或信息锚点缺失，确定继续开写吗？"
+    skipAuthorMessageCurrent: "我已知晓风险，确认跳过当前章节开写前检查，请直接开写。"
+    skipAuthorMessageWithTokenCurrent: "我已知晓风险，确认跳过当前章节开写前检查（确认令牌：{token}），请直接开写。"
   nativeResponseAborted: "回复已中断"
   nativeResponseUnavailable: "暂时无法核实这条回复的状态"
   errorChatgptPlanInterrupted: "ChatGPT 登录通道连接短暂超时或中断，请点击「从断点继续」或「重试」恢复。"
@@ -105,13 +111,13 @@ agent:
   emptyChipOutlineStart: "开始写第一章"
   emptyChipOutlineDiscuss: "讨论大纲调整"
   screenwritingStarters:
-    label: "编剧工坊快捷起步"
-    sceneConceptionLabel: "编剧式构思场景"
-    sceneConceptionPrompt: "@screenwriting-craft 请帮我用极性翻转与同题三景的编剧思路构思下一场核心戏："
-    openingAuditLabel: "开篇三章诊脉"
-    openingAuditPrompt: "@opening-three-chapters-optimizer 请按签约标准帮我诊断开篇前三章的钩子、冲突兑现与节奏："
-    writersRoomLabel: "编剧室围读改稿"
-    writersRoomPrompt: "@writers-room-revision-coach 请开启编剧室多视角围读，帮我定位当前草稿的问题并制定局部改稿方案："
+    label: "写作快捷起步"
+    sceneConceptionLabel: "一起构思下一场戏"
+    sceneConceptionPrompt: "@screenwriting-craft 请帮我从不同角度和转折方向构思下一场核心戏："
+    openingAuditLabel: "检查前几章开篇"
+    openingAuditPrompt: "「开篇前三章诊断」请按签约标准帮我检查开篇前三章的钩子、冲突和节奏："
+    writersRoomLabel: "帮我诊断并改稿"
+    writersRoomPrompt: "@writers-room-revision-coach 请从多个视角帮我诊断当前草稿的问题，并给出局部改稿方案："
   opinionReceipt:
     headerSummary: "已记住 {count} 条偏好"
     retractedHeader: "已撤回偏好记录"
@@ -120,7 +126,7 @@ agent:
     scopeChapterAction: "改仅本章"
     promoteGlobalAction: "升格跨书"
     viewAction: "查看"
-    retractedToast: "已撤回这条偏好记忆并记录防复学标记"
+    retractedToast: "已撤回这条偏好，以后不会再自动记住它"
     scopedChapterToast: "已调整为仅本章生效"
     promotedGlobalToast: "已升格为跨书通用偏好"
     adultGlobalBlocked: "成人向（R18）偏好禁止升格为跨书全局记忆"
@@ -139,6 +145,7 @@ agent:
   role:
     story-planner-agent: "故事规划师"
     episode-planner-agent: "集纲规划师"
+    asset-architect-agent: "设定架构师"
     researcher-agent: "研究员"
     style-analyzer-agent: "风格分析师"
     draft-writer-agent: "写手"
@@ -146,20 +153,16 @@ agent:
     revision-guard-agent: "保义护栏"
     revision-optimizer-agent: "修订优化"
     adjudicator-agent: "裁决"
-    arc-audit-agent: "弧审计"
+    macro-prose-reader-judge: "长篇文学体检员"
     arc-emergence-agent: "弧涌现检测"
     promise-emergence-agent: "伏笔涌现检测"
-    asset-loader-agent: "资产装载"
-    chapter-task-agent: "章节任务"
     completeness-verify-agent: "完整性校验"
-    continuity-memory-agent: "连续性记忆"
     director-agent: "导演"
     event-extractor-cognitive: "认知事件抽取"
     event-extractor-emotional: "情绪事件抽取"
     event-extractor-factional: "阵营事件抽取"
     event-extractor-physical: "物理事件抽取"
     event-extractor-relational: "关系事件抽取"
-    intake-agent: "摄取"
     retrieval-agent: "检索"
     ripple-diagnosis-agent: "涟漪诊断"
     route-agent: "路由"
@@ -187,28 +190,27 @@ agent:
   batchReportNoRows: "本批量无结构化工具记录。"
   batchReportExpandFull: "展开全文"
   batchReportCollapse: "收起"
-  # Story 3.1 WP4：direction-first 结构 pattern 快捷入口。
-  attachPattern: "结构 pattern"
   reviewContinue: "继续写"
   reviewAbort: "放弃"
   reviewAcceptFinal: "接受终稿"
+  reviewAcceptingFinal: "正在保存终稿…"
   guardAnchorNote: "锚外文字零改动——diff 只覆盖锚定段落，其余正文 byte 级保留。"
   reviewResuming: "续跑中..."
   reviewWordCount: "{count} 字"
-  reviewFinalAccepted: "终稿已接受：《{title}》已落盘 chapters/"
-  reviewFinalAcceptedReview: "终稿已接受：《{title}》——章节候选待审阅后落盘（见审核卡）"
+  reviewFinalAccepted: "已保存终稿：《{title}》"
+  reviewFinalAcceptedReview: "终稿已接受：《{title}》——章节候选待确认后保存（见审核卡）"
   # CR-8：accept 终态的静默路径兜底（无 envelope 未持久化且非 skip 文案路径）——警示不假成功。
-  reviewAcceptNoOutcome: "终稿接受已提交，但链未返回章节候选也未确认落盘——请到写作页产物区核对章节是否落盘"
+  reviewAcceptNoOutcome: "终稿接受已提交，但未返回章节候选也未确认保存——请到写作页产物区核对章节是否已保存"
   reviewFinalFallback: "本章"
   reviewChapterReference: "章节 {id}"
   reviewCompletedTitle: "《{title}》"
   reviewCompletedWordCount: "（{count} 字）"
-  reviewCompletedPending: "写章完成：{title}{wordCount}——章节候选待审阅后落盘"
-  reviewCompletedEscalated: "写章完成：{title}{wordCount}——灰区裁决：审阅卡 accept=接受为真相 / reject=改稿"
-  reviewCompletedPersisted: "写章完成：{title}{wordCount}——已直接落盘 chapters/（全自动档）"
+  reviewCompletedPending: "写章完成：{title}{wordCount}——章节候选待审阅后保存"
+  reviewCompletedEscalated: "写章完成：{title}{wordCount}——需人工确认：审阅卡接受即保存，拒绝则改稿"
+  reviewCompletedPersisted: "写章完成：{title}{wordCount}——已自动保存（全自动档）"
   reviewCompletedNoCandidate: "写章完成但未生成章节候选：{errors}"
-  reviewStorySyncPending: "正文反哺（{note}）：{count} 个设定补丁待审阅"
-  reviewStorySyncLanded: "正文反哺（{note}）：{fields} 已自动落盘"
+  reviewStorySyncPending: "设定同步（{note}）：{count} 处待审阅"
+  reviewStorySyncLanded: "设定同步（{note}）：{fields} 已自动保存"
   reviewStorySyncFieldSeparator: "、"
   reviewResumeFailed: "链段续跑失败: {error}"
   # Story 7.1 B1：选区指挥精修 UI（ChapterReviewPanel draft stage）。
@@ -414,7 +416,7 @@ agent:
     basisSourceGrounded: "有出处"
     # #2 ReviewFindingsCard 卡组头 route badge（write_chapter metadata.findings.route）。
     routeAutoRevise: "自动修订"
-    routeEscalate: "灰区上发"
+    routeEscalate: "需人工确认"
     applyFindingPrompt: "请修订本章，处理这条 Reader-Audit 发现：原文「{quote}」——{explanation}"
     applyFindingPreset: "请修订本章，处理这条 Reader-Audit 发现：原文「{quote}」——{explanation}
 
@@ -447,7 +449,32 @@ agent:
   errorNativeOriginal: "当前调用的原始授权或状态需要核对。本步骤不能继续，请检查运行记录和权限。"
   errorHarnessClosed: "模型连接通道已关闭，请稍后点击重试或检查「设置 → 模型」中的连接状态。"
   errorAuthorityRevoked: "当前对话已主动停止或执行授权已收回——如需继续修改或写章，请重新发起请求。"
+  errorAdmissionPolicyDenied: "当前操作未通过安全或策略校验，本次请求已暂停。请核对项目权限与内容分级后重试。"
+  errorNativeLiveRecordCorrupt: "当前任务的本地运行记录出现异常或已损坏，系统已中止继续执行以保护数据。请重新发起请求，或重启应用后核对内容。"
+  errorNativeChapterOriginalMismatch: "当前章节任务的原始来源记录已发生变化，暂时无法安全继续。请刷新章节状态后重新发起写章或同步。"
+  errorChainResumeRefused: "当前写章任务暂不符合断点续跑条件，请确认章节与对话状态后重新发起写章。"
+  errorFinalAcceptFailed: "终稿保存失败，草稿仍保留在当前界面。请检查章节状态后重试，或点击「放弃」后重新发起。"
+  errorNativeCheckpointCurrentUnavailable: "检测到当前对话的旧写章检查点状态缺失，已暂停写入以防重复。可点击下方「重置异常断点」或右上角「+」新建对话后继续写作。"
+  errorWriterToolThreeConsecutiveRounds: "连续多轮工具调用失败，本次子任务已中止"
+  errorAtlasReadBudget: "世界图册校验超时，可点击继续写章重试。"
+  errorMissingRequiredTools: "写作前必查的「{dims}」未取得有效结果，本次写章已暂停；可点击继续写章重试。"
+  errorMissingRequiredToolsGeneric: "写作前必查资料未取得有效结果，本次写章已暂停；可点击继续写章重试。"
+  errorReadonlyToolFailure: "写作前查资料连续出错，本次写章已暂停；请核对章节与设定后点击继续重试。"
+  errorPhase1ParseFailed: "写前核查结果整理失败，本次写章已暂停；可点击继续写章重试。"
+  errorTurnAssignmentConflict: "断点续跑任务签名已失效（版本或上下文已变更），请重置断点或重新发起写章。"
+  chainErrorDimSeparator: "、"
+  chainErrorDimAtlas: "世界图册与空间位置"
+  chainErrorDimCognition: "角色认知与信息差"
+  chainErrorDimPromise: "伏笔账本"
+  chainErrorDimWorld: "世界状态"
+  chainErrorDimPlot: "大纲与场次"
+  chainErrorDimRecall: "前文回忆"
+  chainErrorDimCraft: "写作技法"
+  errorNativeChildRunAborted: "协助推演的子任务已中断"
+  errorPreWriteConsultationTimedOut: "开写前会诊已超时，已暂停等待并保留现有准备结果。可稍后重试或调整模型后再试。"
   errorChapterUnresolved: "尚未匹配到对应的章节文件——请先同步或创建目标章节后再试。"
+  errorReadContextCharacterUnstable: "当前人物设定或出场记录发生了变动，暂时无法确认目标人物；请核对人物卡后重试。"
+  errorReadContextUnresolved: "所需的上下文资料暂时无法定位或已变化，请同步相关章节或设定后重试。"
   errorReadContextInvalidSelection: "阅读范围候选项校验未通过，已跳过本次无效提问"
   errorAskAuthorAborted: "提问等待已中止"
   errorToolAborted: "工具调用已中止"
@@ -469,6 +496,15 @@ agent:
   chainFailed: "失败"
   chainWorking: "正在进行：{node}"
   chainPreparing: "准备中"
+  chainPreparingPrewriteConsultation: "正在做开写前资料核查与推演…"
+  chainPreparingPrewriteDirector: "正在统筹开写前核查安排…"
+  chainPreparingPrewriteResearch: "正在核对前文细节与设定依据…"
+  chainPreparingPrewriteCouncil: "正在汇总多方推演与冲突校验…"
+  chainPreparingWriterResearch: "写前核查"
+  chainPreparingWriterVerify: "简报核实"
+  chainPreparingWriterDrafting: "正文起草"
+  chainInterruptedNoNode: "写章已停止"
+  chainFailedNoNode: "写章未能启动"
   chainStreaming: "{node} 正在写作"
   # dogfood T1 CR-T1-048：dogfood 链车道 pause 的链卡 resume 入口。
   chainResume: "继续生成"
@@ -478,7 +514,6 @@ agent:
   # dogfood R2 #105 缓①（08-30）：resume 被动中断（continue/redo 返 aborted/error）保留审阅卡的
   # toast——保留载荷是上一 pause 的旧快照，重跑起点即该快照。
   reviewInterruptedKept: "链段续跑被中断——审阅卡已保留，可重新继续/改稿重跑（重跑起点为上次审阅时的快照）"
-  reviewInterruptedKeptWithReason: "链段续跑被中断（{reason}）——审阅卡已保留，可重新继续/改稿重跑（重跑起点为上次审阅时的快照）"
   # Story 2.2 WP-B：setting_md_patch 审阅卡。
   settingMd:
     retry: "重试恢复提议"
@@ -525,7 +560,7 @@ agent:
     author_profile_update: "记录作者观察"
     start_batch: "启动批量"
     batch_status: "批量状态"
-    end_batch: "收口批量"
+    end_batch: "结束批量写作"
     set_participation_gear: "切换参与档位"
     outline_read: "读取大纲"
     outline_update: "更新大纲"
@@ -560,8 +595,6 @@ agent:
     promise_ledger_update: "更新伏笔承诺台账"
     query_arc: "查询弧节拍"
     arc_ledger_update: "登记弧节拍"
-    query_arc_summary: "查询弧审摘要"
-    record_arc_audit: "记录弧审摘要"
     # 检索 / 查询族
     query_story: "检索故事知识库"
     query_relations: "检索关系图谱"
@@ -612,6 +645,7 @@ agent:
     # 派发 / 收尾 / 技能资源族
     dispatch_story_planner: "派出故事规划师"
     dispatch_episode_planner: "派出集纲规划师"
+    dispatch_asset_architect: "派出设定架构师"
     dispatch_researcher: "派出研究员"
     dispatch_style_analyzer: "派出风格分析师"
     dispatch_council_member: "派出议会成员"
@@ -658,6 +692,8 @@ agent:
     search_craft: "检索写作技法与拆书库"
     deep_inquiry_start: "启动深度创作推演"
     deep_inquiry_read: "读取深度推演报告"
+    deep_reading_start: "启动深度共读"
+    deep_reading_read: "读取深度共读笔记"
     deep_inquiry_apply: "应用深度推演结论"
     request_deep_research: "发起链内深度调研"
     consult_plot_council: "召集剧情议会会诊"
@@ -744,6 +780,7 @@ agent:
   modelSelectionNoticeFailed: "以 {model} 发言失败"
   modelSelectionNoticeAborted: "以 {model} 发言已中止"
   modelSelectionNoticeHistorical: "已选用 {model}"
+  modelSelectionNoticeGroupSummary: "已记录 {count} 条模型派发"
   councilMemberDefaultRole: "议会成员"
   councilStatusReason: "原因：{reason}"
   councilHostBadge: "议会主持与方案提出"
@@ -820,6 +857,9 @@ agent:
   # 9.3 强制选择互动（W3）：方法论提问卡 + 输入等待门。候选两态（方向问带候选/开放问纯自写）
   # 同卡同必选；预填改写按自写计（D5）；阐述默认收起（D11）；中止 run = 放弃非空过。
   questionCardLabel: "方法论提问"
+  planEscalateCardLabel: "写作规划待确认"
+  researchSuspendCardLabel: "写前核查待确认"
+  draftReviewCardLabel: "章稿审读待确认"
   toolPhaseProgress: "已执行 {count} 项工具调用，仍在处理（约 {seconds} 秒）…"
   # CR-09-27-fluent2-workbench-4（§7.6）：上滚读历史期间有新内容到达的提示 pill
   # （点击落底；贴底后消失；不自动拉回阅读位置）。
@@ -832,6 +872,8 @@ agent:
   questionSubmit: "提交答案"
   questionSubmitBusy: "提交中…"
   questionAwaitingBanner: "等待作者选择——提交答案后才会继续"
+  escalateAwaitingBanner: "等待你确认审阅结果——处理后再继续"
+  escalateGoToReview: "去审阅"
   questionResolveFailed: "答案未送达（会话可能已结束或提问已失效）——已还原，请重试"
   # CR-1 批 B（D15）：重启恢复路径——答案落会话历史、无活 run 续跑，引导发下一条消息续跑。
   questionAnswerRecorded: "回答已记录——发送下一条消息继续"
@@ -844,6 +886,7 @@ agent:
     ordinalBoundUnlabeled: "故事时间上限：{domainId} {point}（修订 {revision}）"
     legacyCeiling: "按旧版记录顺序截断至第 {ceiling} 条（不限故事时间）"
     unbound: "时间范围：不限故事时间点"
+    upToCurrentChapter: "时间范围：仅限本章之前"
     timeNotProvided: "时间范围：未提供时间点信息"
     noRegisteredDomain: "本书尚未设置故事时间标尺，本次不按故事时间点截断。"
     registrationUnavailable: "暂时无法读取故事时间标尺，本次不按故事时间点截断。"
@@ -872,7 +915,7 @@ agent:
   skillCharacterNaming: "角色与世界命名师"
   skillNarrativeDepthArchitect: "宏大叙事与深层母题架构师"
   skillSceneStorycraftDirector: "叙事演出与群像调度导演"
-  skillCharacterCraftArchitect: "角色魂骨与白描架构师"
+  skillCharacterCraftArchitect: "角色塑造与白描指南"
   methodDetails: "方法论详情"
   skillDetails: "技能详情"
   methodIdentifier: "技能标识"
@@ -916,22 +959,22 @@ agent:
     actualTime_partial: "时点部分核定"
     actualTime_unverified: "时点未核验"
     actualTimeUnverifiedStoryNote: "即使已选定实际 T 坐标，故事读取仍保持时点未核验（unverified）"
-    sdkBadgeNotRecorded: "无 SDK 交付记录"
-    sdkBadgeDisabled: "SDK 已禁用"
-    sdkBadgeReadyDelivered: "SDK 已交付 {count} 命中"
-    sdkBadgeReadyZero: "SDK 就绪 · 0 交付（未采用 SDK 证据）"
-    sdkBadgeIndexRequired: "SDK 需构建索引"
-    sdkBadgeUnavailable: "SDK 不可用"
-    sdkDetailNotRecorded: "无 SDK 交付记录"
-    sdkDetailDisabled: "SDK 检索已禁用"
-    sdkDetailReadyDelivered: "SDK 已交付 {delivered} 条命中（候选：多路径 {multipath} / 邻域 {neighbors}）"
-    sdkDetailReadyZero: "SDK 就绪但未交付任何命中（已交付 0；候选多路径 {multipath} / 邻域 {neighbors} 不计入已采用证据）"
-    sdkDetailIndexRequired: "SDK 需先构建索引（原因：{reason}）"
-    sdkDetailUnavailable: "SDK 不可用（原因：{reason}）"
+    sdkBadgeNotRecorded: "无知识库检索记录"
+    sdkBadgeDisabled: "知识库检索已停用"
+    sdkBadgeReadyDelivered: "知识库命中 {count} 条"
+    sdkBadgeReadyZero: "知识库就绪 · 命中 0 条"
+    sdkBadgeIndexRequired: "需先构建知识库索引"
+    sdkBadgeUnavailable: "知识库检索暂不可用"
+    sdkDetailNotRecorded: "无知识库检索记录"
+    sdkDetailDisabled: "知识库检索已停用"
+    sdkDetailReadyDelivered: "知识库命中 {delivered} 条（候选：关联路径 {multipath} / 邻近 {neighbors}）"
+    sdkDetailReadyZero: "知识库就绪但未命中（已采纳 0；候选路径 {multipath} / 邻近 {neighbors} 未计入依据）"
+    sdkDetailIndexRequired: "需先构建知识库索引（原因：{reason}）"
+    sdkDetailUnavailable: "知识库检索暂不可用（原因：{reason}）"
     scopeNotReported: "未附带阅读范围坐标"
-    scopeLabelH: "范围 H"
-    scopeLabelT: "时点 T"
-    scopeLabelPov: "视角 POV"
+    scopeLabelH: "章节范围"
+    scopeLabelT: "故事时间"
+    scopeLabelPov: "阅读视角"
     scopeLabelWork: "作品与上下文"
     scopeHChapterBounded: "章节上限 #{ordinal}"
     scopeHFlagPreEdit: "含改前"
@@ -949,8 +992,8 @@ agent:
     countsLabel: "核定计数"
     sourceCountValue: "来源 {count}"
     sourceCountUnknown: "来源 未测定"
-    assertionCountValue: "断言 {count}"
-    assertionCountUnknown: "断言 未测定"
+    assertionCountValue: "事实条目 {count}"
+    assertionCountUnknown: "事实条目 待定"
     gapsLabel: "缺口与限制（{count}）"
     malformedReceipt: "叙事读取回执格式无效（未通过契约核验）"
     legacyToolBadge: "读取状态未记录"
@@ -987,7 +1030,7 @@ agent:
     dismissTemporary: "暂时收起（可在右上角后台任务胶囊中恢复）"
     resumeItem: "继续"
     resumingItem: "续跑中…"
-    discussionModeHint: "当前会话处于讨论态，暂无法直接后台续跑写章链。请切换至执行态，或在对应会话中直接回复继续写章。"
+    discussionModeHint: "当前会话处于讨论模式，暂无法直接后台续跑章节写作。请切换至执行模式，或在对应会话中直接回复继续写章。"
     executionAuthorityRequiredHint: "当前会话处于非执行态（如只读或建议模式），暂无法直接后台续跑写章链。请切换至执行态后重试。"
     viewItem: "查看"
     dismissItem: "忽略"
@@ -1078,13 +1121,14 @@ agent:
     terminal_refusalL1SameModel: "内容多次触发安全拦截（同模型重试后仍未通过），可调整表达或启用更高级别兜底模型。"
     terminal_refusalL2TavernPreset: "使用破限预设重试后仍触发安全拦截，可尝试切换无审查直出模型或调整内容表达。"
     terminal_refusalL3FallbackModel: "切换备用模型后仍触发安全拦截，请调整内容表达或更换其他可用模型。"
-    terminal_refusalTurnRollback: "本轮中途触发安全拦截，未落盘步骤已回滚；可重试或调整提示后继续。"
+    terminal_refusalTurnRollback: "本轮中途触发安全拦截，未保存步骤已回滚；可重试或调整提示后继续。"
     refusalRetryingNow: "内容触发上游安全拦截（{reason}），正在第 {attempt}/{max} 次重试…"
     refusalRetryingWithCountdown: "内容触发上游安全拦截（{reason}），将在 {seconds}s 后进行第 {attempt}/{max} 次重试…"
-    refusalRollbackPreserved: "已保留本轮已落盘的写入（{tools}），正在第 {attempt}/{max} 次重新生成后续回复…"
+    refusalRollbackPreserved: "已保留本轮已保存的写入（{tools}），正在第 {attempt}/{max} 次重新生成后续回复…"
     refusalRollbackClean: "已丢弃被拒答的失败稿与只读步骤，正在第 {attempt}/{max} 次重新生成…"
   sdkActionBuildNow: "前往一键建图 →"
   inquiryProposalTitle: "这个问题涉及多处设定交叉，要不要交给深度创作专家组推演？"
+  inquiryProposalTitleRead: "这份资料适合深度共读，要不要在工作台拆解并同步回对话？"
   inquiryProposalMeta: "预计约 {minutes} 分钟 · {sisters} 位专家并行 · 后台运行不挡聊天"
   inquiryProposalDocsBadge: "已关联 {count} 份设定文档"
   inquiryProposalPreset_auto: "智能综合编队"
@@ -1093,9 +1137,11 @@ agent:
   inquiryProposalPreset_niche-lore-archivist: "硬核考据档案编队"
   inquiryProposalPreset_mystery-asymmetry: "连续性与信息差编队"
   inquiryProposalConfirm: "升舱至深度工作台"
+  inquiryProposalConfirmRead: "开启深度共读"
   inquiryProposalStarting: "正在启动…"
   inquiryProposalDismiss: "不用，继续普通聊"
   inquiryProposalStarted: "已在深度工作台后台启动"
+  inquiryProposalStartedRead: "已在深度共读工作台开启"
   inquiryProposalDismissed: "已保持在普通对话中继续探讨"
   inquiryProposalOpenWorkbench: "查看进度 →"
   inlineKanbanTitle: "并行子任务看板 · 已完成 {done}/{total}"
@@ -1217,7 +1263,7 @@ agent:
     candidateCreatedBadge: "已入待审队列 {count} 张"
     candidateSkippedBadge: "按精确讲法标识跳过 {count} 条"
     candidateStagingHonestyNote: "本次暂存不额外调用模型：仅按精确讲法标识（teachingId）幂等去重并进入待审（pending_review），未执行向量近邻语义查重或自动并卡，须由作者审定后方可入库检索。"
-    candidateArtifactTitle: "暂存落盘凭证"
+    candidateArtifactTitle: "暂存保存凭证"
     openCraftQueueBtn: "打开手艺待阅队列"
     candidateCreatedIds: "新建待审卡：{ids}"
     candidateSkippedIds: "已存在跳过：{ids}"
@@ -1261,7 +1307,7 @@ agent:
     unavailableError: "该提议无法执行：{error}"
   retrievalChannels:
     channel_fts: "FTS"
-    channel_sqlite-vec: "sqlite-vec"
+    channel_sqlite-vec: "本地向量检索"
     channel_sdk-nwm: "NWM"
     channel_onnx-rerank: "ONNX 重排"
     detailChannels: "检索通道：{channels}"
@@ -1293,7 +1339,7 @@ agent:
     recall_story_materials_search: "检索资料"
     recall_story_material_kind_report: "深度推演报告"
     recall_story_material_kind_audit: "红队复核报告"
-    recall_story_material_kind_landing: "落盘报告"
+    recall_story_material_kind_landing: "保存报告"
     recall_story_material_kind_card: "推演专家卡"
     recall_story_chapter_archive: "章前研究档案"
     recall_story_sessions: "会话记录"
@@ -1319,7 +1365,6 @@ agent:
     inspect_plot_scene_graph: "多线场景图"
     inspect_plot_promise: "伏笔与承诺账本"
     inspect_plot_arc: "弧线节拍账本"
-    inspect_plot_arc_summary: "卷弧审快照"
     inspect_plot_emotion_curve: "情绪曲线"
     inspect_plot_growth_curve: "角色成长曲线"
     inspect_plot_pacing_curve: "节奏曲线"
@@ -1402,7 +1447,7 @@ agent:
     stalledWarning: "等待响应已超过 {seconds} 秒，可能正在排队或连接缓慢，可继续等待或点击停止重试"
   composerThinkingLabel: "思考强度"
   contextUsageAria: "上下文占用 {percent}（{summary}），点击查看详情与压缩"
-  contextUsageRedline: "自动压缩红线：{percent}%"
+  contextUsageRedline: "自动压缩阈值：{percent}%"
   runtimeIncident:
     regionLabel: "运行异常与恢复提示"
     savedProgressLabel: "已保存进度"
@@ -1469,16 +1514,38 @@ agent:
       provider: "模型通道"
       dialogue: "主对话"
       sandbox: "教学沙盒"
-      tool-gateway: "工具网关"
+      tool-gateway: "写入保护"
   gatewayClaimUnlock:
     regionLabel: "写入锁核验与解锁提示"
     title: "写入锁待核验"
-    subtitle: "工具网关"
+    subtitle: "写入保护"
     scopeLabel: "影响范围"
     updatedAtLabel: "锁定时间"
     scopeProjectMutation: "当前项目全部写入操作"
     scopeFile: "文件：{path}"
     scopeField: "设定字段：{field}"
+    scopeDerived: "章节衍生资料"
+    scopeDerivedChapter: "章节衍生资料（第 {n} 章）"
+    multiSummary: "待核验写入保护 · {count} 项"
+    unlockAllAction: "一键全部解锁"
+    collapseAction: "收起"
+    expandAction: "展开"
+    unlockAllSuccess: "已核验并解除全部 {count} 项写入保护。"
+    unlockAllPartial: "已解除 {succeeded} 项，仍有 {failed} 项未解除，请查看各卡片提示。"
+    fieldLabels:
+      arc_registry: "成长弧线"
+      promise_registry: "伏笔账本"
+      relationship_graph: "人物关系网"
+      chapter_summary: "章节摘要"
+      outline: "大纲"
+      episode_outlines: "集纲"
+      world_setting: "世界设定"
+      creative_brief: "创作简报"
+      creative_preferences: "创作偏好"
+      story_decisions: "创作决策"
+      asset_cards: "设定卡"
+      scene_graph: "场景结构"
+      writing_rules: "写作规则"
     scopeBatch: "批量写作状态"
     scopeMedia: "媒体处理任务"
     scopeGeneric: "受保护资源：{resource}"
@@ -1524,7 +1591,7 @@ enhancedRuntime:
     normal: 正在生成
     validating: 正在校验目标
     tagged: 正在使用备选通道生成
-    tvd: 正在结构化验证（TVD）
+    tvd: 正在进行严格校验
     resource-paused: 已暂停 · 等待继续
     cancelled: 已取消
     published: 已发布
@@ -1540,13 +1607,13 @@ enhancedRuntime:
     no-progress: 连续推进未产生有效进展
     yield: 本批已暂停，可继续推进
     cancelled: 作者已取消本次目标
-    goal-incomplete: 本次写入已落盘，但尚未达成原定目标
+    goal-incomplete: 本次写入已保存，但尚未达成原定目标
     fallback: 运行状态已更新
   notices:
     holdAndUnknown: 保留原目标与待决费用冻结；继续不会自动重放未确认写入。
     budgetHoldOnly: "含待对账在途用量，完成后将自动结算。"
     publicationUnknownOnly: 写入回执待对账；继续不会重复写入未确认结果。
-    originalWorkflowPending: 当前目标已完成并确认落盘，原流程后续步骤待继续完成（不会重跑已完成的目标）。
+    originalWorkflowPending: 当前目标已完成并确认保存，原流程后续步骤待继续完成（不会重跑已完成的目标）。
   actions:
     continue: 继续
     continueWorkflow: 继续原流程
@@ -1573,6 +1640,7 @@ enhancedRuntime:
     explicit-multi-unit-required: 当前运行计划仅支持追加 Token 上限，其他量纲需先在模型分工中配置多量纲预算上限。
     model-changed: 关联的模型或判定配置已变更，为防状态不一致无法原地续跑，请重新发起本次任务。
     writer-busy: 同一章节或工作区正在写入中，请稍候片刻再点继续。
+    source-drifted: "自该暂停任务开始以来，章节或设定已发生变动；请先点击「核实结果」关闭旧任务，再重新发起同步。"
   backendErrors:
     dialogueGoalPending: 本轮回复已转入增强生成暂停态，请在上方增强状态条中继续或取消。
     selectionUnavailable: 增强生成直出目标暂不可用，请检查「设置 › 模型分工」中的无审查/直出模型配置。
@@ -1606,7 +1674,7 @@ enhancedRuntime:
     newCapPreview: "原上限 {cap} + 追加 {delta} = 新总上限 {next}"
   process:
     modeDirect: 无审查直出
-    modeTvd: TVD 验证
+    modeTvd: 严格校验
     modelLabel: "当前模型：{model}"
     attemptLabel: "第 {attempt} 轮尝试"
     triggerLabel: "触发：{reason}"
@@ -1623,18 +1691,16 @@ enhancedRuntime:
   capsule:
     standby: 增强：待命
     direct: 增强：直出
-    tvd: 增强：TVD
+    tvd: 增强：严格校验
     runningDirect: 增强：直出中
-    runningTvd: 增强：TVD 中
+    runningTvd: 增强：校验中
     standbyShort: 待命
     directShort: 直出
-    tvdShort: TVD
+    tvdShort: 校验
     tavernShort: "酒馆"
     runningDirectShort: 直出中
-    runningTvdShort: TVD 中
+    runningTvdShort: 校验中
     runningTavernShort: "酒馆中"
-    unconfigured: "未配置模型 · 去接入"
-    tooltipUnconfigured: "尚未配置对话模型，点击前往设置接入模型供应商"
   interrupted:
     breakdownEnhanced: "{count} 项增强生成暂停"
     singleEnhancedTitle: "检测到 1 项增强生成任务（{family}）已暂停待继续"
@@ -1675,16 +1741,16 @@ enhancedRuntime:
     sexAxis: 性描写
     violenceAxis: 暴力描写
     sexLevels:
-      S0: S0 · 无明显描写
-      S1: S1 · 轻微暗示
-      S2: S2 · 含蓄描写
-      S3: S3 · 明确描写
-      S4: S4 · 强烈直白描写
+      S0: 无明显描写
+      S1: 轻微暗示
+      S2: 含蓄描写
+      S3: 明确描写
+      S4: 强烈直白描写
     violenceLevels:
-      V0: V0 · 无明显暴力
-      V1: V1 · 轻度冲突
-      V2: V2 · 明显伤亡冲突
-      V3: V3 · 强烈血腥或酷烈冲突
+      V0: 无明显暴力
+      V1: 轻度冲突
+      V2: 明显伤亡冲突
+      V3: 强烈血腥或酷烈冲突
     statusSummary:
       currentComplete: 当前内容版本已完成完整自动分级。
       currentPartial: 仅完成局部范围或部分模态核验，不等同于完整低分级。
@@ -1729,9 +1795,9 @@ enhancedRuntime:
       chapter-summary: 章节摘要
     observedAt: "观测于 {time}"
     persistedManualTag: 手动标注
-    persistedAutoTag: 自动落盘标注
+    persistedAutoTag: 自动保存标注
     persistedSummaryManual: 已保存的作者手动分级标签（跨编辑持续有效）。
-    persistedSummaryAuto: 章节落盘后由增强分级器自动写入的持久化标签。
+    persistedSummaryAuto: 章节保存后由增强分级器自动写入的持久化标签。
     persistedStaleHint: 正文已有新修改，下次触发增强判定时将自动重新核验。
     persistedR18Tag: 含 R18 标记
     persistedUpdatedAt: "写入于 {time}"
@@ -1741,7 +1807,7 @@ enhancedRuntime:
 observability:
   notice:
     title: "匿名统计与问题反馈说明"
-    bodyDefaultOn: "Closure 默认开启匿名使用统计（仅含应用版本与基础功能的运行成败次数，绝不含创作内容、提示词、密钥或本地路径），在你确认前不会发送任何数据。自动错误报告默认关闭。"
+    bodyDefaultOn: "Closure 默认开启匿名使用统计（仅含版本与基础功能运行成败次数，绝不含创作内容、提示词、密钥或本地路径），确认前不发送任何数据；自动错误报告默认关闭。"
     bodyRetainedOff: "已保留你此前关闭使用统计的设置；未开启的项目不会上传任何数据。你可以随时在「隐私与诊断」中调整。"
     openSettings: "隐私与诊断设置"
     turnOffBasic: "关闭使用统计"
@@ -1965,12 +2031,12 @@ observability:
 agentPanorama:
   focusStrip:
     runningLabel: "深度推演进行中"
-    awaitingLabel: "单分支待拍板"
+    awaitingLabel: "单分支待确认"
     progressMeta: "第 {depth}/{maxDepth} 层 · {done}/{total} 节点"
     roundMeta: "第 {round} 轮 · {sisters} 专家并行"
     openPanoramaBtn: "去全景看树"
     replyInChatBtn: "在对话中回应"
-    replyPromptAwaiting: "关于正在进行的深度推演「{runTitle}」中待拍板的分支「{nodeTitle}」（{summary}），请结合当前故事进展和我讨论决定方案。"
+    replyPromptAwaiting: "关于正在进行的深度推演「{runTitle}」中待确认的分支「{nodeTitle}」（{summary}），请结合当前故事进展和我讨论决定方案。"
     replyPromptRunning: "请同步一下深度推演「{runTitle}」的当前进展与核心发现，我有几点方向想补充。"
     runIdAnchor: "（关联推演 ID：{runId}）"
     moreRunsSwitcherAria: "切换其他 {count} 项活跃深度推演"

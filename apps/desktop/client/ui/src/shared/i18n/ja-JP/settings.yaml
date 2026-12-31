@@ -324,9 +324,9 @@ settings:
   studioUsageOverviewLabel: "ローカル画像生成統計"
   studioUsageOverviewMetrics: "本日生成：{today} 枚 · 過去7日間：{week} 枚 · 累計推定消費：{anlas} Anlas"
   studioUsageResetBtn: "統計をリセット"
-  studioPreferences: "生成設定とエージェント"
+  studioPreferences: "生成設定と画像アシスタント"
   studioPreferencesSubtitle: "画像生成作業台の既定パラメータ、クロージャ エージェント連携ガード、内蔵 AI 補助モデルのルーティングを設定します。"
-  studioPreferencesSavedNotice: "生成設定とエージェントガードを保存しました。"
+  studioPreferencesSavedNotice: "生成設定と画像アシスタントの保護設定を保存しました。"
   studioDefaultParamsGroup: "作業台の既定生成パラメータ"
   studioDefaultParamsGroupDesc: "新規空作品を作成する際の既定モデルと連続生成の挙動を設定します。"
   studioBlankModelLabel: "新規空作品の既定モデル"
@@ -505,7 +505,7 @@ settings:
   contextRedline: "圧縮ライン"
   contextRedlineHint: "このライン未満では圧縮せず（思考履歴もそのまま保持）、到達すると自動圧縮します。コンテキスト枠に収まらない場合はラインに関わらず強制圧縮します。"
   defaultWorkbenchModeGroup: "新規会話の実行モード"
-  defaultWorkbenchModeGroupDesc: "新しい空の会話で既定となる権限モードを設定します（読み取り専用のサンプル作品では常に議論モードに固定されます）。"
+  defaultWorkbenchModeGroupDesc: "新しい空の会話で既定となる権限モードを設定します。"
   defaultWorkbenchMode: "既定の作業モード"
   defaultWorkbenchModeDesc: "新規会話作成時の既定モードを選択します。「実行」または「前回の選択を記憶（前回が実行）」を選ぶと、設定・プロット・本文の書き込みで「開始前の確認」が繰り返し表示されなくなります（サンプル作品は常に議論モード、削除や巻き戻しなど不可逆な操作は引き続き確認が必要です）。"
   defaultWorkbenchModeRemember: "前回の選択を記憶"
@@ -681,6 +681,14 @@ settings:
   clientIdentityPi: "Pi 既定 ID"
   clientIdentityClosure: "Closure ID"
   keyTimeoutSeconds: "タイムアウト（秒）"
+  keyTimeoutSecondsDesc: "最初のトークン / 接続待機タイムアウトを制御します。空欄の場合は現在のグローバルポリシーの既定値（{seconds}秒）が使われます。"
+  keyTimeoutSecondsOverriddenHint: "グローバルでタイムアウト制限が解除されているため、プロバイダー個別のタイムアウトは一時的に無効です（保存値は保持されます）。"
+  requestTimeoutPolicyTitle: "リクエストタイムアウトポリシー"
+  requestTimeoutPolicyDesc: "すべてのモデルリクエストの初回トークン待機・ストリーム無応答・バックグラウンド上限時間を制御します。変更は即座に反映されます。"
+  requestTimeoutPolicyStandard: "標準緩和（推奨 · 初回 180s / バックグラウンド 360s）"
+  requestTimeoutPolicyExtended: "広域許容（初回 300s / バックグラウンド 600s）"
+  requestTimeoutPolicyUnlimited: "タイムアウト制限を強制解除（無制限）"
+  requestTimeoutPolicyUnlimitedHint: "すべてのモデルリクエストおよびストリームの自動タイムアウト中断（HTTP、Google、ChatGPT プラン、CLI を含む）を無効化し、プロバイダー個別の秒数設定を上書きします。応答がない場合は手動で停止してください。"
   keyStreamingDisabled: "ストリーミング出力を無効化"
   keyStreamingDisabledHint: "ストリーミングを無効にすると逐次表示せず、完了後に結果を一括受信します（ストリーミングに不具合があるゲートウェイ向け）。"
   keyVerifySsl: "証明書検証をスキップ"
@@ -906,6 +914,14 @@ settings:
   decisionAddModelAction: "判定モデルを追加"
   decisionDuplicateModel: "モデル「{id}」は既に存在します"
   decisionNoModelsHint: "判定モデルがまだありません——上でモデル ID を入力し、少なくとも1つ追加してから保存してください。"
+  manualAddModelAction: "モデルを手動追加"
+  manualModelTitle: "カスタムモデルを手動追加"
+  manualModelDesc: "エンドポイントがモデル一覧の取得に対応していない場合や独自のリクエスト ID を指定したい場合に手動で追加できます。追加したモデルは既定で有効になります。"
+  manualModelIdPlaceholder: "例：deepseek-chat / qwen-max"
+  manualModelCapabilityLabel: "能力タイプ"
+  manualModelSubmitAction: "モデルを追加"
+  manualModelCloseAction: "閉じる"
+  refreshFailedManualHint: "このエンドポイントがモデル一覧の取得に対応していない場合は、カスタムモデル ID を手動で追加できます。"
   decisionVisionHint: "この判定モデルが静止画像入力に対応するか指定します。非対応の場合はテキストのみが送信されます。"
   decisionConfigInvalid: "専用判定接続の設定が無効です：エンドポイント URL（ホスト型は https://、llama.cpp はループバック、クエリや # 不可）または SemIf 実行ファイルを確認してください。"
   decisionModelInvalid: "専用判定モデルは専用判定接続にのみ属し、extraBody や画像 API 設定は持てません。"
@@ -986,6 +1002,12 @@ settings:
     modelsCount: "{count} 件のモデル"
     latencyMs: "{ms} ms"
     prefillAction: 自動入力
+  postWriteMode:
+    groupTitle: 執筆後の同期
+    label: 既定の執筆後同期モード
+    hint: 各章が確定した後の記録整理と状態更新の深さを選びます。1回ごとの執筆画面で一時的に切り替えることもできます。
+    full5Axis: フル5軸同期（14ステップ）
+    compactBudgeted: 軽量節約モード（2ステップ・消費と時間を節約）
 welcome:
   brand: "Closure"
 update:

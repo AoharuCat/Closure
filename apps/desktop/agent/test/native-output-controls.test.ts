@@ -20,34 +20,35 @@ import {
 import {
   createGatewayModels,
   type GatewayDispatchCall,
-} from '../../client/shell/main/runtime/piDurable/modelsGateway';
+} from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import { createEmptyProjectDocument, saveProject } from '../../client/shell/main/sync';
 import { rmBestEffort } from './rmBestEffort';
 
-vi.mock('../../client/shell/main/ipc/modelGatewayIpc', () => ({
-  resolveModel: (ref: { keyId: string; modelId: string }) => {
-    const selected =
-      ref.keyId === 'default' && ref.modelId === 'default'
-        ? { keyId: 'native-output-fixture', modelId: 'native-output-model' }
-        : ref;
-    if (selected.keyId !== 'native-output-fixture' || selected.modelId !== 'native-output-model')
-      throw new Error('foreign offline native model');
-    return {
-      ...selected,
-      protocol: 'openai-compatible',
-      capability: 'text',
-      baseUrl: 'http://127.0.0.1:1/v1',
-      apiKey: 'synthetic-never-dispatched',
-    };
-  },
-  handleGenerateText: () => {
-    throw new Error('Unexpected real gateway');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('Unexpected real gateway stream');
-  },
-}));
-vi.mock('../../client/shell/main/ipc/configIpc', () => ({
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (importOriginal) => {
+  const actual =
+    await importOriginal<
+      typeof import('@closure/pi-runtime-host/runtime/modelGateway/modelResolution')
+    >();
+  return {
+    ...actual,
+    resolveModel: (ref: { keyId: string; modelId: string }) => {
+      const selected =
+        ref.keyId === 'default' && ref.modelId === 'default'
+          ? { keyId: 'native-output-fixture', modelId: 'native-output-model' }
+          : ref;
+      if (selected.keyId !== 'native-output-fixture' || selected.modelId !== 'native-output-model')
+        throw new Error('foreign offline native model');
+      return {
+        ...selected,
+        protocol: 'openai-compatible',
+        capability: 'text',
+        baseUrl: 'http://127.0.0.1:1/v1',
+        apiKey: 'synthetic-never-dispatched',
+      };
+    },
+  };
+});
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
 }));
 vi.mock('../src/skill/discovery', () => ({ discoverSkills: async () => [] }));
@@ -59,9 +60,9 @@ const observations = vi.hoisted(() => ({
   dispatches: [] as unknown[],
   logs: [] as string[],
 }));
-vi.mock('../../client/shell/main/runtime/piDurable/factory', async (importOriginal) => {
+vi.mock('@closure/pi-runtime-host/runtime/piDurable/factory', async (importOriginal) => {
   const actual =
-    await importOriginal<typeof import('../../client/shell/main/runtime/piDurable/factory')>();
+    await importOriginal<typeof import('@closure/pi-runtime-host/runtime/piDurable/factory')>();
   return {
     ...actual,
     openClosurePiDurableRuntime: (

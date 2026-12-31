@@ -10,7 +10,7 @@ import {
   parseElectronProxyString,
   parseProxyEndpoint,
   resolveProxyEndpointForTarget,
-} from '../../main/net/proxyRules';
+} from '@closure/shell-core/net/proxyRules';
 
 describe('proxyRules single-source normalization and Chromium mapping', () => {
   it('parses and normalizes all supported schemes including socks4/4a/5/5h, bare socks://, bare host:port, and IPv6', () => {

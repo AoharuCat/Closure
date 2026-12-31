@@ -1,5 +1,11 @@
 /** Post-write 3-step Atlas Auto-Reflow backend (review -> backup -> formal landing/conflict inbox). */
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, promises as fsPromises, readFileSync, readdirSync, statSync } from 'node:fs';
+import {
+  atomicWriteFileAsync,
+  existsAsync,
+  readTextOrNullAsync,
+  statOrNullAsync,
+} from '@closure/storage-engine/fs/asyncAtomicFs';
 import path from 'node:path';
 import {
   WORKSPACE_DIRECTORY_NAME,
@@ -23,30 +29,31 @@ import {
   type StoryPatch,
 } from '@closure/shared-contracts/atlas';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
-import { MAX_ATLAS_JSON_SNAPSHOT_BYTES, snapshotToLocalHistory } from '../fs/localHistory';
+import {
+  MAX_ATLAS_JSON_SNAPSHOT_BYTES,
+  snapshotToLocalHistory,
+} from '@closure/storage-engine/fs/localHistory';
 import { registerSelfWrite } from '../fs/projectWatcher';
 import {
   assertProjectRestoreAdmissionOpen,
   isProjectLockHeld,
   withProjectLock,
-} from '../fs/projectWriteLock';
+} from '@closure/storage-engine/fs/projectWriteLock';
 import { resolveProjectWorkIdentity } from '../fs/sourceObserver';
 import {
   assertAtlasSessionRevisionCurrent,
   assertAtlasWriteGateOpen,
   getAtlasSessionRevisionEpoch,
-} from '../ipc/gitRestoreCoordinator';
-import {
-  createAtlasSafetyAnchorCheckpoint,
-  type MilestoneCheckpointResult,
-} from '../ipc/milestoneCheckpointService';
-import { assertWithinProject } from '../ipc/pathGuard';
+} from '@closure/creative-domains/atlas/writeGate';
+import { createAtlasSafetyAnchorCheckpointViaPort } from '@closure/shell-core/core/checkpointPort';
+import type { MilestoneCheckpointResult } from '../ipc/milestoneCheckpointService';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
 import {
   resolveCanonMemoryPolicyForTarget,
   sanitizeValueForFactsOnlyCanon,
 } from '../ipc/dualTrackShellHelpers';
-import { notifyUI } from '../ipc/toolNotify';
-import { getLogger } from '../logger';
+import { notifyUI } from '@closure/shell-core/core/toolNotify';
+import { getLogger } from '@closure/shell-core/logger';
 import { bootstrapAtlasWorkspace } from './agentActions';
 import type { AtlasNativeDelivery } from './nativeActions';
 import { atlasSyncAdditionDiagnostics, buildAtlasSyncStoryChangeCommand } from './syncReview';
@@ -55,7 +62,7 @@ import {
   type AtlasSyncConflictItem,
   type AtlasSyncConflictReason,
   type RecordAtlasSyncConflictInput,
-} from './syncConflictInbox';
+} from '@closure/creative-domains/atlas/syncConflictInbox';
 
 export interface AtlasLocalHistorySnapshotResult {
   captured: boolean;
@@ -126,13 +133,11 @@ export async function createAtlasPreWriteSafetyBackup(input: {
   try {
     assertWithinProject(root, atlasPath);
     assertWithinProject(root, destDir);
-    if (!existsSync(atlasPath)) preSnapshotState = 'absent';
-    else {
-      const stat = statSync(atlasPath);
-      if (!stat.isFile() || stat.size > MAX_ATLAS_JSON_SNAPSHOT_BYTES)
-        preSnapshotState = 'too-large';
-      else beforeNames = new Set(existsSync(destDir) ? readdirSync(destDir) : []);
-    }
+    const stat = await statOrNullAsync(atlasPath);
+    if (!stat) preSnapshotState = 'absent';
+    else if (!stat.isFile() || stat.size > MAX_ATLAS_JSON_SNAPSHOT_BYTES)
+      preSnapshotState = 'too-large';
+    else beforeNames = new Set(await fsPromises.readdir(destDir).catch(() => []));
   } catch {
     preSnapshotState = 'error';
   }
@@ -141,7 +146,7 @@ export async function createAtlasPreWriteSafetyBackup(input: {
   const label =
     input.label?.trim() ||
     (labelSuffix ? `地图自动更新前安全存档（${labelSuffix}）` : '地图自动更新前安全存档');
-  const gitCheckpoint = await createAtlasSafetyAnchorCheckpoint({
+  const gitCheckpoint = (await createAtlasSafetyAnchorCheckpointViaPort({
     projectPath: root,
     label,
     anchorKey: input.anchorKey,
@@ -149,14 +154,14 @@ export async function createAtlasPreWriteSafetyBackup(input: {
     episodeId: input.episodeId,
     chapterId: input.chapterId,
     runId: input.runId,
-  });
+  })) as MilestoneCheckpointResult;
 
   let localSnapshot: AtlasLocalHistorySnapshotResult;
   if (preSnapshotState === 'absent') localSnapshot = { captured: false, skippedReason: 'absent' };
   else if (preSnapshotState === 'too-large')
     localSnapshot = { captured: false, skippedReason: 'too-large' };
   else if (preSnapshotState === 'ready') {
-    const afterNames = existsSync(destDir) ? readdirSync(destDir).sort() : [];
+    const afterNames = (await fsPromises.readdir(destDir).catch(() => [])).sort();
     const addedName = afterNames.find((name) => !beforeNames.has(name));
     localSnapshot = addedName
       ? { captured: true, snapshotPath: path.join(destDir, addedName) }
@@ -314,8 +319,7 @@ export type AtlasSyncLightweightReviewResult =
     };
 
 export type AtlasSyncAcceptedReviewResult =
-  | AtlasSyncReviewResult
-  | AtlasSyncLightweightReviewResult;
+  AtlasSyncReviewResult | AtlasSyncLightweightReviewResult;
 
 export type AtlasPostWriteReviewInput =
   | AtlasSyncAcceptedReviewResult
@@ -539,7 +543,7 @@ export async function runAtlasPostWriteAutoReflow(
   assertAtlasWriteGateOpen(root);
   const capturedEpoch = getAtlasSessionRevisionEpoch(root);
 
-  if (!existsSync(atlasPath)) {
+  if (!(await existsAsync(atlasPath))) {
     if (!input.bootstrapIfMissing) {
       return { status: 'skipped-no-atlas', applied: false, reason: 'maps/atlas.json absent' };
     }
@@ -551,15 +555,18 @@ export async function runAtlasPostWriteAutoReflow(
     });
   }
 
-  const readWorkspace = ():
-    | { ok: true; workspace: AtlasWorkspace }
-    | { ok: false; status: string } => {
-    const parsed = readAtlasDocument(readFileSync(atlasPath, 'utf-8'), input.projectId);
-    if (parsed.status !== 'ok') return { ok: false, status: parsed.status };
-    return { ok: true, workspace: parsed.workspace };
+  const readWorkspaceAsync = async (): Promise<
+    { ok: true; workspace: AtlasWorkspace } | { ok: false; status: string }
+  > => {
+    const raw = await readTextOrNullAsync(atlasPath);
+    if (raw === null) return { ok: false, status: 'missing' };
+    const parsed = readAtlasDocument(raw, input.projectId);
+    return parsed.status !== 'ok'
+      ? { ok: false, status: parsed.status }
+      : { ok: true, workspace: parsed.workspace };
   };
 
-  const initialRead = readWorkspace();
+  const initialRead = await readWorkspaceAsync();
   if (!initialRead.ok) {
     const conflictItem = await recordAtlasSyncConflict(root, {
       projectId: input.projectId,
@@ -890,7 +897,7 @@ export async function runAtlasPostWriteAutoReflow(
   }
 
   return runWithProjectLock(root, async () => {
-    const freshRead = readWorkspace();
+    const freshRead = await readWorkspaceAsync();
     if (!freshRead.ok) {
       const conflictItem = await recordAtlasSyncConflict(root, {
         projectId: input.projectId,
@@ -969,7 +976,7 @@ export async function runAtlasPostWriteAutoReflow(
     assertAtlasWriteGateOpen(root);
     assertAtlasSessionRevisionCurrent(root, capturedEpoch);
     registerSelfWrite(atlasPath);
-    atomicWriteFileSync(atlasPath, serializeAtlasDocument(applied.workspace), 'utf-8');
+    await atomicWriteFileAsync(atlasPath, serializeAtlasDocument(applied.workspace), 'utf-8');
     try {
       notifyUI({
         type: 'file:changed',
@@ -1109,7 +1116,8 @@ export async function runAtlasPostWriteCandidateBatchAutoReflow(
   assertAtlasWriteGateOpen(root);
   const capturedEpoch = getAtlasSessionRevisionEpoch(root);
 
-  if (!existsSync(atlasPath)) {
+  const initialAtlasRaw = await readTextOrNullAsync(atlasPath);
+  if (initialAtlasRaw === null) {
     return {
       appliedCount: 0,
       conflictCount: 0,
@@ -1121,7 +1129,7 @@ export async function runAtlasPostWriteCandidateBatchAutoReflow(
 
   let projectId = input.projectId;
   if (!projectId) {
-    const parsed = readAtlasDocument(readFileSync(atlasPath, 'utf-8'));
+    const parsed = readAtlasDocument(initialAtlasRaw);
     if (parsed.status === 'ok') {
       projectId = parsed.workspace.projectId;
     } else {
@@ -1155,7 +1163,11 @@ export async function runAtlasPostWriteCandidateBatchAutoReflow(
     const candidate = input.candidates[idx];
     const opId = `atlas-auto:${input.episodeId ?? input.chapterId ?? 'ep'}:${idx + 1}:${Date.now()}`;
 
-    const parsedDoc = readAtlasDocument(readFileSync(atlasPath, 'utf-8'), projectId);
+    const curAtlasRaw = await readTextOrNullAsync(atlasPath);
+    const parsedDoc =
+      curAtlasRaw !== null
+        ? readAtlasDocument(curAtlasRaw, projectId)
+        : { status: 'missing' as const };
     if (parsedDoc.status !== 'ok') {
       skippedCount += 1;
       results.push({ status: 'skipped-no-atlas', applied: false });

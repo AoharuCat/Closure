@@ -23,20 +23,19 @@ import {
 } from '../fs/sourceObserver';
 import type { NarrativeReadScope } from '../db/narrativeReadQualification';
 import type { ActualTimeRead, AcceptedPatchTimeWork } from '../narrativeTime/acceptedPatchTimes';
-import { readNativeChapterProjectDocumentWithSha } from '../runtime/nativeChapterSourceReceipt';
-import { projectAtlasStory, type StoryEventQualification } from './storyProjection';
+import { readNativeChapterProjectDocumentWithShaReadonly } from '../runtime/nativeChapterSourceReceipt';
+import {
+  projectAtlasStory,
+  type StoryEventQualification,
+} from '@closure/creative-domains/atlas/storyProjection';
 import {
   parseAtlasBindingTarget,
   readAtlasBindingCatalog,
   type AtlasBindingRead,
 } from './bindingTargets';
 
-export const atlasSourceRef = (ref: SourceRef): AuthorityRef => ({
-  authority: 'closure:source-lifecycle',
-  id: ref.domain + ':' + ref.sourceId,
-  ...(ref.revision === undefined ? {} : { revision: ref.revision }),
-  payload: cloneJson(ref),
-});
+import { atlasSourceRef } from '@closure/creative-domains/atlas/sourceRefLeaf';
+export { atlasSourceRef };
 const result = (status: Qualification['status'], code?: string): Qualification => ({
   status,
   sourceVersions: [],
@@ -232,7 +231,7 @@ export function createAtlasAuthoredQualification(read: {
       if (scope.projectId !== read.workspace.projectId) return undefined;
       await read.assertCurrent();
       const cards = assetCardsSchema.parse(
-        readNativeChapterProjectDocumentWithSha(read.projectPath).doc.asset_cards ?? [],
+        readNativeChapterProjectDocumentWithShaReadonly(read.projectPath).doc.asset_cards ?? [],
       );
       return cards.find((card) => card.id === id && card.type === 'location')?.name;
     },
@@ -365,7 +364,8 @@ export function createAtlasHistoricalQualification(input: {
       await assertCurrent();
       const cards = work.read(() =>
         assetCardsSchema.parse(
-          readNativeChapterProjectDocumentWithSha(native.host.projectDir).doc.asset_cards ?? [],
+          readNativeChapterProjectDocumentWithShaReadonly(native.host.projectDir).doc.asset_cards ??
+            [],
         ),
       );
       return cards.find((card) => card.type === 'location' && card.id === id)?.name;

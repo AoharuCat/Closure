@@ -8,6 +8,7 @@ vi.mock('../src/shared/api/agent', async (importOriginal) => ({
 }));
 import { EscalateAdjudicationCard } from '../src/features/writing/EscalateAdjudicationCard';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useChapterReviewStore } from '../src/shared/store/chapterReviewStore';
 import { extractEscalateFindingsFromMetadata } from '../src/shared/store/chainTimeline';
 
 const finding = {
@@ -33,30 +34,46 @@ beforeEach(() => {
   });
   useAppStore.setState({
     agentSessionId: 'session-plan',
-    pausedReviewBySession: {},
-    reviewResumingBySession: {},
     escalateFindingsBySession: { 'session-plan': entry() },
     pendingPatchBySession: {},
+  });
+  useChapterReviewStore.setState({
+    pausedReviewBySession: {},
+    reviewResumingBySession: {},
   });
 });
 afterEach(() => {
   cleanup();
   useAppStore.setState({
     currentProject: null,
-    pausedReviewBySession: {},
     escalateFindingsBySession: {},
     chainRunBySession: {},
+  });
+  useChapterReviewStore.setState({
+    pausedReviewBySession: {},
     reviewResumingBySession: {},
   });
   delete (window as any).closureDesktop;
 });
 
 describe('real plan-review card actions', () => {
-  it('renders task references losslessly and routes keep through continue, never final accept', async () => {
+  it('renders task references cleanly without exposing raw JSON paths and routes keep through continue, never final accept', async () => {
     const view = render(<EscalateAdjudicationCard sessionId="session-plan" />);
     expect(await screen.findByRole('region', { name: 'Task-card review' })).toBeInTheDocument();
     expect(screen.getByText(finding.note, { exact: false })).toBeInTheDocument();
-    expect(screen.getByText(`Task-card reference: ${finding.grounding}`)).toBeInTheDocument();
+    const groundingToggle = view.container.querySelector(
+      '.writing-escalate-grounding-summary',
+    ) as HTMLElement | null;
+    expect(groundingToggle).not.toBeNull();
+    fireEvent.click(groundingToggle!);
+    expect(view.container.querySelector('.writing-escalate-loc')?.textContent).toBe(
+      'Planning findings',
+    );
+    expect(view.container.textContent).not.toContain(finding.grounding);
+    const storedItem = useAppStore.getState().escalateFindingsBySession['session-plan']?.items[0];
+    expect(storedItem && 'grounding' in storedItem ? storedItem.grounding : undefined).toBe(
+      finding.grounding,
+    );
     expect(view.container.querySelector('.writing-finding-quote')).toBeNull();
     expect(screen.queryByText('Accept as truth')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Keep current task card' }));
@@ -78,9 +95,20 @@ describe('real plan-review card actions', () => {
     const first = render(<EscalateAdjudicationCard sessionId="session-plan" />);
     expect(await screen.findByRole('region', { name: 'Task-card review' })).toBeInTheDocument();
     first.unmount();
-    render(<EscalateAdjudicationCard sessionId="session-plan" />);
+    const second = render(<EscalateAdjudicationCard sessionId="session-plan" />);
     expect(await screen.findByRole('region', { name: 'Task-card review' })).toBeInTheDocument();
-    expect(screen.getByText(`Task-card reference: ${finding.grounding}`)).toBeInTheDocument();
+    const groundingToggle = second.container.querySelector(
+      '.writing-escalate-grounding-summary',
+    ) as HTMLElement | null;
+    expect(groundingToggle).not.toBeNull();
+    fireEvent.click(groundingToggle!);
+    expect(second.container.querySelector('.writing-escalate-loc')?.textContent).toBe(
+      'Planning findings',
+    );
+    const storedItem = useAppStore.getState().escalateFindingsBySession['session-plan']?.items[0];
+    expect(storedItem && 'grounding' in storedItem ? storedItem.grounding : undefined).toBe(
+      finding.grounding,
+    );
     expect(ipc).not.toHaveBeenCalled();
   });
 

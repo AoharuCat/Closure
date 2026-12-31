@@ -5,12 +5,20 @@ import {
   transcriptRevisionSchema,
   type Material,
   type MaterialDetail,
+  type TranscribeMediaIpcResult,
 } from '@closure/shared-contracts';
 import { Button, FluentIcon } from '../../shared/components/fluent';
 import { readFile } from '../../shared/api/filesystem';
 import type { MaterialDetailWithTranscriptMapping } from '../../shared/api/materials';
 import { useAppStore } from '../../shared/store/appStore';
+import { useMaterialsStore } from '../../shared/store/materialsStore';
+import { useToastStore } from '../../shared/store/toastStore';
 import { normalizePath } from '../../shared/utils/paths';
+import {
+  MaterialTranscribeControl,
+  isTranscribableMediaMaterial,
+  type TranscribeTranslateOr,
+} from './MaterialTranscribeControl';
 
 export type MaterialTimeAnchorStatus = 'exact' | 'approximate' | 'unanchored';
 
@@ -18,10 +26,14 @@ const SUBTITLE_FORMATS = new Set<string>(['srt', 'ass', 'vtt']);
 const VIDEO_FORMATS = new Set<string>(LOCAL_VIDEO_FORMATS);
 
 export function isMultimodalMaterialCandidate(
-  row: { format: string; medium: string },
+  row: { format: string; medium: string; name?: string; sourcePath?: string },
   detail: MaterialDetail | null,
 ): boolean {
-  if (VIDEO_FORMATS.has(row.format) || SUBTITLE_FORMATS.has(row.format) || row.medium === 'video') {
+  if (
+    VIDEO_FORMATS.has(row.format) ||
+    SUBTITLE_FORMATS.has(row.format) ||
+    isTranscribableMediaMaterial(row)
+  ) {
     return true;
   }
   const q = detail?.material.quality;
@@ -100,16 +112,38 @@ export function MaterialMediaEvidenceSection({
   onRevealSource,
   onOpenDerived,
   onReingest,
+  onTranscribed,
+  onNotify,
   t,
+  tOr,
 }: {
   detail: MaterialDetailWithTranscriptMapping;
   reingestDisabled?: boolean;
   onRevealSource: () => void;
   onOpenDerived: () => void;
   onReingest: () => void;
+  onTranscribed?: (result: TranscribeMediaIpcResult) => void;
+  onNotify?: (message: string, level: 'success' | 'warning' | 'error' | 'info') => void;
   t: (key: string, vars?: Record<string, string | number>) => string;
+  tOr?: TranscribeTranslateOr;
 }) {
+  const resolveOr: TranscribeTranslateOr =
+    tOr ??
+    ((key, fallback, vars) => {
+      const value = t(key, vars);
+      return value === key
+        ? fallback.replace(/\{(\w+)\}/g, (_, k) => String(vars?.[k] ?? ''))
+        : value;
+    });
+  const canTranscribe = isTranscribableMediaMaterial({
+    format: detail.material.format,
+    medium: detail.material.provenance.medium,
+    name: detail.material.name,
+    sourcePath: detail.material.provenance.sourcePath,
+  });
   const projectPath = useAppStore((s) => s.currentProject?.path);
+  const showToast = useToastStore((s) => s.showToast);
+  const loadMaterialsList = useMaterialsStore((s) => s.loadMaterialsList);
   const { material } = detail;
   const { mediaEvidence, transcriptEvidence, parseNotes } = material.quality;
   const preloadedMapping =
@@ -314,6 +348,20 @@ export function MaterialMediaEvidenceSection({
           </div>
         )}
       </div>
+
+      {canTranscribe && (
+        <MaterialTranscribeControl
+          materialId={material.materialId}
+          projectPath={projectPath}
+          disabled={reingestDisabled}
+          onTranscribed={(res) => {
+            onTranscribed?.(res);
+            void loadMaterialsList(true);
+          }}
+          onNotify={onNotify ?? showToast}
+          tOr={resolveOr}
+        />
+      )}
 
       {parseNotes.length > 0 && (
         <ul className="materials-media-notes">

@@ -37,14 +37,14 @@ vi.mock('electron', () => ({
   },
   BrowserWindow: { getAllWindows: () => [{ webContents: { send: eventSend } }] },
 }));
-vi.mock('../main/ipc/pathGuard', () => ({
+vi.mock('@closure/shell-core/core/pathGuard', () => ({
   assertSafePath: vi.fn(),
   assertWritableSafePath: vi.fn(),
 }));
 // No database is used in this Git-only fixture; keep the shared teardown inside its mocked boundary.
-vi.mock('../main/db/index', () => ({ closeDb: () => undefined }));
-vi.mock('../main/logger', () => ({ getLogger: () => ({ warn: vi.fn() }) }));
-vi.mock('../main/ipc/toolNotify', () => ({
+vi.mock('@closure/storage-engine/db', () => ({ closeDb: () => undefined }));
+vi.mock('@closure/shell-core/logger', () => ({ getLogger: () => ({ warn: vi.fn() }) }));
+vi.mock('@closure/shell-core/core/toolNotify', () => ({
   notifyUI: vi.fn(),
   registerShadowWorkspaceNotifyChecker: vi.fn(),
 }));

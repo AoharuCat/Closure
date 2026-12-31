@@ -8,6 +8,7 @@ import {
   type VisualOperationProposal,
 } from '@closure/shared-contracts';
 import { useAppStore } from '../../shared/store/appStore';
+import { useVisualStudioStore } from '../store/visualStudioStore';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useToastStore } from '../../shared/store/toastStore';
 import { useModalStackRegistration, useModalStackStore } from '../../shared/store/modalStackStore';
@@ -74,6 +75,8 @@ import {
   resolveExportWritingRules,
   subscribeWritingRulesCache,
 } from '../../features/writing-rules/writingRulesApi';
+import { callDesktopOptional } from '../api/callDesktop';
+import { FieldError, InlineNotice } from './feedback';
 export { buildChapterHintMap };
 type ExportFormat = 'md' | 'txt' | 'docx' | 'pdf' | 'epub3';
 function downloadBlob(blob: Blob, filename: string) {
@@ -941,21 +944,17 @@ function ExportVisualHydrationGate({
 }
 
 export function ExportDialog({ open = true, onClose }: { open?: boolean; onClose: () => void }) {
-  const {
-    resolvedLocale,
-    project,
-    projectOpenEpoch,
-    novelChapters,
-    creativeFields,
-    visualAssets,
-    visualProposals,
-  } = useAppStore(
+  const { resolvedLocale, project, projectOpenEpoch, novelChapters, creativeFields } = useAppStore(
     useShallow((s) => ({
       resolvedLocale: s.resolvedLocale,
       project: s.currentProject,
       projectOpenEpoch: s.projectOpenEpoch,
       novelChapters: s.novelChapters,
       creativeFields: s.creativeFields,
+    })),
+  );
+  const { visualAssets, visualProposals } = useVisualStudioStore(
+    useShallow((s) => ({
       visualAssets: s.visualAssets,
       visualProposals: s.visualProposals,
     })),
@@ -1416,13 +1415,13 @@ export function ExportDialog({ open = true, onClose }: { open?: boolean; onClose
         ? buildExportVisualBindings({
             projectPath: original.path,
             projectCoverImage: liveStateForBindings.currentProject?.coverImage,
-            visualAssets: liveStateForBindings.visualAssets,
+            visualAssets: useVisualStudioStore.getState().visualAssets,
             creativeFields: liveStateForBindings.creativeFields as
               | Record<string, unknown>
               | undefined,
             novelChapters: liveStateForBindings.novelChapters ?? [],
             selectedChapters: chapters,
-            visualProposals: liveStateForBindings.visualProposals,
+            visualProposals: useVisualStudioStore.getState().visualProposals,
             formatVolumeNumber: exportLocaleLabels.formatVolumeNumber,
             publicOnlyRedaction: effectiveVisualOptions.publicOnlyRedaction,
           })
@@ -1556,7 +1555,7 @@ export function ExportDialog({ open = true, onClose }: { open?: boolean; onClose
           throw new Error(pdfRes?.error || 'manuscript-export:unknown');
         }
         if (pdfRes.outputPath) {
-          window.closureDesktop?.system?.showItemInFolder?.(pdfRes.outputPath);
+          callDesktopOptional('system', 'showItemInFolder', pdfRes.outputPath);
         }
       } else {
         // Legacy fallback when preload bridge lacks exportManuscriptPdf (e.g. DOM print boundary tests).
@@ -1620,8 +1619,12 @@ export function ExportDialog({ open = true, onClose }: { open?: boolean; onClose
             </DialogTitle>
             <DialogContent>
               <p>{t('export.saveBoundary')}</p>
-              {error && <p role="alert">{error}</p>}
-              {busy && <p role="status">{t(`export.phases.${phase}`)}</p>}
+              {error && <FieldError role="alert">{error}</FieldError>}
+              {busy && (
+                <InlineNotice intent="neutral" compact animated={false} role="status">
+                  {t(`export.phases.${phase}`)}
+                </InlineNotice>
+              )}
               {effectiveProfile === 'dual_track_hybrid' && (
                 <div
                   data-testid="export-dual-track-guard"
@@ -1808,9 +1811,15 @@ export function ExportDialog({ open = true, onClose }: { open?: boolean; onClose
                       </p>
                     )}
                     {preflightError && (
-                      <p style={{ margin: 0, color: 'var(--warning)' }} role="status">
+                      <InlineNotice
+                        intent="neutral"
+                        compact
+                        animated={false}
+                        style={{ margin: 0, color: 'var(--warning)' }}
+                        role="status"
+                      >
                         {preflightError}
-                      </p>
+                      </InlineNotice>
                     )}
                     {preflightReport && (
                       <div

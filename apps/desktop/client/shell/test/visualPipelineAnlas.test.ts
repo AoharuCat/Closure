@@ -12,7 +12,7 @@ import {
   createNovelAiAnlasBalanceReader,
   parseNovelAiSubscriptionResponse,
   type AnlasBalanceReadResult,
-} from '../main/imageStudio/visualPipelineService';
+} from '@closure/media-research/imageStudio/visualPipelineService';
 
 function makeNovelAiConfig(
   baseUrl = 'https://image.novelai.net',

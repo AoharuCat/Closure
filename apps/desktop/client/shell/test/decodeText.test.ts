@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decodeFileToUtf8 } from '../main/fs/decodeText';
+import { decodeFileToUtf8 } from '@closure/storage-engine/fs/decodeText';
 
 describe('decodeFileToUtf8', () => {
   it('returns empty string for an empty buffer', () => {

@@ -14,24 +14,13 @@
  * runProjectResets 直接调验证重置（worldStateSlice.test 谱）。
  */
 import { beforeEach, describe, expect, it } from 'vitest';
-import { create } from 'zustand';
-import {
-  createSettingSlice,
-  type SettingSlice,
-  type SettingViewState,
-} from '../src/shared/store/settingSlice';
+import { useSettingStore, type SettingViewState } from '../src/shared/store/settingStore';
+import { useAppStore } from '../src/shared/store/appStore';
 import { runProjectResets } from '../src/shared/store/resetRegistry';
 import { storage } from '../src/shared/store/storage';
 import { normalizeProjectPathForCompare } from '../src/shared/store/projectRunBusy';
 
-type TestState = SettingSlice & {
-  currentProject: { path: string } | null;
-};
-
-const useTestStore = create<TestState>()((...args) => ({
-  currentProject: null,
-  ...createSettingSlice(...args),
-}));
+const useTestStore = useSettingStore;
 
 const DEFAULT_VIEW: SettingViewState = {
   selectedCardId: null,
@@ -43,8 +32,8 @@ const PROJECT_A = { path: 'C:\\proj\\alpha' };
 const PROJECT_B = { path: '/proj/beta' };
 
 function seedProject(project: { path: string } | null) {
+  useAppStore.setState({ currentProject: project as never });
   useTestStore.setState({
-    currentProject: project,
     settingView: { ...DEFAULT_VIEW },
     settingViewHydratedPath: null,
   });

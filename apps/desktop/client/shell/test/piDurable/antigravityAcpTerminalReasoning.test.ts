@@ -20,29 +20,31 @@ const externalBoundaries = vi.hoisted(() => ({
     throw new Error('unexpected vector operation');
   }),
 }));
-vi.mock('../../main/db/sqliteVecVectorStore', () => ({
+vi.mock('@closure/storage-engine/db/sqliteVecVectorStore', () => ({
   SqliteVecVectorStore: { open: externalBoundaries.vectorOpen },
 }));
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  handleGenerateText: () => {
-    throw new Error('ACP terminal reasoning fixture forbids HTTP dispatch');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('ACP terminal reasoning fixture forbids HTTP dispatch');
-  },
-  resolveModel: () => {
-    throw new Error('ACP terminal reasoning fixture injects model resolution');
-  },
-}));
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    handleGenerateText: () => {
+      throw new Error('ACP terminal reasoning fixture forbids HTTP dispatch');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('ACP terminal reasoning fixture forbids HTTP dispatch');
+    },
+    resolveModel: () => {
+      throw new Error('ACP terminal reasoning fixture injects model resolution');
+    },
+  })),
+);
 vi.mock('../../main/ipc/toolExecution', () => ({
   handleToolExecute: () => {
     throw new Error('ACP terminal reasoning fixture forbids legacy executor');
   },
 }));
 
-import { _setModelConfigDirForTest } from '../../main/ipc/configIpc';
-import { createAntigravityAcpTurn } from '../../main/runtime/cliBridge/antigravityAcpTurn';
-import { registerCliProviderAdapter } from '../../main/runtime/cliBridge/providerRegistry';
+import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
+import { createAntigravityAcpTurn } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpTurn';
+import { registerCliProviderAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry';
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
@@ -50,7 +52,7 @@ import {
 import {
   createGatewayModels,
   mapTranscriptToWire,
-} from '../../main/runtime/piDurable/modelsGateway';
+} from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import { acpAgent, acpMemoryWire } from '../antigravityAcpFixture';
 import { rmBestEffort } from './piDurableFixture';
 

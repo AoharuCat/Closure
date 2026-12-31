@@ -3,6 +3,7 @@ import {
   formatEnhancedRuntimeError,
 } from '../api/enhancedGenerationRuntime';
 import { managedCodexErrorMessage } from '../model/managedCodexError';
+import { stripInternalChainNodePrefix, tryFormatChainNodeError } from './chainErrorDisplay';
 import { tryFormatModelTerminalError } from './modelRetryDisplay';
 
 export interface ModelAdmissionErrorRule {
@@ -120,25 +121,85 @@ export const BACKEND_ERROR_I18N: ReadonlyArray<{ match: RegExp; key: string; det
     detail: false,
   },
   {
+    match: /\bnative-enhanced-chapter-original-mismatch\b/i,
+    key: 'agent.errorNativeChapterOriginalMismatch',
+    detail: false,
+  },
+  {
     match: /^(?:native-enhanced-[a-z0-9:-]+|enhanced-generation:[a-z0-9:-]+)/i,
     key: 'enhancedRuntime.backendErrors.generic',
     detail: false,
   },
   {
+    match: /\bnative-one-shot-original-live-record-corrupt\b/i,
+    key: 'agent.errorNativeLiveRecordCorrupt',
+    detail: false,
+  },
+  {
+    match: /\bnative-one-shot-original-[a-z0-9-]+\b/i,
+    key: 'agent.errorNativeOriginal',
+    detail: false,
+  },
+  {
+    match: /\bnative-chapter-checkpoint-(?:current-unavailable|terminal)\b/i,
+    key: 'agent.errorNativeCheckpointCurrentUnavailable',
+    detail: false,
+  },
+  {
+    match: /\b(?:unanswered:\s*domain-wait:\s*)?writer-tool-errors:three-consecutive-rounds\b/i,
+    key: 'agent.errorWriterToolThreeConsecutiveRounds',
+    detail: false,
+  },
+  {
+    match: /\bchapter_chain_terminal_error\b|\bnative-chapter-checkpoint-[a-z0-9-]+\b/i,
+    key: 'agent.errorChainResumeRefused',
+    detail: false,
+  },
+  {
+    match: /\bchapter chain resume refused\b/i,
+    key: 'agent.errorChainResumeRefused',
+    detail: false,
+  },
+  {
+    match: /\badmission-authority\s*\(\s*policy-denied\s*\)/i,
+    key: 'agent.errorAdmissionPolicyDenied',
+    detail: false,
+  },
+  {
+    match: /\badmission-authority\s*\(\s*conversation-cancelled\s*\)/i,
+    key: 'agent.errorAuthorityRevoked',
+    detail: false,
+  },
+  {
+    match: /\badmission-authority\s*\(\s*[a-z0-9-]+\s*\)/i,
+    key: 'agent.errorAdmissionPolicyDenied',
+    detail: false,
+  },
+  {
+    match: /\bnative child run aborted\b/i,
+    key: 'agent.errorNativeChildRunAborted',
+    detail: false,
+  },
+  {
+    match: /\bpre-write consultation timed out\b/i,
+    key: 'agent.errorPreWriteConsultationTimedOut',
+    detail: false,
+  },
+  {
     match:
-      /\bnative-(?:chapter-)?source-(?:project-document-drift|document-semantic-mismatch|[a-z0-9-]*drift)\b/i,
+      /\bnative-(?:(?:chapter|setting|profile)-source|source(?:-update)?)-(?:project-document-drift|document-semantic-mismatch|(?:[a-z0-9-]+-)?drift)\b/i,
     key: 'agent.errorNativeDocumentDrift',
     detail: false,
   },
   {
-    match: /^native-(?:chapter-)?source-(?!occurrence-unsettled\b)[a-z-]+/,
+    match: /\bnative-(?:chapter-)?source-(?!occurrence-unsettled\b)[a-z-]+/,
     key: 'agent.errorNativeSource',
     detail: false,
   },
-  { match: /^native-operation-budget[a-z-]*/, key: 'agent.errorNativeBudget', detail: false },
-  { match: /^native-chapter-operation[:-]/, key: 'agent.errorNativeChapter', detail: false },
+  { match: /\bnative-operation-budget[a-z-]*/, key: 'agent.errorNativeBudget', detail: false },
+  { match: /\bnative-chapter-operation[:-]/, key: 'agent.errorNativeChapter', detail: false },
   {
-    match: /^native-operation(?!-tool-effect-unknown\b)[:-]/,
+    match: /\bnative-operation(?!-tool-effect-unknown\b)[:-]/,
     key: 'agent.errorNativeOriginal',
     detail: false,
   },
@@ -150,6 +211,21 @@ export const BACKEND_ERROR_I18N: ReadonlyArray<{ match: RegExp; key: string; det
     detail: false,
   },
   { match: /read-context-chapter-unresolved/, key: 'agent.errorChapterUnresolved', detail: false },
+  {
+    match: /\bread-context-invalid-selection\b/i,
+    key: 'agent.errorReadContextInvalidSelection',
+    detail: false,
+  },
+  {
+    match: /\bread-context-character-subject-unstable\b/i,
+    key: 'agent.errorReadContextCharacterUnstable',
+    detail: false,
+  },
+  {
+    match: /\bread-context-[a-z0-9-]+\b/i,
+    key: 'agent.errorReadContextUnresolved',
+    detail: false,
+  },
   { match: /chatgpt-plan-nonretryable/, key: 'agent.errorChatgptPlanInterrupted', detail: false },
   { match: /\breauth-required\b/i, key: 'agent.errorChatgptReauthRequired', detail: false },
   { match: /\bplan-not-authorized\b/i, key: 'agent.errorChatgptPlanNotAuthorized', detail: false },
@@ -268,23 +344,26 @@ export const BACKEND_ERROR_I18N: ReadonlyArray<{ match: RegExp; key: string; det
 ];
 
 export function renderAgentErrorMessage(error: string, t: (key: string) => string): string {
-  const managed = managedCodexErrorMessage(error, t);
+  const cleaned = stripInternalChainNodePrefix(error);
+  const managed = managedCodexErrorMessage(cleaned, t);
   if (managed) return managed;
-  const enhancedCode = extractEnhancedRuntimeControlErrorCode(error);
+  const enhancedCode = extractEnhancedRuntimeControlErrorCode(cleaned);
   if (enhancedCode) return formatEnhancedRuntimeError(enhancedCode, t);
-  const mapped = BACKEND_ERROR_I18N.find((m) => m.match.test(error));
+  const chainErr = tryFormatChainNodeError(cleaned, t);
+  if (chainErr) return chainErr;
+  const mapped = BACKEND_ERROR_I18N.find((m) => m.match.test(cleaned));
   if (mapped) {
     if (mapped.detail === false) return t(mapped.key);
-    const detail = error.replace(mapped.match, '').replace(/^['"]|['"]$/g, '');
+    const detail = cleaned.replace(mapped.match, '').replace(/^['"]|['"]$/g, '');
     return detail ? `${t(mapped.key)}（${detail}）` : t(mapped.key);
   }
-  const friendlyModelErr = tryFormatModelTerminalError(error, t);
+  const friendlyModelErr = tryFormatModelTerminalError(cleaned, t);
   if (friendlyModelErr) return friendlyModelErr;
-  if (!error.startsWith('agent.')) return error;
-  const sep = error.indexOf(': ');
-  if (sep === -1) return t(error);
-  const key = error.slice(0, sep);
-  const detail = error.slice(sep + 2);
+  if (!cleaned.startsWith('agent.')) return cleaned;
+  const sep = cleaned.indexOf(': ');
+  if (sep === -1) return t(cleaned);
+  const key = cleaned.slice(0, sep);
+  const detail = cleaned.slice(sep + 2);
   return `${t(key)}: ${detail}`;
 }
 

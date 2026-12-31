@@ -6,19 +6,23 @@ import {
   resolveModelInfo,
   googleCredentialSelectionSchema,
   type GoogleConnection,
+  type RequestTimeoutPolicy,
 } from '@closure/shared-contracts';
 import { Button, FluentIcon, Input, Select } from '../../shared/components/fluent';
 import { SettingsCard } from '../../shared/components/settings/SettingsCard';
+import { RequestTimeoutField } from './RequestTimeoutField';
 import { emptyModelDefaults, emptyModelPricing, type KeyDraft } from './utils';
 import { selectGoogleCredential } from '../../shared/api/google';
 import { resolveSecretVaultErrorMessage } from '../../shared/utils/secretVaultError';
+import { FieldError, InlineNotice } from '../../shared/components/feedback';
 
 type Props = {
   draft: KeyDraft;
   onChange: (change: Partial<KeyDraft>) => void;
-  t: (key: string) => string;
+  requestTimeoutPolicy?: RequestTimeoutPolicy;
+  t: (key: string, vars?: Record<string, string | number>) => string;
 };
-export function GoogleConnectionSection({ draft, onChange, t }: Props) {
+export function GoogleConnectionSection({ draft, onChange, requestTimeoutPolicy, t }: Props) {
   const [error, setError] = useState('');
   const [modelId, setModelId] = useState('');
   const [importing, setImporting] = useState(false);
@@ -97,7 +101,7 @@ export function GoogleConnectionSection({ draft, onChange, t }: Props) {
   };
   return (
     <>
-      <p role="status">
+      <InlineNotice intent="neutral" compact animated={false} role="status">
         {t(
           channel === 'vertex'
             ? 'settings.googleVertexNote'
@@ -105,7 +109,7 @@ export function GoogleConnectionSection({ draft, onChange, t }: Props) {
               ? 'settings.googleStudioNote'
               : 'settings.googleDeveloperNote',
         )}
-      </p>
+      </InlineNotice>
       {field('settings.googleIdentity', google.identity, (identity) => update({ identity }))}
       {google.channel === 'vertex' ? (
         <>
@@ -231,7 +235,14 @@ export function GoogleConnectionSection({ draft, onChange, t }: Props) {
           />
         </SettingsCard>
       ) : null}
-      {error ? <p role="alert">{error}</p> : null}
+      {error ? <FieldError role="alert">{error}</FieldError> : null}
+      <RequestTimeoutField
+        draft={draft}
+        onChange={onChange}
+        requestTimeoutPolicy={requestTimeoutPolicy}
+        t={t}
+        showIcon
+      />
       <SettingsCard
         icon={<FluentIcon name="edit" />}
         header={t('settings.googleAddModel')}

@@ -37,19 +37,19 @@ import {
   type VisualStylePack,
 } from '@closure/shared-contracts';
 import { VISUAL_STUDIO_EVENT_CHANNELS } from '@closure/shared-contracts/contracts/channels';
-import { getDb } from '../db/index';
-import { assertSafePath, assertWithinProject } from '../ipc/pathGuard';
+import { getDb } from '@closure/storage-engine/db';
+import { assertSafePath, assertWithinProject } from '@closure/shell-core/core/pathGuard';
 import {
   isVisualStylePackAdultOnly,
   lookupProjectIdByDir,
   normalizeVisualPathKey,
-} from '../ipc/visualDirectorAuthHelpers';
+} from '@closure/media-research/imageStudio/visualDualTrackGuard';
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
   resolveSenderWatchedProjectDirSafe,
   type ResolveMainProjectRatingTrackOptions,
-} from '../ipc/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 
 const MAX_MIRRORED_PROJECTS = 16;
 const MAX_CHAR_POINTS = 12;

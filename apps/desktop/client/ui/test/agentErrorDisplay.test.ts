@@ -1,5 +1,10 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { humanizeToolErrorSlug } from '../src/features/agent-panel/toolMeta';
+import {
+  humanizeToolErrorSlug,
+  isToolErrorOutput,
+  toolSummary,
+} from '../src/features/agent-panel/toolMeta';
+import { humanizeOutcomeErrorLine } from '../src/features/writing/chainOutcomeProjection';
 import enAgentRaw from '../src/shared/i18n/en-US/agent.yaml?raw';
 import { _seedI18nMessagesForTest, translate } from '../src/shared/i18n/useI18n';
 import zhAgentRaw from '../src/shared/i18n/zh-CN/agent.yaml?raw';
@@ -342,5 +347,176 @@ describe('model admission error classification', () => {
       expect(humanizeToolErrorSlug(specialized, tZh)).toBe(tZh('agent.errorAuthorityRevoked'));
       expect(humanizeToolErrorSlug(specialized, tEn)).toBe(tEn('agent.errorAuthorityRevoked'));
     }
+  });
+
+  it('localizes native-*-source-*drift and read-context-* codes without leaking raw English slugs', () => {
+    for (const raw of [
+      'native-setting-source-drift',
+      'native-profile-source-drift',
+      'native-source-update-source-drift',
+      'native-source-update-chapter-drift',
+      'native-source-update-project-drift',
+      'native-source-update-world-drift',
+      'native-chapter-source-world-drift',
+    ]) {
+      const zh = renderAgentErrorMessage(raw, tZh);
+      const en = renderAgentErrorMessage(raw, tEn);
+      expect(zh).toBe(tZh('agent.errorNativeDocumentDrift'));
+      expect(en).toBe(tEn('agent.errorNativeDocumentDrift'));
+      expect(zh).not.toContain(raw);
+      expect(en).not.toContain(raw);
+    }
+
+    expect(renderAgentErrorMessage('read-context-character-subject-unstable', tZh)).toBe(
+      tZh('agent.errorReadContextCharacterUnstable'),
+    );
+    expect(renderAgentErrorMessage('read-context-character-subject-unstable', tEn)).toBe(
+      tEn('agent.errorReadContextCharacterUnstable'),
+    );
+    expect(renderAgentErrorMessage('read-context-invalid-selection', tZh)).toBe(
+      tZh('agent.errorReadContextInvalidSelection'),
+    );
+    expect(renderAgentErrorMessage('read-context-custom-gap', tZh)).toBe(
+      tZh('agent.errorReadContextUnresolved'),
+    );
+    expect(renderAgentErrorMessage('read-context-custom-gap', tZh)).not.toContain(
+      'read-context-custom-gap',
+    );
+  });
+
+  it('Fix Wave #14: localizes admission-authority, corrupt live record, chapter mismatch, resume refused, child run aborted, and pre-write consultation timeout without leaking English slugs', () => {
+    const cases: Array<[string, string]> = [
+      ['admission-authority(policy-denied)', 'agent.errorAdmissionPolicyDenied'],
+      ['admission-authority(conversation-cancelled)', 'agent.errorAuthorityRevoked'],
+      ['admission-authority(owner-unavailable)', 'agent.errorAdmissionPolicyDenied'],
+      ['admission-authority(run-budget-exhausted)', 'agent.errorAdmissionPolicyDenied'],
+      ['native-one-shot-original-live-record-corrupt', 'agent.errorNativeLiveRecordCorrupt'],
+      ['native-enhanced-chapter-original-mismatch', 'agent.errorNativeChapterOriginalMismatch'],
+      ['chapter chain resume refused: invalid snapshot', 'agent.errorChainResumeRefused'],
+      ['chapter_chain_terminal_error: snapshot invalidated', 'agent.errorChainResumeRefused'],
+      ['native-chapter-checkpoint-corrupt', 'agent.errorChainResumeRefused'],
+      ['native-chapter-checkpoint-missing', 'agent.errorChainResumeRefused'],
+      [
+        'chapter_chain_terminal_error: native-enhanced-chapter-original-mismatch',
+        'agent.errorNativeChapterOriginalMismatch',
+      ],
+      [
+        'chapter_chain_terminal_error: native-one-shot-original-live-record-corrupt',
+        'agent.errorNativeLiveRecordCorrupt',
+      ],
+      ['native child run aborted', 'agent.errorNativeChildRunAborted'],
+      ['pre-write consultation timed out', 'agent.errorPreWriteConsultationTimedOut'],
+      [
+        'native-chapter-checkpoint-current-unavailable',
+        'agent.errorNativeCheckpointCurrentUnavailable',
+      ],
+      ['native-chapter-checkpoint-terminal', 'agent.errorNativeCheckpointCurrentUnavailable'],
+      [
+        'admission-authority(policy-denied): native-chapter-checkpoint-current-unavailable',
+        'agent.errorNativeCheckpointCurrentUnavailable',
+      ],
+      [
+        'admission-authority(policy-denied): native-chapter-checkpoint-terminal',
+        'agent.errorNativeCheckpointCurrentUnavailable',
+      ],
+      [
+        'admission-authority(policy-denied): native-chapter-checkpoint-corrupt',
+        'agent.errorChainResumeRefused',
+      ],
+      [
+        'admission-authority(policy-denied): native-one-shot-original-live-record-corrupt',
+        'agent.errorNativeLiveRecordCorrupt',
+      ],
+      [
+        '链段续跑失败: native-chapter-checkpoint-terminal',
+        'agent.errorNativeCheckpointCurrentUnavailable',
+      ],
+      [
+        'unanswered: domain-wait: writer-tool-errors:three-consecutive-rounds',
+        'agent.errorWriterToolThreeConsecutiveRounds',
+      ],
+      [
+        'writer-tool-errors:three-consecutive-rounds',
+        'agent.errorWriterToolThreeConsecutiveRounds',
+      ],
+    ];
+    for (const [raw, key] of cases) {
+      const zh = renderAgentErrorMessage(raw, tZh);
+      const en = renderAgentErrorMessage(raw, tEn);
+      expect(zh).toBe(tZh(key));
+      expect(en).toBe(tEn(key));
+      expect(zh).not.toContain(raw);
+      expect(zh).not.toMatch(
+        /\b(policy-denied|conversation-cancelled|owner-unavailable|corrupt|mismatch|aborted|timed out|refused|chapter_chain_terminal_error|native-chapter-checkpoint|writer-tool-errors)\b/i,
+      );
+    }
+
+    for (const raw of [
+      'admission-authority(policy-denied): native-chapter-checkpoint-current-unavailable',
+      'admission-authority(policy-denied): native-chapter-checkpoint-terminal',
+    ]) {
+      expect(renderNativeOutcomeErrorMessage(raw, tZh)).toBe(
+        tZh('agent.errorNativeCheckpointCurrentUnavailable'),
+      );
+      expect(renderNativeOutcomeErrorMessage(raw, tEn)).toBe(
+        tEn('agent.errorNativeCheckpointCurrentUnavailable'),
+      );
+      expect(humanizeOutcomeErrorLine(`节点失败：${raw}`, tZh)).toBe(
+        `节点失败：${tZh('agent.errorNativeCheckpointCurrentUnavailable')}`,
+      );
+    }
+  });
+
+  it('Fix Wave #32 (B-B1): localizes Chapter chain failed native-chapter-operation and native-one-shot-original slugs everywhere without leaking raw English', () => {
+    const cases: Array<[string, string]> = [
+      [
+        'Chapter chain failed: native-chapter-operation:checkpoint-original-unavailable',
+        'agent.errorNativeChapter',
+      ],
+      [
+        'Chapter chain failed: native-one-shot-original-live-origin-memo-mismatch',
+        'agent.errorNativeOriginal',
+      ],
+      [
+        'Chapter chain failed: native-one-shot-original-live-record-corrupt',
+        'agent.errorNativeLiveRecordCorrupt',
+      ],
+      [
+        'Chapter chain failed: native-chapter-checkpoint-current-unavailable',
+        'agent.errorNativeCheckpointCurrentUnavailable',
+      ],
+      ['Chapter chain failed: native-chapter-checkpoint-corrupt', 'agent.errorChainResumeRefused'],
+      ['Chapter chain failed: native-operation-budget-exhausted', 'agent.errorNativeBudget'],
+      ['Chapter chain failed: native-chapter-source-missing', 'agent.errorNativeSource'],
+      ['Chapter chain failed: native-operation:unexpected-state', 'agent.errorNativeOriginal'],
+      [
+        '<harness>\n[error] Chapter chain failed: native-chapter-operation:checkpoint-original-unavailable\n</harness>',
+        'agent.errorNativeChapter',
+      ],
+    ];
+    for (const [raw, key] of cases) {
+      expect(isToolErrorOutput(raw)).toBe(true);
+      const zh = renderAgentErrorMessage(raw, tZh);
+      const en = renderAgentErrorMessage(raw, tEn);
+      expect(zh).toBe(tZh(key));
+      expect(en).toBe(tEn(key));
+      expect(humanizeToolErrorSlug(raw, tZh)).toBe(zh);
+      expect(humanizeToolErrorSlug(raw, tEn)).toBe(en);
+      expect(zh).not.toMatch(
+        /Chapter chain failed|native-chapter-operation|native-one-shot-original|native-chapter-checkpoint|native-operation|native-chapter-source/i,
+      );
+      expect(en).not.toMatch(
+        /Chapter chain failed|native-chapter-operation|native-one-shot-original|native-chapter-checkpoint|native-operation|native-chapter-source/i,
+      );
+    }
+    expect(
+      toolSummary(
+        {
+          toolName: 'write_chapter',
+          output: 'Chapter chain failed: native-chapter-operation:checkpoint-original-unavailable',
+        },
+        tZh,
+      ),
+    ).toBe(tZh('agent.errorNativeChapter'));
   });
 });

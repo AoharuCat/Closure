@@ -57,8 +57,8 @@ vi.mock('@closure/model-protocols', async (importOriginal) => ({
   generateEmbeddings: vi.fn(),
 }));
 
-import { closeDb, getDb } from '../main/db/index';
-import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { resetSqliteVecState } from '@closure/storage-engine/db/sqliteVecLoader';
 import {
   carryoverDeconChapterFacts,
   computeChapterContentHash,
@@ -78,22 +78,22 @@ import {
   upsertDeconProduct,
   upsertDeconReport,
   upsertDeconReview,
-} from '../main/db/closure-decon';
-import { ensureDeconSchemaMigrations } from '../main/db/closureDeconMigrations';
+} from '@closure/storage-engine/db/closure-decon';
+import { ensureDeconSchemaMigrations } from '@closure/storage-engine/db/closureDeconMigrations';
 import {
   captureNativeOperation,
   readNativeOperationCapture,
-} from '../main/runtime/piDurable/nativeOperation';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { resolveModel } from '../main/ipc/modelGatewayIpc';
 import { resolveTaskModel } from '@closure/desktop-agent';
 import { prepareDeconNativeOperation } from '../main/decon/deconNativeOperation';
-import { installDeconLlmCore } from '../main/decon/deconLlmCore';
+import { installDeconLlmCore } from '@closure/creative-domains/decon/deconLlmCore';
 // namespace 面：CR-12 用 vi.spyOn 模拟闸门行初始化中途失败（mirror closureChainIpc 对
 // projectWriteLock 的 spyOn 先例——Vite transform 下具名导入经同一模块对象路由，spy 可拦截）。
-import * as closureDeconDb from '../main/db/closure-decon';
-import { listDeconCanonEntries } from '../main/db/closure-canon';
+import * as closureDeconDb from '@closure/storage-engine/db/closure-decon';
+import { listDeconCanonEntries } from '@closure/storage-engine/db/closure-canon';
 import { upsertMaterialRow } from '../main/db/materialIndexer';
-import { estimateDeconCost } from '../main/decon/deconBudget';
+import { estimateDeconCost } from '@closure/creative-domains/decon/deconBudget';
 import { reconcileStaleDeconJobsOnStartup } from '../main/decon/deconJob';
 import { createDeconQuerySliceHandlers, type DeconQuerySliceDeps } from '../main/ipc/deconQueryIpc';
 import { createDeconEntityOverrideHandlers } from '../main/ipc/deconEntityOverrideIpc';
@@ -102,7 +102,7 @@ import {
   installDeconLlmCoreProduction,
   __clearDeconLlmCoreForTest,
   type DeconGenerateText,
-} from '../main/decon/deconLlmCore';
+} from '@closure/creative-domains/decon/deconLlmCore';
 import {
   buildDeconPhaseSteps,
   runDeconPassSequence,
@@ -110,8 +110,8 @@ import {
   type DeconPhaseStep,
 } from '../main/ipc/deconIpc';
 import { createDeconIpcHandlers, type DeconIpcHandlers } from '../main/ipc/deconIpc';
-import { registerInflightDeconPipeline } from '../main/decon/deconInflight';
-import { __setNativeRoutingPortsForTest } from '../main/runtime/piDurable/nativeOneShotRouting';
+import { registerInflightDeconPipeline } from '@closure/creative-domains/decon/deconInflight';
+import { __setNativeRoutingPortsForTest } from '@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting';
 import type { NativeDialoguePorts } from '@closure/shared-contracts';
 import { createMaterialIpcHandlers } from '../main/ipc/materialIpc';
 import { composeDerivedText, splitParagraphBlocks } from '../main/ipc/toolHandlers/materialIngest';

@@ -49,12 +49,15 @@ export {
   type ToolEffectEvidence,
   type NativeTurnReference,
 } from './types';
-export { drainPendingLeaderWakeupsForProject } from './runtime/workflow/childAndBgRuntime';
+export { drainPendingLeaderWakeupsForProject } from './runtime/workflow/leaderWakeupQueue';
 export {
   getSession as getAgentSession,
   updateStatus as updateSessionStatus,
   updateSessionTitle,
+  addMessageAwaited,
+  flushSessionTranscript,
   type UpdateSessionTitleResult,
+  type AddMessageAwaitedOutcome,
 } from './agent/session';
 export {
   setSessionTitleModelResolver,
@@ -73,6 +76,7 @@ export {
   type SessionTitleModelResolver,
   type SessionTitleSlot,
 } from './agent/sessionAutoTitle';
+export { generate, setGenerateTextFn } from './provider/ipc-provider';
 export type {
   GenerateTextFn,
   GenerateTextRequest,
@@ -80,8 +84,8 @@ export type {
   GenerateTextCallbacks,
   GenerateTextUsage,
 } from './provider/ipc-provider';
+export { setExecuteToolFn, makeAdhocProxyTool } from './tool/remote';
 export type { ExecuteToolFn } from './tool/remote';
-export { setGenerateTextFn } from './provider/ipc-provider';
 export {
   setBridgeTurnFn,
   setAgyBridgeModeResolver,
@@ -199,8 +203,6 @@ export type {
   PendingProtocolCall,
   PairingAnomaly,
 } from './agent/sessionTranscriptSink';
-export { addMessageAwaited, flushSessionTranscript } from './agent/session';
-export type { AddMessageAwaitedOutcome } from './agent/session';
 export {
   setDurableRunBridge,
   getDurableRunBridge,
@@ -219,9 +221,7 @@ export type { RunSnapshot } from './contracts/run';
 export { summarizeRunSnapshot } from './runtime/chainRunner';
 export { CHAPTER_CHECKPOINT_STAGES } from './nodes/chapter-checkpoint-stages';
 export { RunStateStore } from './runtime/runState';
-export { generate } from './provider/ipc-provider';
-export { setExecuteToolFn } from './tool/remote';
-export { setPromptsBaseDir } from './prompt/agentPrompt';
+export { setPromptsBaseDir, loadAgentPrompt } from './prompt/agentPrompt';
 export { setBundledSkillsRoots, listMethodologies } from './skill/catalog';
 export {
   checkMethodologyConsistency,
@@ -237,8 +237,6 @@ export {
   assignmentFallbackChain,
   assignmentContextWindowTokens,
   assignmentThinkingKind,
-} from './runtime/taskModelRouting';
-export {
   setModelPoolResolver,
   setModelPoolCatalogResolver,
   resolvePool,
@@ -247,9 +245,7 @@ export {
 export { setContextPolicyProvider, readContextPolicy } from './runtime/contextPolicy';
 export { registerBuiltinTools } from './tool/builtin';
 export { registry, getLocalToolDefinition } from './tool/registry';
-export { makeAdhocProxyTool } from './tool/remote';
-export { createQuestionChannel } from './runtime/questionChannel';
-export type { PendingQuestionChannel } from './runtime/questionChannel';
+export { createQuestionChannel, type PendingQuestionChannel } from './runtime/questionChannel';
 export type { ToolContext, ChildStreamEvent, SkillExecutorRef, ToolResult } from './types';
 export type { AgyBridgeNoticeData } from './types';
 export {
@@ -268,22 +264,29 @@ export {
 export {
   formatStorySyncChapterLabel,
   STORY_SYNC_REVIEW_CAP,
-  parseArcAuditOutput,
-  prepareChapterChainSession,
+} from './tool/writeChapter/storySyncAndSuspension';
+export { prepareChapterChainSession } from './tool/writeChapter/prepareChainSession';
+export {
   loadChainProjectInput,
   projectCharacterGraphEdges,
   isAuthorizedDirectWriteMode,
-  setTextModelReadinessProbe,
-  type TextModelReadinessProbe,
   type LoadedChainProjectInput,
   type ProjectedCharacterGraphEdge,
-  type PreparedChapterChainBase,
-  type PrepareChapterChainSessionInput,
-  type PrepareChapterChainSessionResult,
-} from './tool/write-chapter';
+} from './tool/writeChapter/paramsAndProjectInput';
+export {
+  setTextModelReadinessProbe,
+  type TextModelReadinessProbe,
+} from './tool/writeChapter/preWriteValveInput';
+export type {
+  PreparedChapterChainBase,
+  PrepareChapterChainSessionInput,
+  PrepareChapterChainSessionResult,
+} from './tool/writeChapter/prepareSessionContext';
 export {
   appendSessionStateNote,
   buildSessionStateSnapshot,
+} from './runtime/workflow/sessionStateNote';
+export {
   clearInjectedRuntimeIncidentIds,
   registerPendingInquiryBranchesProvider,
   registerRuntimeIncidentAgentHooks,
@@ -293,11 +296,14 @@ export {
   type RuntimeIncidentAgentHooks,
   type RuntimeIncidentSessionSummary,
   type RuntimeIncidentsProvider,
-} from './runtime/workflow/sessionStateNote';
+} from './runtime/workflow/sessionStateProvidersAndRadar';
 export { applyEditedDraft, recountDraftWordCount } from './nodes/chapter-nodes';
-export { readStyleCardBody, buildStyleContext } from './tool/style-card';
-export { parseStyleSections } from './tool/style-card';
-export type { StyleSectionKey } from './tool/style-card';
+export {
+  readStyleCardBody,
+  buildStyleContext,
+  parseStyleSections,
+  type StyleSectionKey,
+} from './tool/style-card';
 export {
   getLintEngine,
   aggregateFullReport,
@@ -327,7 +333,6 @@ export {
   worldExtractionPromptVariables,
   worldEventWriteRequest,
 } from './nodes/world-extractor-node';
-export { loadAgentPrompt } from './prompt/agentPrompt';
 export * from './prompt/template';
 export * from './runtime/columnarKvPromptEncoder';
 export * from './context/steppedSlidingWindow';
@@ -401,6 +406,8 @@ export {
   CLOSURE_ENGINEER_TEMPLATE_PROMPT,
   sanitizePersonaQuirksFromText,
   sanitizePersonaQuirksFromPayload,
+  shouldSanitizeToolArgs,
+  PERSONA_SANITIZED_TOOL_IDS,
 } from './prompt/leaderPersona';
 export type {
   LeaderPersonaConfigInput,
@@ -439,8 +446,8 @@ export {
   M2_STRICT_ONESHOT_ROLES,
   M2_ZERO_TOOL_ISOLATED_ROLES,
   classifyM2RoleAccess,
+  type M2RoleAccessMode,
 } from './agent/agentDefinitions';
-export type { M2RoleAccessMode } from './agent/agentDefinitions';
 
 export {
   buildVisualCanonAuditContext,
@@ -566,7 +573,7 @@ export {
   TOOL_DISCOVERY_ALIASES,
   inferAutoExpandedDisclosureTools,
 } from './tool/progressiveDisclosure';
-export type { LiveStudioDraftBriefSummary } from './runtime/workflow/types';
+export type { LiveStudioDraftBriefSummary } from './runtime/workflow/types/sessionInputTypes';
 
 export {
   createAgentPathologyGuards,
@@ -594,14 +601,14 @@ export type {
 export {
   RuntimeThreePointTrace,
   getSharedRuntimeThreePointTrace,
-} from './runtime/workflow/eventsAndGuards';
+} from './runtime/workflow/runtimeThreePointTrace';
 export type {
   ThreePointTraceStage,
   ThreePointTraceOutcome,
   ThreePointTraceEvent,
   ThreePointTraceCallRecord,
   RuntimeThreePointTraceOptions,
-} from './runtime/workflow/eventsAndGuards';
+} from './runtime/workflow/runtimeThreePointTrace';
 export {
   SKILL_PROMPT_DESC_LIMIT,
   truncateSkillPromptDescription,
@@ -660,37 +667,9 @@ export {
 } from './runtime/storyContextCompiler';
 export { loadSafeAtlasPreloadSync } from './nodes/world-sim-precheck';
 export {
-  DRAFT_SIDE_NOTES_ARTIFACT_KEY,
-  TAVERN_CAMERA_DIMENSION_SLOTS,
-  TAVERN_NEGOTIABLE_SLOTS_BY_ROLE,
-  TAVERN_PROSE_NEGOTIABLE_SLOTS,
-  TAVERN_PROTECTED_CORE_SLOTS,
-  TAVERN_RELAXED_AUDIT_DIMENSIONS_ARTIFACT_KEY,
-  TAVERN_SOVEREIGNTY_ARTIFACT_KEY,
-  buildPureProseDraftRetryPrompt,
-  buildPureProsePhase2FormatLines,
-  buildStyleYieldAuditNotice,
-  hasRelaxedProseScaleDimensions,
-  isProtectedCoreSlot,
-  isPureProsePhase2Active,
-  normalizeMutedClosureSlotsInput,
-  normalizeNegotiableClosureSlot,
-  parsePureProsePhase2Output,
-  readTavernSovereigntyFromArtifacts,
-  resolveEffectiveRelaxedAuditDimensions,
-  resolveMutedClosureSlots,
-  resolveRelaxedAuditDimensionsFromArtifacts,
-  rewritePureProseOutputDirectiveInPrefix,
-  type ParsedPureProsePhase2Output,
-  type TavernCameraDimensionSlot,
-  type TavernNegotiableSlotId,
-  type TavernProtectedCoreSlotId,
-  type TavernPureProseSideNote,
-  type TavernSovereigntyRuntimeOptions,
-} from './runtime/tavernSovereignty';
-export {
   ATLAS_READ_TOOL_IDS,
   atlasAgentReadSchemas,
   type AtlasAgentView,
   type AtlasReadToolId,
 } from './tool/atlas-tools';
+export * from './authorialExports';

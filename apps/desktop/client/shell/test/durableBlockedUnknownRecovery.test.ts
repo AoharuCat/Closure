@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }),
 }));
 
@@ -43,19 +43,22 @@ import {
 import {
   deriveTargetResources,
   isProvablySideEffectFreeHistoricalFalsePositive,
-} from '../main/runtime/piDurable/gatewayReconcile';
+} from '@closure/pi-runtime-host/runtime/piDurable/gatewayReconcile';
 import {
   listBlockedGatewayClaimsForProject,
   releaseBlockedGatewayClaimForProject,
 } from '../main/runtime/gatewayClaimsService';
-import { sealProjectWritesForRestore } from '../main/fs/projectWriteLock';
-import type { NativeRestoreWriteOwner } from '../main/runtime/piDurable/nativeRestoreAuthorWrite';
+import { sealProjectWritesForRestore } from '@closure/storage-engine/fs/projectWriteLock';
+import type { NativeRestoreWriteOwner } from '@closure/pi-runtime-host/runtime/piDurable/nativeRestoreAuthorWrite';
 import { registerGatewayClaimsIpc } from '../main/ipc/gatewayClaimsIpc';
 import {
   registerShowcaseSenderProjectResolver,
   SHOWCASE_SANDBOX_SUBDIR,
-} from '../main/ipc/showcaseExecutionPolicy';
-import { allowWritableProjectRoot, revokeWritableProjectRoot } from '../main/ipc/pathGuard';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
+import {
+  allowWritableProjectRoot,
+  revokeWritableProjectRoot,
+} from '@closure/shell-core/core/pathGuard';
 import { sqliteUsable } from './durableStoreTestHarness';
 
 describe('PiDurable 1.6.0 blocked-unknown recovery & pre-dispatch anchored invariants', () => {

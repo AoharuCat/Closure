@@ -6,7 +6,7 @@
 import os from 'node:os';
 import path from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { initProjectsRoot } from '../main/ipc/pathGuard';
+import { initProjectsRoot } from '@closure/shell-core/core/pathGuard';
 import { resolveCreateParent } from '../main/ipc/projectParentPolicy';
 
 describe('resolveCreateParent（create-directory 无静默回退）', () => {

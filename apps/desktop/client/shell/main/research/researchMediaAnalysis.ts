@@ -18,18 +18,17 @@ import {
 } from '@closure/shared-contracts/contracts/media-evidence';
 import { getMaterialRow } from '../db/materialIndexer';
 import { listCraftTerms } from '../db/closureCraftTermRepository';
-import { assertWithinProject } from '../ipc/pathGuard';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
 import type { ToolHandlerContext, ToolExecuteResponse } from '../ipc/toolHandlers/types';
 import { qualifyToolImageReferences } from '../ipc/toolImageReferences';
 import { effectApplied } from '../ipc/toolHandlers/effectEvidence';
-import { stageMediaCraftCandidatesForReview } from '../ipc/toolHandlers/craftDistillPipeline';
-import {
-  captureCraftMediaSourceGuard,
-  videoCraftEvidence,
-  webCraftEvidence,
-} from '../ipc/toolHandlers/craftMediaEvidence';
-import { readNativeToolImageDeliveryForProject } from '../runtime/piDurable/dialogueHostRegistry';
-import { withNativeReadonlySnapshot } from '../runtime/piDurable/nativeReadonlySnapshot';
+import { getPiDurableHostPorts } from '@closure/shell-core/core/piDurableHostPorts';
+import type { readNativeToolImageDeliveryForProject as ReadNativeToolImageDeliveryFn } from '../runtime/piDurable/dialogueHostRegistry';
+import { readNativeToolImageDeliveryForProject as readNativeToolImageDeliveryViaPort } from '@closure/shell-core/core/nativeDialoguePorts';
+const readNativeToolImageDeliveryForProject = ((
+  ...args: Parameters<typeof ReadNativeToolImageDeliveryFn>
+) => readNativeToolImageDeliveryViaPort(...args)) as typeof ReadNativeToolImageDeliveryFn;
+import { withNativeReadonlySnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlySnapshot';
 import type { ResearchToolParent } from './browserHost';
 import { readRegisteredBrowserSnapshot } from './browserSnapshotRegistry';
 import { readResearchEvidence } from './researchEvidenceReader';
@@ -290,15 +289,24 @@ export async function submitResearchMediaCandidate(
       actualModalities: web ? ['screenshots' as const] : ['frames' as const],
       limitations: candidate.limitations,
     };
+    const mediaPort = getPiDurableHostPorts().mediaCraftAnalysis;
+    if (
+      !mediaPort?.webCraftEvidence ||
+      !mediaPort.videoCraftEvidence ||
+      !mediaPort.captureCraftMediaSourceGuard ||
+      !mediaPort.stageMediaCraftCandidatesForReview
+    ) {
+      throw new Error('core-port-unregistered:piDurableHostPorts.mediaCraftAnalysis');
+    }
     return {
       ...candidate,
       mediaEvidence: web
-        ? webCraftEvidence(
+        ? mediaPort.webCraftEvidence(
             web.snapshot,
             analysis,
             web.snapshot.screenshots.map((shot) => shot.path),
           )
-        : videoCraftEvidence(
+        : mediaPort.videoCraftEvidence(
             material.materialId,
             video!,
             material.quality.mediaEvidence!.viewRevisionId,
@@ -307,8 +315,9 @@ export async function submitResearchMediaCandidate(
           ),
     };
   });
+  const mediaPort = getPiDurableHostPorts().mediaCraftAnalysis!;
   // Last asynchronous boundary: hash the actual source after the immutable analysis is written.
-  const sourceGuard = await captureCraftMediaSourceGuard(
+  const sourceGuard = await mediaPort.captureCraftMediaSourceGuard!(
     candidates[0].mediaEvidence,
     material,
     parent.projectPath,
@@ -316,11 +325,11 @@ export async function submitResearchMediaCandidate(
   );
   assertCurrent();
   // No await between capture and the synchronous pending-review transaction.
-  const result = stageMediaCraftCandidatesForReview(material.materialId, {
+  const result = mediaPort.stageMediaCraftCandidatesForReview!(material.materialId, {
     candidates,
     assertCurrent,
     sourceGuard,
-  });
+  }) as { ok: boolean; message?: string; [key: string]: unknown };
   if (!result.ok) throw new Error('research-media/candidate-refused: ' + result.message);
   assertCurrent();
   return {

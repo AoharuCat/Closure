@@ -1052,7 +1052,6 @@ const EXPLICIT_PANEL_ENTRIES = [
   'features/project-tree/ProjectTree.tsx',
   'features/search-panel/SearchPanel.tsx',
   'features/timeline/TimelinePanel.tsx',
-  'features/world-state/WorldStatePanel.tsx',
   'features/bottom-panel/BottomPanel.tsx',
 ];
 
@@ -1076,8 +1075,6 @@ const PANEL_SHELL_EXEMPTIONS: Record<string, string> = {
     '底部面板「任务」标签页的内容，外壳由 BottomPanel 的 PanelShell 提供',
   'features/model-settings/ModelDefaultsPanel.tsx':
     '设置卡片内的子区块（设置对话框「模型配置」页），不是独立面板',
-  'features/structure/NarrativeTimelinePanel.tsx':
-    '结构页叙事时间轴主画布：W6 已完成专项视觉；画布是 subgrid 传递链成员，套面板外壳会断链（design-system §14.2）',
 };
 
 const usesPanelShell = (source: string) => /<PanelShell\b/.test(source);
@@ -1733,10 +1730,7 @@ function checkAppDrawerShellRules(shellsCss: ParsedCss): string[] {
 
 const ARIA_HIDDEN_TRUE_RE = /\baria-hidden\s*=\s*(?:["']true["']|\{\s*(?:true|["']true["'])\s*\})/;
 const BACKDROP_SCRIM_CLASS_RE = /\bclassName\s*=\s*["'][^"']*backdrop[^"']*["']/i;
-const ARIA_HIDDEN_CLICKABLE_EXEMPTIONS: Record<string, string> = {
-  'features/world-state/WorldSubjectView.tsx':
-    'Redundant mouse-only anchor dot with explicit tabIndex={-1} paired with an adjacent accessible cut button',
-};
+const ARIA_HIDDEN_CLICKABLE_EXEMPTIONS: Record<string, string> = {};
 
 /** Replace `{...}` JSX expression bodies in an opening tag so nested props never bleed into top-level attribute checks. */
 function extractTopLevelTagAttrs(openTag: string): string {
@@ -2381,28 +2375,14 @@ describe('design system guard detectors (self-test)', () => {
   it('G4a & G4c detectors catch broken AppDrawer avoidance and clickable elements in aria-hidden="true"', () => {
     expect(
       checkAppDrawerShellRules(
-        parseCss(`
-          .closure-app-drawer-root { position: fixed; top: 0; bottom: 0; }
-        `),
+        parseCss(`.closure-app-drawer-root { position: fixed; top: 0; bottom: 0; }`),
       ).length,
     ).toBe(3);
-
     const a11yHits = findClickableInAriaHidden(
       [
         {
           file: 'features/demo/BadA11y.tsx',
-          source: `
-            export function Bad({ fn }: { fn: () => void }) {
-              return (
-                <div>
-                  <div aria-hidden="true"><button onClick={fn}>hidden btn</button></div>
-                  <span aria-hidden={true} onClick={fn}>hidden click</span>
-                  <div className="closure-app-drawer-backdrop" aria-hidden="true" onClick={fn} />
-                  <Button icon={<FluentIcon name="check" aria-hidden="true" />} onClick={fn}>ok</Button>
-                </div>
-              );
-            }
-          `,
+          source: `export function Bad({ fn }: { fn: () => void }) { return (<div><div aria-hidden="true"><button onClick={fn}>hidden btn</button></div><span aria-hidden={true} onClick={fn}>hidden click</span><div className="closure-app-drawer-backdrop" aria-hidden="true" onClick={fn} /><Button icon={<FluentIcon name="check" aria-hidden="true" />} onClick={fn}>ok</Button></div>); }`,
         },
       ],
       {},
@@ -2410,5 +2390,19 @@ describe('design system guard detectors (self-test)', () => {
     expect(a11yHits.length).toBe(2);
     expect(a11yHits[0]).toContain('container <div aria-hidden="true">');
     expect(a11yHits[1]).toContain('same-tag');
+  });
+
+  it('guards sticky question footer bleed, markdown question scroll, and tab fade', () => {
+    const css = (p: string) => readFileSync(resolve(SRC_ROOT, p), 'utf8');
+    const review = css('features/agent-panel/agent-chain-review.css');
+    const rule = (re: RegExp) => re.exec(review)?.[1] ?? '';
+    const stack = rule(/\.agent-question-card-stack\s*\{([^}]*)\}/);
+    const qBlock = rule(/\.agent-question-card-question\s*\{([^}]*)\}/);
+    const nonMd = rule(/\.agent-question-card-question:not\(\.agent-msg-md\)\s*\{([^}]*)\}/);
+    expect(stack).toMatch(/padding:\s*2px\s+2px\s+0\s*;/);
+    expect(qBlock).toMatch(/max-height:\s*180px[\s\S]*overflow-y:\s*auto/);
+    expect(nonMd).not.toMatch(/max-height|overflow-y/);
+    const fileCss = css('shared/styles/editor/file.css');
+    expect(fileCss).toMatch(/\.file-tab-bar\.has-overflow-end[\s\S]*mask-image:\s*linear-gradient/);
   });
 });

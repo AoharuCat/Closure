@@ -21,21 +21,18 @@ vi.mock('electron', () => ({
   dialog: { showOpenDialog: async () => ({ canceled: true, filePaths: [] }) },
 }));
 
-import { allowPath } from '../main/ipc/pathGuard';
-import { closeDb, getDb } from '../main/db/index';
-import { ensureProject, getProject } from '../main/db/projectRepository';
-import { upsertEpisodeMentions } from '../main/db/mentionLedgerRepository';
-import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { ensureProject, getProject } from '@closure/storage-engine/db/projectRepository';
+import { upsertEpisodeMentions } from '@closure/storage-engine/db/mentionLedgerRepository';
+import { resetSqliteVecState } from '@closure/storage-engine/db/sqliteVecLoader';
 import {
   catalogEntriesHandler,
   getEntryHandler,
   queryMentionsHandler,
 } from '../main/ipc/toolHandlers/catalogHandlers';
 import { queryPromiseHandler } from '../main/ipc/toolHandlers/promiseLedgerHandlers';
-import {
-  queryArcHandler,
-  queryArcSummaryHandler,
-} from '../main/ipc/toolHandlers/arcLedgerHandlers';
+import { queryArcHandler } from '../main/ipc/toolHandlers/arcLedgerHandlers';
 import type { ToolHandler, ToolHandlerContext } from '../main/ipc/toolHandlers/types';
 
 const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -48,7 +45,6 @@ const consumers: Array<[string, ToolHandler, Record<string, unknown>]> = [
   ['query_mentions', queryMentionsHandler, {}],
   ['query_promise', queryPromiseHandler, {}],
   ['query_arc', queryArcHandler, {}],
-  ['query_arc_summary', queryArcSummaryHandler, {}],
 ];
 
 function host(
@@ -162,11 +158,6 @@ beforeEach(() => {
       source: 'full',
     },
   ]);
-  db.prepare(`INSERT INTO closure_arc_summary (project_id,arc_ref,arc_kind,audit_kind,from_episode_index,to_episode_index,result,token_estimate)
-    VALUES (?,'SECRET ARC','line','stagnation',0,150,?,19)`).run(
-    projectId,
-    JSON.stringify({ findings: [{ secret: 'SECRET AUDIT' }] }),
-  );
 });
 afterEach(() => {
   closeDb();
@@ -262,15 +253,10 @@ it('allows bounded author reads truncated to <= targetChapter while hiding futur
     expect(ctx.validateReadContext).toHaveBeenCalled();
     expect(result.metadata?.ok).toBe(true);
     const serialized = JSON.stringify(result);
-    if (name === 'query_arc_summary') {
-      // to_episode_index = 150 > target index 20 -> strictly redacted!
-      expect(serialized).not.toMatch(/150|SECRET AUDIT/);
-    } else {
-      expect(serialized).toMatch(/secret-card|SECRET|future-promise|beat-a|71/);
-      expect(serialized).not.toMatch(
-        /strictly-future-promise|POST_TARGET_PROMISE|FUTURE_ONLY_ARC|999/,
-      );
-    }
+    expect(serialized).toMatch(/secret-card|SECRET|future-promise|beat-a|71/);
+    expect(serialized).not.toMatch(
+      /strictly-future-promise|POST_TARGET_PROMISE|FUTURE_ONLY_ARC|999/,
+    );
   }
 });
 

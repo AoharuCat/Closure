@@ -1,15 +1,15 @@
 import { lstatSync } from 'node:fs';
 import path from 'node:path';
 import { materialSchema, type Material } from '@closure/shared-contracts';
-import { assertWithinProject } from '../../ipc/pathGuard';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
 import {
   derivedRelPathFor,
   materialIdFor,
   MATERIAL_MAX_FILE_BYTES,
-} from '../../ipc/toolHandlers/materialIngest';
+} from '@closure/shell-core/core/materialPaths';
 import { hashSourceFileBytes, materialFailureBackoffIdentity } from '../../db/materialIndexer';
-import { nativeSourceHash } from './nativeOperationTool';
-import { isPlainObject } from './runBudget';
+import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
+import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
 import {
   materialProjectionMatches,
   readGlobalMaterialPublication,
@@ -26,8 +26,7 @@ export interface LocalMaterialFileObservation {
   readonly ctimeNs: string;
 }
 export type LocalMaterialSourceObservation =
-  | LocalMaterialFileObservation
-  | { readonly kind: 'missing' };
+  LocalMaterialFileObservation | { readonly kind: 'missing' };
 export const KNOWN_LOCAL_FAILURE_REASONS = [
   'too-large',
   'parse-failed',
@@ -234,3 +233,13 @@ export function assertLocalFailureProjection(
       throw new Error('global-material-local-outcome-projection-changed');
   }
 }
+
+import { registerDbRuntimePorts } from '@closure/shell-core/core/dbRuntimePorts';
+registerDbRuntimePorts({
+  globalMaterialLocalOutcome: {
+    assertLocalFailureSource: assertLocalFailureSource as never,
+    isKnownLocalFailureReason: isKnownLocalFailureReason as never,
+    localFailureProjection: localFailureProjection as never,
+    observeLocalMaterialSource: observeLocalMaterialSource as never,
+  },
+});

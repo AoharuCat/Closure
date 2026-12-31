@@ -12,13 +12,13 @@ import path from 'node:path';
 import type { BrowserWindow } from 'electron';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createEmptyAtlas, type AtlasWorkspace } from '@closure/shared-contracts/atlas';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
-import { saveAtlasPng, type AtlasPngExportImage } from '../main/atlas/fileIo';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
+import { saveAtlasPng, type AtlasPngExportImage } from '@closure/creative-domains/atlas/fileIo';
 import {
   ATLAS_IMAGE_LIMITS,
   type AtlasFileCapture,
   type AtlasImageDecoder,
-} from '../main/atlas/managedAssets';
+} from '@closure/creative-domains/atlas/managedAssets';
 
 const fixtures = vi.hoisted(() => ({
   saveDialog: vi.fn(),

@@ -34,6 +34,7 @@ test('release.yml parses cleanly, declares dual triggers, and enforces least-pri
   for (const jobName of [
     'prepare',
     'preflight',
+    'build-native-core',
     'release-windows',
     'release-windows-full',
     'release-macos',
@@ -45,6 +46,8 @@ test('release.yml parses cleanly, declares dual triggers, and enforces least-pri
       `${jobName} must inherit read-only permissions`,
     );
   }
+  assert.equal(workflow.jobs['build-native-core'].uses, './.github/workflows/build-native-core.yml');
+  assert.equal(workflow.jobs['build-native-core'].with.include_arm64_extra, true);
 
   const inputs = workflow.on.workflow_dispatch.inputs;
   assert.equal(inputs.publish_mode.default, 'draft', 'publish_mode must default to draft');
@@ -98,10 +101,11 @@ test('preflight runs check-sanitized.mjs and every heavy packaging job enforces 
     'release-linux',
   ]) {
     const job = workflow.jobs[jobName];
-    assert.deepEqual(job.needs, ['prepare', 'preflight']);
+    assert.deepEqual(job.needs, ['prepare', 'preflight', 'build-native-core']);
     const stepsText = JSON.stringify(job.steps);
     assert.match(stepsText, /--publish never/);
     assert.match(stepsText, /github\.repository == 'AoharuCat\/Closure'/);
+    assert.match(stepsText, /scripts\/hydrate-native-core\.mjs[\s\S]*--verify-sha256/);
   }
 });
 

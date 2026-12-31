@@ -1,5 +1,5 @@
 import { app } from 'electron';
-import { resolveRegistryStateRoot } from '../db/registryStateRoot';
+import { resolveRegistryStateRoot } from '@closure/storage-engine/db/registryStateRoot';
 import {
   captureGlobalMaterialStartup,
   type GlobalMaterialStartup,

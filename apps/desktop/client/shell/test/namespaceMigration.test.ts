@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { readNamespaceEnvironment } from '@closure/shared-contracts/contracts/namespace-env';
 import { storage, StorageNamespaceError } from '../../ui/src/shared/store/storage';
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
 import { resolveClosureFilePath, fetchClosureFile } from '../main/orisonFileProtocol';
 import { resolveStudioResource } from '../main/studioProtocol';
 import {

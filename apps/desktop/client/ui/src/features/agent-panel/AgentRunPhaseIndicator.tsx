@@ -75,6 +75,7 @@ export interface AgentRunPhaseIndicatorProps {
   sessionId: string | null;
   active: boolean;
   t: RunPhaseTranslate;
+  ariaLabel?: string;
 }
 
 /**
@@ -85,6 +86,7 @@ export const AgentRunPhaseIndicator = memo(function AgentRunPhaseIndicator({
   sessionId,
   active,
   t,
+  ariaLabel,
 }: AgentRunPhaseIndicatorProps) {
   useEffect(() => {
     if (!sessionId || !active) return;
@@ -97,6 +99,8 @@ export const AgentRunPhaseIndicator = memo(function AgentRunPhaseIndicator({
   const snapshot = useSessionRunPhase(sessionId);
   const phaseKind = snapshot.phase?.phase ?? 'thinking';
 
+  const resolvedAriaLabel = ariaLabel ?? t('agent.generating');
+
   if (snapshot.stalled) {
     const warningText = resolveRunPhaseLabel(snapshot.phase, t, {
       stalled: true,
@@ -108,7 +112,12 @@ export const AgentRunPhaseIndicator = memo(function AgentRunPhaseIndicator({
         data-run-phase={phaseKind}
         data-stalled="true"
       >
-        <StatusIndicator status="warning" visual="icon" />
+        <StatusIndicator
+          status="warning"
+          visual="icon"
+          role="status"
+          aria-label={resolvedAriaLabel}
+        />
         <span className="agent-run-phase-stalled-text" data-testid="agent-run-phase-stalled">
           {warningText}
         </span>
@@ -121,7 +130,7 @@ export const AgentRunPhaseIndicator = memo(function AgentRunPhaseIndicator({
 
   return (
     <span className="agent-run-phase-indicator" data-run-phase={phaseKind} data-stalled="false">
-      <StatusIndicator status="running" />
+      <StatusIndicator status="running" role="status" aria-label={resolvedAriaLabel} />
       <ShinyText text={label} />
       {showElapsed ? (
         <span className="agent-run-phase-elapsed" data-testid="agent-run-phase-elapsed">

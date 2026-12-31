@@ -13,6 +13,12 @@ export const DEFAULT_HF_ORIGINS = Object.freeze([
   'https://huggingface.co',
   'https://hf-mirror.com',
 ]);
+export const SUPPORTED_RUNTIME_TARGETS = Object.freeze([
+  'win32-x64',
+  'darwin-arm64',
+  'darwin-x64',
+  'linux-x64',
+]);
 export const MAX_GITHUB_RELEASE_ASSET_BYTES = 2_000_000_000;
 
 /**
@@ -157,6 +163,11 @@ export function loadEmbeddingRuntimeManifest(
   repoRoot = DEFAULT_REPO_ROOT,
   targetKey = 'win32-x64',
 ) {
+  if (!SUPPORTED_RUNTIME_TARGETS.includes(targetKey)) {
+    throw new Error(
+      `Unsupported runtime target "${targetKey}", expected one of ${SUPPORTED_RUNTIME_TARGETS.join(', ')}`,
+    );
+  }
   const catalogPath = path.join(
     repoRoot,
     'apps',
@@ -252,22 +263,18 @@ export function loadFullRuntimeManifest(repoRoot = DEFAULT_REPO_ROOT, options = 
   if (mode === 'full') {
     const embCatalogPath = path.join(
       repoRoot,
-      'apps',
-      'desktop',
-      'client',
-      'shell',
-      'main',
+      'packages',
+      'storage-engine',
+      'src',
       'model',
       'localEmbedding',
       'catalog.ts',
     );
     const rerankCatalogPath = path.join(
       repoRoot,
-      'apps',
-      'desktop',
-      'client',
-      'shell',
-      'main',
+      'packages',
+      'pi-runtime-host',
+      'src',
       'model',
       'localReranker',
       'catalog.ts',

@@ -3,6 +3,7 @@ import { create } from 'zustand';
 import { ONBOARDING_V3_VERSION } from '@closure/shared-contracts';
 import { translate } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
+import { useStructureStore } from '../../shared/store/structureStore';
 import { sameProjectPath } from '../../shared/store/projectRunBusy';
 import { registerProjectReset } from '../../shared/store/resetRegistry';
 import { registerGuideOpenListener } from '../../shared/store/settingsSlice';
@@ -10,6 +11,7 @@ import { useToastStore } from '../../shared/store/toastStore';
 import type { NavPage, ProjectMeta } from '../../shared/store/types';
 import { TOUR_STEPS } from './tourSteps';
 import { isSandboxShowcaseMeta, notifySandboxReadonly } from './sandboxGuard';
+import { getDesktopBridge } from '../../shared/api/callDesktop';
 
 export { notifySandboxReadonly };
 
@@ -20,9 +22,7 @@ export const ONBOARDING_ACTION_EVENT = 'closure:onboarding-action';
 export type OnboardingTourStatus = 'not-started' | 'in-progress' | 'completed' | 'skipped';
 
 export type OnboardingBridgeAction =
-  | { type: 'start-showcase-tour' }
-  | { type: 'open-showcase-only' }
-  | { type: 'open-new-project' };
+  { type: 'start-showcase-tour' } | { type: 'open-showcase-only' } | { type: 'open-new-project' };
 
 export function dispatchOnboardingAction(action: OnboardingBridgeAction): void {
   if (typeof window !== 'undefined') {
@@ -44,7 +44,7 @@ interface DesktopSandboxBridge {
 
 function getDesktopSandboxBridge(): DesktopSandboxBridge | undefined {
   if (typeof window === 'undefined') return undefined;
-  return window.closureDesktop as unknown as DesktopSandboxBridge | undefined;
+  return getDesktopBridge() as unknown as DesktopSandboxBridge | undefined;
 }
 
 export function isSandboxShowcaseProject(project: ProjectMeta | null | undefined): boolean {
@@ -119,8 +119,8 @@ function applyStepWorkspaceRoute(stepIndex: number): void {
   if (app.agentExpanded) {
     app.setAgentExpanded(false);
   }
-  if (app.selectedNodeId !== null) {
-    app.setSelectedNodeId(null);
+  if (useStructureStore.getState().selectedNodeId !== null) {
+    useStructureStore.getState().setSelectedNodeId(null);
   }
   const accepted = step.acceptedPages ?? [step.activePage];
   if (!accepted.includes(app.activePage)) {
@@ -151,7 +151,7 @@ export interface TourStoreState {
 
 function hasDocumentHydrationBridge(): boolean {
   if (typeof window === 'undefined') return false;
-  const desktop = window.closureDesktop as unknown as
+  const desktop = getDesktopBridge() as unknown as
     | {
         project?: {
           openProjectShell?: unknown;

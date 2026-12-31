@@ -6,12 +6,14 @@ import { PanelBody, PanelError, PanelHeader, PanelShell } from '../../shared/com
 import { Button } from '../../shared/components/fluent';
 import { Collapsible } from '../../shared/components/Collapsible';
 import { TiptapEditor } from '../editor/TiptapEditor';
+import { stripFrontmatter } from '../../shared/utils/frontmatter';
 import {
   inspectionOriginCurrent,
   readManuscriptInspection,
   returnFromManuscriptInspection,
   type ManuscriptInspectionFailure,
 } from './manuscriptInspection';
+import { InlineNotice } from '../../shared/components/feedback';
 
 /** Retained text has no file tab, save hook or continuation action. */
 export function WritingManuscriptInspection({
@@ -115,11 +117,12 @@ export function WritingManuscriptInspection({
             target.kind === 'paused'
               ? 'workbench.manuscript.paused'
               : 'workbench.manuscript.retained',
-            { run: target.runId },
           )}
         </p>
         {selection.incompleteOutput && (
-          <p role="status">{t('workbench.continuation.partialSaved')}</p>
+          <InlineNotice intent="neutral" compact animated={false} role="status">
+            {t('workbench.continuation.partialSaved')}
+          </InlineNotice>
         )}
         <p className="writing-inspection-boundary">{t('workbench.manuscript.boundary')}</p>
         <Collapsible
@@ -133,6 +136,8 @@ export function WritingManuscriptInspection({
           <dl>
             <dt>{t('workbench.manuscript.session')}</dt>
             <dd>{target.sessionId}</dd>
+            <dt>{t('workbench.manuscript.run')}</dt>
+            <dd>{target.runId}</dd>
             <dt>{t('workbench.manuscript.chapter')}</dt>
             <dd>{target.chapterId}</dd>
             {target.originalRequestId && (
@@ -166,7 +171,7 @@ export function WritingManuscriptInspection({
           aria-label={t('workbench.manuscript.readonly')}
         >
           <TiptapEditor
-            content={selection.content}
+            content={stripFrontmatter(selection.content)}
             format="markdown"
             editable={false}
             flush={false}
@@ -184,7 +189,7 @@ export function WritingManuscriptInspection({
           >
             <div className="writing-paused-text">
               <TiptapEditor
-                content={selection.incompleteOutput.previousCompleteDraft.text}
+                content={stripFrontmatter(selection.incompleteOutput.previousCompleteDraft.text)}
                 format="markdown"
                 editable={false}
                 flush={false}

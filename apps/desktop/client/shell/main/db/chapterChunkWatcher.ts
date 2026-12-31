@@ -1,5 +1,5 @@
-import { projectWriteKey } from './projectWriteKey';
-import type { NativeRestoreResourceHold } from '../runtime/piDurable/nativeRestoreAuthorWrite';
+import { projectWriteKey } from '@closure/storage-engine/db/projectWriteKey';
+import type { NativeRestoreResourceHoldLike as NativeRestoreResourceHold } from '@closure/shell-core/core/writeLockHooks';
 /**
  * Chapter-chunk Watcher — watches the active project directory for `chapters/*.md`
  * changes and triggers a per-chapter `reindexChapter` so chapter prose lands in the
@@ -35,26 +35,39 @@ import type { NativeRestoreResourceHold } from '../runtime/piDurable/nativeResto
  */
 import path from 'node:path';
 import { hasMacosSystemJunkSegment, normalizeUnicodePath } from '@closure/shared-contracts';
-import { watchDir, type DirWatcher } from '../fs/watchFactory';
-import { assertSafePath } from '../ipc/pathGuard';
-import { getProject } from './projectRepository';
+import { watchDir, type DirWatcher } from '@closure/storage-engine/fs/watchFactory';
+import { assertSafePath } from '@closure/shell-core/core/pathGuard';
+import { getProject } from '@closure/storage-engine/db/projectRepository';
 import { reindexChapter, rebuildChapterChunks } from './chapterChunkIndexer';
-import { getLogger } from '../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import {
   PROJECT_WATCHER_DEBOUNCE_MS,
   awaitTrackedWorkForPath,
   createRestoreHoldFromSealedMap,
   isSameOrInsidePath,
-} from './projectWatcherCore';
+} from '@closure/storage-engine/db/projectWatcherCore';
+
+const SUPERSEDED_RETRY_DEBOUNCE_MS = 250;
 
 let activeWatcher: DirWatcher | null = null;
 let activeProjectDir: string | null = null;
 let debounceTimer: NodeJS.Timeout | null = null;
+let retryTimer: NodeJS.Timeout | null = null;
 
 /** 待重索引章（debounce 窗口内累积；flush 时取走排序后逐章处理）。 */
 const pendingChapterIds = new Set<string>();
+const pendingSupersededRetryIds = new Set<string>();
+const supersededRetriedIds = new Set<string>();
 /** 平台省略 filename 的事件（rename 类）→ 保守全量 rebuild（识别不了章，宁多扫不漏索引）。 */
 let pendingFullRebuild = false;
+
+function isSourceChangedError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : typeof err === 'string' ? err : '';
+  return (
+    msg.includes('vector-integration/source-changed') ||
+    msg.includes('vector-generation/source-changed')
+  );
+}
 
 /** Per-project in-flight chain（watcher flush 串行化——同 project 前一个 flush settle 后才跑）。 */
 const inflight = new Map<string, Set<Promise<void>>>();
@@ -100,6 +113,28 @@ function scheduleFlush(): void {
   debounceTimer = setTimeout(flush, PROJECT_WATCHER_DEBOUNCE_MS);
 }
 
+function scheduleSupersededRetry(projectDir: string, chapterId: string): void {
+  if (
+    activeProjectDir !== projectDir ||
+    sealedProjects.has(projectWriteKey(projectDir)) ||
+    supersededRetriedIds.has(chapterId)
+  )
+    return;
+  supersededRetriedIds.add(chapterId);
+  pendingSupersededRetryIds.add(chapterId);
+  if (retryTimer) clearTimeout(retryTimer);
+  retryTimer = setTimeout(() => {
+    retryTimer = null;
+    if (activeProjectDir !== projectDir || sealedProjects.has(projectWriteKey(projectDir))) {
+      pendingSupersededRetryIds.clear();
+      return;
+    }
+    for (const id of pendingSupersededRetryIds) pendingChapterIds.add(id);
+    pendingSupersededRetryIds.clear();
+    flush();
+  }, SUPERSEDED_RETRY_DEBOUNCE_MS);
+}
+
 /** debounce 到点：取走 pending 集 → 串行逐章 reindex（或全量 rebuild）。全部 best-effort。 */
 function flush(): void {
   debounceTimer = null;
@@ -129,8 +164,25 @@ function flush(): void {
     const errors: unknown[] = [];
     for (const chapterId of chapterIds) {
       try {
-        await reindexChapter(projectId, projectDir, chapterId);
+        const res = await reindexChapter(projectId, projectDir, chapterId);
+        if (res?.outcome === 'superseded') {
+          getLogger().debug(
+            { projectId, chapterId },
+            'chapter chunk watcher: per-chapter reindex superseded by concurrent write - scheduling single retry',
+          );
+          scheduleSupersededRetry(projectDir, chapterId);
+        } else {
+          supersededRetriedIds.delete(chapterId);
+        }
       } catch (err) {
+        if (isSourceChangedError(err)) {
+          getLogger().debug(
+            { err: err instanceof Error ? err.message : String(err), projectId, chapterId },
+            'chapter chunk watcher: per-chapter reindex superseded by source-changed - scheduling single retry',
+          );
+          scheduleSupersededRetry(projectDir, chapterId);
+          continue;
+        }
         errors.push(err);
         getLogger().warn(
           { err: err instanceof Error ? err.message : String(err), projectId, chapterId },
@@ -170,6 +222,7 @@ export function startChapterChunkWatcher(projectDir: string): void {
         } else {
           const chapterId = chapterIdOfWatcherFilename(filename);
           if (chapterId === undefined) return;
+          supersededRetriedIds.delete(chapterId);
           pendingChapterIds.add(chapterId);
         }
         scheduleFlush();
@@ -212,7 +265,13 @@ export function stopChapterChunkWatcher(): void {
     clearTimeout(debounceTimer);
     debounceTimer = null;
   }
+  if (retryTimer) {
+    clearTimeout(retryTimer);
+    retryTimer = null;
+  }
   pendingChapterIds.clear();
+  pendingSupersededRetryIds.clear();
+  supersededRetriedIds.clear();
   pendingFullRebuild = false;
   if (activeWatcher) {
     try {

@@ -9,7 +9,12 @@ import {
   type EnhancedRuntimeEntry,
   type EnhancedRuntimeSnapshot,
 } from '../store/enhancedGenerationRuntimeStore';
-import { deriveEnhancedGoalState } from '../components/enhanced/enhancedGoalState';
+import {
+  doesEnhancedGoalMatchSession,
+  isChapterEnhancedGoalFamily,
+  isEnhancedGoalTerminal,
+} from '../components/enhanced/enhancedGoalState';
+import { sameProjectPath } from '../store/projectRunBusy';
 
 const EMPTY_RAW_ENTRIES: readonly EnhancedRuntimeEntry[] = [];
 const EMPTY_GOALS: readonly EnhancedRuntimeGoalDisplay[] = [];
@@ -34,12 +39,8 @@ const EMPTY_BACKOFF_BASE_MS = 10_000;
 const ERROR_BACKOFF_BASE_MS = 8_000;
 const MAX_IDLE_BACKOFF_ATTEMPTS = 3;
 
-function entryNeedsActivePolling(entry: EnhancedRuntimeEntry): boolean {
-  if (entry.busy !== null || entry.goal.running) return true;
-  const state = deriveEnhancedGoalState(entry.goal, entry.busy);
-  if (state.isCancelled || state.isTerminalFailed) return false;
-  if (state.isCompleted) return state.hasOriginalWorkflowPending;
-  return true;
+export function entryNeedsActivePolling(entry: EnhancedRuntimeEntry): boolean {
+  return entry.busy !== null || entry.goal.running === true;
 }
 
 export function computeNextEnhancedPollDelayMs(
@@ -107,25 +108,58 @@ export function useEnhancedGenerationRuntime(
   const scopedEntries = useEnhancedGenerationRuntimeStore(
     useShallow((s) => {
       const snap = key ? s.snapshots[key] : undefined;
-      if (!snap || snap.refs.length === 0) return EMPTY_RAW_ENTRIES;
+      const seen = new Set<string>();
       const matched: EnhancedRuntimeEntry[] = [];
-      for (const refKey of snap.refs) {
-        const entry = s.entries[refKey];
-        if (entry) matched.push(entry);
+      if (snap) {
+        for (const refKey of snap.refs) {
+          const entry = s.entries[refKey];
+          if (entry && !seen.has(refKey)) {
+            seen.add(refKey);
+            matched.push(entry);
+          }
+        }
+      }
+      // Surface live chapter goals whose goalKey names this parent session while operation.sessionId
+      // points at a child chain session (never resurrect archived/dropped goals when '*' is authoritative).
+      if (stableScope?.kind === 'session' && stableScope.sessionId !== '*') {
+        const wildcardKey = enhancedRuntimeScopeKey({
+          kind: 'session',
+          projectPath: stableScope.projectPath,
+          sessionId: '*',
+        });
+        const wildcardSnap = s.snapshots[wildcardKey];
+        const authoritativeWildcardRefs =
+          wildcardSnap?.status === 'available' ? new Set(wildcardSnap.refs) : null;
+        for (const [refKey, entry] of Object.entries(s.entries)) {
+          if (seen.has(refKey)) continue;
+          if (!isChapterEnhancedGoalFamily(entry.goal.family)) continue;
+          if (authoritativeWildcardRefs && !authoritativeWildcardRefs.has(refKey)) continue;
+          if (!sameProjectPath(entry.goal.ref.operation.projectPath, stableScope.projectPath)) {
+            continue;
+          }
+          if (!doesEnhancedGoalMatchSession(entry.goal, stableScope.sessionId)) continue;
+          if (isEnhancedGoalTerminal(entry.goal, entry.busy)) continue;
+          seen.add(refKey);
+          matched.push(entry);
+        }
       }
       return matched.length === 0 ? EMPTY_RAW_ENTRIES : matched;
     }),
   );
   const control = useEnhancedGenerationRuntimeStore((s) => s.control);
   const runnerRef = useRef<(() => Promise<void>) | null>(null);
+  const scheduleActivePollRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     if (!stableScope || !key) {
       runnerRef.current = null;
+      scheduleActivePollRef.current = null;
       return;
     }
     let disposed = false;
+    let inFlightCount = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let timerDelayMs: number | null = null;
     let idleAttempts = 0;
 
     const clearTimer = () => {
@@ -133,6 +167,17 @@ export function useEnhancedGenerationRuntime(
         clearTimeout(timer);
         timer = undefined;
       }
+      timerDelayMs = null;
+    };
+
+    const scheduleNext = (delayMs: number) => {
+      clearTimer();
+      timerDelayMs = delayMs;
+      timer = setTimeout(() => {
+        timer = undefined;
+        timerDelayMs = null;
+        void read(false);
+      }, delayMs);
     };
 
     const read = async (resetBackoff = false) => {
@@ -140,7 +185,12 @@ export function useEnhancedGenerationRuntime(
         idleAttempts = 0;
         clearTimer();
       }
-      await useEnhancedGenerationRuntimeStore.getState().refresh(stableScope);
+      inFlightCount++;
+      try {
+        await useEnhancedGenerationRuntimeStore.getState().refresh(stableScope);
+      } finally {
+        inFlightCount--;
+      }
       if (disposed) return;
       const storeState = useEnhancedGenerationRuntimeStore.getState();
       const next = computeNextEnhancedPollDelayMs(
@@ -151,20 +201,37 @@ export function useEnhancedGenerationRuntime(
       idleAttempts = next.nextIdleAttempts;
       clearTimer();
       if (next.delayMs !== null) {
-        timer = setTimeout(() => {
-          void read(false);
-        }, next.delayMs);
+        scheduleNext(next.delayMs);
       }
     };
 
     runnerRef.current = () => read(true);
+    scheduleActivePollRef.current = () => {
+      if (
+        disposed ||
+        inFlightCount > 0 ||
+        (timer !== undefined && timerDelayMs !== null && timerDelayMs <= ACTIVE_POLL_MS)
+      ) {
+        return;
+      }
+      idleAttempts = 0;
+      scheduleNext(ACTIVE_POLL_MS);
+    };
     void read(true);
     return () => {
       disposed = true;
       runnerRef.current = null;
+      scheduleActivePollRef.current = null;
       clearTimer();
     };
   }, [stableScope, key]);
+
+  const hasActiveEntry = scopedEntries.some(entryNeedsActivePolling);
+  useEffect(() => {
+    if (hasActiveEntry) {
+      scheduleActivePollRef.current?.();
+    }
+  }, [hasActiveEntry, key]);
 
   const refresh = useCallback(async () => {
     if (!stableScope) return;

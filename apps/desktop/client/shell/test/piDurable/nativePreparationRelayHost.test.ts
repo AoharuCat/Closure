@@ -15,26 +15,28 @@ const config = vi.hoisted(() => ({
     boolean | undefined
   >,
 }));
-vi.mock('../../main/ipc/configIpc', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [], visionModel: config.vision }),
 }));
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: (ref: ModelRef): ResolvedModel => ({
-    ...ref,
-    protocol: 'openai-compatible',
-    baseUrl: 'https://unused.invalid',
-    apiKey: 'fixture-only',
-    capability: 'text',
-    vision: config.modelVision[ref.modelId],
-  }),
-  handleGenerateText: () => {
-    throw new Error('unexpected physical network');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('unexpected physical network');
-  },
-}));
-vi.mock('../../main/logger', () => ({
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: (ref: ModelRef): ResolvedModel => ({
+      ...ref,
+      protocol: 'openai-compatible',
+      baseUrl: 'https://unused.invalid',
+      apiKey: 'fixture-only',
+      capability: 'text',
+      vision: config.modelVision[ref.modelId],
+    }),
+    handleGenerateText: () => {
+      throw new Error('unexpected physical network');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('unexpected physical network');
+    },
+  })),
+);
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: vi.fn(), error: vi.fn(), info: vi.fn() }),
 }));
 
@@ -45,9 +47,9 @@ import {
 } from '../../main/ipc/agentImageParts';
 import { openClosureDialogueHost } from '../../main/runtime/piDurable/dialogueHost';
 import type { ClosureDialogueHost } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
-import type { GatewayDispatchCall } from '../../main/runtime/piDurable/modelsGateway';
-import { oneShotResultToTextResponse } from '../../main/runtime/piDurable/nativeOneShotRouting';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import type { GatewayDispatchCall } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { oneShotResultToTextResponse } from '@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting';
 
 const root = mkdtempSync(join(tmpdir(), 'native-preparation-relay-host-'));
 const hosts: ClosureDialogueHost[] = [];

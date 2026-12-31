@@ -27,12 +27,24 @@ const KNOWN_SUBJECT_TYPES = [
   'location',
   'organization',
   'entity',
+  'golden_finger',
+  'rule',
+  'lore',
+  'concept',
 ] as const;
 
 export function subjectTypeLabel(type: string, t: Translate): string {
-  return (KNOWN_SUBJECT_TYPES as readonly string[]).includes(type)
-    ? t(`worldState.typeLabels.${type}`)
-    : type;
+  if ((KNOWN_SUBJECT_TYPES as readonly string[]).includes(type)) {
+    const label = t(`worldState.typeLabels.${type}`);
+    if (label !== `worldState.typeLabels.${type}`) return label;
+  }
+  const fallback: Record<string, string> = {
+    golden_finger: '金手指',
+    rule: '规则',
+    lore: '设定',
+    concept: '设定',
+  };
+  return fallback[type] ?? type;
 }
 
 export function axisLabel(axis: string, t: Translate): string {
@@ -77,10 +89,15 @@ export function humanizeWorldPath(
   t: Translate,
   resolveSubjectName: (subjectId: string) => string | undefined,
 ): string {
-  if (typeof path !== 'string' || !path.startsWith('/') || path.length < 2) return path;
-  const segments = path.slice(1).split('/').map(unescapePointerSegment);
-  const head = knownLabel(`worldState.pathLabels.${segments[0]}`, t);
-  if (head === null) return path;
+  if (typeof path !== 'string' || path.length === 0) return '';
+  const cleaned = path.startsWith('/') ? path.slice(1) : path;
+  const segments = cleaned.split('/').map(unescapePointerSegment).filter(Boolean);
+  if (segments.length === 0) return '';
+  const first = segments[0]!;
+  const head = knownLabel(`worldState.pathLabels.${first}`, t);
+  if (head === null) {
+    return segments.map((s) => resolveSubjectName(s) ?? s.replace(/_/g, ' ')).join(' · ');
+  }
   const rest = segments
     .slice(1)
     .filter((seg) => seg.length > 0)

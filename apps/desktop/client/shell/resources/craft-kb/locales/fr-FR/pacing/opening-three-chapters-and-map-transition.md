@@ -92,9 +92,9 @@ Avant d'esquisser un plan de cent mille mots, vérifiez en trois étapes si le m
 
 - **Ouvertures recalées vs. réécritures prêtes pour contrat** :
   - ❌ *Ouverture cosmo-encyclopédique* : *« Le Continent Céleste se divise en Neuf Provinces et Quatre Mers ; il y a trois mille ans… »* → le lecteur décroche en 10 secondes.
-  - ✅ *Ouverture par l'impasse immédiate* : *« Avant même que le fourneau d'alchimie éventré ait refroidi, l'intendant claqua la reconnaissance de dette sur la poitrine de Shen Yan : trois pierres spirituelles avant la nuit, ou demain il est vendu aux mines noires. »* (donne lieu, rang, compte à rebours et objectif d'un seul trait).
+  - ✅ *Ouverture par l'impasse immédiate* : *« Avant même que le fourneau d'alchimie éventré ait refroidi, l'intendant claqua la reconnaissance de dette sur la poitrine de Han Shi : trois pierres spirituelles avant la nuit, ou demain il est vendu aux mines noires. »* (donne lieu, rang, compte à rebours et objectif d'un seul trait).
   - ❌ *Ouverture réveil quotidien* : *« Le soleil du matin baignait le studio ; le protagoniste s'étira, se brossa les dents et se remémora dix ans en arrière… »*
-  - ✅ *Ouverture par choc d'intérêts* : *« "Signez cet abandon de stock-options et vous aurez B à l'évaluation annuelle." La clim de la salle coupait comme du verglas ; Lin Mo fixa le stylo du juriste et ouvrit sur son téléphone les fausses factures fournisseur capturées la veille. »*
+  - ✅ *Ouverture par choc d'intérêts* : *« "Signez cet abandon de stock-options et vous aurez B à l'évaluation annuelle." La clim de la salle coupait comme du verglas ; Zheng Yang fixa le stylo du juriste et ouvrit sur son téléphone les fausses factures fournisseur capturées la veille. »*
 - **Arène d'Ouverture à 5 Variantes** :
   Avant de figer le Ch. 1, générez **5 angles d'entrée orthogonaux** (plage 2–10) armés du filtre transversal anti cliche blacklist et départagez-les à l'aveugle par classement Bradley-Terry :
   1. **Entrée en crise à froid** : démarrage au bord du compte à rebours, de la saisie ou de la poursuite ;

@@ -16,6 +16,8 @@ import { useDialogMotion } from './settings/useDialogMotion';
 import { useRetainedOpenValue } from '../hooks/useDialogExitLifecycle';
 import { useModalStackRegistration } from '../store/modalStackStore';
 import { isMacPlatform } from '../platform/macosShortcuts';
+import { callDesktop, getDesktopNamespace } from '../api/callDesktop';
+import { InlineNotice } from './feedback';
 
 /** Renderer-side fail-closed guard: only allow explicit `https:` release download URLs. */
 export function isSafeHttpsDownloadUrl(url: string | null | undefined): url is string {
@@ -55,9 +57,9 @@ export function UpdateAvailableDialog() {
   const openDownload = (url: string) => {
     if (!isSafeHttpsDownloadUrl(url)) return;
     const safeUrl = url.trim();
-    if (window.closureDesktop?.system?.openExternal) {
+    if (getDesktopNamespace('system')?.openExternal) {
       try {
-        void Promise.resolve(window.closureDesktop.system.openExternal(safeUrl)).catch(() => {});
+        void Promise.resolve(callDesktop('system', 'openExternal', safeUrl)).catch(() => {});
       } catch {
         /* best-effort */
       }
@@ -109,13 +111,20 @@ export function UpdateAvailableDialog() {
       );
     } else if (phase === 'downloading') {
       actions = (
-        <div className="update-progress" role="status">
+        <InlineNotice
+          intent="neutral"
+          icon={null}
+          compact
+          animated={false}
+          className="update-progress"
+          role="status"
+        >
           <ProgressBar
             value={Math.max(0, Math.min(1, percent / 100))}
             aria-label={t('update.downloadProgress', { percent })}
           />
           <span>{t('update.downloadProgress', { percent })}</span>
-        </div>
+        </InlineNotice>
       );
     } else {
       actions = (

@@ -5,6 +5,11 @@ import {
   type WindowCloseRequestedPayload,
 } from '@closure/shared-contracts';
 import { useAppStore } from '../store/appStore';
+import {
+  getActiveDeepInquiryCount,
+  hasActiveSourceUpdate,
+  subscribeDomainActiveRuns,
+} from '../store/domainActiveRunRegistry';
 import { useModalStackRegistration, useModalStackStore } from '../store/modalStackStore';
 import { useI18n } from '../i18n/useI18n';
 import {
@@ -21,6 +26,7 @@ import {
   makeStyles,
 } from './fluent';
 import { useDialogMotion } from './settings/useDialogMotion';
+import { callDesktopOptional, getDesktopNamespace } from '../api/callDesktop';
 
 const CLOSE_BEHAVIOR_MODAL_ID = 'close-behavior-dialog';
 
@@ -110,6 +116,7 @@ export function selectHasActiveTrayWork(state: TrayActivitySourceState): boolean
     }
   }
   if ((state.diReadingStartingCount ?? 0) > 0) return true;
+  if (getActiveDeepInquiryCount() > 0 || hasActiveSourceUpdate()) return true;
   return false;
 }
 
@@ -121,7 +128,7 @@ export function selectHasActiveTrayWork(state: TrayActivitySourceState): boolean
  */
 export function TraySystemBridge() {
   useEffect(() => {
-    const systemApi = window.closureDesktop?.system;
+    const systemApi = getDesktopNamespace('system');
     const unsubOpenSettings = systemApi?.onTrayOpenSettings?.(() => {
       useAppStore.getState().setSettingsDialogOpen(true);
     });
@@ -131,7 +138,7 @@ export function TraySystemBridge() {
       if (lastSent === running) return;
       lastSent = running;
       try {
-        window.closureDesktop?.system?.setTrayActivity?.({ running });
+        callDesktopOptional('system', 'setTrayActivity', { running });
       } catch {
         // Ignore bridge errors so background activity sync never disrupts the UI.
       }
@@ -141,10 +148,14 @@ export function TraySystemBridge() {
     const unsubStore = useAppStore.subscribe((state) => {
       syncActivity(selectHasActiveTrayWork(state));
     });
+    const unsubDomainRuns = subscribeDomainActiveRuns(() => {
+      syncActivity(selectHasActiveTrayWork(useAppStore.getState()));
+    });
 
     return () => {
       unsubOpenSettings?.();
       unsubStore();
+      unsubDomainRuns();
     };
   }, []);
 
@@ -185,7 +196,7 @@ export function CloseBehaviorDialog() {
     setOpen(false);
     const shouldRemember = action === 'cancel' ? false : rememberRef.current;
     try {
-      const result = await window.closureDesktop?.system?.resolveCloseRequest?.({
+      const result = await callDesktopOptional('system', 'resolveCloseRequest', {
         action,
         remember: shouldRemember,
       });
@@ -207,10 +218,10 @@ export function CloseBehaviorDialog() {
   useModalStackRegistration(CLOSE_BEHAVIOR_MODAL_ID, open, 'dialog', handleCancel);
 
   useEffect(() => {
-    const unsubscribe = window.closureDesktop?.system?.onCloseRequested?.((incoming) => {
+    const unsubscribe = callDesktopOptional('system', 'onCloseRequested', (incoming) => {
       // Immediately disarm main's 1500ms dead-renderer watchdog before waiting on user choice.
       try {
-        const ack = window.closureDesktop?.system?.resolveCloseRequest?.({ action: 'ack' });
+        const ack = callDesktopOptional('system', 'resolveCloseRequest', { action: 'ack' });
         if (ack && typeof ack.catch === 'function') {
           void ack.catch(() => {});
         }

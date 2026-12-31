@@ -7,7 +7,7 @@ import {
   subscribeProjectSaved,
   applyFieldPatches,
 } from '../../main/sync';
-import { onFieldEdited, toggleFieldLock } from '../../main/sync/fieldSyncBridge';
+import { onFieldEdited, toggleFieldLock } from '@closure/storage-engine/sync/fieldSyncBridge';
 
 const TEST_PROJECT_DIR = path.join(process.cwd(), 'test-tmp-save-notify');
 

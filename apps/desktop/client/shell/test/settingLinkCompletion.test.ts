@@ -13,10 +13,10 @@ import {
 } from 'node:fs';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
-import { createEmptyProjectDocument, saveProject } from '../main/sync';
+import { createEmptyProjectDocument, loadProject, saveProject } from '../main/sync';
 import { assetCardsSchema } from '@closure/shared-contracts';
-import { getDb, closeDb } from '../main/db/index';
-import { ensureProject, getProject } from '../main/db/projectRepository';
+import { getDb, closeDb } from '@closure/storage-engine/db';
+import { ensureProject, getProject } from '@closure/storage-engine/db/projectRepository';
 import {
   reindexSettingMd,
   reindexSettingMdDelete,
@@ -26,16 +26,19 @@ import {
   qualifySettingLinkIndex,
   openSettingLinkQualificationReadonly,
 } from '../main/db/settingLinkQualification';
-import { scanSettingMdInventory } from '../main/db/settingMdPaths';
-import { parseSettingMd } from '../main/db/settingMd';
-import { allowPath } from '../main/ipc/pathGuard';
+import { scanSettingMdInventory } from '@closure/storage-engine/db/settingMdPaths';
+import { parseSettingMd } from '@closure/storage-engine/db/settingMd';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
 import * as vectors from '../main/db/vectorIntegration';
-import { createRecipe, describeEmbeddingRecipe } from '../main/model/localEmbedding/recipe';
-import { createLocalResources } from '../main/runtime/localResources';
+import {
+  createRecipe,
+  describeEmbeddingRecipe,
+} from '@closure/pi-runtime-host/model/localEmbedding/recipe';
+import { createLocalResources } from '@closure/shell-core/core/localResources';
 import { rmBestEffort } from './rmBestEffort';
-import * as nativeFiles from '../main/runtime/nativeConsumedFiles';
-import * as pathGuard from '../main/ipc/pathGuard';
-import { getLogger } from '../main/logger';
+import * as nativeFiles from '@closure/storage-engine/fs/nativeConsumedFiles';
+import * as pathGuard from '@closure/shell-core/core/pathGuard';
+import { getLogger } from '@closure/shell-core/logger';
 import * as yaml from 'yaml';
 
 const fixture = await vi.hoisted(async () => {
@@ -148,6 +151,11 @@ const sqlSnapshot = () =>
       )
       .all(entry()),
   });
+function renameHeroCard(name: string) {
+  const doc = loadProject(project)!;
+  doc.asset_cards![0]!.name = name;
+  saveProject(project, doc);
+}
 async function write(metadata = 'linked_entities: []', body?: string) {
   writeFileSync(file, prose(metadata, body));
   return reindexSettingMd(project, file, deps);
@@ -324,11 +332,7 @@ it('unresolved and partial targets never certify zero or complete references and
   await write('linked_entities: [missing]');
   expect(current()?.status).toBe('unverified');
   expect(qualify().qualifications.size).toBe(0);
-  const raw = readFileSync(path.join(project, 'project.yaml'), 'utf8').replace(
-    'name: Hero',
-    'name: missing',
-  );
-  writeFileSync(path.join(project, 'project.yaml'), raw);
+  renameHeroCard('missing');
   await reindexSettingMd(project, file, deps);
   expect(current()?.status).toBe('current');
   expect(qualify().qualifications.size).toBe(1);
@@ -480,11 +484,7 @@ it('registration path fingerprint archive and pending changes never qualify the 
 
 it('lookup changes and obsolete recipes require actual producer repair', async () => {
   await write('linked_entities: [Alias]');
-  const projectFile = path.join(project, 'project.yaml');
-  writeFileSync(
-    projectFile,
-    readFileSync(projectFile, 'utf8').replace('name: Hero', 'name: Changed'),
-  );
+  renameHeroCard('Changed');
   expect(current()?.status).toBe('stale');
   await reindexSettingMd(project, file, deps);
   expect(current()?.status).toBe('current');

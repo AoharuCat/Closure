@@ -4,6 +4,8 @@ import { ONBOARDING_V3_VERSION } from '@closure/shared-contracts';
 import { createEmptyAtlas } from '@closure/shared-contracts/atlas';
 import { ClosureFluentProvider } from '../src/shared/themes/ClosureFluentProvider';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useWorldStateStore } from '../src/shared/store/worldStateStore';
+import { useSourceUpdatesStore } from '../src/shared/store/sourceUpdatesStore';
 import {
   clearLastProject,
   loadLastProject,
@@ -12,7 +14,7 @@ import {
 import { ShowcaseSandboxBanner } from '../src/features/tour/ShowcaseSandboxBanner';
 import { SpotlightTourOverlay } from '../src/features/tour/SpotlightTourOverlay';
 import { ShowcaseReplayPanel } from '../src/features/tour/ShowcaseReplayPanel';
-import { WorldStatePanel } from '../src/features/world-state/WorldStatePanel';
+import { WorldSandboxPage } from '../src/features/world-state/WorldSandboxPage';
 import { AssetsPanel } from '../src/features/assets/AssetsPanel';
 import { ImageStudioEditor } from '../src/features/editor/visualAssets/studio/ImageStudioEditor';
 import { OverviewPage } from '../src/features/overview/OverviewPage';
@@ -328,9 +330,7 @@ describe('Onboarding v2 Stage B — Sandbox Guardrails, 6-Stop Spotlight Tour & 
     const companionBubble = screen.getByTestId('replay-companion-bubble');
     const diffCardBefore = screen.getByTestId('replay-pure-diff-text').innerHTML;
     expect(companionBubble).toHaveAttribute('data-persona', 'closure_engineer');
-    expect(companionBubble).toHaveTextContent(
-      '第 3 章《旧钟楼的停摆指针》的承重排线我已经全部跑通啦',
-    );
+    expect(companionBubble).toHaveTextContent('第 3 章《停摆的钟》的衔接和伏笔都理顺了');
     expect(screen.getByTestId('replay-card-11d')).toHaveTextContent('11 维细纲体检 · 通过');
     expect(screen.getByTestId('replay-card-k1')).toHaveTextContent(
       '前文防剧透记忆锁定（第 2 章末基线）',
@@ -351,7 +351,7 @@ describe('Onboarding v2 Stage B — Sandbox Guardrails, 6-Stop Spotlight Tour & 
     // Toggle to Neko Liuli: chat tone changes, downstream diff & checkup stay 100% pure!
     fireEvent.click(screen.getByTestId('replay-persona-liuli'));
     expect(companionBubble).toHaveAttribute('data-persona', 'neko_liuli');
-    expect(companionBubble).toHaveTextContent('本喵刚才趴在钟楼拱窗边把第 3 章盯完啦喵');
+    expect(companionBubble).toHaveTextContent('波旁视线停在诗集蓝蔷薇丝带上的那一拍特别抓人');
     expect(screen.getByTestId('replay-pure-diff-text').innerHTML).toBe(diffCardBefore);
     expect(screen.getByTestId('replay-pure-diff-text').textContent).not.toContain('喵');
 
@@ -1154,20 +1154,13 @@ describe('Onboarding v2 Stage B — Sandbox Guardrails, 6-Stop Spotlight Tour & 
       originalRequestId: 'req-world-42',
     };
     const refreshSourceUpdateSpy = vi.fn(async () => undefined);
-    const origRunManualTick = useAppStore.getState().runManualTick;
-    const origDeleteTable = useAppStore.getState().deleteWorldCustomTable;
-    const origRefreshSourceUpdate = useAppStore.getState().refreshSourceUpdate;
-    const origLoadWorldCustomTables = useAppStore.getState().loadWorldCustomTables;
-    const origLoadWorldCustomTableDetail = useAppStore.getState().loadWorldCustomTableDetail;
-    const origLoadWorldSimDashboard = useAppStore.getState().loadWorldSimDashboard;
+    const origW = useWorldStateStore.getState();
+    const origSu = useSourceUpdatesStore.getState();
     const origEnhancedRefresh = useEnhancedGenerationRuntimeStore.getState().refresh;
     try {
-      useAppStore.setState({
-        currentProject: sandboxProject as never,
-        activePage: 'overview',
-      });
+      useAppStore.setState({ currentProject: sandboxProject as never, activePage: 'overview' });
       useEnhancedGenerationRuntimeStore.setState({ refresh: vi.fn(async () => undefined) });
-      useAppStore.setState({
+      useWorldStateStore.setState({
         worldActiveTab: 'undercurrent',
         worldSimDashboard: {
           projectId: '00000',
@@ -1215,6 +1208,8 @@ describe('Onboarding v2 Stage B — Sandbox Guardrails, 6-Stop Spotlight Tour & 
         loadWorldSimDashboard: vi.fn(async () => undefined) as never,
         runManualTick: runManualTickSpy as never,
         deleteWorldCustomTable: deleteTableSpy as never,
+      });
+      useSourceUpdatesStore.setState({
         sourceUpdatesChapterId: 'ch01',
         sourceUpdatesDetailOpen: false,
         sourceUpdatesMode: 'closed',
@@ -1222,30 +1217,28 @@ describe('Onboarding v2 Stage B — Sandbox Guardrails, 6-Stop Spotlight Tour & 
         refreshSourceUpdate: refreshSourceUpdateSpy as never,
       });
 
-      // 1. WorldStatePanel undercurrent & tables sandbox readonly guardrails
+      // 1. WorldSandboxPage undercurrent & tables sandbox readonly guardrails
       const { container: worldContainer, unmount: unmountWorld } = render(
         <ClosureFluentProvider>
-          <WorldStatePanel />
+          <WorldSandboxPage />
         </ClosureFluentProvider>,
       );
 
-      expect(screen.getByTestId('world-state-sandbox-readonly-banner')).toBeInTheDocument();
+      expect(screen.getByTestId('world-sandbox-readonly-badge')).toBeInTheDocument();
       fireEvent.click(
-        screen.getByRole('tab', { name: translate('zh-CN', 'worldState.modeUndercurrent') }),
+        screen.getByRole('tab', { name: translate('zh-CN', 'worldSandbox.tabUndercurrent') }),
       );
       const runTickBtn = worldContainer.querySelector<HTMLButtonElement>(
-        '[data-world-sim-run-tick="true"]',
+        '[data-world-sim-run-btn="true"]',
       );
       expect(runTickBtn).not.toBeNull();
       fireEvent.click(runTickBtn!);
       expect(runManualTickSpy).not.toHaveBeenCalled();
 
       // Switch to System Tables tab (read-only browsing allowed; delete intercepted)
-      fireEvent.click(
-        screen.getByRole('tab', { name: translate('zh-CN', 'worldState.modeSystemTables') }),
-      );
+      fireEvent.click(screen.getByRole('tab', { name: /数值与规则表/ }));
       act(() => {
-        useAppStore.setState({
+        useWorldStateStore.setState({
           worldCustomTables: [
             {
               tableId: 'tbl-demo',
@@ -1276,77 +1269,12 @@ describe('Onboarding v2 Stage B — Sandbox Guardrails, 6-Stop Spotlight Tour & 
           } as never,
         });
       });
-      expect(screen.getByTestId('world-sys-table-select')).toBeInTheDocument();
+      expect(screen.getByTestId('world-sandbox-tables')).toBeInTheDocument();
       fireEvent.click(screen.getByTestId('world-sys-delete-btn'));
       expect(deleteTableSpy).not.toHaveBeenCalled();
 
-      // 2. Wave 12 P2-2: compact enhanced strip in WorldStatePanel shows budget/rating summary & opens operation task detail
-      const goalRef = { operation: op, goalKey: 'world-extraction:ch03' };
-      const scopeKey = enhancedRuntimeScopeKey({ kind: 'operation', operation: op });
-      const refKey = enhancedRuntimeRefKey(goalRef);
-      act(() => {
-        useEnhancedGenerationRuntimeStore.setState({
-          snapshots: {
-            [scopeKey]: {
-              status: 'available',
-              refs: [refKey],
-            },
-          },
-          entries: {
-            [refKey]: {
-              goal: {
-                ref: goalRef,
-                family: 'world-extraction',
-                stage: 'resource-paused',
-                completed: false,
-                canContinue: true,
-                reasonCode: 'budget-paused',
-                publication: 'pending',
-                revision: 1,
-                budget: {
-                  caps: { tokens: 10000 },
-                  known: { tokens: 10000 },
-                  held: {},
-                  hasUnknown: false,
-                  hasViolation: true,
-                },
-              } as never,
-              ratings: {
-                status: 'available',
-                sources: [
-                  {
-                    observationId: 'obs-ch03',
-                    sourceDomain: 'chapter-file',
-                    sourceRef: 'ch03',
-                    status: 'current',
-                    complete: true,
-                    sex: 'S0',
-                    violence: 'V1',
-                    rubric: 'closure-v1',
-                    modalities: ['text'],
-                    gaps: [],
-                    observedAt: '2026-11-21T00:00:00Z',
-                  },
-                ],
-                candidateSummaries: [],
-              } as never,
-              busy: null,
-            },
-          },
-        });
-      });
-      fireEvent.click(
-        screen.getByRole('tab', { name: translate('zh-CN', 'worldState.modeStateStream') }),
-      );
-
-      expect(screen.getByTestId('world-enhanced-compact-summary')).toBeInTheDocument();
-      expect(screen.getByTestId('world-enhanced-budget-details-btn')).toBeInTheDocument();
-      fireEvent.click(screen.getByTestId('world-enhanced-budget-details-btn'));
-      expect(useAppStore.getState().activePage).toBe('writing');
-      expect(useAppStore.getState().sourceUpdatesMode).toBe('batch');
-      expect(useAppStore.getState().sourceUpdatesDetailOpen).toBe(true);
-      expect(useAppStore.getState().sourceUpdatesChapterId).toBeNull();
-      expect(refreshSourceUpdateSpy).toHaveBeenCalledTimes(1);
+      // 2. Retired narrow-drawer compact enhanced summary removed in WorldSandboxPage Wave A1
+      expect(screen.getByTestId('world-sandbox-readonly-badge')).toBeInTheDocument();
       unmountWorld();
 
       // 3. AssetsPanel sandbox readonly banner & import interception
@@ -1388,13 +1316,15 @@ describe('Onboarding v2 Stage B — Sandbox Guardrails, 6-Stop Spotlight Tour & 
     } finally {
       useEnhancedGenerationRuntimeStore.setState({ refresh: origEnhancedRefresh });
       useEnhancedGenerationRuntimeStore.getState().reset();
-      useAppStore.setState({
-        runManualTick: origRunManualTick,
-        deleteWorldCustomTable: origDeleteTable,
-        refreshSourceUpdate: origRefreshSourceUpdate,
-        loadWorldCustomTables: origLoadWorldCustomTables,
-        loadWorldCustomTableDetail: origLoadWorldCustomTableDetail,
-        loadWorldSimDashboard: origLoadWorldSimDashboard,
+      useWorldStateStore.setState({
+        runManualTick: origW.runManualTick,
+        deleteWorldCustomTable: origW.deleteWorldCustomTable,
+        loadWorldCustomTables: origW.loadWorldCustomTables,
+        loadWorldCustomTableDetail: origW.loadWorldCustomTableDetail,
+        loadWorldSimDashboard: origW.loadWorldSimDashboard,
+      });
+      useSourceUpdatesStore.setState({
+        refreshSourceUpdate: origSu.refreshSourceUpdate,
         sourceUpdatesView: null,
         sourceUpdatesMode: 'closed',
         sourceUpdatesDetailOpen: false,

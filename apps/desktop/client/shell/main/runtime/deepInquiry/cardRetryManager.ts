@@ -8,32 +8,32 @@ import type {
 import {
   assertNotShowcaseSandboxBilling,
   assertNotShowcaseSandboxWrite,
-} from '../../ipc/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   formatQuestionWithInstructions,
   resolveLiveNodeInstructions,
-} from './authorDecisionHelpers';
-import { resolveInquiryRunTrackExecutionContext } from './deepInquiryDualTrackGuard';
-import { emitDeepInquiryEvent } from './eventBus';
-import { resolveInquiryGenrePreset } from './genreSisterTemplates';
-import { isNonRecoverableInterruptedCardReason } from './inquiryRecoveryHelpers';
-import { syncNodeStatusFromCards } from './inquiryStateSync';
-import { verifySealedCardOnDisk } from './markdownProjector';
-import type { DynamicRequestLeaseTracker } from './modelDriver';
+} from '@closure/creative-domains/runtime/deepInquiry/authorDecisionHelpers';
+import { resolveInquiryRunTrackExecutionContext } from '@closure/creative-domains/runtime/deepInquiry/deepInquiryDualTrackGuard';
+import { emitDeepInquiryEvent } from '@closure/creative-domains/runtime/deepInquiry/eventBus';
+import { resolveInquiryGenrePreset } from '@closure/creative-domains/runtime/deepInquiry/genreSisterTemplates';
+import { isNonRecoverableInterruptedCardReason } from '@closure/creative-domains/runtime/deepInquiry/inquiryRecoveryHelpers';
+import { syncNodeStatusFromCards } from '@closure/creative-domains/runtime/deepInquiry/inquiryStateSync';
+import { verifySealedCardOnDisk } from '@closure/creative-domains/runtime/deepInquiry/markdownProjector';
+import type { DynamicRequestLeaseTracker } from '@closure/creative-domains/runtime/deepInquiry/modelDriver';
 import {
   canonicalInquiryProjectKey,
   canonicalInquiryRunKey,
   getActiveSisterCardCount,
   registerActiveDeepWork,
   unregisterActiveDeepWork,
-} from './multiOpenConcurrency';
+} from '@closure/creative-domains/runtime/deepInquiry/multiOpenConcurrency';
 import type { RunSisterCardsBatchInput, RunSisterCardsBatchResult } from './sisterNetwork';
 import {
   getDeepInquiryStore,
   hasInquiryDbOnDisk,
   isDeepInquiryStoreOpen,
   type DeepInquirySqliteStore,
-} from './sqliteStore';
+} from '@closure/creative-domains/runtime/deepInquiry/sqliteStore';
 
 interface ActiveCardRetryTask {
   readonly lockKey: string;

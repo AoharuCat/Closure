@@ -2,7 +2,8 @@ import { memo } from 'react';
 import { FieldError, StatusIndicator } from '../../../shared/components/feedback';
 import { AgentFluentIcon } from '../fluentAgentIcons';
 import type { Attachment } from '../../../shared/types/attachment';
-import type { InboxUploadEntry } from '../../../shared/store/agentSessionSlice';
+import type { InboxUploadEntry } from '../../../shared/store/agentSession/types';
+import { Button } from '../../../shared/components/fluent';
 
 export interface ComposerAttachmentChipsProps {
   pendingAttachments: Attachment[];
@@ -83,14 +84,16 @@ export const ComposerAttachmentChips = memo(function ComposerAttachmentChips({
                   {t('agent.uploadImageStateUploading')}
                 </span>
               )}
-              <button
+              <Button
+                appearance="transparent"
+                size="small"
                 type="button"
                 className="agent-attachment-remove"
                 onClick={() => onRemoveUpload(uploadId)}
                 aria-label={t('agent.attachRemove')}
               >
                 <AgentFluentIcon name="close" />
-              </button>
+              </Button>
             </span>
           );
         }
@@ -127,14 +130,16 @@ export const ComposerAttachmentChips = memo(function ComposerAttachmentChips({
               {entry.label}
             </span>
             <span className="agent-upload-state-text">{isError ? '' : stateLabel}</span>
-            <button
+            <Button
+              appearance="transparent"
+              size="small"
               type="button"
               className="agent-attachment-remove"
               onClick={() => onRemoveUpload(uploadId)}
               aria-label={t('agent.attachRemove')}
             >
               <AgentFluentIcon name="close" />
-            </button>
+            </Button>
           </span>
         );
       })}
@@ -150,14 +155,16 @@ export const ComposerAttachmentChips = memo(function ComposerAttachmentChips({
               title={att.text ?? att.label}
             >
               <span className="agent-attachment-quote-text">“{preview}”</span>
-              <button
+              <Button
+                appearance="transparent"
+                size="small"
                 type="button"
                 className="agent-attachment-remove"
                 onClick={() => onRemoveAttachment(att.id)}
                 aria-label={t('agent.attachRemove')}
               >
                 <AgentFluentIcon name="close" />
-              </button>
+              </Button>
             </span>
           );
         }
@@ -178,14 +185,16 @@ export const ComposerAttachmentChips = memo(function ComposerAttachmentChips({
               <span className="agent-attachment-label" title={att.label}>
                 {att.label}
               </span>
-              <button
+              <Button
+                appearance="transparent"
+                size="small"
                 type="button"
                 className="agent-attachment-remove"
                 onClick={() => onRemoveAttachment(att.id)}
                 aria-label={t('agent.attachRemove')}
               >
                 <AgentFluentIcon name="close" />
-              </button>
+              </Button>
             </span>
           );
         }
@@ -208,14 +217,16 @@ export const ComposerAttachmentChips = memo(function ComposerAttachmentChips({
             <span className="agent-attachment-label" title={att.label}>
               {att.label}
             </span>
-            <button
+            <Button
+              appearance="transparent"
+              size="small"
               type="button"
               className="agent-attachment-remove"
               onClick={() => onRemoveAttachment(att.id)}
               aria-label={t('agent.attachRemove')}
             >
               <AgentFluentIcon name="close" />
-            </button>
+            </Button>
           </span>
         );
       })}

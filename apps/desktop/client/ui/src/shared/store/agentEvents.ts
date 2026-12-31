@@ -7,6 +7,7 @@ import type {
   RuntimeIncidentCardPayload,
 } from '@closure/shared-contracts';
 import { clearSessionModelRetry, setSessionModelRetry } from './agentModelRetry';
+import { getDesktopBridge } from '../api/callDesktop';
 import type { AgentMode, AgentRunPhase, AgentRunStatePatch } from './types';
 export type { AgentRunPhase, AgentRunStatePatch } from './types';
 import type { AgentMessage, AgentStreamEvent } from '../api/agent';
@@ -22,10 +23,10 @@ import {
   type UnreadSessionReplyKind,
 } from './agentBackgroundUnread';
 import { useToastStore } from './toastStore';
+import { hasPausedChapterReview, isChapterReviewResuming } from './domainActiveRunRegistry';
 import { translate } from '../i18n/useI18n';
 import type { PendingDiff, PendingQuestionView, PendingToolConfirm } from './agentDiffSlice';
-// W4（09-21-subagent-bg-decouple）：toast role 人话化（toolMeta 纯映射——无 store 依赖不成环）。
-import { roleLabel } from '../../features/agent-panel/toolMeta';
+import { roleLabel } from './agentRoleLabel';
 import {
   beginSessionRunPhase,
   clearAllSessionRunPhases,
@@ -70,7 +71,15 @@ import {
   type EscalateFindingsEntry,
 } from './chainTimeline';
 import { parseBridgeConsentError, useAgyBridgeStore } from './agyBridgeStore';
+import { isChatD, mergeChatDCard, omitSessionChatIncidentCards } from './sessionChatIncidentCards';
+import { capturePreTurnStaleChain, clearPreTurnStaleChain } from './agentSessionHelpers';
+import {
+  handleChainStreamAutoNav,
+  registerWritingRunNavStore,
+  resolveChainNodeDoneRunPatch,
+} from '../../features/writing/writingRunNavigation';
 import { randomUUID } from '../util/id';
+import { hasDesktopMethod } from '../api/callDesktop';
 
 // Store-scoped singleton stream event dispatcher (idempotent via WeakSet; active view vs background routing).
 
@@ -120,6 +129,8 @@ export type ModelSelectionNotice = {
   modelId: string;
   /** Exact child envelope identity; selection is not evidence that the member completed. */
   childSessionId?: string;
+  terminalStatus?: 'completed' | 'aborted' | 'error';
+  terminalError?: string;
   sceneTag?: string;
   at: number;
   scopeLabel?: string;
@@ -190,6 +201,7 @@ export type AgentDispatchState = {
   agentRunStates: Record<string, AgentRunState>;
   setAgentRunState: (sessionId: string, patch: AgentRunStatePatch) => void;
   chainRunBySession: Record<string, ChainRunState>;
+  preTurnStaleChainBySession?: Record<string, ChainRunState>;
   chainRunAnchorByProject?: Record<string, string>;
   modelFallbackNotices?: Record<string, ModelFallbackNotice[]>;
   modelRetryBySession?: Record<string, ModelRetryStatusEvent>;
@@ -216,7 +228,7 @@ export type AgentDispatchState = {
   removePendingQuestion?: (sessionId: string, questionId: string) => void;
   /** @deprecated Legacy slice seam retained for existing store compositions; this dispatcher never stages diffs. */
   pushPendingDiff?: (sessionId: string, diff: PendingDiff) => void;
-  setPausedReview: (sessionId: string, meta: ChapterReviewMetadata | null) => void;
+  setPausedReview?: (sessionId: string, meta: ChapterReviewMetadata | null) => void;
   setPendingPatch: (sessionId: string, patch: ProjectFieldPatch | null) => void;
   restoreNativeAuthorProposals?: (sessionId: string) => Promise<boolean>;
   applyGenreContractToolMetadata?: (metadata: unknown, projectPath?: string) => boolean;
@@ -244,7 +256,7 @@ export type AgentDispatchStore<S extends AgentDispatchState = AgentDispatchState
   setState: (partial: Partial<S> | ((state: S) => Partial<S>)) => void;
 };
 
-// ── 模块级追踪（跨项目切换存活；不进 store 的高频/低价值数据） ──
+// ── Module-level tracking ──
 
 /** sessionId → projectPath。事件/发送/切换时记录；项目重置按归属过滤键控槽的数据源。 */
 const sessionProjectPaths = new Map<string, string>();
@@ -259,10 +271,7 @@ const childTagSessionIds = new Map<string, string>();
 
 export const getChildSessionIdForTag = (tag: string): string | undefined =>
   childTagSessionIds.get(tag);
-
 export const CHILD_DISPATCH_GRACE_MS = 10_000;
-
-/** 组级「仍在跑」判定（live 占位优先；否则 leader 在途 + 迟滞窗内有事件）。 */
 export function isChildGroupDispatchActive(
   tag: string,
   live: boolean,
@@ -275,7 +284,6 @@ export function isChildGroupDispatchActive(
   return last !== undefined && now - last < CHILD_DISPATCH_GRACE_MS;
 }
 
-/** 迟滞窗剩余毫秒（无记录 = 0）——组件到期定时复核用。 */
 export function childGroupGraceRemainingMs(tag: string, now: number = Date.now()): number {
   const last = childGroupLastEventAt.get(tag);
   return last === undefined ? 0 : Math.max(CHILD_DISPATCH_GRACE_MS - (now - last), 0);
@@ -305,20 +313,20 @@ const deletedSessionIds = new Set<string>();
 const incidentStoreEpochs = new WeakMap<object, { gen: number; epoch: number | undefined }>();
 let incidentTrackGen = 0;
 
-/** 删除会话成功后登记 tombstone（分发器丢弃该 id 后续事件）。 */
 export function rememberDeletedSession(sessionId: string): void {
   deletedSessionIds.add(sessionId);
 }
-
-/** tombstone 查询（CR-11：检视返回键 / 回父导航防切进已删会话的死胡同——fetch 会报错）。 */
 export function isSessionDeleted(sessionId: string): boolean {
   return deletedSessionIds.has(sessionId);
 }
+
+const deltaRunPhaseVerifiedSessions = new Set<string>();
 
 export function forgetSessionTrack(sessionId: string): void {
   sessionProjectPaths.delete(sessionId);
   sessionModes.delete(sessionId);
   sessionDeltaActivity.delete(sessionId);
+  deltaRunPhaseVerifiedSessions.delete(sessionId);
   deletedSessionIds.add(sessionId);
   clearBackgroundToastThrottle(sessionId);
   endSessionRunPhase(sessionId);
@@ -328,6 +336,7 @@ export function __clearAgentEventTracks(): void {
   sessionProjectPaths.clear();
   sessionModes.clear();
   sessionDeltaActivity.clear();
+  deltaRunPhaseVerifiedSessions.clear();
   childGroupLastEventAt.clear();
   childTagSessionIds.clear();
   deletedSessionIds.clear();
@@ -352,30 +361,6 @@ export function dismissRuntimeIncidentCard<S extends AgentDispatchState>(
   if (next.length !== state.runtimeIncidentCards.length) {
     writeState(store, { runtimeIncidentCards: next });
   }
-}
-
-const isChatD = (c: RuntimeIncidentCardPayload) =>
-  c.tier === 'D' && (c.subsystem === 'provider' || c.subsystem === 'dialogue');
-
-function mergeChatDCard(
-  prev: RuntimeIncidentCardPayload,
-  next: RuntimeIncidentCardPayload,
-): RuntimeIncidentCardPayload {
-  if (prev.incidentId === next.incidentId || !isChatD(prev) || !isChatD(next)) return next;
-  const keepNext = next.summary.trim().length >= prev.summary.trim().length;
-  const acts: RuntimeIncidentCardPayload['actions'] = Array.from(
-    new Set([...next.actions, ...prev.actions].filter((a) => a !== 'dismiss')),
-  );
-  if (next.actions.includes('dismiss') || prev.actions.includes('dismiss')) acts.push('dismiss');
-  return {
-    ...prev,
-    ...next,
-    sessionId: next.sessionId ?? prev.sessionId,
-    projectPath: next.projectPath ?? prev.projectPath,
-    summary: keepNext ? next.summary : prev.summary,
-    occurrences: Math.max(next.occurrences, prev.occurrences),
-    actions: acts,
-  };
 }
 
 function notifyBackgroundMainSession<S extends AgentDispatchState>(
@@ -509,11 +494,7 @@ function handleRuntimeIncidentCardEvent<S extends AgentDispatchState>(
 
 /** Session badge derived from active run state and pending author questions. */
 export type SessionBadgeState =
-  | 'running'
-  | 'awaiting_confirm'
-  | 'awaiting_review'
-  | 'awaiting_answer'
-  | 'idle';
+  'running' | 'awaiting_confirm' | 'awaiting_review' | 'awaiting_answer' | 'idle';
 
 /** Structural input for `deriveSessionBadge`. */
 export type BadgeStateInput = {
@@ -530,7 +511,6 @@ export type BadgeStateInput = {
   pendingQuestionsBySession?: Record<string, readonly { questionId: string }[] | undefined>;
 };
 
-/** Author questions and actual run activity own badges; retired approval slots are historical data only. */
 export function deriveSessionBadge(state: BadgeStateInput, sessionId: string): SessionBadgeState {
   if ((state.pendingQuestionsBySession?.[sessionId]?.length ?? 0) > 0) return 'awaiting_answer';
   if (state.agentRunStates[sessionId]?.phase === 'running') return 'running';
@@ -556,6 +536,11 @@ function clearToolPhaseForSession<S extends AgentDispatchState>(
       s.toolPhase !== undefined && s.toolPhase.sid === sid ? { toolPhase: undefined } : {},
     );
 }
+function clearPreTurn<S extends AgentDispatchState>(store: AgentDispatchStore<S>, sid: string) {
+  const prev = store.getState().preTurnStaleChainBySession;
+  const next = clearPreTurnStaleChain(prev, sid);
+  if (next !== prev) writeState(store, { preTurnStaleChainBySession: next ?? {} });
+}
 
 // ── 全局监听初始化（单例；一次注册永不清退） ──
 
@@ -565,10 +550,8 @@ const initedStores = new WeakSet<object>();
 type WindowWithAgentEventsToken = Window & { __agentEventsUnsubscribe?: () => void };
 
 export function initAgentEvents<S extends AgentDispatchState>(store: AgentDispatchStore<S>): void {
-  const api =
-    typeof window !== 'undefined'
-      ? (window as unknown as { closureDesktop?: StreamEventApi }).closureDesktop
-      : undefined;
+  registerWritingRunNavStore(store, getSessionProject);
+  const api = getDesktopBridge() as unknown as StreamEventApi | undefined;
   if (!api?.agent?.onAgentStreamEvent) return;
   if (initedStores.has(store)) return;
   initedStores.add(store);
@@ -626,58 +609,110 @@ function upsertBgTaskEntry<S extends AgentDispatchState>(
       role: patch.role ?? current?.role ?? '',
       status: nextStatus,
       notify: patch.notify ?? current?.notify ?? 'toast',
-      ...(patch.projectPath !== undefined
-        ? { projectPath: patch.projectPath }
-        : current?.projectPath !== undefined
-          ? { projectPath: current.projectPath }
-          : {}),
-      ...(patch.digest !== undefined
-        ? { digest: patch.digest }
-        : current?.digest !== undefined
-          ? { digest: current.digest }
-          : {}),
-      ...(patch.error !== undefined
-        ? { error: patch.error }
-        : nextStatus === 'running'
-          ? {}
-          : current?.error !== undefined
-            ? { error: current.error }
-            : {}),
-      ...(patch.resumedBy !== undefined
-        ? { resumedBy: patch.resumedBy }
-        : current?.resumedBy !== undefined
-          ? { resumedBy: current.resumedBy }
-          : {}),
-      ...(patch.autoResumeCount !== undefined
-        ? { autoResumeCount: patch.autoResumeCount }
-        : current?.autoResumeCount !== undefined
-          ? { autoResumeCount: current.autoResumeCount }
-          : {}),
       startedAt: patch.startedAt ?? current?.startedAt ?? now,
       updatedAt: now,
     };
-    const shouldPruneInterrupted =
-      nextStatus === 'running' &&
-      Array.isArray(s.interruptedWorkItems) &&
-      s.interruptedWorkItems.some(
-        (item) =>
-          item.id === patch.childSessionId ||
-          item.sessionId === patch.childSessionId ||
-          (nextTaskId !== null && item.id === nextTaskId),
-      );
+    const projectPath = patch.projectPath ?? current?.projectPath;
+    if (projectPath !== undefined) next.projectPath = projectPath;
+    const digest = patch.digest ?? current?.digest;
+    if (digest !== undefined) next.digest = digest;
+    const err = patch.error ?? (nextStatus === 'running' ? undefined : current?.error);
+    if (err !== undefined) next.error = err;
+    const resumedBy = patch.resumedBy ?? current?.resumedBy;
+    if (resumedBy !== undefined) next.resumedBy = resumedBy;
+    const autoResumeCount = patch.autoResumeCount ?? current?.autoResumeCount;
+    if (autoResumeCount !== undefined) next.autoResumeCount = autoResumeCount;
+    const isTarget = (item: InterruptedWorkItem) =>
+      item.id === patch.childSessionId ||
+      item.sessionId === patch.childSessionId ||
+      (nextTaskId !== null && item.id === nextTaskId);
+    const prune = nextStatus === 'running' && s.interruptedWorkItems?.some(isTarget);
     return {
       bgTasksByChildSession: { ...(s.bgTasksByChildSession ?? {}), [patch.childSessionId]: next },
-      ...(shouldPruneInterrupted
-        ? {
-            interruptedWorkItems: s.interruptedWorkItems!.filter(
-              (item) =>
-                item.id !== patch.childSessionId &&
-                item.sessionId !== patch.childSessionId &&
-                (nextTaskId === null || item.id !== nextTaskId),
-            ),
-          }
+      ...(prune
+        ? { interruptedWorkItems: s.interruptedWorkItems!.filter((i) => !isTarget(i)) }
         : {}),
     };
+  });
+}
+
+function appendFallbackNotice<S extends AgentDispatchState>(
+  store: AgentDispatchStore<S>,
+  sid: string,
+  role: string,
+  data: Omit<ModelFallbackNotice, 'id' | 'at' | 'scopeLabel'>,
+): void {
+  if (store.getState().modelFallbackNotices === undefined) return;
+  const notice: ModelFallbackNotice = {
+    id: randomUUID(),
+    ...data,
+    at: Date.now(),
+    scopeLabel: role,
+  };
+  writeState(store, (s) => ({
+    modelFallbackNotices: {
+      ...(s.modelFallbackNotices ?? {}),
+      [sid]: [...(s.modelFallbackNotices?.[sid] ?? []), notice].slice(-MODEL_FALLBACK_NOTICE_CAP),
+    },
+  }));
+}
+
+function appendSelectionNotice<S extends AgentDispatchState>(
+  store: AgentDispatchStore<S>,
+  sid: string,
+  role: string,
+  childSessionId: string,
+  data: { keyId: string; modelId: string; sceneTag?: string },
+): void {
+  if (store.getState().modelSelectionNotices === undefined) return;
+  const notice: ModelSelectionNotice = {
+    id: randomUUID(),
+    keyId: data.keyId,
+    modelId: data.modelId,
+    ...(data.sceneTag !== undefined ? { sceneTag: data.sceneTag } : {}),
+    at: Date.now(),
+    scopeLabel: role,
+    childSessionId,
+  };
+  writeState(store, (s) => ({
+    modelSelectionNotices: {
+      ...(s.modelSelectionNotices ?? {}),
+      [sid]: [...(s.modelSelectionNotices?.[sid] ?? []), notice].slice(-MODEL_SELECTION_NOTICE_CAP),
+    },
+  }));
+}
+
+function settleChildDone<S extends AgentDispatchState>(
+  store: AgentDispatchStore<S>,
+  sid: string,
+  childSessionId: string,
+  data: { status: 'completed' | 'aborted' | 'error'; error?: string },
+): void {
+  discardChildStartedPlaceholder(store, sid, childSessionId);
+  if (
+    !store.getState().modelSelectionNotices?.[sid]?.some((n) => n.childSessionId === childSessionId)
+  )
+    return;
+  writeState(store, (s) => {
+    const list = s.modelSelectionNotices?.[sid];
+    if (!list) return {};
+    let changed = false;
+    const next = list.map((n) => {
+      if (
+        n.childSessionId !== childSessionId ||
+        (n.terminalStatus === data.status && n.terminalError === data.error)
+      )
+        return n;
+      changed = true;
+      return {
+        ...n,
+        terminalStatus: data.status,
+        ...(data.error !== undefined ? { terminalError: data.error } : {}),
+      };
+    });
+    return changed
+      ? { modelSelectionNotices: { ...(s.modelSelectionNotices ?? {}), [sid]: next } }
+      : {};
   });
 }
 
@@ -688,6 +723,11 @@ function handleBgChildLaneEvent<S extends AgentDispatchState>(
   const sid = event.sessionId;
   if (!sid) return;
   const { source, role, event: inner } = event.data;
+  if (inner.type === 'child-done') {
+    clearSessionModelRetry(store, sid);
+    settleChildDone(store, sid, event.data.sessionId, inner.data);
+    return;
+  }
   const state = store.getState();
   const isActiveView =
     sid === state.agentSessionId &&
@@ -769,48 +809,12 @@ function handleBgChildLaneEvent<S extends AgentDispatchState>(
       return;
     case 'started':
       return;
-    case 'model-fallback': {
-      if (store.getState().modelFallbackNotices === undefined) return;
-      const notice: ModelFallbackNotice = {
-        id: randomUUID(),
-        from: inner.data.from,
-        to: inner.data.to,
-        reason: inner.data.reason,
-        attempt: inner.data.attempt,
-        at: Date.now(),
-        scopeLabel: role,
-      };
-      writeState(store, (s) => ({
-        modelFallbackNotices: {
-          ...(s.modelFallbackNotices ?? {}),
-          [sid]: [...(s.modelFallbackNotices?.[sid] ?? []), notice].slice(
-            -MODEL_FALLBACK_NOTICE_CAP,
-          ),
-        },
-      }));
+    case 'model-fallback':
+      appendFallbackNotice(store, sid, role, inner.data);
       return;
-    }
-    case 'model-selected': {
-      if (store.getState().modelSelectionNotices === undefined) return;
-      const notice: ModelSelectionNotice = {
-        id: randomUUID(),
-        keyId: inner.data.keyId,
-        modelId: inner.data.modelId,
-        ...(inner.data.sceneTag !== undefined ? { sceneTag: inner.data.sceneTag } : {}),
-        at: Date.now(),
-        scopeLabel: role,
-        childSessionId: sid,
-      };
-      writeState(store, (s) => ({
-        modelSelectionNotices: {
-          ...(s.modelSelectionNotices ?? {}),
-          [sid]: [...(s.modelSelectionNotices?.[sid] ?? []), notice].slice(
-            -MODEL_SELECTION_NOTICE_CAP,
-          ),
-        },
-      }));
+    case 'model-selected':
+      appendSelectionNotice(store, sid, role, sid, inner.data);
       return;
-    }
   }
 }
 
@@ -1025,37 +1029,38 @@ export function handleAgentStreamEvent<S extends AgentDispatchState>(
     case 'run-started': {
       if (event.sessionRole === 'child') return;
       const cur = store.getState();
-      if (cur.agentRunStates[sid]?.phase !== 'running') {
+      const wasRunning =
+        cur.agentRunStates[sid]?.phase === 'running' || (isActiveView && cur.activeSessionRunning);
+      if (cur.agentRunStates[sid]?.phase !== 'running')
         cur.setAgentRunState(sid, {
           phase: 'running',
           ...(event.projectPath !== undefined ? { projectPath: event.projectPath } : {}),
         });
-      }
-      const hasOutcome = Boolean(cur.runOutcomeBySession && sid in cur.runOutcomeBySession);
-      const hasUnread = Boolean(cur.unreadReplyBySession && sid in cur.unreadReplyBySession);
-      const shouldClearError = isActiveView && cur.agentError !== null;
-      if (hasUnread) {
+      if (cur.unreadReplyBySession && sid in cur.unreadReplyBySession) {
         if (typeof cur.clearSessionUnread === 'function') cur.clearSessionUnread(sid);
-        else {
+        else
           writeState(store, (s) => ({
             unreadReplyBySession: omitUnreadReply(s.unreadReplyBySession ?? {}, sid),
           }));
+      }
+      const runStartOpts = { includeUnscoped: isActiveView };
+      writeState(store, (s) => {
+        const patch: Partial<AgentDispatchState> = {};
+        const np = !wasRunning
+          ? capturePreTurnStaleChain(s.chainRunBySession, s.preTurnStaleChainBySession, sid)
+          : s.preTurnStaleChainBySession;
+        if (np !== s.preTurnStaleChainBySession) patch.preTurnStaleChainBySession = np ?? {};
+        if (s.runOutcomeBySession && sid in s.runOutcomeBySession) {
+          const nextOutcome = { ...s.runOutcomeBySession };
+          delete nextOutcome[sid];
+          patch.runOutcomeBySession = nextOutcome;
         }
-      }
-      if (hasOutcome || shouldClearError) {
-        writeState(store, (s) => {
-          const patch: Partial<AgentDispatchState> = {};
-          if (s.runOutcomeBySession && sid in s.runOutcomeBySession) {
-            const nextOutcome = { ...s.runOutcomeBySession };
-            delete nextOutcome[sid];
-            patch.runOutcomeBySession = nextOutcome;
-          }
-          if (isActiveView && s.agentError !== null) {
-            patch.agentError = null;
-          }
-          return patch;
-        });
-      }
+        if (isActiveView && s.agentError !== null) patch.agentError = null;
+        const p = event.projectPath ?? (isActiveView ? s.currentProject?.path : undefined);
+        const nextInc = omitSessionChatIncidentCards(s.runtimeIncidentCards, sid, p, runStartOpts);
+        if (nextInc !== s.runtimeIncidentCards) patch.runtimeIncidentCards = nextInc;
+        return Object.keys(patch).length > 0 ? patch : s;
+      });
       beginSessionRunPhase(sid, { reset: !(cur.activeSessionRunning && isActiveView) });
       markActiveLeaderRunRunning(
         store,
@@ -1068,13 +1073,11 @@ export function handleAgentStreamEvent<S extends AgentDispatchState>(
       return;
     }
     case 'chain-model-selected': {
-      applyChainModelSelected(
-        store,
-        sid,
-        event.data,
-        modelDisplayName(state.modelConfig, event.data.modelRef),
-      );
+      const prevRun = store.getState().chainRunBySession[sid];
+      const displayModel = modelDisplayName(state.modelConfig, event.data.modelRef);
+      applyChainModelSelected(store, sid, event.data, displayModel);
       anchorChainRun(store, sid, event.projectPath);
+      handleChainStreamAutoNav(store, sid, prevRun, event.data, event.projectPath);
       return;
     }
     case 'assistant': {
@@ -1109,6 +1112,7 @@ export function handleAgentStreamEvent<S extends AgentDispatchState>(
       return;
     }
     case 'tool': {
+      deltaRunPhaseVerifiedSessions.delete(sid);
       noteSessionRunActivity(sid, { clearPhase: true });
       markActiveLeaderRunRunning(store, sid, isActiveView, event.projectPath, event.sessionRole);
       handleToolEvent(store, sid, isActiveView, event);
@@ -1201,6 +1205,10 @@ export function handleAgentStreamEvent<S extends AgentDispatchState>(
         return;
       }
       if (!childTagSessionIds.has(tag)) childTagSessionIds.set(tag, childSessionId);
+      if (inner.type === 'child-done') {
+        settleChildDone(store, sid, childSessionId, inner.data);
+        return;
+      }
       if (inner.type === 'tool') {
         handleToolEvent(
           store,
@@ -1267,43 +1275,9 @@ export function handleAgentStreamEvent<S extends AgentDispatchState>(
       } else if (inner.type === 'started') {
         ensureChildStartedPlaceholder(store, sid, { childSessionId, source, role, depth });
       } else if (inner.type === 'model-fallback') {
-        if (store.getState().modelFallbackNotices === undefined) return;
-        const notice: ModelFallbackNotice = {
-          id: randomUUID(),
-          from: inner.data.from,
-          to: inner.data.to,
-          reason: inner.data.reason,
-          attempt: inner.data.attempt,
-          at: Date.now(),
-          scopeLabel: role,
-        };
-        writeState(store, (s) => ({
-          modelFallbackNotices: {
-            ...(s.modelFallbackNotices ?? {}),
-            [sid]: [...(s.modelFallbackNotices?.[sid] ?? []), notice].slice(
-              -MODEL_FALLBACK_NOTICE_CAP,
-            ),
-          },
-        }));
+        appendFallbackNotice(store, sid, role, inner.data);
       } else if (inner.type === 'model-selected') {
-        if (store.getState().modelSelectionNotices === undefined) return;
-        const notice: ModelSelectionNotice = {
-          id: randomUUID(),
-          keyId: inner.data.keyId,
-          modelId: inner.data.modelId,
-          ...(inner.data.sceneTag !== undefined ? { sceneTag: inner.data.sceneTag } : {}),
-          at: Date.now(),
-          scopeLabel: role,
-          childSessionId,
-        };
-        writeState(store, (s) => ({
-          modelSelectionNotices: {
-            ...(s.modelSelectionNotices ?? {}),
-            [sid]: [...(s.modelSelectionNotices?.[sid] ?? []), notice].slice(
-              -MODEL_SELECTION_NOTICE_CAP,
-            ),
-          },
-        }));
+        appendSelectionNotice(store, sid, role, childSessionId, inner.data);
       }
       return;
     }
@@ -1311,27 +1285,48 @@ export function handleAgentStreamEvent<S extends AgentDispatchState>(
     case 'chain-delta': {
       const prev = sessionDeltaActivity.get(sid);
       sessionDeltaActivity.set(sid, { count: (prev?.count ?? 0) + 1, lastAt: Date.now() });
-      const curState = store.getState();
-      const abortedLeaderDelta =
-        event.type === 'delta' && curState.runOutcomeBySession?.[sid] === 'aborted';
-      if (!abortedLeaderDelta && curState.agentRunStates[sid]?.phase !== 'running') {
-        curState.setAgentRunState(sid, {
-          phase: 'running',
-          ...(event.projectPath !== undefined ? { projectPath: event.projectPath } : {}),
-        });
-      }
       if (event.type === 'delta') {
+        const isTextOrReasoning =
+          event.data.channel === 'text' || event.data.channel === 'reasoning';
+        const verified = deltaRunPhaseVerifiedSessions.has(sid);
+        if (
+          verified &&
+          isTextOrReasoning &&
+          isActiveView &&
+          store.getState().runOutcomeBySession?.[sid] !== 'aborted'
+        ) {
+          noteSessionRunActivity(sid, {
+            ensureActive: true,
+            firstDelta: event.data.delta.length > 0,
+          });
+          bufferStreamDelta(
+            store,
+            sid,
+            event.data.messageId,
+            event.data.channel,
+            event.data.delta,
+            event.data.toolName,
+          );
+          return;
+        }
+        const curState = store.getState();
+        const abortedLeaderDelta = curState.runOutcomeBySession?.[sid] === 'aborted';
+        if (!abortedLeaderDelta && curState.agentRunStates[sid]?.phase !== 'running') {
+          curState.setAgentRunState(sid, {
+            phase: 'running',
+            ...(event.projectPath !== undefined ? { projectPath: event.projectPath } : {}),
+          });
+        }
         if (!abortedLeaderDelta) {
           noteSessionRunActivity(sid, {
             ensureActive: true,
-            firstDelta:
-              (event.data.channel === 'text' || event.data.channel === 'reasoning') &&
-              event.data.delta.length > 0,
+            firstDelta: isTextOrReasoning && event.data.delta.length > 0,
           });
         }
         markActiveLeaderRunRunning(store, sid, isActiveView, event.projectPath, event.sessionRole);
         if (event.data.channel === 'text' && event.data.delta.trim().length > 0) {
           clearToolPhaseForSession(store, sid);
+          if (!abortedLeaderDelta) deltaRunPhaseVerifiedSessions.add(sid);
         }
         if (isActiveView) {
           bufferStreamDelta(
@@ -1343,11 +1338,20 @@ export function handleAgentStreamEvent<S extends AgentDispatchState>(
             event.data.toolName,
           );
         }
-      } else {
-        anchorChainRun(store, sid, event.projectPath);
-        applyTimelineChainDelta(store, sid, event.data);
-        applyChainDelta(store, sid, event.data);
+        return;
       }
+      const curState = store.getState();
+      const prevRun = curState.chainRunBySession[sid];
+      if (curState.agentRunStates[sid]?.phase !== 'running') {
+        curState.setAgentRunState(sid, {
+          phase: 'running',
+          ...(event.projectPath !== undefined ? { projectPath: event.projectPath } : {}),
+        });
+      }
+      anchorChainRun(store, sid, event.projectPath);
+      applyTimelineChainDelta(store, sid, event.data);
+      applyChainDelta(store, sid, event.data);
+      handleChainStreamAutoNav(store, sid, prevRun, event.data, event.projectPath);
       return;
     }
     case 'model-fallback': {
@@ -1399,31 +1403,14 @@ export function handleAgentStreamEvent<S extends AgentDispatchState>(
       return;
     }
     case 'chain-node-done': {
+      const prevRun = store.getState().chainRunBySession[sid];
       anchorChainRun(store, sid, event.projectPath);
       applyTimelineNodeDone(store, sid, event.data);
-      if (event.data.nodeId === CHAIN_RUN_SENTINEL_NODE_ID) {
-        const status = event.data.status;
-        const settle: 'idle' | 'error' =
-          status === 'completed' ||
-          status === 'paused' ||
-          status === 'aborted' ||
-          status === 'auto_revise_pending'
-            ? 'idle'
-            : 'error';
-        store.getState().setAgentRunState(sid, {
-          phase: settle,
-          activity: undefined,
-          ...(event.projectPath !== undefined ? { projectPath: event.projectPath } : {}),
-        });
-        applyChainNodeDone(store, sid, event.data);
-        return;
-      }
-      store.getState().setAgentRunState(sid, {
-        phase: 'running',
-        activity: event.data.nodeId,
-        ...(event.projectPath !== undefined ? { projectPath: event.projectPath } : {}),
-      });
+      const isSentinel = event.data.nodeId === CHAIN_RUN_SENTINEL_NODE_ID;
+      const runPatch = resolveChainNodeDoneRunPatch(event.data, isSentinel, event.projectPath);
+      store.getState().setAgentRunState(sid, runPatch);
       applyChainNodeDone(store, sid, event.data);
+      handleChainStreamAutoNav(store, sid, prevRun, event.data, event.projectPath, isSentinel);
       return;
     }
     case 'compaction': {
@@ -1471,6 +1458,7 @@ export function handleAgentStreamEvent<S extends AgentDispatchState>(
       return;
     }
     case 'done': {
+      deltaRunPhaseVerifiedSessions.delete(sid);
       endSessionRunPhase(sid);
       clearToolPhaseForSession(store, sid);
       const rawDoneStatus = (event.data as { status?: unknown } | undefined)?.status;
@@ -1504,8 +1492,8 @@ export function handleAgentStreamEvent<S extends AgentDispatchState>(
         escalateFindingsBySession?: Record<string, unknown>;
       };
       const resumeInFlight =
-        resumeProbe.reviewResumingBySession?.[sid] === true &&
-        (resumeProbe.pausedReviewBySession?.[sid] !== undefined ||
+        (resumeProbe.reviewResumingBySession?.[sid] ?? isChapterReviewResuming(sid)) === true &&
+        (Boolean(resumeProbe.pausedReviewBySession?.[sid] ?? hasPausedChapterReview(sid)) ||
           resumeProbe.escalateFindingsBySession?.[sid] !== undefined ||
           resumeProbe.chainRunBySession?.[sid]?.resumable === true);
       if (!resumeInFlight) {
@@ -1513,6 +1501,7 @@ export function handleAgentStreamEvent<S extends AgentDispatchState>(
         finalizeChainTimeline(store, sid);
         store.getState().setAgentRunState(sid, { phase: 'idle', activity: undefined });
       }
+      clearPreTurn(store, sid);
       if (!isActiveView) {
         if (
           !resumeInFlight &&
@@ -1530,15 +1519,27 @@ export function handleAgentStreamEvent<S extends AgentDispatchState>(
         }
         return;
       }
-      writeState(store, (s) => ({
-        activeSessionRunning: false,
-        ...(s.agentSessionStatus !== undefined
-          ? {
-              agentSessionStatus:
-                s.runOutcomeBySession?.[sid] === 'aborted' ? 'aborted' : 'completed',
-            }
-          : {}),
-      }));
+      const isOkDone =
+        !isAbortedDone && !isErrorDone && prevOutcome !== 'aborted' && prevOutcome !== 'error';
+      writeState(store, (s) => {
+        const nextInc = isOkDone
+          ? omitSessionChatIncidentCards(
+              s.runtimeIncidentCards,
+              sid,
+              event.projectPath ?? s.currentProject?.path,
+            )
+          : s.runtimeIncidentCards;
+        return {
+          activeSessionRunning: false,
+          ...(s.agentSessionStatus !== undefined
+            ? {
+                agentSessionStatus:
+                  s.runOutcomeBySession?.[sid] === 'aborted' ? 'aborted' : 'completed',
+              }
+            : {}),
+          ...(nextInc !== s.runtimeIncidentCards ? { runtimeIncidentCards: nextInc } : {}),
+        };
+      });
       // Reconcile persisted messages for active view on done.
       const projectPath = store.getState().currentProject?.path;
       void fetchAgentSession(sid, projectPath).then((session) => {
@@ -1580,6 +1581,7 @@ export function handleAgentStreamEvent<S extends AgentDispatchState>(
       return;
     }
     case 'error': {
+      deltaRunPhaseVerifiedSessions.delete(sid);
       endSessionRunPhase(sid);
       clearToolPhaseForSession(store, sid);
       const wasAborted = store.getState().runOutcomeBySession?.[sid] === 'aborted';
@@ -1601,6 +1603,7 @@ export function handleAgentStreamEvent<S extends AgentDispatchState>(
           conflicts: consentAsk.conflicts,
         });
       }
+      clearPreTurn(store, sid);
       if (!isActiveView) {
         if (!wasAborted) {
           notifyBackgroundMainSession(store, {
@@ -1812,14 +1815,10 @@ function handleToolEvent<S extends AgentDispatchState>(
       | (BgFields & { task?: BgFields; handle?: BgFields })
       | undefined;
     if (!bgMeta) continue;
-    const pickBgStr = (k: 'taskId' | 'childSessionId' | 'role'): string | undefined =>
-      typeof bgMeta[k] === 'string'
-        ? bgMeta[k]
-        : typeof bgMeta.task?.[k] === 'string'
-          ? bgMeta.task[k]
-          : typeof bgMeta.handle?.[k] === 'string'
-            ? bgMeta.handle[k]
-            : undefined;
+    const pickBgStr = (k: 'taskId' | 'childSessionId' | 'role'): string | undefined => {
+      const v = bgMeta[k] ?? bgMeta.task?.[k] ?? bgMeta.handle?.[k];
+      return typeof v === 'string' ? v : undefined;
+    };
     const taskId = pickBgStr('taskId');
     const childSessionId = pickBgStr('childSessionId');
     const status = bgMeta.status ?? bgMeta.task?.status ?? bgMeta.handle?.status;
@@ -1829,11 +1828,10 @@ function handleToolEvent<S extends AgentDispatchState>(
     const role = pickBgStr('role');
     const notify = bgMeta.notify ?? bgMeta.task?.notify;
     const rawResumedBy = bgMeta.resumedBy ?? bgMeta.task?.resumedBy;
-    const isResumeTool = (result.toolName ?? result.toolId) === 'bg_task_resume';
     const resumedBy: 'author' | 'leader' | undefined =
       rawResumedBy === 'author' || rawResumedBy === 'leader'
         ? rawResumedBy
-        : isResumeTool
+        : (result.toolName ?? result.toolId) === 'bg_task_resume'
           ? 'leader'
           : undefined;
     const rawAutoCount = bgMeta.autoResumeCount ?? bgMeta.task?.autoResumeCount;
@@ -1895,7 +1893,7 @@ function handleToolEvent<S extends AgentDispatchState>(
   if (
     shouldRefreshNativeProposals &&
     typeof window !== 'undefined' &&
-    typeof window.closureDesktop?.research?.authorSessionPending === 'function'
+    hasDesktopMethod('research', 'authorSessionPending')
   ) {
     void store.getState().restoreNativeAuthorProposals?.(sid);
   }

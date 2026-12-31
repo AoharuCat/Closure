@@ -25,7 +25,7 @@ vi.mock('../main/ipc/gitIpc', async (importOriginal) => ({
 }));
 
 import { registerProjectFileIpc } from '../main/ipc/projectFileIpc';
-import { initProjectsRoot } from '../main/ipc/pathGuard';
+import { initProjectsRoot } from '@closure/shell-core/core/pathGuard';
 
 // 尾段必须是 Closure（initProjectsRoot 语义：documents 参数 + '/Closure'），
 // 使用 os.tmpdir() + afterEach rmBestEffort 杜绝在仓库工作树遗留 test-tmp-create-git-init。

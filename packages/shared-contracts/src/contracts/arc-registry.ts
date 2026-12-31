@@ -15,24 +15,17 @@ import { z } from 'zod';
 // 范式归属（ADR-3 / .trellis/spec/core/creative-vs-mechanical.md，本文件的头等契约）：
 // - 归写手 LLM：弧节拍声明（advance/close 的「意义/意图」判断——本章是否推进/闭合了这条弧，创作
 //   意图在写作那一刻的写手视角里，事后机械反推判不了）+ close 的正文 grounding 选择。
-// - 归弧审 agent LLM（arc-audit-agent，AGENT-009 owner）：跨弧语义挣得裁判（卷弧完整性/arc-drift/
-//   foreshadow-payoff/theme-earning/character-arc/emotion-arc 六维）+ route 三档分类（defect/
-//   deviation/gray 是语义判断非规则）+ 卷摘要撰写（两级摘要范式：弧级必须通读正文，非机械折叠）。
 // - 归纯代码（本文件）：关口判定（卷弧 close beat 在本章吗——集合查询）/ 停滞检测（无新节拍章数
 //   计数）/ span 派生（首末 beat episode index 区间）/ bounded action 投影（applyArcLedgerActions
-//   幂等归并）。零语义判断——不判「这条弧写得圆不圆」（归弧审 LLM）。
+//   幂等归并）。零语义判断。
 //
 // 存储归属：arc_registry 是 creative field（project.yaml，mirror promise_registry / InfoReleaseMap
 // 「LLM 写入并对它负责」惯例），非 closure_* 派生表——beats 是写手声明（LLM-authored 叙事状态，
-// 重跑不复现），且伏笔弧已由 promise beats 承载（6.5，8.2 不重复登记）。弧审产物（ArcAuditResult）
-// 另住 closure_arc_summary DERIVED 表（可 drop 重跑重建，shell 侧 design §4）。
+// 重跑不复现），且伏笔弧已由 promise beats 承载。
 //
 // expected_downstream_consumers:
-// - Story 8.2 Step 3（agent）：arc-emergence-node 写时节拍登记（query_arc 读避重复 + arc_ledger_update
-//   bounded 写 autoApply）。
-// - Story 8.2 Step 4（agent）：write_chapter post-settle 关口判定（detectVolumeClosure 读本章 beats）→
-//   arc-audit-agent 大审（deriveArcSpan 定通读区间）+ 停滞触发（detectArcStagnation）。
-// - Story 4.4（agent，既有）：completeness-verify-node 上下文升级消费 arcSnapshot（弧摘要折叠注入）。
+// - arc-emergence-node 写时节拍登记（query_arc 读避重复 + arc_ledger_update bounded 写 autoApply）。
+// - MacroReviewEngine（L2/L3 宏审）与研究核查消费 arc_registry beats 与停滞/关口纯函数。
 
 // ── ArcBeat（写手声明的弧节拍，design §3 原样）──
 
@@ -64,72 +57,6 @@ export const arcRegistrySchema = z.object({
   updatedBy: z.enum(['user', 'agent', 'sync']).default('agent'),
 });
 export type ArcRegistry = z.infer<typeof arcRegistrySchema>;
-
-// ── 弧审产物（arc-audit-agent 大审/专注审输出，design §3 原样）──
-
-/**
- * 单条弧审发现。route 三档分类是弧 agent 的 LLM 语义判断（design §5：defect=明确缺陷→surface /
- * deviation=明确偏离→StoryDecision / gray=灰区→裁决器附弧上下文），非规则硬编码。
- */
-export const arcAuditFindingSchema = z.object({
-  category: z.enum([
-    'volume-arc', // 卷弧完整性（本卷故事讲圆没有）
-    'arc-drift', // 弧漂移/停滞
-    'foreshadow-payoff', // 伏笔兑现（关口汇总深判，非 6.5 per-chapter 检查）
-    'theme-earning', // 主题挣得
-    'character-arc', // 角色弧（正文自洽判；growth_curve 设计层地基归 8.5）
-    'emotion-arc', // 情绪弧挣得（卷级，5.3/5.4 是 per-chapter 数学/场级）
-  ]),
-  route: z.enum(['defect', 'deviation', 'gray']),
-  /** mirror 4.4 两档 + 扩（stalled = 停滞专注审的典型 verdict）。 */
-  verdict: z.enum(['missing', 'under-developed', 'stalled', 'drifted']),
-  entityId: z.string().min(1),
-  entityLabel: z.string().min(1),
-  /** grounding 硬要求（mirror 4.4 / Reader-Audit——发现必须锚定正文）。 */
-  quote: z.string().min(1),
-  location: z.string().min(1),
-  explanation: z.string().min(1),
-  /** 给 Director 的重规划参考（{{arcFeedback}} 反哺通道，mirror suggestedFix 哲学）。 */
-  suggestedFix: z.string().min(1),
-});
-export type ArcAuditFinding = z.infer<typeof arcAuditFindingSchema>;
-
-/**
- * 弧审结果（大审双产出：arcSummary 卷摘要 + findings；停滞专注审只产 findings 无摘要——该弧还没完，
- * 摘要无终态语义，design §7）。落 closure_arc_summary（DERIVED）。
- *
- * 永不假 pass（mirror 4.4 AC6 / Reader-Audit R6①）：大审 parse 失败 → degraded=true + findings=[] +
- * degradationNote 标注，不静默。
- */
-export const arcAuditResultSchema = z.object({
-  arcRef: z.string().min(1),
-  arcKind: z.enum(['volume', 'line', 'growth', 'unit']),
-  span: z.object({ fromEpisodeIndex: z.number().int(), toEpisodeIndex: z.number().int() }),
-  /**
-   * 卷摘要（宽松预算：卷梗概 + per-line 支线段 + 成长弧状态 + 情绪弧观察 + 主题观察 + 遗留钩子）。
-   * 两级摘要范式（用户 2026-08-17 拍板）：弧级摘要必须 agent 通读正文撰写（非机械折叠章摘要），
-   * 章摘要只作导航地图。optional——停滞专注审无摘要。
-   */
-  arcSummary: z
-    .object({
-      synopsis: z.string(),
-      lineSections: z
-        .array(z.object({ lineId: z.string(), name: z.string(), summary: z.string() }))
-        .default([]),
-      characterArcs: z
-        .array(z.object({ characterId: z.string(), summary: z.string() }))
-        .default([]),
-      emotionArcObservation: z.string().optional(),
-      themeObservation: z.string().optional(),
-      /** 遗留钩子（转下卷/下弧）。 */
-      openThreads: z.array(z.string()).default([]),
-    })
-    .optional(),
-  findings: z.array(arcAuditFindingSchema).default([]),
-  degraded: z.boolean().default(false),
-  degradationNote: z.string().optional(),
-});
-export type ArcAuditResult = z.infer<typeof arcAuditResultSchema>;
 
 // ── 关口/停滞/span 判定纯函数（design §3；零语义判断，ADR-3 ✓）──
 
@@ -432,37 +359,3 @@ export const arcLedgerUpdateRequestSchema = z.object({
   selfReviewConfirmed: z.boolean().optional(),
 });
 export type ArcLedgerUpdateRequest = z.infer<typeof arcLedgerUpdateRequestSchema>;
-
-/** query_arc_summary handler/tool 入参（收窄 arcRef，缺省 = 每弧最新一行）。 */
-export const queryArcSummaryRequestSchema = z.object({
-  arcRef: z.string().min(1).optional(),
-});
-export type QueryArcSummaryRequest = z.infer<typeof queryArcSummaryRequestSchema>;
-
-/**
- * record_arc_audit handler/tool 入参（Story 8.2 Step 4）：arc-audit-agent 产物落 closure_arc_summary
- * DERIVED 表。write_chapter post-settle 程序化调用（非 LLM 直接调；autoApply 语义——DERIVED 快照可
- * drop 重建，无人审语义，mirror materialize_chapter_summary 链内写工具定位）。result 的 arcRef/arcKind/
- * span 是机械字段（caller 纯代码派生后覆写，不信 LLM 回显——mirror 7.1 F2 判据），handler 再 schema
- * 校验 + 与 auditKind 冗余列一致性 belt。
- */
-export const nativeCompletedArcAuditLocatorSchema = z
-  .object({
-    operation: z
-      .object({
-        projectPath: z.string().min(1),
-        sessionId: z.string().min(1),
-        originalRequestId: z.string().min(1),
-      })
-      .strict(),
-    conversationId: z.string().regex(/^[1-9][0-9]*$/),
-    requestId: z.string().min(1),
-    answerEntryId: z.string().regex(/^[1-9][0-9]*$/),
-  })
-  .strict();
-export const recordArcAuditRequestSchema = z.object({
-  nativeCompletedInput: nativeCompletedArcAuditLocatorSchema.optional(),
-  auditKind: z.enum(['closure', 'stagnation']),
-  result: arcAuditResultSchema,
-});
-export type RecordArcAuditRequest = z.infer<typeof recordArcAuditRequestSchema>;

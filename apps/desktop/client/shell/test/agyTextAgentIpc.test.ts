@@ -22,15 +22,16 @@ vi.mock('electron', () => ({
 }));
 
 // logger 整体 mock（IPC handler / 迁移生产实现的日志面替身）。
-vi.mock('../main/logger', () => ({ getLogger: () => ({ warn, info }) }));
+vi.mock('@closure/shell-core/logger', () => ({ getLogger: () => ({ warn, info }) }));
 
 // CR P15（render fail-fast 不包 typed）：partial mock agyTextAgentConsent 只劫
 // textAgentMarkdownCached——按需注入 render throw（默认透传真实现，其余导出原样）。
 // 治前形态：render 调用在 try 内 → 常量漂移 throw 被包成 TextAgentWorkspaceWriteError
 // 每 turn 静默降级（编程错误不可见）。
 const renderThrow = vi.hoisted(() => ({ message: undefined as string | undefined }));
-vi.mock('../main/ipc/agyTextAgentConsent', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../main/ipc/agyTextAgentConsent')>();
+vi.mock('@closure/shell-core/ipc/agyTextAgentConsent', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('@closure/shell-core/ipc/agyTextAgentConsent')>();
   return {
     ...actual,
     textAgentMarkdownCached: (() => {
@@ -57,7 +58,7 @@ import {
   createAgyTextAgentConsentStore,
   legacyGlobalTextAgentFilePath,
   type AgyTextAgentConsentStore,
-} from '../main/ipc/agyTextAgentConsent';
+} from '@closure/shell-core/ipc/agyTextAgentConsent';
 import { rmBestEffort } from './rmBestEffort';
 
 // ── 09-25 工作区通道切换：文本 Agent IPC 三通道（纯同意翻转）+ 生产实现测试 ──

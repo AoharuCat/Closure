@@ -1,10 +1,18 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import type { ReadingActionKind, ReadingDagTurn } from '@closure/shared-contracts';
 import type { SessionTrackScope } from '@closure/shared-contracts/renderer';
 import { isDualTrackHybridProject } from '../../agent-panel/SessionTrackControls';
 import { buildReadingDagSubmitPayload } from './DeepCreativeTrackField';
+import { useDeepReadDocsAndImport } from './useDeepReadDocsAndImport';
+import { syncReadingTurnToChat } from '../../../shared/api/deepInquiryApi';
 import { useAppStore } from '../../../shared/store/appStore';
+import { sameProjectPath } from '../../../shared/store/projectRunBusy';
+import { useMaterialsStore } from '../../../shared/store/materialsStore';
+import {
+  ensureBoundChatSessionId,
+  useDeepInquiryStore,
+} from '../../../shared/store/deepInquiryStore';
 import { useConfirmStore } from '../../../shared/store/confirmStore';
 import { isSandboxShowcaseMeta, notifySandboxReadonly } from '../../tour/sandboxGuard';
 import { useI18n } from '../../../shared/i18n/useI18n';
@@ -17,13 +25,21 @@ import {
 const EMPTY_TURN_IDS: string[] = [];
 
 export function useDeepReadSessionState(initialDocIds?: string[], initialFocusPrompt?: string) {
+  const { resolvedLocale, currentProject, projectWritingRulesByPath, projectPath } = useAppStore(
+    useShallow((s) => ({
+      resolvedLocale: s.resolvedLocale,
+      currentProject: s.currentProject,
+      projectWritingRulesByPath: s.projectWritingRulesByPath,
+      projectPath: s.currentProject?.path ?? null,
+    })),
+  );
+  const { materials, loadMaterialsList } = useMaterialsStore(
+    useShallow((s) => ({
+      materials: s.materialsList,
+      loadMaterialsList: s.loadMaterialsList,
+    })),
+  );
   const {
-    resolvedLocale,
-    currentProject,
-    projectWritingRulesByPath,
-    projectPath,
-    materials,
-    loadMaterialsList,
     diReadingSessions,
     rawReadingError,
     diReadingErrorBySessionId,
@@ -44,14 +60,8 @@ export function useDeepReadSessionState(initialDocIds?: string[], initialFocusPr
     diRunReadingDagAction,
     diPromoteNoteToInquiry,
     diPatchReadingDraft,
-  } = useAppStore(
+  } = useDeepInquiryStore(
     useShallow((s) => ({
-      resolvedLocale: s.resolvedLocale,
-      currentProject: s.currentProject,
-      projectWritingRulesByPath: s.projectWritingRulesByPath,
-      projectPath: s.currentProject?.path ?? null,
-      materials: s.materialsList,
-      loadMaterialsList: s.loadMaterialsList,
       diReadingSessions: s.diReadingSessions,
       rawReadingError: s.diReadingError,
       diReadingErrorBySessionId: s.diReadingErrorBySessionId,
@@ -101,7 +111,6 @@ export function useDeepReadSessionState(initialDocIds?: string[], initialFocusPr
     ? diReadingDraftBySessionId[diCurrentReadingId]
     : undefined;
   const [selectedDocIds, setSelectedDocIds] = useState<string[]>(initialDocIds ?? []);
-  const [customDocInput, setCustomDocInput] = useState('');
   const [homeFocusPrompt, setHomeFocusPrompt] = useState(initialFocusPrompt ?? '');
   const [handoffBanner, setHandoffBanner] = useState<{ source: string; target: string } | null>(
     null,
@@ -109,6 +118,26 @@ export function useDeepReadSessionState(initialDocIds?: string[], initialFocusPr
   const [lastRetryAction, setLastRetryAction] = useState<(() => Promise<void>) | null>(null);
   const [mobilePane, setMobilePane] = useState<'source' | 'notes'>('notes');
   const [promotingTurnId, setPromotingTurnId] = useState<string | null>(null);
+  const [syncingTurnId, setSyncingTurnId] = useState<string | null>(null);
+  const [syncedTurnIds, setSyncedTurnIds] = useState<Record<string, boolean>>({});
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const scopeEpochRef = useRef(0);
+  const prevProjectPathRef = useRef(projectPath);
+
+  const handleAutoSelectDocs = useCallback((autoIds: string[]) => {
+    setSelectedDocIds((prev) => Array.from(new Set([...autoIds, ...prev])));
+  }, []);
+
+  const { readingDocs, docsLoading, importing, importError, handlePickFiles, handleDropFiles } =
+    useDeepReadDocsAndImport({
+      projectPath,
+      currentProject,
+      resolvedLocale,
+      materials,
+      loadMaterialsList,
+      onAutoSelectDocs: handleAutoSelectDocs,
+      t,
+    });
 
   const focusPrompt = diCurrentReadingId ? (sessionDraft?.focusPrompt ?? '') : homeFocusPrompt;
   const setFocusPrompt = (v: string) =>
@@ -141,7 +170,13 @@ export function useDeepReadSessionState(initialDocIds?: string[], initialFocusPr
     diPatchReadingDraft(diCurrentReadingId, { dagDraft: resolved });
   };
 
-  useEffect(() => setLastRetryAction(null), [diCurrentReadingId]);
+  useEffect(() => {
+    scopeEpochRef.current += 1;
+    setLastRetryAction(null);
+    setSyncingTurnId(null);
+    setSyncedTurnIds({});
+    setSyncError(null);
+  }, [diCurrentReadingId]);
 
   useEffect(() => {
     const applyHandoff = (payload: DeepCreativeHandoffPayload) => {
@@ -150,8 +185,7 @@ export function useDeepReadSessionState(initialDocIds?: string[], initialFocusPr
       if (payload.materialId) {
         const matId = payload.materialId;
         setSelectedDocIds((prev) => (prev.includes(matId) ? prev : [...prev, matId]));
-        setCustomDocInput(matId);
-        const curSession = useAppStore.getState().diCurrentReadingDetail?.session;
+        const curSession = useDeepInquiryStore.getState().diCurrentReadingDetail?.session;
         if (curSession && !curSession.docIds.includes(matId)) diCloseReadingSession();
       }
       if (payload.prompt) setHomeFocusPrompt(payload.prompt);
@@ -169,7 +203,17 @@ export function useDeepReadSessionState(initialDocIds?: string[], initialFocusPr
   }, [diCloseReadingSession, t]);
 
   useEffect(() => {
-    setLastRetryAction(null);
+    if (prevProjectPathRef.current !== projectPath) {
+      prevProjectPathRef.current = projectPath;
+      scopeEpochRef.current += 1;
+      setLastRetryAction(null);
+      setSelectedDocIds([]);
+      setHomeFocusPrompt('');
+      setHandoffBanner(null);
+      setSyncingTurnId(null);
+      setSyncedTurnIds({});
+      setSyncError(null);
+    }
     if (!projectPath) return;
     void diLoadReadingSessions();
     void loadMaterialsList().catch(() => {});
@@ -233,21 +277,28 @@ export function useDeepReadSessionState(initialDocIds?: string[], initialFocusPr
   };
 
   const handleStartSession = () => {
-    const docIds =
-      selectedDocIds.length > 0
-        ? selectedDocIds
-        : customDocInput.trim()
-          ? [customDocInput.trim()]
-          : [];
-    if (docIds.length === 0) return;
-    const payload = {
-      docIds: [...docIds],
-      initialAction: 'overview' as const,
-      focusPrompt: homeFocusPrompt.trim() || undefined,
-      ...(isDualTrack ? { requestedTrack } : {}),
-    };
+    if (isSandboxShowcaseMeta(currentProject)) {
+      notifySandboxReadonly(resolvedLocale);
+      return;
+    }
+    if (!projectPath || selectedDocIds.length === 0 || importing) return;
+    const originProjectPath = projectPath;
+    const docIds = [...selectedDocIds];
+    const firstDoc = readingDocs.find((d) => d.docId === docIds[0]);
+    const suggestedTitle = firstDoc
+      ? t('deepCreative.v2.readWorkspace.autoSessionTitle', { title: firstDoc.title })
+      : undefined;
     return runTracked(async () => {
-      await diStartReading(payload);
+      const sourceSessionId = await ensureBoundChatSessionId(suggestedTitle);
+      if (!sameProjectPath(useAppStore.getState().currentProject?.path, originProjectPath)) return;
+      await diStartReading({
+        projectPath: originProjectPath,
+        docIds,
+        initialAction: 'overview',
+        focusPrompt: homeFocusPrompt.trim() || undefined,
+        ...(sourceSessionId ? { sourceSessionId } : {}),
+        ...(isDualTrack ? { requestedTrack } : {}),
+      });
     });
   };
 
@@ -296,9 +347,67 @@ export function useDeepReadSessionState(initialDocIds?: string[], initialFocusPr
     }
   };
 
+  const handleSyncTurnToChat = async (turnId: string) => {
+    if (isSandboxShowcaseMeta(currentProject)) {
+      notifySandboxReadonly(resolvedLocale);
+      return;
+    }
+    if (!projectPath || !diCurrentReadingId || syncingTurnId) return;
+    const originProjectPath = projectPath;
+    const originSessionId = diCurrentReadingId;
+    const originEpoch = scopeEpochRef.current;
+    const isStale = () =>
+      originEpoch !== scopeEpochRef.current ||
+      !sameProjectPath(useAppStore.getState().currentProject?.path, originProjectPath) ||
+      useDeepInquiryStore.getState().diCurrentReadingId !== originSessionId;
+    setSyncingTurnId(turnId);
+    setSyncError(null);
+    try {
+      const app = useAppStore.getState();
+      const recordedSourceId = activeSession?.sourceSessionId;
+      const recordedAlive =
+        Boolean(recordedSourceId) &&
+        (app.agentSessions.length === 0 ||
+          app.agentSessions.some((sess) => sess.id === recordedSourceId));
+      const boundSessionId =
+        (recordedAlive ? recordedSourceId : undefined) ||
+        app.agentSessionId ||
+        (await ensureBoundChatSessionId(activeSession?.title));
+      if (isStale()) return;
+      const res = await syncReadingTurnToChat({
+        projectPath: originProjectPath,
+        sessionId: originSessionId,
+        turnId,
+        ...(boundSessionId ? { sourceSessionId: boundSessionId } : {}),
+      });
+      if (isStale()) return;
+      if (res.ok && res.notified) {
+        setSyncedTurnIds((prev) => ({ ...prev, [turnId]: true }));
+      } else if (!res.ok || res.error) {
+        setSyncError(
+          t('deepCreative.v2.readWorkspace.syncToChatFailed', {
+            message: res.error ?? t('deepCreative.view.loadFailed'),
+          }),
+        );
+      }
+    } catch (err) {
+      if (isStale()) return;
+      setSyncError(
+        t('deepCreative.v2.readWorkspace.syncToChatFailed', {
+          message: err instanceof Error ? err.message : String(err),
+        }),
+      );
+    } finally {
+      if (!isStale()) setSyncingTurnId(null);
+    }
+  };
+
   return {
     t,
-    materials,
+    readingDocs,
+    docsLoading,
+    importing,
+    importError,
     isDualTrack,
     requestedTrack,
     setRequestedTrack,
@@ -313,8 +422,6 @@ export function useDeepReadSessionState(initialDocIds?: string[], initialFocusPr
     effectiveReadingDag,
     dagTurnById,
     selectedDocIds,
-    customDocInput,
-    setCustomDocInput,
     focusPrompt,
     setFocusPrompt,
     handoffBanner,
@@ -326,6 +433,9 @@ export function useDeepReadSessionState(initialDocIds?: string[], initialFocusPr
     compareDocId,
     setCompareDocId,
     promotingTurnId,
+    syncingTurnId,
+    syncedTurnIds,
+    syncError,
     compareSelectedTurnIds,
     dagDraft,
     setDagDraft,
@@ -334,10 +444,13 @@ export function useDeepReadSessionState(initialDocIds?: string[], initialFocusPr
     handleSubmitDagDraft,
     handleFocusTurnCard,
     toggleDoc,
+    handlePickFiles,
+    handleDropFiles,
     handleStartSession,
     handleDeleteSession,
     handleJumpPage,
     handleAction,
     handlePromoteTurn,
+    handleSyncTurnToChat,
   };
 }

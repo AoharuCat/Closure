@@ -4,23 +4,22 @@
  * flush failures never block writing and retry on the next change window.
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
-import fs, { readFileSync } from 'node:fs';
+import fs from 'node:fs';
 import path from 'node:path';
-import * as yaml from 'yaml';
 import git from 'isomorphic-git';
-import { ensureOrisonGitIgnore } from '../fs/localHistory';
-import { withProjectLock } from '../fs/projectWriteLock';
-import { getLogger } from '../logger';
-import { emitRuntimeIncident } from '../observability/incidentSink';
+import { readProjectDocumentRecordSync } from '@closure/storage-engine/sync/projectShardedReader';
+import { ensureOrisonGitIgnore } from '@closure/storage-engine/fs/localHistory';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
+import { getLogger } from '@closure/shell-core/logger';
+import { emitRuntimeIncident } from '@closure/shell-core/observability/incidentSink';
 import { createNode as createNodeImpl, isGitRepo, statusCount as statusCountImpl } from './gitIpc';
-import { projectWriteKey } from '../fs/projectWriteLock';
-import type { NativeRestoreWriteOwner } from '../runtime/piDurable/nativeRestoreAuthorWrite';
-import { notifyUI, subscribeToolEventsInternal } from './toolNotify';
-import { isShowcaseSandboxTarget } from './showcaseExecutionPolicy';
+import { projectWriteKey } from '@closure/storage-engine/fs/projectWriteLock';
+import type { NativeRestoreWriteOwner } from '@closure/pi-runtime-host/runtime/piDurable/nativeRestoreAuthorWrite';
+import { notifyUI, subscribeToolEventsInternal } from '@closure/shell-core/core/toolNotify';
+import { registerProjectBackupFlusher } from '@closure/shell-core/core/backupHooks';
+import { isShowcaseSandboxTarget } from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { readCachedRawProjectYamlWithSha, subscribeProjectSaved } from '../sync';
-
 /* ── 参数面（design §1.2：V1 无 UI 配置，硬编码合理默认；配置需求 dogfood 后议）── */
-
 /**
  * 防抖窗 = 2 分钟（1–5 分钟量级带中点）：commit 成本全树重哈希亚秒级、写作流无感；
  * 窗内突发（编辑器 1.5s autosave 连发 / 一章链 3–5 次 saveProject）合并为一次节点，
@@ -188,15 +187,10 @@ export function sealBackupSchedulerForRestore(owner: NativeRestoreWriteOwner): v
  */
 function readChapterCountLenient(projectPath: string): number | null {
   try {
-    const cachedRaw = readCachedRawProjectYamlWithSha(projectPath);
-    if (cachedRaw) {
-      const chapters = (cachedRaw.doc as { novel?: { chapters?: unknown } }).novel?.chapters;
-      return Array.isArray(chapters) ? chapters.length : 0;
-    }
-    const raw = readFileSync(path.join(projectPath, 'project.yaml'), 'utf8');
-    const doc = yaml.parse(raw) as { novel?: { chapters?: unknown } } | null;
-    const chapters = doc?.novel?.chapters;
-    return Array.isArray(chapters) ? chapters.length : 0;
+    const doc = (readCachedRawProjectYamlWithSha(projectPath)?.doc ??
+      readProjectDocumentRecordSync(projectPath)) as { novel?: { chapters?: unknown } } | null;
+    if (!doc) return null;
+    return Array.isArray(doc.novel?.chapters) ? doc.novel.chapters.length : 0;
   } catch {
     return null;
   }
@@ -769,3 +763,4 @@ export function stopBackupSchedulerForTest(): void {
   }
   wired = false;
 }
+registerProjectBackupFlusher(flushProjectBackupNow);

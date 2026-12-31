@@ -2,14 +2,14 @@ import { z } from 'zod';
 import { extractAtlasBindingTargetId } from '../atlas/bindingTargetId';
 import type { AtlasWorkspace } from '../atlas/types';
 import { computeReadiness, type BriefReadiness, type ChapterBrief } from './chapter-brief';
+import type { AssetCard } from './creativeFields/assetCardUnionSchema';
 import type {
-  AssetCard,
   creativeBriefSchema,
-  EpisodeOutline,
-  OutlineDepthAxis,
-  SceneGraph,
   worldSettingSchema,
-} from './creative-fields';
+} from './creativeFields/creativeBriefAndWorld';
+import type { EpisodeOutline } from './creativeFields/outlineV2SchemaAndHelpers';
+import type { OutlineDepthAxis } from './creative-preferences';
+import type { SceneGraph } from './creativeFields/sceneGraph';
 type CreativeBrief = z.infer<typeof creativeBriefSchema>;
 type WorldSetting = z.infer<typeof worldSettingSchema>;
 import { isSceneInEpisode } from './scene-graph-analytics';
@@ -25,7 +25,7 @@ import {
   type StructuralCharacterCard,
 } from './pre-write-valve-checks';
 
-// ── M7：正式动笔前强制总阀门（PreWriteReadinessValve，Wave 7）──
+// ── 开写前检查（PreWriteReadinessValve）──
 // 仅做确定性存在性、结构锚点、新鲜度与未决状态核查及 A/B 双轨路由；skeleton/skipReadinessValve 放宽 scene_graph。
 
 export const preWriteGateDomainSchema = z.enum([
@@ -167,7 +167,7 @@ export interface PreWriteValveInput {
   priorDraftedChapters?: readonly PriorDraftedChapterStatus[];
   staleSummaryEpisodeIds?: readonly string[];
   staleWorldExtractionEpisodeIds?: readonly string[];
-  /** 待拍板状态。 */
+  /** 待确认状态。 */
   storyDecisions?: ReadonlyArray<StoryDecision & { blocking?: boolean }>;
   workbenchDrafts?: readonly PreWriteWorkbenchDraftRef[];
   /** 供 legacyReadiness 计算用；未传时按 assetCards / worldSetting / creativeBrief 推导。 */
@@ -276,7 +276,7 @@ function isAtlasActiveForBook(input: PreWriteValveInput): boolean {
 }
 
 /**
- * 正式动笔前五大硬门禁纯函数评估器。
+ * 开写前五项检查纯函数评估器。
  * 归类每一项未通过检查到 A 轨（`auto_remediable_by_leader`）或 B 轨（`requires_author_input`），
  * 并在任何阻断项存在时阻止直接进入写章正文生成链路。
  */
@@ -292,7 +292,7 @@ export function evaluatePreWriteReadinessValve(input: PreWriteValveInput): PreWr
   const pushCheck = (entry: PreWriteCheckResult) => {
     checks.push(entry);
   };
-  // ── 门禁 1：立书地基（book_foundation）──
+  // ── 检查 1：基础设定（book_foundation）──
   pushCheck(evaluateTextModelConfiguredCheck(input));
   const brief = input.creativeBrief;
   const hasCorePremise = hasText(brief?.rawRequirement) || hasText(input.worldSetting?.premise);
@@ -312,11 +312,11 @@ export function evaluatePreWriteReadinessValve(input: PreWriteValveInput): PreWr
       : {
           remediationTrack: 'requires_author_input',
           authorQuestionHint:
-            '请与作者明确本书的核心前提（rawRequirement）、题材方向（genre/genre_tags）与基调/卖点。',
+            '请先明确本书的核心前提（rawRequirement）、题材方向（genre/genre_tags）与基调/卖点。',
         }),
     summaryZh: briefReady
-      ? '立书创作 Brief 核心前提、题材与基调已就绪。'
-      : '创作 Brief 核心前提、题材或基调缺失，需由作者拍板补齐后才能开写。',
+      ? '基础创作简介的核心前提、题材与基调已就绪。'
+      : '创作简介缺少核心前提、题材或基调，需要你确认补齐后再开写。',
     suggestedTools: briefReady ? [] : ['ask_author', 'creative_brief_update'],
   });
 
@@ -343,12 +343,8 @@ export function evaluatePreWriteReadinessValve(input: PreWriteValveInput): PreWr
             ? '当前仅有次要角色卡，请与作者共建或升格核心 S 级主角卡。'
             : '项目尚无任何人物设定卡，请调用 character-architect 与作者共创主角卡。',
         }),
-    summaryZh: hasProtagonist
-      ? '主角设定卡已就绪。'
-      : '缺少主角设定卡（S 级立体核心人物），禁止空卡开写。',
-    suggestedTools: hasProtagonist
-      ? []
-      : ['character_architect', 'ask_author', 'asset_cards_update'],
+    summaryZh: hasProtagonist ? '主角设定卡已就绪。' : '缺少主角设定卡（核心人物），补齐后再开写。',
+    suggestedTools: hasProtagonist ? [] : ['skill', 'ask_author', 'asset_cards_update'],
   });
 
   const writingRulesReady =
@@ -398,21 +394,21 @@ export function evaluatePreWriteReadinessValve(input: PreWriteValveInput): PreWr
       : {
           remediationTrack: 'requires_author_input',
           authorQuestionHint:
-            '首章开写前尚未确立本书文风，可提供双路径：① 上传喜欢的参考小说前往「材料 → 拆书」走「仅提取文风范段」轻量模式提取 12–20 段代表性原文范段绑定本书深度模仿（只学文风、与本书剧情无关）；② 结合本书题材与大纲推荐 2–3 套内置标杆流派（或询问自定义偏好），待作者拍板后调用 configure_writing_style_and_rules(applyBuiltInSuiteId=...) 落盘再开写。',
+            '首章开写前还没选定本书文风，可以二选一：① 上传喜欢的参考小说前往「材料 → 拆书」选择「仅提取文风范段」，提取 12–20 段原文范段供本书参考（只学文风、不影响本书剧情）；② 结合本书题材推荐 2–3 套内置风格（或直接说明自定义偏好），确认后调用 configure_writing_style_and_rules(applyBuiltInSuiteId=...) 保存再开写。',
           details: { hardBlock: true, requiresStyleConfirmation: true },
         }),
     summaryZh: writingStyleGatePassed
       ? resolvedWritingStyleEstablished
-        ? '本书写作风格已确立，准许进入开写。'
-        : '非首章续写（已有已写章节），跳过首章文风强门禁。'
-      : '第 1 章（或尚无已有章节）开写前尚未确立本书文风，禁止直接成文；请先与作者对齐文风并调用 configure_writing_style_and_rules 落盘后再开写。',
+        ? '本书写作风格已确立，可以开始写作。'
+        : '非首章续写（已有已写章节），跳过首章文风检查。'
+      : '第 1 章（或尚无已有章节）开写前尚未确立本书文风，请先确认文风并调用 configure_writing_style_and_rules 保存后再开写。',
     suggestedTools: writingStyleGatePassed
       ? []
       : ['ask_author', 'configure_writing_style_and_rules'],
   });
   pushCheck(evaluateCharacterDesignSchoolCheck(input, requiresFirstChapterStyleGate));
 
-  // ── 门禁 2：多层剧情锚点（plot_hierarchy）──
+  // ── 检查 2：多层剧情锚点（plot_hierarchy）──
 
   const outline = input.outlineV2;
   const outlineCoreReady =
@@ -430,7 +426,7 @@ export function evaluatePreWriteReadinessValve(input: PreWriteValveInput): PreWr
         }),
     summaryZh: outlineCoreReady
       ? '总纲核心冲突与主线目标已就绪。'
-      : '总纲缺少核心冲突（central_conflict）或主线目标（main_goal）（骨架模式下仍强制必填）。',
+      : '总纲缺少核心冲突（central_conflict）或主线目标（main_goal）（骨架模式下仍需填写）。',
     suggestedTools: outlineCoreReady ? [] : ['ask_author', 'outline_update'],
   });
 
@@ -541,16 +537,20 @@ export function evaluatePreWriteReadinessValve(input: PreWriteValveInput): PreWr
       : {}),
   });
 
-  const briefGoalReady = hasText(input.chapterBrief?.goal);
+  const hasBrief = input.chapterBrief !== undefined;
+  const briefGoalReady = hasBrief ? hasText(input.chapterBrief?.goal) : episodeSubstantive;
+  const briefSummary = !briefGoalReady
+    ? '缺少 ChapterBrief.goal（本章核心目标与落点），Leader 可在动笔前自动补齐并重检。'
+    : hasBrief
+      ? '写章战术简报（ChapterBrief.goal）已就绪。'
+      : '当前集已具备实质目标/节拍（独立预检免填瞬态 ChapterBrief.goal）。';
   pushCheck({
     domain: 'plot_hierarchy',
     checkId: 'plot.chapter_brief_goal',
     passed: briefGoalReady,
     ...(briefGoalReady ? {} : { remediationTrack: 'auto_remediable_by_leader' }),
-    summaryZh: briefGoalReady
-      ? '写章战术简报（ChapterBrief.goal）已就绪。'
-      : '缺少 ChapterBrief.goal（本章核心目标与落点），Leader 可在动笔前自动补齐并重检。',
-    suggestedTools: briefGoalReady ? [] : ['write_chapter_brief'],
+    summaryZh: briefSummary,
+    suggestedTools: briefGoalReady ? [] : ['write_chapter'],
   });
 
   const outlineMirrorFresh = input.outlineMirrorStale !== true;
@@ -565,7 +565,7 @@ export function evaluatePreWriteReadinessValve(input: PreWriteValveInput): PreWr
     suggestedTools: outlineMirrorFresh ? [] : ['episode_outlines_update', 'outline_update'],
   });
 
-  // ── 门禁 3：实体、S/A 立体度与地图锚点（entity_character_atlas）──
+  // ── 检查 3：实体、S/A 立体度与地图锚点（entity_character_atlas）──
 
   const episodeSceneIds = new Set(episodeScenes.map((s) => s.id));
   const danglingGaps = findSettingCoverageGaps(input.sceneGraph, assetCards).filter(
@@ -587,9 +587,7 @@ export function evaluatePreWriteReadinessValve(input: PreWriteValveInput): PreWr
   // 关键出场角色与 S/A 立体度核查
   const missingKeyChars: string[] = [];
   const checkCharExists = (cid: string) => {
-    if (!cardById.has(cid) && !missingKeyChars.includes(cid)) {
-      missingKeyChars.push(cid);
-    }
+    if (!cardById.has(cid) && !missingKeyChars.includes(cid)) missingKeyChars.push(cid);
   };
   for (const cid of input.povCharacterIds ?? []) checkCharExists(cid);
   for (const prog of currentEpisode?.character_progressions ?? [])
@@ -598,51 +596,51 @@ export function evaluatePreWriteReadinessValve(input: PreWriteValveInput): PreWr
   const onStageCharIds = new Set<string>(input.povCharacterIds ?? []);
   for (const prog of currentEpisode?.character_progressions ?? [])
     onStageCharIds.add(prog.characterId);
-  for (const sc of episodeScenes) {
-    for (const ref of sc.assetRefs ?? []) {
-      const card = cardById.get(ref);
-      if (card?.type === 'character') onStageCharIds.add(card.id);
-    }
-  }
-  for (const card of characterCards) {
+  for (const sc of episodeScenes)
+    for (const ref of sc.assetRefs ?? [])
+      if (cardById.get(ref)?.type === 'character') onStageCharIds.add(ref);
+  for (const card of characterCards)
     if (isProtagonistCard(card, input.protagonistCardId)) onStageCharIds.add(card.id);
-  }
 
   const providedCheckMap = new Map(
     (input.missingAnchorChecks ?? []).map((item) => [item.characterId, item]),
   );
-  const incompleteCharacters: Array<{ characterId: string; missingAnchors: string[] }> = [];
+  const incompleteCharacters: Array<{
+    readonly characterId: string;
+    readonly characterName?: string;
+    readonly missingAnchors: string[];
+  }> = [];
+  const pushIncomplete = (characterId: string, missingAnchors: string[], explicitName?: string) => {
+    const card = cardById.get(characterId);
+    const characterName =
+      explicitName?.trim() || (card?.type === 'character' ? card.name?.trim() : undefined);
+    incompleteCharacters.push({
+      characterId,
+      ...(characterName ? { characterName } : {}),
+      missingAnchors,
+    });
+  };
   for (const cid of onStageCharIds) {
     const provided = providedCheckMap.get(cid);
     if (provided) {
-      if (provided.missingAnchors.length > 0) {
-        incompleteCharacters.push({
-          characterId: cid,
-          missingAnchors: [...provided.missingAnchors],
-        });
-      }
+      if (provided.missingAnchors.length > 0)
+        pushIncomplete(cid, [...provided.missingAnchors], provided.characterName);
       continue;
     }
     const card = cardById.get(cid);
-    if (card && card.type === 'character') {
-      const missing = inspectStructuralMissingAnchors(
-        card as StructuralCharacterCard,
-        isProtagonistCard(card, input.protagonistCardId),
-        input.enforceSoulCraftCore !== false,
-      );
-      if (missing.length > 0) {
-        incompleteCharacters.push({ characterId: cid, missingAnchors: missing });
-      }
-    }
+    const missing =
+      card?.type === 'character'
+        ? inspectStructuralMissingAnchors(
+            card as StructuralCharacterCard,
+            isProtagonistCard(card, input.protagonistCardId),
+            input.enforceSoulCraftCore !== false,
+          )
+        : [];
+    if (missing.length > 0) pushIncomplete(cid, missing);
   }
-  // 同时纳入调用方显式传入但不在 onStageCharIds 里的残缺项
   for (const extra of input.missingAnchorChecks ?? []) {
-    if (!onStageCharIds.has(extra.characterId) && extra.missingAnchors.length > 0) {
-      incompleteCharacters.push({
-        characterId: extra.characterId,
-        missingAnchors: [...extra.missingAnchors],
-      });
-    }
+    if (!onStageCharIds.has(extra.characterId) && extra.missingAnchors.length > 0)
+      pushIncomplete(extra.characterId, [...extra.missingAnchors], extra.characterName);
   }
 
   const saCharactersReady = missingKeyChars.length === 0 && incompleteCharacters.length === 0;
@@ -663,26 +661,19 @@ export function evaluatePreWriteReadinessValve(input: PreWriteValveInput): PreWr
       : [
           missingKeyChars.length > 0 ? `未建卡关键人物：${missingKeyChars.join('、')}` : '',
           incompleteCharacters.length > 0
-            ? `S/A 级立体锚点残缺：${incompleteCharacters
-                .map((c) => `${c.characterId}(缺 ${c.missingAnchors.join('/')})`)
-                .join('；')}`
+            ? `S/A 级立体锚点残缺：${incompleteCharacters.map((c) => `${c.characterName || c.characterId}(缺 ${c.missingAnchors.join('/')})`).join('；')}`
             : '',
         ]
           .filter(Boolean)
           .join('；'),
-    suggestedTools: saCharactersReady
-      ? []
-      : ['character_architect', 'ask_author', 'asset_cards_update'],
+    suggestedTools: saCharactersReady ? [] : ['skill', 'ask_author', 'asset_cards_update'],
   });
 
   if (isAtlasActiveForBook(input)) {
     const activeLocIds = new Set<string>(input.episodeLocationIds ?? []);
-    for (const sc of episodeScenes) {
-      for (const ref of sc.assetRefs ?? []) {
-        const card = cardById.get(ref);
-        if (card?.type === 'location') activeLocIds.add(card.id);
-      }
-    }
+    for (const sc of episodeScenes)
+      for (const ref of sc.assetRefs ?? [])
+        if (cardById.get(ref)?.type === 'location') activeLocIds.add(cardById.get(ref)!.id);
     const ws = input.atlasWorkspace;
     const boundIds = new Set<string>();
     for (const rawId of input.activeAtlasLocationIds ?? []) {
@@ -690,9 +681,7 @@ export function evaluatePreWriteReadinessValve(input: PreWriteValveInput): PreWr
       if (extracted) boundIds.add(extracted);
     }
     if (ws) {
-      for (const obj of Object.values(ws.objects)) {
-        if (obj.locationId) boundIds.add(obj.locationId);
-      }
+      for (const obj of Object.values(ws.objects)) if (obj.locationId) boundIds.add(obj.locationId);
       for (const binding of Object.values(ws.bindings)) {
         if (binding.targetKind !== 'location') continue;
         const extracted = extractAtlasBindingTargetId(binding, 'location');
@@ -729,7 +718,7 @@ export function evaluatePreWriteReadinessValve(input: PreWriteValveInput): PreWr
     });
   }
 
-  // ── 门禁 4：世界与系统引擎同步（world_and_system_engine）──
+  // ── 检查 4：世界与系统引擎同步（world_and_system_engine）──
 
   const { usesSystem, usesGoldenFinger } = detectBookUsesSystemPanel(input);
   if (!usesSystem && !usesGoldenFinger) {
@@ -770,7 +759,7 @@ export function evaluatePreWriteReadinessValve(input: PreWriteValveInput): PreWr
       suggestedTools: systemReady
         ? []
         : usesSystem
-          ? ['world_system_architect', 'ask_author', 'world_custom_table_update']
+          ? ['skill', 'ask_author', 'world_table_define', 'world_table_mutate']
           : ['ask_author', 'asset_cards_update'],
     });
   }
@@ -793,13 +782,13 @@ export function evaluatePreWriteReadinessValve(input: PreWriteValveInput): PreWr
         ? {}
         : {
             remediationTrack: 'requires_author_input',
-            authorQuestionHint: `准备写第 ${targetChapterNumber} 章，但第 ${prevNum} 章尚无落盘正文且未登记跳章，请确认先写第 ${prevNum} 章或明确跳过。`,
+            authorQuestionHint: `准备写第 ${targetChapterNumber} 章，但第 ${prevNum} 章还没有正文且未登记跳过，请确认先写第 ${prevNum} 章还是明确跳过。`,
           }),
       summaryZh: prevOk
         ? prevLanded
-          ? `前序第 ${prevNum} 章正文已落盘。`
+          ? `前序第 ${prevNum} 章正文已保存。`
           : `前序第 ${prevNum} 章已明确登记跳过。`
-        : `第 ${prevNum} 章尚无正文且未记录跳章，禁止跨章断层裸写第 ${targetChapterNumber} 章。`,
+        : `第 ${prevNum} 章还没有正文且未记录跳过，暂不能跳过它直接写第 ${targetChapterNumber} 章。`,
       suggestedTools: prevOk ? [] : ['ask_author'],
     });
 
@@ -835,7 +824,7 @@ export function evaluatePreWriteReadinessValve(input: PreWriteValveInput): PreWr
             ...staleSummaryIds,
             ...staleWorldIds,
           ].join('、')}），需自动补提取后再写。`,
-      suggestedTools: priorFresh ? [] : ['materialize_chapter_summary', 'backfill_world_state'],
+      suggestedTools: priorFresh ? [] : ['materialize_chapter_summary', 'write_world_events'],
     });
   } else {
     pushCheck({
@@ -854,7 +843,7 @@ export function evaluatePreWriteReadinessValve(input: PreWriteValveInput): PreWr
     });
   }
 
-  // ── 门禁 5：待拍板清零（pending_author_decisions）──
+  // ── 检查 5：待确认事项清零（pending_author_decisions）──
 
   const openDecisions = collectRelevantDecisions(input.storyDecisions, {
     status: 'open',
@@ -869,7 +858,7 @@ export function evaluatePreWriteReadinessValve(input: PreWriteValveInput): PreWr
       ? {}
       : {
           remediationTrack: 'requires_author_input',
-          authorQuestionHint: `存在 ${openDecisions.length} 条影响本章的未决创作分歧，请先逐条请示作者拍板。`,
+          authorQuestionHint: `存在 ${openDecisions.length} 条影响本章的待定创作分歧，需要你逐条确认。`,
           details: { openDecisionIds: openDecisions.map((d) => d.id) },
         }),
     summaryZh: decisionsClear
@@ -899,7 +888,9 @@ export function evaluatePreWriteReadinessValve(input: PreWriteValveInput): PreWr
     summaryZh: draftsClear
       ? '无针对本章的挂起工作台方案草稿。'
       : `存在 ${pendingDrafts.length} 条针对本集的待确认工作台草稿：${pendingDrafts.map((d) => d.title ?? d.id).join('、')}。`,
-    suggestedTools: draftsClear ? [] : ['ask_author', 'apply_workbench_draft'],
+    suggestedTools: draftsClear
+      ? []
+      : ['ask_author', 'workbench_read_draft', 'workbench_write_draft'],
   });
 
   // ── 汇总结果与双轨路由 ──
@@ -935,9 +926,9 @@ export function evaluatePreWriteReadinessValve(input: PreWriteValveInput): PreWr
   const summaryZh =
     failedChecks.length === 0
       ? !hasEpisodeScenes && allowNoSceneDegradation
-        ? `写前总阀门通过（第 ${targetChapterNumber} 章；当前处于骨架/无分场降级模式），准许进入正文写作链。`
-        : `写前总阀门全部通过（第 ${targetChapterNumber} 章），准许进入正文写作链。`
-      : `写前总阀门拦截：共 ${failedChecks.length} 项未就绪（Leader 可自动补齐 ${autoRemediableChecks.length} 项，需作者拍板 ${authorInputChecks.length} 项）。`;
+        ? `开写前检查通过（第 ${targetChapterNumber} 章；当前处于骨架/无分场模式），可以开始写作。`
+        : `开写前检查通过（第 ${targetChapterNumber} 章），可以开始写作。`
+      : `开写前还有 ${failedChecks.length} 项未就绪（可自动补齐 ${autoRemediableChecks.length} 项，需要你确认 ${authorInputChecks.length} 项）。`;
   return {
     passed: failedChecks.length === 0,
     nextAction,

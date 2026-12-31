@@ -11,16 +11,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('electron', () => ({ net: { fetch: vi.fn() } }));
 
 import type { SearchConfig } from '@closure/shared-contracts';
-import { EngineGate, createSearchResultCache } from '../main/research/netGuard';
-import type { SearchChainOutcome } from '../main/research/searchChain';
+import { EngineGate, createSearchResultCache } from '@closure/shell-core/research/netGuard';
+import type { SearchChainOutcome } from '@closure/media-research/research/searchChain';
 import {
   resolveFusionPool,
   resetSearchBoostFlightsForTest,
   runSearchBoostFusion,
-} from '../main/research/searchBoostRunner';
-import { credentialFingerprint } from '../main/research/searchBoostFlight';
-import { buildSearchBoostEngineRegistry } from '../main/research/searchBoostEngines';
-import type { SearchBoostInnerFetch } from '../main/research/searchBoostTransport';
+} from '@closure/media-research/research/searchBoostRunner';
+import { credentialFingerprint } from '@closure/shell-core/research/searchBoostFlight';
+import { buildSearchBoostEngineRegistry } from '@closure/media-research/research/searchBoostEngines';
+import type { SearchBoostInnerFetch } from '@closure/media-research/research/searchBoostTransport';
 
 // ── Fixture transport ──
 

@@ -133,49 +133,29 @@ function result(request: GraphRequest): QualifiedGraphResult {
   };
 }
 function fixture() {
+  const unused = async () => {
+    throw new Error('selection seam unused by legacy fixture');
+  };
+  const unavailable = async () => ({ status: 'unavailable' as const });
+  const notFound = async (req: { projectId: string; operationId: string }) => ({
+    ...req,
+    status: 'not-found' as const,
+  });
   return {
     characterGraph: {
-      readCardTemporalState: vi.fn<CharacterGraphElectronAPI['readCardTemporalState']>(async () => {
-        throw new Error('card temporal seam unused by graph workspace fixture');
-      }),
-      readCharacterGraphSelectionOptions: vi.fn<
-        CharacterGraphElectronAPI['readCharacterGraphSelectionOptions']
-      >(async () => {
-        throw new Error('selection seam unused by legacy fixture');
-      }),
-      selectCharacterGraphContext: vi.fn<CharacterGraphElectronAPI['selectCharacterGraphContext']>(
-        async () => {
-          throw new Error('selection seam unused by legacy fixture');
-        },
-      ),
-      bootstrapCharacterGraph: vi.fn<CharacterGraphElectronAPI['bootstrapCharacterGraph']>(
-        async () => bootstrap(),
-      ),
-      resolveCharacterGraphContext: vi.fn<
-        CharacterGraphElectronAPI['resolveCharacterGraphContext']
-      >(async () => context),
+      readCardTemporalState: vi.fn(unused),
+      readCharacterGraphSelectionOptions: vi.fn(unused),
+      selectCharacterGraphContext: vi.fn(unused),
+      bootstrapCharacterGraph: vi.fn(async () => bootstrap()),
+      resolveCharacterGraphContext: vi.fn(async () => context),
       queryCharacterGraph: vi.fn(async (request: GraphRequest) => result(request)),
-      cancelCharacterGraphRead: vi.fn<CharacterGraphElectronAPI['cancelCharacterGraphRead']>(
-        async () => {},
-      ),
-      openCharacterGraphEvidence: vi.fn<CharacterGraphElectronAPI['openCharacterGraphEvidence']>(
-        async () => ({ status: 'unavailable' as const }),
-      ),
-      openCharacterGraphCharacter: vi.fn<CharacterGraphElectronAPI['openCharacterGraphCharacter']>(
-        async () => ({ status: 'unavailable' as const }),
-      ),
-      readCharacterGraphLayout: vi.fn<CharacterGraphElectronAPI['readCharacterGraphLayout']>(
-        async () => layout,
-      ),
-      readCharacterGraphCharacters: vi.fn<
-        CharacterGraphElectronAPI['readCharacterGraphCharacters']
-      >(async () => characters),
-      readCharacterGraphRecovery: vi.fn<CharacterGraphElectronAPI['readCharacterGraphRecovery']>(
-        async () => recovery,
-      ),
-      inspectCharacterGraphMutation: vi.fn<
-        CharacterGraphElectronAPI['inspectCharacterGraphMutation']
-      >(async () => ({
+      cancelCharacterGraphRead: vi.fn(async () => {}),
+      openCharacterGraphEvidence: vi.fn(unavailable),
+      openCharacterGraphCharacter: vi.fn(unavailable),
+      readCharacterGraphLayout: vi.fn(async () => layout),
+      readCharacterGraphCharacters: vi.fn(async () => characters),
+      readCharacterGraphRecovery: vi.fn(async () => recovery),
+      inspectCharacterGraphMutation: vi.fn(async () => ({
         projectId: context.projectId,
         semanticRevision: context.semanticRevision,
         fieldLocked: false,
@@ -183,48 +163,34 @@ function fixture() {
         authorized: true,
         targetDomain: 'authored' as const,
       })),
-      applyCharacterGraphMutation: vi.fn<CharacterGraphElectronAPI['applyCharacterGraphMutation']>(
-        async (request) => ({
-          status: 'applied',
-          projectId: context.projectId,
-          operationId: request.operationId,
-          semanticRevision: 5,
-          undoToken: 'native-undo-token',
-        }),
-      ),
-      undoCharacterGraphMutation: vi.fn<CharacterGraphElectronAPI['undoCharacterGraphMutation']>(
-        async (request) => ({
-          status: 'applied',
-          projectId: context.projectId,
-          operationId: request.operationId,
-          semanticRevision: 6,
-        }),
-      ),
-      reconcileCharacterGraphMutation: vi.fn<
-        CharacterGraphElectronAPI['reconcileCharacterGraphMutation']
-      >(async (request) => ({ ...request, status: 'not-found' })),
-      saveCharacterGraphLayout: vi.fn<CharacterGraphElectronAPI['saveCharacterGraphLayout']>(
-        async (request) => ({
-          status: 'saved',
-          projectId: request.projectId,
-          operationId: request.operationId,
-          layoutRevision: 3,
-        }),
-      ),
-      reconcileCharacterGraphLayout: vi.fn<
-        CharacterGraphElectronAPI['reconcileCharacterGraphLayout']
-      >(async (request) => ({ ...request, status: 'not-found' })),
-      admitCharacterGraphCharacters: vi.fn<
-        CharacterGraphElectronAPI['admitCharacterGraphCharacters']
-      >(async (request) => ({
-        status: 'applied',
+      applyCharacterGraphMutation: vi.fn(async (request) => ({
+        status: 'applied' as const,
+        projectId: context.projectId,
+        operationId: request.operationId,
+        semanticRevision: 5,
+        undoToken: 'native-undo-token',
+      })),
+      undoCharacterGraphMutation: vi.fn(async (request) => ({
+        status: 'applied' as const,
+        projectId: context.projectId,
+        operationId: request.operationId,
+        semanticRevision: 6,
+      })),
+      reconcileCharacterGraphMutation: vi.fn(notFound),
+      saveCharacterGraphLayout: vi.fn(async (request) => ({
+        status: 'saved' as const,
+        projectId: request.projectId,
+        operationId: request.operationId,
+        layoutRevision: 3,
+      })),
+      reconcileCharacterGraphLayout: vi.fn(notFound),
+      admitCharacterGraphCharacters: vi.fn(async (request) => ({
+        status: 'applied' as const,
         projectId: context.projectId,
         operationId: request.operationId,
         semanticRevision: 5,
       })),
-      reconcileCharacterGraphCharacterAdmission: vi.fn<
-        CharacterGraphElectronAPI['reconcileCharacterGraphCharacterAdmission']
-      >(async (request) => ({ ...request, status: 'not-found' })),
+      reconcileCharacterGraphCharacterAdmission: vi.fn(notFound),
     },
   } satisfies CharacterGraphElectronAPI;
 }
@@ -245,7 +211,19 @@ function focusCard(id = 'card-a') {
   });
 }
 const ready = () => screen.findByRole('button', { name: 'Add relationship' });
-const refresh = () => screen.getAllByRole('button', { name: 'Refresh' })[0];
+const btn = (name: string | RegExp) => screen.getByRole('button', { name });
+const tab = (name: string | RegExp) => screen.getByRole('tab', { name });
+const qBtn = (name: string | RegExp) => screen.queryByRole('button', { name });
+const clickBtn = (name: string | RegExp) => fireEvent.click(btn(name));
+async function setup(cardId = 'card-a', customize?: (api: API) => void) {
+  const api = fixture();
+  customize?.(api);
+  install(api);
+  focusCard(cardId);
+  const ui = mount();
+  await ready();
+  return { api, ui };
+}
 beforeEach(() => {
   vi.stubGlobal('matchMedia', () => ({
     matches: false,
@@ -287,11 +265,7 @@ describe('normal character workspace composition', () => {
   });
 
   it('uses actual bootstrap selections and card-to-node mappings with complete nonlocal choices', async () => {
-    const api = fixture();
-    install(api);
-    focusCard();
-    mount();
-    await ready();
+    const { api } = await setup();
     expect(api.characterGraph.queryCharacterGraph).toHaveBeenCalledWith(
       expect.objectContaining({ context, focusNodeIds: ['node-a'] }),
     );
@@ -308,26 +282,21 @@ describe('normal character workspace composition', () => {
     expect(api.characterGraph.resolveCharacterGraphContext).not.toHaveBeenCalled();
   });
 
-  it('waits for an explicit focus and forwards the chosen nonlocal endpoint without inventing a first character', async () => {
+  it('auto-selects first character on load and preserves manual nonlocal switch', async () => {
     const api = fixture();
     install(api);
     mount();
-    const selector = await screen.findByRole('combobox', { name: 'Focus' });
-    expect(api.characterGraph.queryCharacterGraph).not.toHaveBeenCalled();
-    fireEvent.change(selector, { target: { value: 'card-c' } });
-    await waitFor(() =>
-      expect(api.characterGraph.queryCharacterGraph).toHaveBeenCalledWith(
-        expect.objectContaining({ focusNodeIds: ['outside-local-query'] }),
-      ),
-    );
+    const sel = await screen.findByRole('combobox', { name: 'Focus' });
+    const q = api.characterGraph.queryCharacterGraph;
+    await waitFor(() => expect(sel).toHaveValue('card-a'));
+    expect(q).toHaveBeenCalledWith(expect.objectContaining({ focusNodeIds: ['node-a'] }));
+    fireEvent.change(sel, { target: { value: 'card-c' } });
+    const outer = expect.objectContaining({ focusNodeIds: ['outside-local-query'] });
+    await waitFor(() => expect(q).toHaveBeenLastCalledWith(outer));
   });
 
   it('withdraws unavailable native context and restores retained relationship draft and dirty layout only after a fresh bootstrap', async () => {
-    const api = fixture();
-    install(api);
-    focusCard();
-    mount();
-    await ready();
+    const { api } = await setup();
     fireEvent.click(screen.getByRole('button', { name: 'Move test node' }));
     fireEvent.click(screen.getByRole('button', { name: 'Add relationship' }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Relationship description' }), {
@@ -344,7 +313,7 @@ describe('normal character workspace composition', () => {
       'This historical or character-knowledge view is unavailable from the native service.',
     );
     expect(screen.queryByRole('button', { name: 'Move test node' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull();
+    expect(qBtn('Save changes')).toBeNull();
     const calls = api.characterGraph.queryCharacterGraph.mock.calls.length;
     fireEvent.change(screen.getByRole('combobox', { name: 'Relationship source' }), {
       target: { value: 'authored' },
@@ -376,17 +345,14 @@ describe('normal character workspace composition', () => {
   });
 
   it('forwards qualified evidence and character navigation to actual Main callbacks', async () => {
-    const api = fixture();
-    install(api);
-    focusCard();
-    mount();
-    await ready();
+    const { api } = await setup();
     fireEvent.click(screen.getByRole('button', { name: 'Open character card: Ada' }));
     await waitFor(() =>
       expect(api.characterGraph.openCharacterGraphCharacter).toHaveBeenCalledWith(
         expect.objectContaining({ context, assetCardId: 'card-a' }),
       ),
     );
+    fireEvent.click(screen.getByRole('tab', { name: /^(Table|表格)$/ }));
     fireEvent.click(screen.getByRole('button', { name: /Native relation/ }));
     fireEvent.click(screen.getByRole('button', { name: /Open evidence/ }));
     await waitFor(() =>
@@ -437,11 +403,7 @@ describe('normal character workspace composition', () => {
   });
 
   it('explicitly admits only selected real card IDs and refreshes qualified context and mappings after receipt', async () => {
-    const api = fixture();
-    install(api);
-    focusCard();
-    mount();
-    await ready();
+    const { api } = await setup();
     fireEvent.click(screen.getByRole('checkbox', { name: 'Dee' }));
     fireEvent.click(screen.getByRole('button', { name: 'Connect selected character cards' }));
     await waitFor(() =>
@@ -462,14 +424,11 @@ describe('normal character workspace composition', () => {
   });
 
   it('retains an uncertain admission across route remount and retries the same captured operation only after native not-found', async () => {
-    const api = fixture();
-    api.characterGraph.admitCharacterGraphCharacters.mockRejectedValueOnce(
-      new Error('transport-lost'),
-    );
-    install(api);
-    focusCard();
-    const ui = mount();
-    await ready();
+    const { api, ui } = await setup('card-a', (a) => {
+      a.characterGraph.admitCharacterGraphCharacters.mockRejectedValueOnce(
+        new Error('transport-lost'),
+      );
+    });
     fireEvent.click(screen.getByRole('checkbox', { name: 'Dee' }));
     fireEvent.click(screen.getByRole('button', { name: 'Connect selected character cards' }));
     await screen.findByRole('button', { name: 'Check save result' });
@@ -509,7 +468,8 @@ describe('normal character workspace composition', () => {
     ui.unmount();
     mount();
     await ready();
-    fireEvent.click(screen.getByRole('button', { name: 'Undo latest change' }));
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Undo latest change' }));
     await waitFor(() =>
       expect(api.characterGraph.undoCharacterGraphMutation).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -560,16 +520,16 @@ describe('normal character workspace composition', () => {
     mount();
     expect(await ready()).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Move test node' }));
-    expect(screen.getByRole('button', { name: 'Save view' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    expect(await screen.findByRole('menuitem', { name: 'Save view' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
     expect(api.characterGraph.saveCharacterGraphLayout).not.toHaveBeenCalled();
   });
 
   it('retains author input and dirty project layout when the normal starting-character chooser changes focus', async () => {
-    const api = fixture();
-    install(api);
-    focusCard();
-    mount();
-    await ready();
+    const { api } = await setup();
     fireEvent.click(screen.getByRole('button', { name: 'Move test node' }));
     fireEvent.click(screen.getByRole('button', { name: 'Add relationship' }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Relationship description' }), {
@@ -613,19 +573,16 @@ describe('normal character workspace composition', () => {
   });
 
   it('limits explicit character admission to eight actual cards without assigning renderer node IDs', async () => {
-    const api = fixture();
-    api.characterGraph.readCharacterGraphCharacters.mockResolvedValue({
-      ...characters,
-      unmappedCharacters: Array.from({ length: 9 }, (_, index) => ({
-        id: `card-${index}`,
-        name: `Unmapped ${index}`,
-        type: 'character',
-      })),
+    const { api } = await setup('card-a', (a) => {
+      a.characterGraph.readCharacterGraphCharacters.mockResolvedValue({
+        ...characters,
+        unmappedCharacters: Array.from({ length: 9 }, (_, index) => ({
+          id: `card-${index}`,
+          name: `Unmapped ${index}`,
+          type: 'character',
+        })),
+      });
     });
-    install(api);
-    focusCard();
-    mount();
-    await ready();
     for (let index = 0; index < 8; index++)
       fireEvent.click(screen.getByRole('checkbox', { name: `Unmapped ${index}` }));
     expect(screen.getByRole('checkbox', { name: 'Unmapped 8' })).toBeDisabled();
@@ -664,38 +621,22 @@ describe('normal character workspace composition', () => {
         qualification: { kind: 'producer-qualified', contextKey: key },
         scope: { kind: 'local', focusNodeIds: request.focusNodeIds, depth: 1 },
         completeness: 'complete',
-        nodes: [
-          {
-            id: uuidTeio,
-            assetCardId: 'card-nwyp5e',
-            label: '东海帝皇',
-            type: 'character',
-            aliases: [],
-            status: 'available',
-            locked: false,
-            qualificationKey: key,
-          },
-          {
-            id: uuidDup1,
-            assetCardId: 'card-dup001',
-            label: '林墨',
-            type: 'character',
-            aliases: [],
-            status: 'available',
-            locked: false,
-            qualificationKey: key,
-          },
-          {
-            id: uuidDup2,
-            assetCardId: 'card-dup002',
-            label: '林墨',
-            type: 'character',
-            aliases: [],
-            status: 'available',
-            locked: false,
-            qualificationKey: key,
-          },
-        ],
+        nodes: (
+          [
+            [uuidTeio, 'card-nwyp5e', '东海帝皇'],
+            [uuidDup1, 'card-dup001', '林墨'],
+            [uuidDup2, 'card-dup002', '林墨'],
+          ] as const
+        ).map(([id, assetCardId, label]) => ({
+          id,
+          assetCardId,
+          label,
+          type: 'character' as const,
+          aliases: [],
+          status: 'available' as const,
+          locked: false,
+          qualificationKey: key,
+        })),
         edges: [],
         diagnostics: [],
         work: { visitedNodes: 3, examinedEdges: 0, sourceReads: 1 },
@@ -771,7 +712,12 @@ describe('normal character workspace composition', () => {
     mount();
     await ready();
     fireEvent.click(screen.getByRole('button', { name: 'Export current scope' }));
-    await screen.findByText('The current local scope was exported.');
+    fireEvent.click(
+      await screen.findByRole('menuitem', {
+        name: /^(Export relationships \(JSON\)|导出关系数据 \(JSON\))$/,
+      }),
+    );
+    await waitFor(() => expect(saveCharacterGraphExport).toHaveBeenCalledTimes(1));
     const exported: unknown = JSON.parse(saveCharacterGraphExport.mock.calls[0][0]);
     expect(exported).toMatchObject({
       format: 'closure-character-graph-projection',
@@ -782,11 +728,7 @@ describe('normal character workspace composition', () => {
   });
 
   it('forwards current theme changes while retaining the qualified producer and dirty view', async () => {
-    const api = fixture();
-    install(api);
-    focusCard();
-    mount();
-    await ready();
+    const { api } = await setup();
     fireEvent.click(screen.getByRole('button', { name: 'Move test node' }));
     const count = api.characterGraph.queryCharacterGraph.mock.calls.length;
     act(() => {
@@ -806,16 +748,11 @@ describe('normal character workspace composition', () => {
   });
 
   it('merges into a single header and toolbar without duplicate refresh buttons and switches Graph/List tabs', async () => {
-    const api = fixture();
-    install(api);
-    focusCard();
-    const ui = mount();
-    await ready();
+    const { ui } = await setup();
     expect(ui.container.querySelector('[data-tour-target="tour-character-graph"]')).not.toBeNull();
     expect(screen.getAllByRole('heading', { name: 'Character relationships' })).toHaveLength(1);
-    expect(screen.getAllByRole('button', { name: 'Refresh' })).toHaveLength(1);
     const graphTab = screen.getByRole('tab', { name: 'Graph' });
-    const listTab = screen.getByRole('tab', { name: 'List' });
+    const listTab = screen.getByRole('tab', { name: /^(Table|表格)$/ });
     expect(graphTab).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('button', { name: 'Move test node' })).toBeInTheDocument();
     fireEvent.click(listTab);
@@ -828,20 +765,15 @@ describe('normal character workspace composition', () => {
   });
 
   it('synchronizes focusCardId bidirectionally when clicking a character list row or a graph canvas node', async () => {
-    const api = fixture();
-    install(api);
-    focusCard('card-a');
-    mount();
-    await ready();
+    const { api } = await setup();
     const people = await screen.findByRole('navigation', { name: 'Characters in scope' });
     expect(screen.getByRole('combobox', { name: 'Focus' })).toHaveValue('card-a');
-    expect(within(people).getByRole('button', { name: /^Ada.*Available$/ })).toHaveAttribute(
+    expect(within(people).getByRole('button', { name: /^Ada/ })).toHaveAttribute(
       'aria-pressed',
       'true',
     );
-
-    // Click character row Bo -> toolbar Focus selector must immediately sync to card-b
-    fireEvent.click(within(people).getByRole('button', { name: /^Bo.*Available$/ }));
+    expect(people.textContent).not.toContain('Available');
+    fireEvent.click(within(people).getByRole('button', { name: /^Bo/ }));
     await waitFor(() =>
       expect(api.characterGraph.queryCharacterGraph).toHaveBeenLastCalledWith(
         expect.objectContaining({ focusNodeIds: ['node-b'] }),
@@ -849,15 +781,15 @@ describe('normal character workspace composition', () => {
     );
     const refreshedPeople = await screen.findByRole('navigation', { name: 'Characters in scope' });
     expect(screen.getByRole('combobox', { name: 'Focus' })).toHaveValue('card-b');
-    expect(
-      within(refreshedPeople).getByRole('button', { name: /^Bo.*Available$/ }),
-    ).toHaveAttribute('aria-pressed', 'true');
-    expect(
-      within(refreshedPeople).getByRole('button', { name: /^Ada.*Available$/ }),
-    ).toHaveAttribute('aria-pressed', 'false');
-
-    // Click node-a on GraphCanvas -> toolbar Focus selector must immediately sync back to card-a
-    fireEvent.click(screen.getByRole('button', { name: 'Select canvas node Ada' }));
+    expect(within(refreshedPeople).getByRole('button', { name: /^Bo/ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(within(refreshedPeople).getByRole('button', { name: /^Ada/ })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+    clickBtn('Select canvas node Ada');
     await waitFor(() =>
       expect(api.characterGraph.queryCharacterGraph).toHaveBeenLastCalledWith(
         expect.objectContaining({ focusNodeIds: ['node-a'] }),
@@ -865,28 +797,23 @@ describe('normal character workspace composition', () => {
     );
     const finalPeople = await screen.findByRole('navigation', { name: 'Characters in scope' });
     expect(screen.getByRole('combobox', { name: 'Focus' })).toHaveValue('card-a');
-    expect(within(finalPeople).getByRole('button', { name: /^Ada.*Available$/ })).toHaveAttribute(
+    expect(within(finalPeople).getByRole('button', { name: /^Ada/ })).toHaveAttribute(
       'aria-pressed',
       'true',
     );
   });
 
   it('declutters character rows into one quick action plus compact overflow menu and enforces demoReadOnly guards', async () => {
-    const api = fixture();
-    install(api);
-    focusCard('card-a');
-    const ui = mount();
-    await ready();
+    const { api, ui } = await setup();
     // Secondary row actions are not rendered inline as crowded row buttons
-    expect(screen.queryByRole('button', { name: /Expand connections/ })).toBeNull();
-    expect(screen.queryByRole('button', { name: /Hide from canvas/ })).toBeNull();
-    expect(screen.queryByRole('button', { name: /Hide incident lines/ })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Open character card: Bo' })).toBeInTheDocument();
+    expect(qBtn(/Expand connections/)).toBeNull();
+    expect(qBtn(/Hide from canvas/)).toBeNull();
+    expect(qBtn(/Hide incident lines/)).toBeNull();
+    expect(btn('Open character card: Bo')).toBeInTheDocument();
 
     // Open compact overflow menu for Bo and expand connections
-    fireEvent.click(screen.getByRole('button', { name: 'More actions: Bo' }));
-    const expandItem = await screen.findByRole('menuitem', { name: 'Expand connections' });
-    fireEvent.click(expandItem);
+    clickBtn('More actions: Bo');
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Expand connections' }));
     await waitFor(() =>
       expect(api.characterGraph.queryCharacterGraph).toHaveBeenLastCalledWith(
         expect.objectContaining({ focusNodeIds: ['node-a', 'node-b'] }),
@@ -894,9 +821,8 @@ describe('normal character workspace composition', () => {
     );
 
     // Open overflow menu for Bo and toggle canvas visibility
-    fireEvent.click(screen.getByRole('button', { name: 'More actions: Bo' }));
-    const hideItem = await screen.findByRole('menuitem', { name: 'Hide from canvas' });
-    fireEvent.click(hideItem);
+    clickBtn('More actions: Bo');
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Hide from canvas' }));
     expect(await screen.findByText('View changes have not been saved.')).toBeInTheDocument();
     ui.unmount();
 
@@ -908,45 +834,95 @@ describe('normal character workspace composition', () => {
       }),
     );
     const demoUi = mount();
+    await screen.findByRole('navigation', { name: 'Characters in scope' });
+    fireEvent.click(screen.getByRole('tab', { name: /^(Table|表格)$/ }));
     await screen.findByRole('button', { name: /Native relation/ });
     expect(
       demoUi.container.querySelector('[data-tour-target="tour-character-graph"]'),
     ).not.toBeNull();
     expect(screen.getByRole('combobox', { name: 'Focus' })).toHaveValue('card-a');
-    expect(screen.queryByRole('button', { name: 'Add relationship' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Undo latest change' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Save view' })).toBeNull();
+    expect(qBtn('Add relationship')).toBeNull();
+    expect(qBtn('Undo latest change')).toBeNull();
+    expect(qBtn('Save view')).toBeNull();
     expect(screen.queryByText('Connect character cards')).toBeNull();
   });
 
   it('pauses layout autosave while a relationship detail drawer is open and resumes after closing it', async () => {
-    const api = fixture();
-    install(api);
-    focusCard('card-a');
-    mount();
-    await ready();
+    const { api } = await setup();
     vi.useFakeTimers();
     try {
-      fireEvent.click(screen.getByRole('button', { name: 'Move test node' }));
-      fireEvent.click(screen.getByRole('button', { name: /Native relation/ }));
-      expect(screen.getByRole('button', { name: /Open evidence/ })).toBeInTheDocument();
-
-      // Passing the 1.2s debounce while detail drawer is open must not trigger autosave or close the drawer.
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(1500);
-      });
+      clickBtn('Move test node');
+      fireEvent.click(tab(/^(Table|表格)$/));
+      clickBtn(/Native relation/);
+      expect(btn(/Open evidence/)).toBeInTheDocument();
+      await act(async () => void (await vi.advanceTimersByTimeAsync(1500)));
       expect(api.characterGraph.saveCharacterGraphLayout).not.toHaveBeenCalled();
-      expect(screen.getByRole('button', { name: /Open evidence/ })).toBeInTheDocument();
-
-      // Closing the detail drawer allows the pending layout autosave to run.
-      fireEvent.click(screen.getByRole('button', { name: 'Close details' }));
-      expect(screen.queryByRole('button', { name: /Open evidence/ })).toBeNull();
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(1500);
-      });
+      expect(btn(/Open evidence/)).toBeInTheDocument();
+      clickBtn('Close details');
+      expect(qBtn(/Open evidence/)).toBeNull();
+      await act(async () => void (await vi.advanceTimersByTimeAsync(1500)));
       expect(api.characterGraph.saveCharacterGraphLayout).toHaveBeenCalledTimes(1);
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('P2-5: preserves Table view mode across semanticRevision changes, resets on projectId change, and excludes self from Add relationship targets', async () => {
+    const { api, ui } = await setup();
+    fireEvent.click(tab(/^(Table|表格)$/));
+    expect(tab(/^(Table|表格)$/)).toHaveAttribute('aria-selected', 'true');
+    clickBtn('Add relationship');
+    const targetInput = await screen.findByRole('combobox', { name: 'Target character' });
+    fireEvent.click(targetInput);
+    const id = targetInput.getAttribute('aria-controls');
+    const box = (id ? document.getElementById(id) : null) ?? screen.getByRole('listbox');
+    const texts = within(box)
+      .getAllByRole('option')
+      .map((o) => o.textContent ?? '');
+    expect(['Ada', 'Bo', 'Cai'].map((n) => texts.some((t) => t.includes(n)))).toEqual([
+      false,
+      true,
+      true,
+    ]);
+    clickBtn('Discard this input');
+    const nextContext: GraphContext = {
+      ...context,
+      semanticRevision: context.semanticRevision + 1,
+    };
+    const cg = api.characterGraph;
+    cg.bootstrapCharacterGraph.mockResolvedValueOnce(bootstrap(nextContext));
+    cg.resolveCharacterGraphContext.mockResolvedValueOnce(nextContext);
+    clickBtn('More actions');
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Refresh' }));
+    const rev = nextContext.semanticRevision;
+    await waitFor(() =>
+      expect(cg.queryCharacterGraph).toHaveBeenLastCalledWith(
+        expect.objectContaining({ context: expect.objectContaining({ semanticRevision: rev }) }),
+      ),
+    );
+    expect(tab(/^(Table|表格)$/)).toHaveAttribute('aria-selected', 'true');
+    const projectB = {
+      projectId: 'work-b',
+      name: 'Work B',
+      path: '/private/graph-work-b',
+      type: 'novel' as const,
+    };
+    const contextB: GraphContext = { ...context, projectId: 'work-b', semanticRevision: 1 };
+    cg.bootstrapCharacterGraph.mockResolvedValueOnce(bootstrap(contextB));
+    cg.resolveCharacterGraphContext.mockResolvedValueOnce(contextB);
+    cg.readCharacterGraphLayout.mockResolvedValueOnce({ ...layout, projectId: 'work-b' });
+    cg.readCharacterGraphCharacters.mockResolvedValueOnce({ ...characters, projectId: 'work-b' });
+    act(() =>
+      useAppStore.setState({
+        currentProject: projectB,
+        characterGraphTarget: { projectId: 'work-b', cardId: 'card-a' },
+      }),
+    );
+    ui.rerender(
+      <ClosureFluentProvider themeId="default">
+        <CharacterGraphWorkspace />
+      </ClosureFluentProvider>,
+    );
+    await waitFor(() => expect(tab(/^(Graph|图谱)$/)).toHaveAttribute('aria-selected', 'true'));
   });
 });

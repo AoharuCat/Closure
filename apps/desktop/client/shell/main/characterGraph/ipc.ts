@@ -1,6 +1,8 @@
 import type { BrowserWindow, IpcMainInvokeEvent } from 'electron';
 import { z } from 'zod';
-import { getProjectById } from '../db/projectRepository';
+import { getProjectById } from '@closure/storage-engine/db/projectRepository';
+import { runWithPathGuardFlightMemo } from '@closure/shell-core/core/pathGuard';
+import { runWithNativeReadonlyScope } from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlySnapshot';
 import { createSceneAuthorCapture } from '../ipc/sceneAuthorContext';
 import { canonicalDocumentUrl } from '../ipc/rendererDocumentUrl';
 import { defineGuardedIpcDomain } from '../security/guardedIpc';
@@ -9,6 +11,7 @@ import {
   createCharacterGraphCharacterAdmissionPort,
   graphCharacterAdmissionSchema,
   graphLayoutCommandSchema,
+  graphLockCommandSchema,
   graphSemanticCommandSchema,
   graphUndoCommandSchema,
   type NativeCharacterGraphOwner,
@@ -36,6 +39,7 @@ export interface CharacterGraphIpcDependencies {
   captureNativeOwner(
     captured: CapturedAuthor,
     event: IpcMainInvokeEvent,
+    forWrite?: boolean,
   ): Promise<NativeCharacterGraphOwner>;
 }
 
@@ -95,61 +99,80 @@ export function registerCharacterGraphCommandIpc(
         const project = getProjectById(input.projectId);
         if (!project?.path || project.deletedAt || project.identityBackfillPending)
           throw new Error('character-graph:registered-project-unavailable');
-        const captured = capture(event, project.path);
-        let dispatched = false;
-        try {
-          const owner = await dependencies.captureNativeOwner(captured, event);
-          await captured.assertCurrent();
-          const capturedOwner: NativeCharacterGraphOwner = {
-            signal: captured.signal,
-            resolveContext: (projectId) => owner.resolveContext(projectId),
-            inspectAuthority: (request) => owner.inspectAuthority(request),
-            run: (toolId, request, effect) => owner.run(toolId, request, effect),
-            qualifyOriginalInTx: (tx, producer) => owner.qualifyOriginalInTx(tx, producer),
-            assertNotStartedInTx: (tx, projectId, operationId, kind) =>
-              owner.assertNotStartedInTx(tx, projectId, operationId, kind),
-            async assertCurrent() {
-              await captured.assertCurrent();
-              await owner.assertCurrent();
-            },
-          };
-          const port: CommandPorts = {
-            ...createCharacterGraphWritePort(capturedOwner),
-            characterAdmission: createCharacterGraphCharacterAdmissionPort(capturedOwner),
-            cardRelations: createCardRelationsPort(capturedOwner),
-          };
-          dispatched = true;
-          const result = await invoke(port, input.request);
-          await captured.assertCurrent();
-          return result;
-        } catch (error) {
-          if (channel === 'card-relations:read')
-            return {
-              status: 'unavailable',
-              projectId: input.projectId,
-              reason: error instanceof Error ? error.message : String(error),
+        const projectPath = project.path;
+        const isReadOnlyChannel =
+          channel === 'card-relations:read' ||
+          channel === 'character-graph:inspect' ||
+          channel.includes(':reconcile');
+        const execute = async () => {
+          const captured = capture(event, projectPath);
+          let dispatched = false;
+          const runHandler = async () => {
+            const owner = await dependencies.captureNativeOwner(
+              captured,
+              event,
+              !isReadOnlyChannel,
+            );
+            const capturedOwner: NativeCharacterGraphOwner = {
+              signal: captured.signal,
+              resolveContext: (projectId) => owner.resolveContext(projectId),
+              inspectAuthority: (request) => owner.inspectAuthority(request),
+              run: (toolId, request, effect) => owner.run(toolId, request, effect),
+              qualifyOriginalInTx: (tx, producer) => owner.qualifyOriginalInTx(tx, producer),
+              assertNotStartedInTx: (tx, projectId, operationId, kind) =>
+                owner.assertNotStartedInTx(tx, projectId, operationId, kind),
+              async assertCurrent() {
+                await captured.assertCurrent();
+                await owner.assertCurrent();
+              },
             };
-          if (!dispatched || channel.endsWith(':inspect')) throw error;
-          // Losing the document/transport after dispatch does not prove failed-no-effect/not-found.
-          return {
-            status: 'unknown',
-            projectId: input.projectId,
-            operationId: input.operationId,
-            message: error instanceof Error ? error.message : String(error),
+            const port: CommandPorts = {
+              ...createCharacterGraphWritePort(capturedOwner),
+              characterAdmission: createCharacterGraphCharacterAdmissionPort(capturedOwner),
+              cardRelations: createCardRelationsPort(capturedOwner),
+            };
+            dispatched = true;
+            const result = await invoke(port, input.request);
+            await captured.assertCurrent();
+            return result;
           };
-        } finally {
-          captured.dispose();
-        }
+          try {
+            return isReadOnlyChannel && captured.projectPath !== projectPath
+              ? await runWithNativeReadonlyScope(captured.projectPath, runHandler)
+              : await runHandler();
+          } catch (error) {
+            if (channel === 'card-relations:read')
+              return {
+                status: 'unavailable',
+                projectId: input.projectId,
+                reason: error instanceof Error ? error.message : String(error),
+              };
+            if (!dispatched || channel.endsWith(':inspect')) throw error;
+            // Losing the document/transport after dispatch does not prove failed-no-effect/not-found.
+            return {
+              status: 'unknown',
+              projectId: input.projectId,
+              operationId: input.operationId,
+              message: error instanceof Error ? error.message : String(error),
+            };
+          } finally {
+            captured.dispose();
+          }
+        };
+        return isReadOnlyChannel
+          ? await runWithNativeReadonlyScope(projectPath, () => runWithPathGuardFlightMemo(execute))
+          : await execute();
       },
     });
   };
+  const applyOrLockSchema = z.union([graphSemanticCommandSchema, graphLockCommandSchema]);
   handle(
     'character-graph:apply',
     (raw) => {
-      const request = graphSemanticCommandSchema.parse(raw);
+      const request = applyOrLockSchema.parse(raw);
       return { projectId: request.context.projectId, operationId: request.operationId, request };
     },
-    (port, raw) => port.apply(graphSemanticCommandSchema.parse(raw)),
+    (port, raw) => port.apply(applyOrLockSchema.parse(raw) as Parameters<typeof port.apply>[0]),
   );
   handle(
     'character-graph:undo',
@@ -162,7 +185,9 @@ export function registerCharacterGraphCommandIpc(
   handle(
     'character-graph:inspect',
     (raw) => {
-      const request = z.union([graphSemanticCommandSchema, graphUndoCommandSchema]).parse(raw);
+      const request = z
+        .union([graphSemanticCommandSchema, graphLockCommandSchema, graphUndoCommandSchema])
+        .parse(raw);
       return {
         projectId: 'context' in request ? request.context.projectId : request.projectId,
         operationId: request.operationId,
@@ -170,7 +195,11 @@ export function registerCharacterGraphCommandIpc(
       };
     },
     (port, raw) =>
-      port.inspect(z.union([graphSemanticCommandSchema, graphUndoCommandSchema]).parse(raw)),
+      port.inspect(
+        z
+          .union([graphSemanticCommandSchema, graphLockCommandSchema, graphUndoCommandSchema])
+          .parse(raw) as Parameters<typeof port.inspect>[0],
+      ),
   );
   handle(
     'character-graph:layout',

@@ -10,7 +10,7 @@ import {
 } from '@closure/desktop-agent';
 
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }));
-vi.mock('../main/ipc/configIpc', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({
     keys: [
       {
@@ -24,7 +24,7 @@ vi.mock('../main/ipc/configIpc', () => ({
     ],
   }),
 }));
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: vi.fn(), info: vi.fn(), debug: vi.fn(), error: vi.fn() }),
 }));
 
@@ -35,12 +35,12 @@ import {
   resolveVerifiedContextWindowTokens,
   runAgentStreamTurnWithCocreationHooks,
 } from '../main/runtime/cocreationRuntimeHooks';
-import { estimatePreparedContextUsage } from '../main/runtime/piDurable/preparedContextUsage';
+import { estimatePreparedContextUsage } from '@closure/pi-runtime-host/runtime/piDurable/preparedContextUsage';
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../main/runtime/piDurable/modelsGateway';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import { rmBestEffort } from './rmBestEffort';
 
 const tempProjects: string[] = [];

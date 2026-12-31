@@ -1,3 +1,4 @@
+import './observability-dialog.css';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   OBSERVABILITY_POLICY_VERSION,
@@ -15,16 +16,7 @@ import {
 } from '../../shared/components/enhanced';
 import { useConfirmStore } from '../../shared/store/confirmStore';
 import { useToastStore } from '../../shared/store/toastStore';
-import {
-  Badge,
-  Button,
-  DangerButton,
-  FluentIcon,
-  MessageBar,
-  MessageBarBody,
-  Spinner,
-  Switch,
-} from '../../shared/components/fluent';
+import { Badge, Button, DangerButton, FluentIcon, Spinner, Switch } from '../../shared/components/fluent';
 import {
   SettingsCard,
   SettingsExpander,
@@ -48,6 +40,7 @@ import {
   type Translator,
 } from './observabilityFormatters';
 import { rememberDiagnosticInvokingFocus } from './diagnosticDialogFocus';
+import { AlertBanner } from '../../shared/components/feedback';
 
 type Props = {
   t: Translator;
@@ -287,21 +280,21 @@ export function PrivacySettingsPage({ t }: Props) {
       )}
 
       {!snapshot && !loading && error && (
-        <MessageBar intent="warning" layout="multiline" className="observability-message-bar">
-          <MessageBarBody>{formatCommandError(t, error)}</MessageBarBody>
-        </MessageBar>
+        <AlertBanner intent="warning" className="observability-message-bar">
+{formatCommandError(t, error)}
+</AlertBanner>
       )}
 
       {snapshot?.localFault === 'storage-failed' && (
-        <MessageBar intent="error" layout="multiline" className="observability-message-bar">
-          <MessageBarBody>{t('observability.connection.storageFailedBanner')}</MessageBarBody>
-        </MessageBar>
+        <AlertBanner intent="error" className="observability-message-bar">
+{t('observability.connection.storageFailedBanner')}
+</AlertBanner>
       )}
 
       {actionError && (
-        <MessageBar intent="error" layout="multiline" className="observability-message-bar">
-          <MessageBarBody>{actionError}</MessageBarBody>
-        </MessageBar>
+        <AlertBanner intent="error" className="observability-message-bar">
+{actionError}
+</AlertBanner>
       )}
 
       <SettingsGroup title={t('observability.settings.consentGroup')}>

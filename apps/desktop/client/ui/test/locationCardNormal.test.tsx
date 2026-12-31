@@ -9,6 +9,7 @@ import type {
 } from '@closure/shared-contracts/contracts/atlas-workspace';
 import { SettingPage } from '../src/features/setting/SettingPage';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useSettingStore } from '../src/shared/store/settingStore';
 import { useConfirmStore } from '../src/shared/store/confirmStore';
 
 // The existing renderer/preload boundary is controlled. Main/native behavior is
@@ -177,9 +178,11 @@ function seed(cards: AssetCard[]) {
     fieldUndoStack: [],
     fieldRedoStack: [],
     locationCardsByProject: {},
+    openFiles: [],
+  });
+  useSettingStore.setState({
     settingView: { selectedCardId: cards[0]?.id ?? null, tab: 'cards', typeFilter: 'all' },
     settingViewHydratedPath: path,
-    openFiles: [],
   });
 }
 beforeEach(() => {
@@ -269,6 +272,10 @@ it('LOCATION-CARD-NORMAL-02 normal create and visible copy use explicit identiti
     kind: 'create-card',
     card: { id: created.id },
   });
+  await waitFor(() =>
+    expect(useSettingStore.getState().settingView.selectedCardId).toBe(created.id),
+  );
+  await waitFor(() => expect(container.querySelector('[data-card-form-more]')).not.toBeNull());
   fireEvent.click(container.querySelector('[data-card-form-more]')!);
   await screen.findByRole('menu');
   fireEvent.click(document.body.querySelector('[data-card-form-action="copy-card"]')!);
@@ -294,6 +301,13 @@ it('LOCATION-CARD-NORMAL-02 normal create and visible copy use explicit identiti
   expect(useAppStore.getState().fieldUndoStack).toHaveLength(1);
   expect(port.syncField).not.toHaveBeenCalled();
   // Normal merge and delete stay visible and use the real typed producer contract.
+  await waitFor(() =>
+    expect(useSettingStore.getState().settingView.selectedCardId).toBe(copied.newLocationId),
+  );
+  await waitFor(() => expect(container.querySelector('[data-card-form-more]')).not.toBeNull());
+  await act(async () => {
+    await Promise.resolve();
+  });
   fireEvent.click(container.querySelector('[data-card-form-more]')!);
   await screen.findByRole('menu');
   fireEvent.click(document.body.querySelector('[data-card-form-action="merge"]')!);
@@ -312,6 +326,13 @@ it('LOCATION-CARD-NORMAL-02 normal create and visible copy use explicit identiti
     survivorId: created.id,
   });
   expect(useAppStore.getState().canUndoField(['asset_cards'])).toBe(false);
+  await waitFor(() =>
+    expect(useSettingStore.getState().settingView.selectedCardId).toBe(created.id),
+  );
+  await waitFor(() => expect(container.querySelector('[data-card-form-more]')).not.toBeNull());
+  await act(async () => {
+    await Promise.resolve();
+  });
   fireEvent.click(container.querySelector('[data-card-form-more]')!);
   await screen.findByRole('menu');
   fireEvent.click(document.body.querySelector('[data-card-form-action="delete"]')!);

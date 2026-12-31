@@ -6,90 +6,22 @@
 # W11d (task 09-29 design §16.7): raw data is humanised too — "t=12" → "Moment 12", known
 # path keys (pathLabels; unknown keys keep the raw text) and ops (opLabels); raw text in tooltips only.
 worldState:
-  title: "World State"
-  noProject: "Open a project to view its world state."
-  # ── toolbar: segments "Moments / Subjects" + search (scoped to the current segment) ──
-  segmentLabel: "World view"
-  segmentTime: "Moments"
-  segmentSubject: "Subjects"
-  searchPlaceholder: "Search subjects…"
-  searchTimePlaceholder: "Search moments…"
-  noMatch: "No matching subjects"
-  # CR-8 no-match scope echo (§9 "search with no results must state the current scope")
-  noMatchQuery: "No subjects matching \"{query}\""
-  noMatchTimeQuery: "No moments matching \"{query}\""
-  subjectsEmpty: "No subjects yet"
-  activeStripLabel: "Recently present / active"
+  title: World Sandbox
+  noProject: Open a project to view the World Sandbox.
   timePoint: "Moment {t}"
   timePointNamed: "{label} · Moment {t}"
-  anchorActivity: "{subjects} subjects · {patches} changes"
-  anchorSceneTitle: "“{title}”"
-  lastChangeAt: "Last changed: Moment {t}"
-  neverWritten: "registered, no changes"
-  totalCounts: "{subjects} subjects · {patches} changes · {anchors} moments"
-  emptyTitle: "No world state extracted yet"
-  emptyDescription: "World state appears here automatically after a chapter is written."
   loading: "Loading world state…"
   errorTitle: "Failed to load world state"
   retry: "Retry"
-  extracting: "Extracting world…"
-  refresh: "Refresh"
   # ── L2/L3 header: single back button + current location ──
   back: "Back"
-  backToTime: "Back to moments"
-  backToSubject: "Back to subjects"
-  rawHint: "Raw: {raw}"
-  # ── axis filter chips (L2/L3; counts from data, zero-count axes greyed) ──
-  axesFilterLabel: "Filter by axis"
-  # ── L2 moment slice ──
-  sceneTitle: "scene “{title}”"
-  sliceSummary: "{subjects} subjects · {patches} changes"
   sliceNoChanges: "No changes at this moment."
-  axisFilteredEmpty: "No changes to show under the current axis filters."
-  groupPatchesCount: "{count} changes"
-  enterSubject: "Show every change for this subject"
-  # ── L3 subject spine ──
-  replayTargetNow: "Replay: now"
-  replayTargetAt: "Replay: {target}"
-  replayTargetLabel: "{label} · Moment {t}"
-  replayTargetBare: "Moment {t}"
-  replayHint: "click a dot or the scissors next to a moment to replay from there"
-  replayBackHint: "click to return to now"
-  cutHere: "Replay from this moment"
-  cutHereAt: "replay from Moment {t}"
-  snapshotTitle: "Snapshot"
-  snapshotScopeLatest: "latest state"
-  snapshotScopeAt: "state at Moment {t}"
-  snapshotCount: "{count} entries"
-  snapshotDrillHint: "click a key to trace every change to it"
   snapshotEmpty: "No state at this moment yet (precedes all changes)."
-  pathDrillLabel: "Only:"
-  pathDrillHint: "every change to this entry"
-  clearPathFilter: "Clear"
-  laterFolded: "{count} later changes are hidden after the replay point — click to return to now"
-  subjectNoChanges: "No changes recorded for this subject yet."
   jumpToScene: "Go to scene"
-  jumpToSceneNoChapter: "no chapter found for this scene"
   # F7 (§9/AC3; review/slice-A.md D-15/D-16)
   clearSearch: "Clear search"
-  resetFilters: "Reset filters"
   openSettingCard: "Open setting card"
-  openSettingCardMissing: "The linked setting card no longer exists"
   locateOnAtlas: "Locate on World Atlas"
-  spatialSync:
-    cardTitle: "Atlas spatial sync notice"
-    syncAction: "Sync on Atlas"
-    targetsCount: "{count} map element(s) affected"
-    disposition:
-      impact: "Needs review"
-      locked: "Author-locked"
-      stale: "Outdated basis"
-      unknown: "Pending check"
-  # fold issue badges (broken-relative / invalid-op / spatial-sync)
-  issueLabels:
-    broken-relative: "missing base"
-    invalid-op: "invalid op"
-    spatial-sync: "spatial sync"
   # known layered-value keys (objective/reader_perceived/vad; open-dict unknown keys fall back to raw key)
   valueLayers:
     objective: "objective"
@@ -104,6 +36,10 @@ worldState:
     location: "Location"
     organization: "Organization"
     entity: "Unregistered"
+    golden_finger: Special ability
+    rule: Rule
+    lore: Lore
+    concept: Concept
   axisLabels:
     physical: "Physical"
     cognitive: "Cognitive"
@@ -148,114 +84,88 @@ worldState:
     military_strength: "Military strength"
     faction: "Faction"
     group: "Group"
-  # ── Wave 7 M6 + Wave 9A: Top-level 3 tabs (State Stream / System Tables / Undercurrent Clock) ──
-  modeLabel: "World state tabs"
-  modeStateStream: "State Stream"
-  modeSystemTables: "System Tables"
-  modeUndercurrent: "Undercurrent Clock"
-  origins:
-    amendment: "Author Revision"
-    undercurrent: "Undercurrent"
+    injury: Injury
+    health: Health
+    goal: Goal
+    secret: Secret
+    affiliation: Affiliation
+    weapon: Weapon
+    defense: Defense
+    effect: Effect
+    power: Power
+    state: State
   sim:
-    subtitle: "{actors} active players · {ripples} incoming"
-    loading: "Loading Undercurrent Clock…"
-    errorTitle: "Failed to load Undercurrent Clock"
-    bridgeUnavailableTitle: "Undercurrent Clock unavailable"
-    bridgeUnavailableDesc: "The world simulation service is not connected yet. Retry shortly or restart the app."
-    autonomyLabel: "World Autonomy"
-    modePassive: "Ledger Only"
+    loading: Loading offstage activity…
+    errorTitle: Failed to load offstage activity
+    autonomyLabel: Simulation mode
+    modePassive: Facts only
     modePassiveTip: "Record objective changes from prose only and pause automatic offstage progression."
-    modeAuto: "Auto Undercurrent"
-    modeAutoTip: "Recommended default: advance active players and world clocks at story unit boundaries with auto-check and safety anchor."
-    modeEmergent: "High Emergence"
+    modeAuto: Auto-advance offstage
+    modeAutoTip: "Recommended default: advances key character plans and faction events at unit ends or major time skips, saving a safe anchor silently after checks."
+    modeEmergent: Freeform emergence
     modeEmergentTip: "Allow bolder offstage alliances, rivalries, and resource contests while still honoring author locks."
-    passivePausedHint: "Ledger Only mode is active; automatic offstage progression is paused."
-    legacySilentHint: "This project is in silent compatibility mode; switch to Auto Undercurrent to enable offstage progression."
-    runUnitBtn: "Advance Unit Undercurrents"
+    passivePausedHint: Facts-only mode is active; offstage activity will not auto-advance after writing. You can still run a manual step.
+    runUnitBtn: Run once manually
     runningUnitBtn: "Advancing…"
-    runningStatusBar: "Advancing offstage undercurrents and causal ripples…"
-    rollbackBtn: "Undo Last"
-    rollbackTipAvailable: "Restore state to the safety anchor saved before the last simulation without touching chapter drafts."
-    rollbackTipAnchor: "Restore state prior to safety anchor #{anchor} without touching chapter drafts."
+    rollbackBtn: Undo last run
+    rollbackTipAvailable: Reverts the latest offstage simulation record without touching written chapters.
     rollbackTipEmpty: "No simulation snapshot available to undo"
-    rollbackConfirmTitle: "Undo last simulation run?"
-    rollbackConfirmDesc: "This reverts actor moves, causal ripples, offstage relationships, and linked table deltas from the last run. Your prose chapters remain untouched."
-    rollbackConfirmOk: "Confirm Undo"
-    rollbackSuccess: "Undid the last simulation run"
+    rollbackConfirmTitle: Undo the last offstage run?
+    rollbackConfirmDesc: Only reverts offstage records (character plan steps, ripple events, relationship shifts, and linked rule-table values). Written chapters are untouched.
+    rollbackConfirmOk: Confirm undo
+    rollbackSuccess: Undid the last offstage run
     rollbackFailed: "Undo failed: {reason}"
-    runSuccess: "Unit undercurrents advanced and saved with a safety anchor"
-    runFailed: "Simulation failed: {reason}"
-    modeSaved: "World autonomy switched to “{mode}”"
-    modeFailed: "Failed to update autonomy mode: {reason}"
-    overrideSuccess: "Updated undercurrent disposition"
-    overrideFailed: "Failed to update undercurrent: {reason}"
-    sectionActorsTitle: "Active Player Agendas"
-    sectionActorsInfo: "Tracks active core players only (minor characters stay quiet), respecting cognitive blind spots and author locks."
-    actorsEmpty: "No active core player agendas yet."
-    showMoreActors: "Show {count} more players"
-    collapseMoreActors: "Show fewer players"
-    actorLockedTip: "Protected by Author Lock: simulation will not alter core character traits"
-    actorStatusNearFlip: "Near Defection"
+    runSuccess: Offstage run complete and saved to a safe anchor
+    runFailed: "Offstage run failed: {reason}"
+    modeFailed: "Failed to switch simulation mode: {reason}"
+    overrideSuccess: Updated item status
+    overrideFailed: "Failed to update status: {reason}"
+    sectionActorsTitle: Key character plans
+    actorsEmpty: No active offstage plans for key characters yet.
+    actorLockedTip: "Protected by edit lock: offstage runs will not alter core traits"
+    actorStatusNearFlip: Near showdown
     actorStatusFlipped: "Threshold Met"
-    actorStatusAdvancing: "Advancing"
-    actorProgressAria: "{name} agenda and defection pressure {pct}%"
-    flipThreshold: "Defection threshold {pct}%"
+    actorProgressAria: "{name} turning risk {pct}%"
+    flipThreshold: Turning risk {pct}%
     actorStepProgress: "{done}/{total} steps"
-    nextCollisionAt: "Next collision: ~{episode}"
-    nextCollisionUnknown: "No collision chapter scheduled"
-    focusOnGraph: "Focus on Character Board"
-    openActorCard: "Open Character Card"
-    sectionMacroTitle: "Factions & World Countdowns"
-    macroEmpty: "No active world countdowns or faction alerts."
+    nextCollisionAt: "Next clash: around {episode}"
+    nextCollisionUnknown: No clash chapter locked yet
+    focusOnGraph: Focus on graph
+    openActorCard: Edit profile
+    sectionMacroTitle: Faction & event countdowns
+    macroEmpty: No active faction or major event countdowns.
     clockRemaining: "{remaining} left"
     clockTriggered: "Triggered"
-    openSystemTable: "View Table"
-    openAtlas: "View Atlas"
-    macroTableAlertTitle: "System Table Alert"
+    openSystemTable: View rule table
+    openAtlas: View on map
+    macroTableAlertTitle: Rule-table threshold alert
     macroAtlasPressureTitle: "Atlas Territory Pressure"
-    macroPressureBadge: "Pressure {pct}%"
-    sectionFeedTitle: "Recent Undercurrents & Ripples"
-    feedEmpty: "No incoming causal ripples or recent offstage moves."
-    auditBlockedBanner: "{count} undercurrent item(s) paused due to author locks or constraints"
-    ripplesSubheading: "Incoming Causal Ripples"
-    recentMovesSubheading: "Recent Offstage Moves"
+    sectionFeedTitle: Ripple events & upcoming triggers
+    feedEmpty: No pending ripples or recent offstage activity.
+    auditBlockedBanner: "{count} offstage change(s) paused due to author locks or constraints, awaiting your decision"
     rippleEtaEpisode: "ETA {episode}"
     rippleArrived: "Arrived"
-    rippleManifested: "In Prose"
+    rippleManifested: Written into text
     rippleChannelLabel: "Channel: {channel}"
     rippleChannels:
       instant_magical: "Arcane Signal"
       express_courier: "Express Courier"
       merchant_rumor: "Trade Rumor"
       heavy_logistics: "Heavy Logistics"
-    showReason: "Show reasoning"
-    hideReason: "Hide reasoning"
-    showMoreFeed: "Show {count} more updates"
-    collapseMoreFeed: "Show fewer updates"
-    deferOrIgnore: "Defer / Ignore Undercurrent"
-    deferNextUnit: "Defer to next story unit"
-    deferCustomEpisode: "Defer to specific chapter…"
-    deferCustomPlaceholder: "e.g. Ch. 26"
-    deferCustomApply: "Apply Deferral"
-    ignoreItem: "Silently ignore this undercurrent"
+    deferNextUnit: Defer to next chapter
+    ignoreItem: Ignore this ripple
     restoreItem: "Restore tracking"
-    mutedGroupTitle: "Ignored / Deferred ({count})"
-    undercurrentOverlayTitle: "Offstage Undercurrent Updates"
     episodeFallback: "Ch. {id}"
-    starterPackBtn: "Genre Starter Pack"
-    starterPackTitle: "Load Genre WorldSim Starter Pack"
-    starterPackDesc: "Aligns recommended autonomy mode and primes genre-specific faction clocks & actor agenda blueprints."
+    starterPackBtn: Apply genre template
+    starterPackTitle: Apply genre offstage template
+    starterPackDesc: Aligns the recommended simulation mode and preloads typical faction countdowns and key character plan templates.
     starterPackRecommendedBadge: "Genre Match"
-    starterPackMeta: "{clocks} faction clock(s) · {actors} actor agenda(s)"
-    actionFailed: "Operation failed"
-    starterPackAppliedToast: "Applied starter pack \"{name}\": created {clocks} faction clock(s) and {actors} actor clock(s)."
-    starterPackAlreadyAppliedToast: "Starter pack \"{name}\" is already applied ({skipped} duplicate item(s) skipped)."
-    starterPackFailedToast: "Failed to apply starter pack: {error}"
+    starterPackMeta: "{clocks} event countdowns · {actors} character plan templates"
+    starterPackAppliedToast: "Applied template “{name}”: created {clocks} faction countdown(s) and {actors} character plan(s)."
+    starterPackAlreadyAppliedToast: Template “{name}” entries already exist (skipped {skipped} duplicates).
+    starterPackFailedToast: "Failed to apply template: {error}"
   systemTables:
-    tablesSubtitle: "{tables} tables · {rows} rows"
     createTable: "New Table"
-    openWideEditor: "Open Full-Width Editor"
-    openWideEditorHint: "Edit custom system tables, columns, and snapshots in the full-width Setting workspace"
     editTableSchema: "Edit Schema"
     deleteTable: "Delete Table"
     deleteTableConfirmTitle: "Delete custom system table?"
@@ -358,7 +268,7 @@ worldState:
       timeScrubNow: "Live Latest"
       timeScrubPoint: "Moment {t}"
       timeScrubCustomPlaceholder: "T#"
-      timeScrubApply: "Scrub"
+      timeScrubApply: View by chapter
       timeScrubBanner: "Viewing historical state at Moment {t} ({applied} deltas applied, {future} later deltas hidden)"
       returnToLive: "Return to Latest"
       dataSection: "Data Editor"
@@ -386,7 +296,7 @@ worldState:
       resetDraftBtn: "Discard Edits"
       dryRunBtn: "Dry-Run Simulate"
       commitBtn: "Commit Changes"
-      mutationCommitted: "System table changes committed"
+      mutationCommitted: "System table changes saved"
       dryRunPassedTitle: "Dry-run passed (not yet committed)"
       dryRunFailedTitle: "Dry-run blocked: {count} invariant violations"
       dryRunNoChanges: "No cell changes produced."
@@ -418,14 +328,158 @@ worldState:
       noMetricColumn: "No projectable metric column found"
       configureHint: "Matching locations by row key; configure an explicit location column in Edit Schema."
       emptyRows: "No rows to group by location yet."
-  sandboxReadonlyBanner: "Demo sandbox read-only: browse freely; edits & manual ticks are locked."
   tables:
-    sandboxReadonlyBanner: "Demo sandbox read-only mode: inspect system tables, time-scrub history, HUD previews, and audit logs freely; creating, editing, or deleting tables is disabled."
-  undercurrent:
-    sandboxReadonlyBanner: "Demo sandbox read-only mode: browse actors, faction clocks, and ripples freely; running manual ticks, rolling back, or changing autonomy/overrides is disabled."
-  deepInquiryGap: Probe upstream/downstream gaps
-  deepInquirySlicePrompt: Focus on the world-state timepoint "{anchor}" and probe the causal chain before and after it, shifts in information asymmetry, and unresolved upstream or downstream gaps.
-  deepInquirySubjectPrompt: 'Focus on the world-state subject "{name}" (type: {category}) and probe causal breaks, motivation gaps, and upstream/downstream ripple effects across timepoints.'
+    sandboxReadonlyBanner: "Sample book (read-only): freely browse tables, history, inline previews, and change records; creating, editing, and deleting tables are locked."
+  epistemic:
+    tier:
+      actor: Firsthand
+      witness: Witnessed
+      inferred: Inferred
+      hearsay: Hearsay
+      rumorFalse: False rumor
+    tierTooltip: "Source of knowledge: {tier}"
+    defaultTierNote: No reliability tier marked; grouped under the default tier for now
+    conflictCountNote: "{count} conflicting rumor(s)"
+    bannerTitle: Rumor conflicts {conflicts} · Outdated beliefs {outdated}
+    collapse: Collapse
+    expandDetails: Show details
+    conflictGroupTitle: Rumor conflicts ({count})
+    outdatedGroupTitle: Outdated beliefs ({count})
+    knownTruthPrefix: "Known truth: "
+    rumorClaimPrefix: "Rumor claim: "
+    staleBeliefPrefix: "Character’s old belief: "
+    currentWorldPrefix: "Current fact: "
+    stripAria: Filter by knowledge reliability tier
+# ── worldSandbox ──
+# 世界沙盘整页（Wave A1）
+worldSandbox:
+  tabsLabel: World Sandbox tabs
+  tabUndercurrent: Offstage Activity
+  tabEpistemic: Information Gaps
+  tabTables: Rules & Tables
+  tabHistory: Change Log
+  readonlyPill: Sample book (read-only)
+  feedFilterAll: All
+  feedFilterInFlight: In flight
+  feedFilterArrived: Active
+  promoteActor: Track key character
+  promoteActorTitle: Add character to key offstage plans
+  promoteActorEmpty: No other characters available to add
+  promoteActorSearch: Search characters…
+  actorSafe: Safe (controlled)
+  actorSurfacePrefix: "Public: "
+  actorHiddenPrefix: "Hidden: "
+  actorDeferBtn: Pause action
+  epistemic:
+    filterAll: All
+    searchPlaceholder: Search characters or facts…
+    onlyGapSwitch: Only show gaps
+    alertsFalseTitle: Believes false rumor
+    alertsOutdatedTitle: Outdated knowledge
+    alertsEmptyTitle: All intel aligned
+    alertsEmptyDesc: Every character’s knowledge currently matches the latest story facts.
+    believedWrongPrefix: "Believes: "
+    truthPrefix: "Truth: "
+    stalePrefix: "Stale belief: "
+    latestPrefix: "Latest: "
+    compareOnGraph: Compare POV on graph
+    matrixCorner: Key fact \ Character
+    matrixEmptyTitle: No information gap records yet
+    matrixEmptyDesc: After writing and extracting story facts, this matrix compares what each character knows.
+    badgeFalse: "False"
+    badgeOutdated: Stale
+    inspectorPlaceholder: Select any cell in the matrix to inspect knowledge source and evidence.
+    inspectorSource: "Source: {tier}"
+    inspectorFocusGraph: Verify source
+    highlightInMatrix: Locate in matrix
+    factTitles:
+      identity_blue_rose_vigil: Blue Rose nightwatcher identity
+      world_echo_canal_retreat: Sealed Echo Canal (19 years ago)
+      event_greenhouse_silver_glow: Silver-blue glow in Greenhouse 3
+      rumor_belltower_13th_chime: 13th midnight chime rumor
+      event_greenhouse_light_cause: True cause of greenhouse glow
+  tables:
+    quickShorthandBtn: Quick shorthand
+    detailDesignerBtn: Full designer
+    spatialLinked: Map-linked
+    chipNum: Number (num)
+    chipStr: Text (str)
+    chipBool: Toggle (bool)
+    chipEnum: Options (enum)
+    chipList: Tags (list)
+    chipProg: Level progress (prog)
+    presetCultivationSpec: realm:enum(Qi|Foundation|Core|Nascent)=Qi Realm | level:num>=1=1 Level | hp:num(0..100)[pt]=100 Health | exp:prog(lv->level;100,300,800) EXP | tags:list Status tags
+    presetFactionSpec: name:str Faction name | treasury:num>=0[k] Treasury | morale:num(0..100)[%] Morale | stance:enum(Ally|Neutral|Hostile)=Neutral Stance | active:bool=true Active
+    presetCluesSpec: clue:str Clue summary | progress:num(0..100)[%] Solved | verified:bool=false Verified | holder:str Holder | tags:list Tags
+    shorthandErr:
+      empty: Column shorthand cannot be empty
+      missing_colon: 'Column {col}: missing ":" separator'
+      duplicate_key: 'Column {col}: duplicate key "{key}"'
+      invalid_key: 'Column {col}: invalid key "{key}"'
+      enum_empty: "Column {col}: enum() options cannot be empty"
+      calc_empty: "Column {col}: calc() formula cannot be empty"
+      invalid_level_ref: 'Column {col}: invalid levelColRef "{key}"'
+      invalid_prog_thresholds: "Column {col}: invalid prog thresholds"
+      invalid_max_ref: "Column {col}: invalid maxColRef"
+      invalid_range: "Column {col}: invalid numeric range"
+      unknown_spec: 'Column {col}: unrecognized type shorthand "{raw}"'
+      invalid_default: 'Column {col}: invalid default value "{raw}" for "{key}"'
+    shorthandSectionCopy: Copy shorthand
+    shorthandCopied: Shorthand definition copied
+    shorthandDialogTitle: 6-Primitive Quick Table Builder
+    shorthandDialogDesc: Define a stat card or tracking table in one compact line with live column preview and error hints.
+    shorthandTableName: Table name
+    shorthandTableNamePlaceholder: e.g. Hero Vitals & Resources
+    shorthandTableId: Table ID
+    shorthandTableIdPlaceholder: e.g. hero_vitals
+    shorthandModeLabel: Table type
+    typeShortText: Text
+    typeShortNum: Number
+    typeShortCurrency: Currency
+    typeShortBool: Toggle
+    typeShortEnum: Options
+    typeShortList: Tags
+    typeShortCooldown: Cooldown
+    typeShortProg: Level progress
+    typeShortFormula: Formula
+    shorthandModeCard: Stat card
+    shorthandModeTable: Multi-row
+    shorthandChipsLabel: Insert primitive
+    shorthandPresetsLabel: Classic examples
+    shorthandPresetCultivation: Cultivation stat card
+    shorthandPresetFaction: Faction resources
+    shorthandPresetClues: Clue tracker
+    shorthandInputLabel: Column shorthand (separated by | or newline)
+    shorthandPreviewTitle: Live column preview ({count})
+    shorthandPreviewEmpty: Type or tap a primitive chip above to preview columns live.
+    shorthandPreviewColKey: Key
+    shorthandPreviewColLabel: Label
+    shorthandPreviewColType: Type
+    shorthandPreviewColExtra: Range / Options / Unit
+    shorthandSubmit: Create table
+    shorthandReadonlyHint: "Sample book (read-only): preview syntax freely; creating tables is locked."
+    listSearchPlaceholder: Filter tables…
+    groupRuleTracker: Rule trackers
+    groupAttributeSheet: Character cards
+    groupFaction: Factions & resources
+    groupOther: Other ledgers
+  history:
+    viewBySubject: By entity
+    viewByTime: By time
+    searchPlaceholder: Search characters, places, items…
+    searchTimePlaceholder: Search chapters or time points…
+    rewindLabel: "Rewind to:"
+    rewindNow: Latest state
+    rewindAt: "Time point #{t}"
+    snapshotTitle: State then
+    changesTitle: Itemized changes
+    selectHintTitle: Select an entry on the left
+    selectHintDesc: Pick a character, place, or time point to view its state snapshot and changes side by side.
+    axisAll: All
+    originUndercurrent: From offstage
+    changesCount: "{count} change(s)"
+    sliceEntitiesCount: "{subjects} entities · {patches} change(s)"
+    emptyTimeline: No changes recorded yet. Finish writing a chapter to extract updates automatically.
 
 # ── characterGraph ──
 "characterGraph":
@@ -705,8 +759,8 @@ worldState:
     "amendmentOrigin": "Author Revision"
     "deferRelated": "Defer / Ignore Undercurrent"
   "chessDetail":
-    "paneLabel": "Active player details"
-    "tierBadge": "Tier {tier} Player"
+    "paneLabel": "Character Action Details"
+    "tierBadge": "Tier {tier} Key Character"
     "tabMoves": "Player Moves"
     "tabRelations": "Board Relations"
     "agendaSection": "Independent Agenda"
@@ -742,6 +796,34 @@ worldState:
     exportFailed: "Poster pack export unavailable: {error}"
     exportingBtn: Exporting Poster...
     exportBtn: Export Character Poster Pack
+  v2:
+    timelineToggle: Timeline
+    searchPlaceholder: Search characters or relations…
+    savedDot: Saved
+    tableView: Table
+    exportJson: Export relationships (JSON)
+    historyBtn: History
+    historyTitle: Operations & undo history
+    historyEmpty: No recorded edits yet
+    zoomOut: Zoom out
+    zoomIn: Zoom in
+    isolatedShown: "Isolated: On ({count})"
+    isolatedHidden: "Isolated: Off ({count})"
+    legendBtn: Legend
+    legendBaseline: Author baseline (solid)
+    legendEvolved: Evolved polarity (solid)
+    tierGroupS: Core Leads · S
+    tierGroupA: Major Cast · A
+    tierGroupOther: Supporting & Unlinked
+    relationFilterLabel: Filter relations
+    filterAll: All ({count})
+    filterDiscrepancy: Discrepancies
+    filterUndercurrent: Offstage
+    colEndpoints: Characters
+    colRelation: Relation
+    colTrack: Status
+    noActiveAgenda: No active agenda
+    relationCountShort: "{count} relations"
 
 # ── timeline ──
 timeline:
@@ -844,6 +926,13 @@ timeline:
   createAndSwitchConfirmMsg: "Create IF branch \"{to}\" from {oid} and switch to it? Uncommitted edits on \"{from}\" will be auto-saved first."
   branchSwitched: "Switched to branch \"{branch}\""
   branchSwitchedAutoSaved: "Auto-saved previous branch and switched to \"{branch}\""
+  commitStatus:
+    aiTaskEnded: "AI task ended"
+    completed: "Completed"
+    error: "Error"
+    aborted: "Aborted"
+    interrupted: "Interrupted"
+    paused: "Paused"
   milestoneCategories:
     chapter-settle: "Chapter Settle"
     safety-anchor: "Safety Anchor"

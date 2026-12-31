@@ -5,6 +5,12 @@ import type {
   AuthorOpinionReceiptPill,
   ClosureDesktopApi,
   DrawVariantsSessionDto,
+  MacroHighlightCandidate,
+  MacroIssueCode,
+  MacroReviewReport,
+  MacroReviewScopeLevel,
+  MacroReviewStatus,
+  RatingScopeTag,
   RunDrawVariantsIpcInput,
   SelectDrawVariantIpcInput as BaseSelectDrawVariantIpcInput,
   SelectDrawVariantIpcResult,
@@ -112,7 +118,6 @@ export const hasWorldContinuityBridge = () =>
     'getForeshadowFooterReminder',
     'getForeshadowGantt',
     'upsertForeshadowItem',
-    'buildVolumeRetrospective',
     'getNextVolumeOpeningContext',
     'auditChapterPov',
   ]);
@@ -126,17 +131,209 @@ export const isCocreationKernelAvailable = () =>
   hasWorldContinuityBridge() &&
   hasDrawModeBridge() &&
   hasSafeRenameAndUndoBridge();
-export const hasVolumeRetrospectiveReadBridge = () =>
-  hasDesktopMethod('world', 'getVolumeRetrospective');
-export const hasVolumeRetrospectiveNotesBridge = () =>
-  hasDesktopMethod('world', 'updateVolumeRetrospectiveNotes');
 
-export type GetVolumeRetrospectiveIpcInput = Parameters<
-  ClosureDesktopApi['world']['getVolumeRetrospective']
->[0];
-export type UpdateVolumeRetrospectiveNotesIpcInput = Parameters<
-  ClosureDesktopApi['world']['updateVolumeRetrospectiveNotes']
->[0];
+export interface MacroReviewCostEstimateDto {
+  readonly estimatedChunks: number;
+  readonly estimatedInputTokens: number;
+  readonly estimatedOutputTokens: number;
+  readonly estimatedTotalTokens: number;
+  readonly estimatedUsdLow: number;
+  readonly estimatedUsdHigh: number;
+  readonly acpMode: boolean;
+}
+export interface MacroReviewChunkDto {
+  readonly reviewId: string;
+  readonly chunkIndex: number;
+  readonly chunkKind: 'unit_full' | 'volume_window' | 'milestone_slice' | 'cliff_deep_dive';
+  readonly chapterIds: string[];
+  readonly chunkSha256: string;
+  readonly status: 'pending' | 'completed' | 'refused_degraded' | 'failed';
+  readonly refusalRescued: boolean;
+  readonly resultJson: string | null;
+  readonly errorCode: string | null;
+  readonly updatedAtMs: number;
+}
+export interface MacroReviewBackfillProgressDto {
+  readonly done: number;
+  readonly total: number;
+}
+export interface MacroReviewListItemDto {
+  readonly reviewId: string;
+  readonly projectId: string;
+  readonly scopeLevel: MacroReviewScopeLevel;
+  readonly targetId: string;
+  readonly milestoneIncluded: boolean;
+  readonly startChapterOrder: number;
+  readonly endChapterOrder: number;
+  readonly ratingScope: RatingScopeTag;
+  readonly status: MacroReviewStatus;
+  readonly stale: boolean;
+  readonly staleReason: string | null;
+  readonly report: MacroReviewReport;
+  readonly authorHighlights: string[];
+  readonly approvedMandates: string[];
+  readonly costEstimate: MacroReviewCostEstimateDto | null;
+  readonly actualUsage: { readonly inputTokens: number; readonly outputTokens: number } | null;
+  readonly chunks: MacroReviewChunkDto[];
+  readonly unread: boolean;
+}
+export interface MacroReviewListIpcInput {
+  readonly projectPath: string;
+  readonly projectId?: string;
+  readonly scopeLevel?: MacroReviewScopeLevel;
+}
+export interface MacroReviewListIpcResult {
+  readonly items: MacroReviewListItemDto[];
+  readonly unreadCount: number;
+  readonly backfillProgress: MacroReviewBackfillProgressDto;
+}
+export interface RunMacroReviewPulseIpcInput {
+  readonly projectPath: string;
+  readonly projectId?: string;
+  readonly scopeLevel: MacroReviewScopeLevel;
+  readonly targetId: string;
+  readonly targetTitle?: string;
+  readonly volumeIndex?: number;
+  readonly milestoneIncluded?: boolean;
+  readonly chapterIds?: readonly string[];
+  readonly ratingScope?: RatingScopeTag;
+  readonly povKind?: 'author' | 'reader' | 'character';
+  readonly horizonMaxOrdinal?: number;
+  readonly modelId?: string;
+  readonly contextWindowTokens?: number;
+  readonly acpEnabled?: boolean;
+  readonly forceRefresh?: boolean;
+}
+export interface RunMacroReviewLayer2IpcInput extends RunMacroReviewPulseIpcInput {
+  readonly explicitTrigger?: boolean;
+  readonly managedAutoRun?: boolean;
+  readonly maxTokenBudget?: number;
+  readonly maxConcurrency?: number;
+  readonly localOnlyPolicy?: boolean;
+}
+export interface RunMacroReviewPulseIpcResult {
+  readonly report: MacroReviewReport;
+  readonly costEstimate: MacroReviewCostEstimateDto;
+  readonly volumeRetrospectiveHandoffMarkdown: string;
+  readonly fromCache: boolean;
+  readonly persisted: boolean;
+  readonly sandboxReadonly: boolean;
+  readonly requiresPatchApproval: boolean;
+  readonly backfillProgress: MacroReviewBackfillProgressDto;
+}
+export interface RunMacroReviewLayer2IpcResult
+  extends Omit<RunMacroReviewPulseIpcResult, 'backfillProgress'> {
+  readonly chunks: MacroReviewChunkDto[];
+  readonly reusedChunkCount: number;
+  readonly refusedChunkCount: number;
+  readonly rescuedChunkCount: number;
+  readonly failedChunkCount: number;
+  readonly cancelled: boolean;
+  readonly actualUsage: { readonly inputTokens: number; readonly outputTokens: number };
+}
+export interface CancelMacroReviewIpcInput {
+  readonly projectPath: string;
+  readonly projectId?: string;
+  readonly reviewId: string;
+}
+export interface CancelMacroReviewIpcResult {
+  readonly cancelled: boolean;
+  readonly reviewId: string;
+}
+export interface UpdateMacroReviewDecisionsIpcInput {
+  readonly projectPath: string;
+  readonly projectId?: string;
+  readonly reviewId: string;
+  readonly authorHighlights?: readonly string[];
+  readonly approvedMandates?: readonly string[];
+  readonly mandateStates?: Readonly<
+    Record<string, 'pending_author_approval' | 'approved' | 'rejected'>
+  >;
+  readonly conflictResolutions?: Readonly<
+    Record<string, 'follow_layer1' | 'follow_layer2' | 'deferred'>
+  >;
+  readonly promoteHighlightsToExemplars?: readonly MacroHighlightCandidate[];
+  readonly retainHighlightsToHindsight?: readonly MacroHighlightCandidate[];
+}
+export interface UpdateMacroReviewDecisionsIpcResult {
+  readonly item: MacroReviewListItemDto;
+  readonly promotedExemplarCount: number;
+  readonly retainedHindsightCount: number;
+}
+export interface MacroUpstreamTelemetryEntryDto {
+  readonly issueCode: MacroIssueCode;
+  readonly upstreamModule: string;
+  readonly severity: 'info' | 'warning' | 'blocker';
+  readonly chapterIds: string[];
+  readonly retconBridgeRecommended: boolean;
+}
+export interface MacroUpstreamTelemetryRecordDto {
+  readonly runId: string;
+  readonly reviewId: string;
+  readonly projectId: string;
+  readonly scopeLevel: MacroReviewScopeLevel;
+  readonly targetId: string;
+  readonly timestampIso: string;
+  readonly refusalDegraded: boolean;
+  readonly entries: MacroUpstreamTelemetryEntryDto[];
+}
+export interface ReadMacroReviewTelemetryIpcInput {
+  readonly projectPath: string;
+  readonly runId?: string;
+  readonly reviewId?: string;
+  readonly limit?: number;
+}
+export interface ReadMacroReviewTelemetryIpcResult {
+  readonly filePath: string;
+  readonly entries: MacroUpstreamTelemetryRecordDto[];
+  readonly totalLines: number;
+}
+
+const bindWorldMacroMethod =
+  <TInput, TOutput>(method: string) =>
+  async (input: TInput): Promise<TOutput> => {
+    const group = getDesktopNamespace('world') as Record<string, unknown> | undefined;
+    const fn = group?.[method];
+    if (typeof fn !== 'function') throw new CocreationKernelUnavailableError('world', method);
+    return (fn as (arg: TInput) => Promise<TOutput>).call(group, input);
+  };
+
+export const hasMacroReviewBridge = () =>
+  (
+    [
+      'listMacroReviews',
+      'runMacroReviewPulse',
+      'runMacroReviewLayer2',
+      'cancelMacroReview',
+      'updateMacroReviewDecisions',
+      'readMacroReviewTelemetry',
+    ] as const
+  ).every((m) => hasDesktopMethod('world', m as never));
+
+export const listMacroReviews = bindWorldMacroMethod<
+  MacroReviewListIpcInput,
+  MacroReviewListIpcResult
+>('listMacroReviews');
+export const runMacroReviewPulse = bindWorldMacroMethod<
+  RunMacroReviewPulseIpcInput,
+  RunMacroReviewPulseIpcResult
+>('runMacroReviewPulse');
+export const runMacroReviewLayer2 = bindWorldMacroMethod<
+  RunMacroReviewLayer2IpcInput,
+  RunMacroReviewLayer2IpcResult
+>('runMacroReviewLayer2');
+export const cancelMacroReview = bindWorldMacroMethod<
+  CancelMacroReviewIpcInput,
+  CancelMacroReviewIpcResult
+>('cancelMacroReview');
+export const updateMacroReviewDecisions = bindWorldMacroMethod<
+  UpdateMacroReviewDecisionsIpcInput,
+  UpdateMacroReviewDecisionsIpcResult | null
+>('updateMacroReviewDecisions');
+export const readMacroReviewTelemetry = bindWorldMacroMethod<
+  ReadMacroReviewTelemetryIpcInput,
+  ReadMacroReviewTelemetryIpcResult
+>('readMacroReviewTelemetry');
 
 export type DrawVariantMode = 'standard' | 'opening' | 'scenario_pivot' | 'next_beat_cards';
 
@@ -145,10 +342,7 @@ export function defaultVariantCountForMode(mode: DrawVariantMode): number {
   return mode === 'opening' ? 5 : 3;
 }
 export type ScenarioDirectorConstraintId =
-  | 'lower_volume_undercurrent'
-  | 'zero_psych_pure_action'
-  | 'foil_noise_buffer'
-  | 'moving_stage';
+  'lower_volume_undercurrent' | 'zero_psych_pure_action' | 'foil_noise_buffer' | 'moving_stage';
 export type DrawVariantCandidateDto = DrawVariantsSessionDto['variants'][number] & {
   readonly blindRank?: number;
   readonly bradleyTerryScore?: number;
@@ -214,9 +408,6 @@ export const clearFinalContextSnapshots = bindKernel('workbench', 'clearFinalCon
 export const getForeshadowFooterReminder = bindKernel('world', 'getForeshadowFooterReminder');
 export const getForeshadowGantt = bindKernel('world', 'getForeshadowGantt');
 export const upsertForeshadowItem = bindKernel('world', 'upsertForeshadowItem');
-export const buildVolumeRetrospective = bindKernel('world', 'buildVolumeRetrospective');
-export const getVolumeRetrospective = bindKernel('world', 'getVolumeRetrospective');
-export const updateVolumeRetrospectiveNotes = bindKernel('world', 'updateVolumeRetrospectiveNotes');
 export const getNextVolumeOpeningContext = bindKernel('world', 'getNextVolumeOpeningContext');
 export const auditChapterPov = bindKernel('world', 'auditChapterPov');
 export const runDrawVariants = bindKernel('agent', 'runDrawVariants') as unknown as (
@@ -258,11 +449,15 @@ export const cocreationKernelApi = {
     getForeshadowFooterReminder,
     getForeshadowGantt,
     upsertForeshadowItem,
-    buildVolumeRetrospective,
-    getVolumeRetrospective,
-    updateVolumeRetrospectiveNotes,
     getNextVolumeOpeningContext,
     auditChapterPov,
+    hasMacroReviewBridge,
+    listMacroReviews,
+    runMacroReviewPulse,
+    runMacroReviewLayer2,
+    cancelMacroReview,
+    updateMacroReviewDecisions,
+    readMacroReviewTelemetry,
   },
   project: {
     isAvailable: hasSafeRenameAndUndoBridge,

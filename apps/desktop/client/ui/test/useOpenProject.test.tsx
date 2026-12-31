@@ -2,9 +2,11 @@ import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useOpenProject } from '../src/shared/hooks/useOpenProject';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useToastStore } from '../src/shared/store/toastStore';
 
 describe('useOpenProject', () => {
   beforeEach(() => {
+    useToastStore.setState({ toasts: [] });
     useAppStore.setState({
       resolvedLocale: 'zh-CN',
       openProject: vi.fn().mockResolvedValue({ opened: true, failed: [] }),
@@ -55,5 +57,45 @@ describe('useOpenProject', () => {
         path: 'C:\\Projects\\Restored',
       }),
     );
+  });
+
+  it('注册失败时提示错误并中止打开，不调用 saveProjectMeta 或 ensureProjectDocument', async () => {
+    window.closureDesktop.project.ensureProjectRegistration.mockRejectedValueOnce(
+      new Error('project-registration-manifest-missing'),
+    );
+    const { result } = renderHook(() => useOpenProject());
+
+    await act(async () => {
+      await result.current();
+    });
+
+    expect(useToastStore.getState().toasts).toHaveLength(1);
+    expect(useToastStore.getState().toasts[0]?.level).toBe('error');
+    expect(useToastStore.getState().toasts[0]?.message).toContain(
+      'project-registration-manifest-missing',
+    );
+    expect(window.closureDesktop.project.saveProjectMeta).not.toHaveBeenCalled();
+    expect(window.closureDesktop.project.ensureProjectDocument).not.toHaveBeenCalled();
+    expect(useAppStore.getState().openProject).not.toHaveBeenCalled();
+  });
+
+  it('注册返回空 projectId 时同样提示错误并中止打开', async () => {
+    window.closureDesktop.project.ensureProjectRegistration.mockResolvedValueOnce({
+      projectId: '   ',
+    });
+    const { result } = renderHook(() => useOpenProject());
+
+    await act(async () => {
+      await result.current();
+    });
+
+    expect(useToastStore.getState().toasts).toHaveLength(1);
+    expect(useToastStore.getState().toasts[0]?.level).toBe('error');
+    expect(useToastStore.getState().toasts[0]?.message).toContain(
+      'Project registration did not return a valid project ID',
+    );
+    expect(window.closureDesktop.project.saveProjectMeta).not.toHaveBeenCalled();
+    expect(window.closureDesktop.project.ensureProjectDocument).not.toHaveBeenCalled();
+    expect(useAppStore.getState().openProject).not.toHaveBeenCalled();
   });
 });

@@ -136,6 +136,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   useConfirmStore.setState({
     confirmOpen: false,
     confirmOptions: null,
@@ -167,7 +168,8 @@ function dialogBackdrop(surface: HTMLElement): HTMLElement {
 }
 
 it('keeps the provider draft editable after cancelling a backdrop dismissal (#5)', async () => {
-  const user = userEvent.setup();
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
   render(
     <ClosureFluentProvider>
       <Host />
@@ -188,9 +190,9 @@ it('keeps the provider draft editable after cancelling a backdrop dismissal (#5)
   await user.keyboard(' 2');
   expect(name).toHaveValue('Draft 2');
 
-  // 等过 Tabster 的延迟隐藏簿记窗口，确认焦点与设置表面恢复不是瞬时假绿。
+  // 等过 Tabster 的延迟隐藏簿记窗口（假时钟确定性推进，零真实 sleep）。
   await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await vi.advanceTimersByTimeAsync(500);
   });
   expect(name).toHaveFocus();
   expect(settings.getAttribute('aria-hidden')).not.toBe('true');
@@ -214,30 +216,32 @@ it.each([
 ] as const)(
   'real nested retrieval %s (%s motion) preserves Settings, focus and manual activation',
   async (action, motion) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     useAppStore.setState({ animationEffects: motion === 'full' });
     render(
       <ClosureFluentProvider>
         <Host />
       </ClosureFluentProvider>,
     );
-    await userEvent.click(screen.getByRole('button', { name: '打开设置' }));
+    await user.click(screen.getByRole('button', { name: '打开设置' }));
     const parent = await screen.findByRole('dialog', { name: '设置' });
-    await userEvent.click(await within(parent).findByRole('tab', { name: '本地模型与离线引擎' }));
+    await user.click(await within(parent).findByRole('tab', { name: '本地模型与离线引擎' }));
     await within(parent).findByText('已就绪 · 待机');
     const local = within(parent).getByRole('radio', { name: '本地' });
-    await userEvent.click(local);
+    await user.click(local);
     const child = await screen.findByRole('dialog', { name: '切换到本地检索？' });
     if (action === 'confirm')
-      await userEvent.click(within(child).getByRole('button', { name: '切换检索后端' }));
+      await user.click(within(child).getByRole('button', { name: '切换检索后端' }));
     else if (action === 'cancel')
-      await userEvent.click(within(child).getByRole('button', { name: '保留当前后端' }));
-    else await userEvent.keyboard('{Escape}');
+      await user.click(within(child).getByRole('button', { name: '保留当前后端' }));
+    else await user.keyboard('{Escape}');
     await waitFor(() => expect(child.isConnected).toBe(false));
-    // This is a modal restoration/hidden-update settling window, not a retry:
-    // assert after the deferred Tabster cleanup, so a transient visible parent
-    // cannot falsely pass before it becomes orphan aria-hidden.
+    // restoreInvokingFocus schedules focus restoration via jsdom's requestAnimationFrame,
+    // which uses the host realm's setTimeout outside vi.useFakeTimers in vmForks.
+    await waitFor(() => expect(local).toHaveFocus());
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 500));
+      await vi.advanceTimersByTimeAsync(500);
     });
     const trace = {
       closeRequests: closed.mock.calls.length,
@@ -266,13 +270,15 @@ it.each([
     // A second Escape is the parent's own dismissal, proving child Escape did
     // not globally disable the original Fluent parent close contract.
     if (action === 'escape') {
-      await userEvent.keyboard('{Escape}');
+      await user.keyboard('{Escape}');
       await waitFor(() => expect(closed).toHaveBeenCalledOnce());
     }
   },
 );
 
 it('local-to-remote confirm restores invoking Remote after delayed public readback', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
   useAppStore.setState({ modelConfig: { keys: [], embeddingBackend: 'local' } });
   status = { ...status, backend: 'local' };
   render(
@@ -280,12 +286,12 @@ it('local-to-remote confirm restores invoking Remote after delayed public readba
       <Host />
     </ClosureFluentProvider>,
   );
-  await userEvent.click(screen.getByRole('button', { name: '打开设置' }));
+  await user.click(screen.getByRole('button', { name: '打开设置' }));
   const parent = await screen.findByRole('dialog', { name: '设置' });
-  await userEvent.click(await within(parent).findByRole('tab', { name: '本地模型与离线引擎' }));
+  await user.click(await within(parent).findByRole('tab', { name: '本地模型与离线引擎' }));
   await within(parent).findByText('已就绪 · 待机');
   const remote = within(parent).getByRole('radio', { name: '云端' });
-  await userEvent.click(remote);
+  await user.click(remote);
   const child = await screen.findByRole('dialog', { name: '切换到云端检索？' });
   let finishRead!: (value: ReturnType<typeof embeddingStatus>) => void;
   const pendingRead = new Promise<ReturnType<typeof embeddingStatus>>((resolve) => {
@@ -296,13 +302,12 @@ it('local-to-remote confirm restores invoking Remote after delayed public readba
     readPending = true;
     return pendingRead;
   });
-  await userEvent.click(within(child).getByRole('button', { name: '切换检索后端' }));
+  await user.click(within(child).getByRole('button', { name: '切换检索后端' }));
   await waitFor(() => expect(child.isConnected).toBe(false));
   expect(readPending).toBe(true);
   expect(remote).toBeDisabled();
-  // Reuse the existing fixture's settling boundary; no product delay or retry.
   await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await vi.advanceTimersByTimeAsync(500);
   });
   expect(remote).toBeDisabled();
   await act(async () => {
@@ -310,8 +315,20 @@ it('local-to-remote confirm restores invoking Remote after delayed public readba
     await pendingRead;
   });
   await waitFor(() => expect(remote).toBeEnabled());
+  // restoreInvokingFocus schedules focus restoration via jsdom's requestAnimationFrame,
+  // which uses the host realm's setTimeout outside vi.useFakeTimers in vmForks.
+  // Match test #1: wait for focus restoration first, then advance past Tabster's
+  // 500ms deferred hidden-update window and re-assert focus synchronously.
+  await waitFor(() => {
+    const trace = {
+      activeTag: document.activeElement?.tagName,
+      activeText: document.activeElement?.textContent?.slice(0, 100),
+      disabled: (remote as HTMLInputElement).disabled,
+    };
+    expect(remote, JSON.stringify(trace)).toHaveFocus();
+  });
   await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await vi.advanceTimersByTimeAsync(500);
   });
   expect(closed).not.toHaveBeenCalled();
   expect(screen.getByRole('dialog', { name: '设置' })).toBe(parent);

@@ -1,81 +1,19 @@
 # ── worldState ──
 worldState:
-  title: "Состояние мира"
-  noProject: "Откройте проект для просмотра состояния мира."
-  segmentLabel: "Вид мира"
-  segmentTime: "Моменты"
-  segmentSubject: "Субъекты"
-  searchPlaceholder: "Поиск субъектов…"
-  searchTimePlaceholder: "Поиск моментов…"
-  noMatch: "Нет подходящих субъектов"
-  noMatchQuery: "Нет субъектов по запросу «{query}»"
-  noMatchTimeQuery: "Нет моментов по запросу «{query}»"
-  subjectsEmpty: "Субъектов пока нет"
-  activeStripLabel: "Недавно в кадре / активны"
+  title: Песочница мира
+  noProject: Откройте проект, чтобы просмотреть песочницу мира.
   timePoint: "Момент {t}"
   timePointNamed: "{label} · Момент {t}"
-  anchorActivity: "{subjects} суб. · {patches} изм."
-  anchorSceneTitle: "«{title}»"
-  lastChangeAt: "Посл. изменение: момент {t}"
-  neverWritten: "записано, без правок"
-  totalCounts: "{subjects} суб. · {patches} изм. · {anchors} мом."
-  emptyTitle: "Состояние мира ещё не извлечено"
-  emptyDescription: "Состояние мира появится здесь автоматически после написания главы."
   loading: "Загрузка состояния мира…"
   errorTitle: "Не удалось загрузить состояние мира"
   retry: "Повторить"
-  extracting: "Извлечение мира…"
-  refresh: "Обновить"
   back: "Назад"
-  backToTime: "К моментам"
-  backToSubject: "К субъектам"
-  rawHint: "Исходное: {raw}"
-  axesFilterLabel: "Фильтр по осям"
-  sceneTitle: "сцена «{title}»"
-  sliceSummary: "{subjects} суб. · {patches} изм."
   sliceNoChanges: "В этот момент изменений нет."
-  axisFilteredEmpty: "При текущих фильтрах осей изменений для показа нет."
-  groupPatchesCount: "Изменений: {count}"
-  enterSubject: "Показать все изменения субъекта"
-  replayTargetNow: "Повтор: сейчас"
-  replayTargetAt: "Повтор: {target}"
-  replayTargetLabel: "{label} · Момент {t}"
-  replayTargetBare: "Момент {t}"
-  replayHint: "нажмите точку или ножницы рядом с моментом для отката туда"
-  replayBackHint: "нажмите для возврата в «сейчас»"
-  cutHere: "Воспроизвести с этого момента"
-  cutHereAt: "с момента {t}"
-  snapshotTitle: "Снимок"
-  snapshotScopeLatest: "актуальное состояние"
-  snapshotScopeAt: "состояние на момент {t}"
-  snapshotCount: "Записей: {count}"
-  snapshotDrillHint: "нажмите на ключ, чтобы отследить все его изменения"
   snapshotEmpty: "На этот момент состояния ещё нет (раньше всех изменений)."
-  pathDrillLabel: "Только:"
-  pathDrillHint: "все изменения этой записи"
-  clearPathFilter: "Очистить"
-  laterFolded: "Поздних изменений скрыто после точки повтора: {count} — нажмите для возврата в сейчас"
-  subjectNoChanges: "Для этого субъекта пока нет записей изменений."
   jumpToScene: "К сцене"
-  jumpToSceneNoChapter: "глава для этой сцены не найдена"
   clearSearch: "Очистить поиск"
-  resetFilters: "Сбросить фильтры"
   openSettingCard: "Открыть карточку"
-  openSettingCardMissing: "Связанная карточка сеттинга больше не существует"
   locateOnAtlas: "Показать в Атласе мира"
-  spatialSync:
-    cardTitle: "Уведомление пространственной синхр. Атласа"
-    syncAction: "Синхр. в Атласе"
-    targetsCount: "Затронуто элементов карты: {count}"
-    disposition:
-      impact: "Ждёт проверки"
-      locked: "Защита автора"
-      stale: "Устаревшая основа"
-      unknown: "Ждёт сверки"
-  issueLabels:
-    broken-relative: "нет базы"
-    invalid-op: "неверная оп."
-    spatial-sync: "синхр. карты"
   valueLayers:
     objective: "объективно"
     reader_perceived: "восприятие читателя"
@@ -89,6 +27,10 @@ worldState:
     location: "Локация"
     organization: "Организация"
     entity: "Незарегистрирован"
+    golden_finger: Особый дар
+    rule: Правило
+    lore: Сведения
+    concept: Понятие
   axisLabels:
     physical: "Физика"
     cognitive: "Знания"
@@ -131,113 +73,88 @@ worldState:
     military_strength: "Военная мощь"
     faction: "Фракция"
     group: "Группа"
-  modeLabel: "Вкладки состояния мира"
-  modeStateStream: "Поток состояний"
-  modeSystemTables: "Системные таблицы"
-  modeUndercurrent: "Часы течений"
-  origins:
-    amendment: "Правка автора"
-    undercurrent: "Подводное течение"
+    injury: Травма
+    health: Здоровье
+    goal: Цель
+    secret: Тайна
+    affiliation: Принадлежность
+    weapon: Оружие
+    defense: Защита
+    effect: Эффект
+    power: Сила
+    state: Состояние
   sim:
-    subtitle: "Активных игроков: {actors} · входящих: {ripples}"
-    loading: "Загрузка часов подводных течений…"
-    errorTitle: "Не удалось загрузить часы течений"
-    bridgeUnavailableTitle: "Часы течений недоступны"
-    bridgeUnavailableDesc: "Сервис симуляции мира ещё не подключён. Повторите чуть позже или перезапустите приложение."
-    autonomyLabel: "Автономность мира"
-    modePassive: "Только учёт"
+    loading: Загрузка закулисных событий…
+    errorTitle: Не удалось загрузить закулисные события
+    autonomyLabel: Режим симуляции
+    modePassive: Только факты
     modePassiveTip: "Фиксирует лишь объективные изменения из текста и приостанавливает фоновую симуляцию."
-    modeAuto: "Авто-течения"
-    modeAutoTip: "По умолчанию: продвигает активных игроков и часы мира на границах блоков с автопроверкой и якорем безопасности."
-    modeEmergent: "Высокая эмерджентность"
+    modeAuto: Автопродвижение
+    modeAutoTip: "Рекомендуется: продвигает планы ключевых героев и события фракций в конце арки или при скачке времени, тихо сохраняя безопасную точку."
+    modeEmergent: Свободное развитие
     modeEmergentTip: "Разрешает более смелые закулисные союзы, интриги и борьбу за ресурсы при соблюдении защит автора."
-    passivePausedHint: "Включён режим «Только учёт»; фоновая эволюция течений на паузе."
-    legacySilentHint: "Проект в тихом режиме совместимости; переключитесь на «Авто-течения» для закулисной симуляции."
-    runUnitBtn: "Прогнать блок течений"
+    passivePausedHint: "Режим «Только факты»: автопродвижение после письма приостановлено. Доступен ручной запуск."
+    runUnitBtn: Запустить вручную
     runningUnitBtn: "Расчёт…"
-    runningStatusBar: "Расчёт закулисных течений и причинной ряби…"
-    rollbackBtn: "Откатить последний"
-    rollbackTipAvailable: "Восстанавливает состояние к якорю безопасности перед последней симуляцией, не трогая черновики глав."
-    rollbackTipAnchor: "Восстанавливает состояние до якоря #{anchor}, не трогая черновики глав."
+    rollbackBtn: Отменить прошлый шаг
+    rollbackTipAvailable: Отменяет последнюю закулисную запись, не затрагивая написанные главы.
     rollbackTipEmpty: "Нет доступного снимка симуляции для отката"
-    rollbackConfirmTitle: "Откатить последний запуск симуляции?"
-    rollbackConfirmDesc: "Отменит ходы актёров, причинную рябь, закулисные связи и изменения таблиц последнего запуска. Главы рукописи останутся нетронутыми."
-    rollbackConfirmOk: "Подтвердить откат"
-    rollbackSuccess: "Последний запуск симуляции откатён"
-    rollbackFailed: "Ошибка отката: {reason}"
-    runSuccess: "Течения блока рассчитаны и сохранены с якорем безопасности"
-    runFailed: "Ошибка симуляции: {reason}"
-    modeSaved: "Автономность мира переключена на «{mode}»"
-    modeFailed: "Не удалось сменить режим автономности: {reason}"
-    overrideSuccess: "Состояние течения обновлено"
-    overrideFailed: "Не удалось обновить течение: {reason}"
-    sectionActorsTitle: "Цели активных игроков"
-    sectionActorsInfo: "Отслеживает лишь ключевых игроков (второстепенные герои не мешают), уважая слепые зоны знаний и блокировки автора."
-    actorsEmpty: "Целей активных игроков пока нет."
-    showMoreActors: "Показать ещё игроков: {count}"
-    collapseMoreActors: "Свернуть список игроков"
-    actorLockedTip: "Защищено авторской блокировкой: симуляция не изменит ядро персонажа"
-    actorStatusNearFlip: "На грани срыва"
+    rollbackConfirmTitle: Отменить последний закулисный шаг?
+    rollbackConfirmDesc: Откатывает только закулисные записи (планы героев, цепные реакции, связи и таблицы). Текст глав не меняется.
+    rollbackConfirmOk: Подтвердить
+    rollbackSuccess: Последний шаг отменён
+    rollbackFailed: "Ошибка отмены: {reason}"
+    runSuccess: Шаг завершён и сохранён в безопасной точке
+    runFailed: "Ошибка шага: {reason}"
+    modeFailed: "Не удалось сменить режим: {reason}"
+    overrideSuccess: Статус обновлён
+    overrideFailed: "Ошибка обновления: {reason}"
+    sectionActorsTitle: Планы ключевых героев
+    actorsEmpty: Активных планов ключевых героев пока нет.
+    actorLockedTip: "Защищено блокировкой: основные черты героя не меняются"
+    actorStatusNearFlip: На грани разрыва
     actorStatusFlipped: "Порог достигнут"
-    actorStatusAdvancing: "Продвигается"
-    actorProgressAria: "{name}: прогресс цели и давление срыва {pct}%"
-    flipThreshold: "Порог смены стороны: {pct}%"
+    actorProgressAria: "Риск разворота {name}: {pct}%"
+    flipThreshold: Риск разворота {pct}%
     actorStepProgress: "Шагов: {done}/{total}"
-    nextCollisionAt: "След. столкновение: ~{episode}"
-    nextCollisionUnknown: "Глава столкновения не назначена"
-    focusOnGraph: "Фокус на доске персонажей"
+    nextCollisionAt: "Столкновение: около {episode}"
+    nextCollisionUnknown: Глава столкновения не задана
+    focusOnGraph: На граф связей
     openActorCard: "Открыть карточку"
-    sectionMacroTitle: "Фракции и мировые отсчёты"
-    macroEmpty: "Нет активных мировых часов или тревог фракций."
+    sectionMacroTitle: Фракции и таймеры событий
+    macroEmpty: Активных таймеров событий нет.
     clockRemaining: "ост. {remaining}"
     clockTriggered: "Сработало"
-    openSystemTable: "Таблица"
-    openAtlas: "Атлас"
-    macroTableAlertTitle: "Тревога системной таблицы"
+    openSystemTable: Открыть таблицу
+    openAtlas: Показать на карте
+    macroTableAlertTitle: Предупреждение таблицы
     macroAtlasPressureTitle: "Давление территорий Атласа"
-    macroPressureBadge: "Давление {pct}%"
-    sectionFeedTitle: "Недавние течения и рябь"
-    feedEmpty: "Нет входящей причинной ряби или недавних закулисных ходов."
-    auditBlockedBanner: "Приостановлено течений из-за блокировок или ограничений: {count}"
-    ripplesSubheading: "Входящая причинная рябь"
-    recentMovesSubheading: "Недавние закулисные ходы"
+    sectionFeedTitle: Цепные реакции
+    feedEmpty: Ожидающих реакций и свежих событий нет.
+    auditBlockedBanner: "{count} изменени(й) приостановлено из-за блокировок автора"
     rippleEtaEpisode: "Прибытие ~{episode}"
     rippleArrived: "Прибыло"
-    rippleManifested: "В тексте"
+    rippleManifested: Внесено в текст
     rippleChannelLabel: "Канал: {channel}"
     rippleChannels:
       instant_magical: "Тайный сигнал"
       express_courier: "Срочный гонец"
       merchant_rumor: "Слухи торговцев"
       heavy_logistics: "Тяжёлый обоз"
-    showReason: "Показать обоснование"
-    hideReason: "Скрыть обоснование"
-    showMoreFeed: "Показать ещё обновлений: {count}"
-    collapseMoreFeed: "Скрыть обновления"
-    deferOrIgnore: "Отложить / скрыть течение"
-    deferNextUnit: "Отложить до след. блока"
-    deferCustomEpisode: "Отложить к главе…"
-    deferCustomPlaceholder: "напр. Гл. 26"
-    deferCustomApply: "Применить отсрочку"
-    ignoreItem: "Тихо игнорировать это течение"
+    deferNextUnit: Отложить на следующую главу
+    ignoreItem: Игнорировать
     restoreItem: "Вернуть отслеживание"
-    mutedGroupTitle: "Скрыто / отложено ({count})"
-    undercurrentOverlayTitle: "Закулисные обновления течений"
     episodeFallback: "Гл. {id}"
-    starterPackBtn: "Стартовый набор жанра"
-    starterPackTitle: "Загрузить стартовый набор WorldSim по жанру"
-    starterPackDesc: "Выравнивает рекомендуемую автономность и загружает типовые часы фракций и заготовки целей актёров для жанра."
+    starterPackBtn: Применить шаблон жанра
+    starterPackTitle: Шаблон по жанру
+    starterPackDesc: Выставляет рекомендуемый режим и загружает типовые таймеры фракций и планы героев.
     starterPackRecommendedBadge: "Подходит жанру"
-    starterPackMeta: "Часов фракций: {clocks} · целей игроков: {actors}"
-    actionFailed: "Операция не удалась"
-    starterPackAppliedToast: "Стартовый набор «{name}» применён: создано часов фракций — {clocks}, часов фигур — {actors}."
-    starterPackAlreadyAppliedToast: "Стартовый набор «{name}» уже применён (пропущено дубликатов: {skipped})."
-    starterPackFailedToast: "Не удалось применить стартовый набор: {error}"
+    starterPackMeta: "Событий: {clocks} · Шаблонов планов: {actors}"
+    starterPackAppliedToast: "Шаблон «{name}» применён: создано {clocks} таймеров и {actors} планов."
+    starterPackAlreadyAppliedToast: "Шаблон «{name}» уже применён (пропущено дублей: {skipped})."
+    starterPackFailedToast: "Ошибка шаблона: {error}"
   systemTables:
-    tablesSubtitle: "{tables} табл. · {rows} строк"
     createTable: "Новая таблица"
-    openWideEditor: "Открыть широкий редактор"
-    openWideEditorHint: "Редактируйте пользовательские системные таблицы, столбцы и снимки истории на широком экране настроек"
     editTableSchema: "Изменить схему"
     deleteTable: "Удалить таблицу"
     deleteTableConfirmTitle: "Удалить свою системную таблицу?"
@@ -340,7 +257,7 @@ worldState:
       timeScrubNow: "Актуальное"
       timeScrubPoint: "Момент {t}"
       timeScrubCustomPlaceholder: "T#"
-      timeScrubApply: "Показать"
+      timeScrubApply: По главам
       timeScrubBanner: "Просмотр исторического состояния на момент {t} (применено правок: {applied}, скрыто поздних: {future})"
       returnToLive: "К актуальному"
       dataSection: "Редактор данных"
@@ -400,14 +317,158 @@ worldState:
       noMetricColumn: "Нет числового столбца для проекции"
       configureHint: "Сопоставление по ключу строки; точный столбец локации задаётся в «Изменить схему»."
       emptyRows: "Пока нет строк для группировки по локациям."
-  sandboxReadonlyBanner: "Демо-песочница только для чтения: просмотр свободен; правки и ручные тики заблокированы."
   tables:
-    sandboxReadonlyBanner: "Демо-режим только для чтения: изучайте системные таблицы, историю по времени, HUD-просмотр и журнал аудита; создание, правка и удаление таблиц отключены."
-  undercurrent:
-    sandboxReadonlyBanner: "Демо-режим только для чтения: просматривайте акторов, часы фракций и причинные волны; ручные тики, откат и изменение автономности отключены."
-  deepInquiryGap: Разобрать пробелы связей
-  deepInquirySlicePrompt: Возьми временную точку состояния мира «{anchor}» и слой за слоем разбери причинную цепочку до и после неё, сдвиги информационной асимметрии и незакрытые пробелы.
-  deepInquirySubjectPrompt: "Разбери субъект состояния мира «{name}» (тип: {category}): найди разрывы причинности, пробелы в мотивации и цепные последствия на разных временных точках."
+    sandboxReadonlyBanner: "Образец (только чтение): можно смотреть таблицы, историю, справку и изменения; создание, правка и удаление отключены."
+  epistemic:
+    tier:
+      actor: Личный опыт
+      witness: Очевидец
+      inferred: Вывод
+      hearsay: Слухи
+      rumorFalse: Ложный слух
+    tierTooltip: "Источник знания: {tier}"
+    defaultTierNote: Уровень не указан; временно отнесено к уровню по умолчанию
+    conflictCountNote: "Противоречивых слухов: {count}"
+    bannerTitle: "Конфликты слухов: {conflicts} · Устаревшие представления: {outdated}"
+    collapse: Свернуть
+    expandDetails: Показать детали
+    conflictGroupTitle: Конфликты слухов ({count})
+    outdatedGroupTitle: Устаревшие представления ({count})
+    knownTruthPrefix: "Известная правда: "
+    rumorClaimPrefix: "Версия слуха: "
+    staleBeliefPrefix: "Прежнее представление персонажа: "
+    currentWorldPrefix: "Текущий факт: "
+    stripAria: Фильтр по уровню достоверности знаний
+# ── worldSandbox ──
+# 世界沙盘整页（Wave A1）
+worldSandbox:
+  tabsLabel: Вкладки песочницы мира
+  tabUndercurrent: Закулисье
+  tabEpistemic: Разрыв знаний
+  tabTables: Правила и таблицы
+  tabHistory: История
+  readonlyPill: Образец (только чтение)
+  feedFilterAll: Все
+  feedFilterInFlight: В процессе
+  feedFilterArrived: Активно
+  promoteActor: Добавить героя
+  promoteActorTitle: Отслеживать закулисный план героя
+  promoteActorEmpty: Других героев нет
+  promoteActorSearch: Поиск героя…
+  actorSafe: Стабильно
+  actorSurfacePrefix: "На виду: "
+  actorHiddenPrefix: "Скрыто: "
+  actorDeferBtn: Приостановить
+  epistemic:
+    filterAll: Все
+    searchPlaceholder: Поиск героев или фактов…
+    onlyGapSwitch: Только расхождения
+    alertsFalseTitle: Верит в ложный слух
+    alertsOutdatedTitle: Устаревшие сведения
+    alertsEmptyTitle: Знания совпадают
+    alertsEmptyDesc: Сведения всех героев соответствуют текущим фактам.
+    believedWrongPrefix: "Считает: "
+    truthPrefix: "Правда: "
+    stalePrefix: "Раньше знал: "
+    latestPrefix: "Сейчас: "
+    compareOnGraph: Сравнить взгляд на графе
+    matrixCorner: Факт \ Герой
+    matrixEmptyTitle: Записей о разрыве знаний пока нет
+    matrixEmptyDesc: После написания и извлечения фактов здесь появится сравнение знаний героев.
+    badgeFalse: Ложь
+    badgeOutdated: Устарело
+    inspectorPlaceholder: Нажмите на ячейку, чтобы увидеть источник и доказательство.
+    inspectorSource: "Источник: {tier}"
+    inspectorFocusGraph: Проверить источник
+    highlightInMatrix: Найти в матрице
+    factTitles:
+      identity_blue_rose_vigil: Личность стража Синей Розы
+      world_echo_canal_retreat: Запечатанный Канал Эха (19 лет назад)
+      event_greenhouse_silver_glow: Серебристо-синее свечение в теплице 3
+      rumor_belltower_13th_chime: Слух о 13-м ударе колокола
+      event_greenhouse_light_cause: Настоящая причина свечения в теплице
+  tables:
+    quickShorthandBtn: Быстрая таблица
+    detailDesignerBtn: Полный редактор
+    spatialLinked: Связь с картой
+    chipNum: Число num
+    chipStr: Текст str
+    chipBool: Флажок bool
+    chipEnum: Список enum
+    chipList: Теги list
+    chipProg: Прогресс prog
+    presetCultivationSpec: realm:enum(Ци|Основа|Ядро|Душа)=Ци Ступень | level:num>=1=1 Уровень | hp:num(0..100)[ед]=100 Здоровье | exp:prog(lv->level;100,300,800) Опыт | tags:list Статусы
+    presetFactionSpec: name:str Фракция | treasury:num>=0[тыс] Казна | morale:num(0..100)[%] Боевой дух | stance:enum(Союз|Нейтрал|Враг)=Нейтрал Позиция | active:bool=true Активна
+    presetCluesSpec: clue:str Улика | progress:num(0..100)[%] Прогресс | verified:bool=false Проверена | holder:str Владелец | tags:list Теги
+    shorthandErr:
+      empty: Описание столбцов не может быть пустым
+      missing_colon: 'Столбец {col}: отсутствует разделитель ":"'
+      duplicate_key: "Столбец {col}: повторяющийся ключ «{key}»"
+      invalid_key: "Столбец {col}: недопустимый ключ «{key}»"
+      enum_empty: "Столбец {col}: варианты enum() не могут быть пустыми"
+      calc_empty: "Столбец {col}: формула calc() не может быть пустой"
+      invalid_level_ref: "Столбец {col}: недопустимый levelColRef «{key}»"
+      invalid_prog_thresholds: "Столбец {col}: недопустимые пороги prog"
+      invalid_max_ref: "Столбец {col}: недопустимый maxColRef"
+      invalid_range: "Столбец {col}: недопустимый числовой диапазон"
+      unknown_spec: "Столбец {col}: неизвестный тип «{raw}»"
+      invalid_default: "Столбец {col}: недопустимое значение по умолчанию «{raw}» для «{key}»"
+    shorthandSectionCopy: Копировать строку
+    shorthandCopied: Краткое описание скопировано
+    shorthandDialogTitle: Быстрое создание из 6 типов
+    shorthandDialogDesc: Создайте карточку или таблицу одной строкой с живым предпросмотром.
+    shorthandTableName: Название таблицы
+    shorthandTableNamePlaceholder: напр. Состояние героя
+    shorthandTableId: ID таблицы
+    shorthandTableIdPlaceholder: напр. hero_vitals
+    shorthandModeLabel: Вид таблицы
+    typeShortText: Текст
+    typeShortNum: Число
+    typeShortCurrency: Валюта
+    typeShortBool: Флажок
+    typeShortEnum: Выбор
+    typeShortList: Теги
+    typeShortCooldown: Откат
+    typeShortProg: Прогресс
+    typeShortFormula: Формула
+    shorthandModeCard: Карточка
+    shorthandModeTable: Таблица
+    shorthandChipsLabel: Вставить тип
+    shorthandPresetsLabel: Готовые примеры
+    shorthandPresetCultivation: Карточка статуса
+    shorthandPresetFaction: Ресурсы фракции
+    shorthandPresetClues: Трекер улик
+    shorthandInputLabel: Столбцы (через | или перенос строки)
+    shorthandPreviewTitle: Предпросмотр ({count})
+    shorthandPreviewEmpty: Введите описание или выберите тип выше.
+    shorthandPreviewColKey: Ключ
+    shorthandPreviewColLabel: Название
+    shorthandPreviewColType: Тип
+    shorthandPreviewColExtra: Диапазон / Опции / Ед.
+    shorthandSubmit: Создать таблицу
+    shorthandReadonlyHint: "Образец (только чтение): предпросмотр доступен, создание отключено."
+    listSearchPlaceholder: Фильтр таблиц…
+    groupRuleTracker: Правила
+    groupAttributeSheet: Карточки героев
+    groupFaction: Фракции и ресурсы
+    groupOther: Прочее
+  history:
+    viewBySubject: По объектам
+    viewByTime: По времени
+    searchPlaceholder: Поиск героев, мест, предметов…
+    searchTimePlaceholder: Поиск глав или точек…
+    rewindLabel: "Вернуться к:"
+    rewindNow: Текущий момент
+    rewindAt: Точка №{t}
+    snapshotTitle: Состояние тогда
+    changesTitle: Подробные изменения
+    selectHintTitle: Выберите запись слева
+    selectHintDesc: Выберите героя, место или момент, чтобы увидеть снимок состояния и изменения.
+    axisAll: Все
+    originUndercurrent: Закулисье
+    changesCount: "Изменений: {count}"
+    sliceEntitiesCount: "Объектов: {subjects} · Изменений: {patches}"
+    emptyTimeline: Изменений пока нет. Напишите главу для автоматического извлечения.
 
 # ── characterGraph ──
 characterGraph:
@@ -687,8 +748,8 @@ characterGraph:
     amendmentOrigin: "Правка автора"
     deferRelated: "Отложить / скрыть течение"
   chessDetail:
-    paneLabel: "Детали активного игрока"
-    tierBadge: "Игрок ранга {tier}"
+    paneLabel: "Детали действий персонажа"
+    tierBadge: "Ключевой герой, уровень {tier}"
     tabMoves: "Ходы игрока"
     tabRelations: "Связи на доске"
     agendaSection: "Независимая повестка"
@@ -724,6 +785,34 @@ characterGraph:
     exportFailed: "Не удалось экспортировать набор постеров: {error}"
     exportingBtn: Экспорт постеров...
     exportBtn: Экспорт набора постеров
+  v2:
+    timelineToggle: Шкала глав
+    searchPlaceholder: Поиск героев или связей…
+    savedDot: Сохранено
+    tableView: Таблица
+    exportJson: Экспорт связей (JSON)
+    historyBtn: История
+    historyTitle: История действий и отмен
+    historyEmpty: Правки ещё не записывались
+    zoomOut: Отдалить
+    zoomIn: Приблизить
+    isolatedShown: "Изолированные: Вкл ({count})"
+    isolatedHidden: "Изолированные: Выкл ({count})"
+    legendBtn: Легенда
+    legendBaseline: База автора (сплошная)
+    legendEvolved: Текущий знак (сплошная)
+    tierGroupS: Главные герои · S
+    tierGroupA: Ключевой состав · A
+    tierGroupOther: Второстепенные и без связей
+    relationFilterLabel: Фильтр связей
+    filterAll: Все ({count})
+    filterDiscrepancy: Расхождения
+    filterUndercurrent: Закулисье
+    colEndpoints: Герои
+    colRelation: Связь
+    colTrack: Статус
+    noActiveAgenda: Активных планов нет
+    relationCountShort: "Связей: {count}"
 
 # ── timeline ──
 timeline:
@@ -826,6 +915,13 @@ timeline:
   createAndSwitchConfirmMsg: "Создать ветку IF «{to}» от {oid} и перейти в неё? Несохранённые правки в «{from}» будут сохранены первыми."
   branchSwitched: "Переключено на ветку «{branch}»"
   branchSwitchedAutoSaved: "Прежняя ветка автосохранена; переключено на «{branch}»"
+  commitStatus:
+    aiTaskEnded: "Задача ИИ завершена"
+    completed: "Завершено"
+    error: "Ошибка"
+    aborted: "Отменено"
+    interrupted: "Прервано"
+    paused: "Пауза"
   milestoneCategories:
     chapter-settle: "Финализация главы"
     safety-anchor: "Страховочная точка"

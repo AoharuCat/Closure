@@ -52,6 +52,7 @@ export type TitleValidationIssueCode =
   | 'BAN_COLON'
   | 'BANNED_PATTERN_HIT'
   | 'MISSING_CONCRETE_ANCHOR'
+  | 'OVERSTUFFED_POSSESSIVE_PLATTER'
   | 'SPOILER_KEYWORD_HIT'
   | 'EXACT_DUPLICATE_RECENT'
   | 'ANTI_CLONE_STRUCTURE_REPEATED'
@@ -85,95 +86,25 @@ export interface CompileChapterTitleOptions {
   includeCandidatesInstruction?: boolean;
 }
 
-const EM_DASH_REGEX = /——|--|—/;
-const COLON_REGEX = /[：:]/;
-const CHAPTER_PREFIX_STRIP_REGEX =
-  /^第\s*[零一二三四五六七八九十百千万0-9.]+\s*[章节回幕]\s*[：:·\s-]*/u;
-const ABSTRACT_ONLY_TITLES = new Set([
-  '命运',
-  '抉择',
-  '危机',
-  '真相',
-  '觉醒',
-  '风暴',
-  '暗流',
-  '转折',
-  '宿命',
-  '降临',
-  '对决',
-  '秘密',
-  '开始',
-  '终结',
-  '迷雾',
-  '深渊',
-]);
-const SPOILER_KEYWORDS_REGEX = /(?:真相大白|凶手就是|最终惨死|彻底覆灭|大结局揭晓|同归于尽)/u;
+import {
+  ABSTRACT_ONLY_TITLES,
+  COLON_REGEX,
+  EM_DASH_REGEX,
+  SPOILER_KEYWORDS_REGEX,
+  classifyTitleShape,
+  codePointLen,
+  extractFixedShellCoreTokens,
+  isOverstuffedPossessivePlatter,
+  stripOrdinalPrefixFromTitle,
+  type StructuralTitleShape,
+} from './titleShapeClassifier';
 
-function codePointLen(text: string): number {
-  return Array.from(text).length;
-}
-
-export function stripOrdinalPrefixFromTitle(rawTitle: string): string {
-  return rawTitle.trim().replace(CHAPTER_PREFIX_STRIP_REGEX, '').trim();
-}
-
-type StructuralTitleShape =
-  | 'em_dash_bilingual'
-  | 'em_dash_pair'
-  | 'colon_subtitle'
-  | 'question_hook'
-  | 'conjunction_pair'
-  | 'possessive_de'
-  | 'numeric_anchor'
-  | 'compact_phrase';
-
-function classifyTitleShape(title: string): StructuralTitleShape {
-  if (EM_DASH_REGEX.test(title) && /[A-Za-z]{2,}/.test(title)) {
-    return 'em_dash_bilingual';
-  }
-  if (EM_DASH_REGEX.test(title)) {
-    return 'em_dash_pair';
-  }
-  if (COLON_REGEX.test(title)) {
-    return 'colon_subtitle';
-  }
-  if (/[？?]$/.test(title)) {
-    return 'question_hook';
-  }
-  if (/^.{1,6}[与和及同].{1,6}$/u.test(title)) {
-    return 'conjunction_pair';
-  }
-  if (/^.{2,6}的.{2,6}$/u.test(title)) {
-    return 'possessive_de';
-  }
-  if (/[0-9零一二三四五六七八九十百千万]+/u.test(title)) {
-    return 'numeric_anchor';
-  }
-  return 'compact_phrase';
-}
-
-function extractFixedShellCoreTokens(title: string): string[] {
-  const parts = title
-    .split(/——|--|—|[：:]/)
-    .map((p) => p.trim())
-    .filter((p) => p.length > 0);
-  const tokens: string[] = [];
-  for (const part of parts) {
-    if (/[A-Za-z]{2,}/.test(part)) {
-      const words = part
-        .toLowerCase()
-        .split(/[^a-z0-9]+/)
-        .filter((w) => w.length >= 3 && !['the', 'and', 'for', 'from', 'with', 'into'].includes(w));
-      tokens.push(...words);
-    } else {
-      const cleaned = part.replace(/[^\p{Script=Han}0-9]/gu, '');
-      if (cleaned.length >= 2) {
-        tokens.push(cleaned);
-      }
-    }
-  }
-  return tokens;
-}
+export {
+  classifyTitleShape,
+  isOverstuffedPossessivePlatter,
+  stripOrdinalPrefixFromTitle,
+  type StructuralTitleShape,
+};
 
 /**
  * 合并整书 `ChapterTitlePolicy`、分卷覆写（`phaseId`）与可选单章 `titleRuleOverride`。
@@ -197,11 +128,11 @@ export function resolveChapterTitleRuleWithOverrides(
         generalChecks: {
           enforceLengthRange: true,
           minChars: 2,
-          maxChars: 14,
+          maxChars: 24,
           banEmDashAndColonSubtitles: true,
           banEmDash: true,
           banColon: true,
-          requireConcreteAnchor: true,
+          requireConcreteAnchor: false,
           antiSpoilerLock: true,
           useBannedTitlePatterns: true,
         },
@@ -304,7 +235,18 @@ export function validateChapterTitleCandidate(
   if (resolved.requireConcreteAnchor && ABSTRACT_ONLY_TITLES.has(normalized)) {
     issues.push({
       code: 'MISSING_CONCRETE_ANCHOR',
-      message: `标题「${normalized}」过于空泛抽象，需落到具体器物、动作或反差意象。`,
+      message: `标题「${normalized}」过于空泛抽象，请落到本章具体人物、事件或悬念。`,
+    });
+  }
+
+  if (
+    resolved.antiCloneMode !== 'fixed_pattern_vary_core' &&
+    resolved.presetCardId !== 'light_novel_quip' &&
+    isOverstuffedPossessivePlatter(normalized)
+  ) {
+    issues.push({
+      code: 'OVERSTUFFED_POSSESSIVE_PLATTER',
+      message: `标题「${normalized}」堆叠了过多偏正定语（地点/时段/数字/物件拼盘），请收束为 1 个清晰焦点。`,
     });
   }
 
@@ -359,13 +301,19 @@ export function validateChapterTitleCandidate(
         });
       }
     } else {
-      // diverse_hooks: 避免连续多章落入同一显性句式结构（如连续「XX的YY」或同一两字前缀）
+      // diverse_hooks: 避免连续多章落入同一显性句式结构（放宽常见问号句与数字句阈值，严控「第N枚/把/颗」与「XX的YY」模板）
       const candidateShape = classifyTitleShape(normalized);
       if (candidateShape !== 'compact_phrase') {
         const sameShapeCount = recentNormalized.filter(
           (prev) => classifyTitleShape(prev) === candidateShape,
         ).length;
-        if (sameShapeCount >= 2) {
+        const shapeThreshold =
+          candidateShape === 'question_hook' || candidateShape === 'numeric_anchor'
+            ? 3
+            : candidateShape === 'ordinal_object'
+              ? 1
+              : 2;
+        if (sameShapeCount >= shapeThreshold) {
           issues.push({
             code: 'ANTI_CLONE_STRUCTURE_REPEATED',
             message: `最近 ${windowSize} 章已多次使用同类标题句式（${candidateShape}），请切换钩子句式。`,
@@ -461,9 +409,13 @@ export function compileChapterTitleDirective(
     lines.push('标点豁免：已按示范样题自动放行对应破折号/冒号排式。');
   }
 
+  lines.push(
+    '真网文起名四律：① 单焦点一眼可读：每章只抓 1 个最勾人的焦点（人物/动作/反差/悬念/吐槽），2–5 字极简短题与 8–22 字活人吐槽句同等合法；② 严禁四层偏正名词拼盘：禁止把「地点+时段+数字+冷僻物」硬拼成一长串（反例：《罐头厂清晨的六百美元糖蜜账》《北防波堤的雾银刻度》）；③ 避开高频 AI 味尸斑词：不用「半盏冷茶」「违约金」「停表」「失温临界」「雾银刻度」「第N枚/把/颗」以及动辄「清晨的/雨夜的+账/底牌/筹码/余温/回响」；④ 允许真实网文高频活人标点：可自然使用「？」「！」「（）」「，」传达反问、惊愕与吐槽。',
+  );
+
   if (resolved.requireConcreteAnchor) {
     lines.push(
-      '具象锚点：标题须包含具体器物、时间刻度、动作或反差意象，禁纯抽象空词（如《危机》《宿命》）。',
+      '避免空泛抽象大词：不要单用《危机》《宿命》《命运》等空词充标题，落到本章具体人物、事件、反差或悬念即可（不必硬凑器物、时间刻度或地点）。',
     );
   }
 
@@ -477,7 +429,7 @@ export function compileChapterTitleDirective(
     );
   } else {
     lines.push(
-      '防克隆模式【多钩子轮换】：相邻章节主动轮换名词短语、动宾冲突、时刻刻度等不同句式，禁止连续套用「XX的YY」模板。',
+      '防克隆模式【多钩子轮换】：相邻章节自然交替极简短题、动作冲突、悬念反问或口语吐槽等不同句式，不要连续套用「XX的YY」偏正长题或「第N枚/把/颗」模板。',
     );
   }
 

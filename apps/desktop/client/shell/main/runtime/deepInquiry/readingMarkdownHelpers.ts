@@ -6,9 +6,9 @@ import type {
   ReadingActionKind,
 } from '@closure/shared-contracts';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
-import { assertWithinProject } from '../../ipc/pathGuard';
-import { buildInquiryTrackFrontmatter } from './deepInquiryDualTrackGuard';
-import { buildWorldSandboxActorSisterTemplate } from './genreSisterTemplates';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
+import { buildInquiryTrackFrontmatter } from '@closure/creative-domains/runtime/deepInquiry/deepInquiryDualTrackGuard';
+import { buildWorldSandboxActorSisterTemplate } from '@closure/creative-domains/runtime/deepInquiry/genreSisterTemplates';
 import type {
   SandboxActorProfile,
   SandboxActorTurnRecord,

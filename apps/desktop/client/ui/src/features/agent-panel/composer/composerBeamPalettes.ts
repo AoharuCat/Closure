@@ -2,14 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { readTypedStorage, STORAGE_KEYS, writeTypedStorage } from '../../../shared/store/storage';
 
 export type ComposerBeamStyle =
-  | 'antigravity'
-  | 'aurora'
-  | 'sunset'
-  | 'amber'
-  | 'glacier'
-  | 'nebula'
-  | 'theme'
-  | 'off';
+  'antigravity' | 'aurora' | 'sunset' | 'amber' | 'glacier' | 'nebula' | 'theme' | 'off';
 
 export const DEFAULT_COMPOSER_BEAM_STYLE: ComposerBeamStyle = 'antigravity';
 

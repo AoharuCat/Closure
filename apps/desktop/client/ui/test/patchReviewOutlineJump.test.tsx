@@ -6,6 +6,7 @@ import { cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OutlineEditor } from '../src/features/editor/OutlineEditor';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useOutlineViewStore } from '../src/shared/store/outlineViewStore';
 
 vi.mock('../src/features/editor/TiptapEditor', () => ({
   TiptapEditor: ({ content = '' }: { content?: string }) => (
@@ -37,15 +38,21 @@ describe('OutlineEditor：outlineFocusTarget one-shot 消费（OE-5 / D1）', ()
       fieldUndoStack: [],
       fieldRedoStack: [],
       agentRunStates: {},
+      sendAgentMessage: vi.fn(async () => undefined),
+      updateField: vi.fn(),
+    } as any);
+    useOutlineViewStore.setState({
       outlineView: {
         selectedPhaseId: null,
         detailOpen: false,
         draftsOpen: { characters: false, arc: false, pacing: false },
+        viewMode: 'grid',
       },
       outlineViewHydratedPath: null,
-      sendAgentMessage: vi.fn(async () => undefined),
-      updateField: vi.fn(),
-    } as any);
+      viewMode: 'grid',
+      inspectorTarget: null,
+      outlineJumpTarget: null,
+    });
     (globalThis.window as any) = globalThis.window ?? {};
     (window as any).closureDesktop = { setting: { syncField: vi.fn(async () => undefined) } };
   });
@@ -69,7 +76,7 @@ describe('OutlineEditor：outlineFocusTarget one-shot 消费（OE-5 / D1）', ()
     expect(scrollSpy).toHaveBeenCalledTimes(1);
     expect(scrollSpy.mock.contexts[0]).toBe(anchor);
     expect(useAppStore.getState().outlineFocusTarget).toBeNull();
-    expect(useAppStore.getState().outlineView).toMatchObject({
+    expect(useOutlineViewStore.getState().outlineView).toMatchObject({
       selectedPhaseId: 'p2',
       detailOpen: true,
     });

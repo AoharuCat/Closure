@@ -4,7 +4,7 @@ import {
 } from '../db/documentParseIndexConsumer';
 export type { DocumentParseIndexRead } from '../db/documentParseIndexConsumer';
 import { createHash } from 'node:crypto';
-import { emitRuntimeIncident } from '../observability/incidentSink';
+import { emitRuntimeIncident } from '@closure/shell-core/observability/incidentSink';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createMineruNativeQuiescence } from './mineruLeaseProvider';
 import { mkdirSync, realpathSync } from 'node:fs';
@@ -25,17 +25,17 @@ import {
   sameSourceIdentity,
   sameSourceRevision,
 } from '@closure/shared-contracts/contracts/source-lifecycle';
-import type { ClosurePiDurableRuntime } from '../runtime/piDurable/factory';
+import type { ClosurePiDurableRuntime } from '@closure/pi-runtime-host/runtime/piDurable/factory';
 import type {
   GlobalMaterialOwnerRuntime,
   CapturedGlobalMaterialAuthorization,
 } from '../runtime/piDurable/globalMaterialOwner';
-import { readGlobalMaterialPublication } from '../runtime/piDurable/globalMaterialPublication';
-import { readNativeConsumedFile } from '../runtime/nativeConsumedFiles';
-import { requireCurrentMainFrame } from '../ipc/nativeMainFrame';
-import { getSenderWatchedProjectDir } from '../ipc/projectIpc';
-import { assertWithinProject } from '../ipc/pathGuard';
-import { assertProjectRestoreAdmissionOpen } from '../fs/projectWriteLock';
+import { getDbRuntimePorts } from '@closure/shell-core/core/dbRuntimePorts';
+import { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
+import { captureCurrentMainFrame } from '../security/guardedIpc';
+import { getSenderWatchedProjectDir } from '@closure/shell-core/core/watchedProjectRegistry';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
+import { assertProjectRestoreAdmissionOpen } from '@closure/storage-engine/fs/projectWriteLock';
 import { observeSourceLive, resolveProjectWorkIdentity } from '../fs/sourceObserver';
 import {
   getMaterialRow,
@@ -46,25 +46,28 @@ import {
   type MaterialLane,
 } from '../db/materialIndexer';
 import {
-  ingestMaterial,
   derivedRelPathFor,
   normalizeMaterialRelPath,
-} from '../ipc/toolHandlers/materialIngest';
-import { sendMaterialChanged } from '../ipc/materialNotify';
+} from '@closure/shell-core/core/materialPaths';
+import { sendMaterialChanged } from '@closure/shell-core/core/materialNotify';
+// biome-ignore format: keep port dispatch within god-file line budget
+const readGlobalMaterialPublication = (...args: unknown[]) => { const fn = getDbRuntimePorts().globalMaterialPublication?.readGlobalMaterialPublication; if (typeof fn !== 'function') throw new Error('core-port-unregistered:dbRuntimePorts.globalMaterialPublication.readGlobalMaterialPublication'); return fn(...args) as ReturnType<typeof import('../runtime/piDurable/globalMaterialPublication').readGlobalMaterialPublication>; };
+// biome-ignore format: keep port dispatch within god-file line budget
+const ingestMaterial = (...args: unknown[]) => { const fn = getDbRuntimePorts().materialIngest?.ingestMaterial; if (typeof fn !== 'function') throw new Error('core-port-unregistered:dbRuntimePorts.materialIngest.ingestMaterial'); return fn(...args) as ReturnType<typeof import('../ipc/toolHandlers/materialIngest').ingestMaterial>; };
 import {
   readEffectiveDocParserV2View,
   captureDocumentParserConfig,
   assertDocumentParserConfigCurrent,
-} from './docParserConfigV2';
+} from '@closure/media-research/research/docParserConfigV2';
 import {
   checkAutoOnlineCloudEgress,
   throwIfExplicitOnlineCloudBlocked,
-} from './mineruCloudEgressPolicy';
-import { captureDocumentParserRuntime } from './documentParserRuntime';
+} from '@closure/media-research/research/mineruCloudEgressPolicy';
+import { captureDocumentParserRuntime } from '@closure/media-research/research/documentParserRuntime';
 import {
   createDocumentParseNativeStore,
   type DocumentParseNativeStore,
-} from './documentParseNativeStore';
+} from '@closure/media-research/research/documentParseNativeStore';
 import {
   newDocumentParseJob,
   executeDocumentParseJob,
@@ -80,7 +83,7 @@ import {
   type DocumentParseOriginal,
   type DocumentParseJobOriginal,
   type DocumentParseNativeInboxOriginal,
-} from './documentParseJob';
+} from '@closure/media-research/research/documentParseJob';
 import {
   readDocumentParseArtifact,
   readDocumentParseArtifactMetadata,
@@ -90,13 +93,13 @@ import {
   retainDocumentParseDownload,
   type DocumentParseArtifact,
   type DocumentParseImageRead,
-} from './documentParseArtifacts';
-import { documentParseIndexInput } from './documentParseIndexInput';
-import { captureDocumentParsePublication } from './documentParsePublication';
+} from '@closure/media-research/research/documentParseArtifacts';
+import { documentParseIndexInput } from '@closure/media-research/research/documentParseIndexInput';
+import { captureDocumentParsePublication } from '@closure/media-research/research/documentParsePublication';
 import {
   readDocumentParseSource,
   type DocumentParseNativeInboxContext,
-} from './documentParseSource';
+} from '@closure/media-research/research/documentParseSource';
 export type { DocumentParseNativeInboxContext, DocumentParseImageRead };
 type AnyParseJob = DocumentParseJob<DocumentParseJobOriginal>;
 const materialJob = (job: AnyParseJob): job is DocumentParseJob =>
@@ -145,13 +148,7 @@ export type DocumentParseNativeOwnerRegistration = (() => void) &
     drain(): Promise<void>;
   };
 export type DocumentParseRetainedReadState =
-  | 'retained'
-  | 'partial'
-  | 'unknown'
-  | 'stale'
-  | 'mismatched'
-  | 'unextracted'
-  | 'unavailable';
+  'retained' | 'partial' | 'unknown' | 'stale' | 'mismatched' | 'unextracted' | 'unavailable';
 export interface DocumentParseRetainedArtifactFacts {
   jobId: string;
   sourceByteHash: string;
@@ -1210,7 +1207,7 @@ async function captureCurrentOriginal(
     throw new Error('mineru-source-unqualified');
   const read = readDocumentParseSource(r.full, r.resolved.materialsRoot);
   const recipe = documentParseRecipe(config, runtime);
-  const { readPdfPageCount } = await import('./docParsing');
+  const { readPdfPageCount } = await import('@closure/media-research/research/docParsing');
   const metadata = await readPdfPageCount(read.bytes);
   assertDocumentParserConfigCurrent(config);
   runtime?.assertCurrent();
@@ -1248,12 +1245,11 @@ const usableCache = (job: AnyParseJob, artifact: DocumentParseArtifact) =>
   (job.original.config.mode !== 'local' ||
     (artifact.actualTier === job.original.config.local.tier &&
       artifact.parserVersion === job.original.recipe.parserVersion));
-
 export async function runDocumentParseAction(
   input: DocumentParseAction,
   event: IpcMainInvokeEvent,
 ): Promise<DocumentParseState> {
-  requireCurrentMainFrame(event);
+  const capturedFrame = captureCurrentMainFrame(event);
   if (input.target.scope === 'project') {
     const watched = getSenderWatchedProjectDir(event.sender.id);
     if (!watched?.trim() || foldProjectPath(watched) !== foldProjectPath(input.target.projectPath))
@@ -1266,16 +1262,14 @@ export async function runDocumentParseAction(
   const action = Promise.resolve().then(async () => {
     assertIntakeOpen(owner);
     let admitted = false;
-    const author = () => {
-      requireCurrentMainFrame(event);
+    const author = (admit = false) => {
+      capturedFrame.assertCurrent();
       owner.assertCurrent();
       capture?.assertCurrent();
       if (!admitted) assertIntakeOpen(owner);
+      if (admit) admitted = true;
     };
-    const admitAction = () => {
-      author();
-      admitted = true;
-    };
+    const admitAction = () => author(true);
     const work = async () => {
       author();
       let job: DocumentParseJob | undefined;
@@ -1754,7 +1748,6 @@ export async function getDocumentParseAsset(
     leave();
   }
 }
-
 export interface DocumentParseNativeInboxProvenance {
   jobId: string;
   namespace: DocumentParseNativeInboxOriginal['namespace'];
@@ -2226,7 +2219,9 @@ export async function parseNativeInboxDocumentPdf(
                 cached && cachedArtifact && usableCache(cached, cachedArtifact)
                   ? cached
                   : undefined;
-              const { readPdfPageCount } = await import('./docParsing');
+              const { readPdfPageCount } = await import(
+                '@closure/media-research/research/docParsing'
+              );
               const metadata = await readPdfPageCount(bytes);
               const original = {
                 ...structuredClone(preparing()),

@@ -4,6 +4,7 @@ import { Button, FluentIcon } from './fluent';
 import { useAppStore } from '../store/appStore';
 import { useI18n } from '../i18n/useI18n';
 import { isMacPlatform } from '../platform/macosShortcuts';
+import { callDesktopOptional, getDesktopNamespace } from '../api/callDesktop';
 
 type WindowSystemApi = NonNullable<Window['closureDesktop']>['system'] & {
   onMaximizedChanged?: (cb: (maximized: boolean) => void) => () => void;
@@ -15,7 +16,7 @@ function detectIsMac() {
 
 function detectIsLinux() {
   if (typeof window === 'undefined') return false;
-  return window.closureDesktop?.system?.platform === 'linux';
+  return getDesktopNamespace('system')?.platform === 'linux';
 }
 
 export function WindowControls() {
@@ -28,7 +29,7 @@ export function WindowControls() {
     if (isMac) return;
     let active = true;
     let receivedPush = false;
-    const sys = window.closureDesktop?.system as WindowSystemApi | undefined;
+    const sys = getDesktopNamespace('system') as WindowSystemApi | undefined;
     const unsubscribe = sys?.onMaximizedChanged?.((next) => {
       receivedPush = true;
       if (active) setMaximized(Boolean(next));
@@ -45,15 +46,15 @@ export function WindowControls() {
     };
   }, [isMac]);
 
-  const handleMinimize = useCallback(() => window.closureDesktop?.system?.minimize(), []);
+  const handleMinimize = useCallback(() => callDesktopOptional('system', 'minimize'), []);
   const handleMaximize = useCallback(() => {
-    const sys = window.closureDesktop?.system as WindowSystemApi | undefined;
+    const sys = getDesktopNamespace('system') as WindowSystemApi | undefined;
     sys?.maximize();
     if (typeof sys?.onMaximizedChanged !== 'function') {
       setMaximized((v) => !v);
     }
   }, []);
-  const handleClose = useCallback(() => window.closureDesktop?.system?.close(), []);
+  const handleClose = useCallback(() => callDesktopOptional('system', 'close'), []);
 
   if (isMac) return null;
 

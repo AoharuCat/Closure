@@ -34,9 +34,9 @@ import {
   type TavernSandboxElectronFactory,
   type TavernSandboxHostWindowLike,
   type TavernSandboxViewLike,
-} from '../../main/runtime/tavernCompat/sandbox';
-import { ShowcaseSandboxReadonlyError } from '../../main/ipc/showcaseExecutionPolicy';
-import { assertNoSecretLeakInDto } from '../../main/security/strictSecretVault';
+} from '@closure/creative-domains/runtime/tavernCompat/sandbox';
+import { ShowcaseSandboxReadonlyError } from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { assertNoSecretLeakInDto } from '@closure/shell-core/security/strictSecretVault';
 
 const REAL_TWINTAIL_PATH = process.env.CLOSURE_TAVERN_PRESET_PATH ?? '';
 const REAL_HULUHULU_PATH = process.env.CLOSURE_TAVERN_HULUHULU_PATH ?? '';

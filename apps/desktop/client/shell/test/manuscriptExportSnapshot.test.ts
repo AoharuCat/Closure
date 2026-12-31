@@ -11,15 +11,15 @@ import {
   manuscriptExportRequestSchema,
   manuscriptExportSnapshotSchema,
 } from '@closure/shared-contracts';
-import { allowPath } from '../main/ipc/pathGuard';
-import { isProjectLockHeld, withProjectLock } from '../main/fs/projectWriteLock';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
+import { isProjectLockHeld, withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import {
   assertManuscriptExportSnapshotCurrent,
   captureManuscriptExportSnapshot,
   MANUSCRIPT_EXPORT_LIMITS,
   type ManuscriptExportReadPorts,
   type ManuscriptExportRequest,
-} from '../main/fs/manuscriptExportSnapshot';
+} from '@closure/media-research/fs/manuscriptExportSnapshot';
 
 const sha = (value: Uint8Array) => createHash('sha256').update(value).digest('hex');
 function observingReadSync(observe: (fd: number, count: number) => void): typeof fs.readSync {

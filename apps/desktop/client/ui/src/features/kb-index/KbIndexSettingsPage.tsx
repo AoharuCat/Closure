@@ -1,11 +1,5 @@
 import { DatabaseRegular } from '@fluentui/react-icons';
-import {
-  Button,
-  FluentIcon,
-  Badge,
-  MessageBar,
-  MessageBarBody,
-} from '../../shared/components/fluent';
+import { Button, FluentIcon, Badge } from '../../shared/components/fluent';
 import {
   SettingsCard,
   SettingsGroup,
@@ -14,6 +8,8 @@ import {
 import { useCallback, useEffect, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../../shared/store/appStore';
+import { useKbIndexStore } from '../../shared/store/kbIndexStore';
+import { useLocalEmbeddingStore } from '../../shared/store/localEmbeddingStore';
 import type { EmbeddingSettingsStatus, IndexStatus } from '@closure/shared-contracts';
 import { presetHubApi } from '../../shared/api/presetHubApi';
 import { requestCraftHubTab, resolveUiAllowAdult } from '../craft/craftHubNavigation';
@@ -24,6 +20,7 @@ import {
   formatEmbeddingModelDisplayName,
   resolveStoryVectorModelDisplay,
 } from './sdkNwmController';
+import { AlertBanner, InlineNotice } from '../../shared/components/feedback';
 
 type Props = {
   t: (key: string, vars?: Record<string, string | number>) => string;
@@ -108,16 +105,22 @@ function CountTile({
   t,
   labelKey,
   value,
+  total,
   pending,
 }: {
   t: Props['t'];
   labelKey: string;
   value: number | undefined;
+  total?: number;
   pending?: number;
 }) {
+  const displayValue =
+    value !== undefined && total !== undefined && total > 0 && value < total
+      ? `${value} / ${total}`
+      : (value ?? t('embeddingSettings.unknown'));
   return (
     <div className="kb-index-tile">
-      <span className="kb-index-tile-value">{value ?? t('embeddingSettings.unknown')}</span>
+      <span className="kb-index-tile-value">{displayValue}</span>
       <span className="kb-index-tile-label">{t(labelKey)}</span>
       {pending !== undefined && pending > 0 ? (
         <span className="kb-index-tile-pending">{t('kbIndex.pendingHint', { n: pending })}</span>
@@ -160,8 +163,13 @@ function DegradedBanner({
   const others = configuredModelId ? models.filter((m) => m !== configuredModelId) : [];
   const mixed = models.length > 1 && others.length > 0;
   return (
-    <div className="kb-index-degraded" role="status">
-      <FluentIcon name="warning" />
+    <InlineNotice
+      intent="warning"
+      compact
+      animated={false}
+      className="kb-index-degraded"
+      role="status"
+    >
       <div className="kb-index-degraded-body">
         <span className="kb-index-degraded-title">{t('kbIndex.degradedTitle')}</span>
         {mixed ? (
@@ -180,7 +188,7 @@ function DegradedBanner({
         ) : null}
         <span className="kb-index-degraded-line">{t('kbIndex.degradedAction')}</span>
       </div>
-    </div>
+    </InlineNotice>
   );
 }
 
@@ -267,6 +275,13 @@ function CraftSection({
             t={t}
             labelKey="kbIndex.count"
             value={status?.count}
+            total={
+              overview.bundledGuides === null
+                ? undefined
+                : overview.bundledGuides +
+                  (overview.researchDocs ?? 0) +
+                  (overview.personalOverlays ?? 0)
+            }
             pending={status?.pending}
           />
         </div>
@@ -367,37 +382,44 @@ function StorySection({
 export function KbIndexSettingsPage({ t, onOpenModels }: Props) {
   const {
     indexStatus,
-    embeddingStatus,
-    watchEmbedding,
     indexLoading,
     indexError,
-    projectId,
-    projectPath,
-    currentProject,
-    projectWritingRulesByPath,
     indexRebuilding,
     fetchIndexStatus,
     rebuildCraftIndex,
     rebuildStoryIndex,
+  } = useKbIndexStore(
+    useShallow((s) => ({
+      indexStatus: s.indexStatus,
+      indexLoading: s.indexLoading,
+      indexError: s.indexError,
+      indexRebuilding: s.indexRebuilding,
+      fetchIndexStatus: s.fetchIndexStatus,
+      rebuildCraftIndex: s.rebuildCraftIndex,
+      rebuildStoryIndex: s.rebuildStoryIndex,
+    })),
+  );
+  const { embeddingStatus, watchEmbedding } = useLocalEmbeddingStore(
+    useShallow((s) => ({
+      embeddingStatus: s.localEmbeddingStatus,
+      watchEmbedding: s.watchLocalEmbedding,
+    })),
+  );
+  const {
+    projectId,
+    projectPath,
+    currentProject,
+    projectWritingRulesByPath,
     setActivePage,
     setSettingsDialogOpen,
     hasProject,
     resolvedLocale,
   } = useAppStore(
     useShallow((s) => ({
-      indexStatus: s.indexStatus,
-      embeddingStatus: s.localEmbeddingStatus,
-      watchEmbedding: s.watchLocalEmbedding,
-      indexLoading: s.indexLoading,
-      indexError: s.indexError,
       projectId: s.currentProject?.projectId ?? s.currentProject?.path ?? null,
       projectPath: s.currentProject?.path,
       currentProject: s.currentProject,
       projectWritingRulesByPath: s.projectWritingRulesByPath,
-      indexRebuilding: s.indexRebuilding,
-      fetchIndexStatus: s.fetchIndexStatus,
-      rebuildCraftIndex: s.rebuildCraftIndex,
-      rebuildStoryIndex: s.rebuildStoryIndex,
       setActivePage: s.setActivePage,
       setSettingsDialogOpen: s.setSettingsDialogOpen,
       hasProject: !!s.currentProject,
@@ -408,28 +430,32 @@ export function KbIndexSettingsPage({ t, onOpenModels }: Props) {
   const allowAdult = resolveUiAllowAdult(currentProject, projectWritingRulesByPath);
   const [overview, setOverview] = useState<KnowledgeOverviewStats>(EMPTY_KNOWLEDGE_OVERVIEW);
 
-  const loadOverview = useCallback(async () => {
-    const hasCraftKb = presetHubApi.isCraftKbAvailable();
-    const hasPresetHub = presetHubApi.isPresetHubAvailable();
-    if (!hasCraftKb && !hasPresetHub) {
-      setOverview(EMPTY_KNOWLEDGE_OVERVIEW);
-      return;
-    }
-    const [docsRes, packsRes] = await Promise.all([
-      hasCraftKb
-        ? presetHubApi.listDocs({ allowAdult, locale: resolvedLocale })
-        : Promise.resolve(null),
-      hasPresetHub ? presetHubApi.listPacks({ allowAdult }) : Promise.resolve(null),
-    ]);
-    setOverview({
-      bundledGuides: docsRes ? docsRes.docs.filter((d) => d.source === 'bundled').length : null,
-      researchDocs: docsRes
-        ? docsRes.docs.filter((d) => d.source === 'user_research').length
-        : null,
-      personalOverlays: docsRes ? docsRes.overlayCount : null,
-      presetPacks: packsRes ? packsRes.packs.length : null,
-    });
-  }, [allowAdult, resolvedLocale]);
+  const loadOverview = useCallback(
+    async (isActive: () => boolean = () => true) => {
+      const hasCraftKb = presetHubApi.isCraftKbAvailable();
+      const hasPresetHub = presetHubApi.isPresetHubAvailable();
+      if (!hasCraftKb && !hasPresetHub) {
+        if (isActive()) setOverview(EMPTY_KNOWLEDGE_OVERVIEW);
+        return;
+      }
+      const [docsRes, packsRes] = await Promise.all([
+        hasCraftKb
+          ? presetHubApi.listDocs({ allowAdult, locale: resolvedLocale })
+          : Promise.resolve(null),
+        hasPresetHub ? presetHubApi.listPacks({ allowAdult }) : Promise.resolve(null),
+      ]);
+      if (!isActive()) return;
+      setOverview({
+        bundledGuides: docsRes ? docsRes.docs.filter((d) => d.source === 'bundled').length : null,
+        researchDocs: docsRes
+          ? docsRes.docs.filter((d) => d.source === 'user_research').length
+          : null,
+        personalOverlays: docsRes ? docsRes.overlayCount : null,
+        presetPacks: packsRes ? packsRes.packs.length : null,
+      });
+    },
+    [allowAdult, resolvedLocale],
+  );
 
   const handleOpenPresetHub = useCallback(() => {
     requestCraftHubTab('guides');
@@ -451,33 +477,11 @@ export function KbIndexSettingsPage({ t, onOpenModels }: Props) {
 
   useEffect(() => {
     let active = true;
-    void (async () => {
-      const hasCraftKb = presetHubApi.isCraftKbAvailable();
-      const hasPresetHub = presetHubApi.isPresetHubAvailable();
-      if (!hasCraftKb && !hasPresetHub) {
-        if (active) setOverview(EMPTY_KNOWLEDGE_OVERVIEW);
-        return;
-      }
-      const [docsRes, packsRes] = await Promise.all([
-        hasCraftKb
-          ? presetHubApi.listDocs({ allowAdult, locale: resolvedLocale })
-          : Promise.resolve(null),
-        hasPresetHub ? presetHubApi.listPacks({ allowAdult }) : Promise.resolve(null),
-      ]);
-      if (!active) return;
-      setOverview({
-        bundledGuides: docsRes ? docsRes.docs.filter((d) => d.source === 'bundled').length : null,
-        researchDocs: docsRes
-          ? docsRes.docs.filter((d) => d.source === 'user_research').length
-          : null,
-        personalOverlays: docsRes ? docsRes.overlayCount : null,
-        presetPacks: packsRes ? packsRes.packs.length : null,
-      });
-    })();
+    void loadOverview(() => active);
     return () => {
       active = false;
     };
-  }, [allowAdult, resolvedLocale]);
+  }, [loadOverview]);
 
   const sweepInflight = indexStatus?.sweepInflight === true;
   const rebuilding = indexRebuilding !== null || sweepInflight;
@@ -485,17 +489,20 @@ export function KbIndexSettingsPage({ t, onOpenModels }: Props) {
   useEffect(() => {
     if (!rebuilding) return;
     let disposed = false;
-    let pollInFlight = false;
-    const timer = setInterval(() => {
-      if (disposed || pollInFlight) return;
-      pollInFlight = true;
-      void Promise.resolve(fetchIndexStatus()).finally(() => {
-        pollInFlight = false;
-      });
-    }, 2000);
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const schedule = () => {
+      if (disposed) return;
+      timer = setTimeout(() => {
+        if (disposed) return;
+        void Promise.resolve(fetchIndexStatus()).finally(() => {
+          schedule();
+        });
+      }, 2000);
+    };
+    schedule();
     return () => {
       disposed = true;
-      clearInterval(timer);
+      if (timer !== null) clearTimeout(timer);
     };
   }, [rebuilding, fetchIndexStatus]);
 
@@ -522,22 +529,18 @@ export function KbIndexSettingsPage({ t, onOpenModels }: Props) {
           </>
         }
       />
-      <MessageBar intent="info">
-        <MessageBarBody>{t('embeddingSettings.indexSeparate')}</MessageBarBody>
-      </MessageBar>
+      <AlertBanner intent="info">{t('embeddingSettings.indexSeparate')}</AlertBanner>
       {sweepInflight ? (
-        <MessageBar intent="info" data-kb-rebuilding-banner="true">
-          <MessageBarBody>
-            {totalPending > 0
-              ? `${t('kbIndex.errorSweepInProgress')} (${t('kbIndex.pendingHint', { n: totalPending })})`
-              : t('kbIndex.errorSweepInProgress')}
-          </MessageBarBody>
-        </MessageBar>
+        <AlertBanner intent="info" data-kb-rebuilding-banner="true">
+          {totalPending > 0
+            ? `${t('kbIndex.errorSweepInProgress')} (${t('kbIndex.pendingHint', { n: totalPending })})`
+            : t('kbIndex.errorSweepInProgress')}
+        </AlertBanner>
       ) : null}
       {indexError ? (
-        <MessageBar intent="error">
-          <MessageBarBody>{t('kbIndex.statusLoadFailed', { reason: indexError })}</MessageBarBody>
-        </MessageBar>
+        <AlertBanner intent="error">
+          {t('kbIndex.statusLoadFailed', { reason: indexError })}
+        </AlertBanner>
       ) : null}
 
       {indexLoading && !indexStatus ? (
@@ -573,26 +576,20 @@ export function KbIndexSettingsPage({ t, onOpenModels }: Props) {
         }
       >
         {embeddingStatus?.activation.phase === 'retiring' ? (
-          <MessageBar intent="info">
-            <MessageBarBody>{t('embeddingSettings.retiringHint')}</MessageBarBody>
-          </MessageBar>
+          <AlertBanner intent="info">{t('embeddingSettings.retiringHint')}</AlertBanner>
         ) : null}
         {embeddingStatus?.activation.phase === 'cleanup-failed' ? (
-          <MessageBar intent="error">
-            <MessageBarBody>
-              {t('embeddingSettings.cleanupFailedHint', {
-                reason: formatEmbeddingErrorCode(t, embeddingStatus.activation.errorCode),
-              })}
-            </MessageBarBody>
-          </MessageBar>
+          <AlertBanner intent="error">
+            {t('embeddingSettings.cleanupFailedHint', {
+              reason: formatEmbeddingErrorCode(t, embeddingStatus.activation.errorCode),
+            })}
+          </AlertBanner>
         ) : embeddingStatus?.activation.errorCode ? (
-          <MessageBar intent="error">
-            <MessageBarBody>
-              {t('embeddingSettings.activationError', {
-                reason: formatEmbeddingErrorCode(t, embeddingStatus.activation.errorCode),
-              })}
-            </MessageBarBody>
-          </MessageBar>
+          <AlertBanner intent="error">
+            {t('embeddingSettings.activationError', {
+              reason: formatEmbeddingErrorCode(t, embeddingStatus.activation.errorCode),
+            })}
+          </AlertBanner>
         ) : null}
       </SettingsCard>
 

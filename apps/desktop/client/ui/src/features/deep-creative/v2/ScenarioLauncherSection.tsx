@@ -28,21 +28,12 @@ import {
 import { SemanticCoverageAuditView } from './SemanticCoverageAuditView';
 import { DeepReadParserBadge } from './DeepReadParserBadge';
 import { useAppStore } from '../../../shared/store/appStore';
+import { useDeepInquiryStore } from '../../../shared/store/deepInquiryStore';
+import { useMaterialsStore } from '../../../shared/store/materialsStore';
+import { useAtlasEcosystemStore } from '../../../shared/store/atlasEcosystemStore';
+import { useWorldStateStore } from '../../../shared/store/worldStateStore';
 import { useI18n } from '../../../shared/i18n/useI18n';
-import {
-  Badge,
-  Button,
-  Checkbox,
-  Field,
-  FluentIcon,
-  Input,
-  MessageBar,
-  MessageBarBody,
-  Select,
-  SpinButton,
-  Textarea,
-  ToggleButton,
-} from '../../../shared/components/fluent';
+import { Badge, Button, Checkbox, Field, FluentIcon, Input, Select, SpinButton, Textarea, ToggleButton } from '../../../shared/components/fluent';
 import { Collapsible } from '../../../shared/components/Collapsible';
 import { SegmentedControl } from '../../../shared/components/SegmentedControl';
 import { isShowcaseSandboxProjectLike } from '../../../shared/store/deepInquiryRunActions';
@@ -50,6 +41,7 @@ import { listMaterials } from '../../../shared/api/materials';
 import { listNovelTextModelRefs } from '../../../shared/model/novelModel';
 import { formatTokenCount } from '../../../shared/utils/numberFormat';
 import { sameProjectPath } from '../../../shared/store/projectRunBusy';
+import { AlertBanner } from '../../../shared/components/feedback';
 
 export interface ScenarioLauncherSectionProps {
   latestWorldbuildingCoverage?: WorldbuildingCoverageScores;
@@ -72,18 +64,11 @@ export function ScenarioLauncherSection({
     isSandboxShowcaseFlag,
     modelConfig,
     agentSessionId,
-    storeMaterialsList,
-    diCreateRun,
-    atlasSnapshot,
-    atlasSnapshotProjectPath,
-    refreshAtlasSnapshot,
     atlasHostTarget,
     clearAtlasHostTarget,
     rawAssetCards,
     rawGrowthCurve,
     rawCreativeBrief,
-    worldCustomTables,
-    worldSimDashboard,
   } = useAppStore(
     useShallow((s) => ({
       resolvedLocale: s.resolvedLocale,
@@ -96,16 +81,24 @@ export function ScenarioLauncherSection({
       ),
       modelConfig: s.modelConfig,
       agentSessionId: s.agentSessionId,
-      storeMaterialsList: s.materialsList,
-      diCreateRun: s.diCreateRun,
-      atlasSnapshot: s.atlasSnapshot,
-      atlasSnapshotProjectPath: s.atlasSnapshotProjectPath,
-      refreshAtlasSnapshot: s.refreshAtlasSnapshot,
       atlasHostTarget: s.atlasHostTarget,
       clearAtlasHostTarget: s.clearAtlasHostTarget,
       rawAssetCards: s.creativeFields.asset_cards,
       rawGrowthCurve: s.creativeFields.growth_curve,
       rawCreativeBrief: s.creativeFields.creative_brief as { genre_tags?: unknown } | undefined,
+    })),
+  );
+  const storeMaterialsList = useMaterialsStore((s) => s.materialsList);
+  const diCreateRun = useDeepInquiryStore((s) => s.diCreateRun);
+  const { atlasSnapshot, atlasSnapshotProjectPath, refreshAtlasSnapshot } = useAtlasEcosystemStore(
+    useShallow((s) => ({
+      atlasSnapshot: s.atlasSnapshot,
+      atlasSnapshotProjectPath: s.atlasSnapshotProjectPath,
+      refreshAtlasSnapshot: s.refreshAtlasSnapshot,
+    })),
+  );
+  const { worldCustomTables, worldSimDashboard } = useWorldStateStore(
+    useShallow((s) => ({
       worldCustomTables: s.worldCustomTables,
       worldSimDashboard: s.worldSimDashboard,
     })),
@@ -871,9 +864,9 @@ export function ScenarioLauncherSection({
           >
             <div data-testid="di-spatial-context-panel">
               {spatialHandoffActive && (
-                <MessageBar intent="info" data-testid="di-spatial-handoff-banner">
-                  <MessageBarBody>{t('deepCreative.v2.spatial.handoffBanner')}</MessageBarBody>
-                </MessageBar>
+                <AlertBanner intent="info" data-testid="di-spatial-handoff-banner">
+{t('deepCreative.v2.spatial.handoffBanner')}
+</AlertBanner>
               )}
               <Checkbox
                 checked={spatialAttachEnabled}
@@ -1264,9 +1257,9 @@ export function ScenarioLauncherSection({
         />
 
         {formError && (
-          <MessageBar intent="error">
-            <MessageBarBody>{formError}</MessageBarBody>
-          </MessageBar>
+          <AlertBanner intent="error">
+{formError}
+</AlertBanner>
         )}
 
         <div className="di-launcher__actions">

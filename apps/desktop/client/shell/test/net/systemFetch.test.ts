@@ -22,6 +22,19 @@ const electronNetState = vi.hoisted(() => ({
     | undefined,
 }));
 
+import { registerHostElectronNetApis } from '@closure/shell-core/core/hostNetPort';
+
+registerHostElectronNetApis(() => ({
+  net: {
+    get fetch() {
+      return electronNetState.fetch;
+    },
+    get request() {
+      return electronNetState.request;
+    },
+  } as never,
+}));
+
 vi.mock('electron', () => ({
   net: {
     get fetch() {
@@ -38,7 +51,7 @@ const rerankerFixture = vi.hoisted(() => ({
   'onnx/model_quantized.onnx': 'ONNX-RERANKER-WEIGHTS-BYTES',
 }));
 
-vi.mock('../../main/model/localReranker/catalog', async () => {
+vi.mock('@closure/pi-runtime-host/model/localReranker/catalog', async () => {
   const { createHash: sha } = await import('node:crypto');
   return {
     GTE_MODEL: 'onnx-community/gte-multilingual-reranker-base',
@@ -51,7 +64,7 @@ vi.mock('../../main/model/localReranker/catalog', async () => {
   };
 });
 
-vi.mock('../../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: vi.fn(), info: vi.fn(), error: vi.fn() }),
 }));
 
@@ -60,10 +73,10 @@ import {
   createElectronNetRequestFetch,
   resolveSystemFetch,
   systemFetch,
-} from '../../main/net/systemFetch';
-import { ArtifactStore, RERANK_ARTIFACT_ID } from '../../main/model/localEmbedding/artifactStore';
-import { assertPublicHttpUrl } from '../../main/research/netGuard';
-import { VerifiedArtifactDownloader } from '../../main/tools/verifiedArtifactDownloader';
+} from '@closure/shell-core/net/systemFetch';
+import { ArtifactStore, RERANK_ARTIFACT_ID } from '@closure/pi-runtime-host/model/localEmbedding/artifactStore';
+import { assertPublicHttpUrl } from '@closure/shell-core/research/netGuard';
+import { VerifiedArtifactDownloader } from '@closure/shell-core/tools/verifiedArtifactDownloader';
 
 const offlinePublicUrlGuard = (targetUrl: string, signal?: AbortSignal) =>
   assertPublicHttpUrl(targetUrl, [], async () => ['93.184.216.34'], signal);
@@ -803,5 +816,32 @@ describe('systemFetch & Electron Chromium net transport', () => {
     );
     const resp = await dupErrFetch('https://huggingface.co/dup-err.bin');
     await expect(resp.arrayBuffer()).rejects.toThrow('net::ERR_FIRST');
+  });
+
+  it('disables idle timeout when idleTimeoutMs is 0 while still honoring manual AbortSignal', async () => {
+    vi.useFakeTimers();
+    try {
+      let abortedCount = 0;
+      const req = createElectron44MockRequest(undefined, () => {
+        abortedCount += 1;
+      });
+      const fetchNoTimeout = createElectronNetRequestFetch(
+        { request: () => req },
+        { idleTimeoutMs: 0 },
+      );
+      const controller = new AbortController();
+      const pending = fetchNoTimeout('https://example.com/slow', { signal: controller.signal });
+      const settled = pending.then(
+        () => 'resolved',
+        (err: unknown) => (err as Error).name,
+      );
+      await vi.advanceTimersByTimeAsync(600_000);
+      expect(abortedCount).toBe(0);
+      controller.abort();
+      expect(await settled).toBe('AbortError');
+      expect(abortedCount).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

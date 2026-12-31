@@ -25,10 +25,7 @@ import {
   RESEARCH_PRECHECK_TIMEOUT_MS,
 } from '../src/runtime/researchRecommendation';
 import { RECOMMENDATION_TIMEOUT_COOLDOWN_MS } from '../src/runtime/recommendationJudgeEngine';
-import {
-  appendSessionStateNote,
-  registerHindsightOpinionsProvider,
-} from '../src/runtime/workflow/sessionStateNote';
+import { appendSessionStateNote } from '../src/runtime/workflow/sessionStateNote';
 import { PREFLIGHT_LOCAL_TOOL_TIMEOUT_MS } from '../src/runtime/workflow/sessionPreflightGuards';
 import { createWorkflowRuntime } from '../src/runtime/workflow';
 import type { SkillCatalog } from '../src/skill/catalog';
@@ -99,13 +96,11 @@ const VALID_RESEARCH_JSON = JSON.stringify({
 beforeEach(() => {
   __clearMethodologyRecommendationCachesForTest();
   __clearResearchRecommendationCachesForTest();
-  registerHindsightOpinionsProvider(null);
   setExecuteToolFn(undefined);
 });
 
 afterEach(() => {
   vi.useRealTimers();
-  registerHindsightOpinionsProvider(null);
   setExecuteToolFn(undefined);
   registry.__clearForTest();
 });
@@ -367,7 +362,11 @@ describe('run_phase event sequence contract', () => {
       content: '我想写明代锦衣卫在江南查办自鸣钟走私案，先帮我梳理方法论和考据点。',
       createdAt: Date.now(),
     });
-    registerHindsightOpinionsProvider(async () => '【作者偏好】多用潜台词。');
+    setExecuteToolFn(async (name) =>
+      name === 'hindsight_read_summary'
+        ? { output: '【作者偏好】多用潜台词。', metadata: { ok: true, hasHindsightData: true } }
+        : { output: '' },
+    );
     const generate = vi.fn<typeof Generate>(async (_msgs, system) => ({
       content: system.includes('方法论') ? VALID_METHODOLOGY_JSON : VALID_RESEARCH_JSON,
       finishReason: 'stop',
@@ -402,7 +401,7 @@ describe('run_phase event sequence contract', () => {
 
   it('(d2) dialogueStreamRuntime emits preflight run_phase events followed by waiting_first_token before main model turn', async () => {
     const projectPath = makeTestProject('stream-run-phase');
-    registerHindsightOpinionsProvider(async () => '');
+    setExecuteToolFn(async () => ({ output: '', metadata: { ok: true, hasHindsightData: false } }));
     const generate = vi.fn<typeof Generate>(async (_msgs, system) => ({
       content: system.includes('方法论') ? VALID_METHODOLOGY_JSON : VALID_RESEARCH_JSON,
       finishReason: 'stop',
@@ -460,7 +459,7 @@ describe('run_phase event sequence contract', () => {
 
   it('(d3) nativeDialogueBridge forwards PiNativeTurnEvent.kind === "run_phase" verbatim to stream events', async () => {
     const projectPath = makeTestProject('bridge-run-phase-forward');
-    registerHindsightOpinionsProvider(async () => '');
+    setExecuteToolFn(async () => ({ output: '', metadata: { ok: true, hasHindsightData: false } }));
     const generate = vi.fn<typeof Generate>(async (_msgs, system) => ({
       content: system.includes('方法论') ? VALID_METHODOLOGY_JSON : VALID_RESEARCH_JSON,
       finishReason: 'stop',

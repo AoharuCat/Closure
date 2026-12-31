@@ -6,6 +6,8 @@ import {
   detectStoryTimeDrift,
   isSceneInEpisode,
   resolveEpisodeUnitRef,
+  resolveSceneDriftStoryTime,
+  resolveSceneLiteraryTime,
   type EpisodeOutline,
   type SceneGraph,
   type SceneNode,
@@ -79,9 +81,7 @@ const STORYTIME_DRIFT_CONTRACT: ReusableAgentNodeContract = {
 
 /** 并列零阻断空间观测告警类型（Wave 8B）。 */
 export type SpatialDriftWarningKind =
-  | 'multi_hop_travel'
-  | 'sealed_passage'
-  | 'secret_passage_unexplored';
+  'multi_hop_travel' | 'sealed_passage' | 'secret_passage_unexplored';
 
 /** 并列零阻断空间观测条目（永不写入 errors，不阻断章节收尾链）。 */
 export interface SpatialDriftWarning {
@@ -372,12 +372,10 @@ function resolveTransitionExemption(opts: {
   return undefined;
 }
 
-/**
- * 并列零阻断空间观测纯函数（Wave 8B）：
- * 1. 同角色连续场次跨多跳且未标 `freeform_override`/`montage_skip`/`hard_cut`/`art_overrides` 行程提示；
- * 2. 角色通行当前时刻已被 `destroy_or_seal` 封死/坍塌的通道或地点；
- * 3. 角色在未解锁认知状态下使用 `secret_author_only` 密道或密室。
- */
+function sceneOrderKey(node: SceneNode): number {
+  return resolveSceneLiteraryTime(node, { fallbackOrder: node.storyTime * 100 }).orderKey;
+}
+/** 并列零阻断空间观测纯函数。 */
 export function detectSpatialDrift(input: DetectSpatialDriftInput): SpatialDriftWarning[] {
   const workspace = input.workspace ?? loadAtlasWorkspaceSafe(input.projectPath);
   if (!workspace) return [];
@@ -397,14 +395,15 @@ export function detectSpatialDrift(input: DetectSpatialDriftInput): SpatialDrift
         .filter((n) => (episodeId ? isSceneInEpisode(n, episodeId) : true))
         .sort(
           (a, b) =>
-            a.storyTime - b.storyTime ||
+            sceneOrderKey(a) - sceneOrderKey(b) ||
             a.presentationOrder.chapter - b.presentationOrder.chapter ||
             a.presentationOrder.pos - b.presentationOrder.pos,
         )
     : [];
-
   const targetStoryTime =
-    chapterScenes.length > 0 ? Math.max(...chapterScenes.map((s) => s.storyTime)) : maxStoryTime;
+    chapterScenes.length > 0
+      ? Math.max(...chapterScenes.map(resolveSceneDriftStoryTime))
+      : maxStoryTime;
 
   const episodeIndexById = new Map<string, number>();
   for (const ep of input.episodeOutlines ?? []) {

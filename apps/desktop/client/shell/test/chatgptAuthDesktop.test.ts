@@ -13,7 +13,7 @@ vi.mock('electron', () => ({
     decryptString: storage.decrypt,
   },
 }));
-import { createDesktopChatGPTCodec } from '../main/auth/chatgpt/desktop';
+import { createDesktopChatGPTCodec } from '@closure/pi-runtime-host/auth/chatgpt/desktop';
 afterEach(() => {
   vi.unstubAllGlobals();
   storage.enabled = true;

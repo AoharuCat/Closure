@@ -4,7 +4,11 @@ import {
 } from '../fixtures/nativeAxisCompletionFixture';
 import { afterEach, expect, it } from 'vitest';
 import { loadProject, saveProject } from '../../main/sync';
-import { sceneGraphSchema, createAuthorGregorianCalendar } from '@closure/shared-contracts';
+import {
+  sceneGraphSchema,
+  createAuthorGregorianCalendar,
+  worldSettingSchema,
+} from '@closure/shared-contracts';
 import { readPackageBOrdinalDomainRegistrations } from '../../main/narrativeTime/packageBOrdinalDomains';
 import { resolveProjectWorkIdentity } from '../../main/fs/sourceObserver';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -69,4 +73,25 @@ it('keeps an absent ordinal registration explicitly unbound without selecting a 
   expect(captured.metadata).toEqual({ status: 'unbound', reason: 'no-registered-ordinal-domain' });
   expect(captured.registrations).toEqual([]);
   captured.assertSourcesCurrent();
+});
+
+it('BUG-P1-06: recovers cleanly across immediate saveProject write-window without throwing read-ordinal-registration-source-changed', async () => {
+  const f = await createNativeAxisCompletionFixture();
+  await f.host.close();
+  // Prime observer + document cache before an immediate write-window save
+  const before = readPackageBOrdinalDomainRegistrations(f.root);
+  before.assertSourcesCurrent();
+
+  const doc = loadProject(f.root)!;
+  doc.meta = { ...doc.meta, version: (doc.meta.version ?? 0) + 1 };
+  doc.world_setting = worldSettingSchema.parse({
+    ...(doc.world_setting ?? {}),
+    premise: '即时写窗后立即读取序数域注册',
+  });
+  saveProject(f.root, doc);
+
+  const after = readPackageBOrdinalDomainRegistrations(f.root);
+  expect(after.source.revision).toBe(String(doc.meta.version));
+  expect(after.source.contentHash).not.toBe(before.source.contentHash);
+  after.assertSourcesCurrent();
 });

@@ -22,7 +22,7 @@ import {
   type StoryPatch,
 } from '@closure/shared-contracts/atlas';
 import type { SourceRef as LifecycleSourceRef } from '@closure/shared-contracts/contracts/source-lifecycle';
-import { getDb } from '../db';
+import { getDb } from '@closure/storage-engine/db';
 import { NarrativeReadScope } from '../db/narrativeReadQualification';
 import { getWorldSubject } from '../db/worldStateRepository';
 import { assertQualifiedSourceReadsCurrent, qualifySource } from '../fs/sourceObserver';
@@ -32,7 +32,7 @@ import {
   type ActualTimeWitness,
 } from '../narrativeTime/acceptedPatchTimes';
 import { readPackageBOrdinalDomainRegistrations } from '../narrativeTime/packageBOrdinalDomains';
-import { nativeSourceHash } from '../runtime/piDurable/nativeOperationTool';
+import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { AtlasReadWork } from './nativeRead';
 import { atlasSourceRef } from './qualification';
 import { parseAtlasBindingTarget, readAtlasBindingCatalog } from './bindingTargets';

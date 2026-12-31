@@ -1,23 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FullPromptPresetRecord, PromptBlockRecord } from '@closure/shared-contracts';
-import {
-  Button,
-  FluentIcon,
-  Input,
-  MessageBar,
-  MessageBarBody,
-  Popover,
-  PopoverSurface,
-  PopoverTrigger,
-  Select,
-  Tab,
-  TabList,
-  Textarea,
-} from '../../../../shared/components/fluent';
+import { Button, FluentIcon, Input, Popover, PopoverSurface, PopoverTrigger, Select, Tab, TabList, Textarea } from '../../../../shared/components/fluent';
 import { useAppStore } from '../../../../shared/store/appStore';
+import { useVisualStudioStore } from '../../../../shared/store/visualStudioStore';
 import { ContentTransition } from '../../../../shared/components/motion';
 import { resolveProjectAllowedRail } from './visualStudioWave6Helpers';
 import { studioEvolutionBridge } from './studioEvolutionBridge';
+import { AlertBanner } from '../../../../shared/components/feedback';
 
 export interface ComposerFullPresetSnapshot {
   readonly positivePrompt: string;
@@ -73,7 +62,7 @@ export function ImageStudioPromptPresetsPopover({
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ intent: 'success' | 'error'; text: string } | null>(null);
   const writingRulesByPath = useAppStore((s) => s.projectWritingRulesByPath);
-  const authoritativeAllowAdult = useAppStore((s) => s.visualAuthoritativeAllowAdult);
+  const authoritativeAllowAdult = useVisualStudioStore((s) => s.visualAuthoritativeAllowAdult);
   const ratingScope = useMemo<'general' | 'adult_only'>(() => {
     if (isSandboxShowcase) return 'general';
     const rail = resolveProjectAllowedRail(
@@ -275,9 +264,9 @@ export function ImageStudioPromptPresetsPopover({
           </TabList>
 
           {notice && (
-            <MessageBar intent={notice.intent} data-testid="vs-presets-notice">
-              <MessageBarBody>{notice.text}</MessageBarBody>
-            </MessageBar>
+            <AlertBanner intent={notice.intent} data-testid="vs-presets-notice">
+{notice.text}
+</AlertBanner>
           )}
 
           <ContentTransition transitionKey={tab}>

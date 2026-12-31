@@ -8,7 +8,7 @@
  */
 import { app, type BrowserWindow } from 'electron';
 import { z } from 'zod';
-import { captureAuthorizedNativeProject } from '../ipc/nativeProjectAuthority';
+import { captureAuthorizedNativeProject } from '../core/nativeProjectAuthority';
 import { createSceneAuthorCapture } from '../ipc/sceneAuthorContext';
 import { defineGuardedIpcDomain } from '../security/guardedIpc';
 import {
@@ -16,7 +16,7 @@ import {
   clearAtlasSyncConflicts,
   readAtlasSyncConflictInbox,
   resolveAtlasSyncConflict,
-} from './syncConflictInbox';
+} from '@closure/creative-domains/atlas/syncConflictInbox';
 
 const id = z.string().min(1).max(256);
 const call = z.object({ projectPath: z.string().min(1).max(32768), requestId: id }).strict();

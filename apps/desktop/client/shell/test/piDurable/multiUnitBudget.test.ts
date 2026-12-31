@@ -9,25 +9,25 @@ import type {
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 // This fixture admits fresh judgments, never recovered author questions. Keep
 // the budget/authority/adapter real; refuse an accidental recovery branch.
-vi.mock('../../main/runtime/piDurable/nativeRecoveredQuestion', () => ({
+vi.mock('@closure/pi-runtime-host/runtime/piDurable/nativeRecoveredQuestion', () => ({
   RECOVERED_QUESTION_REVISION: 'closure.recovered-author-question',
   readRecoveredAuthorQuestion: () => {
     throw new Error('fresh-budget-fixture-does-not-recover-author-questions');
   },
 }));
 const { SqliteStorage } = await import('@earendil-works/pi-durable/storage/sqlite');
-const { BetterSqliteAdapter } = await import('../../main/runtime/piDurable/sqliteAdapter');
-const { applyClosurePiHostSchema } = await import('../../main/runtime/piDurable/hostSchema');
+const { BetterSqliteAdapter } = await import('@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter');
+const { applyClosurePiHostSchema } = await import('@closure/pi-runtime-host/runtime/piDurable/hostSchema');
 const { parseAttemptRunBudgetHold, parseRunBudgetBindingBlock } = await import(
-  '../../main/runtime/piDurable/runBudget'
+  '@closure/pi-runtime-host/runtime/piDurable/runBudget'
 );
 const { readNativeOperationUsageInTx } = await import(
-  '../../main/runtime/piDurable/nativeOperationUsage'
+  '@closure/pi-runtime-host/runtime/piDurable/nativeOperationUsage'
 );
-const { PiGatewayServices } = await import('../../main/runtime/piDurable/gatewayServices');
+const { PiGatewayServices } = await import('@closure/pi-runtime-host/runtime/piDurable/gatewayServices');
 
 const dir = mkdtempSync(join(tmpdir(), 'native-multi-unit-budget-'));
-const adapters: import('../../main/runtime/piDurable/sqliteAdapter').BetterSqliteAdapter[] = [];
+const adapters: import('@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter').BetterSqliteAdapter[] = [];
 afterEach(async () => {
   while (adapters.length) await adapters.pop()!.close();
 });

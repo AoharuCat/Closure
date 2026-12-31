@@ -1,37 +1,15 @@
 /**
- * worldStateSlice 状态机测试（dogfood R2 #92，task 08-29-world-state-panel S3 + CR 批）。
+ * worldStateSlice 状态机测试。
  *
- * 覆盖（design「实时数据交互」+「交互质量不变式」+ CR patch 批）：
- * - 三级导航语义（照 v3 mockup：goSlice/goSubject 清切线与钻取、axisOn 保留）；
- * - world:changed 事件驱动重拉——L1 恒拉 / L2 按时点收窄 / L3 按主体收窄，
- *   **交互状态（view/viewT/selected/asOfT/axisOn/pathFilter）一律不动**（#86）；
- * - CR #2+#107+#201+#17：事件可见性门控（面板不可见零重拉）+ 增量事件 debounce
- *   （同窗连发合并一次、并集判定不漏中间命中、固定窗持续流不饿死）+ backfill/reset
- *   立即 + 打开补偿（关→开边沿 force 重拉，事件可丢的读侧兜底）；
- * - CR #5+#102+#210：桥缺失显式报错落 error 态（不再 `?? null` 伪装空态）+ 重试；
- * - CR #100+#101：数据归属闸（缓存/在途携 projectId，他项目不去重——接管重拉）+
- *   projectId 未注册返回不动（不拉 IPC 不落假态）；
- * - CR #16+#109：持久化快照非整数 viewT/asOfT 拒收（Number.isInteger）；
- * - CR #12：subscribeWorldEvents 注册成功才置旗标（半残桥抛错可重试）；
- * - 事件按 projectId 过滤（他项目写入不进当前视图）；
- * - 视图态按项目键控持久化 + 水合（刷新存活）+ 项目隔离（切项目回默认、
- *   stale resolve 丢弃——projectSubscription 竞态纪律）；
- * - 加载请求接管（supersede）：在途切换主体/时点/force 刷新不丢请求（旧「loading 即
- *   丢弃」会吞掉 B 的拉取 → 骨架卡死）、旧请求后到作废不覆盖；同 identity 重复调用
- *   仍去重。
+ * 覆盖：三级导航语义、world:changed 事件驱动重拉（不改动交互态）、可见性门控与
+ * debounce 合并/打开补偿、桥缺失显式报错与重试、数据归属闸与项目隔离、持久化快照
+ * 整数校验、subscribeWorldEvents 可重试及加载请求接管（supersede）。
  *
- * mock 形态照 spec/ui/testing.md：注入 seam（mock window.orisonDesktop 桥），
- * 最小组合 store（只装被测 slice + currentProject + activeSidebarPanel——事件门控
- * 读 panelsSlice 状态，最小 store 须随附）。
- *
- * 计时口径：**真实定时器**（debounce 聚合窗 = WORLD_EVENT_DEBOUNCE_MS=150ms）——窗后
- * 正断言用 vi.waitFor 等 flush 的可观测终态（overview 恒拉可作窗触发正观测锚）；负断言
- * /跨测排干用 sleepPastDebounce（150ms+余量）；beforeEach 先排干上一测遗留聚合窗（真实
- * 定时器防跨测串扰：遗留尾弹在本测 spy 清零前触发并清账）。waitFor 一律显式 timeout
- * （10s）：vi.waitFor 默认 1s 顶与包 testTimeout 无关——负载画像下事件循环可停滞多秒。
+ * mock 形态：注入 window.closureDesktop 桥 + 最小组合 store（含 currentProject/activePage/
+ * activeSidebarPanel）。使用真实定时器（WORLD_EVENT_DEBOUNCE_MS=150ms）：正断言用
+ * vi.waitFor，负断言/跨测排干用 sleepPastDebounce，waitFor 显式 timeout（10s）。
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { create } from 'zustand';
 import type {
   WorldChangedEvent,
   WorldOverview,
@@ -39,29 +17,29 @@ import type {
   WorldSubjectRow,
 } from '@closure/shared-contracts';
 import {
-  createWorldStateSlice,
+  useWorldStateStore,
   WORLD_EVENT_DEBOUNCE_MS,
-  type WorldStateSlice,
+  type WorldStateStoreState as WorldStateSlice,
   type WorldViewState,
-} from '../src/shared/store/worldStateSlice';
-import type { SidebarPanel } from '../src/shared/store/types';
+} from '../src/shared/store/worldStateStore';
+import { createDomainStoreProxy } from './helpers/domainStoreProxy';
+import type { ActivePage, SidebarPanel } from '../src/shared/store/types';
 import { runProjectResets } from '../src/shared/store/resetRegistry';
 import { storage } from '../src/shared/store/storage';
 import { normalizeProjectPathForCompare } from '../src/shared/store/projectRunBusy';
 
 type TestState = WorldStateSlice & {
   currentProject: { projectId?: string; path: string } | null;
+  activePage: ActivePage;
   activeSidebarPanel: SidebarPanel;
 };
-
-const useTestStore = create<TestState>()((...args) => ({
-  currentProject: null,
-  activeSidebarPanel: 'world',
-  ...createWorldStateSlice(...args),
-}));
+const useTestStore = createDomainStoreProxy<TestState>(
+  useWorldStateStore,
+  ['currentProject', 'activePage', 'activeSidebarPanel'],
+  { currentProject: null, activePage: 'world_sandbox', activeSidebarPanel: 'explorer' },
+);
 
 // ── 文件级单 mock（spec/ui/testing.md 纪律：hand-made vi.fn 挂桥，beforeEach 清计数）──
-
 /** L3 detail 契约（CR #4 后）= 仅全史 patches（reduced/issues/at 已删——切线折叠 UI
  *  本地重算）。fixture 单源，as-of 切换不再触发请求（见「切线零 IPC」测试）。 */
 function subjectDetailFixture(): WorldSubjectDetail {
@@ -96,9 +74,7 @@ function installBridge() {
 async function sleepPastDebounce() {
   await new Promise((resolve) => setTimeout(resolve, WORLD_EVENT_DEBOUNCE_MS + 80));
 }
-
 // ── fixtures ──
-
 function subjectRow(id: string, overrides: Partial<WorldSubjectRow> = {}): WorldSubjectRow {
   return {
     id,
@@ -149,8 +125,9 @@ const DEFAULT_VIEW: WorldViewState = {
 
 /** 落种项目 + 面板可见性（事件门控读 activeSidebarPanel——默认 'world' 让事件测试直跑，
  *  门控测试显式传 'explorer'）。 */
-function seedProject(project: TestProject | null, panel: SidebarPanel = 'world') {
-  useTestStore.setState({ currentProject: project, activeSidebarPanel: panel });
+function seedProject(project: TestProject | null, page: ActivePage = 'world_sandbox') {
+  useTestStore.setState({ currentProject: project });
+  useTestStore.setState({ activePage: page });
 }
 
 beforeEach(async () => {
@@ -371,8 +348,8 @@ describe('world:changed 事件驱动重拉（交互态不动；debounce 窗后�
 });
 
 describe('事件可见性门控 + debounce + 打开补偿（#2+#107+#201+#17）', () => {
-  it('面板不可见（activeSidebarPanel ≠ world）：事件被门控——增量与终态全截断，零重拉', async () => {
-    seedProject(PROJECT_A, 'explorer');
+  it('面板不可见（activePage ≠ world_sandbox）：事件被门控——增量与终态全截断，零重拉', async () => {
+    seedProject(PROJECT_A, 'overview');
     const s = useTestStore.getState();
     s.handleWorldChanged({
       projectId: 'p-a',
@@ -393,7 +370,7 @@ describe('事件可见性门控 + debounce + 打开补偿（#2+#107+#201+#17）'
     useTestStore
       .getState()
       .handleWorldChanged({ projectId: 'p-a', kind: 'slice-written', sliceT: 9 });
-    useTestStore.setState({ activeSidebarPanel: 'explorer' }); // 窗内关面板
+    useTestStore.setState({ activePage: 'overview' }); // 窗内切离页面
     await sleepPastDebounce(); // 负断言无正观测锚（尾弹被二次门控丢弃，零副作用）——留窗过期余量给回归显形
     expect(worldOverviewSpy).not.toHaveBeenCalled();
   });
@@ -457,11 +434,28 @@ describe('事件可见性门控 + debounce + 打开补偿（#2+#107+#201+#17）'
     expect(worldOverviewSpy).toHaveBeenCalledTimes(1); // 被弃的窗不再触发第二次
   });
 
-  it('打开补偿：关→开边沿 force 重拉当前视图（已装缓存也重拉——非 force 会被去重吞掉）', async () => {
-    seedProject(PROJECT_A, 'explorer');
+  it('打开补偿：未脏暖缓存回访零重拉；隐藏期间收到 world:changed 标脏后再打开才 force 重拉', async () => {
+    seedProject(PROJECT_A, 'overview');
     await useTestStore.getState().loadWorldOverview(); // 已装缓存（归属 p-a）
     worldOverviewSpy.mockClear();
 
+    // Clean revisit: warm cache displays immediately with 0 IPCs
+    useTestStore.getState().onWorldPanelVisibility(true);
+    await sleepPastDebounce();
+    expect(worldOverviewSpy).not.toHaveBeenCalled();
+
+    // Leave, receive world:changed while hidden (0 IPCs while hidden, marks stale)
+    useTestStore.getState().onWorldPanelVisibility(false);
+    useTestStore.getState().handleWorldChanged({
+      projectId: 'p-a',
+      kind: 'slice-written',
+      sliceT: 9,
+      subjectIds: ['character:hero'],
+    });
+    await sleepPastDebounce();
+    expect(worldOverviewSpy).not.toHaveBeenCalled();
+
+    // Revisit after dirtying: triggers compensating force refresh
     useTestStore.getState().onWorldPanelVisibility(true);
     await vi.waitFor(() => expect(worldOverviewSpy).toHaveBeenCalledTimes(1));
   });
@@ -604,13 +598,12 @@ describe('W11d 分段「时点 / 主体」+ 主体分组收起（持久化）', 
     s.toggleWorldSubjectGroup('character');
     expect(useTestStore.getState().worldView.collapsedSubjectTypes).toEqual(['group']);
 
-    const useSecondStore = create<TestState>()((...args) => ({
-      currentProject: PROJECT_A,
-      activeSidebarPanel: 'world',
-      ...createWorldStateSlice(...args),
-    }));
-    useSecondStore.getState().hydrateWorldViewState();
-    expect(useSecondStore.getState().worldView.collapsedSubjectTypes).toEqual(['group']);
+    useTestStore.setState({
+      worldView: DEFAULT_VIEW,
+      worldViewHydratedPath: null,
+    });
+    useTestStore.getState().hydrateWorldViewState();
+    expect(useTestStore.getState().worldView.collapsedSubjectTypes).toEqual(['group']);
   });
 
   it('旧快照缺 segment：L3 视图回落「主体」，其余回落「时点」；缺 collapsedSubjectTypes 回落空数组', () => {
@@ -674,14 +667,13 @@ describe('视图态持久化 + 项目隔离（#86 / state-management spec）', (
       collapsedSubjectTypes: [],
     });
 
-    // 模拟刷新：新 store 实例（内存回默认）+ 同项目水合 → 视图态恢复。
-    const useSecondStore = create<TestState>()((...args) => ({
-      currentProject: PROJECT_A,
-      activeSidebarPanel: 'world',
-      ...createWorldStateSlice(...args),
-    }));
-    useSecondStore.getState().hydrateWorldViewState();
-    expect(useSecondStore.getState().worldView).toEqual(saved);
+    // 模拟刷新：内存回默认 + 同项目水合 → 视图态恢复。
+    useTestStore.setState({
+      worldView: DEFAULT_VIEW,
+      worldViewHydratedPath: null,
+    });
+    useTestStore.getState().hydrateWorldViewState();
+    expect(useTestStore.getState().worldView).toEqual(saved);
   });
 
   it('畸形持久化快照被形态守卫挡下：缺必需字段回默认层', () => {

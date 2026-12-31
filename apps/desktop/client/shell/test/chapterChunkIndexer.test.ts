@@ -13,13 +13,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
 import type { ResolvedModel } from '@closure/shared-contracts';
 import { projectDocumentSchema } from '@closure/shared-contracts';
-import { buildChunkIndexText, chunkChapter } from '@closure/shared-contracts/server';
+import { chunkChapterNative as chunkChapter } from '@closure/native-core';
+import { buildChunkIndexText } from '@closure/shared-contracts/server';
 import {
   closeVectorIntegration,
   deterministicUnitVector,
   installSyntheticVectorOwner,
 } from './helpers/syntheticVectorOwner';
-
 // Every integration case has an independent owned-TEMP home/project/SQLite fixture.
 // Keep all directories and original displaced files; no teardown filesystem cleanup.
 const fixturePaths = vi.hoisted(() => ({
@@ -60,13 +60,13 @@ import {
 import { chapterReadHandler } from '../main/ipc/toolHandlers/chapterHandlers';
 import { searchClosure } from '../main/db/closureRetrieval';
 import { EMBED_DIM } from '../main/db/closureIndexer';
-import { closeDb, getDb } from '../main/db/index';
-import { ensureProject, getProject } from '../main/db/projectRepository';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { ensureProject, getProject } from '@closure/storage-engine/db/projectRepository';
 import {
   isSqliteVecAvailable,
   loadSqliteVec,
   resetSqliteVecState,
-} from '../main/db/sqliteVecLoader';
+} from '@closure/storage-engine/db/sqliteVecLoader';
 import { publishWorldGeneration, upsertChapterSummary } from '../main/db/worldStateRepository';
 import { observeSourceLive, resolveProjectWorkIdentity } from '../main/fs/sourceObserver';
 import { readNativeChapterProjectDocumentWithSha } from '../main/runtime/nativeChapterSourceReceipt';

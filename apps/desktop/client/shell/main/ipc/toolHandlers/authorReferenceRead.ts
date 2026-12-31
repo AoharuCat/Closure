@@ -6,16 +6,19 @@ import {
   resolveChapterIdForEpisode,
   type NativeReadContext,
 } from '@closure/shared-contracts';
-import { isDbOpen } from '../../db/index';
+import { isDbOpen } from '@closure/storage-engine/db';
 import {
   getCatalogEntry,
   listAdultCatalogEntryIds,
   listCatalogEntries,
   type CatalogEntryDetail,
-} from '../../db/catalogRepository';
+} from '@closure/storage-engine/db/catalogRepository';
 import { canonicalAssetCardBody } from '../../db/assetCardSource';
 import { qualifyWriterEntries } from '../../db/vectorIntegration';
-import { queryMentionLedger, readMentionBasisJson } from '../../db/mentionLedgerRepository';
+import {
+  queryMentionLedger,
+  readMentionBasisJson,
+} from '@closure/storage-engine/db/mentionLedgerRepository';
 import {
   qualifyMentionEpisode,
   assertMentionSnapshotCurrent,
@@ -27,24 +30,26 @@ import {
   NarrativeReadScope,
   stripAdultFieldsFromAssetCard,
 } from '../../db/narrativeReadQualification';
-import { getProject } from '../../db/projectRepository';
+import { getProject } from '@closure/storage-engine/db/projectRepository';
 import { collectAdultProjectEpisodeIds } from '../../db/worldStateRepository';
 import { observeSourceLive } from '../../fs/sourceObserver';
-import { readNativeChapterProjectDocumentWithSha } from '../../runtime/nativeChapterSourceReceipt';
-import { readReadContextProjectFacts } from '../../runtime/piDurable/readContextProjectFacts';
+import { readNativeChapterProjectDocumentWithShaReadonly } from '../../runtime/nativeChapterSourceReceipt';
+import { readReadContextProjectFacts } from '@closure/storage-engine/fs/readContextProjectFacts';
 import { detectShardedProjectOnDisk, loadProjectReadonly } from '../../sync';
-import { resolveSessionTrackScope } from '../dualTrackShellHelpers';
-import {
-  isShowcaseSandboxTarget,
-  resolveProjectEffectiveRatingTrack,
-} from '../showcaseExecutionPolicy';
+import { isShowcaseSandboxTarget } from '@closure/shell-core/core/showcaseExecutionPolicy';
 import path from 'node:path';
-import { readCardSchemaOptionalSync } from './cardSchemaAndGraphHandlers';
+import { readCardSchemaOptionalSync } from '@closure/storage-engine/db/cardSchemaReader';
 import {
   isRestrictedJsonRecord,
   pruneRestrictedJsonValue,
   stripRestrictedTextBlocks,
-} from './restrictedBlockSanitizer';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
+import {
+  isColdStartZeroChapterProject,
+  resolveColdStartAllowAdult,
+  wrapColdStartStaticPrepResponse,
+} from './coldStartStaticRead';
+export { isColdStartZeroChapterProject };
 import { researchArchiveRead } from './researchArchiveRead';
 import type { ToolExecuteResponse, ToolHandler, ToolHandlerContext } from './types';
 
@@ -65,21 +70,11 @@ function readDiskAssetCards(dir: string): Record<string, unknown>[] {
   const doc =
     tryOr(() => loadProjectReadonly(dir) as Record<string, unknown> | null, null) ??
     (!detectShardedProjectOnDisk(dir)
-      ? tryOr(() => readNativeChapterProjectDocumentWithSha(dir).doc, null)
+      ? tryOr(() => readNativeChapterProjectDocumentWithShaReadonly(dir).doc, null)
       : null);
   return (Array.isArray(doc?.asset_cards) ? doc.asset_cards : []).filter(
     (v): v is Record<string, unknown> => Boolean(v && typeof v === 'object' && !Array.isArray(v)),
   );
-}
-
-/** Single-source Fail-Closed detector for 0-chapter cold-start projects (single-file & sharded v2). */
-export function isColdStartZeroChapterProject(dir: string): boolean {
-  const facts = readReadContextProjectFacts(dir);
-  if (facts === undefined || (facts.novelChapters?.length ?? 0) > 0) return false;
-  return tryOr(() => {
-    const doc = loadProjectReadonly(dir);
-    return !((doc?.novel?.chapters?.length ?? 0) > 0 || (!doc && detectShardedProjectOnDisk(dir)));
-  }, false);
 }
 
 const isAdultBlockedEntry = (
@@ -138,9 +133,7 @@ async function handleColdStartStaticCatalogRead(
 ): Promise<ToolExecuteResponse> {
   const dir = ctx.projectDir;
   const isShowcase = isShowcaseSandboxTarget({ projectDir: dir });
-  const { trackScope: sessionTrackScope } = resolveSessionTrackScope(dir, ctx.sessionId);
-  const trackOpts = sessionTrackScope ? { sessionTrackScope } : undefined;
-  const allowAdult = !isShowcase && resolveProjectEffectiveRatingTrack(dir, trackOpts).allowAdult;
+  const allowAdult = resolveColdStartAllowAdult(dir, ctx.sessionId);
   const pid = !isShowcase && isDbOpen() ? getProject(path.resolve(dir))?.projectId : undefined;
   const adultIds =
     !allowAdult && pid ? collectAdultArchiveExclusions(dir, pid).adultEntryIds : new Set<string>();
@@ -311,8 +304,14 @@ export function authorReferenceRead(toolId: string, read: ToolHandler): ToolHand
     try {
       abort.throwIfAborted();
       const isCatalog = toolId === 'catalog_entries' || toolId === 'get_entry';
-      if (isCatalog && ctx.readContext === undefined && isColdStartZeroChapterProject(dir))
-        return await handleColdStartStaticCatalogRead(toolId, ctx, read);
+      if (ctx.readContext === undefined && isColdStartZeroChapterProject(dir)) {
+        if (isCatalog) return await handleColdStartStaticCatalogRead(toolId, ctx, read);
+        if (toolId === 'query_promise' || toolId === 'query_arc')
+          return wrapColdStartStaticPrepResponse(
+            await read(ctx),
+            resolveColdStartAllowAdult(dir, ctx.sessionId),
+          );
+      }
       const projectId = getProject(path.resolve(dir))?.projectId;
       if (!projectId) throw new Error('project-not-registered');
       const scope = await NarrativeReadScope.open(projectId, ctx);
@@ -430,7 +429,7 @@ export function authorReferenceRead(toolId: string, read: ToolHandler): ToolHand
                   dir,
                   sc.episodeId,
                   sc.snapshot,
-                  abort,
+                  undefined,
                   sc.qualification.nativeReceipt,
                   req,
                 );

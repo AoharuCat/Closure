@@ -3,7 +3,7 @@ import { createReadStream, existsSync, statSync } from 'node:fs';
 import { open as fsOpen, readFile as fsReadFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import { registerGuardedIpc } from '../security/guardedIpc';
+import { defineDomainAction } from '../security/domainAction';
 import { requireCurrentMainFrame } from './nativeMainFrame';
 import { canonicalDocumentUrl } from './rendererDocumentUrl';
 
@@ -28,8 +28,7 @@ export interface ElectronCreditNoticeErrorResult {
 }
 
 export type ElectronCreditNoticeResponse =
-  | ElectronCreditNoticeResult
-  | ElectronCreditNoticeErrorResult;
+  ElectronCreditNoticeResult | ElectronCreditNoticeErrorResult;
 
 export interface RegisterCreditsIpcOptions {
   getMainWindow?: () => BrowserWindow | null;
@@ -399,26 +398,27 @@ export function registerCreditsIpc(options?: RegisterCreditsIpcOptions): void {
     }
   };
 
-  registerGuardedIpc<[unknown], ElectronCreditNoticeResponse>(
-    CREDITS_READ_ELECTRON_NOTICE_CHANNEL,
-    {
-      frame: 'main',
-      idempotent: true,
-      assertSender,
-      handler: async (_event, projectId: unknown): Promise<ElectronCreditNoticeResponse> => {
-        if (typeof projectId !== 'string') {
-          return { ok: false, id: '', code: 'invalid-id' };
-        }
-        if (projectId === CREDITS_INVENTORY_ID) {
-          return readOpenSourceCreditsInventory({
-            creditsJsonPath: options?.creditsJsonPath,
-          });
-        }
-        return readElectronCreditNoticeById(projectId, {
-          licensesHtmlPath: options?.licensesHtmlPath,
-          electronVersion: options?.electronVersion,
+  defineDomainAction<[unknown], ElectronCreditNoticeResponse>({
+    channel: CREDITS_READ_ELECTRON_NOTICE_CHANNEL,
+    frame: 'main',
+    auth: 'frame-only',
+    sandboxWrite: 'allow',
+    redactDto: true,
+    idempotent: true,
+    assertSender,
+    handler: async (_ctx, projectId: unknown): Promise<ElectronCreditNoticeResponse> => {
+      if (typeof projectId !== 'string') {
+        return { ok: false, id: '', code: 'invalid-id' };
+      }
+      if (projectId === CREDITS_INVENTORY_ID) {
+        return readOpenSourceCreditsInventory({
+          creditsJsonPath: options?.creditsJsonPath,
         });
-      },
+      }
+      return readElectronCreditNoticeById(projectId, {
+        licensesHtmlPath: options?.licensesHtmlPath,
+        electronVersion: options?.electronVersion,
+      });
     },
-  );
+  });
 }

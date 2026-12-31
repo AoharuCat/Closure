@@ -33,9 +33,10 @@ vi.mock('electron', () => ({
 // 只替 resolveImageParts——modelGatewayIpc 对该模块的依赖面就这一个导出。
 vi.mock('../main/ipc/agentImageParts', () => ({ resolveImageParts: resolveImagePartsMock }));
 
-import { _setModelConfigDirForTest, registerConfigIpc } from '../main/ipc/configIpc';
+import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
+import { registerConfigIpc } from '../main/ipc/configIpc';
 import { handleGenerateText, handleGenerateTextStream } from '../main/ipc/modelGatewayIpc';
-import { _resetBreakerForTest } from '../main/ipc/circuitBreaker';
+import { _resetBreakerForTest } from '@closure/shell-core/ipc/circuitBreaker';
 
 const TEST_MODEL_DIR = path.join(process.cwd(), 'test-tmp-agent-image-parts-wiring');
 const ORIGINAL_FETCH = globalThis.fetch;

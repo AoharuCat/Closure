@@ -13,7 +13,6 @@ import type {
   ThinkingControl,
 } from '@closure/shared-contracts';
 import { createEmptyProjectDocument, loadProject, saveProject } from '../../main/sync';
-
 const fixture = vi.hoisted(() => ({
   home: '',
   protocol: 'claude-code-cli' as ResolvedModel['protocol'],
@@ -44,26 +43,30 @@ vi.mock('node:os', async (original) => {
   const mock = { ...actual, homedir: () => fixture.home };
   return { ...mock, default: mock };
 });
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: () => ({
-    keyId: 'fixture-key',
-    modelId: 'fixture-model',
-    protocol: fixture.protocol,
-    cliExecutable: 'owned-no-process-fixture',
-    ...(fixture.configuredCap === undefined
-      ? {}
-      : { configuredMaxOutputTokens: fixture.configuredCap }),
-  }),
-  ModelResolutionError: class ModelResolutionError extends Error {},
-  handleGenerateText: () => {
-    throw new Error('unexpected HTTP');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('unexpected HTTP');
-  },
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: () => ({
+      keyId: 'fixture-key',
+      modelId: 'fixture-model',
+      protocol: fixture.protocol,
+      cliExecutable: 'owned-no-process-fixture',
+      ...(fixture.configuredCap === undefined
+        ? {}
+        : { configuredMaxOutputTokens: fixture.configuredCap }),
+    }),
+    ModelResolutionError: class ModelResolutionError extends Error {},
+    handleGenerateText: () => {
+      throw new Error('unexpected HTTP');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('unexpected HTTP');
+    },
+  })),
+);
+vi.mock('@closure/shell-core/core/watchedProjectRegistry', () => ({
+  getSenderWatchedProjectDir: () => fixture.home,
 }));
-vi.mock('../../main/ipc/projectIpc', () => ({ getSenderWatchedProjectDir: () => fixture.home }));
-vi.mock('../../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: fixture.warn, info: vi.fn(), debug: vi.fn(), error: vi.fn() }),
 }));
 // Preserve the production facade's other exports; only route its native calls to
@@ -86,7 +89,7 @@ vi.mock('../../main/runtime/piDurable/dialogueHostRegistry', async (original) =>
   };
 });
 // Native checkpoint rows are real; Git I/O is an owned deterministic fixture.
-vi.mock('../../main/ipc/gitIpc', () => ({
+vi.mock('@closure/storage-engine/fs/gitOperations', () => ({
   isGitRepo: async () => true,
   initRepo: async () => undefined,
   statusCount: async () => 1,
@@ -99,32 +102,31 @@ import {
   SHELL_EFFECT_EVIDENCE_ADAPTER,
 } from '@closure/desktop-agent';
 import { __clearGatewayServicesForTest } from '../../../../agent/src/gateway/seam';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
-import { _setModelConfigDirForTest } from '../../main/ipc/configIpc';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
+import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
-import { registerCliProviderAdapter } from '../../main/runtime/cliBridge/providerRegistry';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { registerCliProviderAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry';
 import {
   __setNativeRoutingPortsForTest,
   runRoutedNativeOneShot,
-} from '../../main/runtime/piDurable/nativeOneShotRouting';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting';
 import {
   captureNativeOperation,
   captureNativeAuthorOperation,
   readNativeOperationCapture,
-} from '../../main/runtime/piDurable/nativeOperation';
-import { captureNativeModelRetry } from '../../main/runtime/piDurable/nativeModelRetry';
-import { createNativePipelineOperation } from '../../main/ipc/toolHandlers/nativePipelineOperation';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
+import { captureNativeModelRetry } from '@closure/pi-runtime-host/runtime/piDurable/nativeModelRetry';
+import { createNativePipelineOperation } from '@closure/pi-runtime-host/ipc/toolHandlers/nativePipelineOperation';
 import { registerLintIpc } from '../../main/ipc/lintIpc';
-import { createFileRunBudgetPlanStore } from '../../main/runtime/piDurable/runPlanStore';
+import { createFileRunBudgetPlanStore } from '@closure/pi-runtime-host/runtime/piDurable/runPlanStore';
 import { handleToolExecute } from '../../main/ipc/toolExecution';
 import { captureNativeOrdinarySource } from '../../main/runtime/piDurable/nativeOrdinarySource';
-import { ensureProject } from '../../main/db/projectRepository';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
 import { resolveProjectWorkIdentity, sourceLifecycleReadPort } from '../../main/fs/sourceObserver';
-
 let host: ClosureDialogueHost | undefined, unregister: (() => void) | undefined;
 const calls: CliTurnInput[] = [];
 beforeEach(() => {
@@ -150,7 +152,7 @@ afterEach(async () => {
   __setNativeRoutingPortsForTest(undefined);
   setTaskSlotResolver(undefined);
   _setModelConfigDirForTest(null);
-  const { closeDb } = await import('../../main/db/index');
+  const { closeDb } = await import('@closure/storage-engine/db');
   closeDb();
   // Retain every owned TEMP fixture for forensic inspection; no directory cleanup.
   revokePath(fixture.home);
@@ -222,11 +224,10 @@ async function open(
   fixture.ports = host.ports;
   __setNativeRoutingPortsForTest(host.ports);
 }
-
 it('retains strict HTTP accounting when the author retries a retired pure model error', async () => {
   fixture.protocol = 'openai-compatible';
   let fail = true;
-  const requests: import('../../main/runtime/piDurable/modelsGateway').GatewayDispatchCall[] = [];
+  const requests: import('@closure/pi-runtime-host/runtime/piDurable/modelsGateway').GatewayDispatchCall[] = [];
   const gateway = createGatewayModels({
     gatewayDispatch: async (call) => {
       requests.push(call);
@@ -304,7 +305,6 @@ it('retains strict HTTP accounting when the author retries a retired pure model 
   expect(requests.at(-1)?.payload.request.maxTokens).toBe(16);
   db.close();
 });
-
 it.each(['claude-code-cli', 'antigravity-cli'] as const)(
   'admits an explicit %s retry of old failed p1b on the same budget without upgrading old proof or selected model',
   async (protocol) => {
@@ -781,7 +781,7 @@ it('admits only the exact native reader-audit node locator at two CLI responses'
 
 it('keeps the proven JSON caller on one strict HTTP response with its API output cap', async () => {
   fixture.protocol = 'openai-compatible';
-  const httpCalls: import('../../main/runtime/piDurable/modelsGateway').GatewayDispatchCall[] = [];
+  const httpCalls: import('@closure/pi-runtime-host/runtime/piDurable/modelsGateway').GatewayDispatchCall[] = [];
   const gateway = createGatewayModels({
     gatewayDispatch: async (call) => {
       httpCalls.push(call);

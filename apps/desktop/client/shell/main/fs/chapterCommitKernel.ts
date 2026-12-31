@@ -12,19 +12,19 @@ import {
   captureChapterRevisionSwipesBestEffort,
   resolveChapterSwipeRatingScope,
 } from './chapterSwipeCaptureHelper';
-import { isShowcaseSandboxProjectDirLeaf } from './chapterSwipesStore';
+import { isShowcaseSandboxProjectDirLeaf } from '@closure/storage-engine/fs/chapterSwipesStore';
 import {
   assertChapterProvenanceAndCas,
   computeChapterContentHash,
   type ChapterCommitMode,
-} from './chapterProvenanceCasGuard';
+} from '@closure/storage-engine/fs/chapterProvenanceCasGuard';
 export {
   AI_WRITE_COMMIT_MODES,
   ChapterCasConflictError,
   ChapterHumanLockedError,
   computeChapterContentHash,
   type ChapterCommitMode,
-} from './chapterProvenanceCasGuard';
+} from '@closure/storage-engine/fs/chapterProvenanceCasGuard';
 type Priority = 'draft' | 'finalized';
 
 export class ChapterTrackWriteDeniedError extends Error {
@@ -270,8 +270,8 @@ export function assertChapterWritableOnTrackSync(input: AssertChapterWritableOnT
 export async function assertChapterWritableOnTrack(input: AssertChapterWritableOnTrackInput) {
   const { projectPath: dir, chapterId: id, incomingContent: inc } = input;
   const [policy, san] = await Promise.all([
-    import('../ipc/showcaseExecutionPolicy'),
-    import('../ipc/toolHandlers/restrictedBlockSanitizer'),
+    import('@closure/shell-core/core/showcaseExecutionPolicy'),
+    import('@closure/shell-core/core/restrictedBlockSanitizer'),
   ]);
   policy.assertNotShowcaseSandboxWrite(dir);
   const rcScope = readContextChapterScope(input.readContext);
@@ -420,7 +420,8 @@ export async function emitChapterDiskWrittenEffects(
     await sched({ projectPath: dir, reason, ...(priority ? { priority } : {}) });
   });
   await runIf(input.emitEvents !== false, async () => {
-    const emit = deps?.notifyUiEvent ?? (await import('../ipc/toolNotify')).notifyUI;
+    const emit =
+      deps?.notifyUiEvent ?? (await import('@closure/shell-core/core/toolNotify')).notifyUI;
     if (mode !== 'draft_autosave' || metaChanged)
       emit({ type: 'chapter:changed', projectPath: dir, chapterId: id });
     if (mode !== 'draft_autosave') emit({ type: 'file:changed', projectPath: dir, path: relPosix });
@@ -470,7 +471,11 @@ export async function commitChapterWriteUnlocked(input: CommitChapterWriteUnlock
   });
   if (input.beforeDiskWrite) await input.beforeDiskWrite();
   await runIf(input.snapshotLocalHistory !== false, async () =>
-    (await import('./localHistory')).snapshotToLocalHistory(input.projectPath, absPath, next),
+    (await import('@closure/storage-engine/fs/localHistory')).snapshotToLocalHistory(
+      input.projectPath,
+      absPath,
+      next,
+    ),
   );
   await registerSelfWriteBestEffort(absPath);
   const doSwipe = input.captureSwipes ?? (mode !== 'draft_autosave' && mode !== 'swipe_switch');

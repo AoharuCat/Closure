@@ -13,33 +13,35 @@ import {
   type PiNativeToolSpec,
 } from '@closure/shared-contracts';
 import { isRetryableAssistantError } from '@earendil-works/pi-ai/utils/retry';
-
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: () => {
-    throw new Error('use the finite fixture resolver');
-  },
-  handleGenerateText: () => {
-    throw new Error('external model forbidden');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('external model forbidden');
-  },
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: () => {
+      throw new Error('use the finite fixture resolver');
+    },
+    handleGenerateText: () => {
+      throw new Error('external model forbidden');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('external model forbidden');
+    },
+  })),
+);
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: () => ({ keys: [] }),
 }));
-vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({ keys: [] }) }));
 vi.mock('electron', () => ({
   app: { getPath: () => process.env.APPDATA!, isPackaged: false },
   ipcMain: { handle: vi.fn() },
 }));
-
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
-import { captureNativeAuthorOperation } from '../../main/runtime/piDurable/nativeOperation';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
-import { qualifyNativeConfiguredRoleToolProducer } from '../../main/runtime/piDurable/nativeOriginalRequestWitness';
-import { PREPARATION_ORIGIN_MEMO } from '../../main/runtime/piDurable/nativePreparationWitness';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { captureNativeAuthorOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { qualifyNativeConfiguredRoleToolProducer } from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
+import { PREPARATION_ORIGIN_MEMO } from '@closure/pi-runtime-host/runtime/piDurable/nativePreparationWitness';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { finiteHttpModelResolver } from './finiteModelResolver';
 import { rmBestEffort } from './piDurableFixture';
 

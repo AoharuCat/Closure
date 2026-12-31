@@ -1,8 +1,19 @@
 /** Writing rules, presets, leader persona, episode batch review & audit-rescue handlers + IPC. */
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
+import {
+  atomicWriteFileAsync,
+  ensureDirAsync,
+  existsAsync,
+  readTextOrNullAsync,
+  removeIfExistsAsync,
+} from '@closure/storage-engine/fs/asyncAtomicFs';
 import path from 'node:path';
-import { registerGuardedIpc } from '../../security/guardedIpc';
+import { createDomainActionRegistrar } from '../../security/domainAction';
+import {
+  loadProjectDocForWritingRules,
+  resolveDefaultBaseStylePackForBrief,
+} from './writingRulesDefaults';
 import {
   deleteWritingPresetFromHub,
   getEffectiveClosureUserRoot,
@@ -36,6 +47,7 @@ import {
   resolveCanonicalStyleSuiteId,
   resolveEffectiveLeaderPersonaConfig,
   resolveEffectiveVolumeTitleRule,
+  resolveSceneEpisodeIds,
   shouldExcludeChapterFromTrack,
   summarizeEpisodeBatchBadges,
   validateAuditRescueRevision,
@@ -75,34 +87,45 @@ type AuditRescueGenerateCandidateContext = Parameters<
   NonNullable<NonNullable<Parameters<typeof runAuditRescue>[1]>['generateCandidate']>
 >[0];
 import { collectAdultProjectEpisodeIds } from '../../db/worldStateRepository';
-import { isProjectLockHeld, withProjectLock } from '../../fs/projectWriteLock';
+import { isProjectLockHeld, withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import {
   commitChapterWriteUnlocked,
   registerSelfWriteBestEffort,
 } from '../../fs/chapterCommitKernel';
-import { getScopePrefs } from '../../imageStudio/communityDictionaryDownloader';
-import { getLogger } from '../../logger';
-import { assertSafePath, assertWithinProject, assertWritableSafePath } from '../pathGuard';
+import { getScopePrefs } from '@closure/media-research/imageStudio/communityDictionaryDownloader';
+import { getLogger } from '@closure/shell-core/logger';
+import {
+  assertSafePath,
+  assertWithinProject,
+  assertWritableSafePath,
+} from '@closure/shell-core/core/pathGuard';
 import { resolveSessionTrackScope } from '../dualTrackShellHelpers';
 import {
   assertNotShowcaseSandboxBilling,
   assertNotShowcaseSandboxWrite,
   assertSenderBoundToProject,
+  invalidateChapterTrackCache,
   isShowcaseSandboxTarget,
   readProjectChapterTrackMetadata,
   resolveExecutionPolicy,
   resolveProjectEffectiveRatingTrack,
   resolveSenderWatchedProjectDirSafe,
-} from '../showcaseExecutionPolicy';
-import { readCardSchemaOptionalSync } from './cardSchemaAndGraphHandlers';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { readCardSchemaOptionalSync } from '@closure/storage-engine/db/cardSchemaReader';
 import { confirmProjectWritingStyleSync } from './styleConfirmationSync';
 import { effectApplied, effectNoOp } from './effectEvidence';
 import {
   isRestrictedJsonRecord,
   pruneRestrictedJsonValue,
   stripRestrictedTextBlocks,
-} from './restrictedBlockSanitizer';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
 import type { ToolHandler } from './types';
+import {
+  applyTitleRuleMutualExclusion,
+  mergeChapterTitlePolicyPatch,
+  normalizeChapterTitlePolicyAliases,
+  normalizeVolumeTitleRuleAliases,
+} from './writingRulesTitlePolicyMerge';
 
 export type ProjectContentMode = 'all_ages' | 'r18';
 export { confirmProjectWritingStyleSync };
@@ -197,10 +220,13 @@ export function parseProjectContentMode(raw: unknown): ProjectContentMode | unde
 }
 export function createDefaultWritingRulesConfigForMode(
   mode: ProjectContentMode,
+  briefDoc?: Record<string, unknown> | null,
 ): WritingRulesConfig {
+  const baseStylePack = resolveDefaultBaseStylePackForBrief(briefDoc);
   return createDefaultWritingRulesConfig({
     bookDistributionProfile: mode === 'r18' ? 'adult_native_r18' : 'public_serialized',
     publicPlatformCeiling: { sex: 'S2', violence: 'V2' },
+    cameraDiscipline: { contextualSubPacks: { baseStylePack } },
     updatedAt: new Date().toISOString(),
   });
 }
@@ -291,23 +317,13 @@ function getProjectWritingRulesPath(projectDir: string): string {
   return target;
 }
 
-async function inferFallbackContentModeFromProjectDoc(
-  projectDir: string,
-): Promise<ProjectContentMode> {
-  try {
-    const { loadProject } = await import('../../sync');
-    const doc = loadProject(projectDir) as Record<string, unknown> | null;
-    if (!doc || !isPlainObject(doc.meta)) return 'all_ages';
-    if (isPlainObject(doc.meta.content_rating) && doc.meta.content_rating.r18 === true)
-      return 'r18';
-    const tags = Array.isArray(doc.meta.tags)
-      ? doc.meta.tags.filter((t): t is string => typeof t === 'string')
-      : [];
-    if (hasExplicitR18Tag(tags)) return 'r18';
-  } catch {
-    /* fallback to all_ages */
-  }
-  return 'all_ages';
+function inferFallbackContentModeFromDoc(doc: Record<string, unknown> | null): ProjectContentMode {
+  if (!doc || !isPlainObject(doc.meta)) return 'all_ages';
+  if (isPlainObject(doc.meta.content_rating) && doc.meta.content_rating.r18 === true) return 'r18';
+  const tags = Array.isArray(doc.meta.tags)
+    ? doc.meta.tags.filter((t): t is string => typeof t === 'string')
+    : [];
+  return hasExplicitR18Tag(tags) ? 'r18' : 'all_ages';
 }
 
 function countExistingChapters(projectDir: string, doc?: Record<string, unknown> | null): number {
@@ -342,9 +358,13 @@ export function initializeProjectContentModeUnlocked(
       // Fall through to initialize fresh rules only if unreadable.
     }
   }
-  const initial = createDefaultWritingRulesConfigForMode(mode);
+  const initial = createDefaultWritingRulesConfigForMode(
+    mode,
+    loadProjectDocForWritingRules(projectDir),
+  );
   mkdirSync(path.dirname(filePath), { recursive: true });
   atomicWriteFileSync(filePath, `${JSON.stringify(initial, null, 2)}\n`, 'utf-8');
+  invalidateChapterTrackCache(projectDir);
   return initial;
 }
 
@@ -402,8 +422,8 @@ export async function initializeProjectContentMode(
 export async function loadProjectWritingRules(projectDir: string): Promise<WritingRulesConfig> {
   const filePath = getProjectWritingRulesPath(projectDir);
   if (!existsSync(filePath)) {
-    const fallbackMode = await inferFallbackContentModeFromProjectDoc(projectDir);
-    return createDefaultWritingRulesConfigForMode(fallbackMode);
+    const doc = loadProjectDocForWritingRules(projectDir);
+    return createDefaultWritingRulesConfigForMode(inferFallbackContentModeFromDoc(doc), doc);
   }
   try {
     const parsedJson: unknown = JSON.parse(readFileSync(filePath, 'utf-8'));
@@ -413,8 +433,8 @@ export async function loadProjectWritingRules(projectDir: string): Promise<Writi
       { err: err instanceof Error ? err.message : String(err), projectDir },
       '[writing-rules] failed to parse settings/writing-rules.json, returning mode default',
     );
-    const fallbackMode = await inferFallbackContentModeFromProjectDoc(projectDir);
-    return createDefaultWritingRulesConfigForMode(fallbackMode);
+    const doc = loadProjectDocForWritingRules(projectDir);
+    return createDefaultWritingRulesConfigForMode(inferFallbackContentModeFromDoc(doc), doc);
   }
 }
 
@@ -452,29 +472,12 @@ export async function saveProjectWritingRules(
     if (
       isPlainObject(input) &&
       isPlainObject(input.chapterTitlePolicy) &&
-      Object.prototype.hasOwnProperty.call(input.chapterTitlePolicy, 'volumeOverrides') &&
-      isPlainObject(rawMerged) &&
-      isPlainObject(rawMerged.chapterTitlePolicy)
+      isPlainObject(rawMerged)
     ) {
-      const incomingVolOverrides = input.chapterTitlePolicy.volumeOverrides;
-      if (incomingVolOverrides === null) {
-        rawMerged.chapterTitlePolicy = { ...rawMerged.chapterTitlePolicy, volumeOverrides: {} };
-      } else if (isPlainObject(incomingVolOverrides)) {
-        const currentVolOverrides = isPlainObject(currentRules.chapterTitlePolicy?.volumeOverrides)
-          ? (currentRules.chapterTitlePolicy.volumeOverrides as Record<string, unknown>)
-          : {};
-        const nextVolOverrides: Record<string, unknown> = {};
-        for (const [phaseKey, val] of Object.entries(incomingVolOverrides)) {
-          if (val === null || val === undefined) continue;
-          const prevEntry = currentVolOverrides[phaseKey];
-          nextVolOverrides[phaseKey] =
-            isPlainObject(prevEntry) && isPlainObject(val) ? deepMergePlain(prevEntry, val) : val;
-        }
-        rawMerged.chapterTitlePolicy = {
-          ...rawMerged.chapterTitlePolicy,
-          volumeOverrides: nextVolOverrides,
-        };
-      }
+      rawMerged.chapterTitlePolicy = mergeChapterTitlePolicyPatch(
+        currentRules.chapterTitlePolicy as unknown as Record<string, unknown>,
+        input.chapterTitlePolicy,
+      );
     }
     if (
       isPlainObject(input) &&
@@ -492,7 +495,7 @@ export async function saveProjectWritingRules(
     const fromMode = contentModeOfProfile(currentRules.bookDistributionProfile);
     const toMode = contentModeOfProfile(validated.bookDistributionProfile);
     const crossesContentModeBoundary = fromMode !== toMode;
-    const hasProjectYaml = existsSync(path.join(projectDir, 'project.yaml'));
+    const hasProjectYaml = await existsAsync(path.join(projectDir, 'project.yaml'));
     let loadedDoc: Record<string, unknown> | null = null;
     try {
       const { loadProject } = await import('../../sync');
@@ -522,18 +525,17 @@ export async function saveProjectWritingRules(
       };
     }
 
-    if (crossesContentModeBoundary && hasProjectYaml && !loadedDoc) {
+    if (crossesContentModeBoundary && hasProjectYaml && !loadedDoc)
       throw new Error(
         'PROJECT_YAML_SYNC_FAILED: 无法读取 project.yaml 以同步内容分级，本次未修改写作规则。',
       );
-    }
 
     const filePath = getProjectWritingRulesPath(projectDir);
-    mkdirSync(path.dirname(filePath), { recursive: true });
-    const prevRulesRaw = existsSync(filePath) ? readFileSync(filePath, 'utf-8') : null;
+    await ensureDirAsync(path.dirname(filePath));
+    const prevRulesRaw = await readTextOrNullAsync(filePath);
     await registerSelfWriteBestEffort(filePath);
-    atomicWriteFileSync(filePath, `${JSON.stringify(validated, null, 2)}\n`, 'utf-8');
-
+    await atomicWriteFileAsync(filePath, `${JSON.stringify(validated, null, 2)}\n`, 'utf-8');
+    invalidateChapterTrackCache(projectDir);
     if (crossesContentModeBoundary && loadedDoc) {
       try {
         const { saveProject } = await import('../../sync');
@@ -555,13 +557,11 @@ export async function saveProjectWritingRules(
         const errMessage = err instanceof Error ? err.message : String(err);
         try {
           await registerSelfWriteBestEffort(filePath);
-          if (prevRulesRaw !== null) {
-            atomicWriteFileSync(filePath, prevRulesRaw, 'utf-8');
-          } else if (existsSync(filePath)) {
-            rmSync(filePath, { force: true });
-          }
+          if (prevRulesRaw !== null) await atomicWriteFileAsync(filePath, prevRulesRaw, 'utf-8');
+          else await removeIfExistsAsync(filePath);
+          invalidateChapterTrackCache(projectDir);
         } catch {
-          // Best-effort rollback of writing-rules.json if project.yaml sync fails
+          /* best-effort rollback */
         }
         getLogger().warn(
           { err: errMessage, projectDir },
@@ -574,7 +574,7 @@ export async function saveProjectWritingRules(
     }
 
     try {
-      (await import('../toolNotify')).notifyUI({
+      (await import('@closure/shell-core/core/toolNotify')).notifyUI({
         type: 'file:changed',
         projectPath: projectDir,
         path: `${SETTINGS_DIR}/${WRITING_RULES_FILENAME}`,
@@ -864,11 +864,12 @@ export async function saveProjectLeaderPersonaOverride(
     }
     const validated = projectLeaderPersonaOverrideSchema.parse(candidate);
     const filePath = getProjectLeaderPersonaPath(projectDir);
-    mkdirSync(path.dirname(filePath), { recursive: true });
+    await ensureDirAsync(path.dirname(filePath));
     await registerSelfWriteBestEffort(filePath);
-    atomicWriteFileSync(filePath, `${JSON.stringify(validated, null, 2)}\n`, 'utf-8');
+    await atomicWriteFileAsync(filePath, `${JSON.stringify(validated, null, 2)}\n`, 'utf-8');
+    invalidateChapterTrackCache(projectDir);
     try {
-      (await import('../toolNotify')).notifyUI({
+      (await import('@closure/shell-core/core/toolNotify')).notifyUI({
         type: 'file:changed',
         projectPath: projectDir,
         path: `${SETTINGS_DIR}/${PROJECT_LEADER_PERSONA_FILENAME}`,
@@ -948,33 +949,31 @@ function applyNaturalLanguageInstructionToRules(
     const antiCloneMode = /统一|固定排式|格式一致/.test(text)
       ? 'fixed_pattern_vary_core'
       : 'diverse_hooks';
-    const rule: VolumeChapterTitleRule = {
+    const rule: Record<string, unknown> = {
       enabled: true,
+      presetCardId: undefined,
       customRulePrompt: text.slice(0, 500),
       exampleTitles: samples,
       antiCloneMode,
     };
     if (phaseIdMatch?.[1]) {
       const pid = phaseIdMatch[1];
-      next.chapterTitlePolicy.volumeOverrides[pid] = {
-        ...next.chapterTitlePolicy.volumeOverrides[pid],
-        ...rule,
-        phaseId: pid,
-      };
+      next.chapterTitlePolicy.volumeOverrides[pid] = applyTitleRuleMutualExclusion(
+        { ...rule, phaseId: pid },
+        next.chapterTitlePolicy.volumeOverrides[pid] as unknown as Record<string, unknown>,
+      ) as unknown as VolumeChapterTitleRule;
     } else if (volMatch?.[1]) {
       const ord = parseVolumeOrdinalToken(volMatch[1]);
       const key = ord ? `vol-${ord}` : `vol-${volMatch[1]}`;
-      next.chapterTitlePolicy.volumeOverrides[key] = {
-        ...next.chapterTitlePolicy.volumeOverrides[key],
-        ...rule,
-        phaseId: key,
-        volumeLabelSnapshot: `第${volMatch[1]}卷`,
-      };
+      next.chapterTitlePolicy.volumeOverrides[key] = applyTitleRuleMutualExclusion(
+        { ...rule, phaseId: key, volumeLabelSnapshot: `第${volMatch[1]}卷` },
+        next.chapterTitlePolicy.volumeOverrides[key] as unknown as Record<string, unknown>,
+      ) as unknown as VolumeChapterTitleRule;
     } else {
-      next.chapterTitlePolicy.defaultRule = {
-        ...next.chapterTitlePolicy.defaultRule,
-        ...rule,
-      };
+      next.chapterTitlePolicy.defaultRule = applyTitleRuleMutualExclusion(
+        rule,
+        next.chapterTitlePolicy.defaultRule as unknown as Record<string, unknown>,
+      ) as unknown as VolumeChapterTitleRule;
     }
   }
 
@@ -1042,32 +1041,6 @@ function applyNaturalLanguageInstructionToRules(
   return next;
 }
 
-function normalizeVolumeTitleRuleAliases(
-  rawRule: Record<string, unknown>,
-): Record<string, unknown> {
-  const out: Record<string, unknown> = { ...rawRule };
-  if (
-    (out.customRulePrompt === undefined || out.customRulePrompt === '') &&
-    typeof out.patternInstruction === 'string' &&
-    out.patternInstruction.trim()
-  )
-    out.customRulePrompt = out.patternInstruction.trim().slice(0, 500);
-  delete out.patternInstruction;
-  return out;
-}
-function normalizeChapterTitlePolicyAliases(rawPolicy: unknown): unknown {
-  if (!isPlainObject(rawPolicy)) return rawPolicy;
-  const out: Record<string, unknown> = { ...rawPolicy };
-  if (isPlainObject(out.defaultRule))
-    out.defaultRule = normalizeVolumeTitleRuleAliases(out.defaultRule);
-  if (isPlainObject(out.volumeOverrides)) {
-    const nextOverrides: Record<string, unknown> = {};
-    for (const [key, entry] of Object.entries(out.volumeOverrides))
-      nextOverrides[key] = isPlainObject(entry) ? normalizeVolumeTitleRuleAliases(entry) : entry;
-    out.volumeOverrides = nextOverrides;
-  }
-  return out;
-}
 function normalizeAdultIntimacyAliases(rawAdult: unknown): unknown {
   if (!isPlainObject(rawAdult)) return rawAdult;
   const out: Record<string, unknown> = { ...rawAdult };
@@ -1220,26 +1193,38 @@ export const configureWritingStyleAndRulesHandler: ToolHandler = async ({
       );
       if (phaseId) {
         const prevVol = working.chapterTitlePolicy.volumeOverrides[phaseId];
-        working.chapterTitlePolicy.volumeOverrides[phaseId] = {
-          ...prevVol,
-          ...(ruleObj as Partial<VolumeChapterTitleRule>),
-          phaseId,
-          enabled: (ruleObj.enabled as boolean | undefined) ?? true,
-          exampleTitles: Array.isArray(ruleObj.exampleTitles)
-            ? (ruleObj.exampleTitles as string[])
-            : (prevVol?.exampleTitles ?? []),
-          antiCloneMode:
-            (ruleObj.antiCloneMode as VolumeChapterTitleRule['antiCloneMode'] | undefined) ??
-            prevVol?.antiCloneMode ??
-            'diverse_hooks',
-        };
+        working.chapterTitlePolicy.volumeOverrides[phaseId] = applyTitleRuleMutualExclusion(
+          {
+            ...ruleObj,
+            phaseId,
+            enabled: (ruleObj.enabled as boolean | undefined) ?? true,
+            exampleTitles: Array.isArray(ruleObj.exampleTitles)
+              ? (ruleObj.exampleTitles as string[])
+              : (prevVol?.exampleTitles ?? []),
+            antiCloneMode:
+              (ruleObj.antiCloneMode as VolumeChapterTitleRule['antiCloneMode'] | undefined) ??
+              prevVol?.antiCloneMode ??
+              'diverse_hooks',
+          },
+          prevVol as unknown as Record<string, unknown>,
+        ) as unknown as VolumeChapterTitleRule;
         explicitStyleConfigured = true;
       }
     }
+    const incomingTitlePolicy = isPlainObject(structuredPatch.chapterTitlePolicy)
+      ? structuredPatch.chapterTitlePolicy
+      : undefined;
+    if (incomingTitlePolicy) delete structuredPatch.chapterTitlePolicy;
     const candidateMerged = deepMergePlain(
       working as unknown as Record<string, unknown>,
       structuredPatch,
     );
+    if (incomingTitlePolicy) {
+      candidateMerged.chapterTitlePolicy = mergeChapterTitlePolicyPatch(
+        working.chapterTitlePolicy as unknown as Record<string, unknown>,
+        incomingTitlePolicy,
+      );
+    }
     if (typeof p.styleConfirmed === 'boolean') candidateMerged.styleConfirmed = p.styleConfirmed;
     else if (explicitStyleConfigured) candidateMerged.styleConfirmed = true;
 
@@ -1514,9 +1499,9 @@ function sanitizeBatchReviewProjectDoc(
         }
       })()
     : null;
-  const rawEpisodes = Array.isArray(doc?.episode_outlines)
-    ? (doc.episode_outlines.filter(isPlainObject) as Array<Record<string, unknown>>)
-    : [];
+  const arrOf = (v: unknown) => (Array.isArray(v) ? v.filter(isPlainObject) : []);
+  const rawEpisodes = arrOf(doc?.episode_outlines);
+  const pruneB = <T>(v: T) => (allowAdult ? v : pruneRestrictedJsonValue(v, BATCH_ADULT_PRUNE));
   const episodes: Array<Record<string, unknown>> = [];
   for (const ep of rawEpisodes) {
     const epId = typeof ep.id === 'string' ? ep.id.trim() : '';
@@ -1526,48 +1511,55 @@ function sanitizeBatchReviewProjectDoc(
       ((epId && adultEpisodeIds.has(epId)) || isRestrictedJsonRecord(ep, BATCH_ADULT_PRUNE))
     )
       continue;
-    episodes.push(!allowAdult ? pruneRestrictedJsonValue(ep, BATCH_ADULT_PRUNE) : ep);
+    episodes.push(pruneB(ep));
   }
   if (!doc) return { episodes, projectDoc: null };
   const adultSceneIds = new Set<string>();
   const sceneAnchors = new Map<string, string[]>();
   const rawSg = isPlainObject(doc.scene_graph) ? doc.scene_graph : undefined;
-  for (const rawNode of Array.isArray(rawSg?.nodes) ? rawSg.nodes : []) {
-    if (!isPlainObject(rawNode) || typeof rawNode.id !== 'string' || !rawNode.id.trim()) continue;
+  const epAcc = rawEpisodes.flatMap((ep) =>
+    typeof ep.id === 'string' && typeof ep.index === 'number'
+      ? [{ id: ep.id, index: ep.index }]
+      : [],
+  );
+  for (const rawNode of arrOf(rawSg?.nodes)) {
+    const nid = typeof rawNode.id === 'string' ? rawNode.id.trim() : '';
+    if (!nid) continue;
+    const rawSp = arrOf(rawNode.presentationSpans).map((s) => s.episodeId);
+    const rawPl =
+      isPlainObject(rawNode.placement) && Array.isArray(rawNode.placement.episodeIds)
+        ? rawNode.placement.episodeIds
+        : [];
+    const rawIds = [
+      ...resolveSceneEpisodeIds(rawNode, epAcc),
+      rawNode.episodeId,
+      ...rawSp,
+      ...rawPl,
+    ];
     const anchors = [
-      typeof rawNode.episodeId === 'string' ? rawNode.episodeId.trim() : '',
-      ...(Array.isArray(rawNode.presentationSpans)
-        ? rawNode.presentationSpans.map((s) =>
-            isPlainObject(s) && typeof s.episodeId === 'string' ? s.episodeId.trim() : '',
-          )
-        : []),
-    ].filter(Boolean);
-    sceneAnchors.set(rawNode.id.trim(), anchors);
+      ...new Set(rawIds.map((v) => (typeof v === 'string' ? v.trim() : '')).filter(Boolean)),
+    ];
+    sceneAnchors.set(nid, anchors);
     if (
       !allowAdult &&
       (anchors.some((ep) => adultEpisodeIds.has(ep)) ||
         isRestrictedJsonRecord(rawNode, BATCH_ADULT_PRUNE))
     )
-      adultSceneIds.add(rawNode.id.trim());
+      adultSceneIds.add(nid);
   }
   const adultCardIds = new Set<string>();
+  const keepCard = (raw: unknown): raw is Record<string, unknown> => {
+    if (!isPlainObject(raw)) return false;
+    const cid = typeof raw.id === 'string' ? raw.id.trim() : '';
+    if (cid && excludedCardIds.has(cid)) return false;
+    const blocked =
+      !allowAdult &&
+      (isAdultOnlyAssetCard(raw, cardSchema) || isRestrictedJsonRecord(raw, BATCH_ADULT_PRUNE));
+    if (blocked && cid) adultCardIds.add(cid);
+    return !blocked;
+  };
   const assetCards = Array.isArray(doc.asset_cards)
-    ? doc.asset_cards
-        .filter((raw): raw is Record<string, unknown> => {
-          if (!isPlainObject(raw)) return false;
-          const cid = typeof raw.id === 'string' ? raw.id.trim() : '';
-          if (cid && excludedCardIds.has(cid)) return false;
-          if (
-            !allowAdult &&
-            (isAdultOnlyAssetCard(raw, cardSchema) ||
-              isRestrictedJsonRecord(raw, BATCH_ADULT_PRUNE))
-          ) {
-            if (cid) adultCardIds.add(cid);
-            return false;
-          }
-          return true;
-        })
-        .map((c) => (!allowAdult ? pruneRestrictedJsonValue(c, BATCH_ADULT_PRUNE) : c))
+    ? doc.asset_cards.filter(keepCard).map(pruneB)
     : undefined;
   const sceneAllowed = (sceneRef: unknown): boolean => {
     const sid = typeof sceneRef === 'string' ? sceneRef.trim() : '';
@@ -1582,15 +1574,11 @@ function sanitizeBatchReviewProjectDoc(
   };
   let promiseRegistry = doc.promise_registry;
   if (isPlainObject(promiseRegistry)) {
-    const rawBeats = Array.isArray(promiseRegistry.beats)
-      ? promiseRegistry.beats.filter(isPlainObject)
-      : [];
-    const rawArr = Array.isArray(promiseRegistry.arrangements)
-      ? promiseRegistry.arrangements.filter(isPlainObject)
-      : [];
-    const rawProms = Array.isArray(promiseRegistry.promises)
-      ? promiseRegistry.promises.filter(isPlainObject)
-      : [];
+    const [rawBeats, rawArr, rawProms] = [
+      arrOf(promiseRegistry.beats),
+      arrOf(promiseRegistry.arrangements),
+      arrOf(promiseRegistry.promises),
+    ];
     const withTimeline = new Set(
       [...rawBeats, ...rawArr].map((b) => String(b.promiseId ?? '')).filter(Boolean),
     );
@@ -1604,12 +1592,8 @@ function sanitizeBatchReviewProjectDoc(
       if (allowedEpisodeIds !== null && epId && !allowedEpisodeIds.has(epId)) return false;
       return sceneAllowed(b.sceneRef);
     };
-    const beats = rawBeats
-      .filter(keepEntry)
-      .map((b) => (!allowAdult ? pruneRestrictedJsonValue(b, BATCH_ADULT_PRUNE) : b));
-    const arrangements = rawArr
-      .filter(keepEntry)
-      .map((a) => (!allowAdult ? pruneRestrictedJsonValue(a, BATCH_ADULT_PRUNE) : a));
+    const beats = rawBeats.filter(keepEntry).map(pruneB);
+    const arrangements = rawArr.filter(keepEntry).map(pruneB);
     const liveIds = new Set(
       [...beats, ...arrangements].map((b) => String(b.promiseId ?? '')).filter(Boolean),
     );
@@ -1944,7 +1928,7 @@ async function savePreAuditUncutSnapshot(
   chapterId: string,
   originalText: string,
 ): Promise<string> {
-  const { ensureOrisonGitIgnore } = await import('../../fs/localHistory');
+  const { ensureOrisonGitIgnore } = await import('@closure/storage-engine/fs/localHistory');
   ensureOrisonGitIgnore(projectDir);
   const safeStem = chapterId.replace(/[^a-zA-Z0-9_-]/g, '_');
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
@@ -1958,116 +1942,8 @@ async function savePreAuditUncutSnapshot(
   return path.posix.join(WORKSPACE_DIRECTORY_NAME, 'snapshots', 'pre_audit_uncut', fileName);
 }
 
-const AUDIT_RESCUE_LLM_TIMEOUT_MS = 25_000;
-
-function stripMarkdownWrapperFromCandidate(raw: string): string {
-  let text = raw.trim();
-  const fenced = /^```(?:markdown|md|text)?\s*\r?\n([\s\S]*?)\r?\n```\s*$/i.exec(text);
-  if (fenced) {
-    text = fenced[1]!.trim();
-  }
-  return text;
-}
-
-export function createAuditRescueCandidateGenerator(
-  projectDir: string,
-  writingRules: WritingRulesConfig,
-  effectiveRatingTrack?: EffectiveRatingTrack,
-  targetChapterId?: string,
-): (ctx: AuditRescueGenerateCandidateContext) => Promise<string> {
-  return async (ctx: AuditRescueGenerateCandidateContext): Promise<string> => {
-    try {
-      const dialogueSlot = resolveTaskModel('dialogue');
-      const extraFallbacks =
-        dialogueSlot?.keyId && dialogueSlot?.modelId
-          ? [{ ref: { keyId: dialogueSlot.keyId, modelId: dialogueSlot.modelId } }]
-          : undefined;
-
-      const targetChars = Math.max(1, Array.from(ctx.anchor.originalText).length);
-      const minChars = Math.max(1, Math.ceil(targetChars * 0.88));
-      const maxChars = Math.max(minChars, Math.floor(targetChars * 1.12));
-
-      const strategyGuide = (() => {
-        switch (ctx.strategy) {
-          case 'imagery_metaphor':
-            return '意象同构转译（保留情欲张力、人物情绪与动作节奏，将裸露直白或机审命中词替换为含蓄文学意象/体温呼吸/衣物衣料细节）';
-          case 'safe_zone_displacement':
-            return '安全锚点错位描写（将敏感触碰部位平滑错位至锁骨、腕脉、耳廓、发梢、衣襟等合法且高张力描摹锚点）';
-          case 'curtain_montage':
-            return '镜头留白与拉帘蒙太奇（以光影、雨声、灯影与余温承接情欲高潮或转场）';
-          case 'violence_sensitive_soft':
-            return '暴力血腥隐喻化柔化（保留交锋压迫感与胜负后果，剔除解剖血肉器官细节）';
-        }
-      })();
-
-      const rulesNote = writingRules.cameraDiscipline?.rhetoric?.projectCustomLexicon?.length
-        ? `\n- 避开词条：${writingRules.cameraDiscipline.rhetoric.projectCustomLexicon.slice(0, 12).join('、')}`
-        : '';
-      const systemPrompt = [
-        '你是严格忠于小说原文语境的文学微创转译助手（过审急救模式）。',
-        '必须严格遵守：',
-        '1. 仅输出替换锚点片段本身的新正文，严禁任何解释、前缀、引号包裹、Markdown 标题或寒暄。',
-        '2. 不得引入与上下文矛盾的新人物或新剧情；完整承接前文与后文的标点/人称/动作衔接。',
-        `3. 字数控制：${ctx.preserveWordCount ? `严格保持在 ${minChars}~${maxChars} 个字之间（原段约 ${targetChars} 字），绝不缩水或注水。` : '保持相近篇幅。'}`,
-        `4. 严格规避平台机审高危词与露骨词汇，采用策略：${strategyGuide}。${rulesNote}`,
-      ].join('\n');
-      const userPrompt = [
-        ctx.platformRejectionReason ? `【退稿/机审提示】${ctx.platformRejectionReason}` : '',
-        `【前文衔接（只读勿重复输出）】\n${ctx.surroundingBefore}`,
-        `【待替换敏感锚点原文（仅输出此段的改写结果）】\n${ctx.anchor.originalText}`,
-        `【后文衔接（只读勿重复输出）】\n${ctx.surroundingAfter}`,
-      ]
-        .filter(Boolean)
-        .join('\n\n');
-      const controller = new AbortController();
-      const timer = setTimeout(
-        () => controller.abort(new Error('audit-rescue candidate generation timeout')),
-        AUDIT_RESCUE_LLM_TIMEOUT_MS,
-      );
-      (timer as { unref?: () => void }).unref?.();
-      try {
-        const [{ runUnifiedSlotOneShot }, { resolveOrdinaryRunPlan }] = await Promise.all([
-          import('../../runtime/piDurable/nativeOneShotRouting'),
-          import('../../runtime/piDurable/dialogueHostRegistry'),
-        ]);
-        const runPlan = resolveOrdinaryRunPlan(projectDir);
-        const res = await runUnifiedSlotOneShot({
-          projectPath: projectDir,
-          source: 'audit-rescue',
-          invocationKey: `audit-rescue:${ctx.anchor.spanId}:${ctx.strategy}:${randomUUID()}`,
-          slotPriority: ['writer-draft', 'dialogue'],
-          fallbacks: extraFallbacks,
-          system: systemPrompt,
-          user: userPrompt,
-          temperature: 0.45,
-          maxOutputTokens: Math.max(256, Math.min(2048, targetChars * 3)),
-          effectiveRatingTrack,
-          ...(targetChapterId ? { targetChapterId } : {}),
-          tavern: { bypass: true },
-          ...(runPlan !== undefined ? { runPlan } : {}),
-          abortSignal: controller.signal,
-        });
-        const rawText = typeof res?.text === 'string' ? res.text : '';
-        if (!rawText.trim()) return '';
-        const stripped = stripMarkdownWrapperFromCandidate(rawText);
-        return sanitizePersonaQuirksFromText(stripped).text.trim();
-      } finally {
-        clearTimeout(timer);
-      }
-    } catch (err) {
-      getLogger().warn(
-        {
-          projectDir,
-          chapterId: ctx.anchor.spanId,
-          strategy: ctx.strategy,
-          err: err instanceof Error ? err.message : String(err),
-        },
-        'auditRescue: LLM candidate generation unavailable/failed → falling back to calibrated deterministic transposition',
-      );
-      return '';
-    }
-  };
-}
+import { createAuditRescueCandidateGenerator } from './auditRescueCandidateGenerator';
+export { createAuditRescueCandidateGenerator } from './auditRescueCandidateGenerator';
 
 export async function runAuditRescueForProject(
   projectDir: string,
@@ -2080,6 +1956,7 @@ export async function runAuditRescueForProject(
       guardReport: AuditRescueGuardReport;
       rescuedPreviewText: string;
       appliedToDisk: boolean;
+      revisionScope?: 'surgical' | 'whole_chapter_reshape';
     }
   | {
       ok: false;
@@ -2135,7 +2012,8 @@ export async function runAuditRescueForProject(
         code: 'DUAL_TRACK_ISOLATED',
         error: `当前轨道（${effectiveTrack.track}）禁止读取或转译成人限定章节 chapters/${request.chapterId}.md`,
       };
-    const diskChapterExists = existsSync(chapterPath);
+    const diskRawText = (await readTextOrNullAsync(chapterPath)) ?? undefined;
+    const diskChapterExists = diskRawText !== undefined;
     if ((providedManuscriptText === undefined || applyToChapter) && !diskChapterExists)
       return {
         ok: false,
@@ -2143,7 +2021,6 @@ export async function runAuditRescueForProject(
         error: `未找到章节文件 chapters/${request.chapterId}.md`,
       };
 
-    const diskRawText = diskChapterExists ? readFileSync(chapterPath, 'utf-8') : undefined;
     const chapterText =
       providedManuscriptText !== undefined &&
       (providedManuscriptText.length > 0 || !diskChapterExists)
@@ -2154,11 +2031,17 @@ export async function runAuditRescueForProject(
     const overrideOut = auditRescueRunnerOverride
       ? await auditRescueRunnerOverride({ projectDir, request, chapterText, writingRules })
       : null;
+    const normalizedRevisionScope = request.revisionScope
+      ? request.revisionScope === 'whole_chapter_reshape'
+        ? ('whole_chapter_reshape' as const)
+        : ('surgical' as const)
+      : undefined;
     const generateCandidate = createAuditRescueCandidateGenerator(
       projectDir,
       writingRules,
       effectiveTrack.track,
       request.chapterId,
+      normalizedRevisionScope,
     );
     const { anchors, candidates } =
       overrideOut ??
@@ -2295,6 +2178,7 @@ export async function runAuditRescueForProject(
       guardReport: finalGuardReport,
       rescuedPreviewText: afterText,
       appliedToDisk: didWriteToDisk,
+      ...(normalizedRevisionScope ? { revisionScope: normalizedRevisionScope } : {}),
     };
   });
 }
@@ -2344,11 +2228,12 @@ export const runAuditRescueHandler: ToolHandler = async ({
 
 // ── 7. Renderer IPC Registration (Idempotent + Main-Frame & 00000 Sandbox Guarded) ──
 
-function handleIdempotent<TArgs extends unknown[], TResult>(
-  channel: string,
-  handler: (_event: Electron.IpcMainInvokeEvent, ...args: TArgs) => TResult | Promise<TResult>,
+const ipcReg = createDomainActionRegistrar({ auth: 'optional-project-bound' });
+function handleIdempotent<A extends unknown[], R>(
+  ch: string,
+  fn: (_e: Electron.IpcMainInvokeEvent, ...a: A) => R | Promise<R>,
 ): void {
-  registerGuardedIpc(channel, { frame: 'main', idempotent: true, handler });
+  ipcReg.action<A, R>({ channel: ch, handler: ({ event }, ...a) => fn(event, ...a) });
 }
 
 export function registerWritingRulesAndBatchIpc(): void {

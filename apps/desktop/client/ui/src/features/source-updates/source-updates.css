@@ -16,11 +16,25 @@
 }
 
 .source-updates-main.closure-panel--fill {
-  flex: 1;
+  flex: 1 1 0;
   width: auto;
   min-width: 0;
   height: auto;
   margin: var(--space-2xs);
+}
+
+.source-updates-main .closure-panel__header {
+  flex-wrap: wrap;
+  row-gap: var(--space-2xs);
+  padding-block: var(--space-2xs);
+}
+
+.source-updates-main .closure-panel__actions {
+  flex-wrap: wrap;
+}
+
+.source-updates-detail-backdrop {
+  display: none;
 }
 
 .source-updates-filters.closure-panel__toolbar,
@@ -52,7 +66,18 @@
   padding: 0;
 }
 .source-updates-table {
-  min-width: 520px;
+  min-width: 0;
+  width: 100%;
+  table-layout: auto;
+}
+.source-updates-table .fui-TableCell {
+  overflow-wrap: anywhere;
+}
+.source-updates-table .source-updates-status-col {
+  width: 76px;
+  min-width: 76px;
+  white-space: nowrap;
+  overflow-wrap: normal;
 }
 .source-updates-table [data-selected="true"] {
   background: var(--colorNeutralBackground1Selected);
@@ -109,6 +134,21 @@
 }
 
 .source-updates-identity {
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.source-updates-tech-disclosure {
+  font-size: var(--fontSizeBase200);
+  margin-block-start: var(--space-2xs);
+}
+
+.source-updates-tech-code {
+  margin: 0;
+  color: var(--colorNeutralForeground3);
+  font-family: var(--fontFamilyMonospace);
+  font-size: var(--fontSizeBase100);
+  line-height: var(--lineHeightBase200);
   overflow-wrap: anywhere;
 }
 
@@ -182,12 +222,38 @@
   margin-block: var(--space-2xs);
 }
 
-@container closure-detail-host (max-width: 1100px) {
+@container closure-detail-host (min-width: 681px) and (max-width: 1100px) {
+  .source-updates-detail.source-updates-detail {
+    position: relative;
+    inset: auto;
+    z-index: auto;
+    flex: 0 0 clamp(260px, 38%, 340px);
+    width: clamp(260px, 38%, 340px);
+    max-width: 45%;
+    min-width: 0;
+  }
+
+  .source-updates-detail.source-updates-detail .closure-detail-pane__shell {
+    background-color: var(--layer-fill);
+    box-shadow: none;
+  }
+}
+
+@container closure-detail-host (max-width: 680px) {
+  .source-updates-detail-backdrop {
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: calc(var(--z-panel-overlay) - 1);
+    background: var(--overlay-backdrop);
+  }
+
   .source-updates-detail.source-updates-detail {
     position: absolute;
     inset-block: 0;
     inset-inline-end: 0;
-    z-index: 2;
+    z-index: var(--z-panel-overlay);
+    max-width: calc(100% - var(--space-xl));
     background: var(--acrylic-fallback);
     box-shadow: var(--elevation-16);
   }

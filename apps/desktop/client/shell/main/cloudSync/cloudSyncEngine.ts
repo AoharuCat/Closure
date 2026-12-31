@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import type * as C from '@closure/shared-contracts';
-import { getProjectsRoot } from '../ipc/pathGuard';
+import { getProjectsRoot } from '@closure/shell-core/core/pathGuard';
 import {
   type CloudSyncAdapterFactory,
   createCloudSyncAdapterFactory,
@@ -16,15 +16,15 @@ import {
   restoreSnapshotViaAdapter,
 } from './cloudSyncEngineHelpers';
 import * as Global from './cloudSyncGlobalService';
-import * as Merge from './cloudSyncMergeResolver';
-import type { CloudSyncDnsResolver } from './cloudSyncNetworkGuard';
-import * as Policy from './cloudSyncPolicyGuard';
+import * as Merge from '@closure/creative-domains/cloudSync/cloudSyncMergeResolver';
+import type { CloudSyncDnsResolver } from '@closure/creative-domains/cloudSync/cloudSyncNetworkGuard';
+import * as Policy from '@closure/creative-domains/cloudSync/cloudSyncPolicyGuard';
 import * as Pull from './cloudSyncPullApplier';
 import type { CloudSyncRemoteAdapter } from './cloudSyncRemoteAdapter';
-import { CloudSyncVaultStore, type StoredCloudSyncConfig } from './cloudSyncVaultStore';
+import { CloudSyncVaultStore, type StoredCloudSyncConfig } from '@closure/creative-domains/cloudSync/cloudSyncVaultStore';
 import type { GitRemoteAdapterOptions } from './gitBackend';
-import * as Tree from './portableSyncTree';
-import * as T from './types';
+import * as Tree from '@closure/creative-domains/cloudSync/portableSyncTree';
+import * as T from '@closure/creative-domains/cloudSync/types';
 
 const MAX_CAS_RETRIES = 3;
 const projectMapKey = (p: string) =>

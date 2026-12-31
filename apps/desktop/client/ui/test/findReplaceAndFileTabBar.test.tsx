@@ -164,4 +164,41 @@ describe('WP-4 FindReplaceBar, FileTabBar, EditorStatusBar & MarkdownEditor Over
     const emptyNode = container.querySelector('[data-placeholder]');
     expect(emptyNode?.getAttribute('data-placeholder')).toBe('开始写作…');
   });
+
+  it('deduplicates, reveals, saves, and closes tabs across Windows and POSIX path variants', async () => {
+    const writeFile = vi.fn(async () => true);
+    Object.defineProperty(window, 'closureDesktop', {
+      configurable: true,
+      value: { fs: { writeFile } },
+    });
+    const store = useAppStore.getState();
+    store.closeAllFiles();
+    store.openFile('C:/work/chapters/第01章.md', '第01章.md', 'body');
+    store.openFile('c:\\work\\chapters\\第01章.md', '第01章.md', 'IGNORED', {
+      reveal: { line: 4, column: 2 },
+    });
+    expect(useAppStore.getState().openFiles).toHaveLength(1);
+    expect(useAppStore.getState().activeFilePath).toBe('C:/work/chapters/第01章.md');
+    expect(useAppStore.getState().openFiles[0]).toMatchObject({
+      content: 'body',
+      reveal: { line: 4, column: 2 },
+    });
+
+    store.updateFileContent('C:\\work\\chapters\\第01章.md', 'edited');
+    expect(await store.saveFile('c:\\work\\chapters\\第01章.md')).toBe(true);
+    expect(writeFile).toHaveBeenCalledWith('C:/work/chapters/第01章.md', 'edited', 'body');
+    store.closeFile('c:\\work\\chapters\\第01章.md');
+    expect(useAppStore.getState().openFiles).toHaveLength(0);
+
+    store.openFile('chapters/第01章.md', '第01章.md', 'rel');
+    store.openFile('./chapters\\第01章.md', '第01章.md', 'IGNORED');
+    expect(useAppStore.getState().openFiles).toHaveLength(1);
+    store.closeAllFiles();
+    // renameOpenFile must normalize leading ./ and collapsed // before prefix rebasing.
+    store.openFile('./chapters//arc1/ch1.md', 'ch1.md', 'body');
+    store.renameOpenFile('chapters/arc1', 'chapters/arc2', 'arc2');
+    expect(useAppStore.getState().openFiles[0]?.path).toBe('chapters/arc2/ch1.md');
+    store.closeAllFiles();
+    Reflect.deleteProperty(window, 'closureDesktop');
+  });
 });

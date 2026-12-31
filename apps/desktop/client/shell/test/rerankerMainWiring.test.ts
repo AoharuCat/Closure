@@ -3,8 +3,8 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 import { createElectronStub, registerDefaultMainIndexStubs } from './mainIndexStubHarness';
 import path from 'node:path';
 import os from 'node:os';
-import type { RunBudgetPlanStore } from '../main/runtime/piDurable/runPlanStore';
-import type { GlobalMaterialRunBudget } from '../main/model/globalMaterialRunBudget';
+import type { RunBudgetPlanStore } from '@closure/pi-runtime-host/runtime/piDurable/runPlanStore';
+import type { GlobalMaterialRunBudget } from '@closure/pi-runtime-host/model/globalMaterialRunBudget';
 import type { createRerankAssignmentResolver } from '../main/ipc/rerankAssignmentResolver';
 import type {
   ProductionMineruSupplyResult,
@@ -24,8 +24,8 @@ import type {
   getDocumentParseIndexResources,
   withDocumentParseNativeOwnerOpening,
 } from '../main/research/documentParseService';
-import type { DocumentParseJob, DocumentParseOriginal } from '../main/research/documentParseJob';
-import type { DocumentParseArtifact } from '../main/research/documentParseArtifacts';
+import type { DocumentParseJob, DocumentParseOriginal } from '@closure/media-research/research/documentParseJob';
+import type { DocumentParseArtifact } from '@closure/media-research/research/documentParseArtifacts';
 import { DEFAULT_DOC_PARSER_V2_SETTINGS } from '@closure/shared-contracts';
 import type { IpcMainInvokeEvent } from 'electron';
 import type { EmbeddingGlobalIndexCapture } from '../main/model/embeddingSettings';
@@ -33,7 +33,7 @@ import type { EmbeddingGlobalIndexCapture } from '../main/model/embeddingSetting
 type Gate = { promise: Promise<void>; resolve(): void; reject(error: Error): void };
 type Resolver = ReturnType<typeof createRerankAssignmentResolver>;
 const fixture = await vi.hoisted(async () => {
-  const { createLocalResources } = await import('../main/runtime/localResources');
+  const { createLocalResources } = await import('@closure/shell-core/core/localResources');
   const state: {
     failAt?: string;
     userData?: string;
@@ -221,6 +221,7 @@ const fixture = await vi.hoisted(async () => {
     globalWitness,
     openGlobal,
     registerResearch: vi.fn(),
+    ipcHandlers: new Map<string, (...args: unknown[]) => unknown>(),
     readProject: vi.fn(),
     readGlobal: vi.fn(),
     indexResources: vi.fn<typeof getDocumentParseIndexResources>(),
@@ -421,6 +422,8 @@ function registerRerankerMainStubs(): void {
             },
           }),
           on: (name, cb) => fixture.state.listeners.set(name, cb),
+          ipcHandle: (ch: unknown, fn: unknown) =>
+            fixture.ipcHandlers.set(String(ch), fn as (...args: unknown[]) => unknown),
           windowLoad: fixture.windowLoad,
           quit: fixture.quit,
           exit: fixture.exit,
@@ -497,12 +500,22 @@ function registerRerankerMainStubs(): void {
       '../main/db/closureRerank': () => ({ setLocalRerankResolver: fixture.setResolver }),
       '../main/ipc/configIpc': () => ({
         registerConfigIpc: vi.fn(),
+      }),
+      '../main/config/userPreferencesStore': () => ({
         readUserPreferencesFromDisk: () => ({}),
         setUserPreferencesChangedListener: vi.fn(),
         applyResearchProxyFromDisk: vi.fn(),
+      }),
+      '../main/config/modelConfigReaders': () => ({
         readModelConfigFromDisk: () => ({ keys: [] }),
+      }),
+      '../main/config/modelConfigWriters': () => ({
         updateModelConfigFromMain: vi.fn((fn: (c: unknown) => unknown) => fn({ keys: [] })),
+      }),
+      '../main/config/configPathsAndSecrets': () => ({
         getModelDir: () => process.cwd(),
+      }),
+      '../main/config/modelSidecarConfigs': () => ({
         captureRerankAssignmentFromDisk: () => ({
           backend: fixture.state.backend,
           modelRef: { keyId: 'retained-remote', modelId: 'remote-reranker' },
@@ -535,7 +548,7 @@ function registerRerankerMainStubs(): void {
         sealMaterialResourcesForRestore: vi.fn(),
         backfillGlobalMaterials: async () => {},
       }),
-      '../main/ipc/pathGuard': () => ({
+      '../main/core/pathGuard': () => ({
         initProjectsRoot: vi.fn(),
         allowReadableStaticRoot: vi.fn(),
       }),
@@ -1021,7 +1034,6 @@ describe('Main reranker composition and shared quit barrier', () => {
     expect(fixture.quit).not.toHaveBeenCalled();
     expect(fixture.error).toHaveBeenCalled();
   });
-
   it('attempts physical close even when the installed runtime seal also rejects', async () => {
     fixture.state.supply = {
       supplied: true,
@@ -1039,7 +1051,6 @@ describe('Main reranker composition and shared quit barrier', () => {
     expect((await import('../main/index')).getMainMineruRuntime()).toBe(fixture.mineru);
     expect(fixture.closeDb).toHaveBeenCalledOnce();
   });
-
   it('preserves both the actual native failure and unconfirmed physical close in the final refusal', async () => {
     fixture.state.supply = {
       supplied: true,
@@ -1067,12 +1078,10 @@ describe('Main reranker composition and shared quit barrier', () => {
     expect((await import('../main/index')).getMainMineruRuntime()).toBe(fixture.mineru);
     expect(fixture.closeDb).toHaveBeenCalledOnce();
   });
-
   it('wraps the actual global startup opening before it is entered', async () => {
     await bootstrap();
     expect(fixture.nativeOpening).toHaveBeenCalledOnce();
   });
-
   it('still installs against the captured Core when a separate settings IPC registration fails', async () => {
     fixture.state.failAt = 'embedding-ipc';
     fixture.state.supply = {
@@ -1113,7 +1122,6 @@ describe('Main reranker composition and shared quit barrier', () => {
     fixture.state.backend = 'remote';
     expect(resolver(identity)).toBeNull();
   });
-
   it.each(['core', 'embedding-ipc', 'resource', 'ipc'])(
     'keeps the local-selected guard installed when %s initialization throws',
     async (failAt) => {
@@ -1133,7 +1141,6 @@ describe('Main reranker composition and shared quit barrier', () => {
       );
     },
   );
-
   it('keeps inference connected to the same service if resource IPC registration throws', async () => {
     fixture.state.failAt = 'ipc';
     await bootstrap();
@@ -1141,7 +1148,6 @@ describe('Main reranker composition and shared quit barrier', () => {
       fixture.resources.currentProvider,
     );
   });
-
   it('awaits active resource close before Core prepare and joins the independent native drain before final shared/SQLite close', async () => {
     fixture.state.resourceGate = deferred();
     fixture.state.hostGate = deferred();
@@ -1172,7 +1178,6 @@ describe('Main reranker composition and shared quit barrier', () => {
     expect(events.indexOf('shared.closed')).toBeLessThan(events.indexOf('core.finish'));
     expect(events.indexOf('core.finish')).toBeLessThan(events.indexOf('sqlite.closed'));
   });
-
   it.each([false, true])(
     'still attempts Core prepare after resource rejection and refuses successful finalization (prepare also fails: %s)',
     async (prepareFails) => {
@@ -1197,20 +1202,24 @@ describe('Main reranker composition and shared quit barrier', () => {
 
 describe('Main document parser ports', () => {
   function event() {
-    const frame = {};
-    return { sender: { mainFrame: frame }, senderFrame: frame };
+    const f = { isDestroyed: () => false };
+    return { sender: { id: 1, mainFrame: f, isDestroyed: () => false }, senderFrame: f };
   }
-  function activate() {
-    const callback = fixture.registerResearch.mock.calls[0]?.[0];
-    if (!callback) throw new Error('Main global activation not mounted');
-    return callback;
+  async function bootAndActivate() {
+    await bootstrap();
+    if (!fixture.registerResearch.mock.calls.length)
+      await Promise.resolve(fixture.ipcHandlers.get('research:load-config')?.(event())).catch(
+        () => {},
+      );
+    const cb = fixture.registerResearch.mock.calls[0]?.[0];
+    if (!cb) throw new Error('Main global activation not mounted');
+    return cb;
   }
   it('activates only the already-bound owner in the actual opening scope and awaits no-argument registration', async () => {
-    await bootstrap();
+    const activate = await bootAndActivate();
     expect(fixture.globalOwner.registerDocumentParser).not.toHaveBeenCalled();
     fixture.state.globalRegistrationGate = deferred();
-    const e = event(),
-      flight = activate()(e);
+    const flight = activate(event());
     expect(fixture.globalOwner.registerDocumentParser).toHaveBeenCalledExactlyOnceWith();
     let settled = false;
     void flight.then(() => {
@@ -1219,26 +1228,26 @@ describe('Main document parser ports', () => {
     await Promise.resolve();
     expect(settled).toBe(false);
     fixture.state.globalRegistrationGate.resolve();
-    const assertCurrent = await flight;
-    assertCurrent();
+    (await flight)();
     expect(fixture.globalWitness).toHaveBeenCalledWith(fixture.globalOwner.binding);
     expect(fixture.openGlobal).toHaveBeenCalledOnce();
   });
   it('never creates an absent global owner from an explicit parser action', async () => {
     fixture.state.globalOwnerMissing = true;
-    await bootstrap();
-    await expect(activate()(event())).rejects.toThrow('global-material-owner-unavailable');
+    await expect((await bootAndActivate())(event())).rejects.toThrow(
+      'global-material-owner-unavailable',
+    );
     expect(fixture.openGlobal).toHaveBeenCalledOnce();
     expect(fixture.globalOwner.registerDocumentParser).not.toHaveBeenCalled();
   });
   it.each(['frame', 'owner'] as const)(
     'rejects a changed %s across pending owner registration',
     async (changed) => {
-      await bootstrap();
+      const activate = await bootAndActivate();
       fixture.state.globalRegistrationGate = deferred();
-      const e = event(),
-        flight = activate()(e);
-      if (changed === 'frame') e.sender.mainFrame = {};
+      const e = event();
+      const flight = activate(e);
+      if (changed === 'frame') e.sender.mainFrame = { isDestroyed: () => false };
       else fixture.state.globalOwnerCurrent = false;
       fixture.state.globalRegistrationGate.resolve();
       await expect(flight).rejects.toThrow(
@@ -1247,8 +1256,7 @@ describe('Main document parser ports', () => {
     },
   );
   it('the returned real owner assertion refuses physical quit', async () => {
-    await bootstrap();
-    const guard = await activate()(event());
+    const guard = await (await bootAndActivate())(event());
     quit();
     expect(guard).toThrow('mineru-main-owner-not-current');
     await vi.waitFor(() => expect(fixture.closeDb).toHaveBeenCalledOnce());

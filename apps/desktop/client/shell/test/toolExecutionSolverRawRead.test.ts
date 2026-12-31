@@ -33,7 +33,7 @@ vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn() },
 }));
 vi.mock('../main/ipc/projectIpc', () => ({ getSenderWatchedProjectDir: () => undefined }));
-vi.mock('../main/ipc/configIpc', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({
     keys: [
       {
@@ -78,9 +78,9 @@ vi.mock('../main/runtime/piDurable/dialogueHostRegistry', () => ({
   ),
 }));
 
-import { closeDb } from '../main/db';
-import { ensureProject } from '../main/db/projectRepository';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { closeDb } from '@closure/storage-engine/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import {
   handleToolExecute,
   type ToolExecuteRequest,
@@ -91,13 +91,13 @@ import {
   readFileHandler,
   searchHandler,
 } from '../main/ipc/toolHandlers/fileHandlers';
-import { readNativeConsumedFile } from '../main/runtime/nativeConsumedFiles';
-import { captureNativeAuthorOperation } from '../main/runtime/piDurable/nativeOperation';
+import { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
+import { captureNativeAuthorOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../main/runtime/piDurable/modelsGateway';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import {
   withNativeEnhancedSolverVisibility,
   type SolverVisibility,
@@ -428,3 +428,30 @@ it.each(['before-read', 'after-read'] as const)(
   },
   60_000,
 );
+
+it('forwards target episodeId alongside expectedContextSha256 into readNativeReadContext', async () => {
+  const f = await fixture([{ toolId: 'read_file', params: { filePath: 'settings/lore.md' } }]);
+  const seenCalls: Array<{ episodeId?: string; expectedContextSha256?: string }> = [];
+  const origRead = controls.ports.readNativeReadContext!;
+  controls.ports.readNativeReadContext = async (input) => {
+    seenCalls.push({
+      episodeId: input.episodeId,
+      expectedContextSha256: input.expectedContextSha256,
+    });
+    return origRead(input);
+  };
+  await f.run(async (request) => {
+    const context = await f.readScope(request);
+    seenCalls.length = 0;
+    const scope = f.visibility(request, context);
+    return withNativeEnhancedSolverVisibility(scope, async () => {
+      const result = await handleToolExecute({ ...request, readContext: context });
+      expect(seenCalls.length).toBeGreaterThanOrEqual(1);
+      expect(seenCalls[0]).toEqual({
+        episodeId: context.target.episodeId,
+        expectedContextSha256: context.contextSha256,
+      });
+      return result;
+    });
+  });
+}, 60_000);

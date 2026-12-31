@@ -11,13 +11,13 @@ import {
   type RuntimeIncidentCategory,
   type RuntimeIncidentRecord,
 } from '@closure/shared-contracts';
-import { registerProjectDbCloseHook } from '../db/projectDatabase';
-import { getLogger } from '../logger';
+import { registerProjectDbCloseHook } from '@closure/storage-engine/db/projectDatabase';
+import { getLogger } from '@closure/shell-core/logger';
 import {
   classifyProviderFailureCategory,
   emitRuntimeIncident,
-  isLocalWriteGuardError,
-} from '../observability/incidentSink';
+  isLocalRuntimeFailureError,
+} from '@closure/shell-core/observability/incidentSink';
 import {
   createRuntimeIncidentCoordinator,
   getSharedRuntimeIncidentCoordinator,
@@ -36,9 +36,17 @@ import {
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from './showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 
 const STUB_AGENT_NAMES = new Set(['chapter-chain-dogfood', 'chapter-reextract']);
+const HARD_D_PROVIDER_CATEGORIES = new Set<string>([
+  'auth',
+  'quota',
+  'credits-exhausted',
+  'account-disabled',
+  'verification-required',
+  'network',
+]);
 
 export type ControlInquiryRunFn = (input: {
   projectPath: string;
@@ -337,22 +345,17 @@ export function installAgentIncidentBridge(
       inbox.markIncidentsReported(projectPath, incidentIds);
     },
     onDialogueStreamError: (info) => {
-      if (isLocalWriteGuardError(info.errorMessage)) return;
+      if (isLocalRuntimeFailureError(info.errorMessage)) return;
       const cat = classifyProviderFailureCategory(undefined, info.errorMessage);
-      if (cat === null) return;
-      emitRuntimeIncident({
-        ...(info.projectPath ? { projectPath: info.projectPath } : {}),
-        sessionId: info.sessionId,
-        subsystem: 'dialogue',
-        category: cat,
-        tier: 'D',
-        title: '主对话流运行中断',
-        summary: info.errorMessage,
+      if (cat === null || !HARD_D_PROVIDER_CATEGORIES.has(cat)) return;
+      inbox.recordProviderOutcome({
+        success: false,
+        errorKind: cat,
         errorMessage: info.errorMessage,
       });
     },
     onBgTaskFailed: (info) => {
-      const rawCat = isLocalWriteGuardError(info.error)
+      const rawCat = isLocalRuntimeFailureError(info.error)
         ? 'task_failed'
         : classifyProviderFailureCategory(undefined, info.error);
       if (rawCat === null) return false;

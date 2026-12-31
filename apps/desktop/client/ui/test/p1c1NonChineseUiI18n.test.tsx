@@ -16,7 +16,8 @@ import {
 } from '@closure/shared-contracts';
 import { SUPPORTED_LOCALES, loadLocale, translate } from '../src/shared/i18n/useI18n';
 import { useAppStore } from '../src/shared/store/appStore';
-import { SceneCard } from '../src/features/structure/SceneCard';
+import { useVisualStudioStore } from '../src/shared/store/visualStudioStore';
+import { StreamSceneCard } from '../src/features/structure/stream/StreamSceneCard';
 import { SceneVisualDirectorSection } from '../src/features/structure/SceneVisualDirectorSection';
 import { OutlineVisualDirectorStrip } from '../src/features/outline/OutlineVisualDirectorStrip';
 import {
@@ -156,6 +157,8 @@ beforeEach(async () => {
     },
     creativeFields: {},
     novelChapters: [],
+  });
+  useVisualStudioStore.setState({
     visualAssets: [],
     visualDirectorPolicy: 'auto_propose',
     visualDirectorPlan: null,
@@ -177,113 +180,110 @@ afterEach(() => {
 });
 
 describe('P1C1 non-Chinese UI i18n closure (zero hardcoded Chinese & zero raw *Zh leakage)', () => {
-  it('SceneCard localizes adopted & director visual badges and tooltips in en-US and ja-JP', () => {
+  it('StreamSceneCard & SceneVisualDirectorSection localize badges and tooltips in en-US and ja-JP', () => {
     const cgCandidate = makeDirectorCandidate();
+    const sceneNode = {
+      id: 'scene-s1',
+      title: 'Harbor Duel',
+      summary: 'Showdown',
+      lineTags: ['l1', 'l2'],
+      role: 'core-anchor' as const,
+      episodeId: 'ep-5',
+      storyTime: 1,
+      assetRefs: [],
+    };
+    const placement = {
+      key: 'scene-s1@ch0#conv',
+      kind: 'convergence' as const,
+      node: sceneNode,
+      chapterIndex: 0,
+      startChapterIndex: 0,
+      endChapterIndex: 1,
+      isCrossChapter: true,
+      colIndex: 0,
+      colSpan: 2,
+      lineId: 'l1',
+      allLineIds: ['l1', 'l2', 'l3'],
+      visibleLineIds: ['l1', 'l2'],
+      hiddenLineCount: 1,
+      orderInChapter: 0,
+    };
+    const makeTOr =
+      (locale: string) => (key: string, _fb: string, vars?: Record<string, string | number>) =>
+        translate(locale, key, vars);
+
     useAppStore.setState({
       resolvedLocale: 'en-US',
       creativeFields: {
         scene_graph: {
           version: 2,
           lines: [{ id: 'l1', name: 'Main', displacement: 'none', visibility: { status: 'open' } }],
-          nodes: [
-            {
-              id: 'scene-s1',
-              title: 'Harbor Duel',
-              summary: 'Showdown',
-              lineTags: ['l1'],
-              role: 'core-anchor',
-              episodeId: 'ep-5',
-              storyTime: 1,
-              assetRefs: [],
-            },
-          ],
+          nodes: [sceneNode],
           edges: [],
         },
       },
+    });
+    useVisualStudioStore.setState({
       visualAssets: [makeVisualAsset()],
       visualDirectorPlan: makeDirectorPlan([cgCandidate]),
     });
 
+    const renderSceneCard = (locale: string) => (
+      <StreamSceneCard
+        placement={placement}
+        selected={false}
+        isLinkSource={false}
+        linkModeActive={false}
+        isSingleLineMode={false}
+        showEmotion={false}
+        showValidation={false}
+        issues={[]}
+        undercurrents={[]}
+        locationNames={[]}
+        characterNames={[]}
+        isSandboxShowcase={false}
+        onSelect={vi.fn()}
+        onStartLink={vi.fn()}
+        onCompleteLink={vi.fn()}
+        tOr={makeTOr(locale)}
+      />
+    );
+
     const { container, rerender } = render(
-      <SceneCard
-        cell={{
-          nodeId: 'scene-s1',
-          lineId: 'l1',
-          colValue: 1,
-          role: 'core-anchor',
-          title: 'Harbor Duel',
-          subIndex: 0,
-        }}
-        displacement="none"
-        visibility={{ status: 'open' }}
-        showDisplacement={false}
-        showVisibility={false}
-      />,
+      <FluentProvider theme={webLightTheme}>
+        {renderSceneCard('en-US')}
+        <SceneVisualDirectorSection
+          nodeId="scene-s1"
+          episodeId="ep-5"
+          sceneTitle="Harbor Duel"
+          projectPath="C:/Synthetic/FogHarbor"
+          projectId="proj-i18n"
+        />
+      </FluentProvider>,
     );
 
-    const adoptedBadge = container.querySelector(
-      '[data-scene-visual-badge="adopted"]',
+    const card = container.querySelector('[data-node-id="scene-s1"]') as HTMLElement;
+    expect(card).not.toBeNull();
+    expect(card.textContent).not.toMatch(CJK_RE);
+    expect(card.textContent).not.toMatch(RAW_KEY_PREFIX_RE);
+    const linkBtn = container.querySelector('[data-action="stream-start-link"]') as HTMLElement;
+    expect(linkBtn.getAttribute('title')).not.toMatch(CJK_RE);
+
+    const visualBox = container.querySelector(
+      '[data-scene-detail-visual="scene-s1"]',
     ) as HTMLElement;
-    expect(adoptedBadge).not.toBeNull();
-    expect(adoptedBadge.textContent).toBe('Img');
-    expect(adoptedBadge.getAttribute('title')).toBe(
-      translate('en-US', 'structure.visualBadge.adoptedTitle'),
-    );
-    expect(adoptedBadge.getAttribute('title')).not.toMatch(CJK_RE);
+    expect(visualBox).not.toBeNull();
+    expect(visualBox.textContent).not.toMatch(CJK_RE);
+    expect(visualBox.textContent).toContain('91/100');
 
-    // Without adopted asset -> director suggestion badge shows localized rationale in title (not rationaleZh)
+    // Switch to ja-JP -> localized Japanese badges with zero raw keys
     act(() => {
-      useAppStore.setState({ visualAssets: [] });
+      useAppStore.setState({ resolvedLocale: 'ja-JP' });
     });
-    rerender(
-      <SceneCard
-        cell={{
-          nodeId: 'scene-s1',
-          lineId: 'l1',
-          colValue: 1,
-          role: 'core-anchor',
-          title: 'Harbor Duel',
-          subIndex: 0,
-        }}
-        displacement="none"
-        visibility={{ status: 'open' }}
-        showDisplacement={false}
-        showVisibility={false}
-      />,
-    );
-    const directorBadge = container.querySelector(
-      '[data-scene-visual-badge="director"]',
-    ) as HTMLElement;
-    expect(directorBadge).not.toBeNull();
-    expect(directorBadge.textContent).toBe('CG');
-    expect(directorBadge.getAttribute('title')).toContain('91/100');
-    expect(directorBadge.getAttribute('title')).not.toMatch(CJK_RE);
-
-    // Switch to ja-JP -> adopted badge uses localized Japanese short label
-    act(() => {
-      useAppStore.setState({ resolvedLocale: 'ja-JP', visualAssets: [makeVisualAsset()] });
-    });
-    rerender(
-      <SceneCard
-        cell={{
-          nodeId: 'scene-s1',
-          lineId: 'l1',
-          colValue: 1,
-          role: 'core-anchor',
-          title: 'Harbor Duel',
-          subIndex: 0,
-        }}
-        displacement="none"
-        visibility={{ status: 'open' }}
-        showDisplacement={false}
-        showVisibility={false}
-      />,
-    );
-    const jaBadge = container.querySelector('[data-scene-visual-badge="adopted"]') as HTMLElement;
-    expect(jaBadge.textContent).toBe('図');
-    expect(jaBadge.getAttribute('title')).toBe(
-      translate('ja-JP', 'structure.visualBadge.adoptedTitle'),
-    );
+    rerender(<FluentProvider theme={webLightTheme}>{renderSceneCard('ja-JP')}</FluentProvider>);
+    const jaCard = container.querySelector('[data-node-id="scene-s1"]') as HTMLElement;
+    expect(jaCard.textContent).not.toMatch(RAW_KEY_PREFIX_RE);
+    expect(translate('ja-JP', 'structure.visualBadge.adoptedShort')).toBe('図');
   });
 
   it('TrashRestoreDrawer localizes entry summaries from structured fields instead of raw entry.summaryZh', async () => {
@@ -466,7 +466,7 @@ describe('P1C1 non-Chinese UI i18n closure (zero hardcoded Chinese & zero raw *Z
     );
 
     const dialog = screen.getByTestId('prewrite-readiness-valve-modal');
-    expect(dialog.textContent).toContain('Pre-write readiness blocked: 2 item(s) not ready');
+    expect(dialog.textContent).toContain('Pre-write check incomplete: 2 item(s) pending');
     expect(dialog.textContent).toContain('card-a, card-b');
     expect(dialog.textContent).toContain('Chapter 2 has no saved prose');
     expect(dialog.textContent).not.toMatch(CJK_RE);
@@ -518,172 +518,84 @@ describe('P1C1 non-Chinese UI i18n closure (zero hardcoded Chinese & zero raw *Z
     expect(dialog.textContent).not.toMatch(RAW_KEY_PREFIX_RE);
 
     // Exhaustive check across all 20 known checkIds (17 valve + 3 IPC guard checks) in en-US and de-DE
+    const mkCheck = (
+      domain: PreWriteFailedCheck['domain'],
+      checkId: string,
+      remediationTrack: PreWriteFailedCheck['remediationTrack'] = 'requires_author_input',
+      extra: Partial<PreWriteFailedCheck> = {},
+    ): PreWriteFailedCheck => ({
+      domain,
+      checkId,
+      passed: false,
+      remediationTrack,
+      summaryZh: '中文',
+      suggestedTools: [],
+      ...(remediationTrack === 'requires_author_input' ? { authorQuestionHint: '中文提示' } : {}),
+      ...extra,
+    });
     const allChecks: PreWriteFailedCheck[] = [
-      {
-        domain: 'book_foundation',
-        checkId: 'project.document_readable',
-        passed: false,
-        remediationTrack: 'requires_author_input',
-        summaryZh: '项目设定文件缺失或无法解析（project.yaml），无法执行写前总阀门检查。',
-        suggestedTools: [],
-        authorQuestionHint: '请确认项目目录有效且 project.yaml 可读。',
-      },
-      {
-        domain: 'book_foundation',
-        checkId: 'input.valid',
-        passed: false,
-        remediationTrack: 'requires_author_input',
-        summaryZh: '写前总阀门参数校验失败：projectPath: Required',
-        suggestedTools: [],
-      },
-      {
-        domain: 'book_foundation',
-        checkId: 'project.safe_path',
-        passed: false,
-        remediationTrack: 'requires_author_input',
-        summaryZh: '项目路径安全校验失败：Path outside allowed scope: C:/evil',
-        suggestedTools: [],
-      },
-      {
-        domain: 'book_foundation',
-        checkId: 'foundation.creative_brief_core',
-        passed: false,
-        remediationTrack: 'requires_author_input',
-        summaryZh: '中文',
-        suggestedTools: [],
-        authorQuestionHint: '中文提示',
-      },
-      {
-        domain: 'book_foundation',
-        checkId: 'foundation.protagonist_card',
-        passed: false,
-        remediationTrack: 'requires_author_input',
-        summaryZh: '中文',
-        suggestedTools: [],
-        authorQuestionHint: '中文提示',
-      },
-      {
-        domain: 'book_foundation',
-        checkId: 'foundation.writing_rules_initialized',
-        passed: false,
-        remediationTrack: 'auto_remediable_by_leader',
-        summaryZh: '中文',
-        suggestedTools: [],
-      },
-      {
-        domain: 'plot_hierarchy',
-        checkId: 'plot.outline_core',
-        passed: false,
-        remediationTrack: 'requires_author_input',
-        summaryZh: '中文',
-        suggestedTools: [],
-        authorQuestionHint: '中文提示',
-      },
-      {
-        domain: 'plot_hierarchy',
-        checkId: 'plot.volume_phase_goal',
-        passed: false,
-        remediationTrack: 'requires_author_input',
-        summaryZh: '中文',
-        suggestedTools: [],
-        authorQuestionHint: '中文提示',
-      },
-      {
-        domain: 'plot_hierarchy',
-        checkId: 'plot.current_episode_substantive',
-        passed: false,
-        remediationTrack: 'requires_author_input',
-        summaryZh: '中文',
-        suggestedTools: [],
-        authorQuestionHint: '中文提示',
-      },
-      {
-        domain: 'plot_hierarchy',
-        checkId: 'plot.episode_scenes',
-        passed: false,
-        remediationTrack: 'requires_author_input',
-        summaryZh: '中文',
-        suggestedTools: [],
-        authorQuestionHint: '中文提示',
-      },
-      {
-        domain: 'plot_hierarchy',
-        checkId: 'plot.chapter_brief_goal',
-        passed: false,
-        remediationTrack: 'auto_remediable_by_leader',
-        summaryZh: '中文',
-        suggestedTools: [],
-      },
-      {
-        domain: 'plot_hierarchy',
-        checkId: 'plot.outline_mirror_fresh',
-        passed: false,
-        remediationTrack: 'auto_remediable_by_leader',
-        summaryZh: '中文',
-        suggestedTools: [],
-      },
+      ...ipcGuardChecks,
+      mkCheck('book_foundation', 'foundation.creative_brief_core'),
+      mkCheck('book_foundation', 'foundation.protagonist_card'),
+      mkCheck(
+        'book_foundation',
+        'foundation.writing_rules_initialized',
+        'auto_remediable_by_leader',
+      ),
+      mkCheck('plot_hierarchy', 'plot.outline_core'),
+      mkCheck('plot_hierarchy', 'plot.volume_phase_goal'),
+      mkCheck('plot_hierarchy', 'plot.current_episode_substantive'),
+      mkCheck('plot_hierarchy', 'plot.episode_scenes'),
+      mkCheck('plot_hierarchy', 'plot.chapter_brief_goal', 'auto_remediable_by_leader'),
+      mkCheck('plot_hierarchy', 'plot.outline_mirror_fresh', 'auto_remediable_by_leader'),
       autoCheck,
-      {
-        domain: 'entity_character_atlas',
-        checkId: 'entity.sa_character_completeness',
-        passed: false,
-        remediationTrack: 'requires_author_input',
-        summaryZh: '中文',
-        suggestedTools: [],
-        authorQuestionHint: '中文提示',
-        details: {
-          missingKeyChars: ['char-1'],
-          incompleteCharacters: [{ characterId: 'char-2', missingAnchors: ['voice'] }],
+      mkCheck(
+        'entity_character_atlas',
+        'entity.sa_character_completeness',
+        'requires_author_input',
+        {
+          details: {
+            missingKeyChars: ['char-1'],
+            incompleteCharacters: [{ characterId: 'char-2', missingAnchors: ['voice'] }],
+          },
         },
-      },
-      {
-        domain: 'entity_character_atlas',
-        checkId: 'entity.atlas_spatial_anchors',
-        passed: false,
-        remediationTrack: 'auto_remediable_by_leader',
-        summaryZh: '中文',
-        suggestedTools: [],
-        details: { workspaceInitialized: true, unboundLocations: ['loc-harbor'] },
-      },
-      {
-        domain: 'world_and_system_engine',
-        checkId: 'world.system_panel_ready',
-        passed: false,
-        remediationTrack: 'requires_author_input',
-        summaryZh: '中文',
-        suggestedTools: ['world_custom_table_update'],
-        authorQuestionHint: '中文提示',
-      },
+      ),
+      mkCheck(
+        'entity_character_atlas',
+        'entity.atlas_spatial_anchors',
+        'auto_remediable_by_leader',
+        {
+          details: { workspaceInitialized: true, unboundLocations: ['loc-harbor'] },
+        },
+      ),
+      mkCheck('world_and_system_engine', 'world.system_panel_ready', 'requires_author_input', {
+        suggestedTools: ['world_table_define', 'world_table_mutate'],
+      }),
       authorCheck,
-      {
-        domain: 'world_and_system_engine',
-        checkId: 'world.prior_chapters_derived_fresh',
-        passed: false,
-        remediationTrack: 'auto_remediable_by_leader',
-        summaryZh: '中文',
-        suggestedTools: [],
-        details: { staleChapters: [1, 2], staleSummaryIds: [], staleWorldIds: [] },
-      },
-      {
-        domain: 'pending_author_decisions',
-        checkId: 'decisions.open_story_decisions',
-        passed: false,
-        remediationTrack: 'requires_author_input',
-        summaryZh: '中文',
-        suggestedTools: [],
-        authorQuestionHint: '中文提示',
-        details: { openDecisionIds: ['dec-1'] },
-      },
-      {
-        domain: 'pending_author_decisions',
-        checkId: 'decisions.pending_workbench_drafts',
-        passed: false,
-        remediationTrack: 'requires_author_input',
-        summaryZh: '中文',
-        suggestedTools: [],
-        authorQuestionHint: '中文提示',
-        details: { pendingDraftIds: ['draft-1'] },
-      },
+      mkCheck(
+        'world_and_system_engine',
+        'world.prior_chapters_derived_fresh',
+        'auto_remediable_by_leader',
+        {
+          details: { staleChapters: [1, 2], staleSummaryIds: [], staleWorldIds: [] },
+        },
+      ),
+      mkCheck(
+        'pending_author_decisions',
+        'decisions.open_story_decisions',
+        'requires_author_input',
+        {
+          details: { openDecisionIds: ['dec-1'] },
+        },
+      ),
+      mkCheck(
+        'pending_author_decisions',
+        'decisions.pending_workbench_drafts',
+        'requires_author_input',
+        {
+          details: { pendingDraftIds: ['draft-1'] },
+        },
+      ),
     ];
     for (const locale of ['en-US', 'de-DE'] as const) {
       const t = makeT(locale);
@@ -774,6 +686,8 @@ describe('P1C1 non-Chinese UI i18n closure (zero hardcoded Chinese & zero raw *Z
 
     useAppStore.setState({
       resolvedLocale: 'en-US',
+    });
+    useVisualStudioStore.setState({
       visualDirectorPlan: plan,
       visualDirectorPolicy: 'auto_propose',
     });

@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Query, SDKUserMessage } from '@closure/claude-cli-sdk';
-import { createClaudeCodeCliAdapter } from '../main/runtime/cliBridge/claudeCode/adapter';
-import type { ClaudeProfile } from '../main/runtime/cliBridge/claudeCode/environment';
-import type { ClaudeSdk } from '../main/runtime/cliBridge/claudeCode/sdkSession';
-import { OwnedClaudeProcesses } from '../main/runtime/cliBridge/claudeCode/process';
+import { createClaudeCodeCliAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/adapter';
+import type { ClaudeProfile } from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/environment';
+import type { ClaudeSdk } from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/sdkSession';
+import { OwnedClaudeProcesses } from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/process';
 
 const { warn } = vi.hoisted(() => ({ warn: vi.fn() }));
-vi.mock('../main/logger', () => ({ getLogger: () => ({ warn }) }));
+vi.mock('@closure/shell-core/logger', () => ({ getLogger: () => ({ warn }) }));
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();

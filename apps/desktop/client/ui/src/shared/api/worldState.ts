@@ -1,7 +1,17 @@
 import type {
+  GetDriftLedgerInput,
+  GetDriftLedgerResult,
+  GetEpistemicSummaryInput,
+  ListDepictionExposureInput,
+  ListDepictionExposureResult,
+  ResetDepictionExposureInput,
+  ResetDepictionExposureResult,
+  ResetDriftLedgerInput,
+  ResetDriftLedgerResult,
   WorldCustomTableDeleteResponse,
   WorldCustomTableDetailResponse,
   WorldCustomTablesListResponse,
+  WorldEpistemicSummaryResult,
   WorldOverview,
   WorldSliceDetail,
   WorldSubjectDetail,
@@ -43,3 +53,23 @@ export const deleteWorldCustomTable = (
   projectId: string,
   tableId: string,
 ): Promise<WorldCustomTableDeleteResponse> => worldCustomTableDelete({ projectId, tableId });
+
+const listDepictionExposureRaw = bindDesktop('world', 'listDepictionExposure', UNAVAILABLE);
+const resetDepictionExposureRaw = bindDesktop('world', 'resetDepictionExposure', UNAVAILABLE);
+const getDriftLedgerRaw = bindDesktop('world', 'getDriftLedger', UNAVAILABLE);
+const resetDriftLedgerRaw = bindDesktop('world', 'resetDriftLedger', UNAVAILABLE);
+const getEpistemicSummaryRaw = bindDesktop('world', 'getEpistemicSummary', UNAVAILABLE);
+
+export const listDepictionExposure = (
+  input: ListDepictionExposureInput,
+): Promise<ListDepictionExposureResult> => listDepictionExposureRaw(input);
+export const resetDepictionExposure = (
+  input: ResetDepictionExposureInput,
+): Promise<ResetDepictionExposureResult> => resetDepictionExposureRaw(input);
+export const getDriftLedger = (input: GetDriftLedgerInput): Promise<GetDriftLedgerResult> =>
+  getDriftLedgerRaw(input);
+export const resetDriftLedger = (input: ResetDriftLedgerInput): Promise<ResetDriftLedgerResult> =>
+  resetDriftLedgerRaw(input);
+export const getEpistemicSummary = (
+  input: GetEpistemicSummaryInput,
+): Promise<WorldEpistemicSummaryResult> => getEpistemicSummaryRaw(input);

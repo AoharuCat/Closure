@@ -8,6 +8,7 @@
  * parse 拒，research §3.5）。
  */
 import { cardGroupKey, cardStatus, cardTier, typeLabelKey, type AssetCardRow } from './cardList';
+import { SettingGateBadge } from './SettingGateBadge';
 
 type Translate = (key: string, vars?: Record<string, string | number>) => string;
 
@@ -17,6 +18,12 @@ export function CardSummary({ card, t }: { card: AssetCardRow | null; t: Transla
 
   const { tier, explicit } = cardTier(card);
   const status = cardStatus(card);
+  const tOr = (key: string, fallback: string, vars?: Record<string, string | number>) => {
+    const val = t(key, vars);
+    return val === key
+      ? fallback.replace(/\{(\w+)\}/g, (_, k) => String(vars?.[k] ?? `{${k}}`))
+      : val;
+  };
 
   return (
     <div className="setting-summary">
@@ -36,6 +43,7 @@ export function CardSummary({ card, t }: { card: AssetCardRow | null; t: Transla
           {t(`settingPage.status.${status}`)}
         </span>
         {card.type.length > 0 && <span className="setting-summary-rawtype">type: {card.type}</span>}
+        <SettingGateBadge target={card.raw} variant="line" tOr={tOr} />
       </header>
 
       <div className="setting-readonly">

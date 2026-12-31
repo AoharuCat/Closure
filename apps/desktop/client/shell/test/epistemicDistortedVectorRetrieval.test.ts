@@ -43,12 +43,12 @@ vi.mock('electron', () => ({
   app: { getPath: () => userDataRef.current || os.tmpdir(), isPackaged: false },
   ipcMain: { handle: () => undefined },
 }));
-vi.mock('../main/db/projectRepository', () => ({ getProject }));
+vi.mock('@closure/storage-engine/db/projectRepository', () => ({ getProject }));
 vi.mock('../main/db/closureRetrieval', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../main/db/closureRetrieval')>();
   return { ...actual, searchClosure };
 });
-vi.mock('../main/runtime/piDurable/readContextProjectFacts', () => ({
+vi.mock('@closure/storage-engine/fs/readContextProjectFacts', () => ({
   readReadContextProjectFacts,
 }));
 vi.mock('../main/fs/sourceObserver', async (importOriginal) => {
@@ -61,8 +61,9 @@ vi.mock('../main/fs/sourceObserver', async (importOriginal) => {
     }),
   };
 });
-vi.mock('../main/ipc/showcaseExecutionPolicy', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../main/ipc/showcaseExecutionPolicy')>();
+vi.mock('@closure/shell-core/core/showcaseExecutionPolicy', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('@closure/shell-core/core/showcaseExecutionPolicy')>();
   return {
     ...actual,
     resolveProjectEffectiveRatingTrack: () => ({
@@ -81,23 +82,23 @@ vi.mock('../main/graphRag/threeWayProductionBridge', async (importOriginal) => {
   };
 });
 
-import { closeAllDbs, getDb, openManagedSqliteDatabase } from '../main/db';
+import { closeAllDbs, getDb, openManagedSqliteDatabase } from '@closure/storage-engine/db';
 import { DerivedIndexBus } from '../main/db/derivedIndexBus';
 import {
   extractDistortedBeliefsFromWorldDb,
   extractSubjectiveValueText,
   queryEpistemicBeliefVectors,
   syncEpistemicBeliefVectors,
-} from '../main/db/epistemicDistortedVectorIndex';
+} from '@closure/storage-engine/db/epistemicDistortedVectorIndex';
 import {
   closeAllProjectDbs,
   openProjectSqliteDatabase,
   PROJECT_SQLITE_TABLE_NAMES,
-} from '../main/db/projectDatabase';
-import { PROJECT_SCOPED_SQLITE_TABLES } from '../main/db/projectScopedTables';
-import { encodeFloat32Blob } from '../main/db/sharedEmbeddingCache';
-import { resetSharedThreeWayGenCacheForTest } from '../main/graphRag/threeWayGenCache';
-import { allowPath } from '../main/ipc/pathGuard';
+} from '@closure/storage-engine/db/projectDatabase';
+import { PROJECT_SCOPED_SQLITE_TABLES } from '@closure/storage-engine/db/projectScopedTables';
+import { encodeFloat32Blob } from '@closure/storage-engine/db/sharedEmbeddingCache';
+import { resetSharedThreeWayGenCacheForTest } from '@closure/storage-engine/graphRag/threeWayGenCache';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
 import { queryStoryHandler } from '../main/ipc/toolHandlers/closureHandlers';
 
 let sqliteUsable = true;

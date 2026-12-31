@@ -16,7 +16,7 @@ import {
   assertPublicHttpUrl,
   createSearchResultCache,
   urlOrigin,
-} from '../main/research/netGuard';
+} from '@closure/shell-core/research/netGuard';
 
 function expectBlocked(promise: Promise<void>, reason: string): Promise<void> {
   return promise.then(

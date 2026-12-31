@@ -7,14 +7,14 @@ import {
   createClaudeProfile,
   resolveClaudeExecutable,
   type ClaudeProfile,
-} from '../main/runtime/cliBridge/claudeCode/environment';
-import { createClaudeCodeCliAdapter } from '../main/runtime/cliBridge/claudeCode/adapter';
-import { OwnedClaudeProcesses, bounded } from '../main/runtime/cliBridge/claudeCode/process';
+} from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/environment';
+import { createClaudeCodeCliAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/adapter';
+import { OwnedClaudeProcesses, bounded } from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/process';
 import {
   createClaudeTurn,
   isolatedClaudeOptions,
   loadClaudeSdk,
-} from '../main/runtime/cliBridge/claudeCode/sdkSession';
+} from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/sdkSession';
 
 // Explicit local qualification: actual selected CLI/SDK; remote inference is a loopback fixture.
 const enabled = process.env.CLOSURE_CLAUDE_LOOPBACK_TEST === '1';

@@ -59,7 +59,7 @@ vi.mock('electron', () => ({
   app: { getPath: () => home, isPackaged: false },
   ipcMain: { handle() {} },
 }));
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn() {}, info() {}, error() {}, debug() {} }),
 }));
 vi.mock('../main/ipc/modelGatewayIpc', () => ({
@@ -71,15 +71,16 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
   },
 }));
 import { createMaterialIpcHandlers } from '../main/ipc/materialIpc';
-import { closeDb, getDb } from '../main/db';
-import { ensureProject, getProject } from '../main/db/projectRepository';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { resolveClosureDataDir } from '@closure/shell-core/bootstrap/closureUserDirs';
+import { ensureProject, getProject } from '@closure/storage-engine/db/projectRepository';
 import {
   bindGlobalMaterialOwner,
   getMaterialRow,
   upsertMaterialRow,
 } from '../main/db/materialIndexer';
-import { allowPath, issueTransientFileGrant, revokePath } from '../main/ipc/pathGuard';
-import { findMediaExecutable } from '../main/research/media/mediaProcess';
+import { allowPath, issueTransientFileGrant, revokePath } from '@closure/shell-core/core/pathGuard';
+import { findMediaExecutable } from '@closure/media-research/research/media/mediaProcess';
 import { registerMediaToolHandlers } from '../main/research/media/mediaToolHandlers';
 import type { ToolHandler } from '../main/ipc/toolHandlers/types';
 import {
@@ -88,7 +89,7 @@ import {
   MEDIA_IMAGE_MAX_OUTPUT_BYTES,
   type MediaObservation,
 } from '@closure/shared-contracts/contracts/media-evidence';
-import { LocalMediaRuntime } from '../main/research/media/localMediaRuntime';
+import { LocalMediaRuntime } from '@closure/media-research/research/media/localMediaRuntime';
 import { rmBestEffort } from './rmBestEffort';
 import { boot, mainFrame, readDb } from './piDurable/globalMaterialOwnerFixture';
 
@@ -226,9 +227,10 @@ it('normal IPC import/reingest/get/delete registers real video, dispatches by ma
 }, 180_000);
 
 it('normal authorized global subtitle import publishes independent cue effects before the prose receipt and reuses exact facts', async () => {
+  const dataDir = resolveClosureDataDir({ homedir: home });
   const roots = {
-    registryStateRoot: path.join(home, '.closure', 'data'),
-    materialsRoot: path.join(home, '.closure', 'materials'),
+    registryStateRoot: path.join(dataDir, 'data'),
+    materialsRoot: path.join(dataDir, 'materials'),
   };
   mkdirSync(roots.registryStateRoot, { recursive: true });
   const owner = await boot(roots);

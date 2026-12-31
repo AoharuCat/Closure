@@ -16,10 +16,17 @@ import {
   type StyleExemplarsMutateRequest,
   type StyleExemplarsMutateResult,
 } from '@closure/shared-contracts';
-import { buildChapterHeadings, chapterShortLabel } from '../db/chapterHeadings';
-import { getDeconJob, getDeconProduct, upsertDeconProduct } from '../db/closure-decon';
+import {
+  buildChapterHeadings,
+  chapterShortLabel,
+} from '@closure/storage-engine/db/chapterHeadings';
+import {
+  getDeconJob,
+  getDeconProduct,
+  upsertDeconProduct,
+} from '@closure/storage-engine/db/closure-decon';
 import { getMaterialRow } from '../db/materialIndexer';
-import { getProject, getProjectById } from '../db/projectRepository';
+import { getProject, getProjectById } from '@closure/storage-engine/db/projectRepository';
 import { checkDeconJobFreshness, type DeconJobDeps } from '../decon/deconJob';
 import {
   buildStyleExemplarFromManualPick,
@@ -47,12 +54,15 @@ import {
 import {
   assertSenderBoundToProject,
   resolveProjectEffectiveRatingTrack,
-} from './showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   findIntersectingBlockRange,
   mapChaptersToBlockRanges,
-} from './toolHandlers/materialParagraphMap';
-import { splitParagraphBlocks, type MaterialParagraphBlock } from './toolHandlers/materialIngest';
+} from '@closure/shell-core/core/materialParagraphMap';
+import {
+  splitParagraphBlocks,
+  type MaterialParagraphBlock,
+} from '@closure/shell-core/core/materialPaths';
 import { confirmProjectWritingStyleSync } from './toolHandlers/styleConfirmationSync';
 
 export const STYLE_EXEMPLARS_LOAD_CHANNEL = 'style-exemplars:load' as const;

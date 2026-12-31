@@ -23,14 +23,12 @@ export type WindowMaterialPreference =
   | 'simulated'
   | 'none';
 export type EffectiveWindowMaterial =
-  | 'mica'
-  | 'mica-alt'
-  | 'acrylic'
-  | 'vibrancy'
-  | 'simulated'
-  | 'none';
+  'mica' | 'mica-alt' | 'acrylic' | 'vibrancy' | 'simulated' | 'none';
 export type ThemePaletteId = 'serene' | 'sakura' | 'skyline';
 export type StreamTextEffect = 'glow' | 'ink' | 'stardust' | 'none';
+export const POST_WRITE_MODES = ['full_5axis', 'compact_budgeted'] as const;
+export type PostWriteModePreference = (typeof POST_WRITE_MODES)[number];
+export const DEFAULT_POST_WRITE_MODE: PostWriteModePreference = 'full_5axis';
 
 export type WindowMaterialState = {
   platform: string;
@@ -75,6 +73,7 @@ export type UserPreferencesConfig = {
   showTrayIcon?: boolean;
   agyAcpQuotaSaver?: boolean;
   agyAcpConservativeConcurrency?: boolean;
+  defaultPostWriteMode?: PostWriteModePreference;
 };
 
 export const WINDOW_MATERIAL_PREFERENCES: readonly WindowMaterialPreference[] = [
@@ -115,6 +114,10 @@ export function normalizeStreamTextEffect(value: unknown): StreamTextEffect {
   return typeof value === 'string' && (STREAM_TEXT_EFFECTS as readonly string[]).includes(value)
     ? (value as StreamTextEffect)
     : STREAM_TEXT_EFFECT_DEFAULT;
+}
+
+export function normalizePostWriteMode(value: unknown): PostWriteModePreference {
+  return value === 'compact_budgeted' || value === 'full_5axis' ? value : DEFAULT_POST_WRITE_MODE;
 }
 
 export function normalizeBooleanPreference(value: unknown, fallback: boolean): boolean {
@@ -194,6 +197,7 @@ export const DEFAULT_USER_PREFERENCES: UserPreferencesConfig = {
   showTrayIcon: true,
   agyAcpQuotaSaver: false,
   agyAcpConservativeConcurrency: false,
+  defaultPostWriteMode: DEFAULT_POST_WRITE_MODE,
 };
 
 export function clampInterfaceScale(value: unknown): number {

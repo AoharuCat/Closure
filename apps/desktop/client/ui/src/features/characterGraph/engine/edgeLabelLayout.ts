@@ -11,9 +11,9 @@ const MAX_OBSTACLE_CP_DIST = 320;
 const PARALLEL_STEP_PAIR = 144;
 const PARALLEL_STEP_MULTI_SPAN = 240;
 const PARALLEL_STEP_MIN = 96;
-const MAX_LABEL_TEXT_WIDTH = 118;
-const MIN_LABEL_GAP_X = 10;
-const MIN_LABEL_GAP_Y = 12;
+const MAX_LABEL_TEXT_WIDTH = 112;
+const MIN_LABEL_GAP_X = 14;
+const MIN_LABEL_GAP_Y = 18;
 const TARGET_VERTICAL_STAGGER_PADDING = 6;
 const MIN_CONTROL_WEIGHT = 0.22;
 const MAX_CONTROL_WEIGHT = 0.78;
@@ -77,7 +77,7 @@ export function estimateEdgeLabelSize(
 
   return {
     width: Math.ceil(Math.min(MAX_LABEL_TEXT_WIDTH, rawWidth) + padPerSide * 2),
-    height: hasBorderedPill ? 26 : 24,
+    height: hasBorderedPill ? 28 : 26,
   };
 }
 

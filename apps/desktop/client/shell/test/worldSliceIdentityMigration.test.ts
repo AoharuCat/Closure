@@ -1,6 +1,6 @@
 import Database from 'better-sqlite3';
 import { describe, expect, it } from 'vitest';
-import { migrateWorldSliceCompositeIdentity } from '../main/db/worldSliceIdentityMigration';
+import { migrateWorldSliceCompositeIdentity } from '@closure/storage-engine/db/worldSliceIdentityMigration';
 // 双源同构直钉：migration 内联 parseStoryTimeFromSliceId 与 repository 单源 parseEpisodeIdFromSliceId
 // 是两份 6 行镜像（本迁移不 import 那侧——import 会成环），此处 import repository 侧做同判断言；
 // migration 侧的行为面由上方「孤儿重锚」用例钉住。任一侧形态判据漂移会被这两处抓住。

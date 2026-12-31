@@ -22,8 +22,8 @@ import {
   registerCloudSyncIpc,
   registerCloudSyncMainWiring,
 } from '../../main/ipc/cloudSyncIpc';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
-import { registerShowcaseSenderProjectResolver } from '../../main/ipc/showcaseExecutionPolicy';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
+import { registerShowcaseSenderProjectResolver } from '@closure/shell-core/core/showcaseExecutionPolicy';
 import type { DomainActionLockRunner } from '../../main/security/domainAction';
 
 const { watcherHandlers, savedHandlers, toolEventHandlers, teardownHandlers } = vi.hoisted(() => ({
@@ -33,7 +33,9 @@ const { watcherHandlers, savedHandlers, toolEventHandlers, teardownHandlers } = 
   teardownHandlers: new Set<(projectPath: string, mode: 'delete' | 'rename') => void>(),
 }));
 
-vi.mock('../../main/ipc/agentIpc', () => ({ isProjectLeaderRunActive: vi.fn(() => false) }));
+vi.mock('../../main/ipc/agentIpc/runLeaseRegistry', () => ({
+  isProjectLeaderRunActive: vi.fn(() => false),
+}));
 vi.mock('../../main/fs/projectWatcher', () => ({
   registerProjectWatchObserver: vi.fn((cb) => {
     watcherHandlers.add(cb);
@@ -46,8 +48,8 @@ vi.mock('../../main/sync', () => ({
     return () => savedHandlers.delete(cb);
   }),
 }));
-vi.mock('../../main/ipc/toolNotify', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../main/ipc/toolNotify')>();
+vi.mock('@closure/shell-core/core/toolNotify', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@closure/shell-core/core/toolNotify')>();
   return {
     ...actual,
     subscribeToolEventsInternal: vi.fn((cb) => {

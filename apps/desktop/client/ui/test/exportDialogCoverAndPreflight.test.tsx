@@ -16,6 +16,7 @@ import {
   setCachedWritingRules,
 } from '../src/features/writing-rules/writingRulesApi';
 import { useAppStore, type ProjectMeta } from '../src/shared/store/appStore';
+import { useVisualStudioStore } from '../src/shared/store/visualStudioStore';
 import { useToastStore } from '../src/shared/store/toastStore';
 import { translate } from '../src/shared/i18n/useI18n';
 
@@ -186,9 +187,11 @@ describe('ExportDialog — unregistered project-cover binding & live preflight e
         },
       ],
       creativeFields: {},
+    } as never);
+    useVisualStudioStore.setState({
       visualAssets: [],
       visualProposals: [],
-    } as never);
+    });
   });
 
   afterEach(() => {
@@ -221,8 +224,10 @@ describe('ExportDialog — unregistered project-cover binding & live preflight e
         ...PROJ_BASE,
         coverImage: `${PROJ_BASE.path}/assets/images/unregistered-cover.png`,
       },
-      visualAssets: [unrelatedCoverAsset],
     } as never);
+    useVisualStudioStore.setState({
+      visualAssets: [unrelatedCoverAsset],
+    });
 
     (window as unknown as { closureDesktop?: unknown }).closureDesktop = {
       fs: {
@@ -294,8 +299,10 @@ describe('ExportDialog — unregistered project-cover binding & live preflight e
         ...PROJ_BASE,
         coverImage: `${PROJ_BASE.path}/assets/images/cover.png`,
       },
-      visualAssets: [registeredCover],
     } as never);
+    useVisualStudioStore.setState({
+      visualAssets: [registeredCover],
+    });
 
     (window as unknown as { closureDesktop?: unknown }).closureDesktop = {
       visualStudio: { exportVisualPreflight: preflightMock },

@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import type { CliTurnCallbacks, CliTurnInput } from '@closure/shared-contracts';
-import type { AgyMcpRuntime } from '../main/runtime/cliBridge/antigravityMcpRuntime';
+import type { AgyMcpRuntime } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityMcpRuntime';
 
 const state = vi.hoisted(() => ({
   full: vi.fn(),
@@ -11,14 +11,14 @@ const state = vi.hoisted(() => ({
   inputs: [] as unknown[],
   mutate: false,
 }));
-vi.mock('../main/runtime/cliBridge/antigravityAcpQualification', () => ({
+vi.mock('@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpQualification', () => ({
   qualifyInstalledAntigravityAcp: async (executable: string) => ({
     toolIsolation: 'verified' as const,
     executableVersion: '1.5.14',
     executableArtifacts: [executable],
   }),
 }));
-vi.mock('../main/runtime/cliBridge/antigravityMcpRuntime', () => ({
+vi.mock('@closure/pi-runtime-host/runtime/cliBridge/antigravityMcpRuntime', () => ({
   prepareAgyMcpRuntime: async (source: string, home: string) => ({
     executable: path.join(home, 'bridge/runtime/closure-runtime.exe'),
     directory: path.join(home, 'bridge/runtime'),
@@ -30,9 +30,9 @@ vi.mock('../main/runtime/cliBridge/antigravityMcpRuntime', () => ({
     assertCurrent: state.full,
   }),
 }));
-vi.mock('../main/runtime/cliBridge/antigravityRestrictedLaunch', async () => {
+vi.mock('@closure/pi-runtime-host/runtime/cliBridge/antigravityRestrictedLaunch', async () => {
   const { assertAgyRestrictedRelease } = await import(
-    '../main/runtime/cliBridge/agyRuntimeReleaseGuard'
+    '@closure/pi-runtime-host/runtime/cliBridge/agyRuntimeReleaseGuard'
   );
   return {
     attestAgyRuntimeAttributes: async () => {
@@ -101,11 +101,11 @@ vi.mock('../main/runtime/cliBridge/antigravityRestrictedLaunch', async () => {
 import {
   prepareAgyLaunch,
   type AgyQualifiedLaunch,
-} from '../main/runtime/cliBridge/antigravityLaunch';
+} from '@closure/pi-runtime-host/runtime/cliBridge/antigravityLaunch';
 import {
   assertAgyRestrictedRelease,
   createAgyNativeReleasePermit,
-} from '../main/runtime/cliBridge/agyRuntimeReleaseGuard';
+} from '@closure/pi-runtime-host/runtime/cliBridge/agyRuntimeReleaseGuard';
 
 let root: string;
 const launches: AgyQualifiedLaunch[] = [];

@@ -33,31 +33,30 @@ import {
 import { sourceRefSchema } from '@closure/shared-contracts/contracts/source-lifecycle';
 import { NarrativeReadScope } from '../db/narrativeReadQualification';
 import { getWorldSubject } from '../db/worldStateRepository';
-import { getDb } from '../db';
+import { getDb } from '@closure/storage-engine/db';
 import { assertQualifiedSourceReadsCurrent, qualifySource } from '../fs/sourceObserver';
-import { assertWithinProject } from '../ipc/pathGuard';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
 import {
   readAcceptedPatchTimes,
   type AcceptedPublicationReader,
 } from '../narrativeTime/acceptedPatchTimes';
 import { readPackageBOrdinalDomainRegistrations } from '../narrativeTime/packageBOrdinalDomains';
-import { readNativeChapterProjectDocumentWithSha } from '../runtime/nativeChapterSourceReceipt';
-import { readNativeConsumedFile } from '../runtime/nativeConsumedFiles';
-import { nativeSourceHash } from '../runtime/piDurable/nativeOperationTool';
+import { readNativeChapterProjectDocumentWithShaReadonly as readProjectDocReadonly } from '../runtime/nativeChapterSourceReceipt';
+import { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
+import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import {
   withNativeReadonlyConnection,
   withNativeReadonlySnapshot,
-} from '../runtime/piDurable/nativeReadonlySnapshot';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlySnapshot';
 import { AtlasReadWork } from './nativeRead';
 import { parseAtlasBindingTarget, readAtlasBindingCatalog } from './bindingTargets';
 import { manualGenerationDiagnostics } from './generation';
 import type { installAtlasNativeHost } from './nativeActions';
-
-export class AtlasSyncUnavailable extends Error {
-  constructor(readonly reason: string) {
-    super(`atlas-sync:${reason}`);
-  }
-}
+import {
+  AtlasSyncUnavailable,
+  registerPiDurableHostPorts,
+} from '@closure/shell-core/core/piDurableHostPorts';
+export { AtlasSyncUnavailable };
 export const refuseAtlasSync = (reason: string): never => {
   throw new AtlasSyncUnavailable(reason);
 };
@@ -69,7 +68,6 @@ type Installation = Pick<
 >;
 type Original = Awaited<ReturnType<Installation['openAuthoredRead']>>;
 const same = (a: unknown, b: unknown) => nativeSourceHash(a) === nativeSourceHash(b);
-
 /**
  * The automatic lane supports bounded local adopted additions (`design_revision`) as well as
  * qualified `story_change` mutations (`update_object_state`, `update_connection_condition`,
@@ -96,7 +94,6 @@ export function atlasSyncAdditionDiagnostics(
   const location = ownValue(workspace.objects, locationObjectId);
   if (!location || location.adoption !== 'adopted') return reject('location-unavailable');
   if (location.locks?.length) return reject('author-lock');
-
   const within = (id: string): boolean => {
     const visited = new Set<string>();
     while (id !== locationObjectId) {
@@ -119,7 +116,6 @@ export function atlasSyncAdditionDiagnostics(
     }
     return true;
   };
-
   if (command.intent === 'story_change') {
     if (!command.eventRef || !command.qualificationRef)
       return reject(
@@ -188,7 +184,6 @@ export function atlasSyncAdditionDiagnostics(
     }
     return manualGenerationDiagnostics(workspace, command);
   }
-
   if (
     command.intent !== 'design_revision' ||
     command.eventRef ||
@@ -201,7 +196,6 @@ export function atlasSyncAdditionDiagnostics(
     command.preconditions.length !== command.deltas.length
   )
     return reject('unsupported-command');
-
   const seen = new Set<string>();
   for (const delta of command.deltas) {
     if (delta.op !== 'put' || !['objects', 'connections', 'features'].includes(delta.collection))
@@ -498,7 +492,7 @@ export async function qualifyAtlasSyncSource(input: {
   const subject = row && work.read(() => getWorldSubject(installation.projectId, row.subject_id));
   if (!subject || subject.type !== 'location' || subject.sourceCardId !== selection.locationId)
     return refuseAtlasSync('canonical-location-subject');
-  const doc = work.read(() => readNativeChapterProjectDocumentWithSha(original.projectPath));
+  const doc = work.read(() => readProjectDocReadonly(original.projectPath));
   const card = assetCardsSchema.parse(doc.doc.asset_cards).find((card) => {
     work.charge('visitedNodes');
     return card.id === selection.locationId && card.type === 'location';
@@ -610,10 +604,7 @@ export async function qualifyAtlasSyncSource(input: {
           work.read(() => getWorldSubject(installation.projectId, subject.id)),
           subject,
         ) ||
-        !same(
-          work.read(() => readNativeChapterProjectDocumentWithSha(original.projectPath)).source,
-          doc.source,
-        )
+        !same(work.read(() => readProjectDocReadonly(original.projectPath)).source, doc.source)
       )
         return refuseAtlasSync('source-map-changed');
     });
@@ -761,3 +752,12 @@ export function parseAtlasSyncRawOutput(
     return refuseAtlasSync('raw-result-inconsistent');
   return raw;
 }
+registerPiDurableHostPorts({
+  atlas: {
+    atlasSyncBytesHash: atlasSyncBytesHash as never,
+    captureAtlasSyncCoverage: captureAtlasSyncCoverage as never,
+    parseAtlasSyncRawOutput: parseAtlasSyncRawOutput as never,
+    refuseAtlasSync: refuseAtlasSync as never,
+    qualifyAtlasSyncSource: qualifyAtlasSyncSource as never,
+  },
+});

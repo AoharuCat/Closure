@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { nativeConsumedFileStateSchema } from './nativeConsumedFiles';
+import { nativeConsumedFileStateSchema } from '@closure/storage-engine/fs/nativeConsumedFiles';
 
 export const sha256 = z.string().regex(/^[a-f0-9]{64}$/);
 export const creativeSourceSchema = z
@@ -92,7 +92,7 @@ const targetSchema = z.discriminatedUnion('kind', [
 export const nativeChapterSourceMutationSchema = z
   .object({
     version: z.literal(1),
-    targets: z.array(targetSchema).min(1).max(32),
+    targets: z.array(targetSchema).min(1).max(512),
   })
   .strict()
   .superRefine((mutation, ctx) => {

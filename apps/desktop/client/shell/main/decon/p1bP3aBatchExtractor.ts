@@ -7,8 +7,8 @@ import {
   type Material,
 } from '@closure/shared-contracts';
 import type { MaterialParagraphBlock } from '../ipc/toolHandlers/materialIngest';
-import { getLogger } from '../logger';
-import { DECON_ACP_CHUNK_MAX_UTF8_BYTES, isDeconSlotAntigravityAcp } from './deconAcpBudget';
+import { getLogger } from '@closure/shell-core/logger';
+import { DECON_ACP_CHUNK_MAX_UTF8_BYTES, isDeconSlotAntigravityAcp } from '@closure/creative-domains/decon/deconAcpBudget';
 import {
   DECON_P1B_P3A_BATCH_SYSTEM_PROMPT,
   buildBatchPrevWindow,
@@ -18,7 +18,7 @@ import {
   verifyBatchChapterPair,
   type BatchPairStatsDelta,
   type DeconBatchPolicy,
-} from './deconBatchPlan';
+} from '@closure/creative-domains/decon/deconBatchPlan';
 import {
   DeconBudgetReservationGate,
   resolveEffectiveDeconConcurrency,
@@ -26,7 +26,7 @@ import {
   type DeconUnitExecContext,
 } from './deconConcurrencyPool';
 import { createDeconAvalancheBreaker, type sleepWithDeconAbort } from './deconErrorClassifier';
-import { parseJsonObjectSlice, type DeconGenerateText } from './deconLlmCore';
+import { parseJsonObjectSlice, type DeconGenerateText } from '@closure/creative-domains/decon/deconLlmCore';
 import { seedPendingDeconPassUnits } from './deconPassUnitRunner';
 import {
   DeconJobGoneError,

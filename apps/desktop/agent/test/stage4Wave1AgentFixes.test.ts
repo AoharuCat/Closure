@@ -7,7 +7,7 @@ import {
   dispatchEpisodePlannerTool,
   dispatchStoryPlannerTool,
 } from '../src/tool/dispatch-planners';
-import type { SkillExecutorRef } from '../src/tool/types';
+import type { SkillExecutorRef } from '../src/types';
 
 const tempDirs: string[] = [];
 afterEach(() => {

@@ -92,9 +92,9 @@ Bevor ein Hunderttausend-Wörter-Exposé entsteht, prüfe in drei Schritten, ob 
 
 - **Typische Absage-Muster vs. vertragsreife Neufassung**:
   - ❌ *Enzyklopädie-Schöpfungsstart*: *„Der Azurkontinent teilt sich in neun Provinzen und vier Meere; vor dreitausend Jahren tobte der Unsterblichen-Dämonen-Krieg…“* → Leser springt nach 10 Sekunden ab.
-  - ✅ *Notlage-Direkteinstieg*: *„Noch ehe der geplatzte Alchemieofen abgekühlt war, schlug der Buchhalter Shen Yan den Schuldschein auf die Brust — drei niedere Geiststeine vor Einbruch der Dunkelheit, sonst geht es morgen als Schuldsklave in die Schwarzmine.“* (Ort, Stand, Countdown und Handlungsziel in einem Schlag).
+  - ✅ *Notlage-Direkteinstieg*: *„Noch ehe der geplatzte Alchemieofen abgekühlt war, schlug der Buchhalter Han Shi den Schuldschein auf die Brust — drei niedere Geiststeine vor Einbruch der Dunkelheit, sonst geht es morgen als Schuldsklave in die Schwarzmine.“* (Ort, Stand, Countdown und Handlungsziel in einem Schlag).
   - ❌ *Aufwach-Routine-Start*: *„Morgensonne fiel in die Mietwohnung; der Protagonist streckte sich, putzte die Zähne und dachte an die letzten zehn Jahre zurück…“*
-  - ✅ *Interessenkonflikt-Start*: *„‚Unterschreib den Verzicht auf die Aktienoptionen, dann gibt es zum Jahresende ein B.‘ Die Klimaanlage im Konferenzraum schnitt wie Eis; Lin Mo starrte auf den Füller des Justiziars und öffnete am Handy die gestern Nacht gesicherten Scheinrechnungen des Zulieferers.“*
+  - ✅ *Interessenkonflikt-Start*: *„‚Unterschreib den Verzicht auf die Aktienoptionen, dann gibt es zum Jahresende ein B.‘ Die Klimaanlage im Konferenzraum schnitt wie Eis; Zheng Yang starrte auf den Füller des Justiziars und öffnete am Handy die gestern Nacht gesicherten Scheinrechnungen des Zulieferers.“*
 - **Fünf-Varianten-Eröffnungsarena**:
   Vor Festlegung von Kap. 1 in einem Zug **5 orthogonale Einstiege** (Bereich 2–10) samt übergreifender anti cliche blacklist erzeugen und per Bradley-Terry-Blindvergleich bewerten oder kombinieren:
   1. **Krisen-Direktschnitt**: Einstieg mitten im Countdown, Schuldeneintreiben oder der Verfolgung;

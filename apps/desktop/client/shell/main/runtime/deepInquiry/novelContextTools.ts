@@ -1,5 +1,10 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import {
+  readBufferOrNullAsync,
+  readTextOrNullAsync,
+} from '@closure/storage-engine/fs/asyncAtomicFs';
+import { readProjectDocumentRecordSync } from '@closure/storage-engine/sync/projectShardedReader';
 import path from 'node:path';
 import * as yaml from 'yaml';
 import {
@@ -51,34 +56,33 @@ import {
 } from '../../db/closureRetrieval';
 import { searchCraft } from '../../db/closureCraftRetrieval';
 import { queryApprovedCraftTerms } from '../../db/closureCraftTermRepository';
-import { queryDeconReportSummaries } from '../../db/closure-decon';
-import { formatDeconCanonSearchLines } from './deconCanonSearchSummary';
-import { getProject } from '../../db/projectRepository';
-import { getDb, isDbOpen } from '../../db';
-import { listLatestArcSummaries } from '../../db/arcSummaryRepository';
-import { readFeedbackLedger } from '../../db/feedbackLedgerRepository';
-import { listChapterArchives } from '../../db/projectLedgerEvents';
+import { queryDeconReportSummaries } from '@closure/storage-engine/db/closure-decon';
+import { formatDeconCanonSearchLines } from '@closure/creative-domains/runtime/deepInquiry/deconCanonSearchSummary';
+import { getProject } from '@closure/storage-engine/db/projectRepository';
+import { getDb, isDbOpen } from '@closure/storage-engine/db';
+import { readFeedbackLedger } from '@closure/storage-engine/db/feedbackLedgerRepository';
+import { listChapterArchives } from '@closure/storage-engine/db/projectLedgerEvents';
 import { searchRelations } from '../../db/relationRetrieval';
-import { getCustomWorldTable, listCustomWorldTables } from '../../db/worldCustomTablesRepository';
+import {
+  getCustomWorldTable,
+  listCustomWorldTables,
+} from '@closure/storage-engine/db/worldCustomTablesRepository';
 import {
   listActorAgendaClocks,
   listCausalRipples,
   listFactionWorldClocks,
   listWorldSimPatches,
 } from '../../db/worldSimV2Repository';
-import { resolveRetrievalNames } from '../../db/retrievalIdentity';
-import { RetrievalQuerySession } from '../../db/retrievalQuerySession';
+import { resolveRetrievalNames } from '@closure/storage-engine/db/retrievalIdentity';
+import { RetrievalQuerySession } from '@closure/storage-engine/db/retrievalQuerySession';
 import { findEvidenceMatch } from '../../db/retrievalEvidenceAssembly';
 import {
   NarrativeReadScope,
   stripAdultFieldsFromAssetCard,
   type CoveredNarrativeEntry,
 } from '../../db/narrativeReadQualification';
-import { readCardSchemaOptionalSync } from '../../ipc/toolHandlers/cardSchemaAndGraphHandlers';
-import {
-  craftCatalogReadHandler,
-  craftDocReadHandler,
-} from '../../ipc/toolHandlers/closureCraftHandlers';
+import { readCardSchemaOptionalSync } from '@closure/storage-engine/db/cardSchemaReader';
+import { craftCatalogReadHandler, craftDocReadHandler } from '../../db/closureCraftReadService';
 import {
   listResearchCacheEntries,
   searchResearchCachePool,
@@ -87,7 +91,10 @@ import { docPageImage, docRead, loadProjectDocuments } from './pageIndexTools';
 import { webFetchCleanForInquiry, webSearchForInquiry } from './searchAcquireTools';
 import { withSdkNwmStoryChannel } from '../../graphRag/query';
 import type { SdkNwmRetrievalSelection } from '../../graphRag/retrieval';
-import type { RerankEvidence, RerankRequestIdentity } from '../../model/localReranker/types';
+import type {
+  RerankEvidence,
+  RerankRequestIdentity,
+} from '@closure/shell-core/model/localReranker/types';
 import type { ToolHandlerContext } from '../../ipc/toolHandlers/types';
 import {
   buildWorldSnapshotCheckpointed,
@@ -96,30 +103,27 @@ import {
   listWorldSlices,
   listWorldSubjects,
 } from '../../db/worldStateRepository';
-import { decodeFileToUtf8 } from '../../fs/decodeText';
-import { assertWithinProject } from '../../ipc/pathGuard';
+import { decodeFileToUtf8 } from '@closure/storage-engine/fs/decodeText';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../../ipc/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   isRestrictedJsonRecord,
   stripRestrictedTextBlocks,
-} from '../../ipc/toolHandlers/restrictedBlockSanitizer';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
 import {
   DeepInquirySqliteStore,
   getDeepInquiryStore,
   hasInquiryDbOnDisk,
   isDeepInquiryStoreOpen,
-} from './sqliteStore';
+} from '@closure/creative-domains/runtime/deepInquiry/sqliteStore';
 
 const ALLOWED_CHAPTER_IDS_MAX = CLOSURE_CHAPTER_IDS_MAX;
 
 export type NwmCognitiveDomain =
-  | 'public_canon'
-  | 'character_belief'
-  | 'unspoken_subtext'
-  | 'author_hidden_truth';
+  'public_canon' | 'character_belief' | 'unspoken_subtext' | 'author_hidden_truth';
 
 export interface NovelTemporalContextInput extends DeepInquiryScopedTrackInput {
   readonly projectPath: string;
@@ -437,17 +441,12 @@ function parseChapterFrontmatterMeta(rawMarkdown: string): {
 }
 
 function readProjectYamlSafe(root: string): Record<string, unknown> | undefined {
-  const yamlPath = path.join(root, 'project.yaml');
-  if (!existsSync(yamlPath)) return undefined;
-  try {
-    assertWithinProject(root, yamlPath);
-    const parsed = yaml.parse(decodeFileToUtf8(readFileSync(yamlPath)));
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : undefined;
-  } catch {
-    return undefined;
-  }
+  return (
+    readProjectDocumentRecordSync(root, {
+      decodeNonUtf8: true,
+      assertPath: (filePath) => assertWithinProject(root, filePath),
+    }) ?? undefined
+  );
 }
 
 export function resolveDeepInquiryAllowAdult(
@@ -1725,14 +1724,8 @@ export function queryDeepInquiryCurvesContext(
   const maxItems = Math.max(1, Math.min(20, options?.maxItems ?? 6));
 
   try {
-    const yamlPath = path.join(root, 'project.yaml');
-    if (!existsSync(yamlPath)) return { items, lines, isolatedCount };
-    assertWithinProject(root, yamlPath);
-    const parsed = yaml.parse(decodeFileToUtf8(readFileSync(yamlPath)));
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      return { items, lines, isolatedCount };
-    }
-    const doc = parsed as Record<string, unknown>;
+    const doc = readProjectYamlSafe(root);
+    if (!doc) return { items, lines, isolatedCount };
     const gate = createTemporalGate({
       allowedChapterIds: options?.allowedChapterIds,
       cutoffOrder: options?.cutoffOrder,
@@ -1984,8 +1977,7 @@ export const DEEP_INQUIRY_ADMITTED_READONLY_TOOL_IDS = [
 ] as const;
 
 export type DeepInquiryReadonlyToolId =
-  | UnifiedRetrievalToolId
-  | (typeof DEEP_INQUIRY_EXTENDED_READONLY_TOOL_IDS)[number];
+  UnifiedRetrievalToolId | (typeof DEEP_INQUIRY_EXTENDED_READONLY_TOOL_IDS)[number];
 
 const DEEP_INQUIRY_ADMITTED_READONLY_SET = new Set<string>(DEEP_INQUIRY_ADMITTED_READONLY_TOOL_IDS);
 
@@ -2673,17 +2665,18 @@ export async function executeDeepInquiryReadonlyRetrievalTool(
 
       if (mode === 'memory') {
         const memoryPath = path.join(root, 'story-memory.yaml');
-        if (existsSync(memoryPath)) {
-          try {
-            assertWithinProject(root, memoryPath);
-            const rawMem = decodeFileToUtf8(readFileSync(memoryPath));
+        try {
+          assertWithinProject(root, memoryPath);
+          const rawBuf = await readBufferOrNullAsync(memoryPath);
+          if (rawBuf !== null) {
+            const rawMem = decodeFileToUtf8(rawBuf);
             if (filterItemPov('story-memory.yaml', rawMem)) {
               extraLines.push(`### story-memory.yaml（只读）\n${rawMem.slice(0, 24_000)}`);
               extraCount += 1;
             }
-          } catch {
-            // Ignore malformed story-memory.yaml
           }
+        } catch {
+          // Ignore malformed story-memory.yaml
         }
       }
     }
@@ -2797,7 +2790,8 @@ export async function executeDeepInquiryReadonlyRetrievalTool(
         }
         try {
           assertWithinProject(root, visibleEp.fullPath);
-          const raw = readFileSync(visibleEp.fullPath, 'utf8');
+          const raw = await readTextOrNullAsync(visibleEp.fullPath);
+          if (raw === null) continue;
           const { body, isAdultOnly } = parseChapterFrontmatterMeta(raw);
           if (!allowAdult && isAdultOnly) {
             filteredAdultCount += 1;
@@ -3332,27 +3326,6 @@ export async function executeDeepInquiryReadonlyRetrievalTool(
           plotLines.push(`- **[arc_registry]** ${text.slice(0, 800)}`);
           itemsCount += 1;
         }
-      }
-    }
-
-    if (
-      (mode === 'arc' || mode === 'arc_summary' || mode === 'bundle') &&
-      projectId &&
-      isDbOpen()
-    ) {
-      try {
-        const arcSummaries = listLatestArcSummaries(projectId);
-        for (const arcSum of arcSummaries.slice(0, limit)) {
-          const text = JSON.stringify(arcSum);
-          if (!filterItemPov(arcSum.arcRef ?? 'arc_summary', text)) {
-            isolatedAuthorSecretCount += 1;
-            continue;
-          }
-          plotLines.push(`- **[arc_summary ${arcSum.arcRef ?? ''}]** ${text.slice(0, 1000)}`);
-          itemsCount += 1;
-        }
-      } catch {
-        // Uninitialized arc summary table degrades cleanly.
       }
     }
 

@@ -9,15 +9,15 @@ import {
   type VisualDirectorPolicy,
   type VisualProductionPlan,
 } from '@closure/shared-contracts';
-import { getProjectById, SHOWCASE_SANDBOX_PROJECT_ID } from '../db/projectRepository';
-import { VisualDirectorEngine } from '../imageStudio/visualDirectorEngine';
-import { getLogger } from '../logger';
-import { assertSafePath, assertStrictlyInside } from './pathGuard';
 import {
-  asRecord,
-  extractProjectDirFromReq,
-  normalizeVisualPathKey,
-} from './visualDirectorAuthHelpers';
+  getProjectById,
+  SHOWCASE_SANDBOX_PROJECT_ID,
+} from '@closure/storage-engine/db/projectRepository';
+import { VisualDirectorEngine } from '@closure/media-research/imageStudio/visualDirectorEngine';
+import { getLogger } from '@closure/shell-core/logger';
+import { assertSafePath, assertStrictlyInside } from '@closure/shell-core/core/pathGuard';
+import { asRecord, extractProjectDirFromReq } from './visualDirectorAuthHelpers';
+import { normalizeVisualPathKey } from '@closure/media-research/imageStudio/visualDualTrackGuard';
 
 export interface ShowcaseDirectorSeedBundle {
   readonly policy: VisualDirectorPolicy;

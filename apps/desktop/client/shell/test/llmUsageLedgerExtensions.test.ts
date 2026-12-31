@@ -18,7 +18,9 @@ vi.mock('node:os', async (importOriginal) => {
 vi.mock('electron', () => ({
   app: { getPath: () => TEST_HOME, isPackaged: false },
 }));
-vi.mock('../main/graphRag/generationRepository', () => ({ initSdkNwmGenerationSchema: () => {} }));
+vi.mock('@closure/storage-engine/graphRag/generationRepository', () => ({
+  initSdkNwmGenerationSchema: () => {},
+}));
 vi.mock('../main/db/vectorIntegration', () => ({ initVectorProjection: () => {} }));
 vi.mock('../main/ipc/toolHandlers/materialIngest', () => ({
   materialIdFor: () => {
@@ -26,8 +28,8 @@ vi.mock('../main/ipc/toolHandlers/materialIngest', () => ({
   },
 }));
 
-import { closeDb, getDb } from '../main/db/index';
-import { ensureLlmUsageLedgerExtendedColumns } from '../main/db/llmUsageLedgerMigration';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { ensureLlmUsageLedgerExtendedColumns } from '@closure/storage-engine/db/llmUsageLedgerMigration';
 import {
   clearLedger,
   insertUsageLog,
@@ -35,7 +37,7 @@ import {
   usageByChainSince,
   usageByChapterSince,
   usageByProjectSince,
-} from '../main/db/llmUsageLedgerRepository';
+} from '@closure/storage-engine/db/llmUsageLedgerRepository';
 
 let sqliteUsable = true;
 try {

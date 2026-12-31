@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { SdkNwmCallbackResult, SdkNwmCommand, SourceRef } from '@closure/shared-contracts';
-import { SdkNwmRuntime, type SdkNwmOperationAuthority } from '../main/graphRag/runtime';
+import {
+  EmbeddedSqliteGraphRuntime as SdkNwmRuntime,
+  type SdkNwmOperationAuthority,
+} from '@closure/storage-engine/graphRag/embeddedSqliteRuntime';
 
 function deferred<T>() {
   let resolve!: (value: T) => void;

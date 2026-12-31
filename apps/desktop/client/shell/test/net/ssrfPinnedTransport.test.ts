@@ -6,8 +6,8 @@ import {
   adaptUndiciDispatcherForRuntimeFetch,
   createPinnedHttpsRequestTransport,
   createSsrfGuardedFetch,
-} from '../../main/net/ssrfPinnedTransport';
-import { createScopedMcpFetch, McpNetworkError } from '../../main/mcp/scopedFetch';
+} from '@closure/shell-core/net/ssrfPinnedTransport';
+import { createScopedMcpFetch, McpNetworkError } from '@closure/pi-runtime-host/mcp/scopedFetch';
 
 afterEach(() => {
   vi.restoreAllMocks();

@@ -40,23 +40,21 @@ vi.mock('electron', () => ({
   app: { getPath: () => `${process.cwd()}/test-tmp-user-data` },
 }));
 
-import {
-  _setModelConfigDirForTest,
-  readModelConfigFromDisk,
-  registerConfigIpc,
-} from '../main/ipc/configIpc';
+import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
+import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
+import { registerConfigIpc } from '../main/ipc/configIpc';
 import {
   _setGatewayRetryPolicyForTest,
   handleGenerateText,
   handleGenerateTextStream,
   resolveModel,
 } from '../main/ipc/modelGatewayIpc';
-import { _resetBreakerForTest } from '../main/ipc/circuitBreaker';
+import { _resetBreakerForTest } from '@closure/shell-core/ipc/circuitBreaker';
 import {
   setClientIdentityVersionsForTest,
   resetClientIdentityVersionsForTest,
 } from '../main/ipc/clientIdentity';
-import { realKeyIdOf } from '../main/runtime/piDurable/modelsGateway';
+import { realKeyIdOf } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import { apiKeyEntrySchema, modelConfigSchema } from '@closure/shared-contracts';
 import { ProtocolHttpError } from '@closure/model-protocols';
 

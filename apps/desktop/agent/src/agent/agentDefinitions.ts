@@ -38,8 +38,6 @@ export const M2_IN_CHAIN_LOOP_NODE_IDS = [
 ] as const;
 
 export const M2_SPECIALIST_LOOP_ROLES = [
-  'arc-audit-agent',
-  'arc-audit',
   'director-agent',
   'director',
   'ripple-diagnosis-agent',
@@ -73,6 +71,7 @@ export const M2_STRICT_ONESHOT_ROLES = [
 export const M2_ZERO_TOOL_ISOLATED_ROLES = [
   'style-analyzer-agent',
   'style-analyzer',
+  'macro-prose-reader-judge',
   'decon',
   'p4Style',
   'decon-p4-style',

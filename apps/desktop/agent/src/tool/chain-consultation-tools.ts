@@ -4,7 +4,6 @@ import path from 'node:path';
 import { z } from 'zod';
 import {
   ALL_CORE_READONLY_TOOL_IDS,
-  ALL_DEEP_INQUIRY_TOOL_IDS,
   UNIFIED_RETRIEVAL_TOOL_IDS,
   resolveModelFamily,
   resolveModelInfo,
@@ -18,13 +17,46 @@ import {
 } from './dispatch-researcher';
 import { COUNCIL_MEMBER_ROLE, COUNCIL_SCENE_TAG, buildCouncilMemberVars } from './dispatch-council';
 import type { ChapterConsultationMode, ChapterImportanceAssessment } from './batch-signals';
-import { CHAIN_CONSULTATION_TOOL_IDS, classifyTool } from '../runtime/toolPolicy';
+import { CHAIN_CONSULTATION_TOOL_IDS } from '../runtime/toolPolicy';
 import { listModelPools, resolveTaskModel } from '../runtime/taskModelRouting';
 import { isAbortError } from '../nodes/llm-node';
 import { logger } from '../logger';
 import type { ExplicitChildInvokeOptions, ToolContext } from '../types';
+import {
+  CHAIN_CONSULTATION_DEFAULT_TIMEOUT_MS,
+  CHAIN_CONSULTATION_HARD_CAPS,
+  DEFAULT_COUNCIL_PERSPECTIVES,
+  GOLDEN_OPENING_COUNCIL_PERSPECTIVES,
+  POSTWRITE_CONSULTATION_LIMITS,
+  PREWRITE_CONSULTATION_LIMITS,
+  buildCouncilMemberDisciplineNote,
+  combineAbortSignals,
+  createStageTimeoutSignal,
+  detectGoldenOpeningConsultation,
+  parseCouncilMemberLines,
+  raceWithAbort,
+  resolveConsultationStageBudget,
+  sanitizeConsultationChildTools,
+  synthesizePlotCouncilResolution,
+  throwIfSignalAborted,
+  type CouncilMemberDigest,
+  type CouncilPerspectiveSpec,
+  type PrewriteConsultationPhaseLabel,
+} from './chainConsultationGuards';
 
-export { CHAIN_CONSULTATION_TOOL_IDS };
+export {
+  CHAIN_CONSULTATION_DEFAULT_TIMEOUT_MS,
+  CHAIN_CONSULTATION_HARD_CAPS,
+  CHAIN_CONSULTATION_TOOL_IDS,
+  GOLDEN_OPENING_COUNCIL_PERSPECTIVES,
+  POSTWRITE_CONSULTATION_LIMITS,
+  PREWRITE_CONSULTATION_LIMITS,
+  detectGoldenOpeningConsultation,
+  sanitizeConsultationChildTools,
+  synthesizePlotCouncilResolution,
+  type CouncilMemberDigest,
+  type CouncilPerspectiveSpec,
+};
 
 export const CHAIN_RESEARCHER_ROLE = 'chain-researcher' as const;
 export const CHAIN_COUNCIL_MEMBER_ROLE = 'chain-council-member' as const;
@@ -36,49 +68,8 @@ export const DEFAULT_CHAIN_CONSULTATION_LIMITS = {
   maxResearchCalls: 12,
   maxCouncilCalls: 8,
   maxCouncilMembers: 3,
-  maxRounds: 60,
+  maxRounds: CHAIN_CONSULTATION_HARD_CAPS.researchMaxRounds,
 } as const;
-
-const FORBIDDEN_CONSULTATION_CHILD_TOOLS = new Set<string>([
-  ...CHAIN_CONSULTATION_TOOL_IDS,
-  ...ALL_DEEP_INQUIRY_TOOL_IDS,
-  'dispatch_researcher',
-  'dispatch_story_planner',
-  'dispatch_episode_planner',
-  'dispatch_council_member',
-  'workbench_plan_discussion',
-  'dispatch_style_analyzer',
-  'spawn_agent',
-  'spawn_agent_bg',
-  'ask_author',
-  'present_result',
-  'end_methodology',
-  'skill',
-  'write_chapter',
-  'research_media_candidate',
-  'browser_start',
-  'browser_action',
-  'browser_observe',
-  'browser_list',
-  'browser_close',
-]);
-
-function isForbiddenConsultationChildTool(toolId: string): boolean {
-  if (FORBIDDEN_CONSULTATION_CHILD_TOOLS.has(toolId)) return true;
-  if (toolId.startsWith('dispatch_') || toolId.startsWith('deep_inquiry_')) return true;
-  return classifyTool(toolId) !== 'read';
-}
-
-export function sanitizeConsultationChildTools(toolIds: readonly string[]): string[] {
-  const seen = new Set<string>();
-  const clean: string[] = [];
-  for (const id of toolIds) {
-    if (!id || seen.has(id) || isForbiddenConsultationChildTool(id)) continue;
-    seen.add(id);
-    clean.push(id);
-  }
-  return clean;
-}
 
 /**
  * 链内静默研究员（chain-researcher）物理收紧工具白名单：
@@ -108,8 +99,7 @@ export interface ChainConsultationBudget {
 }
 
 export type ChainConsultationChildRole =
-  | typeof CHAIN_RESEARCHER_ROLE
-  | typeof CHAIN_COUNCIL_MEMBER_ROLE;
+  typeof CHAIN_RESEARCHER_ROLE | typeof CHAIN_COUNCIL_MEMBER_ROLE;
 
 export interface ChainConsultationChildRunArgs {
   role: typeof RESEARCHER_ROLE | typeof COUNCIL_MEMBER_ROLE;
@@ -188,9 +178,11 @@ export function createChainConsultationBudget(
         rec?.maxCouncilMembers,
         DEFAULT_CHAIN_CONSULTATION_LIMITS.maxCouncilMembers,
       ),
-    maxRounds:
+    maxRounds: Math.min(
+      CHAIN_CONSULTATION_HARD_CAPS.researchMaxRounds,
       overrides?.maxRounds ??
-      normalizeLimitInt(rec?.maxRounds, DEFAULT_CHAIN_CONSULTATION_LIMITS.maxRounds),
+        normalizeLimitInt(rec?.maxRounds, DEFAULT_CHAIN_CONSULTATION_LIMITS.maxRounds),
+    ),
   };
 }
 
@@ -228,47 +220,6 @@ export async function readChapterConsultationMode(
     // Missing or malformed settings file falls back cleanly to auto.
   }
   return 'auto';
-}
-
-function combineAbortSignals(
-  a: AbortSignal,
-  b?: AbortSignal,
-): { signal: AbortSignal; cleanup: () => void } {
-  if (!b || a === b) return { signal: a, cleanup: () => {} };
-  if (typeof AbortSignal.any === 'function') {
-    return { signal: AbortSignal.any([a, b]), cleanup: () => {} };
-  }
-  const controller = new AbortController();
-  const forward = (src: AbortSignal) => {
-    if (!controller.signal.aborted) controller.abort(src.reason);
-  };
-  if (a.aborted) {
-    forward(a);
-    return { signal: controller.signal, cleanup: () => {} };
-  }
-  if (b.aborted) {
-    forward(b);
-    return { signal: controller.signal, cleanup: () => {} };
-  }
-  const onA = () => forward(a);
-  const onB = () => forward(b);
-  a.addEventListener('abort', onA, { once: true });
-  b.addEventListener('abort', onB, { once: true });
-  return {
-    signal: controller.signal,
-    cleanup: () => {
-      a.removeEventListener('abort', onA);
-      b.removeEventListener('abort', onB);
-    },
-  };
-}
-
-function throwIfSignalAborted(signal: AbortSignal): void {
-  if (signal.aborted) {
-    throw signal.reason instanceof Error
-      ? signal.reason
-      : new DOMException('chain consultation aborted', 'AbortError');
-  }
 }
 
 const NON_TEXT_MODEL_ID_PATTERN =
@@ -340,6 +291,8 @@ export interface ChainDeepResearchInput {
   knownFacts?: string;
   constraints?: string;
   focus?: 'canon' | 'realia' | 'continuity' | 'psychology' | 'suspense' | 'general';
+  maxRounds?: number;
+  timeoutMs?: number;
 }
 
 export interface ChainDeepResearchOutcome {
@@ -379,9 +332,19 @@ export async function executeChainDeepResearch(
       error: `禁止会诊套娃（consultDepth=${activeCtx.consultDepth}）：链内子角色不可再次发起深度研究或剧情议会。`,
     };
   }
-  const { signal, cleanup } = combineAbortSignals(activeCtx.abort, localAbort);
+  const { signal: parentSignal, cleanup: cleanupParent } = combineAbortSignals(
+    activeCtx.abort,
+    localAbort,
+  );
+  const { effectiveMaxRounds, effectiveTimeoutMs } = resolveConsultationStageBudget(
+    'research',
+    activeCtx.budget.maxRounds,
+    input.maxRounds,
+    input.timeoutMs,
+  );
+  const stageTimeout = createStageTimeoutSignal(parentSignal, effectiveTimeoutMs);
   try {
-    throwIfSignalAborted(signal);
+    throwIfSignalAborted(parentSignal);
     if (activeCtx.budget.researchCalls >= activeCtx.budget.maxResearchCalls) {
       return {
         ok: false,
@@ -396,9 +359,10 @@ export async function executeChainDeepResearch(
     activeCtx.budget.researchCalls += 1;
     activeCtx.syncBudgetArtifact?.();
 
+    const softWarnRound = Math.max(1, effectiveMaxRounds - 1);
     const silenceConstraint = [
       input.constraints?.trim() ?? '',
-      `【链内静默只读研究铁律】最多 ${activeCtx.budget.maxRounds} 轮检索；严禁向作者提问或阻塞等人工回答；严禁调用写工具或再次发起会诊；优先使用 6 大统一只读门面（recall_story/read_chapters/inspect_world/inspect_plot/inspect_atlas/search_craft）与必要外部研究工具查清因果后直接输出精炼事实备忘。`,
+      `【链内静默只读研究铁律】最多 ${effectiveMaxRounds} 轮检索（第 ${softWarnRound} 轮起请立即收口总结，严禁拖延超时）；严禁向作者提问或阻塞等人工回答；严禁调用写工具或再次发起会诊；优先并行批量使用 6 大统一只读门面与必要外部研究工具查清因果后直接输出精炼事实备忘。`,
     ]
       .filter(Boolean)
       .join('\n');
@@ -414,20 +378,23 @@ export async function executeChainDeepResearch(
 
     const childCtx: ChainConsultationContext = {
       ...activeCtx,
-      abort: signal,
+      abort: stageTimeout.signal,
       consultDepth: activeCtx.consultDepth + 1,
       activeConsultationRole: CHAIN_RESEARCHER_ROLE,
     };
 
     const result = await withChainConsultationContext(childCtx, () =>
-      activeCtx.runChildAgent({
-        role: RESEARCHER_ROLE,
-        operationRole: CHAIN_RESEARCHER_ROLE,
-        vars: { brief: briefText },
-        allowedTools: CHAIN_RESEARCHER_ALLOWED_TOOLS,
-        maxRounds: activeCtx.budget.maxRounds,
-        abort: signal,
-      }),
+      raceWithAbort(
+        activeCtx.runChildAgent({
+          role: RESEARCHER_ROLE,
+          operationRole: CHAIN_RESEARCHER_ROLE,
+          vars: { brief: briefText },
+          allowedTools: CHAIN_RESEARCHER_ALLOWED_TOOLS,
+          maxRounds: effectiveMaxRounds,
+          abort: stageTimeout.signal,
+        }),
+        stageTimeout.signal,
+      ),
     );
 
     return {
@@ -440,72 +407,33 @@ export async function executeChainDeepResearch(
   } catch (err) {
     activeCtx.budget.researchCalls = Math.max(0, activeCtx.budget.researchCalls - 1);
     activeCtx.syncBudgetArtifact?.();
-    if (isAbortError(err) || signal.aborted) throw err;
+    if (parentSignal.aborted || (isAbortError(err) && !stageTimeout.didTimeout())) throw err;
+    const isTimeout = stageTimeout.didTimeout();
     logger.warn(
-      { episodeId: activeCtx.episodeId, err: err instanceof Error ? err.message : String(err) },
-      'chain-consultation: chain-researcher degraded non-fatal failure',
+      {
+        episodeId: activeCtx.episodeId,
+        ...(isTimeout ? { timeoutMs: effectiveTimeoutMs } : {}),
+        err: err instanceof Error ? err.message : String(err),
+      },
+      isTimeout
+        ? 'chain-consultation: chain-researcher hit stage wall-clock timeout; degrading non-fatal'
+        : 'chain-consultation: chain-researcher degraded non-fatal failure',
     );
     return {
       ok: false,
       budgetUsed: activeCtx.budget.researchCalls,
       budgetLimit: activeCtx.budget.maxResearchCalls,
-      code: 'research_execution_failed',
-      error: err instanceof Error ? err.message : String(err),
+      code: isTimeout ? 'research_timeout' : 'research_execution_failed',
+      error: isTimeout
+        ? `链内深度研究达到阶段超时上限（${effectiveTimeoutMs}ms），已降级跳过并继续写作。`
+        : err instanceof Error
+          ? err.message
+          : String(err),
     };
   } finally {
-    cleanup();
+    stageTimeout.cleanup();
+    cleanupParent();
   }
-}
-
-export interface CouncilPerspectiveSpec {
-  perspective: string;
-  instruction: string;
-}
-
-const DEFAULT_COUNCIL_PERSPECTIVES: readonly CouncilPerspectiveSpec[] = [
-  {
-    perspective: '戏剧张力与节奏掌控',
-    instruction:
-      '聚焦本章戏剧冲突是否足够锐利、高信息差压迫感是否到位、推进与留白节奏是否张弛有度，直指平庸套路并给出可落笔的增强建议。',
-  },
-  {
-    perspective: '人物心理与潜台词',
-    instruction:
-      '聚焦涉事角色在各自信息与创伤约束下的真实心理动机、潜台词反差、情绪递进与人设自洽（防 OOC、防降智、防模板化说教）。',
-  },
-  {
-    perspective: '逻辑自洽与时间线线索',
-    instruction:
-      '聚焦前后伏笔、因果证据链、时间线顺序、空间可达性与角色认知隔离（防吃书、防全知泄密、保悬疑推理公平线索）。',
-  },
-];
-
-/** Wave 8 P0-09：黄金前三章开篇专项会诊三席视角（取代查不存在前文的 continuity 视角）。 */
-export const GOLDEN_OPENING_COUNCIL_PERSPECTIVES: readonly CouncilPerspectiveSpec[] = [
-  {
-    perspective: '开篇前 1000 字抓力与核心卖点首秀',
-    instruction:
-      '聚焦开篇前 1000 字能否迅速抛出切身危机/强悬念/高代入情境，核心卖点与预期钩子是否可视化落地（用事件与感官展示而非口号），以及章末留存钩是否够狠。',
-  },
-  {
-    perspective: '防设定百科开场与信息投喂节奏',
-    instruction:
-      '严查是否存在「设定说明书式开局 / 大段背景科普 / 世界观独白灌水 / 慢热铺垫」，强制把世界规则与金手指代价融进主角动作、冲突与五感交互，做到边打边立世界观。',
-  },
-  {
-    perspective: '具名人物预算控制（≤ 5 人）与主角立钩',
-    instruction:
-      '严查前 3 章出场具名人物是否超载（严控具名人物 ≤ 5 人，点名可降格为无名群演或职称代称的背景人物以防读者记忆过载），同时核查主角核心欲望、鲜明反差与即时行动动机是否立住。',
-  },
-];
-
-export interface CouncilMemberDigest {
-  perspective: string;
-  direction?: string;
-  reasoning?: string;
-  elaboration?: string;
-  raw: string;
-  modelRef?: ModelRef;
 }
 
 export interface ChainPlotCouncilInput {
@@ -514,6 +442,10 @@ export interface ChainPlotCouncilInput {
   instruction?: string;
   memberCount?: number;
   perspectives?: readonly CouncilPerspectiveSpec[];
+  maxRounds?: number;
+  timeoutMs?: number;
+  disableToolsWhenMemoSufficient?: boolean;
+  hasResearchMemo?: boolean;
 }
 
 export interface ChainPlotCouncilOutcome {
@@ -526,57 +458,6 @@ export interface ChainPlotCouncilOutcome {
   nestedConsultationRejected?: boolean;
   code?: string;
   error?: string;
-}
-
-function parseCouncilMemberLines(
-  perspective: string,
-  raw: string,
-  modelRef?: ModelRef,
-): CouncilMemberDigest {
-  const dirMatch = raw.match(/(?:^|\n)\s*方向[：:]\s*(.+)/);
-  const reasonMatch = raw.match(
-    /(?:^|\n)\s*理由[：:]\s*([^\n]+(?:\n(?!\s*(?:方向|展开)[：:])[^\n]+)*)/,
-  );
-  const elabMatch = raw.match(
-    /(?:^|\n)\s*展开[：:]\s*([^\n]+(?:\n(?!\s*(?:方向|理由)[：:])[^\n]+)*)/,
-  );
-  return {
-    perspective,
-    ...(dirMatch?.[1]?.trim() ? { direction: dirMatch[1].trim() } : {}),
-    ...(reasonMatch?.[1]?.trim() ? { reasoning: reasonMatch[1].trim() } : {}),
-    ...(elabMatch?.[1]?.trim() ? { elaboration: elabMatch[1].trim() } : {}),
-    raw: raw.trim(),
-    ...(modelRef ? { modelRef } : {}),
-  };
-}
-
-export function synthesizePlotCouncilResolution(
-  topic: string,
-  opinions: readonly CouncilMemberDigest[],
-): string {
-  const lines: string[] = [
-    '《议会会诊决议》',
-    `- 会诊议题：${topic.trim()}`,
-    `- 参会席位：共 ${opinions.length} 席只读多视角联合会诊`,
-    '',
-  ];
-  for (let i = 0; i < opinions.length; i++) {
-    const op = opinions[i]!;
-    const modelNote = op.modelRef ? `（${op.modelRef.modelId}）` : '';
-    lines.push(`### 席位 ${i + 1} · ${op.perspective}${modelNote}`);
-    if (op.direction) lines.push(`- 方向：${op.direction}`);
-    if (op.reasoning) lines.push(`- 理由：${op.reasoning}`);
-    if (op.elaboration) lines.push(`- 执行细节：${op.elaboration}`);
-    if (!op.direction && !op.reasoning) {
-      lines.push(`- 意见摘要：${op.raw.slice(0, 600)}`);
-    }
-    lines.push('');
-  }
-  const actionPoints = opinions
-    .map((o, i) => `(${i + 1}) [${o.perspective}] ${o.direction ?? o.raw.slice(0, 140)}`)
-    .join('；');
-  lines.push(`- 综合执行收束：写作与终审须同时兼顾以上三视角关键锚点——${actionPoints}`);
-  return lines.join('\n');
 }
 
 export async function executeChainPlotCouncil(
@@ -604,9 +485,19 @@ export async function executeChainPlotCouncil(
       error: `禁止会诊套娃（consultDepth=${activeCtx.consultDepth}）：链内子角色不可再次召开剧情议会或深度研究。`,
     };
   }
-  const { signal, cleanup } = combineAbortSignals(activeCtx.abort, localAbort);
+  const { signal: parentSignal, cleanup: cleanupParent } = combineAbortSignals(
+    activeCtx.abort,
+    localAbort,
+  );
+  const { effectiveMaxRounds, effectiveTimeoutMs } = resolveConsultationStageBudget(
+    'council',
+    activeCtx.budget.maxRounds,
+    input.maxRounds,
+    input.timeoutMs,
+  );
+  const stageTimeout = createStageTimeoutSignal(parentSignal, effectiveTimeoutMs);
   try {
-    throwIfSignalAborted(signal);
+    throwIfSignalAborted(parentSignal);
     if (activeCtx.budget.councilCalls >= activeCtx.budget.maxCouncilCalls) {
       return {
         ok: false,
@@ -647,46 +538,57 @@ export async function executeChainPlotCouncil(
 
     const childCtx: ChainConsultationContext = {
       ...activeCtx,
-      abort: signal,
+      abort: stageTimeout.signal,
       consultDepth: activeCtx.consultDepth + 1,
       activeConsultationRole: CHAIN_COUNCIL_MEMBER_ROLE,
     };
 
+    const zeroToolFastPath =
+      input.disableToolsWhenMemoSufficient === true && effectiveMaxRounds <= 1;
+    const memberTools = zeroToolFastPath ? [] : CHAIN_COUNCIL_MEMBER_ALLOWED_TOOLS;
     const settled = await withChainConsultationContext(childCtx, () =>
       Promise.allSettled(
         specs.map((spec, idx) => {
           const instruction = [
             spec.instruction,
             input.instruction?.trim() ?? '',
-            `【链内静默只读纪律】仅可使用 6 个只读检索门面（最多 ${activeCtx.budget.maxRounds} 轮），严禁调用写工具、提问或再次派发会诊；直接按「方向/理由/展开」格式给出独立真实判断。`,
+            buildCouncilMemberDisciplineNote(
+              effectiveMaxRounds,
+              zeroToolFastPath,
+              input.hasResearchMemo ?? true,
+            ),
           ]
             .filter(Boolean)
             .join('\n');
-          return activeCtx
-            .runChildAgent({
-              role: COUNCIL_MEMBER_ROLE,
-              operationRole: CHAIN_COUNCIL_MEMBER_ROLE,
-              chainConsultationMember: true,
-              vars: buildCouncilMemberVars(topicWithContext, spec.perspective, instruction),
-              allowedTools: CHAIN_COUNCIL_MEMBER_ALLOWED_TOOLS,
-              maxRounds: activeCtx.budget.maxRounds,
-              abort: signal,
-              ...(modelOverrides[idx] ? { modelOverride: modelOverrides[idx] } : {}),
-              sceneTag: COUNCIL_SCENE_TAG,
-            })
-            .then((res) => parseCouncilMemberLines(spec.perspective, res.content, res.modelRef));
+          return raceWithAbort(
+            activeCtx
+              .runChildAgent({
+                role: COUNCIL_MEMBER_ROLE,
+                operationRole: CHAIN_COUNCIL_MEMBER_ROLE,
+                chainConsultationMember: true,
+                vars: buildCouncilMemberVars(topicWithContext, spec.perspective, instruction),
+                allowedTools: memberTools,
+                maxRounds: effectiveMaxRounds,
+                abort: stageTimeout.signal,
+                ...(modelOverrides[idx] ? { modelOverride: modelOverrides[idx] } : {}),
+                sceneTag: COUNCIL_SCENE_TAG,
+              })
+              .then((res) => parseCouncilMemberLines(spec.perspective, res.content, res.modelRef)),
+            stageTimeout.signal,
+          );
         }),
       ),
     );
 
-    throwIfSignalAborted(signal);
+    throwIfSignalAborted(parentSignal);
+    const isTimeout = stageTimeout.didTimeout();
     const opinions: CouncilMemberDigest[] = [];
     let firstNonAbortError: unknown;
     for (const item of settled) {
       if (item.status === 'fulfilled') {
         if (item.value.raw.trim().length > 0) opinions.push(item.value);
       } else {
-        if (isAbortError(item.reason)) throw item.reason;
+        if (isAbortError(item.reason) && !isTimeout) throw item.reason;
         firstNonAbortError ??= item.reason;
       }
     }
@@ -694,16 +596,33 @@ export async function executeChainPlotCouncil(
     if (opinions.length === 0) {
       activeCtx.budget.councilCalls = Math.max(0, activeCtx.budget.councilCalls - 1);
       activeCtx.syncBudgetArtifact?.();
+      if (isTimeout) {
+        logger.warn(
+          { episodeId: activeCtx.episodeId, timeoutMs: effectiveTimeoutMs },
+          'chain-consultation: chain-council-member hit stage wall-clock timeout; degrading non-fatal',
+        );
+      }
       return {
         ok: false,
         budgetUsed: activeCtx.budget.councilCalls,
         budgetLimit: activeCtx.budget.maxCouncilCalls,
-        code: 'council_no_valid_opinions',
-        error:
-          firstNonAbortError instanceof Error
+        code: isTimeout ? 'council_timeout' : 'council_no_valid_opinions',
+        error: isTimeout
+          ? `剧情议会达到阶段超时上限（${effectiveTimeoutMs}ms），已降级跳过并继续写作。`
+          : firstNonAbortError instanceof Error
             ? firstNonAbortError.message
             : '议会成员均未返回有效意见。',
       };
+    }
+    if (isTimeout) {
+      logger.warn(
+        {
+          episodeId: activeCtx.episodeId,
+          timeoutMs: effectiveTimeoutMs,
+          opinions: opinions.length,
+        },
+        'chain-consultation: chain-council-member partially timed out; keeping completed opinions',
+      );
     }
 
     return {
@@ -716,45 +635,33 @@ export async function executeChainPlotCouncil(
   } catch (err) {
     activeCtx.budget.councilCalls = Math.max(0, activeCtx.budget.councilCalls - 1);
     activeCtx.syncBudgetArtifact?.();
-    if (isAbortError(err) || signal.aborted) throw err;
+    if (parentSignal.aborted || (isAbortError(err) && !stageTimeout.didTimeout())) throw err;
+    const isTimeout = stageTimeout.didTimeout();
     logger.warn(
-      { episodeId: activeCtx.episodeId, err: err instanceof Error ? err.message : String(err) },
-      'chain-consultation: chain-council-member degraded non-fatal failure',
+      {
+        episodeId: activeCtx.episodeId,
+        ...(isTimeout ? { timeoutMs: effectiveTimeoutMs } : {}),
+        err: err instanceof Error ? err.message : String(err),
+      },
+      isTimeout
+        ? 'chain-consultation: chain-council-member hit stage wall-clock timeout; degrading non-fatal'
+        : 'chain-consultation: chain-council-member degraded non-fatal failure',
     );
     return {
       ok: false,
       budgetUsed: activeCtx.budget.councilCalls,
       budgetLimit: activeCtx.budget.maxCouncilCalls,
-      code: 'council_execution_failed',
-      error: err instanceof Error ? err.message : String(err),
+      code: isTimeout ? 'council_timeout' : 'council_execution_failed',
+      error: isTimeout
+        ? `剧情议会达到阶段超时上限（${effectiveTimeoutMs}ms），已降级跳过并继续写作。`
+        : err instanceof Error
+          ? err.message
+          : String(err),
     };
   } finally {
-    cleanup();
+    stageTimeout.cleanup();
+    cleanupParent();
   }
-}
-
-const GOLDEN_OPENING_REASON_RE = /^golden-opening-first-3(?:\(index=(\d+)\))?/;
-
-export function detectGoldenOpeningConsultation(
-  assessment: Pick<ChapterImportanceAssessment, 'reasons'>,
-  episodeIndex?: number,
-): { isGoldenOpening: boolean; episodeIndex?: number } {
-  if (typeof episodeIndex === 'number' && episodeIndex >= 0 && episodeIndex <= 2) {
-    return { isGoldenOpening: true, episodeIndex };
-  }
-  for (const reason of assessment.reasons) {
-    const match = GOLDEN_OPENING_REASON_RE.exec(reason);
-    if (match) {
-      const parsedIdx = match[1] !== undefined ? Number(match[1]) : undefined;
-      return {
-        isGoldenOpening: true,
-        ...(parsedIdx !== undefined && Number.isInteger(parsedIdx)
-          ? { episodeIndex: parsedIdx }
-          : {}),
-      };
-    }
-  }
-  return { isGoldenOpening: false };
 }
 
 export async function runPreWriteImportanceConsultation(args: {
@@ -766,15 +673,27 @@ export async function runPreWriteImportanceConsultation(args: {
   episodeIndex?: number;
   coreSellingPoint?: string;
   namedCharacterAuditSummary?: string;
+  researchTimeoutMs?: number;
+  councilTimeoutMs?: number;
+  fallbackContextSummary?: string;
+  onPhase?: (phase: PrewriteConsultationPhaseLabel) => void;
   ctx: ChainConsultationContext;
 }): Promise<string | null> {
   if (!args.assessment.autoTriggered) return null;
+  args.onPhase?.('prewrite-director');
   const targetLabel = args.chapterTitle
     ? `${args.episodeId}（${args.chapterTitle}）`
     : args.episodeId;
   const triggerReasons = args.assessment.reasons.join('、');
   const goldenOpening = detectGoldenOpeningConsultation(args.assessment, args.episodeIndex);
-
+  const researchCap = {
+    maxRounds: PREWRITE_CONSULTATION_LIMITS.researchMaxRounds,
+    timeoutMs: args.researchTimeoutMs ?? PREWRITE_CONSULTATION_LIMITS.researchTimeoutMs,
+  };
+  const councilCap = {
+    maxRounds: PREWRITE_CONSULTATION_LIMITS.councilMaxRounds,
+    timeoutMs: args.councilTimeoutMs ?? PREWRITE_CONSULTATION_LIMITS.councilTimeoutMs,
+  };
   const researchContextLines = [
     args.goal ? `本章目标：${args.goal}` : '',
     args.coreSellingPoint ? `核心卖点：${args.coreSellingPoint}` : '',
@@ -784,6 +703,7 @@ export async function runPreWriteImportanceConsultation(args: {
     args.sceneSummary ? `场次概览：${args.sceneSummary}` : '',
   ].filter(Boolean);
 
+  args.onPhase?.('prewrite-research');
   const researchResult = goldenOpening.isGoldenOpening
     ? await executeChainDeepResearch(
         {
@@ -795,6 +715,7 @@ export async function runPreWriteImportanceConsultation(args: {
           constraints:
             '仅查 creative_brief、开篇大纲/集纲、主角与开篇出场人物卡及必要开篇设定；第 1 章禁止空查历史章节摘要或历史伏笔库。',
           focus: 'canon',
+          ...researchCap,
         },
         args.ctx,
       )
@@ -803,49 +724,54 @@ export async function runPreWriteImportanceConsultation(args: {
           question: `写前深度查证高难/重要章 ${targetLabel}（触发等级=${args.assessment.level}，命中信号：${triggerReasons}）：请核查本章涉及的既有前文因果、关键人物过往承诺/认知隔离边界、未回收伏笔与核心设定约束。`,
           context: researchContextLines.join('\n'),
           focus: 'continuity',
+          ...researchCap,
         },
         args.ctx,
       );
 
-  const councilResult = goldenOpening.isGoldenOpening
-    ? await executeChainPlotCouncil(
-        {
-          topic: `黄金前三章开篇专项会诊 · ${targetLabel}（等级：${args.assessment.level}；命中：${triggerReasons}）`,
-          draftExcerpt: [
-            args.goal ? `本章目标：${args.goal}` : '',
-            args.coreSellingPoint ? `核心卖点：${args.coreSellingPoint}` : '',
-            args.namedCharacterAuditSummary
-              ? `具名人物预算审计：${args.namedCharacterAuditSummary}`
-              : '',
-            args.sceneSummary ? `场次规划：\n${args.sceneSummary}` : '',
-            researchResult.ok && researchResult.memo
-              ? `链内研究员开篇专项查证备忘：\n${researchResult.memo.slice(0, 3000)}`
-              : '',
-          ]
-            .filter(Boolean)
-            .join('\n\n'),
-          instruction:
-            '按黄金前三章四维铁律给出可直接落笔的执行决议：① 开篇前 1000 字抓力与即时切身冲突；② 核心卖点首秀可视化（展示而非说教）；③ 防设定百科开场（拒绝大段世界观说明书）；④ 具名人物预算控制（前 3 章严控 ≤ 5 人，超标须明确给出降格为无名群演/职称代称的名单）及章末强留存钩。',
-          perspectives: GOLDEN_OPENING_COUNCIL_PERSPECTIVES,
-        },
-        args.ctx,
-      )
-    : await executeChainPlotCouncil(
-        {
-          topic: `高难/重要章 ${targetLabel} 写前联合导演会诊（等级：${args.assessment.level}；命中：${triggerReasons}）`,
-          draftExcerpt: [
-            args.goal ? `本章目标：${args.goal}` : '',
-            args.sceneSummary ? `场次规划：\n${args.sceneSummary}` : '',
-            researchResult.ok && researchResult.memo
-              ? `链内研究员战前事实备忘：\n${researchResult.memo.slice(0, 3000)}`
-              : '',
-          ]
-            .filter(Boolean)
-            .join('\n\n'),
-          instruction: '给出本章写作前必须守住的戏剧核心、心理潜台词与逻辑防坑执行要点。',
-        },
-        args.ctx,
-      );
+  const hasResearchMemo = Boolean(researchResult.ok && researchResult.memo?.trim());
+  // Pre-write council ALWAYS runs the 0-tool single-round fast path using all available context.
+  const effectiveCouncilCap = {
+    ...councilCap,
+    maxRounds: 1,
+    disableToolsWhenMemoSufficient: true,
+    hasResearchMemo,
+  };
+  const memoBlock = hasResearchMemo
+    ? `${goldenOpening.isGoldenOpening ? '链内研究员开篇专项查证备忘' : '链内研究员战前事实备忘'}：\n${researchResult.memo!.slice(0, 3000)}`
+    : args.fallbackContextSummary?.trim()
+      ? `战前已装配章节大纲与设定摘要（研究员未产出完整备忘，请直接据此零工具直出判断）：\n${args.fallbackContextSummary.trim().slice(0, 2400)}`
+      : '（战前研究员超时/降级，请直接基于上方本章目标与场次规划零工具单轮直出判断。）';
+  const excerptParts = goldenOpening.isGoldenOpening
+    ? [
+        args.goal && `本章目标：${args.goal}`,
+        args.coreSellingPoint && `核心卖点：${args.coreSellingPoint}`,
+        args.namedCharacterAuditSummary && `具名人物预算审计：${args.namedCharacterAuditSummary}`,
+        args.sceneSummary && `场次规划：\n${args.sceneSummary}`,
+        memoBlock,
+      ]
+    : [
+        args.goal && `本章目标：${args.goal}`,
+        args.sceneSummary && `场次规划：\n${args.sceneSummary}`,
+        memoBlock,
+      ];
+  args.onPhase?.('prewrite-council');
+  const councilResult = await executeChainPlotCouncil(
+    {
+      topic: goldenOpening.isGoldenOpening
+        ? `黄金前三章开篇专项会诊 · ${targetLabel}（等级：${args.assessment.level}；命中：${triggerReasons}）`
+        : `高难/重要章 ${targetLabel} 写前联合导演会诊（等级：${args.assessment.level}；命中：${triggerReasons}）`,
+      draftExcerpt: excerptParts.filter(Boolean).join('\n\n'),
+      instruction: goldenOpening.isGoldenOpening
+        ? '按黄金前三章四维铁律给出可直接落笔的执行决议：① 开篇前 1000 字抓力与即时切身冲突；② 核心卖点首秀可视化（展示而非说教）；③ 防设定百科开场（拒绝大段世界观说明书）；④ 具名人物预算控制（前 3 章严控 ≤ 5 人，超标须明确给出降格为无名群演/职称代称的名单）及章末强留存钩。'
+        : '给出本章写作前必须守住的戏剧核心、心理潜台词与逻辑防坑执行要点。',
+      ...(goldenOpening.isGoldenOpening
+        ? { perspectives: GOLDEN_OPENING_COUNCIL_PERSPECTIVES }
+        : {}),
+      ...effectiveCouncilCap,
+    },
+    args.ctx,
+  );
 
   if (!researchResult.ok && !councilResult.ok) return null;
 

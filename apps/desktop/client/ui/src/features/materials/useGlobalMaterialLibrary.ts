@@ -5,23 +5,45 @@ import {
   initializeGlobalMaterialLibrary,
 } from '../../shared/api/materials';
 import { useAppStore } from '../../shared/store/appStore';
+import { useMaterialsStore } from '../../shared/store/materialsStore';
 import { useConfirmStore } from '../../shared/store/confirmStore';
 import { sameProjectPath } from '../../shared/store/projectRunBusy';
 
 type Translate = (key: string, params?: Record<string, string | number>) => string;
-type AppState = ReturnType<typeof useAppStore.getState>;
+type ScopeSnapshot = {
+  materialsScope: ReturnType<typeof useMaterialsStore.getState>['materialsScope'];
+  projectId: string | undefined;
+  projectPath: string | undefined;
+};
 
-function sameScope(a: AppState, b: AppState) {
+function captureScopeSnapshot(appState = useAppStore.getState()): ScopeSnapshot {
+  return {
+    materialsScope: useMaterialsStore.getState().materialsScope,
+    projectId: appState.currentProject?.projectId,
+    projectPath: appState.currentProject?.path,
+  };
+}
+
+export function subscribeAppAndMaterials(onChange: () => void): () => void {
+  const unsubApp = useAppStore.subscribe(onChange);
+  const unsubMaterials = useMaterialsStore.subscribe(onChange);
+  return () => {
+    unsubApp();
+    unsubMaterials();
+  };
+}
+
+function sameScope(a: ScopeSnapshot, b: ScopeSnapshot) {
   return (
     a.materialsScope === b.materialsScope &&
-    a.currentProject?.projectId === b.currentProject?.projectId &&
-    sameProjectPath(a.currentProject?.path, b.currentProject?.path)
+    a.projectId === b.projectId &&
+    sameProjectPath(a.projectPath, b.projectPath)
   );
 }
 
 /** Local display/request lifetime only; main independently qualifies every author invocation. */
 export function useGlobalMaterialLibrary(t: Translate, globalStatusVisible = false) {
-  const scope = useAppStore((s) => s.materialsScope);
+  const scope = useMaterialsStore((s) => s.materialsScope);
   const projectPath = useAppStore((s) => s.currentProject?.path);
   const projectId = useAppStore((s) => s.currentProject?.projectId);
   const [status, setStatus] = useState<GlobalMaterialLibraryStatus | null>(null);
@@ -63,9 +85,10 @@ export function useGlobalMaterialLibrary(t: Translate, globalStatusVisible = fal
   useEffect(() => {
     const lifetime = life.current;
     lifetime.mounted = true;
-    let observed = useAppStore.getState();
-    const unsubscribe = useAppStore.subscribe((state) => {
-      if (!sameScope(state, observed)) {
+    let observed = captureScopeSnapshot();
+    const onScopeChange = () => {
+      const next = captureScopeSnapshot();
+      if (!sameScope(next, observed)) {
         // Latch every observed edge: A→B→A is not a current A confirmation.
         life.current.epoch++;
         setScopeEpoch(life.current.epoch);
@@ -76,8 +99,9 @@ export function useGlobalMaterialLibrary(t: Translate, globalStatusVisible = fal
         setLoading(false);
         dismissOwnedConfirm();
       }
-      observed = state;
-    });
+      observed = next;
+    };
+    const unsubscribe = subscribeAppAndMaterials(onScopeChange);
     return () => {
       lifetime.mounted = false;
       lifetime.epoch++;
@@ -88,7 +112,7 @@ export function useGlobalMaterialLibrary(t: Translate, globalStatusVisible = fal
   }, [dismissOwnedConfirm]);
 
   const refresh = useCallback(async () => {
-    const original = useAppStore.getState();
+    const original = captureScopeSnapshot();
     if (!life.current.mounted || (original.materialsScope !== 'global' && !globalStatusVisible))
       return;
     const epoch = life.current.epoch;
@@ -97,7 +121,7 @@ export function useGlobalMaterialLibrary(t: Translate, globalStatusVisible = fal
       life.current.mounted &&
       epoch === life.current.epoch &&
       read === life.current.read &&
-      sameScope(original, useAppStore.getState());
+      sameScope(original, captureScopeSnapshot());
     // A changed/fresh preview cannot authorize a confirmation opened for an older one.
     preview.current = null;
     dismissOwnedConfirm();
@@ -125,7 +149,7 @@ export function useGlobalMaterialLibrary(t: Translate, globalStatusVisible = fal
     if (flight.current || displayed === null) return;
     if (kind === 'initialize' && displayed.state !== 'initializable') return;
     if (kind === 'recover' && displayed.state !== 'recovery-required') return;
-    const original = useAppStore.getState();
+    const original = captureScopeSnapshot();
     if (
       !life.current.mounted ||
       original.materialsScope !== 'global' ||
@@ -137,7 +161,7 @@ export function useGlobalMaterialLibrary(t: Translate, globalStatusVisible = fal
     const current = () =>
       life.current.mounted &&
       epoch === life.current.epoch &&
-      sameScope(original, useAppStore.getState());
+      sameScope(original, captureScopeSnapshot());
     flight.current = true;
     // Invalidate overlapping status queries before opening the confirmation.
     life.current.read++;
@@ -194,7 +218,7 @@ export function useGlobalMaterialLibrary(t: Translate, globalStatusVisible = fal
       }
       // Acceptance alone is not a ready-state claim. Query actual status and refresh the list.
       await refresh();
-      if (current()) await useAppStore.getState().loadMaterialsList(true);
+      if (current()) await useMaterialsStore.getState().loadMaterialsList(true);
     } catch (cause) {
       if (current()) {
         preview.current = null;

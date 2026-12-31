@@ -19,7 +19,9 @@ vi.mock('electron', () => ({
     }),
   },
 }));
-vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => selected.config }));
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: () => selected.config,
+}));
 vi.mock('../../main/ipc/clientIdentity', () => ({
   computeClientUserAgent: () => 'owned-runtime-release/1',
 }));
@@ -32,18 +34,18 @@ import {
   retireAgyNativeReleasePermit,
   requireAgyRuntimeReleaseAudit,
   retireAgyRuntimeReleaseAudits,
-} from '../../main/runtime/cliBridge/agyRuntimeReleaseGuard';
-import { validatePreparedNativeRelease } from '../../main/runtime/cliBridge/nativeReleaseGuard';
-import { registerCliProviderAdapter } from '../../main/runtime/cliBridge/providerRegistry';
+} from '@closure/pi-runtime-host/runtime/cliBridge/agyRuntimeReleaseGuard';
+import { validatePreparedNativeRelease } from '@closure/pi-runtime-host/runtime/cliBridge/nativeReleaseGuard';
+import { registerCliProviderAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry';
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
-import { setCliBridgeConsent } from '../../main/runtime/cliBridge/consent';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { setCliBridgeConsent } from '@closure/pi-runtime-host/runtime/cliBridge/consent';
 import { __setAgentImagePartsCoreForTest } from '../../main/ipc/agentImageParts';
 import { resolveModel } from '../../main/ipc/modelGatewayIpc';
-import { prepareOriginalVisionImage, prepareVisionImage } from '../../main/research/visionAnalysis';
+import { prepareOriginalVisionImage, prepareVisionImage } from '@closure/media-research/research/visionAnalysis';
 import { INSTALLED_ELECTRON_RUNTIME } from '../helpers/installedElectronRuntime';
 import { rmBestEffort } from './piDurableFixture';
 

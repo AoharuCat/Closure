@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -22,7 +22,34 @@ vi.mock('electron', () => ({
   },
 }));
 
-import { allowPath } from '../main/ipc/pathGuard';
+const capturedToolParams = vi.hoisted(() => new Map<string, Record<string, unknown>>());
+
+vi.mock('../main/ipc/toolHandlers/deepInquiryHandlers', async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    deepInquiryStartHandler: vi.fn(async (ctx: { params: Record<string, unknown> }) => {
+      capturedToolParams.set('deep_inquiry_start', ctx.params);
+      return { title: 'deep_inquiry_start', output: 'ok', metadata: { ok: true } };
+    }),
+  };
+});
+
+vi.mock('../main/ipc/toolHandlers/hindsightToolHandlers', async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    handleRecordAuthorOpinionTool: vi.fn((_dir: string, params: Record<string, unknown>) => {
+      capturedToolParams.set('record_author_opinion', params);
+      return { ok: true, receiptPill: { summary: 'ok' } };
+    }),
+  };
+});
+
+import { sanitizePersonaQuirksFromPayload, shouldSanitizeToolArgs } from '@closure/desktop-agent';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
+import { nativeDialoguePorts } from '../main/runtime/piDurable/dialogueHostRegistry';
+import { handleToolExecute } from '../main/ipc/toolExecution';
 import {
   _setClosureUserHomeForTest,
   loadGlobalLeaderPersona,
@@ -198,5 +225,144 @@ describe('Workstream B — Shell 多自定义人设持久化与删空防幽灵�
     expect(flatCleared.overrideConfig?.customPersonas).toEqual([]);
     expect(flatCleared.overrideConfig?.customName).toBeUndefined();
     expect(flatCleared.overrideConfig?.customPersonaPrompt).toBeUndefined();
+  });
+
+  it('Shell 单一关口 toolExecution.ts 对旁路直调工具统一净水（含 screenwriting_blueprint_commit / setting_md_update / deep_inquiry_start / record_author_opinion）', async () => {
+    capturedToolParams.clear();
+    const prevAssert = nativeDialoguePorts.assertNativeWorkbenchEffect;
+    const prevPrepare = nativeDialoguePorts.prepareNativeWorkbenchEffect;
+    nativeDialoguePorts.assertNativeWorkbenchEffect = vi.fn(async () => undefined);
+    nativeDialoguePorts.prepareNativeWorkbenchEffect = vi.fn(async () => undefined);
+
+    saveGlobalLeaderPersona({
+      enabled: true,
+      presetId: 'custom',
+      authorTitle: '主人',
+      quirkLevel: 'lively',
+      activeCustomPersonaId: 'cp-gate',
+      customPersonas: [
+        {
+          id: 'cp-gate',
+          name: '幻梦司辰',
+          prompt: '自称「本尊」，口头禅：“绝绝子”。',
+        },
+      ],
+    });
+
+    const nativeTurnReference = {
+      sessionId: 'sess-gate',
+      originalRequestId: 'req-gate',
+      toolOccurrence: {
+        providerCallId: 'call-1',
+        toolName: 'test',
+        occurrenceIndex: 0,
+      },
+    };
+    const abort = new AbortController().signal;
+
+    writeFileSync(
+      path.join(projectDir, 'project.yaml'),
+      [
+        'meta:',
+        '  id: proj-persona-gate',
+        '  name: 净水测试书',
+        '  type: novel',
+        '  version: 1',
+        '  created_at: "2026-12-25T00:00:00.000Z"',
+        '  updated_at: "2026-12-25T00:00:00.000Z"',
+        'storyboard:',
+        '  scenes: []',
+        '',
+      ].join('\n'),
+      'utf-8',
+    );
+
+    try {
+      const bpRes = await handleToolExecute({
+        toolId: 'screenwriting_blueprint_commit',
+        params: {
+          conception: {
+            coreSellingPoint:
+              '（幻梦司辰觉得超赞）\n本喵整理的总纲像精密电路排线，主角在暴雨夜夺回密信，顺手焊死逻辑漏洞喵~',
+          },
+        },
+        projectDir,
+        sessionId: 'sess-gate',
+        abort,
+        nativeTurnReference: nativeTurnReference as never,
+      });
+
+      await handleToolExecute({
+        toolId: 'deep_inquiry_start',
+        params: {
+          rootQuestion: '幻梦司辰：主线伏笔断路悬空怎么办喵~',
+          userInstructions: '给主人整理的排查任务，本总工建议核对人物动机短路跳闸',
+        },
+        projectDir,
+        sessionId: 'sess-gate',
+        abort,
+      });
+
+      await handleToolExecute({
+        toolId: 'record_author_opinion',
+        params: {
+          action: 'retain',
+          canonicalKey: 'style.no_jargon',
+          content: '本喵记住啦：大纲避免飞线抢修方案，绝绝子喵~',
+        },
+        projectDir,
+        sessionId: 'sess-gate',
+        abort,
+        nativeTurnReference: nativeTurnReference as never,
+      });
+
+      const persistedProjectYaml = readFileSync(path.join(projectDir, 'project.yaml'), 'utf-8');
+      expect(bpRes.metadata?.ok).toBe(true);
+      expect(persistedProjectYaml).toContain('夺回密信');
+      expect(persistedProjectYaml).not.toContain('幻梦司辰');
+      expect(persistedProjectYaml).not.toContain('本喵');
+      expect(persistedProjectYaml).not.toContain('电路排线');
+      expect(persistedProjectYaml).not.toContain('焊死逻辑漏洞');
+      expect(persistedProjectYaml).not.toContain('喵~');
+
+      // setting_md_update 经同一单源白名单进入 toolExecution.ts 净水中间件（保留 settingId 结构键）
+      expect(shouldSanitizeToolArgs('setting_md_update')).toBe(true);
+      const settingSanitized = sanitizePersonaQuirksFromPayload(
+        {
+          settingId: 'world-core',
+          actions: [
+            {
+              op: 'create_file',
+              title: '世界观设定',
+              content: '本尊认为第三章设定存在水章泄压掉电，城邦依靠潮汐塔供能，绝绝子！',
+            },
+          ],
+        },
+        resolveProjectEffectiveLeaderPersona(projectDir),
+      ).value;
+      expect(settingSanitized.settingId).toBe('world-core');
+      expect(settingSanitized.actions[0]?.content).toContain('潮汐塔供能');
+      expect(settingSanitized.actions[0]?.content).not.toContain('本尊');
+      expect(settingSanitized.actions[0]?.content).not.toContain('水章泄压掉电');
+      expect(settingSanitized.actions[0]?.content).not.toContain('绝绝子');
+
+      const inquiry = capturedToolParams.get('deep_inquiry_start');
+      expect(inquiry?.rootQuestion).not.toContain('幻梦司辰');
+      expect(inquiry?.rootQuestion).not.toContain('伏笔断路悬空');
+      expect(inquiry?.rootQuestion).not.toContain('喵~');
+      expect(inquiry?.userInstructions).not.toContain('给主人整理的');
+      expect(inquiry?.userInstructions).not.toContain('本总工');
+      expect(inquiry?.userInstructions).not.toContain('短路跳闸');
+
+      const opinion = capturedToolParams.get('record_author_opinion');
+      expect(opinion?.canonicalKey).toBe('style.no_jargon');
+      expect(opinion?.content).not.toContain('本喵');
+      expect(opinion?.content).not.toContain('飞线抢修');
+      expect(opinion?.content).not.toContain('绝绝子');
+      expect(opinion?.content).not.toContain('喵~');
+    } finally {
+      nativeDialoguePorts.assertNativeWorkbenchEffect = prevAssert;
+      nativeDialoguePorts.prepareNativeWorkbenchEffect = prevPrepare;
+    }
   });
 });

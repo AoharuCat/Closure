@@ -30,18 +30,18 @@ import {
 } from '@closure/shared-contracts';
 import { auditCandidateCharacterName } from '@closure/shared-contracts/agent-tools';
 import { storySyncApplyRequestSchema } from '@closure/shared-contracts/server';
-import { getLogger } from '../../logger';
-import { withProjectLock } from '../../fs/projectWriteLock';
+import { getLogger } from '@closure/shell-core/logger';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   resolveCanonMemoryPolicyForTarget,
   resolveSessionTrackScope,
   sanitizeValueForFactsOnlyCanon,
 } from '../dualTrackShellHelpers';
-import { readCardSchemaOptionalSync } from './cardSchemaAndGraphHandlers';
+import { readCardSchemaOptionalSync } from '@closure/storage-engine/db/cardSchemaReader';
 import { scheduleBestEffortSdkNwmPostWriteRefresh } from '../../graphRag/applicationProduction';
 import {
   collectProjectAdultIsolationScope,
@@ -49,7 +49,7 @@ import {
   type ProjectAdultIsolationScope,
 } from './creativeFieldDualTrackGuard';
 import { effectApplied } from './effectEvidence';
-import { isRestrictedJsonRecord } from './restrictedBlockSanitizer';
+import { isRestrictedJsonRecord } from '@closure/shell-core/core/restrictedBlockSanitizer';
 import {
   collectRawYamlHiddenAdultCardIds,
   isAdultCardOrPayload,

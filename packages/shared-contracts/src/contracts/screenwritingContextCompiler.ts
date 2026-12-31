@@ -3,31 +3,35 @@ import {
   collectAllStoryUnits,
   normalizeStoryUnitSixSteps,
   resolveEpisodeUnitRef,
-  type AssetCard,
-  type creativeBriefSchema,
-  type EmotionCurve,
-  type EmotionPoint,
   type EpisodeClimaxStakesCard,
   type EpisodeConflictChain,
   type EpisodeOutline,
   type EpisodePayoffSettlement,
-  type GrowthCurve,
-  type InfoReleaseEntry,
-  type InfoReleaseMap,
-  type MapChangePrecursors,
   type OutlinePhase,
   type OutlineV2,
-  type RelationshipGraph,
-  type SceneGraph,
-  type SceneNode,
-  type SpatialTransition,
-  type StoryUnitAntiBlockLock,
-  type StoryUnitAntiDeflationRenewal,
-  type StoryUnitFunctionalCastMember,
-  type StoryUnitSixSteps,
-  type StoryUnitSpatialTrajectory,
-} from './creative-fields';
+} from './creativeFields/outlineV2SchemaAndHelpers';
+import type { AssetCard } from './creativeFields/assetCardUnionSchema';
+import type {
+  creativeBriefSchema,
+  MapChangePrecursors,
+  SpatialTransition,
+  StoryUnitAntiBlockLock,
+  StoryUnitAntiDeflationRenewal,
+  StoryUnitFunctionalCastMember,
+  StoryUnitSixSteps,
+  StoryUnitSpatialTrajectory,
+} from './creativeFields/creativeBriefAndWorld';
+import type {
+  EmotionCurve,
+  EmotionPoint,
+  GrowthCurve,
+  InfoReleaseEntry,
+  InfoReleaseMap,
+} from './creativeFields/curvesAndInfoRelease';
+import type { RelationshipGraph } from './creativeFields/relationshipGraph';
+import type { SceneGraph, SceneNode } from './creativeFields/sceneGraph';
 import { isSceneInEpisode } from './scene-graph-analytics';
+import { resolveSceneLocationIds } from './narrativeAccessors';
 import {
   COMPLEMENTARY_PHILOSOPHY_PAIR,
   normalizeCreativePhilosophyArchetypes,
@@ -85,18 +89,14 @@ export {
   type OnStageCharacterMicroBible,
 };
 import type { WritingRulesConfig } from './writing-rules';
+import { DEFAULT_WRITER_TIER_D_CONTRACT_MAX_CHARS } from './author-taste-constants';
 
 export type CreativeBriefLike = Partial<z.infer<typeof creativeBriefSchema>>;
 
-/**
- * Wave 19B Single-Source Screenwriting Context Compiler (zero Node/FS deps):
- * - Tier S (`compileBookScreenwritingConstitution`): KV-cache-safe constitution (<= 600 tokens / ~1400 CJK chars)
- * - Tier D (`compileChapterScreenwritingContext`): dynamic chapter execution contract (<= 1400 tokens)
- * - Formatter (`formatSceneExecutionContractMarkdown`): imperative Chinese 《导演场次执行单》
- */
+/** Single-source screenwriting context compiler (Tier S/D + execution markdown). */
 export const TIER_S_CONSTITUTION_DEFAULT_MAX_CHARS = 1600;
 export const TIER_S_PINNED_CRAFT_DEFAULT_MAX_CHARS = 300;
-export const TIER_D_CONTRACT_DEFAULT_MAX_CHARS = 4000;
+export const TIER_D_CONTRACT_DEFAULT_MAX_CHARS = DEFAULT_WRITER_TIER_D_CONTRACT_MAX_CHARS;
 
 const OPENING_MODE_LABELS: Readonly<Record<OpeningMode, string>> = {
   newbie_contract: '新人签约强钩开局',
@@ -128,9 +128,6 @@ const UNIT_PHASE_LABELS: Readonly<Record<string, string>> = {
   climax: '转（高潮破局）',
   harvest: '合（结算留钩）',
 };
-
-// ── Multi-Scale Effective Philosophy Lens & 0-LLM Philosophy Signal Detector (Wave 21A) ──
-
 export interface EffectivePhilosophyLensResolution {
   effectiveArchetypes: CanonicalCreativePhilosophyArchetype[];
   source: 'scene' | 'episode' | 'phase' | 'book' | 'default';
@@ -738,7 +735,7 @@ export function compileChapterScreenwritingContext(
     ...(node.pacingRole ? { pacingRole: node.pacingRole } : {}),
     ...(node.storyTimeLabel ? { storyTimeLabel: node.storyTimeLabel } : {}),
     assetRefs: [...(node.assetRefs ?? [])],
-    location_refs: [...(node.location_refs ?? [])],
+    location_refs: resolveSceneLocationIds(node, { locationCardIds: new Set() }),
     ...(node.spatialTransition ? { spatialTransition: node.spatialTransition } : {}),
     ...(node.craftBlueprint ? { craftBlueprint: node.craftBlueprint } : {}),
     ...(emotionByRef.has(node.id) ? { emotionPoint: emotionByRef.get(node.id) } : {}),

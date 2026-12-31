@@ -21,10 +21,10 @@ export function formatRelationTypeBadge(
 ): string {
   if (relationType === 'custom') {
     const label = t('settingPage.relationships.type.custom');
-    return originalRelationType ? `${label} · ${originalRelationType}` : `${label} (custom)`;
+    return originalRelationType ? `${label} · ${originalRelationType}` : label;
   }
   return STANDARD_RELATION_TYPES.has(relationType)
-    ? `${t(`settingPage.relationships.type.${relationType}`)} (${relationType})`
+    ? t(`settingPage.relationships.type.${relationType}`)
     : relationType;
 }
 
@@ -85,7 +85,7 @@ export function coercePhaseSuggestions(raw: unknown): AnchorSuggestionItem[] {
         : typeof rec.title === 'string' && rec.title.trim()
           ? rec.title.trim()
           : '';
-    return [{ value: id, gloss: rawName ? `${id} · ${rawName}` : id }];
+    return [{ value: id, gloss: rawName || id }];
   });
 }
 
@@ -139,7 +139,7 @@ export function coerceEpisodeMetaAndSuggestions(raw: unknown): {
     episodes.push({ id, index, ...(title ? { title } : {}) });
     suggestions.push({
       value: id,
-      gloss: title ? `${id} · ${title}` : id,
+      gloss: title || id,
     });
   }
   return { episodes, suggestions };

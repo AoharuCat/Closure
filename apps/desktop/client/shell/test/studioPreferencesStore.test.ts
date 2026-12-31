@@ -38,12 +38,12 @@ import {
   saveStudioNetworkSettings,
   saveStudioRelayAccount,
   testStudioNetworkSettings,
-} from '../main/imageStudio/studioPreferencesStore';
+} from '@closure/media-research/imageStudio/studioPreferencesStore';
 import {
   STRICT_VAULT_CIPHERTEXT_PREFIX,
   StrictSecretVaultError,
   sessionEphemeralSecrets,
-} from '../main/security/strictSecretVault';
+} from '@closure/shell-core/security/strictSecretVault';
 
 describe('Wave A1 · studioPreferencesStore zero-plaintext & no fake Opus', () => {
   let appDataDir: string;

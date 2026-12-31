@@ -14,13 +14,13 @@ import {
   type RuntimeIncidentSummarySnapshot,
   type RuntimeIncidentTier,
 } from '@closure/shared-contracts';
-import { stripRestrictedTextBlocks } from '../ipc/toolHandlers/restrictedBlockSanitizer';
-import { assertNoSecretLeakInDto } from '../security/strictSecretVault';
+import { stripRestrictedTextBlocks } from '@closure/shell-core/core/restrictedBlockSanitizer';
+import { assertNoSecretLeakInDto } from '@closure/shell-core/security/strictSecretVault';
 import {
   classifyProviderFailureCategory,
   isSuppressedRuntimeIncident,
   redactIncidentSecrets,
-} from './incidentSink';
+} from '@closure/shell-core/observability/incidentSink';
 
 export { classifyProviderFailureCategory, isSuppressedRuntimeIncident, redactIncidentSecrets };
 

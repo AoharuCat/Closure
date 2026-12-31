@@ -33,19 +33,37 @@ describe('derived structural graph boundary', () => {
     next.nodes[0].title = 'detached';
     expect(graph.nodes[0].title).not.toBe('detached');
   });
-  it.each(['carrier', 'binding', 'undefined-carrier', 'undefined-binding', 'duplicate'] as const)(
-    'rejects forbidden/ambiguous %s rather than stripping',
-    (kind) => {
-      const next = structureOnlyProjection(authorGraph('work'));
-      if (kind === 'carrier')
-        Object.assign(next, { narrativeTime: authorGraph('work').narrativeTime });
-      if (kind === 'binding') Object.assign(next.nodes[0], { timePlanRef: { planId: 'point' } });
-      if (kind === 'undefined-carrier') Object.assign(next, { narrativeTime: undefined });
-      if (kind === 'undefined-binding') Object.assign(next.nodes[0], { timePlanRef: undefined });
-      if (kind === 'duplicate') next.nodes.push(structuredClone(next.nodes[0]));
-      expect(sceneGraphStructureSchema.safeParse(next).success).toBe(false);
-    },
-  );
+  it.each([
+    'carrier',
+    'binding',
+    'literary-binding',
+    'undefined-carrier',
+    'undefined-binding',
+    'undefined-literary-binding',
+    'duplicate',
+  ] as const)('rejects forbidden/ambiguous %s rather than stripping', (kind) => {
+    const next = structureOnlyProjection(authorGraph('work'));
+    if (kind === 'carrier')
+      Object.assign(next, { narrativeTime: authorGraph('work').narrativeTime });
+    if (kind === 'binding') Object.assign(next.nodes[0], { timePlanRef: { planId: 'point' } });
+    if (kind === 'literary-binding')
+      Object.assign(next.nodes[0], {
+        literaryTime: {
+          tier: 3,
+          timePlanRef: { planId: 'point' },
+          rawLabel: 'point',
+          orderKey: 0,
+        },
+      });
+    if (kind === 'undefined-carrier') Object.assign(next, { narrativeTime: undefined });
+    if (kind === 'undefined-binding') Object.assign(next.nodes[0], { timePlanRef: undefined });
+    if (kind === 'undefined-literary-binding')
+      Object.assign(next.nodes[0], {
+        literaryTime: { tier: 3, timePlanRef: undefined, rawLabel: 'point', orderKey: 0 },
+      });
+    if (kind === 'duplicate') next.nodes.push(structuredClone(next.nodes[0]));
+    expect(sceneGraphStructureSchema.safeParse(next).success).toBe(false);
+  });
   it('canonical protected state ignores object insertion order but refuses binding/carrier absence and duplicate IDs', () => {
     const graph = authorGraph('work');
     // Reverse keys recursively without deleting nested data.
@@ -148,5 +166,82 @@ describe('derived structural graph boundary', () => {
         retainScenePlanState(graph, structureOnlyProjection(reordered)),
       ),
     ).not.toThrow();
+  });
+
+  it('unlocks AI writes to Tier 1/2 literaryTime while locking lockedByAuthor:true and aligning literaryTime.timePlanRef', () => {
+    const base = authorGraph('work');
+    const boundIdx = base.nodes.findIndex((n) => n.timePlanRef !== undefined);
+    const unboundIdx = base.nodes.findIndex((n) => n.timePlanRef === undefined);
+    const unbound = base.nodes[unboundIdx]!;
+
+    // Tier 1/2 unlocked writes succeed
+    const withTier1 = structuredClone(base);
+    withTier1.nodes[unboundIdx] = {
+      ...unbound,
+      literaryTime: {
+        tier: 1,
+        anchorEvent: '火夜',
+        dayOffset: 3,
+        timeOfDay: '黄昏',
+        timeOfDayRank: 71,
+        rawLabel: '火夜后第3天黄昏',
+        orderKey: 371,
+      },
+    };
+    expect(() => assertScenePlanStateUnchanged(base, withTier1)).not.toThrow();
+
+    const withTier2 = structuredClone(withTier1);
+    withTier2.nodes[unboundIdx] = {
+      ...unbound,
+      literaryTime: {
+        tier: 2,
+        fuzzyLabel: '霜降前夕',
+        rawLabel: '霜降前夕',
+        orderKey: 500,
+        lockedByAuthor: false,
+      },
+    };
+    expect(() => assertScenePlanStateUnchanged(withTier1, withTier2)).not.toThrow();
+
+    // lockedByAuthor:true blocks mutation, deletion, unlocking, and unauthorized locking
+    const locked = structuredClone(base);
+    locked.nodes[unboundIdx] = {
+      ...unbound,
+      literaryTime: {
+        tier: 1,
+        dayOffset: 3,
+        rawLabel: '第3天',
+        orderKey: 300,
+        lockedByAuthor: true,
+      },
+    };
+    expect(() => assertScenePlanStateUnchanged(base, locked)).toThrow('protected-state');
+    expect(() => assertScenePlanStateUnchanged(locked, withTier2)).toThrow('protected-state');
+    const deletedLocked = structuredClone(locked);
+    deletedLocked.nodes = [deletedLocked.nodes[boundIdx]!];
+    expect(() => assertScenePlanStateUnchanged(locked, deletedLocked)).toThrow('protected-state');
+
+    // Align literaryTime.timePlanRef with top-level timePlanRef
+    const aligned = structuredClone(base);
+    const bound = aligned.nodes[boundIdx]!;
+    aligned.nodes[boundIdx] = {
+      ...bound,
+      literaryTime: {
+        tier: 3,
+        timePlanRef: { planId: bound.timePlanRef!.planId },
+        rawLabel: bound.timePlanRef!.planId,
+        orderKey: 0,
+      },
+    };
+    expect(() => assertScenePlanStateUnchanged(base, aligned)).not.toThrow();
+
+    const mismatched = structuredClone(aligned);
+    mismatched.nodes[boundIdx]!.literaryTime!.timePlanRef = { planId: 'other-plan' };
+    expect(() => assertScenePlanStateUnchanged(aligned, mismatched)).toThrow('conflicts');
+
+    const stripped = structureOnlyProjection(aligned);
+    expect(stripped.nodes[boundIdx]!.literaryTime).not.toHaveProperty('timePlanRef');
+    const restored = retainScenePlanState(aligned, stripped);
+    expect(restored.nodes[boundIdx]!.literaryTime?.timePlanRef).toEqual(bound.timePlanRef);
   });
 });

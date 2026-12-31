@@ -8,8 +8,8 @@ import {
   projectWriteKey,
   runWithinProjectLock,
   withProjectLock,
-} from '../main/fs/projectWriteLock';
-import { withWorkbenchWriteGuard } from '../main/runtime/piDurable/workbenchWriteGuard';
+} from '@closure/storage-engine/fs/projectWriteLock';
+import { withWorkbenchWriteGuard } from '@closure/shell-core/core/workbenchWriteGuard';
 
 function barrier() {
   let release!: () => void;

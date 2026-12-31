@@ -331,4 +331,40 @@ describe('model-settings utils 子3 projections', () => {
     expect(formatParamRangeLabel(MODEL_DEFAULT_RANGES.frequencyPenalty)).toBe('-2 – 2');
     expect(formatParamRangeLabel(MODEL_DEFAULT_RANGES.presencePenalty)).toBe('-2 – 2');
   });
+
+  it('openai-chatgpt round-trips timeoutSeconds without leaking HTTP-only fields', () => {
+    const chatgptKey: ApiKeyEntry = {
+      id: 'chatgpt_001',
+      name: 'ChatGPT',
+      protocol: 'openai-chatgpt',
+      timeoutSeconds: 240,
+      models: [{ id: 'gpt-5', alias: 'GPT-5', capability: 'text', enabled: true }],
+    };
+    const draft = keyToDraft(chatgptKey);
+    expect(draft.timeoutSeconds).toBe('240');
+    expect(isKeyDirty(draft, chatgptKey)).toBe(false);
+    expect(findKeyDraftIssue(draft, chatgptKey)).toBeNull();
+
+    draft.timeoutSeconds = '420';
+    expect(isKeyDirty(draft, chatgptKey)).toBe(true);
+    const projected = draftToKey(
+      {
+        ...draft,
+        baseUrl: 'https://should-not-leak.example.com',
+        apiKey: 'sk-should-not-leak',
+        customHeaders: [{ name: 'X-Leak', value: '1' }],
+        clientIdentity: 'closure',
+        streamingDisabled: true,
+        verifySsl: true,
+      },
+      'chatgpt_001',
+    );
+    expect(projected.timeoutSeconds).toBe(420);
+    expect(projected).not.toHaveProperty('baseUrl');
+    expect(projected).not.toHaveProperty('apiKey');
+    expect(projected).not.toHaveProperty('customHeaders');
+    expect(projected).not.toHaveProperty('clientIdentity');
+    expect(projected).not.toHaveProperty('streamingDisabled');
+    expect(projected).not.toHaveProperty('verifySsl');
+  });
 });

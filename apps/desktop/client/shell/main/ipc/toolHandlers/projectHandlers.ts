@@ -1,16 +1,24 @@
-import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
 /**
  * Project tool handlers — project_meta, project_structured_read, memory_query, memory_update, skill
  */
-import { existsSync, lstatSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, lstatSync, promises as fsPromises, readFileSync } from 'node:fs';
+import {
+  atomicWriteFileAsync,
+  existsAsync,
+  readTextOrNullAsync,
+} from '@closure/storage-engine/fs/asyncAtomicFs';
 import path from 'node:path';
 import * as yaml from 'yaml';
-import { assertWithinProject, assertWritableSafePath } from '../pathGuard';
-import { notifyUI } from '../toolNotify';
+import { assertWithinProject, assertWritableSafePath } from '@closure/shell-core/core/pathGuard';
+import { notifyUI } from '@closure/shell-core/core/toolNotify';
 import type { ToolHandler } from './types';
-import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
 import { effectApplied, effectNoOp } from './effectEvidence';
 import {
+  buildNativeProjectWriteResponse,
+  runWithNativeProjectDocumentReceipt,
+} from './nativeProjectDocumentReceipt';
+import {
+  WORKSPACE_DIRECTORY_NAME,
   creativeFieldKeys,
   clearStaleFields,
   creativeFieldKeySchema,
@@ -22,26 +30,28 @@ import {
   type NativeReadContext,
 } from '@closure/shared-contracts';
 import { loadProject, saveProject } from '../../sync';
+import { readProjectDocumentSnapshotSync } from '@closure/storage-engine/sync/projectShardedReader';
 import { collectAdultProjectEpisodeIds } from '../../db/worldStateRepository';
-import { snapshotToLocalHistory } from '../../fs/localHistory';
+import { snapshotToLocalHistory } from '@closure/storage-engine/fs/localHistory';
 import { registerSelfWrite } from '../../fs/projectWatcher';
 import {
   assertProjectLockHeld,
   isProjectLockHeld,
   withProjectLock,
-} from '../../fs/projectWriteLock';
+} from '@closure/storage-engine/fs/projectWriteLock';
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { resolveBoundedAuthorConstraint } from './authorReferenceRead';
-import { readCardSchemaOptionalSync } from './cardSchemaAndGraphHandlers';
+import { READ_CONTEXT_UNBOUND_GUIDANCE } from '../readContextRefusalGuidance';
+import { readCardSchemaOptionalSync } from '@closure/storage-engine/db/cardSchemaReader';
 import {
   hasAdultRestrictedTextContent,
   isRestrictedJsonRecord,
   pruneRestrictedJsonValue,
   stripRestrictedTextBlocks,
-} from './restrictedBlockSanitizer';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
 import {
   collectProjectAdultIsolationScope,
   valueContainsAdultSignal,
@@ -76,10 +86,21 @@ export const projectMetaHandler: ToolHandler = async ({ projectDir, readContext 
       },
     };
   }
-  const metaPath = path.join(projectDir, 'project.yaml');
-  if (!existsSync(metaPath)) return { title: 'project_meta', output: '未找到项目设定文件。' };
-
-  const rawContent = readFileSync(metaPath, 'utf-8');
+  let snapshot: ReturnType<typeof readProjectDocumentSnapshotSync>;
+  try {
+    snapshot = readProjectDocumentSnapshotSync(projectDir, {
+      assertPath: (p) => assertWithinProject(projectDir, p),
+      decodeNonUtf8: true,
+      throwOnError: true,
+    });
+  } catch {
+    return {
+      title: 'project_meta',
+      output: '项目主档案或分片文件损坏，无法安全读取。',
+      metadata: { ok: false, reason: 'project-document-invalid' },
+    };
+  }
+  if (!snapshot) return { title: 'project_meta', output: '未找到项目设定文件。' };
   const allowAdult =
     !isShowcaseSandboxTarget({ projectDir }) &&
     resolveProjectEffectiveRatingTrack(projectDir, { readContext }).allowAdult;
@@ -91,268 +112,240 @@ export const projectMetaHandler: ToolHandler = async ({ projectDir, readContext 
   if (allowAdult && !bounded) {
     return {
       title: 'project_meta',
-      output: rawContent,
+      output: snapshot.isSharded ? yaml.stringify(snapshot.doc) : snapshot.rawRootText,
       metadata: { ok: true, allowAdult: true, clipped: false },
     };
   }
 
-  try {
-    const parsed = yaml.parse(rawContent.replace(/^\uFEFF/, '')) as Record<string, unknown> | null;
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      const sanitized: Record<string, unknown> = structuredClone(parsed);
-      const adultScope = !allowAdult
-        ? collectProjectAdultIsolationScope(projectDir, sanitized)
-        : null;
-      const constraint = bounded ? resolveBoundedAuthorConstraint(projectDir, readContext) : null;
-      const maxEpIdx = constraint?.bounded ? constraint.maxEpisodeIndex : undefined;
+  const sanitized: Record<string, unknown> = structuredClone(snapshot.doc);
+  const adultScope = !allowAdult ? collectProjectAdultIsolationScope(projectDir, sanitized) : null;
+  const constraint = bounded ? resolveBoundedAuthorConstraint(projectDir, readContext) : null;
+  const maxEpIdx = constraint?.bounded ? constraint.maxEpisodeIndex : undefined;
 
-      if (adultScope) {
-        if (Array.isArray(sanitized.asset_cards)) {
-          sanitized.asset_cards = sanitized.asset_cards.filter((c) => {
-            if (!c || typeof c !== 'object') return false;
-            const id =
-              typeof (c as { id?: unknown }).id === 'string'
-                ? String((c as { id: string }).id).trim()
-                : '';
-            return !(id && adultScope.adultCardIds.has(id));
-          });
-        }
-        if (Array.isArray(sanitized.episode_outlines)) {
-          sanitized.episode_outlines = sanitized.episode_outlines.filter((ep) => {
-            if (!ep || typeof ep !== 'object') return false;
-            const id =
-              typeof (ep as { id?: unknown }).id === 'string'
-                ? String((ep as { id: string }).id).trim()
-                : '';
-            return !(id && adultScope.adultEpisodeIds.has(id));
-          });
-        }
-        if (
-          sanitized.novel &&
-          typeof sanitized.novel === 'object' &&
-          !Array.isArray(sanitized.novel)
-        ) {
-          const novel = sanitized.novel as Record<string, unknown>;
-          if (Array.isArray(novel.chapters)) {
-            novel.chapters = novel.chapters.filter((ch) => {
-              if (!ch || typeof ch !== 'object') return false;
-              const id =
-                typeof (ch as { id?: unknown }).id === 'string'
-                  ? String((ch as { id: string }).id).trim()
-                  : '';
-              return !(id && adultScope.adultChapterIds.has(id));
-            });
-          }
-          if (Array.isArray(novel.story_decisions)) {
-            novel.story_decisions = novel.story_decisions.filter((d) => {
-              if (!d || typeof d !== 'object') return false;
-              const id =
-                typeof (d as { id?: unknown }).id === 'string'
-                  ? String((d as { id: string }).id).trim()
-                  : '';
-              return !(id && adultScope.adultDecisionIds.has(id));
-            });
-          }
-        }
-        if (
-          sanitized.scene_graph &&
-          typeof sanitized.scene_graph === 'object' &&
-          !Array.isArray(sanitized.scene_graph)
-        ) {
-          const sg = sanitized.scene_graph as Record<string, unknown>;
-          if (Array.isArray(sg.nodes)) {
-            sg.nodes = sg.nodes.filter((n) => {
-              if (!n || typeof n !== 'object') return false;
-              const id =
-                typeof (n as { id?: unknown }).id === 'string'
-                  ? String((n as { id: string }).id).trim()
-                  : '';
-              return !(id && adultScope.adultSceneIds.has(id));
-            });
-          }
-          if (Array.isArray(sg.edges)) {
-            sg.edges = sg.edges.filter((e) => {
-              if (!e || typeof e !== 'object') return false;
-              const rec = e as Record<string, unknown>;
-              return !(
-                (typeof rec.from === 'string' && adultScope.adultSceneIds.has(rec.from)) ||
-                (typeof rec.to === 'string' && adultScope.adultSceneIds.has(rec.to))
-              );
-            });
-          }
-        }
-        if (
-          sanitized.relationship_graph &&
-          typeof sanitized.relationship_graph === 'object' &&
-          !Array.isArray(sanitized.relationship_graph)
-        ) {
-          const rg = sanitized.relationship_graph as Record<string, unknown>;
-          const removedNodeIds = new Set<string>();
-          if (Array.isArray(rg.nodes)) {
-            rg.nodes = rg.nodes.filter((n) => {
-              if (!n || typeof n !== 'object') return false;
-              const rec = n as Record<string, unknown>;
-              const cardId = typeof rec.assetCardId === 'string' ? rec.assetCardId.trim() : '';
-              if (cardId && adultScope.adultCardIds.has(cardId)) {
-                if (typeof rec.id === 'string') removedNodeIds.add(rec.id);
-                return false;
-              }
-              return true;
-            });
-          }
-          if (Array.isArray(rg.edges)) {
-            rg.edges = rg.edges.filter((e) => {
-              if (!e || typeof e !== 'object') return false;
-              const rec = e as Record<string, unknown>;
-              return !(
-                (typeof rec.from === 'string' &&
-                  (removedNodeIds.has(rec.from) || adultScope.adultCardIds.has(rec.from))) ||
-                (typeof rec.to === 'string' &&
-                  (removedNodeIds.has(rec.to) || adultScope.adultCardIds.has(rec.to)))
-              );
-            });
-          }
-        }
-        if (
-          sanitized.promise_registry &&
-          typeof sanitized.promise_registry === 'object' &&
-          !Array.isArray(sanitized.promise_registry)
-        ) {
-          const pr = sanitized.promise_registry as Record<string, unknown>;
-          if (Array.isArray(pr.promises)) {
-            pr.promises = pr.promises.filter((p) => {
-              if (!p || typeof p !== 'object') return false;
-              const id =
-                typeof (p as { id?: unknown }).id === 'string'
-                  ? String((p as { id: string }).id).trim()
-                  : '';
-              return !(id && adultScope.adultPromiseIds.has(id));
-            });
-          }
-          if (Array.isArray(pr.beats)) {
-            pr.beats = pr.beats.filter((b) => {
-              if (!b || typeof b !== 'object') return false;
-              const rec = b as Record<string, unknown>;
-              return !(
-                (typeof rec.promiseId === 'string' &&
-                  adultScope.adultPromiseIds.has(rec.promiseId)) ||
-                (typeof rec.episodeId === 'string' &&
-                  adultScope.adultEpisodeIds.has(rec.episodeId)) ||
-                (typeof rec.sceneRef === 'string' && adultScope.adultSceneIds.has(rec.sceneRef))
-              );
-            });
-          }
-        }
-        if (
-          sanitized.outline_v2 &&
-          typeof sanitized.outline_v2 === 'object' &&
-          !Array.isArray(sanitized.outline_v2)
-        ) {
-          const ov = sanitized.outline_v2 as Record<string, unknown>;
-          if (Array.isArray(ov.phases)) {
-            ov.phases = ov.phases.filter((p) => {
-              if (!p || typeof p !== 'object') return false;
-              const id =
-                typeof (p as { id?: unknown }).id === 'string'
-                  ? String((p as { id: string }).id).trim()
-                  : '';
-              return (
-                !(id && adultScope.adultPhaseIds.has(id)) &&
-                !valueContainsAdultSignal(p, adultScope.adultCustomCategoryIds)
-              );
-            });
-          }
-        }
-        if (Array.isArray(sanitized.growth_curve)) {
-          sanitized.growth_curve = sanitized.growth_curve.filter((gc) => {
-            if (!gc || typeof gc !== 'object') return false;
-            const cid =
-              typeof (gc as { character_id?: unknown }).character_id === 'string'
-                ? String((gc as { character_id: string }).character_id).trim()
-                : '';
-            return !(cid && adultScope.adultCardIds.has(cid));
-          });
-        }
-      }
-
-      if (bounded && allowedEpisodeIds !== null) {
-        if (Array.isArray(sanitized.episode_outlines)) {
-          sanitized.episode_outlines = sanitized.episode_outlines.filter((ep) => {
-            if (!ep || typeof ep !== 'object') return false;
-            const id =
-              typeof (ep as { id?: unknown }).id === 'string'
-                ? String((ep as { id: string }).id).trim()
-                : '';
-            return id ? allowedEpisodeIds.has(id) : false;
-          });
-        }
-        if (
-          sanitized.novel &&
-          typeof sanitized.novel === 'object' &&
-          !Array.isArray(sanitized.novel)
-        ) {
-          const novel = sanitized.novel as Record<string, unknown>;
-          if (Array.isArray(novel.chapters)) {
-            novel.chapters = novel.chapters.filter((ch) => {
-              if (!ch || typeof ch !== 'object') return false;
-              const rec = ch as Record<string, unknown>;
-              const refs = Array.isArray(rec.episodeRefs)
-                ? rec.episodeRefs.filter((r): r is string => typeof r === 'string')
-                : [];
-              if (refs.length > 0) return refs.some((r) => allowedEpisodeIds.has(r));
-              if (maxEpIdx !== undefined && typeof rec.sort_order === 'number')
-                return rec.sort_order <= maxEpIdx;
-              return true;
-            });
-          }
-        }
-        if (
-          sanitized.scene_graph &&
-          typeof sanitized.scene_graph === 'object' &&
-          !Array.isArray(sanitized.scene_graph)
-        ) {
-          const sg = sanitized.scene_graph as Record<string, unknown>;
-          if (Array.isArray(sg.nodes)) {
-            sg.nodes = sg.nodes.filter((n) => {
-              if (!n || typeof n !== 'object') return false;
-              const epId =
-                typeof (n as { episodeId?: unknown }).episodeId === 'string'
-                  ? String((n as { episodeId: string }).episodeId).trim()
-                  : '';
-              return !epId || allowedEpisodeIds.has(epId);
-            });
-          }
-        }
-        if (
-          sanitized.outline_v2 &&
-          typeof sanitized.outline_v2 === 'object' &&
-          !Array.isArray(sanitized.outline_v2)
-        ) {
-          const ov = sanitized.outline_v2 as Record<string, unknown>;
-          delete ov.ending_anchor;
-          delete ov.ending_direction;
-        }
-      }
-
-      const finalDoc = !allowAdult
-        ? pruneRestrictedJsonValue(sanitized, { stripAuthorOnly: false, stripAdultOnly: true })
-        : sanitized;
-      return {
-        title: 'project_meta',
-        output: yaml.stringify(finalDoc),
-        metadata: { ok: true, allowAdult, clipped: bounded },
-      };
+  if (adultScope) {
+    if (Array.isArray(sanitized.asset_cards)) {
+      sanitized.asset_cards = sanitized.asset_cards.filter((c) => {
+        if (!c || typeof c !== 'object') return false;
+        const id =
+          typeof (c as { id?: unknown }).id === 'string'
+            ? String((c as { id: string }).id).trim()
+            : '';
+        return !(id && adultScope.adultCardIds.has(id));
+      });
     }
-  } catch {
-    // Fall back to text block sanitizer below
+    if (Array.isArray(sanitized.episode_outlines)) {
+      sanitized.episode_outlines = sanitized.episode_outlines.filter((ep) => {
+        if (!ep || typeof ep !== 'object') return false;
+        const id =
+          typeof (ep as { id?: unknown }).id === 'string'
+            ? String((ep as { id: string }).id).trim()
+            : '';
+        return !(id && adultScope.adultEpisodeIds.has(id));
+      });
+    }
+    if (sanitized.novel && typeof sanitized.novel === 'object' && !Array.isArray(sanitized.novel)) {
+      const novel = sanitized.novel as Record<string, unknown>;
+      if (Array.isArray(novel.chapters)) {
+        novel.chapters = novel.chapters.filter((ch) => {
+          if (!ch || typeof ch !== 'object') return false;
+          const id =
+            typeof (ch as { id?: unknown }).id === 'string'
+              ? String((ch as { id: string }).id).trim()
+              : '';
+          return !(id && adultScope.adultChapterIds.has(id));
+        });
+      }
+      if (Array.isArray(novel.story_decisions)) {
+        novel.story_decisions = novel.story_decisions.filter((d) => {
+          if (!d || typeof d !== 'object') return false;
+          const id =
+            typeof (d as { id?: unknown }).id === 'string'
+              ? String((d as { id: string }).id).trim()
+              : '';
+          return !(id && adultScope.adultDecisionIds.has(id));
+        });
+      }
+    }
+    if (
+      sanitized.scene_graph &&
+      typeof sanitized.scene_graph === 'object' &&
+      !Array.isArray(sanitized.scene_graph)
+    ) {
+      const sg = sanitized.scene_graph as Record<string, unknown>;
+      if (Array.isArray(sg.nodes)) {
+        sg.nodes = sg.nodes.filter((n) => {
+          if (!n || typeof n !== 'object') return false;
+          const id =
+            typeof (n as { id?: unknown }).id === 'string'
+              ? String((n as { id: string }).id).trim()
+              : '';
+          return !(id && adultScope.adultSceneIds.has(id));
+        });
+      }
+      if (Array.isArray(sg.edges)) {
+        sg.edges = sg.edges.filter((e) => {
+          if (!e || typeof e !== 'object') return false;
+          const rec = e as Record<string, unknown>;
+          return !(
+            (typeof rec.from === 'string' && adultScope.adultSceneIds.has(rec.from)) ||
+            (typeof rec.to === 'string' && adultScope.adultSceneIds.has(rec.to))
+          );
+        });
+      }
+    }
+    if (
+      sanitized.relationship_graph &&
+      typeof sanitized.relationship_graph === 'object' &&
+      !Array.isArray(sanitized.relationship_graph)
+    ) {
+      const rg = sanitized.relationship_graph as Record<string, unknown>;
+      const removedNodeIds = new Set<string>();
+      if (Array.isArray(rg.nodes)) {
+        rg.nodes = rg.nodes.filter((n) => {
+          if (!n || typeof n !== 'object') return false;
+          const rec = n as Record<string, unknown>;
+          const cardId = typeof rec.assetCardId === 'string' ? rec.assetCardId.trim() : '';
+          if (cardId && adultScope.adultCardIds.has(cardId)) {
+            if (typeof rec.id === 'string') removedNodeIds.add(rec.id);
+            return false;
+          }
+          return true;
+        });
+      }
+      if (Array.isArray(rg.edges)) {
+        rg.edges = rg.edges.filter((e) => {
+          if (!e || typeof e !== 'object') return false;
+          const rec = e as Record<string, unknown>;
+          return !(
+            (typeof rec.from === 'string' &&
+              (removedNodeIds.has(rec.from) || adultScope.adultCardIds.has(rec.from))) ||
+            (typeof rec.to === 'string' &&
+              (removedNodeIds.has(rec.to) || adultScope.adultCardIds.has(rec.to)))
+          );
+        });
+      }
+    }
+    if (
+      sanitized.promise_registry &&
+      typeof sanitized.promise_registry === 'object' &&
+      !Array.isArray(sanitized.promise_registry)
+    ) {
+      const pr = sanitized.promise_registry as Record<string, unknown>;
+      if (Array.isArray(pr.promises)) {
+        pr.promises = pr.promises.filter((p) => {
+          if (!p || typeof p !== 'object') return false;
+          const id =
+            typeof (p as { id?: unknown }).id === 'string'
+              ? String((p as { id: string }).id).trim()
+              : '';
+          return !(id && adultScope.adultPromiseIds.has(id));
+        });
+      }
+      if (Array.isArray(pr.beats)) {
+        pr.beats = pr.beats.filter((b) => {
+          if (!b || typeof b !== 'object') return false;
+          const rec = b as Record<string, unknown>;
+          return !(
+            (typeof rec.promiseId === 'string' && adultScope.adultPromiseIds.has(rec.promiseId)) ||
+            (typeof rec.episodeId === 'string' && adultScope.adultEpisodeIds.has(rec.episodeId)) ||
+            (typeof rec.sceneRef === 'string' && adultScope.adultSceneIds.has(rec.sceneRef))
+          );
+        });
+      }
+    }
+    if (
+      sanitized.outline_v2 &&
+      typeof sanitized.outline_v2 === 'object' &&
+      !Array.isArray(sanitized.outline_v2)
+    ) {
+      const ov = sanitized.outline_v2 as Record<string, unknown>;
+      if (Array.isArray(ov.phases)) {
+        ov.phases = ov.phases.filter((p) => {
+          if (!p || typeof p !== 'object') return false;
+          const id =
+            typeof (p as { id?: unknown }).id === 'string'
+              ? String((p as { id: string }).id).trim()
+              : '';
+          return (
+            !(id && adultScope.adultPhaseIds.has(id)) &&
+            !valueContainsAdultSignal(p, adultScope.adultCustomCategoryIds)
+          );
+        });
+      }
+    }
+    if (Array.isArray(sanitized.growth_curve)) {
+      sanitized.growth_curve = sanitized.growth_curve.filter((gc) => {
+        if (!gc || typeof gc !== 'object') return false;
+        const cid =
+          typeof (gc as { character_id?: unknown }).character_id === 'string'
+            ? String((gc as { character_id: string }).character_id).trim()
+            : '';
+        return !(cid && adultScope.adultCardIds.has(cid));
+      });
+    }
   }
 
-  const fallbackText = !allowAdult
-    ? stripRestrictedTextBlocks(rawContent, { stripAuthorOnly: false, stripAdultOnly: true })
-    : rawContent;
+  if (bounded && allowedEpisodeIds !== null) {
+    if (Array.isArray(sanitized.episode_outlines)) {
+      sanitized.episode_outlines = sanitized.episode_outlines.filter((ep) => {
+        if (!ep || typeof ep !== 'object') return false;
+        const id =
+          typeof (ep as { id?: unknown }).id === 'string'
+            ? String((ep as { id: string }).id).trim()
+            : '';
+        return id ? allowedEpisodeIds.has(id) : false;
+      });
+    }
+    if (sanitized.novel && typeof sanitized.novel === 'object' && !Array.isArray(sanitized.novel)) {
+      const novel = sanitized.novel as Record<string, unknown>;
+      if (Array.isArray(novel.chapters)) {
+        novel.chapters = novel.chapters.filter((ch) => {
+          if (!ch || typeof ch !== 'object') return false;
+          const rec = ch as Record<string, unknown>;
+          const refs = Array.isArray(rec.episodeRefs)
+            ? rec.episodeRefs.filter((r): r is string => typeof r === 'string')
+            : [];
+          if (refs.length > 0) return refs.some((r) => allowedEpisodeIds.has(r));
+          if (maxEpIdx !== undefined && typeof rec.sort_order === 'number')
+            return rec.sort_order <= maxEpIdx;
+          return true;
+        });
+      }
+    }
+    if (
+      sanitized.scene_graph &&
+      typeof sanitized.scene_graph === 'object' &&
+      !Array.isArray(sanitized.scene_graph)
+    ) {
+      const sg = sanitized.scene_graph as Record<string, unknown>;
+      if (Array.isArray(sg.nodes)) {
+        sg.nodes = sg.nodes.filter((n) => {
+          if (!n || typeof n !== 'object') return false;
+          const epId =
+            typeof (n as { episodeId?: unknown }).episodeId === 'string'
+              ? String((n as { episodeId: string }).episodeId).trim()
+              : '';
+          return !epId || allowedEpisodeIds.has(epId);
+        });
+      }
+    }
+    if (
+      sanitized.outline_v2 &&
+      typeof sanitized.outline_v2 === 'object' &&
+      !Array.isArray(sanitized.outline_v2)
+    ) {
+      const ov = sanitized.outline_v2 as Record<string, unknown>;
+      delete ov.ending_anchor;
+      delete ov.ending_direction;
+    }
+  }
+
+  const finalDoc = !allowAdult
+    ? pruneRestrictedJsonValue(sanitized, { stripAuthorOnly: false, stripAdultOnly: true })
+    : sanitized;
   return {
     title: 'project_meta',
-    output: fallbackText,
+    output: yaml.stringify(finalDoc),
     metadata: { ok: true, allowAdult, clipped: bounded },
   };
 };
@@ -447,19 +440,17 @@ export const projectStructuredReadHandler: ToolHandler = async ({
         },
       };
     }
-  } else if (!readContext) {
-    if (!isStaticNonSpoilerSection && !isColdStartEpisodes) {
-      return {
-        title: `project_structured_read:${section}`,
-        output: '本次阅读范围尚未确定或依据已变化。请通过作者问题选择目标章、视角与时间后再查证。',
-        metadata: {
-          ok: false,
-          section,
-          reason: 'read-context-missing',
-          readContextStatus: 'unavailable',
-        },
-      };
-    }
+  } else if (!readContext && !isStaticNonSpoilerSection && !isColdStartEpisodes) {
+    return {
+      title: `project_structured_read:${section}`,
+      output: READ_CONTEXT_UNBOUND_GUIDANCE,
+      metadata: {
+        ok: false,
+        section,
+        reason: 'read-context-missing',
+        readContextStatus: 'unavailable',
+      },
+    };
   }
   if (readContext && readContext.h.kind !== 'unavailable' && readContext.pov.kind !== 'author') {
     return {
@@ -979,33 +970,29 @@ export const listStaleFieldsHandler: ToolHandler = async ({ projectDir }) => {
   return { title: 'list_stale_fields', output, metadata: { ok: true, staleFields } };
 };
 
-const dismissFail = (output: string, reason: string) => ({
-  title: 'dismiss_stale_fields',
-  output,
-  metadata: {
+const dismissFail = (output: string, reason: string) =>
+  buildNativeProjectWriteResponse({
+    toolId: 'dismiss_stale_fields',
+    output,
     ok: false,
-    reason,
-    dismissed: [] as CreativeFieldKey[],
-    skipped: [] as CreativeFieldKey[],
-  },
-  ...effectNoOp('dismiss_stale_fields', reason),
-});
+    applied: false,
+    noOpReason: reason,
+    metadata: { reason, dismissed: [] as CreativeFieldKey[], skipped: [] as CreativeFieldKey[] },
+  });
 
 export const dismissStaleFieldsHandler: ToolHandler = async ({ params, projectDir }) => {
   const rawFields = (params as { fields?: unknown }).fields;
-  if (!Array.isArray(rawFields) || rawFields.length === 0) {
+  if (!Array.isArray(rawFields) || rawFields.length === 0)
     return dismissFail('入参 fields 须为非空 CreativeFieldKey[] 数组。', 'invalid_fields_param');
-  }
   const parsedFields: CreativeFieldKey[] = [];
   for (const f of rawFields) {
     const parse = creativeFieldKeySchema.safeParse(f);
     if (parse.success) parsedFields.push(parse.data);
   }
-  if (parsedFields.length === 0) {
+  if (parsedFields.length === 0)
     return dismissFail('入参 fields 无合法 CreativeFieldKey（全部畸形）。', 'invalid_fields_param');
-  }
 
-  const executeLocked = () => {
+  const executeLocked = async () => {
     let doc: ReturnType<typeof loadProject>;
     try {
       doc = loadProject(projectDir);
@@ -1015,12 +1002,11 @@ export const dismissStaleFieldsHandler: ToolHandler = async ({ params, projectDi
         saved: false,
       };
     }
-    if (!doc) {
+    if (!doc)
       return {
         result: dismissFail('项目尚未初始化或项目设定文件损坏，dismiss 失败。', 'project_missing'),
         saved: false,
       };
-    }
     const meta = doc.field_metadata ?? {};
     const lockedSkipped: CreativeFieldKey[] = [];
     const dismissible = parsedFields.filter((f) => {
@@ -1036,7 +1022,7 @@ export const dismissStaleFieldsHandler: ToolHandler = async ({ params, projectDi
     const remainingStale = clearStaleFields(currentStale, dismissible);
 
     if (dismissedActual.length === 0) {
-      const outputLines: string[] = [
+      const outputLines = [
         lockedSkipped.length > 0
           ? `入参字段全被作者锁定，未 dismiss（需作者先解锁）：${lockedSkipped.join(', ')}。`
           : '入参字段均非 stale（无需 dismiss，幂等无效果）。',
@@ -1045,20 +1031,14 @@ export const dismissStaleFieldsHandler: ToolHandler = async ({ params, projectDi
           : '现在所有字段均为最新（无 stale）。',
       ];
       return {
-        result: {
-          title: 'dismiss_stale_fields',
+        result: buildNativeProjectWriteResponse({
+          toolId: 'dismiss_stale_fields',
           output: outputLines.join('\n'),
-          metadata: {
-            ok: true,
-            dismissed: [] as CreativeFieldKey[],
-            skipped: lockedSkipped,
-            remainingStale,
-          },
-          ...effectNoOp(
-            'dismiss_stale_fields',
-            lockedSkipped.length > 0 ? 'all_fields_locked' : 'no_stale_fields',
-          ),
-        },
+          ok: true,
+          applied: false,
+          noOpReason: lockedSkipped.length > 0 ? 'all_fields_locked' : 'no_stale_fields',
+          metadata: { dismissed: [] as CreativeFieldKey[], skipped: lockedSkipped, remainingStale },
+        }),
         saved: false,
       };
     }
@@ -1089,66 +1069,73 @@ export const dismissStaleFieldsHandler: ToolHandler = async ({ params, projectDi
       updated_at: new Date().toISOString(),
     } as typeof doc.meta;
 
+    let nativeChapterSourceMutation: unknown;
     try {
-      saveProjectWithLockGuard(projectDir, doc);
+      nativeChapterSourceMutation = (
+        await runWithNativeProjectDocumentReceipt(projectDir, [], () =>
+          saveProjectWithLockGuard(projectDir, doc),
+        )
+      ).mutation;
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);
       return {
-        result: {
-          title: 'dismiss_stale_fields',
+        result: buildNativeProjectWriteResponse({
+          toolId: 'dismiss_stale_fields',
           output: `落盘失败（saveProject 抛错：${reason}），dismiss 未生效。`,
+          ok: false,
+          applied: false,
+          writerStarted: Boolean(
+            (err as { nativeWriteStarted?: boolean } | null)?.nativeWriteStarted,
+          ),
+          noOpReason: 'save_failed',
           metadata: {
-            ok: false,
             reason: 'save_failed',
             dismissed: [] as CreativeFieldKey[],
             skipped: lockedSkipped,
             remainingStale,
           },
-        },
+        }),
         saved: false,
       };
     }
 
-    const outputLines: string[] = [
+    const outputLines = [
       `已清除 ${dismissedActual.length} 个字段的 stale 标记：${dismissedActual.join(', ')}。`,
-    ];
-    if (lockedSkipped.length > 0)
-      outputLines.push(
-        `⚠️ ${lockedSkipped.length} 个字段被作者锁定，未清除 stale（需作者先解锁）：${lockedSkipped.join(', ')}。`,
-      );
-    outputLines.push(
+      ...(lockedSkipped.length > 0
+        ? [
+            `⚠️ ${lockedSkipped.length} 个字段被作者锁定，未清除 stale（需作者先解锁）：${lockedSkipped.join(', ')}。`,
+          ]
+        : []),
       remainingStale.length > 0
         ? `剩余 stale 字段（${remainingStale.length}）：${remainingStale.join(', ')}。`
         : '现在所有字段均为最新（无 stale）。',
-    );
+    ];
     return {
       result: {
         title: 'dismiss_stale_fields',
         output: outputLines.join('\n'),
-        metadata: { ok: true, dismissed: dismissedActual, skipped: lockedSkipped, remainingStale },
+        metadata: {
+          ok: true,
+          applied: true,
+          dismissed: dismissedActual,
+          skipped: lockedSkipped,
+          remainingStale,
+          ...(nativeChapterSourceMutation !== undefined ? { nativeChapterSourceMutation } : {}),
+        },
         ...effectApplied('dismiss_stale_fields'),
       },
       saved: true,
     };
   };
 
-  let lockedOutcome: ReturnType<typeof executeLocked>;
+  let lockedOutcome: Awaited<ReturnType<typeof executeLocked>>;
   try {
     lockedOutcome = isProjectLockHeld(projectDir)
-      ? executeLocked()
+      ? await executeLocked()
       : await withProjectLock(projectDir, executeLocked);
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err);
-    return {
-      title: 'dismiss_stale_fields',
-      output: `落盘失败（项目写锁不可用：${reason}），dismiss 未生效。`,
-      metadata: {
-        ok: false,
-        reason: 'save_failed',
-        dismissed: [] as CreativeFieldKey[],
-        skipped: [] as CreativeFieldKey[],
-      },
-    };
+    return dismissFail(`落盘失败（项目写锁不可用：${reason}），dismiss 未生效。`, 'save_failed');
   }
   if (lockedOutcome.saved)
     notifyUI({ type: 'file:changed', projectPath: projectDir, path: 'project.yaml' });
@@ -1283,7 +1270,8 @@ export const memoryQueryHandler: ToolHandler = async ({ params, projectDir, read
   const { query } = (params ?? {}) as { query?: string };
   const memPath = path.join(projectDir, 'story-memory.yaml');
   assertWithinProject(projectDir, memPath);
-  if (!existsSync(memPath))
+  const rawContent = await readTextOrNullAsync(memPath);
+  if (rawContent === null)
     return { title: 'memory_query', output: '未找到故事记忆文件（story-memory.yaml）。' };
 
   const allowAdult =
@@ -1304,7 +1292,6 @@ export const memoryQueryHandler: ToolHandler = async ({ params, projectDir, read
     readContext?.h.kind === 'chapter-bounded' ? readContext.h.targetOrdinal : undefined;
   const maxEpisodeIndex = constraint.bounded ? constraint.maxEpisodeIndex : undefined;
 
-  const rawContent = readFileSync(memPath, 'utf-8');
   let content = rawContent;
   const blockedTokenIds = new Set<string>(adultEpisodeIds);
   const disallowedEpisodeIds = new Set<string>();
@@ -1456,41 +1443,43 @@ export const memoryUpdateHandler: ToolHandler = async ({ params, projectDir, rea
   }
 
   let finalContent = content;
-  const writeLocked = () => {
+  const writeLocked = async () => {
     assertWritableSafePath(projectDir);
     const memPath = path.join(projectDir, 'story-memory.yaml');
     assertWithinProject(projectDir, memPath);
     assertWritableSafePath(memPath);
 
-    if (!allowAdult && existsSync(memPath)) {
-      try {
-        const adultEpisodeIds = collectAdultProjectEpisodeIds(projectDir);
-        const existingRaw = readFileSync(memPath, 'utf-8');
-        const existingParsed = yaml.parse(existingRaw);
-        const incomingParsed = yaml.parse(content);
-        if (
-          existingParsed &&
-          incomingParsed &&
-          typeof existingParsed === 'object' &&
-          typeof incomingParsed === 'object'
-        ) {
-          const merged = mergePreservedAdultMemoryTree(
-            existingParsed,
-            incomingParsed,
-            adultEpisodeIds,
-          );
-          finalContent = yaml.stringify(merged);
+    if (!allowAdult) {
+      const existingRaw = await readTextOrNullAsync(memPath);
+      if (existingRaw !== null) {
+        try {
+          const adultEpisodeIds = collectAdultProjectEpisodeIds(projectDir);
+          const existingParsed = yaml.parse(existingRaw);
+          const incomingParsed = yaml.parse(content);
+          if (
+            existingParsed &&
+            incomingParsed &&
+            typeof existingParsed === 'object' &&
+            typeof incomingParsed === 'object'
+          ) {
+            const merged = mergePreservedAdultMemoryTree(
+              existingParsed,
+              incomingParsed,
+              adultEpisodeIds,
+            );
+            finalContent = yaml.stringify(merged);
+          }
+        } catch {
+          // Non-YAML or unparseable memory file: keep validated content (already verified free of adult markers).
         }
-      } catch {
-        // Non-YAML or unparseable memory file: keep validated content (already verified free of adult markers).
       }
     }
 
     snapshotToLocalHistory(projectDir, memPath, finalContent);
     registerSelfWrite(memPath);
-    atomicWriteFileSync(memPath, finalContent, 'utf-8');
+    await atomicWriteFileAsync(memPath, finalContent, 'utf-8');
   };
-  if (isProjectLockHeld(projectDir)) writeLocked();
+  if (isProjectLockHeld(projectDir)) await writeLocked();
   else await withProjectLock(projectDir, writeLocked);
 
   notifyUI({ type: 'memory:changed', projectPath: projectDir });
@@ -1507,16 +1496,16 @@ export const skillHandler: ToolHandler = async ({ params, projectDir }) => {
   const skillsDir = path.join(projectDir, WORKSPACE_DIRECTORY_NAME, 'skills');
   assertWithinProject(projectDir, skillsDir);
 
-  if (!existsSync(skillsDir))
+  if (!(await existsAsync(skillsDir)))
     return { title: 'skill', output: `未找到技能「${name}」。当前没有可用技能。` };
 
-  const files = readdirSync(skillsDir).filter((f) => f.endsWith('.md'));
+  const files = (await fsPromises.readdir(skillsDir)).filter((f) => f.endsWith('.md'));
   const match = files.find((f) => f.replace('.md', '') === name);
   if (!match) {
     const available = files.map((f) => f.replace('.md', '')).join(', ');
     return { title: 'skill', output: `未找到技能「${name}」。可用技能：${available || '无'}` };
   }
 
-  const content = readFileSync(path.join(skillsDir, match), 'utf-8');
+  const content = (await readTextOrNullAsync(path.join(skillsDir, match))) ?? '';
   return { title: `skill: ${name}`, output: content };
 };

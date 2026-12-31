@@ -359,3 +359,180 @@ describe('R10 保存被拒可见反馈', () => {
     expect(document.querySelector('.provider-save-error')).toBeNull();
   });
 });
+
+describe('global request timeout policy & per-provider override UI', () => {
+  const tReal = (key: string, vars?: Record<string, string | number>): string =>
+    translate('zh-CN', key, vars);
+
+  beforeEach(() => {
+    useAppStore.setState({ outputEntries: [], appendOutputEntry: vi.fn() } as any);
+    useToastStore.setState({ toasts: [] });
+    (window as any).closureDesktop = {
+      models: {
+        listRemoteModels: vi.fn().mockResolvedValue([]),
+        listCliModels: vi
+          .fn()
+          .mockResolvedValue({ ok: true, resolvedExecutable: 'C:/agy/bin/agy.exe', models: [] }),
+        getChatGPTSnapshot: vi.fn().mockResolvedValue({
+          ok: true,
+          snapshot: {
+            planNoticeRequired: false,
+            connections: [],
+            catalog: { status: 'idle', models: [] },
+          },
+        }),
+      },
+    };
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  it('switches global requestTimeoutPolicy immediately and warns only on unlimited', async () => {
+    const setModelConfig = vi.fn<(config: ModelConfig) => Promise<void>>().mockResolvedValue();
+    const { rerender } = render(
+      <ModelSettingsPage
+        t={tReal}
+        modelConfig={buildConfig([baseKey])}
+        setModelConfig={setModelConfig}
+      />,
+    );
+
+    const select = screen.getByLabelText(tReal('settings.requestTimeoutPolicyTitle'));
+    expect(select).toHaveValue('standard');
+    expect(screen.queryByText(tReal('settings.requestTimeoutPolicyUnlimitedHint'))).toBeNull();
+
+    await userEvent.selectOptions(select, 'extended');
+    await waitFor(() =>
+      expect(setModelConfig).toHaveBeenCalledWith(
+        expect.objectContaining({ requestTimeoutPolicy: 'extended' }),
+      ),
+    );
+
+    rerender(
+      <ModelSettingsPage
+        t={tReal}
+        modelConfig={{ ...buildConfig([baseKey]), requestTimeoutPolicy: 'unlimited' }}
+        setModelConfig={setModelConfig}
+      />,
+    );
+    expect(
+      screen.getByText(tReal('settings.requestTimeoutPolicyUnlimitedHint')),
+    ).toBeInTheDocument();
+  });
+
+  it('rolls back optimistic store state and surfaces an error banner when saving policy fails', async () => {
+    const initial = buildConfig([baseKey]);
+    useAppStore.setState({ modelConfig: initial } as any);
+    const setModelConfig = vi.fn<(config: ModelConfig) => Promise<void>>(async (next) => {
+      useAppStore.setState({ modelConfig: next } as any);
+      throw new Error('disk write failed');
+    });
+    render(<ModelSettingsPage t={tReal} modelConfig={initial} setModelConfig={setModelConfig} />);
+    await userEvent.selectOptions(
+      screen.getByLabelText(tReal('settings.requestTimeoutPolicyTitle')),
+      'unlimited',
+    );
+    await waitFor(() =>
+      expect(screen.getByText(tReal('settings.modelSaveRejected'))).toBeInTheDocument(),
+    );
+    expect(useAppStore.getState().modelConfig).toEqual(initial);
+    expect((useAppStore.getState() as any).appendOutputEntry).toHaveBeenCalledWith(
+      expect.objectContaining({ scope: 'model', level: 'error', detail: 'disk write failed' }),
+    );
+  });
+
+  it('updates placeholder for standard/extended and disables input while preserving value on unlimited', async () => {
+    const keyWithTimeout: ApiKeyEntry = { ...baseKey, timeoutSeconds: 240 };
+    const { rerender } = render(
+      <ModelSettingsPage
+        t={tReal}
+        modelConfig={{ keys: [keyWithTimeout], requestTimeoutPolicy: 'standard' }}
+        setModelConfig={vi.fn().mockResolvedValue(undefined)}
+      />,
+    );
+    await openProvider('GPT-4o');
+    const group = screen.getByRole('region', { name: tReal('settings.connectionSection') });
+    await userEvent.click(
+      within(group).getByRole('button', { name: tReal('settings.advancedSettings') }),
+    );
+    const input = screen.getByLabelText(tReal('settings.keyTimeoutSeconds'));
+    expect(input).toHaveAttribute('placeholder', '180');
+    expect(input).not.toBeDisabled();
+    expect(input).toHaveValue('240');
+
+    rerender(
+      <ModelSettingsPage
+        t={tReal}
+        modelConfig={{ keys: [keyWithTimeout], requestTimeoutPolicy: 'extended' }}
+        setModelConfig={vi.fn().mockResolvedValue(undefined)}
+      />,
+    );
+    expect(screen.getByLabelText(tReal('settings.keyTimeoutSeconds'))).toHaveAttribute(
+      'placeholder',
+      '300',
+    );
+    expect(
+      screen.getByText(tReal('settings.keyTimeoutSecondsDesc', { seconds: 300 })),
+    ).toBeInTheDocument();
+
+    rerender(
+      <ModelSettingsPage
+        t={tReal}
+        modelConfig={{ keys: [keyWithTimeout], requestTimeoutPolicy: 'unlimited' }}
+        setModelConfig={vi.fn().mockResolvedValue(undefined)}
+      />,
+    );
+    const disabledInput = screen.getByLabelText(tReal('settings.keyTimeoutSeconds'));
+    expect(disabledInput).toBeDisabled();
+    expect(disabledInput).toHaveValue('240');
+    expect(screen.getByText(tReal('settings.keyTimeoutSecondsOverriddenHint'))).toBeInTheDocument();
+  });
+
+  it('exposes the per-provider timeout input on Google and ChatGPT connection views', async () => {
+    const googleKey: ApiKeyEntry = {
+      id: 'google_1',
+      name: 'Gemini Dev',
+      protocol: 'google-generative-ai',
+      google: { channel: 'gemini-developer', identity: 'dev' },
+      models: [
+        { id: 'gemini-2.5-pro', alias: 'Gemini 2.5 Pro', capability: 'text', enabled: true },
+      ],
+    };
+    const chatgptKey: ApiKeyEntry = {
+      id: 'chatgpt_1',
+      name: 'ChatGPT Plan',
+      protocol: 'openai-chatgpt',
+      models: [{ id: 'gpt-5', alias: 'GPT-5', capability: 'text', enabled: true }],
+    };
+
+    const view = render(
+      <ModelSettingsPage
+        t={tReal}
+        modelConfig={{ keys: [googleKey, chatgptKey], requestTimeoutPolicy: 'extended' }}
+        setModelConfig={vi.fn().mockResolvedValue(undefined)}
+      />,
+    );
+    await openProvider('Gemini Dev');
+    expect(screen.getByLabelText(tReal('settings.keyTimeoutSeconds'))).toHaveAttribute(
+      'placeholder',
+      '300',
+    );
+    view.unmount();
+
+    render(
+      <ModelSettingsPage
+        t={tReal}
+        modelConfig={{ keys: [googleKey, chatgptKey], requestTimeoutPolicy: 'standard' }}
+        setModelConfig={vi.fn().mockResolvedValue(undefined)}
+      />,
+    );
+    await openProvider('ChatGPT Plan');
+    expect(screen.getByLabelText(tReal('settings.keyTimeoutSeconds'))).toHaveAttribute(
+      'placeholder',
+      '180',
+    );
+  });
+});

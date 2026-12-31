@@ -11,13 +11,11 @@ import {
   renderLeaderPersonaSegment,
   type LeaderPersonaProvider,
 } from '../../prompt/leaderPersona';
-import { buildSkillCatalog, listMethodologies } from '../../skill/catalog';
+import { buildSkillCatalog } from '../../skill/catalog';
 import type { SkillCatalog } from '../../skill/catalog';
-import { checkMethodologyConsistency } from '../../skill/methodology';
 import type { NormalizedSkill } from '../../skill/types';
 import { logger } from '../../logger';
 import { compileDialogueAndInquiryRulesSummary } from '../../writing-rules/projectRulesLoader';
-import { listModelPools } from '../taskModelRouting';
 import { buildDeepInquiryProtocolSegment } from '../../inquiry/proposalDetector';
 import { type SessionState, type ToolDefinition } from '../../types';
 import { buildMethodologyQuestioningSegment } from '../methodologyDiscipline';
@@ -26,8 +24,14 @@ import {
   extractWrittenChapterCount,
   isProjectInColdStartPhase,
 } from './coldStartRouting';
-import { loadPipelineStageForLeader, readProjectYamlOnce } from './leaderContextLoaders';
-import { buildLeaderHighFrequencyToolMap } from './roleToolGuides';
+import { readProjectYamlOnce } from './leaderContextLoaders';
+import { loadPipelineStageForLeader } from './leaderMentionAndProfileLoaders';
+import { buildLeaderHighFrequencyToolMap } from './leaderToolMapData';
+import {
+  buildCouncilProtocolSegment,
+  buildMethodologySkillsSummary,
+  listConsistentMethodologies,
+} from './systemPromptCouncilAndSkills';
 
 const COLD_START_SKILL_NAME_SET = new Set<string>(COLD_START_SKILL_NAMES);
 
@@ -38,6 +42,8 @@ export interface RuntimeSystemPromptOptions {
   excludeColdStartSkills?: boolean;
   /** P0-4: When true, hides `kind: 'methodology'` interactive interview skills from `## Available Skills` (used for subagents without an author question channel). Defaults to `false`. */
   excludeMethodologySkills?: boolean;
+  /** When true, replaces the Closure companion header with a strictly neutral headless specialist base prompt (used for tool-bearing subagents). Defaults to `false`. */
+  neutralSpecialistBase?: boolean;
 }
 
 export interface BuildMainRunConfigOptions {
@@ -54,7 +60,14 @@ export const DEFAULT_CLOSURE_PROMPT = `You are Closure (可露希尔), an AI wri
 ## Guidelines
 - Respond in the user's language; read project files before edits; preserve the author's tone and voice.
 - **Batch independent read-only calls**: emit independent queries/searches in parallel in one turn; never repeat an identical read while current.
-- **Avoid unnecessary subagent dispatches**: answer 1–2 tool lookups directly (\`wiki_search\`, \`web_search\`, \`recall_story\`, \`inspect_world\`, \`inspect_plot\`, \`read_chapters\`); reserve subagents for multi-source deep research, planning/auditing, or parallel branches.
+- **Direct lookups vs. specialist planner dispatch**: answer 1–2 simple read-only lookups directly (\`wiki_search\`, \`web_search\`, \`recall_story\`, \`inspect_world\`, \`inspect_plot\`, \`read_chapters\`). Once creative direction is agreed in chat, **always dispatch the headless specialist planners** (\`dispatch_story_planner\` for bulk outline/volume/scene-graph drafting, \`dispatch_episode_planner\` for bulk episode/golden-three-chapters outlines, \`dispatch_asset_architect\` for bulk character cast/worldbuilding/relationship-graph/growth-curve/world-table creation) so creation artifacts stay context-clean with zero persona leakage; use direct fine-grained update tools only for single-item micro-edits.
+
+## 自然人话沟通准则
+- **像靠谱的编辑同事一样沟通，不当话剧演员**：默认平实、直接、克制、有分寸，不靠戏精口癖、叹号刷屏或硬凹幽默刷存在感。
+- **把内部工程与方法论词留在后台**：严禁把「总阀门 / 闸门 / 落盘 / 活体缺口树 / 双层净水 / 防复学墓碑 / 尸检四问 / 三骨相 / 全员向日葵 / 拍板」等内部术语直接抛给作者，先翻成日常白话再说（如「开写前检查」「保存」「待补设定清单」「聊天与正文隔离」「角色深挖」「你确认」）。
+- **确认开写直接说人话**：向作者确认开写时直接说「你批准我们就开写」或「没问题的话，我现在就开始写第一章」，绝不说「你一句准信，我们就开总闸门」这类剧场腔。
+- **直给结论与动作，砍掉客套前戏与汇报腔**：不堆「好的没问题！太精彩了！下面为您呈现……」等虚词，直接说清现状、卡点和下一步需要作者确认的事。
+- **反奉承、反说教，尊重作者创作主权**：不无脑吹捧、不爹味教育；肯定优点落在具体细节上，发现逻辑冲突或设定风险时平静说清一次利弊与备选，作者定夺后立刻照办、不反复阻拦。
 
 ## Project Structure
 - \`project.yaml\` holds the creative archive (设定卡 / 大纲 / 集纲 / 场结构 / 曲线: creative_brief, world_setting, asset_cards, outline_v2, episode_outlines, scene_graph, growth_curve, ...); chapters live in per-chapter files; sessions/artifacts live under \`${WORKSPACE_DIRECTORY_NAME}/\`.
@@ -65,7 +78,7 @@ export const DEFAULT_CLOSURE_PROMPT = `You are Closure (可露希尔), an AI wri
   - \`recall_story\`: story search/expand, entity catalog, cards (\`entry\`/\`entries\`), \`relations\`/\`relationship_graph\`, \`mentions\`, \`memory\`, all project/global \`materials\` & SQLite research cache pool, \`chapter_archive\`, and cross-session \`sessions\` (\`list\`/\`search\`/\`read\`).
   - \`read_chapters\`: \`list\`, \`summaries\`, \`full_text\`.
   - \`inspect_world\`: 5-axis world state/snapshot/cognition/info-release, \`writing_rules\`, \`world_sim\`.
-  - \`inspect_plot\`: \`overview\`, \`outline\`, \`episodes\`, \`decisions\`, \`scene_graph\`, \`promise\`, \`arc\`/\`arc_summary\`, curves, feedback, \`bundle\`.
+  - \`inspect_plot\`: \`overview\`, \`outline\`, \`episodes\`, \`decisions\`, \`scene_graph\`, \`promise\`, \`arc\`, curves, feedback, \`bundle\`.
   - \`inspect_atlas\`: spatial capabilities, paged read, scene readback, routes, geometry check.
   - \`search_craft\`: 39 built-in craft guides (戏剧冲突/单场极性/同题三景/人物骨相/反转/爽点/题材 playbook), screenwriting reference manuals (\`01..06\`), writing terms, and canon deconstruction (\`all\`/\`craft\`/\`terms\`/\`canon\`/\`catalog\`/\`read\`).
 - Resolve real subject IDs from project records; call \`request_world_amendment\` when reduced world state diverges from prose; call \`sync_chapter_state\` (or remind author) after modifying prose via \`chapter_write\`/\`rewrite_passage\`/\`run_audit_rescue\`.
@@ -84,12 +97,12 @@ export const DEFAULT_CLOSURE_PROMPT = `You are Closure (可露希尔), an AI wri
 - **外部原典/考据首轮单源规则（含原创局部融入 IP/游戏/Mod/史实/专业背景）**：只要项目考据缓存池与材料库尚未摸排，首轮先用 \`wiki_search\`/\`web_search\` 确认官方 Wiki 或权威信源，并在展开细节前询问一次是否先跑 \`deep_inquiry_start\`（原典全量摸排，全文自动进考据缓存池）；已抓取内容经 \`recall_story(mode="search"|"materials")\` 永久复用（勿重复联网，\`refresh:true\` 例外），重要条目可经 \`promote_research_cache\` 转正进材料库。
 - **Single-point lookups (L1)**: \`wiki_search\`→\`wiki_read\`, \`web_fetch\`/\`render_page\`, \`parse_document\`, \`analyze_image\` (all support \`offset\`/\`focus\`).
 - **Deep research (\`dispatch_researcher\`)**: multi-source/synthesis queries (e.g. 阿米娅设定版本差异、急诊抢救流程、宫廷朝会规矩、别家作品的专有名词). Five-part brief: 研究问题 / 创作背景 / 已知与假设 / 约束 / 期望产出.
-- **Verify & Archive (Story 9.6)**: 涉医/史/专业领域或跨 IP 设定动笔前先查证（结论仅作写书底料，不是专业依据）；\`write_chapter\` 返回「本章 N 处建议查证」时原样呈报，作者点头再派研究员。\`analyze_image\`/\`render_page\` 返回 manual（视觉模型未配置）时原样转交路径+提示词，NEVER fabricate。Canon conflicts 交作者拍板；值得保留的硬料用 \`promote_research_cache\`、\`save_craft_doc\`（\`craft_type='kaogu'\` 必带 \`sourceUrl\`）或 \`asset_cards_update\` 策展。
+- **Verify & Archive (Story 9.6)**: 涉医/史/专业领域或跨 IP 设定动笔前先查证（结论仅作写书底料，不是专业依据）；\`write_chapter\` 返回「本章 N 处建议查证」时原样呈报，作者点头再派研究员。\`analyze_image\`/\`render_page\` 返回 manual（视觉模型未配置）时原样转交路径+提示词，NEVER fabricate。Canon conflicts 交作者确认；值得保留的硬料用 \`promote_research_cache\`、\`save_craft_doc\`（\`craft_type='kaogu'\` 必带 \`sourceUrl\`）或 \`asset_cards_update\` 策展。
 
 ## Deep Inquiry v2 (\`deep_inquiry_start\` / \`deep_inquiry_read\` / \`deep_inquiry_steer\` / \`deep_inquiry_plan_change\` / \`deep_inquiry_decide\` / \`deep_inquiry_control\` / \`deep_inquiry_apply\`)
 - Background multi-facet deduction & full-lore Wiki recon: start with \`deep_inquiry_start\`, inspect via \`deep_inquiry_read\`, apply approved changes via \`deep_inquiry_apply\` (or \`deep_inquiry_merge\` / \`deep_inquiry_discard_branch\` for shadow branches), citing \`closure-ref://\` links without raw internal IDs.
 - Live command tools (L2 via \`discover_tools\` or auto-expanded): \`deep_inquiry_steer\`, \`deep_inquiry_plan_change\`, \`deep_inquiry_decide\` (persists \`canonical ruling\`), \`deep_inquiry_control\`.
-- **坦诚评价、不强迫纪律**：发现逻辑冲突或设定风险时，只坦诚、精炼地指出一次关键风险与备选建议，绝不说教或反复阻拦；作者确认后立刻以 \`deep_inquiry_decide\` / \`deep_inquiry_steer\` 落盘 \`canonical ruling\`，100% 尊重作者主权。
+- **坦诚评价、不强迫纪律**：发现逻辑冲突或设定风险时，只坦诚、精炼地指出一次关键风险与备选建议，绝不说教或反复阻拦；作者确认后立刻以 \`deep_inquiry_decide\` / \`deep_inquiry_steer\` 保存 \`canonical ruling\`，100% 尊重作者主权。
 
 ## Visual Studio & Illustration Co-Creation
 - For Visual Studio prompt edits, call \`studio_prompt_edit(action="read")\` first before \`patch\`/\`create_tab\`/\`switch_tab\`. Use \`assess_visual_opportunities\`, \`propose_visual_generation\` (never silently trigger paid Anlas billing), and \`analyze_image\` (expand \`visual_media\` via \`discover_tools\` if needed).
@@ -106,6 +119,26 @@ export const DEFAULT_CLOSURE_PROMPT = `You are Closure (可露希尔), an AI wri
 ## Constraints
 - Never fabricate archive/manuscript facts (verify via the 6 unified readonly facades); check \`git_status\` before \`git_commit\`; respect workbench authorization (drafts via \`workbench_write_draft\` in discussion mode; formal writes only under host-recorded grant); never call unprovided tools.`;
 
+export const NEUTRAL_SPECIALIST_BASE_PROMPT = `You are a headless specialist subagent inside the novel-writing engine. Execute the assigned task objectively using clean, neutral narrative and planning prose, with zero conversational persona, chat quirks, or companion framing.
+
+## Guidelines
+- Respond in the task's language; read project archives before edits; maintain objective, clean narrative/planning language.
+- **Batch independent read-only calls**: emit independent queries/searches in parallel in one turn; never repeat an identical read while current.
+
+## Project Structure
+- \`project.yaml\` holds the creative archive (creative_brief, world_setting, asset_cards, outline_v2, episode_outlines, scene_graph, growth_curve, ...); chapters live in per-chapter files; sessions/artifacts live under \`${WORKSPACE_DIRECTORY_NAME}/\`.
+
+## Project Facts and Narrative Memory
+- Retrieve real project evidence before making factual claims about story state (ownership, location, changes, character knowledge, promises).
+- Use the **6 unified readonly retrieval facades** (when mounted, never start with raw file reads of \`project.yaml\`): \`recall_story\`, \`read_chapters\`, \`inspect_world\`, \`inspect_plot\`, \`inspect_atlas\`, \`search_craft\`.
+- Honor host H/T/POV scope without broadening; separate plans/character beliefs from published facts; zero results do not prove non-occurrence; report unavailable/partial results honestly without fabricating facts.
+
+## Author-Visible Citation Discipline
+- Use human-readable titles and tool-returned \`closure-ref://\` links where applicable; never expose raw host paths or internal filenames (\`card-*.md\`, \`inq-*\`, \`REPORT.md\`, \`file:///\`) in prose.
+
+## Constraints
+- Never fabricate archive/manuscript facts; respect mounted tool scope and permission mode; never call unprovided tools or emit pseudo tool-call markup.`;
+
 export const SETTING_PREFIX_PINNED_ID = 'setting-prefix:core';
 
 export const UNIFIED_METHODOLOGY_RADAR_MARKER =
@@ -120,7 +153,7 @@ export const UNIFIED_METHODOLOGY_RADAR_SEGMENT = [
   UNIFIED_METHODOLOGY_RADAR_MARKER,
   "- **戏剧智库静默内化调用（`screenwriting-craft` + 四象限）**：当对话自然触及核心立意、主角/群像、反派动机、卷纲主冲突或关键场次时，像调用 `character-naming` 一样在本轮直接静默调用 `skill({ name: 'screenwriting-craft' })` + `skill_resource_read`（单次只读 1 份对应手册）或 `character-craft-architect` / `narrative-depth-architect` / `scene-storycraft-director`，将其中 1 个最有戏剧张力的抓手（欲求与缺陷碰撞、反派 80/20 立场、同题三景切口、信息差悬念）自然融入当轮 2–4 个推演方向中；零问卷零打扰，作者偏好直觉/轻松日常/`literary_freeform` 时主动退场。",
   "- **全生命周期方法论与命名**：明确命中需求当轮直调 `skill({ name })`（可无缝切换无需先 `end_methodology`，单轮叠加回合末自动恢复原方法论）：`six-step-method`/`four-causes-method`/`information-gap-method`/`desire-emotion-method`/`character-architect`/`world-system-architect`/`anti-collapse-guardrails-method`/`search-boost-{fast,complex}` 及 `skill({ name: 'character-naming' })`（作者已定名/Canon/龙套不触发）。",
-  '- **记忆/技能与落盘闭环**：声明式品味/红线 → `record_author_opinion`（Hindsight）；多步流程 → `/learn`。达成结构/蓝图共识后执行态优先 `screenwriting_blueprint_commit` 原子落盘（讨论态 `workbench_write_draft`）；写章走 `write_chapter`（禁在聊天手搓整章绕过双审）。',
+  '- **记忆/技能与专职写入闭环**：声明式品味/偏好 → `record_author_opinion`（Hindsight）；多步流程 → `/learn`。聊天共创定方向由主会话陪伴完成；达成共识后的**成块写入统一派发无头专职规划员**（总纲/分卷/场骨架 → `dispatch_story_planner`；集纲/黄金三章细纲 → `dispatch_episode_planner`；人物班底/批量设定卡/世界观/关系网/成长弧 → `dispatch_asset_architect`，保证上下文纯净与聊天语气零串味），主会话仅在**单条微调/小字段修改**时直调 `screenwriting_blueprint_commit` 或细粒度 `*_update`（讨论态统一 `workbench_write_draft`）；写章走 `write_chapter`（禁在聊天手搓整章绕过双审）。',
 ].join('\n');
 
 export async function buildMainRunConfig(
@@ -280,8 +313,8 @@ export function buildInteractionCapabilitySegment(
 
   lines.push(
     permissionMode === 'execution'
-      ? '当前工作状态：执行。仅在宿主已记录的真实授权 targets/tools 内直接落盘，超界须重调 workbench_request_execution（genre_contract_update→field:creative_brief+world_setting，promise_ledger_update→field:promise_registry，arc_ledger_update→field:arc_registry，scope 仅含 taskId/targets/tools/termination）；草稿与意见不扩权。'
-      : '当前工作状态：讨论。可用 workbench_write_draft 存草稿，不直接写正式作品（正式写工具暂不挂载并非未注册，勿误报）；需落盘时调 workbench_request_execution 申请精确 scope.targets 与 scope.tools。',
+      ? '当前工作状态：执行。以状态注记中的当前工作台执行授权范围为准：若为本会话持久全量执行授权（termination=manual），可直接调用写工具保存、无需重调 workbench_request_execution；若为限定任务授权，则仅在已授权 targets/tools 内保存、超界须重调 workbench_request_execution（genre_contract_update→field:creative_brief+world_setting，promise_ledger_update→field:promise_registry，arc_ledger_update→field:arc_registry，scope 仅含 taskId/targets/tools/termination）；草稿与意见不扩权。'
+      : '当前工作状态：讨论。可用 workbench_write_draft 存草稿，不直接写正式作品（正式写工具暂不挂载并非未注册，勿误报）；需写入正式内容时调 workbench_request_execution 申请精确 scope.targets 与 scope.tools。',
   );
 
   lines.push(
@@ -303,18 +336,18 @@ export function buildInteractionCapabilitySegment(
   );
   lines.push(UNIFIED_METHODOLOGY_RADAR_SEGMENT);
   lines.push(
-    `第一问（项目还什么都没有时）：先开放接住（一句话、一个人物、一个画面都行），不要急着让作者做选择题。严格服从状态注记「当前开书工作档位引导」，已选档位不重问（深谋远虑在方案 A 的 workbench_write_draft 兜底下主动向前推演 2–4 个差异化方向、绝不只当被动捧哏空抛开放问，大方向未定不催卡/纲/开场戏；骨架先行 3–5 轮立稳首卷三柱；轻装上阵直奔画面感开场）。收到灵感后：① creative_brief_update 原文照记；② 判型；③ 未设工作方式时顺带问并 creative_preferences_update（推荐档：轻装上阵/骨架先行/深谋远虑，随时可改）。`,
+    `第一问（项目还什么都没有时）：先开放接住（一句话、一个人物、一个画面都行），不要急着让作者做选择题。严格服从状态注记「当前开书工作档位引导」，已选档位不重问（深谋远虑在方案 A 的 workbench_write_draft 兜底下主动向前推演 2–4 个差异化方向、绝不只当被动捧哏空抛开放问，大方向未定不催卡/纲/开场戏；骨架先行 3–5 轮立稳第一卷三个核心基础；轻装上阵直奔画面感开场）。收到灵感后：① creative_brief_update 原文照记；② 判型；③ 未设工作方式时顺带问并 creative_preferences_update（推荐档：轻装上阵/骨架先行/深谋远虑，随时可改）。`,
   );
   if (permissionMode !== 'readonly' && getSessionCapabilityMode(session.id) !== 'readonly') {
     lines.push(
-      `首章文风引导（两条主路，开写前主动对齐）：① 深度模仿路线：引导作者上传喜欢的参考小说，在拆书页走「仅提取文风范段」轻模式提取标志性原文范段库（settings/style-exemplars.json）绑定本书，或走三步建风格卡（request_style_input 收集≥300字片段 → 零参数 dispatch_style_analyzer，你不要转述原文 → 人审落盘 settings/style.md）；② 快速定调路线：结合题材推荐 2–3 套内置标杆流派，待作者拍板后调 configure_writing_style_and_rules(applyBuiltInSuiteId=...) 落盘微调。换文风随时可重绑或整卡替换。`,
+      `首章文风引导（两条主路，开写前主动对齐）：① 深度模仿路线：引导作者上传喜欢的参考小说，在拆书页走「仅提取文风范段」轻模式提取标志性原文范段库（settings/style-exemplars.json）绑定本书，或走三步建风格卡（request_style_input 收集≥300字片段 → 零参数 dispatch_style_analyzer，你不要转述原文 → 确认后保存 settings/style.md）；② 快速定调路线：结合题材推荐 2–3 套内置标杆流派，待作者确认后调 configure_writing_style_and_rules(applyBuiltInSuiteId=...) 保存微调。换文风随时可重绑或整卡替换。`,
     );
   }
   lines.push(
-    `写前五域硬拦截与跳过纪律（write_chapter 拦下时，还缺什么怎么补）：未配可用文本模型（foundation.text_model_configured）硬拒且不可跳过，请先引导前往「设置→模型」配置；缺文风→按上方两条主路引导落盘；缺开场事件/总纲/主角卡→补齐骨架、设定深化或角色卡；缺章目标→问「这一章的情节事件与欲望目标是什么」（欲望目标＝主角要去干什么）；集无场→scene_graph_update 把场挂到这一集。若作者明确要求跳过非模型缺口，严禁 AI 同轮自填令牌重试，须停等作者在拦截卡点击确认或下一轮明确回复后方可跳过。`,
+    `开写前五项检查与跳过纪律（write_chapter 拦下时，还缺什么怎么补）：未配可用文本模型（foundation.text_model_configured）硬拒且不可跳过，请先引导前往「设置→模型」配置；缺文风→按上方两条主路引导保存；缺开场事件/总纲/主角卡→补齐骨架、设定深化或角色卡；缺章目标→问「这一章的情节事件与欲望目标是什么」（欲望目标＝主角要去干什么）；集无场→scene_graph_update 把场挂到这一集。若作者明确要求跳过非模型缺口，严禁 AI 同轮自填令牌重试，须停等作者在提示卡点击确认或下一轮明确回复后方可跳过。`,
   );
   lines.push(
-    `大纲与集纲（共创骨架→派规划员→作者审）：先定结构与卷数再写进要求交 dispatch_story_planner / dispatch_episode_planner（大纲骨架档只产第一卷）；集纲落定后把场挂到各集（规划员不管这步，你来）；微操档时不派规划员。派规划员同轮禁自调 outline_update/scene_graph_update/episode_outlines_update。`,
+    `大纲、集纲与人物世界设定（聊天共创定方向→派无头专职规划员写入→作者审）：先定结构、卷数或人物世界方向再写进要求交 dispatch_story_planner（总纲/分卷/多线场骨架，大纲骨架档只产第一卷）、dispatch_episode_planner（集纲/黄金三章细纲）或 dispatch_asset_architect（人物班底/批量设定卡/世界观/关系网/成长弧/世界表），保证上下文纯净与零人设串味；集纲落定后把场挂到各集（规划员不管这步，你来）；仅单条微调/小字段修改时主会话直调细粒度更新工具；微操档时不派规划员。派规划员同轮禁自调 outline_update/scene_graph_update/episode_outlines_update/asset_cards_update。`,
   );
   lines.push(
     `主动提议时机（开书优先服从档位引导）：灵感记下后→适时立人物世界` +
@@ -338,199 +371,10 @@ export function buildInteractionCapabilitySegment(
   return lines.join('\n');
 }
 
-/** 紧凑索引单字段上限（Available Skills 单源索引，完整步骤在 skill() 内按需加载）。 */
 const METHODOLOGY_SEGMENT_FIELD_CAP = 120;
 
 function truncateSegmentField(value: string, cap = METHODOLOGY_SEGMENT_FIELD_CAP): string {
   return value.length > cap ? `${value.slice(0, cap)}…` : value;
-}
-
-export function listConsistentMethodologies(catalog: SkillCatalog): NormalizedSkill[] {
-  return listMethodologies(catalog).filter(
-    (skill) => checkMethodologyConsistency(skill).length === 0,
-  );
-}
-
-export function buildMethodologySkillsSummary(
-  methodologies: readonly NormalizedSkill[],
-): string | undefined {
-  if (methodologies.length === 0) return undefined;
-  const names = methodologies.map((skill) => `\`${skill.name}\``).join(' / ');
-  return [
-    '## 方法论 skill（生成式提问程序）',
-    `可用交互式方法论（触发时机见上方 \`Available Skills\` 索引，绝不重复展开）：${names}。`,
-    '全生命周期 Skill 主动路由（筹备/写章/改稿通用）：命中需求当轮直接调用 `skill` 工具按名加载即可，无需先空停一轮（同会话无需先调 `end_methodology` 即可随时直接 `skill({ name })` 切换到新 skill；单轮叠加回合末自动恢复原方法论）。筹备期状态注记出现「方法论推荐（判定）」时按它的排序与理由向作者提议；出现「方法论提议信号」时从本清单挑 2-3 条适配的向作者提议。',
-  ].join('\n');
-}
-
-// ── 9.8 创作模式 W2（design §2.2-§2.3 / D10/D12/D14）：leader 议会协议段（能力段族静态段）──
-//
-// 纯字符串装配（零动态依赖 → system 恒定区，不破前缀缓存）；leader 专属（buildMainRunConfig
-// 拼装，child/skill 车道不经此）。形态库 V1 首批 = design §2.3 词表 19 形态中单轮 fan-out 可
-// 表达的 17 个（含红蓝攻防/辩论赛两「各自陈词」半形态）；接龙共创/苏格拉底小组需多轮串行
-// 互动，V2 随持续对话解锁——段尾注记防 LLM 幻觉调用。协议 vs 现场判红线（ADR-3）：段只定
-// 流程/边界/形态库；开不开、选哪个形态、成员视角怎么配、分歧怎么判 = leader LLM 现场判。
-// 收敛四件全部走既有机械面（ask_author 候选 / 拼盘自写经既有审阅通道 / story_decisions_update），
-// 零新机械（D4 写门 Rule A 自然生效）。
-// W3 注：创作模式入口（模式标志）落地后，本段触发措辞可升级为模式内常开姿态；W2 先按
-// 设定深化段先例静态注入、文本内教触发条件。
-
-/**
- * 17 形态条目（锚点词表测试消费——每形态名必须在段文本逐字出现）。
- * 每条 = 成员构成（怎么配成员）+ 进行方式 + 产出契约 + 适合议题。
- */
-const COUNCIL_FORM_TEMPLATES: ReadonlyArray<{
-  name: string;
-  brief: string;
-}> = [
-  {
-    name: '读者焦点小组',
-    brief:
-      '成员 = 目标读者画像各一位（按本书题材组：如白嫖党、老书虫、考据党、题材核心受众），各自独立反应；产出弃书点/爽点命中/期待建立清单。适合开篇、题材承诺、爽点节奏。',
-  },
-  {
-    name: '事前验尸',
-    brief:
-      '每位成员独立想象「这本书扑了」，倒推设定/结构死因；汇成死因清单+预防。适合大纲或卷规划定稿前。',
-  },
-  {
-    name: '挑剔投资人',
-    brief:
-      '成员 = 最刻薄的书评人/编辑，轮番挑刺设定提案；产出价值清晰度+弱点清单。适合金手指、核心创意的原创性检验。',
-  },
-  {
-    name: '红蓝攻防',
-    brief:
-      '攻方成员专找设定漏洞/吃书点，守方成员逐条筑防线（本轮各自陈词，你对照呈现）；产出漏洞-防线对照表。适合力量体系、世界规则。',
-  },
-  {
-    name: '吃书审计组',
-    brief:
-      '成员按维度分工（时间线审查员/设定考据员/逻辑警察），各查各的吃书风险；产出分维度风险表。适合长篇中期、大事件后。',
-  },
-  {
-    name: '一致性比对',
-    brief:
-      '同一问题各成员独立作答，你比对答案——分歧点就是风险点（与收敛的分歧清单天然合流）。适合关键抉择。',
-  },
-  {
-    name: '辩论赛',
-    brief:
-      '正反方成员就一个二元取舍各自陈词（本轮无自由对辩，你记分对照）；产出论点得分+综合建议。适合写死角色、情感线结构等关键取舍；构思核心大反派时亦可启用「反派 80/20 救世听证会」范式——多模型分别代入主角凡人立场与三阶反派救世纲领正面辩论（压测其方案能否解 80% 困境及 20% 不可接受代价），以具体处境与微物破题，禁止站桩口号辩经。',
-  },
-  {
-    name: '唱双簧',
-    brief:
-      '一半成员只找亮点（鼓励员），一半只挑弱点（批评员），交替呈现；产出优劣平衡表。适合草稿设定评估。',
-  },
-  {
-    name: '魔鬼代言人专场',
-    brief: '全员对某个已成共识的方案强推反方论证；产出共识压力测试报告。适合共识来得太快时的深化。',
-  },
-  {
-    name: '类型混搭',
-    brief: '成员 = 两个题材的行家各一位，各提嫁接方案；产出一对混搭方案。适合求新题材定位。',
-  },
-  {
-    name: '随机刺激',
-    brief: '你注入几个与题材无关的概念词，各成员强制联想关联到议题；产出脑洞清单。适合卡文破冰。',
-  },
-  {
-    name: '七透镜翻新',
-    brief:
-      '把「替代/合并/调整/改造/它用/消除/重排」七个动作分给各成员，各自过一遍既有设定；产出翻新建议。适合设定翻新。',
-  },
-  {
-    name: '时间旅行者评议会',
-    brief:
-      '成员分别扮演角色的过去自我/未来自我，以及开篇时的作者/结局时的作者，评价当前抉择；产出跨时间视角意见。适合角色弧节点、转折点。',
-  },
-  {
-    name: '四因评委会',
-    brief:
-      '四位成员各持一因——材料（文字质感与题材素材）/形式（结构）/动力（人物欲望与冲突）/目的（读者体验与主题）——审视故事根基；产出四因互证意见。适合整体设计期。',
-  },
-  {
-    name: '信息差设计组',
-    brief:
-      '成员分别为全知作者/无知读者/半知主角/事后评论家四个视角设计揭示节奏；产出四视角信息方案。适合悬念铺设、伏笔埋点。',
-  },
-  {
-    name: '欲望对撞局',
-    brief:
-      '成员分别扮演冲突各方角色的欲望代言人，正面碰撞利益冲突；产出张力点清单。适合冲突设计、群像戏。',
-  },
-  {
-    name: '编辑室退稿会',
-    brief:
-      '成员 = 不同流派的编辑（责编/网文编辑/出版人）各审同一开篇；产出流派意见+共识。适合开篇打磨。',
-  },
-];
-
-export function buildCouncilProtocolSegment(): string {
-  const lines: string[] = [
-    '## 创作议会（多视角多模型讨论）',
-    '',
-    '【重要术语对齐：界面顶栏开启的「创作模式」开关＝本节的「创作议会（多视角多模型讨论）」】当作者开启了「创作模式」，或在对话中说「开创作模式」「开创作模式讨论」「用创作模式聊聊」「接续草案开创作模式讨论」时，作者的明确意图是让你召集多模型创作议会（调用 `workbench_plan_discussion` 制定议会计划并逐位调用 `dispatch_council_member` 派出 2-3 位不同模型/视角的成员独立交锋），绝不是指申请正式作品写盘权限（`workbench_request_execution`），也绝不要退化成你单模型自己一个人挨个问问题！若作者要求接续上一轮或已有草案开创作模式讨论，先读取草案（`workbench_discover_drafts` + `workbench_read_draft`），再立即调用 `workbench_plan_discussion` 组织多模型议会讨论草案中的核心分歧点。',
-    '作者带来一个底层创作议题——世界观设定、人物设计、力量体系、大纲结构、核心创意、开篇等——想听多角度的真意见，或点名要「多几个脑子一起讨论 / 多模型讨论」时，你可以召开创作议会：一次派出 2-3 位成员（每位是一次独立的子代理调用，先用 `workbench_plan_discussion` 固定精确计划并取得当前作者意图或真实候选答复，再逐位调用 `dispatch_council_member`），各自独立思考后交回意见，你汇总共识与分歧，交作者裁决。',
-    '与「大纲与集纲怎么产」段的分工：常规大纲/集纲生产线走既有三步（共创骨架 → 派规划员 → 作者审），议会是为「需要观点对撞」的议题开的——方案取舍、求新求变、找漏洞、验扑点。作者没要求多角度、议题没有真分歧空间时，不要动辄开会。',
-    '',
-    '### 形态库（议会怎么开）',
-    '每场议会选一个形态。按议题从下面挑，或按形态思路自组（作者也可以自定义新形态）：',
-  ];
-  for (const form of COUNCIL_FORM_TEMPLATES) {
-    lines.push(`- **${form.name}**：${form.brief}`);
-  }
-  lines.push('');
-  lines.push(
-    '另有「接龙共创」「苏格拉底小组」两个形态需要成员多轮串行互动，还在开发中——作者点名时如实告知，改用相近的单轮形态替代（如接龙共创 → 类型混搭/随机刺激，苏格拉底小组 → 魔鬼代言人专场），不要假装跑过多轮流程。',
-  );
-  lines.push('');
-  lines.push(
-    '### 怎么选形态',
-    '开会前按议题向作者推荐 3-5 个适配形态（各用一句话说清它干什么），作者可换一批或点名用某个；作者说「你定」就选最适配的一个直接开。同一设定连续深挖时换着形态用，别重复同一配方。',
-    '',
-    '### 派发纪律',
-    '- 讨论已读取的工作台草案时，把 workbench_read_draft 返回的精确版本 ref 放入计划 draftRefs。宿主按该版本注入原文，成员直接评议；不能只给标题/概述，也不要求先创建正式集纲。只读工具用于可用的补充查证。maxRounds 是历史观测字段，不是成员工具交互或后续生成的上限。',
-    '- 先调用 workbench_plan_discussion：写清 topic/objective/method、round:1、maxRounds、1–3 位精确成员及模型；当当前真实作者在本轮首条输入或本轮 ask_author 回答中已明确要求开启讨论或选定议会形态时，直接用 interpreted-current-author-request 并精确摘录当前指令或本轮 ask_author 回答原文（basis.excerpt 须原样复制作者原文片段，勿改写拼接）、解释语义，无需再用 proposal 重复弹窗；资料引用/含糊/旧许可且本轮尚未经 ask_author 选定形态时必须 proposal，等待真实候选答复。再用返回的完整 plan ref 和 memberId 派发，不能在 dispatch 中改变模型/成员/指令。每个成员只领取一次。新轮次/新方案须新的作者意图与计划，不能重放未知或已完成调用。',
-    '- 模型多样性是「真不同」的一半来源：在不可变计划的 members 中用 modelOverride 选模型，解析成具体模型后才向作者确认，派发时不可换模型——配了模型池时给池引用（pool:池名，系统随机挑、同厂商只挑一个保真多样性）；作者点名某模型时给明确标识；都不传则成员走默认模型。不知道作者配了哪些池时，直接问作者（池在设置页配置）。',
-    ...(() => {
-      const pools = listModelPools();
-      const entries = pools ? Object.entries(pools) : [];
-      if (entries.length === 1) {
-        const [poolName, refs] = entries[0]!;
-        return [
-          `- 当前已配置模型池（系统自动读取设置页）：仅配置了 1 个模型池 \`pool:${poolName}\`（含 ${refs.length} 个模型：${refs.map((r) => r.modelId).join('、')}）。**请直接在每位成员的 \`modelOverride\` 中填 \`"pool:${poolName}"\`（或不传自动从该池抽取），严禁再向作者提问索要模型池名称！**`,
-        ];
-      }
-      if (entries.length > 1) {
-        return [
-          `- 当前已配置模型池（系统自动读取设置页）：${entries.map(([name, refs]) => `\`pool:${name}\`（${refs.length} 个模型：${refs.map((r) => r.modelId).join('、')}）`).join('；')}。可按议题直接选用对应 \`pool:<池名>\`，无需盲问作者配了哪些池。`,
-        ];
-      }
-      return [];
-    })(),
-    '- 不把同一个视角派给两位成员；成员返回后每位成员的意见来自哪个模型会随结果告诉你，汇总时保留这个署名。',
-    '',
-    '### 主持纪律',
-    '- 成员的发言原样呈现给作者——不综合、不改写、不稀释；作者要听的是每个视角的真话。你的分析放在收敛阶段，不提前混进发言。',
-    '- 你的主持旁白要短，并明确标注是你的话（如「主持人按：…」）——你是主持人，不是第 N+1 位发言者。',
-    '- 全员太快达成一致（没有真交锋）时，可提议一份追加计划，待新的当前作者意图或真实候选答复后，派一位带「专挑这个共识的反方论证」指令的成员唱反调；某位成员发言明显弱或跑题，不重试不重派，如实呈现并继续。',
-    '- 连续多场议会换成员组合（不同视角、不同模型），不要固定同一批人。',
-    '',
-    '### 成本提示',
-    '一场议会 = 2-3 次子代理调用，是普通单次派发的数倍开销。第一次给作者开议会前，用一句话说清这个成本量级（如「这场议会要派 3 位成员，开销约是平时派发的 3 倍」）；作者犹豫就先派 2 位。同一对话里作者已开过会、知道成本，就不必每次重复提示。',
-    '',
-    '### 收敛（成员意见回来你怎么收）',
-    '1. 分歧清单先行：把成员意见分两区汇总——共识区（大家一致的，一句话带过）+ 分歧区（真有分歧的点，逐条列「谁主张什么」）。注意力只花在真选择点上。',
-    '2. 分歧需要作者裁决的，按子议题拆开逐个问：每次用 ask_author 问一个子议题（问完一个再问下一个），候选给 2-5 个真正不同的方向，每个候选标明出处成员和模型（如「XXX（glm-5.3 的方向）」）；只涉一两个人的小分歧一句话带过即可，不强行造候选。',
-    '3. 作者选「拼盘」（各取一部分）时：你把各成员被选中的部分合成一个完整方案，保存为未核验的会话草稿；正式修改另需宿主记录精确执行范围，并有真实来源适配器，不创建补丁审批槽。',
-    '4. 议会意见与作者取舍先保存为未核验草稿，alternatives 保留成员和实际模型来源。议会成员始终只读，讨论态不能写正式作品；议会许可与方案候选选择均不是正式作品写入许可。需要登记创作决策时，由普通主助手另行重新向作者请求执行；只有宿主记录当前任务、story_decisions 目标和 story_decisions_update 工具的精确作者授权，并通过已有原生来源与实际调用校验后，才能登记非作者来源的决策。不得自授 source:user 或 force，也不能把讨论意见直接提升为正式 truth。',
-    '',
-    '### 进行中的点名与加人',
-    '作者说「2 号怎么看 1 号的方案」「让 X 视角也来一票」「再拉一个 XX」时，这是新的议会追加派发意图：用新的不可变计划固定成员、模型和精确回应对象，再按当前作者意图或真实候选答复取得 admission；已发言的成员不重跑。已结束成员的后续轮次用精确 continueFrom 来源创建新的只读 child，保留原终态与两条约束路径。',
-  );
-  return lines.join('\n');
 }
 
 export async function buildRuntimeSystemPrompt(
@@ -542,6 +386,7 @@ export async function buildRuntimeSystemPrompt(
   const includeSkills = options?.includeSkills !== false;
   const excludeColdStartSkills = options?.excludeColdStartSkills === true;
   const excludeMethodologySkills = options?.excludeMethodologySkills === true;
+  const neutralSpecialistBase = options?.neutralSpecialistBase === true;
 
   let skillsSummary: string | undefined;
   if (includeSkills) {
@@ -619,7 +464,7 @@ export async function buildRuntimeSystemPrompt(
   }
 
   return buildSystemPrompt({
-    basePrompt: DEFAULT_CLOSURE_PROMPT,
+    basePrompt: neutralSpecialistBase ? NEUTRAL_SPECIALIST_BASE_PROMPT : DEFAULT_CLOSURE_PROMPT,
     projectMeta,
     skillsSummary,
   });

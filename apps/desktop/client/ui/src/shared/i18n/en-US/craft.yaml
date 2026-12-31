@@ -298,8 +298,8 @@ craft:
         custom: "Project & Custom Skills"
       displayNames:
         screenwritingCraft: "Screenwriting Craft & Scenario Pivot"
-        openingThreeChaptersOptimizer: "Opening Three-Chapter Optimizer"
-        writersRoomRevisionCoach: "Writers' Room Revision Coach"
+        openingThreeChaptersOptimizer: "Opening 3-Chapter Check"
+        writersRoomRevisionCoach: "Multi-Angle Revision Coach"
         antiCollapseGuardrailsMethod: "Anti-Collapse Story Guardrails"
         characterArchitect: "Character Architecture"
         desireEmotionMethod: "Desire & Emotion Tension"
@@ -319,15 +319,15 @@ craft:
         coldStartBackbone: "Cold Start: Core Story Backbone"
         coldStartLightweight: "Cold Start: Lightweight Fast Draft"
       descriptions:
-        screenwritingCraft: "Design high-tension scenes with polarity turns, subtext blocking, and 3-scenario pivot tests."
+        screenwritingCraft: "Design high-tension scenes with plot reversals, subtext, and multi-angle trial takes."
         openingThreeChaptersOptimizer: "Audit chapters 1–3 against signing standards for hooks, payoff delivery, and map transitions."
-        writersRoomRevisionCoach: "Run a simulated writers' room critique to diagnose flat drafts and target surgical rewrites."
+        writersRoomRevisionCoach: "Diagnose flat or stuck drafts from multiple reader and editor angles with targeted revision ideas."
         antiCollapseGuardrailsMethod: "Establish bounded villain rationality, power ceilings, and anti-collapse rules for long serials."
         characterArchitect: "Build protagonists and ensembles with clear desire chains, flaws, agendas, and relationship tension."
         desireEmotionMethod: "Map outer goals, inner needs, and emotional escalation beats across scenes."
         fourCausesMethod: "Stress-test plot inevitability across material, formal, efficient, and final narrative causes."
         informationGapMethod: "Orchestrate reader-character knowledge asymmetries for crisp suspense and reversals."
-        sixStepMethod: "Drive long-form progression across six escalating phases, crises, and payoff loops."
+        sixStepMethod: "Drive long-form progression across six escalating phases, crises, and payoff resolutions."
         worldSystemArchitect: "Architect coherent world rules, faction incentives, and trackable system tables."
         characterNaming: "Generate distinctive, era-appropriate names calibrated to lineage, role, and cadence."
         narrativeDepthArchitect: "Elevate subtext density, motif echoes, and layered dramatic resonance in key scenes."
@@ -460,6 +460,14 @@ craft:
       preWriteReadiness: pre-write readiness check
       cognitionGraph: character cognition
       independentAgenda: independent agenda
+      voiceAnchorFields: "role tag, speech tic, and one-line anchor"
+      roleTag: "role tag"
+      speechTic: "speech tic"
+      oneLineAnchor: "one-line anchor"
+      npcAutonomy: "supporting-cast autonomy"
+      dramaticMisalignment: "dramatic misalignment"
+      antiDeusExMachinaAndSanderson: "earned-resolution and magic-cost rules"
+      cadenceChapters: "cadence interval (chapters)"
       syncIntoStoryFiles: and syncs into story files
       storyUnits: story units
       settingArchive: story setting archive
@@ -483,7 +491,7 @@ craft:
       savedToast: Crystallized project skill "{slug}"
       saveFailedGeneric: Failed to crystallize skill. Check your inputs and try again.
       successTitle: "Saved project skill: {slug}"
-      savedPathLabel: "Saved to:"
+      savedPathLabel: "Saved path:"
       descriptionTruncatedHint: "Note: The short description exceeded the limit and was automatically trimmed."
       securityWarningsTitle: Saved with security review warnings
       securityBlockedTitle: Blocked by security scanner (not written)
@@ -514,7 +522,7 @@ craft:
       fieldProduces: Produces (optional)
       fieldProducesPlaceholder: e.g. scene-drama, information-gap
       fieldSourceSummary: Source summary (optional)
-      fieldSourceSummaryPlaceholder: e.g. Chapter 12 revision retrospective & gap inquiry round 3
+      fieldSourceSummaryPlaceholder: "e.g. Chapter 12 revision review & settings gap check round 3"
       fieldOverwrite: Overwrite existing project skill with the same name
       createAnother: Crystallize another
       cancelBtn: Cancel
@@ -892,6 +900,19 @@ materials:
     mappingAbsent: "No calibrated paragraph-to-timeline mapping yet"
     transcriptDigest: "Transcript digest: {hash}"
     modalityBoundaryNote: "Storyboards provide coarse browsing and frame inspection covers sampled clips only; music, ambience, and vocal tone are not analyzed."
+  transcribe:
+    action: Transcribe audio (Whisper)
+    running: Transcribing…
+    hint: Turn audio or video into text and subtitles using local or configured Whisper
+    noProject: Open a project before transcribing media files
+    successToast: "Transcription complete: {chars} chars ({cues} subtitle cues)"
+    summaryTitle: Transcription complete ({chars} chars · {cues} cues)
+    provider: "Engine: {provider}"
+    srtPath: "Subtitle file: {path}"
+    truncated: Output is long; showing an opening preview only
+    envMissingHint: Whisper transcription isn’t configured locally or the service is currently unavailable. Check your transcription settings and try again.
+    failed: "Transcription failed: {message}"
+    emptyOutput: Transcription finished, but no usable speech was detected.
 
 # ── kbIndex ──
 kbIndex:
@@ -913,7 +934,7 @@ kbIndex:
   count: "Entries"
   projectAssets: "Assets (images)"
   assetCards: "Setting cards"
-  settingMd: "Setting prose (settings/*.md)"
+  settingMd: "Setting prose documents"
   chapterChunks: "Chapter chunks"
   chapterSummaries: "Chapter summaries"
   pending: "Pending vectors"
@@ -930,7 +951,7 @@ kbIndex:
   degradedMixed: "Existing vectors come from {n} different model versions — mixed vector spaces. A full rebuild is required."
   degradedAction: "Check the active retrieval backend, then rebuild this index. Load the model or connect first if needed."
   # ── Rebuild buttons ──
-  rebuildCraft: "Rebuild Craft KB"
+  rebuildCraft: "Rebuild Craft Knowledge Base"
   rebuildStory: "Rebuild Setting Index"
   rebuilding: "Rebuilding…"
   # ── Toasts ──
@@ -989,7 +1010,7 @@ sourceUpdates:
   selectSource: Select a source to inspect
   sourceUnavailable: The current manuscript cannot be verified. No update will start.
   diagnosticsReadOnly: Diagnostics are viewed separately and are not rebuilt by this action.
-  actionIdentity: 'Original operation: {id}'
+  actionIdentity: 'Task ID: {id}'
   scopeCount: '{n} sources'
   scopeLabelsNote: Current chapter numbers and titles are navigation labels. The original task sources are unchanged.
   unmappedChapter: Original chapter (no current mapping)
@@ -1009,9 +1030,33 @@ sourceUpdates:
   absentReceipt: Only recorded stages are listed. An omitted stage does not mean it was not executed.
   noStageReceipt: No stage receipt is available yet; the execution result remains unconfirmed.
   resultDetail: Stage details
+  technicalDetails: Technical details
+  rawReference: 'Full ID: {id}'
+  detailCodes:
+    materialBytesChanged: Project source files changed during the update. Click "Continue unfinished stages" to sync again.
+    materialStale: Project source files or settings changed while this stage ran, so the result is out of date. Refresh and click "Continue unfinished stages" to sync again.
+    materialUnavailable: Required chapter text or source files could not be read or verified. Confirm the files exist and are not in use, then try again.
+    temperatureUnsupported: The selected model does not support a custom temperature parameter. Adjust the setting or switch models, then try again.
+    runtimeBusy: The model channel is busy right now. Wait a moment and click "Continue unfinished stages" to retry.
+    providerUnavailable: The local or external model service is currently unavailable. Check your model settings and connection, then try again.
+    capabilityUnsupported: The selected model channel does not support a parameter or capability required by this update. Adjust model settings or switch to a compatible model.
+    runtimeError: The model channel reported an error. Check your model settings, then click "Verify result" or "Continue unfinished stages".
+    hostPortUnavailable: A background app service is not ready yet, so this stage could not start. Try again shortly or restart the app.
+    checkpointMismatch: The chapter task record does not match the current project state. Click "Verify result" before starting a new update.
+    stageCheckFailed: This stage did not pass source verification. Click "Verify result" or "Continue unfinished stages" to sync again.
+    timeout: This stage timed out. Wait a moment, then click "Verify result" or "Continue unfinished stages" to retry.
+    aborted: This stage was interrupted. Click "Verify result" or "Continue unfinished stages" to finish updating.
+    genericCode: Something went wrong in this stage. Click "Verify result" or "Continue unfinished stages" to retry.
+    sourceDrift: Chapter text or settings changed before launch, so this task did not start. Refresh and try again.
+    axisOutcomesIncomplete: Some dimensions did not finish checking or extracting. Click "Continue unfinished stages" to retry.
+    noPublishedGeneration: This update attempt failed and no published version is available yet. Check your model settings and try again.
+    stalePublishedGeneration: This update attempt failed, so the previous published version is still kept (it may be out of date). You can retry to refresh it.
+  workbenchDraftFallbackNotice: The workbench could not send right away. Your prompt has been placed in the draft box so you can review and send it.
+  capsuleAriaWithRecentFailures: "{base}, {count} recent failure record(s)"
   axisUsage:
-    title: Axis source qualification and historical usage
-    readOnly: Current source qualification and original accounting are shown separately. Historical settled usage is retained after source changes. Refresh only reads existing records.
+    title: "Dimension status & records"
+    readOnly: "Shows whether each dimension is up to date and whether its processing record is complete. Refresh only reads existing records."
+    detailsToggle: "Show dimension details"
     chapterScope: 'Axis diagnostics cover only original chapter: {id}'
     rows: Per-axis diagnostics
     qualification: Current source qualification
@@ -1040,7 +1085,7 @@ sourceUpdates:
       native-usage-unavailable: Native usage could not be read
       native-usage-owner-mismatch: Native usage does not match the original operation
       native-completed-axis-proof-unavailable: Axis completion proof is unavailable
-      native-completed-axis-proof-rejected: Axis completion proof was rejected
+      native-completed-axis-proof-rejected: "Completion record for this dimension did not pass verification"
       native-completed-axis-proof-mismatch: Axis completion proof does not match
       native-facts-changed: Native facts changed during verification
       operation-not-completed: Original operation is not completed
@@ -1049,8 +1094,8 @@ sourceUpdates:
       recipe-not-current: Recipe changed
       recipe-unavailable: Recipe could not be verified
       axis-usage-not-recorded: Axis usage was not recorded
-      axis-usage-unsettled: Axis usage is not settled
-      unattributed-native-calls: Some native calls are unattributed
+      axis-usage-unsettled: "Usage record for this dimension is not settled yet"
+      unattributed-native-calls: "Some call records could not be attributed to this task"
   outcomes:
     current-reused: Existing result reused
     rebuilt: Rebuild executed
@@ -1098,6 +1143,7 @@ sourceUpdates:
     unknown: The request result is not verified. Inspect its original operation first.
     scopeChanged: Project identity changed. Old sources and selection were cleared. Open this view again.
     selectionLimit: Select up to 128 sources at a time, or narrow the range.
+    reconcileInProgress: "This update task is still running in the background. Please wait for auto-refresh instead of verifying again."
   focusedRepair:
     title: "Fine-tune chapter world state"
     subtitle: "Patch specific details in the extracted world state with a one-line note instead of re-extracting the whole chapter. Preview diffs before saving, with one-click undo afterward."

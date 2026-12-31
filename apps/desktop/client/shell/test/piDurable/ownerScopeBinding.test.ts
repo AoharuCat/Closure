@@ -10,7 +10,7 @@ import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import { createModels } from '@earendil-works/pi-ai';
 import { DEFAULT_TRANSIENT_MAX_RETRIES } from '@closure/model-protocols';
 import type { Json, ModelConfig, PiNativeOwnerScope } from '@closure/shared-contracts';
-import { _setGatewayRetryPolicyForTest } from '../../main/model/modelRetryContext';
+import { _setGatewayRetryPolicyForTest } from '@closure/shell-core/model/modelRetryContext';
 import { createEmptyProjectDocument, saveProject } from '../../main/sync';
 const fixture = await vi.hoisted(async () => {
   const fs = await import('node:fs'),
@@ -28,36 +28,39 @@ vi.mock('node:os', async (original) => ({
   homedir: () => fixture.home,
 }));
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }));
-vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => fixture.config }));
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: () => fixture.config,
+}));
 vi.mock('../../main/ipc/clientIdentity', () => ({
   computeClientUserAgent: () => 'TEST-owned-project-owner/1',
 }));
-vi.mock('../../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: vi.fn(), info: vi.fn(), debug: vi.fn(), error: vi.fn() }),
 }));
-import { ensureProject } from '../../main/db/projectRepository';
-import { closeDb, getDb } from '../../main/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { resolveClosureDataDir } from '@closure/shell-core/bootstrap/closureUserDirs';
 import { resolveProjectWorkIdentity } from '../../main/fs/sourceObserver';
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
-import { openClosurePiDurableRuntime } from '../../main/runtime/piDurable/factory';
-import { PiGatewayServices } from '../../main/runtime/piDurable/gatewayServices';
-import { externalTargetMatchesSelection } from '../../main/runtime/piDurable/externalInvocationFacts';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
+import { openClosurePiDurableRuntime } from '@closure/pi-runtime-host/runtime/piDurable/factory';
+import { PiGatewayServices } from '@closure/pi-runtime-host/runtime/piDurable/gatewayServices';
+import { externalTargetMatchesSelection } from '@closure/pi-runtime-host/runtime/piDurable/externalInvocationFacts';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import { resolveModel } from '../../main/ipc/modelGatewayIpc';
 import {
   captureExternalAuthoritySnapshot,
   externalAuthorityMatches,
   externalAuthorityRowMatches,
   externalAuthoritySnapshotSchema,
-} from '../../main/runtime/piDurable/externalAuthoritySnapshot';
-import { BetterSqliteAdapter } from '../../main/runtime/piDurable/sqliteAdapter';
-import { applyClosurePiHostSchema } from '../../main/runtime/piDurable/hostSchema';
-import { ClosurePiAuthority } from '../../main/runtime/piDurable/authority';
-import { nativeSubmissionBinding } from '../../main/runtime/piDurable/boundary';
-import { canonicalJsonHash } from '../../main/runtime/storeRuntimeCore';
+} from '@closure/pi-runtime-host/runtime/piDurable/externalAuthoritySnapshot';
+import { BetterSqliteAdapter } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
+import { applyClosurePiHostSchema } from '@closure/pi-runtime-host/runtime/piDurable/hostSchema';
+import { ClosurePiAuthority } from '@closure/pi-runtime-host/runtime/piDurable/authority';
+import { nativeSubmissionBinding } from '@closure/pi-runtime-host/runtime/piDurable/boundary';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { nativeSourceHash } from '../../main/runtime/piDurable/nativeOperationTool';
 import {
   exactLoopbackFetch,
@@ -137,7 +140,9 @@ function registeredProject() {
     path: projectPath,
   });
   expect(homedir()).toBe(fixture.home);
-  expect(getDb().name).toBe(path.join(fixture.home, '.closure/data/projects.db'));
+  expect(getDb().name).toBe(
+    path.join(resolveClosureDataDir({ homedir: fixture.home }), 'data', 'projects.db'),
+  );
   const work = actualIdentity(projectPath);
   expect(work).toEqual({
     namespace: 'project',

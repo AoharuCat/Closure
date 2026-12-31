@@ -31,6 +31,11 @@ import {
   type WriterVerifyInput,
   type WriterVerificationOutcome,
 } from './writer-node';
+import {
+  isBenignDeviationOnlyEscalation,
+  type EscalateBeltOptions,
+} from './writerNodeAuthorialHelper';
+import { hasCompleteChapterBrief } from './writerTransientRetryHelper';
 import { fetchExistingArcBeats, resolveEpisodeIndex } from './arc-emergence-node';
 import { fetchAppearanceGapStatsViaTools } from './mention-query';
 import { loadAgentPrompt } from '../prompt/agentPrompt';
@@ -42,8 +47,9 @@ import { registry } from '../tool/registry';
 import { logger } from '../logger';
 import type { SessionMessage, ToolDefinition } from '../types';
 
-/** 核实子循环轮数上限（独立保险丝——与写手 50 轮、核实 3 回合互不复用计数，design §2.3 三条预算线）。 */
-export const VERIFIER_MAX_ROUNDS = 20;
+/** 核实子循环轮数上限（独立保险丝：常规 8 轮，完整任务卡进一步收紧至 4 轮）。 */
+export const VERIFIER_MAX_ROUNDS = 8;
+export const VERIFIER_COMPLETE_BRIEF_MAX_ROUNDS = 4;
 
 /** 核实收束标记（核实员输出 verdict JSON 后另起一行单独写）。 */
 const VERIFIER_STOP_MARKER = '<VERIFICATION_VERDICT_READY>';
@@ -204,27 +210,17 @@ export async function fetchAmmoViaTools(
 
 // ── 产出映射（机械判定，纯函数——AC-3 测试锚点）──
 
-/**
- * verdict → 写手节点 outcome 三态映射（纯机械，design §1.5）：
- * - verdict.escalate=true → escalate（LLM 判升级信号——矛盾升级语义，已批准偏离不豁免：approvedDeviations
- *   只过滤机械 belt 的偏离亮牌，矛盾归人决断恒升级）。
- * - verdict.pass → pass；否则 → gaps。pass↔gaps 内容一致性由 schema refine **双向**钉死
- *   （research-brief.ts ②pass=true ⇒ gaps 空 / ③pass=false ⇒ gaps 非空——CR-004 补反向红线：
- *   空 gaps 的 pass=false 不可达，gaps 分支恒有非空清单可喂补查回合）。
- * - 简报矛盾/偏离机械 belt 经 applyEscalateBelt（writer-node 单源）——escalate 与 pass 正交
- *   （核查可全过仍需用户决断偏离）。R2-盲2：approvedDeviations（写手节点递入的已批准清单）透传
- *   belt——同偏离（scene_ref+plan_says 对拍）不升级，新偏离照常。
- * **suggestions 不参与**（AC-3：建议存在与否 outcome 不变）。
- */
 export function mapVerdictToOutcome(
   brief: ResearchBrief,
   verdict: VerificationVerdict,
   approvedDeviations?: readonly ResearchBriefDeviation[],
+  beltOptions?: EscalateBeltOptions,
 ): WriterVerificationOutcome {
   if (
+    verdict.contradictionCategory === 'fact_error' ||
     (verdict.escalate === true &&
-      !isNonBlockingContradictionCategory(verdict.contradictionCategory)) ||
-    verdict.contradictionCategory === 'fact_error'
+      !isNonBlockingContradictionCategory(verdict.contradictionCategory) &&
+      !isBenignDeviationOnlyEscalation(brief, verdict))
   ) {
     return { kind: 'escalate', verdict };
   }
@@ -232,40 +228,21 @@ export function mapVerdictToOutcome(
     brief,
     verdict.pass ? { kind: 'pass', verdict } : { kind: 'gaps', verdict },
     approvedDeviations,
+    beltOptions,
   );
 }
 
 // ── 核实子循环工厂 ──
 
 export interface ResearchVerifierDeps {
-  /** LLM 生成 seam（mirror AgentLoopDeps.generate——节点注入 + mock 测试）。 */
   generate: GenerateFn;
-  /** 工具解析 seam（缺省 builtin registry.get——测试注入 fake 绕开全局单例）。 */
   resolveTool?: (id: string) => ToolDefinition | undefined;
   modelRef?: { keyId: string; modelId: string };
-  /**
-   * S4b（task 08-25 design §1.2/§2）：档位思考策略——与 modelRef 成对（writer-selfcheck
-   * assignment 整体，chapter-chain 装配处归一）。undefined = auto 零行为变化。
-   */
   thinking?: ThinkingControl;
-  /**
-   * S4c（design §4.1「native conversation 补闸门」）：核实子循环 pre-gate 窗口——selfcheck
-   * assignment 的模型 limits（装配处注入）。缺省 undefined → S4a 接收面回落 1M。
-   */
   contextWindowTokens?: number;
-  /** S4c：压缩红线百分比（chapter-chain 链装配时 readContextPolicy() 现读注入，全局一份）。 */
   redlinePercent?: number;
   signal?: AbortSignal;
-  /**
-   * 09-12 agy provider（design §3.1 装配点③）：核实子循环的逻辑会话键（chapter-chain
-   * 装配 `chain:<childSessionId>:verify`——CR-21 与写手循环 `:writer` 分键）——进核实
-   * 子循环 generate opts；'' 与 undefined 同义 = 缺席（单发冷路径，两态纪律）。
-   */
   sessionKey?: string;
-  /**
-   * 09-12 子2 fallback chains（H2 透传面）：writer-selfcheck 档回退链（核实器随自查档
-   * assignment——chapter-chain 装配处归一注入）。空链不占位。
-   */
   fallbacks?: GenerateFallbackEntry[];
   /**
    * 09-12 usage-panel：任务档位/流程标签（chapter-chain 装配传 'writer-selfcheck'——
@@ -282,18 +259,9 @@ export interface ResearchVerifierDeps {
     reason: string;
     attempt: number;
   }) => void;
-  /**
-   * 09-13 子2 W1（design §1 思考流）：核实子循环流回调——**reasoning-only**（verdict 是
-   * JSON 产物，text 滤除不上行——mirror writer-node 通道政策「text 仅阶段二」）。chapter-chain
-   * 装配注入（补 nodeId/role + phase='research' → workflow onNodeDelta）。缺省不开（零回归）。
-   */
+  /** 核实子循环 reasoning-only 流回调（text 滤除不上行）。 */
   onDelta?: (d: { messageId: string; channel: 'text' | 'reasoning'; delta: string }) => void;
-  /**
-   * 09-13 子2 W4（design §3）：链内工具调用观测回调（mirror WriterNodeDeps.onToolCall——
-   * 核实子循环的只读十四件工具调用上行，同节点位 draft-writer-agent）。chapter-chain 装配
-   * 注入（补 nodeId 转 ChainStreamEvent 'chain-tool'）。缺省不开（零回归）。
-   * CR 批 CR-11：payload 可携 `nodeId?`（下方 native conversation deps 注入归属节点位）。
-   */
+  /** 链内工具调用观测回调。 */
   onToolCall?: (d: {
     nodeId?: string;
     toolName: string;
@@ -310,21 +278,22 @@ export interface ResearchVerifierDeps {
   projectPath: string;
   /** 弹药取数 seam（缺省 builtin registry 工具路径——测试注入 fake 免真实 IPC）。 */
   fetchAmmo?: (input: WriterVerifyInput) => Promise<VerifierAmmo>;
-  /** 核实轮数上限（缺省 VERIFIER_MAX_ROUNDS=20——测试收窄验熔断，生产不传）。 */
+  /** 核实轮数上限（缺省完整任务卡 6 轮 / 常规 8 轮；测试可注入收窄）。 */
   maxRounds?: number;
 }
 
 /** 核实指令（stablePrefix 已携任务卡/简报/弹药——此为核实任务本身的说人话指令）。 */
 const VERIFIER_PROMPT = [
   '请对照上方任务卡核查写手的调查简报，判定他是否可以出发动笔：',
-  '- 任务卡点名的实体/场是否都有核查记录；关键事实的出处是否真实可查（可抽查）；简报之外你反向找一找',
-  '  还缺什么——从任务卡出发想「写这一章不靠猜还需要知道什么」，而不是只看简报里写了什么。',
-  '- 发现缺漏 → 填 gaps（缺什么 + 去哪查的线索，不要替写手查好塞内容）；设定卡疑似过时/矛盾 → archive_issues。',
-  '- 矛盾四分法判别（严禁把创作张力误杀为吃书阻断）：',
-  '  1) 客观事实吃书（时间线/生死/地理/硬设定冲突）→ contradictionCategory="fact_error"，checklist.contradictions_zero=false 且 escalate=true（阻断上报）；',
+  '- 高效批量抽查：请在同一回合并行批量调用所需只读工具（如同时抽查 recall_story + inspect_plot + inspect_world + read_chapters），切勿逐个串行多轮慢查；任务卡完整时请聚焦关键事实与真正盲区，力争 2–4 轮内收束 verdict。',
+  '- 任务卡点名的实体/场是否都有核查记录；关键事实的出处是否真实可查（可抽查）；从任务卡反向审视是否仍有缺漏。',
+  '- 发现缺漏 → 填 gaps（desc 仅写作者可读的纯中文业务描述，工具名/文件路径等技术线索一律只放 source_hint，不要替写手查好塞内容）；设定卡疑似过时/矛盾 → archive_issues。',
+  '- 矛盾四分法判别（严禁把创作张力或议会/任务卡范围内的局部细节扩写误杀为吃书阻断）：',
+  '  1) 客观事实吃书（仅限与已发布前文 1..N-1 章或世界硬宪法直接冲突；已被作者确认的 chapter_brief/plan_review 明确覆盖的旧 scene_graph/asset_cards 差异归 archive_issues，非 fact_error）→ contradictionCategory="fact_error"，checklist.contradictions_zero=false 且 escalate=true（阻断上报）；',
   '  2) 结构性戏剧张力源（立场/利益/誓言冲突）→ contradictionCategory="dramatic_tension"，checklist.contradictions_zero=true 且 escalate=false（放行并保护张力）；',
   '  3) 主观认知差或言不由衷（角色受视角局限/欺骗/偏见）→ contradictionCategory="subjective_cognition"，checklist.contradictions_zero=true 且 escalate=false（放行并隔离视点）；',
-  '  4) 刻意诗意留白与悬念 → contradictionCategory="poetic_ambiguity"，checklist.contradictions_zero=true 且 escalate=false（放行勿填死）。',
+  '  4) 刻意诗意留白与悬念 → contradictionCategory="poetic_ambiguity"，checklist.contradictions_zero=true 且 escalate=false（放行勿填死）；',
+  '  5) 0 事实矛盾且仅属议会决议/有机升格/局部描写细化的 deviations → 保持 contradictions_zero=true 且 escalate=false，正常放行。',
   '- 有叙事建议（依据弹药统计）填 suggestions——建议不影响判定，别因建议没用上而压许可。',
   '按系统说明输出核实结果 JSON，输出完另起一行单独写 ' + VERIFIER_STOP_MARKER + '。',
 ].join('\n');
@@ -353,7 +322,11 @@ export function createResearchVerifier(deps: ResearchVerifierDeps): WriterVerifi
   const resolveTool = deps.resolveTool ?? ((id: string) => registry.get(id));
   const fetchAmmo =
     deps.fetchAmmo ?? ((input: WriterVerifyInput) => fetchAmmoViaTools(deps.projectPath, input));
-  const maxRounds = deps.maxRounds ?? VERIFIER_MAX_ROUNDS;
+  const resolveBudget = (input: WriterVerifyInput): number =>
+    deps.maxRounds ??
+    (hasCompleteChapterBrief(input.chapterBrief)
+      ? VERIFIER_COMPLETE_BRIEF_MAX_ROUNDS
+      : VERIFIER_MAX_ROUNDS);
 
   const prepareInputs = async (
     input: WriterVerifyInput,
@@ -400,8 +373,7 @@ export function createResearchVerifier(deps: ResearchVerifierDeps): WriterVerifi
       const prepared = await prepareInputs(input);
       const missing = prepared.missing ?? [];
 
-      // 工具环境预检（mirror writer-node 边界②）：部分 miss = 接线缺陷（响亮，不静默残缺开跑）；
-      // 全 miss = 工具环境不可用 → graceful pass（核实增强缺失，写作照常；R2-盲3 degraded 标记）。
+      // 工具环境预检：全 miss 或部分 miss 一律 Fail-Closed 拒放行。
       if (missing.length === VERIFIER_TOOL_IDS.length) {
         logger.error('research-verifier: tools unavailable → fail-closed (拒绝无工具假 pass)');
         return finish({
@@ -462,7 +434,7 @@ export function createResearchVerifier(deps: ResearchVerifierDeps): WriterVerifi
           }),
         firstPrompt: VERIFIER_PROMPT,
         retryPrompt: verdictRetryPrompt,
-        budget: maxRounds,
+        budget: resolveBudget(input),
         parse: tryParseVerdict,
         archivePhase: { purpose: 'verification', kind: 'initial' },
       });
@@ -483,12 +455,19 @@ export function createResearchVerifier(deps: ResearchVerifierDeps): WriterVerifi
             : `research-verifier 核实失败（${result.kind}）`,
         });
       }
-      const outcome = mapVerdictToOutcome(input.brief, result.value, input.approvedDeviations);
-      return finish(
-        outcome.kind === 'pass' && prepared.ammo.degradedReasons.length
-          ? { ...outcome, degraded: true }
-          : outcome,
+      const outcome = mapVerdictToOutcome(
+        input.brief,
+        result.value,
+        input.approvedDeviations,
+        input.planOverrideAck,
       );
+      const ammoDegradedReasons = prepared.ammo.degradedReasons;
+      if (ammoDegradedReasons.length > 0)
+        logger.info(
+          { episodeId: input.episodeId, outcomeKind: outcome.kind, ammoDegradedReasons },
+          'research-verifier: advisory ammo partial (observability only)',
+        );
+      return finish(outcome);
     } catch (err) {
       if (isAbortError(err) || err instanceof NativeAgentLoopUnavailableError) throw err; // 取消语义：传播（writer-node 重抛给 chainRunner）。
       const message = err instanceof Error ? err.message : String(err);

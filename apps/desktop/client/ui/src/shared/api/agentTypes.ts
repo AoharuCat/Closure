@@ -154,7 +154,8 @@ export type AgentChildStreamEvent = {
     | { type: 'started'; data: Record<string, never> }
     | { type: 'model-fallback'; data: ModelFallbackEventData }
     | { type: 'model-selected'; data: ModelSelectedEventData }
-    | { type: 'model_retry'; data: ModelRetryStatusEvent };
+    | { type: 'model_retry'; data: ModelRetryStatusEvent }
+    | { type: 'child-done'; data: { status: 'completed' | 'aborted' | 'error'; error?: string } };
 };
 
 export type RefusalLadderStage = 'l1-same-model' | 'l2-tavern' | 'l3-fallback';
@@ -228,7 +229,14 @@ export type AgentStreamEvent =
     }
   | {
       type: 'chain-node-done';
-      data: { runId?: string; nodeId: string; status: string; pauseKind?: ChainNodeDonePauseKind };
+      data: {
+        runId?: string;
+        nodeId: string;
+        status: string;
+        pauseKind?: ChainNodeDonePauseKind;
+        error?: string;
+        phaseLabel?: string;
+      };
     }
   | { type: 'chain-node-artifact'; data: ChainNodeArtifactData }
   | { type: 'chain-tool'; data: ChainToolEventData }
@@ -299,8 +307,7 @@ export type AgentStreamEvent =
   | { type: 'runtime_incident_card'; card: RuntimeIncidentCardPayload };
 
 export type TruncateSessionResult =
-  | { ok: true; removed: number }
-  | { ok: false; reason: 'not-found' | 'running' | 'tool-activity' };
+  { ok: true; removed: number } | { ok: false; reason: 'not-found' | 'running' | 'tool-activity' };
 
 export type AgentBgTaskRecord = BgTaskBase & {
   parentSessionId: string;

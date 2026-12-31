@@ -1,53 +1,55 @@
 import { createServer } from 'node:http';
+import '../../main/ipc/modelGatewayIpc';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type ModelConfig, type PiRunBudgetBindingBlock } from '@closure/shared-contracts';
 import { INVOCATION_CARRIER_KEY } from '@closure/shared-contracts/server';
 import { setGenerationUsageSink, type GenerationCallRecord } from '@closure/model-protocols';
-
 const fixture = vi.hoisted(() => ({ config: undefined as ModelConfig | undefined }));
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }));
-vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => fixture.config }));
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: () => fixture.config,
+}));
 vi.mock('../../main/ipc/clientIdentity', () => ({
   computeClientUserAgent: () => 'synthetic-budget-fixture',
 }));
 vi.mock('../../main/ipc/agentImageParts', () => ({
   resolveImageParts: async (messages: unknown) => messages,
 }));
-vi.mock('../../main/runtime/piDurable/nativeOneShotRouting', () => ({
+vi.mock('@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting', () => ({
   runRoutedHostContextOneShot: () => {
     throw new Error('recursive native routing forbidden');
   },
 }));
-vi.mock('../../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: vi.fn(), info: vi.fn(), debug: vi.fn(), error: vi.fn() }),
 }));
 
 import {
   createGatewayModels,
   resolveAssignmentProviderId,
-} from '../../main/runtime/piDurable/modelsGateway';
-import { wrapModelsForAdmission } from '../../main/runtime/piDurable/models';
+} from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { wrapModelsForAdmission } from '@closure/pi-runtime-host/runtime/piDurable/models';
 import type {
   PiGatewayServices,
   ModelAttemptSettlement,
-} from '../../main/runtime/piDurable/gatewayServices';
-import { createNativePhysicalCallAccounting } from '../../main/runtime/piDurable/nativePreparationWitness';
+} from '@closure/pi-runtime-host/runtime/piDurable/gatewayServices';
+import { createNativePhysicalCallAccounting } from '@closure/pi-runtime-host/runtime/piDurable/nativePreparationWitness';
 import {
   prepareNativeModelBudget,
   prepareNativeModelPriceSettlement,
   type NativeModelBudgetReceipt,
-} from '../../main/runtime/piDurable/nativeModelBudget';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeModelBudget';
 import {
   buildMultiUnitHold,
   multiUnitUsage,
   settleMultiUnitHold,
-} from '../../main/runtime/piDurable/multiUnitBudget';
-import { _resetBreakerForTest } from '../../main/ipc/circuitBreaker';
+} from '@closure/pi-runtime-host/runtime/piDurable/multiUnitBudget';
+import { _resetBreakerForTest } from '@closure/shell-core/ipc/circuitBreaker';
 import {
   NativeExternalTurn,
   type NativeExternalHttpFallbackCandidate,
-} from '../../main/runtime/cliBridge/nativeExternalTurn';
-import type { ExternalInvocationTarget } from '../../main/runtime/piDurable/externalInvocationFacts';
+} from '@closure/pi-runtime-host/runtime/cliBridge/nativeExternalTurn';
+import type { ExternalInvocationTarget } from '@closure/pi-runtime-host/runtime/piDurable/externalInvocationFacts';
 
 const cleanups: (() => Promise<void>)[] = [];
 afterEach(async () => {

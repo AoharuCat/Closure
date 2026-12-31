@@ -22,7 +22,7 @@ describe('production log event registry wiring', () => {
     roots.push(root);
     vi.stubEnv('CLOSURE_LOG_DIR', root);
     vi.resetModules();
-    const main = await import('../main/logger');
+    const main = await import('@closure/shell-core/logger');
     closeShellLogs = main.closeDesktopLogs;
     vi.spyOn(process, 'cwd').mockReturnValue(root);
     const code = fileURLToPath(new URL('../main/logger.ts', import.meta.url));
@@ -40,7 +40,7 @@ describe('production log event registry wiring', () => {
     vi.stubEnv('CLOSURE_LOG_DIR', root);
     vi.resetModules();
     writeFileSync(path.join(root, 'desktop-2020-01-01.log'), 'LEGACY_PRIVATE_LOG_MUST_NOT_UPLOAD');
-    const main = await import('../main/logger');
+    const main = await import('@closure/shell-core/logger');
     closeShellLogs = main.closeDesktopLogs;
     const error = new TypeError('PRIVATE_NOVEL_OR_KEY');
     error.stack = `TypeError: PRIVATE_NOVEL_OR_KEY\n    at call (${path.join(process.cwd(), 'main', 'index.ts')}:12:3)`;
@@ -63,7 +63,7 @@ describe('production log event registry wiring', () => {
     roots.push(root);
     vi.stubEnv('CLOSURE_LOG_DIR', path.relative(process.cwd(), root));
     vi.resetModules();
-    const main = await import('../main/logger');
+    const main = await import('@closure/shell-core/logger');
     closeShellLogs = main.closeDesktopLogs;
     const resolved = main.getLogsDirPath();
     const foldPath = (value: string) =>
@@ -79,7 +79,7 @@ describe('production log event registry wiring', () => {
     roots.push(root);
     vi.stubEnv('CLOSURE_LOG_DIR', root);
     vi.resetModules();
-    const main = await import('../main/logger');
+    const main = await import('@closure/shell-core/logger');
     closeShellLogs = main.closeDesktopLogs;
     const logger = main.getLogger();
     const events = [
@@ -181,7 +181,7 @@ describe('production log event registry wiring', () => {
     expect(rows.slice(4).map((row) => row.msg)).toEqual(['[content omitted]', '[content omitted]']);
     for (const privateValue of [secret, content, 'C:/Users/private', '?token='])
       expect(text).not.toContain(privateValue);
-    const { readRecentSafeLogRecords } = await import('../main/logger');
+    const { readRecentSafeLogRecords } = await import('@closure/shell-core/logger');
     const recent = readRecentSafeLogRecords();
     expect(recent.map((record) => record.event)).toEqual([...events, 'transcript append rejected']);
     expect(recent.at(-1)).toMatchObject({

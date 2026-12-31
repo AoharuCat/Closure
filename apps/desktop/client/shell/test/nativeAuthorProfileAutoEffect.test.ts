@@ -10,7 +10,7 @@ import {
   profileFixture,
   profileHosts,
 } from './nativeAuthorProfileLifecycleFixture';
-import { archiveProject, ensureProject } from '../main/db/projectRepository';
+import { archiveProject, ensureProject } from '@closure/storage-engine/db/projectRepository';
 import { formatAuthorProfileEntry } from '../main/ipc/toolHandlers/authorProfileHandlers';
 
 const leaves = (project: string) =>

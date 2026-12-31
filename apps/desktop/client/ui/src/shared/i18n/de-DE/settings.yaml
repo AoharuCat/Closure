@@ -324,9 +324,9 @@ settings:
   studioUsageOverviewLabel: "Lokale Generierungsstatistik"
   studioUsageOverviewMetrics: "Heute: {today} Bilder · Letzte 7 Tage: {week} Bilder · Geschätzter Verbrauch: {anlas} Anlas"
   studioUsageResetBtn: "Statistik zurücksetzen"
-  studioPreferences: "Generierung & Agent-Leitplanken"
+  studioPreferences: "Generierung & Bild-Assistent"
   studioPreferencesSubtitle: "Konfiguriere Standard-Werkbankparameter, Sicherheitsleitplanken für die Agent-Bildzusammenarbeit und KI-Hilfsmodell-Routing."
-  studioPreferencesSavedNotice: "Bildgenerierungs-Präferenzen und Agent-Leitplanken gespeichert."
+  studioPreferencesSavedNotice: "Bildgenerierungs-Einstellungen und Assistenten-Schutzregeln gespeichert."
   studioDefaultParamsGroup: "Standard-Generierungsparameter der Werkbank"
   studioDefaultParamsGroupDesc: "Steuert das Standardmodell für neue leere Werke und das Serienverhalten."
   studioBlankModelLabel: "Standardmodell für neue leere Werke"
@@ -505,7 +505,7 @@ settings:
   contextRedline: "Verdichtungs-Schwelle"
   contextRedlineHint: "Unter der Schwelle wird nichts verdichtet (Denkhistorie bleibt wörtlich); ab der Schwelle automatische Verdichtung; passt die Anfrage nicht ins Fenster, wird sie erzwungen."
   defaultWorkbenchModeGroup: "Ausführungsmodus für neue Gespräche"
-  defaultWorkbenchModeGroupDesc: "Lege den Standard-Berechtigungsmodus für neue leere Gespräche fest (das schreibgeschützte Beispielprojekt bleibt immer auf Diskutieren gesperrt)."
+  defaultWorkbenchModeGroupDesc: "Lege den Standard-Berechtigungsmodus für neue leere Gespräche fest."
   defaultWorkbenchMode: "Standard-Arbeitsmodus"
   defaultWorkbenchModeDesc: "Wähle den Standardmodus für neue Gespräche. Mit Ausführen oder Letzte Auswahl merken (falls zuletzt Ausführen aktiv war) entfällt die wiederholte Rückfrage vor Änderungen an Einstellungen, Gliederung und Kapiteln (Beispielprojekte bleiben gesperrt; irreversible Aktionen wie Löschen oder Zurücksetzen erfordern weiterhin eine Bestätigung)."
   defaultWorkbenchModeRemember: "Letzte Auswahl merken"
@@ -681,6 +681,14 @@ settings:
   clientIdentityPi: "Pi-Standardkennung"
   clientIdentityClosure: "Closure-Kennung"
   keyTimeoutSeconds: "Timeout (Sekunden)"
+  keyTimeoutSecondsDesc: "Steuert das Timeout für das Warten auf das erste Token bzw. den Verbindungsaufbau. Leer lassen für den aktiven globalen Standardwert ({seconds} s)."
+  keyTimeoutSecondsOverriddenHint: "Das globale Timeout-Limit ist deaktiviert; dieses anbieterspezifische Timeout ist vorübergehend unwirksam (der gespeicherte Wert bleibt erhalten)."
+  requestTimeoutPolicyTitle: "Richtlinie für Anfrage-Timeouts"
+  requestTimeoutPolicyDesc: "Steuert Wartezeit bis zum ersten Token, Stream-Leerlauf und Hintergrund-Obergrenzen für alle Modellanfragen. Änderungen wirken sofort."
+  requestTimeoutPolicyStandard: "Standard erweitert (Empfohlen · 180 s erstes Token / 360 s Hintergrund)"
+  requestTimeoutPolicyExtended: "Großzügige Toleranz (300 s erstes Token / 600 s Hintergrund)"
+  requestTimeoutPolicyUnlimited: "Timeout-Limit deaktivieren (unbegrenzt)"
+  requestTimeoutPolicyUnlimitedHint: "Automatische Anfrage- und Stream-Timeouts sind für alle Modellanfragen deaktiviert (HTTP, Google, ChatGPT-Tarif und CLI) und überschreiben anbieterspezifische Timeout-Sekunden. Klicken Sie manuell auf Stopp, falls ein Endpunkt nicht antwortet."
   keyStreamingDisabled: "Streaming-Ausgabe deaktivieren"
   keyStreamingDisabledHint: "Ohne Streaming erscheint das Ergebnis erst vollständig nach Abschluss (nützlich bei Gateways mit fehlerhaftem Streaming)."
   keyVerifySsl: "Zertifikatsprüfung überspringen"
@@ -906,6 +914,14 @@ settings:
   decisionAddModelAction: "Modell hinzufügen"
   decisionDuplicateModel: "Modell „{id}“ existiert bereits"
   decisionNoModelsHint: "Noch keine Entscheidungsmodelle — gib oben eine Modell-ID ein und füge vor dem Speichern mindestens eines hinzu."
+  manualAddModelAction: "Modell manuell hinzufügen"
+  manualModelTitle: "Eigenes Modell hinzufügen"
+  manualModelDesc: "Gib eine benutzerdefinierte Modell-ID manuell ein, wenn der Endpunkt keine Modellliste unterstützt; hinzugefügte Modelle sind standardmäßig aktiviert."
+  manualModelIdPlaceholder: "z. B. deepseek-chat / qwen-max"
+  manualModelCapabilityLabel: "Fähigkeit"
+  manualModelSubmitAction: "Modell hinzufügen"
+  manualModelCloseAction: "Einklappen"
+  refreshFailedManualHint: "Falls dieser Endpunkt keine Modellliste unterstützt, kannst du eine Modell-ID manuell hinzufügen."
   decisionVisionHint: "Legt fest, ob dieses Entscheidungsmodell statische Bildeingaben annimmt; sonst erhält es nur Text."
   decisionConfigInvalid: "Ungültige Decision-Verbindungseinstellungen: Prüfe Endpunkt-URL (https:// für gehostet, Loopback für llama.cpp, ohne Query/Hash) oder SemIf-Programmdatei."
   decisionModelInvalid: "Entscheidungsmodelle gehören ausschließlich zu dedizierten Decision-Verbindungen und unterstützen weder extraBody noch Bild-API-Formate."
@@ -986,6 +1002,12 @@ settings:
     modelsCount: "{count} Modelle"
     latencyMs: "{ms} ms"
     prefillAction: Vorausfüllen
+  postWriteMode:
+    groupTitle: Abgleich nach dem Schreiben
+    label: Standardmodus nach dem Schreiben
+    hint: Bestimmt, wie gründlich Notizen und Stände nach jedem Kapitel aktualisiert werden. Pro Lauf jederzeit einzeln anpassbar.
+    full5Axis: Vollständiger 5-Achsen-Abgleich (14 Schritte)
+    compactBudgeted: Kompaktmodus (2 Schritte, spart Kontingent und Zeit)
 welcome:
   brand: "Closure"
 update:

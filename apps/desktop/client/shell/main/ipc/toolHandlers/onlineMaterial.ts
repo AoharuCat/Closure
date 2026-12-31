@@ -24,10 +24,10 @@ import { createHash } from 'node:crypto';
 import { sanitizeDiskName } from '@closure/shared-contracts/fs/naming';
 import { ONLINE_IMPORT_MAX_TEXT_CHARS } from '@closure/shared-contracts';
 import type { MaterialOnlineCategory, OnlineSourceHit } from '@closure/shared-contracts';
-import { readSearchConfig } from '../../research/searchConfig';
-import { resolveConfiguredWikiSites } from '../../research/wikiSites';
-import { ResearchNetworkError } from '../../research/netFetch';
-import { assertPublicHttpUrl } from '../../research/netGuard';
+import { readSearchConfig } from '@closure/media-research/research/searchConfig';
+import { resolveConfiguredWikiSites } from '@closure/media-research/research/wikiSites';
+import { ResearchNetworkError } from '@closure/media-research/research/netFetch';
+import { assertPublicHttpUrl } from '@closure/shell-core/research/netGuard';
 import {
   WEB_FETCH_MAX_BYTES,
   capFetchedText,
@@ -42,27 +42,27 @@ import {
 import {
   captureRenderedPage,
   isHeadlessOrBackgroundRenderMode,
-} from '../../research/renderCapture';
+} from '@closure/media-research/research/renderCapture';
 import { runWebSearchCore } from './searchHandlers';
-import { unpackMoeSkinTemplate } from '../../research/searchBoostPagePreprocess';
-import { xSourceIdentity as xIdentity } from '../../research/searchBoostXPipeline';
-import { runXSearch, type XSearchDeps } from '../../research/searchBoostXRunner';
-import type { XPost } from '../../research/searchBoostXPipeline';
-import { redditPermalinkIdentity } from '../../research/searchBoostRedditModel';
+import { unpackMoeSkinTemplate } from '@closure/media-research/research/searchBoostPagePreprocess';
+import { xSourceIdentity as xIdentity } from '@closure/media-research/research/searchBoostXPipeline';
+import { runXSearch, type XSearchDeps } from '@closure/media-research/research/searchBoostXRunner';
+import type { XPost } from '@closure/media-research/research/searchBoostXPipeline';
+import { redditPermalinkIdentity } from '@closure/media-research/research/searchBoostRedditModel';
 import {
   runRedditRead,
   renderRedditReadMarkdown,
   redditPageReadBlockForUrl,
   refreshRedditReadEvidence,
   type RedditReadDeps,
-} from '../../research/searchBoostRedditRunner';
+} from '@closure/media-research/research/searchBoostRedditRunner';
 import {
   defaultSearchBoostPageCache,
   readSearchBoostPage,
   SearchBoostPageError,
   type SearchBoostPageServiceDeps,
   type SearchBoostPageReadResult,
-} from '../../research/searchBoostPageService';
+} from '@closure/media-research/research/searchBoostPageService';
 import {
   DEFAULT_SEARCH_LIMIT,
   netFetchJson,
@@ -128,7 +128,7 @@ export function categoryToProvenanceDefaults(
 export {
   unpackMoeSkinTemplate,
   MOE_SKIN_TEMPLATE_BODYCONTENT_ID,
-} from '../../research/searchBoostPagePreprocess';
+} from '@closure/media-research/research/searchBoostPagePreprocess';
 
 // ── 标题 / 元数据提取（尽力，取不到 null——UI 后补既有）──
 

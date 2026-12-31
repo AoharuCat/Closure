@@ -20,17 +20,21 @@ vi.mock('../../../../agent/src/runtime/chainNodeScope', () => ({
     chainNodeId: scope.current.nativeExecution.nodeId,
   }),
 }));
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: (ref: Record<string, unknown>) => ({ ...ref, protocol: 'openai-compatible' }),
-  handleGenerateText: async () => {
-    throw new Error('real transport forbidden');
-  },
-  handleGenerateTextStream: async () => {
-    throw new Error('real transport forbidden');
-  },
-}));
-vi.mock('../../main/ipc/configIpc', () => ({
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: (ref: Record<string, unknown>) => ({ ...ref, protocol: 'openai-compatible' }),
+    handleGenerateText: async () => {
+      throw new Error('real transport forbidden');
+    },
+    handleGenerateTextStream: async () => {
+      throw new Error('real transport forbidden');
+    },
+  })),
+);
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
+}));
+vi.mock('@closure/shell-core/config/configPathsAndSecrets', () => ({
   encrypt: () => {
     throw new Error('credentials forbidden');
   },
@@ -38,7 +42,9 @@ vi.mock('../../main/ipc/configIpc', () => ({
     throw new Error('credentials forbidden');
   },
 }));
-vi.mock('../../main/ipc/projectIpc', () => ({ getSenderWatchedProjectDir: () => undefined }));
+vi.mock('@closure/shell-core/core/watchedProjectRegistry', () => ({
+  getSenderWatchedProjectDir: () => undefined,
+}));
 
 import { setTaskSlotResolver } from '@closure/desktop-agent';
 import {
@@ -52,15 +58,15 @@ import {
 import {
   createGatewayModels,
   type GatewayDispatchCall,
-} from '../../main/runtime/piDurable/modelsGateway';
-import { captureNativeOperation } from '../../main/runtime/piDurable/nativeOperation';
-import { currentNativePreparationContext } from '../../main/runtime/piDurable/nativePreparationWitness';
+} from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { captureNativeOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
+import { currentNativePreparationContext } from '@closure/pi-runtime-host/runtime/piDurable/nativePreparationWitness';
 import {
   createNativeChapterSourceValidator,
   readNativeChapterProjectDocument,
 } from '../../main/runtime/nativeChapterSourceReceipt';
 import { chapterReadHandler } from '../../main/ipc/toolHandlers/chapterHandlers';
-import { computeRunBudgetRequestAmount } from '../../main/runtime/piDurable/runBudget';
+import { computeRunBudgetRequestAmount } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
 import { rmBestEffort } from './piDurableFixture';
 
 const root = mkdtempSync(join(tmpdir(), 'configured-read-hold-'));

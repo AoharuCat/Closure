@@ -32,8 +32,12 @@ import {
   type DomainActionContext,
 } from '../security/domainAction';
 import { createMainProcessInternalEvent } from '../security/guardedIpc';
-import { notifyUI } from './toolNotify';
+import { notifyUI } from '@closure/shell-core/core/toolNotify';
 import { canManageAuthorDualTrackProject } from './dualTrackShellHelpers';
+import {
+  resolveShowcaseHindsightEffectiveBlockOrEmpty,
+  resolveShowcaseHindsightListOrEmpty,
+} from './showcaseAuthorialSeed';
 import {
   HindsightDualTrackViolationError,
   acquireGlobalHindsightDbForRead,
@@ -55,7 +59,7 @@ import {
   rowToMemoryUnit,
   rowToMentalModel,
   type RestoreSupersededResult,
-} from '../runtime/hindsight';
+} from '@closure/storage-engine/runtime/hindsight';
 
 export const HINDSIGHT_IPC_CHANNELS = Object.freeze({
   list: 'craft:hindsight:list',
@@ -199,16 +203,7 @@ export function createHindsightMemoryIpcHandlers(deps: HindsightMemoryIpcDeps = 
     schema: listInputSchema,
     handler: (parsed, ctx): HindsightListResult => {
       if (ctx.isShowcaseSandbox)
-        return {
-          sandboxShortCircuited: true,
-          effectiveAllowAdult: false,
-          directives: [],
-          activeUnits: [],
-          supersededUnits: [],
-          mentalModels: [],
-          selfEvolutionLedger: [],
-          timeline: [],
-        };
+        return resolveShowcaseHindsightListOrEmpty(parsed.projectPath, parsed);
       const allowAdult = canAuthorAdult(parsed.projectPath, ctx.ratingTrack?.allowAdult === true);
       const projectAllowed: readonly HindsightRatingScope[] = allowAdult
         ? ['general', 'adult_only']
@@ -623,16 +618,18 @@ export function createHindsightMemoryIpcHandlers(deps: HindsightMemoryIpcDeps = 
     channel: HINDSIGHT_IPC_CHANNELS.effectiveBlock,
     schema: effectiveBlockInputSchema,
     handler: (parsed, ctx): Promise<CompiledAuthorOpinionsBlock> =>
-      compileEffectiveAuthorOpinionsBlock({
-        projectPath: parsed.projectPath,
-        query: parsed.query,
-        chapterId: parsed.chapterId ?? null,
-        presentEntityIds: parsed.presentEntityIds,
-        effectiveAllowAdult: ctx.allowAdult,
-        maxChars: parsed.maxChars,
-        includeGlobal: parsed.includeGlobal ?? true,
-        globalDbPath: deps.globalDbPath,
-      }),
+      ctx.isShowcaseSandbox
+        ? Promise.resolve(resolveShowcaseHindsightEffectiveBlockOrEmpty(parsed.projectPath, parsed))
+        : compileEffectiveAuthorOpinionsBlock({
+            projectPath: parsed.projectPath,
+            query: parsed.query,
+            chapterId: parsed.chapterId ?? null,
+            presentEntityIds: parsed.presentEntityIds,
+            effectiveAllowAdult: ctx.allowAdult,
+            maxChars: parsed.maxChars,
+            includeGlobal: parsed.includeGlobal ?? true,
+            globalDbPath: deps.globalDbPath,
+          }),
   });
 
   return {

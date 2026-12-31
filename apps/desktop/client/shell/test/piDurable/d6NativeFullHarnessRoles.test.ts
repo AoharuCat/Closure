@@ -11,30 +11,37 @@ import type {
   PiNativeToolSpec,
   TextGenerationResponse,
 } from '@closure/shared-contracts';
-vi.mock('../../main/ipc/configIpc', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
-  encrypt: () => {
-    throw new Error('no credentials');
-  },
-  decrypt: () => {
-    throw new Error('no credentials');
-  },
 }));
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveSummaryModel: () => null,
-  resolveModel: (ref: { keyId: string; modelId: string }) => ({
-    ...ref,
-    protocol: 'openai-compatible',
-  }),
-  handleGenerateText: async () => {
-    throw new Error('no provider');
-  },
-  handleGenerateTextStream: async () => {
-    throw new Error('no provider');
-  },
+vi.mock('@closure/shell-core/config/configPathsAndSecrets', () => {
+  const noCreds = () => {
+    throw new Error('no credentials');
+  };
+  return {
+    encrypt: noCreds,
+    decrypt: noCreds,
+  };
+});
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveSummaryModel: () => null,
+    resolveModel: (ref: { keyId: string; modelId: string }) => ({
+      ...ref,
+      protocol: 'openai-compatible',
+    }),
+    handleGenerateText: async () => {
+      throw new Error('no provider');
+    },
+    handleGenerateTextStream: async () => {
+      throw new Error('no provider');
+    },
+  })),
+);
+vi.mock('@closure/shell-core/core/watchedProjectRegistry', () => ({
+  getSenderWatchedProjectDir: () => undefined,
 }));
-vi.mock('../../main/ipc/projectIpc', () => ({ getSenderWatchedProjectDir: () => undefined }));
-import { allowPath } from '../../main/ipc/pathGuard';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
 import { setTaskSlotResolver } from '@closure/desktop-agent';
 import {
   openClosureDialogueHost,
@@ -43,15 +50,14 @@ import {
 import {
   createGatewayModels,
   type GatewayDispatchCall,
-} from '../../main/runtime/piDurable/modelsGateway';
+} from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import {
   captureNativeOperation,
   captureNativeAuthorOperation,
-} from '../../main/runtime/piDurable/nativeOperation';
-import { currentNativePreparationContext } from '../../main/runtime/piDurable/nativePreparationWitness';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
+import { currentNativePreparationContext } from '@closure/pi-runtime-host/runtime/piDurable/nativePreparationWitness';
 import { currentNativeToolOccurrence } from '../../main/runtime/piDurable/nativeOperationTool';
 import { rmBestEffort } from './piDurableFixture';
-
 const root = mkdtempSync(join(tmpdir(), 'native-full-roles-'));
 const hosts: ClosureDialogueHost[] = [];
 const ref = (key: string) => ({ keyId: key, modelId: `model-${key}` });
@@ -250,7 +256,6 @@ const withDb = <T>(project: string, run: (db: Database.Database) => T): T => {
     db.close();
   }
 };
-
 describe('full native configured roles and exact local scopes', () => {
   it('runs full tools, preserves history on a distinct role turn, and cold replays without another effect', async () => {
     const f = await fixture('full-tools');
@@ -644,7 +649,6 @@ describe('full native configured roles and exact local scopes', () => {
     },
   );
 });
-
 describe('actual existing native source occurrence records', () => {
   it('retains two causal partial targets, exposes them only to its live own guard, and keeps unknown after failure', async () => {
     const f = await fixture('partial');

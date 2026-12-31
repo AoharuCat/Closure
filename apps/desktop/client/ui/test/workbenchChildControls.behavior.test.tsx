@@ -17,7 +17,14 @@ vi.mock('../src/shared/api/workbench', () => ({
   cancelWorkbenchMessage: port.cancel,
   listWorkbenchMessages: async () => ({ messages: [] }),
 }));
-vi.mock('../src/shared/store/appStore', () => ({ useAppStore: { getState: () => ({}) } }));
+vi.mock('../src/shared/store/appStore', () => {
+  const state = { resolvedLocale: 'en-US' };
+  const useAppStore = Object.assign(
+    (selector?: (s: typeof state) => unknown) => (selector ? selector(state) : state),
+    { getState: () => state },
+  );
+  return { useAppStore };
+});
 import { WorkbenchChildControls } from '../src/features/agent-panel/WorkbenchChildControls';
 
 const target: WorkbenchMessageTarget = {

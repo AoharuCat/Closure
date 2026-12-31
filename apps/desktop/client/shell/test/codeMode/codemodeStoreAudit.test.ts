@@ -5,8 +5,8 @@ import {
   openClosureCodeModeLayer,
   readCodeModeRun,
   runCodeModeScript,
-} from '../../main/runtime/codeMode';
-import type { CodeModeRunFinalRecord, CodeModeRunStartRecord } from '../../main/runtime/codeMode';
+} from '@closure/pi-runtime-host/runtime/codeMode';
+import type { CodeModeRunFinalRecord, CodeModeRunStartRecord } from '@closure/pi-runtime-host/runtime/codeMode';
 import {
   CODEMODE_TEST_ACTOR,
   CODEMODE_TEST_PROJECT,

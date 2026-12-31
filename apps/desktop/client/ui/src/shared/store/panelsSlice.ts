@@ -4,6 +4,7 @@ import type { ActivePage, BottomPanelTab, SidebarPanel } from './types';
 import { storage } from './storage';
 import { registerProjectReset } from './resetRegistry';
 import { useToastStore } from './toastStore';
+import { closeSourceUpdatesIfOpen } from './domainActiveRunRegistry';
 import { translate } from '../i18n/useI18n';
 import {
   PROJECT_TREE_WIDTH_DEFAULT,
@@ -51,8 +52,7 @@ export type WorkbenchDraftTarget = {
 
 export type CharacterGraphTarget = { projectPath: string; assetCardId: string; requestId: number };
 export type WorldMapEntryTarget =
-  | { kind: 'location-card'; assetCardId: string }
-  | { kind: 'scene'; actualsceneId: string };
+  { kind: 'location-card'; assetCardId: string } | { kind: 'scene'; actualsceneId: string };
 export type AtlasHorizonViewMode = 'author' | 'reader' | 'character';
 export type AtlasReturnOrigin = { page: ActivePage; label?: string; contextId?: string };
 export type WorldMapOpenOptions = {
@@ -227,6 +227,10 @@ export type PanelsSlice = {
   setBottomPanelHeight: (h: number) => void;
   activeBottomTab: BottomPanelTab;
   setActiveBottomTab: (tab: BottomPanelTab) => void;
+  lintSubView: 'static' | 'radar' | 'exposure';
+  setLintSubView: (view: 'static' | 'radar' | 'exposure') => void;
+  openBottomPanelTab: (tab: BottomPanelTab) => void;
+  openLintDepictionDriftView: () => void;
   agentPanelOpen: boolean;
   toggleAgentPanel: () => void;
   setAgentPanelOpen: (open: boolean) => void;
@@ -313,6 +317,14 @@ export type PanelsSlice = {
 
 export const createPanelsSlice: StateCreator<PanelsSlice, [], [], PanelsSlice> = (set, get) => {
   let draftRequestCounter = 0;
+
+  const CLEARED_NAV_TARGETS = {
+    characterGraphTarget: null,
+    worldMapTarget: null,
+    worldMapFocusTarget: null,
+    atlasHostTarget: null,
+    atlasReturnOrigin: null,
+  } as const;
   let graphRequestCounter = 0;
   let mapRequestCounter = 0;
   let mapFocusRequestCounter = 0;
@@ -344,8 +356,7 @@ export const createPanelsSlice: StateCreator<PanelsSlice, [], [], PanelsSlice> =
       activeSidebarPanel: 'explorer',
       exportDialogOpen: false,
     });
-    // Story 3.5: batch fold prefs are keyed by the previous project's batch
-    // ids — drop them so a new project starts with all groups collapsed.
+    // Story 3.5: clear project-scoped viewing prefs on project switch.
     set({
       agentBatchExpanded: {},
       workbenchDraftTarget: null,
@@ -406,6 +417,11 @@ export const createPanelsSlice: StateCreator<PanelsSlice, [], [], PanelsSlice> =
     },
     activeBottomTab: 'output',
     setActiveBottomTab: (tab) => set({ activeBottomTab: tab }),
+    lintSubView: 'static',
+    setLintSubView: (view) => set({ lintSubView: view }),
+    openBottomPanelTab: (tab) => set({ bottomPanelOpen: true, activeBottomTab: tab }),
+    openLintDepictionDriftView: () =>
+      set({ bottomPanelOpen: true, activeBottomTab: 'lint', lintSubView: 'exposure' }),
     // 工作台（AgentPanel，冷启动邀请卡/leader 对话所在）默认可见——dogfood 2026-08-20
     // 实录：默认关着 + 唯一入口是右缘细 chevron 标签页，新作者找不到工作台=冷启动断路。
     agentPanelOpen: readOpen('agentPanelOpen', true),
@@ -552,13 +568,12 @@ export const createPanelsSlice: StateCreator<PanelsSlice, [], [], PanelsSlice> =
         return;
       }
       if (clonedTarget.host === 'worldState') {
-        storage.set('projectTreeOpen', true);
-        set((state) => ({
+        storage.set('activePage', 'world_sandbox');
+        set({
           ...baseClear,
-          activeSidebarPanel: 'world',
-          projectTreeOpen: true,
-          sidebarRevealSeq: state.sidebarRevealSeq + 1,
-        }));
+          activePage: 'world_sandbox',
+          mainView: 'page',
+        });
         return;
       }
       const hostPageMap: Record<
@@ -585,30 +600,15 @@ export const createPanelsSlice: StateCreator<PanelsSlice, [], [], PanelsSlice> =
       const origin = get().atlasReturnOrigin;
       if (!origin) return false;
       storage.set('activePage', origin.page);
-      set({
-        activePage: origin.page,
-        mainView: 'page',
-        characterGraphTarget: null,
-        worldMapTarget: null,
-        worldMapFocusTarget: null,
-        atlasHostTarget: null,
-        atlasReturnOrigin: null,
-      });
+      set({ activePage: origin.page, mainView: 'page', ...CLEARED_NAV_TARGETS });
       return true;
     },
     clearAtlasReturnOrigin: () => set({ atlasReturnOrigin: null }),
     activePage: storage.get<ActivePage>('activePage', 'overview'),
     setActivePage: (page) => {
       storage.set('activePage', page);
-      set({
-        activePage: page,
-        mainView: 'page',
-        characterGraphTarget: null,
-        worldMapTarget: null,
-        worldMapFocusTarget: null,
-        atlasHostTarget: null,
-        atlasReturnOrigin: null,
-      });
+      closeSourceUpdatesIfOpen();
+      set({ activePage: page, mainView: 'page', ...CLEARED_NAV_TARGETS });
     },
     mainView: 'page' as MainView,
     setMainView: (view) =>
@@ -623,22 +623,14 @@ export const createPanelsSlice: StateCreator<PanelsSlice, [], [], PanelsSlice> =
         set({ splitDirection: direction, splitFilePath: null });
         return;
       }
-      // Two live editors on the same document don't share state and overwrite
-      // each other's edits (no shared doc model yet), so a split never shows the
-      // active file. When asked to (TopBar's Split Right/Down passes the active
-      // path), show another open tab instead; with no other tab there is
-      // nothing safe to show.
-      // Cross-slice read of the merged store (typed cleanup tracked in plan 4.3).
+      // Refuse to show the active file in a split; pick another open tab instead.
       const s = get() as unknown as {
         activeFilePath: string | null;
         openFiles: { path: string }[];
         resolvedLocale: string;
         agentExpanded: boolean;
       };
-      // expanded ⊥ split (symmetric guard): entering expanded collapses split
-      // (see setAgentExpanded); refuse to open a new split while expanded — three
-      // panes (workbench + target + split) are too cramped. Mirror the second-file
-      // toast pattern so the user knows to collapse the workbench first.
+      // expanded ⊥ split: refuse opening a split while workbench is expanded.
       if (s.agentExpanded) {
         useToastStore
           .getState()

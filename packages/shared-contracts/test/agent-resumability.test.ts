@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest';
 import {
   AGENT_RESUMABILITY_CHANNELS,
   MAX_BG_AUTO_RESUME_ATTEMPTS,
+  TERMINAL_UNRESUMABLE_CHAPTER_ERROR_RE,
   agentSessionStatusSchema,
   bgTaskRecordSchema,
   desktopIpcSchema,
   incompleteChapterOutputSchema,
   interruptedWorkItemSchema,
+  isTerminalUnresumableChapterErrorMessage,
   listInterruptedWorkInputSchema,
   listInterruptedWorkResultSchema,
   recoverInterruptedWorkInputSchema,
@@ -145,5 +147,21 @@ describe('agent-resumability shared contracts', () => {
       incompleteChapterOutputSchema.safeParse({ reason: 'stream-interrupted', rawContent: 'abc' })
         .success,
     ).toBe(true);
+  });
+
+  it('treats turn-assignment-conflict as a terminal unresumable chapter error without matching unrelated errors', () => {
+    expect(
+      TERMINAL_UNRESUMABLE_CHAPTER_ERROR_RE.test(
+        'turn-assignment-conflict: original frozen assignment missing, damaged or different',
+      ),
+    ).toBe(true);
+    expect(
+      isTerminalUnresumableChapterErrorMessage(
+        'node "draft-writer-agent" error: threw: turn-assignment-conflict: requestId req_1 already admitted',
+      ),
+    ).toBe(true);
+    expect(isTerminalUnresumableChapterErrorMessage('turn-assignment-conflict')).toBe(true);
+    expect(isTerminalUnresumableChapterErrorMessage('turn-assignment-conflict-v2')).toBe(false);
+    expect(isTerminalUnresumableChapterErrorMessage('transient network timeout')).toBe(false);
   });
 });

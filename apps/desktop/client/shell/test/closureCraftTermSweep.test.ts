@@ -59,9 +59,15 @@ import {
   cardCraftId,
 } from '../main/db/closureCraftCardRepository';
 import { floatArrayToBuffer } from '../main/db/closureIndexer';
-import { _setCraftKbBundledDirForTest, _setCraftKbUserDirForTest } from '../main/db/craftKbPaths';
-import { closeDb, getDb } from '../main/db/index';
-import { isSqliteVecAvailable, resetSqliteVecState } from '../main/db/sqliteVecLoader';
+import {
+  _setCraftKbBundledDirForTest,
+  _setCraftKbUserDirForTest,
+} from '@closure/storage-engine/db/craftKbPaths';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import {
+  isSqliteVecAvailable,
+  resetSqliteVecState,
+} from '@closure/storage-engine/db/sqliteVecLoader';
 
 let sqliteUsable = true;
 try {

@@ -1,5 +1,15 @@
-import { readNativeConsumedFile } from '../runtime/nativeConsumedFiles';
-import type { PiNativeConsumedFileState } from '@closure/shared-contracts';
+import { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
+import type {
+  EpisodeAccessorInput,
+  PiNativeConsumedFileState,
+  PiNativeEnhancedGoalRunInput,
+  ScenePlacement,
+} from '@closure/shared-contracts';
+import {
+  planAutoCreateChapter,
+  resolveSceneEpisodeIds,
+  type ChapterAcceptArtifact,
+} from '@closure/shared-contracts';
 import {
   resolveProjectWorkIdentity,
   sourceLifecycleReadPort,
@@ -7,31 +17,32 @@ import {
 } from '../fs/sourceObserver';
 import { isChapterFinalLandingReady } from '@closure/shared-contracts/server';
 import path from 'node:path';
-import { planAutoCreateChapter, type ChapterAcceptArtifact } from '@closure/shared-contracts';
 import { acceptChapterCandidate, loadProject, prepareProjectSave } from '../sync';
-import { assertWithinProject } from './pathGuard';
-import { withProjectLock } from '../fs/projectWriteLock';
-import { withWorkbenchWriteGuard } from '../runtime/piDurable/workbenchWriteGuard';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
+import { withWorkbenchWriteGuard } from '@closure/shell-core/core/workbenchWriteGuard';
 import { nativeDialoguePorts } from '../runtime/piDurable/dialogueHostRegistry';
-import {
-  currentNativeToolOccurrence,
-  nativeSourceHash,
-} from '../runtime/piDurable/nativeOperationTool';
-import { parseNativeOperationSnapshot } from '../runtime/piDurable/nativeOperation';
+import { currentNativeToolOccurrence } from '../runtime/piDurable/nativeOperationTool';
+import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
+import { parseNativeOperationSnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import {
   nativeChapterCandidateMutation,
   readNativeChapterProjectDocumentWithSha,
   type NativeChapterProjectDocumentRead,
 } from '../runtime/nativeChapterSourceReceipt';
 import { chapterWriteHandler } from './toolHandlers/chapterHandlers';
+import {
+  verifyAcceptCandidateOrigin,
+  type AutoCreateChapterPlan,
+} from './chapterResumeFinalAcceptHelper';
 import type { ToolHandler } from './toolHandlers/types';
-import type { PiNativeEnhancedGoalRunInput } from '@closure/shared-contracts';
 
-/**
- * Single-source derivation of `novel.chapters[i].episodeRefs` and `sceneSpanBindings`
- * for an episode from `project.yaml`'s `episode_outlines` & `scene_graph`.
- * Shared by `acceptNativeChapterCandidateHandler` and Opening Arena auto-chapter adopt.
- */
+/** Derives `novel.chapters[i].episodeRefs` and `sceneSpanBindings` from `episode_outlines` & `scene_graph`. */
+type SpanBinding = {
+  readonly sceneId: string;
+  readonly spanPos?: number;
+  readonly spanRole?: 'start' | 'continue' | 'close';
+};
 export function deriveChapterEpisodeAndSceneBindings(
   project:
     | {
@@ -43,6 +54,7 @@ export function deriveChapterEpisodeAndSceneBindings(
         readonly scene_graph?: {
           readonly nodes?: ReadonlyArray<{
             readonly id?: string;
+            readonly placement?: ScenePlacement;
             readonly episodeId?: string;
             readonly presentationOrder?: { readonly chapter?: number; readonly pos?: number };
             readonly presentationSpans?: ReadonlyArray<{
@@ -55,39 +67,30 @@ export function deriveChapterEpisodeAndSceneBindings(
     | null
     | undefined,
   episodeId: string | undefined,
-): {
-  readonly episodeRefs?: string[];
-  readonly sceneSpanBindings?: Array<{
-    readonly sceneId: string;
-    readonly spanPos?: number;
-    readonly spanRole?: 'start' | 'continue' | 'close';
-  }>;
-} {
+): { readonly episodeRefs?: string[]; readonly sceneSpanBindings?: SpanBinding[] } {
   const cleanEpId = typeof episodeId === 'string' ? episodeId.trim() : '';
   if (!cleanEpId) return {};
-
   const sceneNodes = Array.isArray(project?.scene_graph?.nodes) ? project!.scene_graph!.nodes! : [];
-  const episodeOutline = Array.isArray(project?.episode_outlines)
-    ? project!.episode_outlines!.find((ep) => ep?.id === cleanEpId)
-    : undefined;
-
+  const epList = project?.episode_outlines ?? [];
+  const episodeOutline = epList.find((ep) => ep?.id === cleanEpId);
   const seenSceneIds = new Set<string>();
-  const sceneSpanBindings: Array<{
-    readonly sceneId: string;
-    readonly spanPos?: number;
-    readonly spanRole?: 'start' | 'continue' | 'close';
-  }> = [];
-
+  const sceneSpanBindings: SpanBinding[] = [];
+  const epAccessors: EpisodeAccessorInput[] = epList.flatMap((ep) =>
+    ep && typeof ep.id === 'string' && typeof ep.index === 'number'
+      ? [{ id: ep.id, index: ep.index }]
+      : [],
+  );
   for (const node of sceneNodes) {
     if (!node || typeof node.id !== 'string' || !node.id.trim()) continue;
+    if (!resolveSceneEpisodeIds(node, epAccessors).includes(cleanEpId)) continue;
+    seenSceneIds.add(node.id);
     const spans = Array.isArray(node.presentationSpans) ? node.presentationSpans : [];
     const spanIdx = spans.findIndex(
-      (s: { readonly episodeId?: string } | null | undefined) => s?.episodeId === cleanEpId,
+      (s: { readonly episodeId?: string }) => s?.episodeId === cleanEpId,
     );
     if (spanIdx >= 0) {
-      seenSceneIds.add(node.id);
       const span = spans[spanIdx]!;
-      const spanRole: 'start' | 'continue' | 'close' | undefined =
+      const role =
         spans.length <= 1
           ? undefined
           : spanIdx === 0
@@ -95,19 +98,17 @@ export function deriveChapterEpisodeAndSceneBindings(
             : spanIdx === spans.length - 1
               ? 'close'
               : 'continue';
+      const p = span.pos;
       sceneSpanBindings.push({
         sceneId: node.id,
-        ...(typeof span.pos === 'number' && span.pos >= 0 ? { spanPos: span.pos } : {}),
-        ...(spanRole ? { spanRole } : {}),
+        ...(typeof p === 'number' && p >= 0 ? { spanPos: p } : {}),
+        ...(role ? { spanRole: role } : {}),
       });
-      continue;
-    }
-    if (node.episodeId === cleanEpId) {
-      seenSceneIds.add(node.id);
-      const pos = node.presentationOrder?.pos;
+    } else {
+      const p = node.presentationOrder?.pos;
       sceneSpanBindings.push({
         sceneId: node.id,
-        ...(typeof pos === 'number' && pos >= 0 ? { spanPos: pos } : {}),
+        ...(typeof p === 'number' && p >= 0 ? { spanPos: p } : {}),
       });
     }
   }
@@ -160,32 +161,6 @@ export const acceptNativeChapterCandidateHandler: ToolHandler = async ({
           operation: sourceOccurrence.operation,
         })
       : undefined;
-  if (manual) {
-    if (
-      manual.author.operation.sessionId !== sessionId ||
-      manual.author.operation.projectPath !== projectPath ||
-      manual.cancelled ||
-      manual.result ||
-      params.chapterId !== manual.chapterId ||
-      nativeSourceHash(params.createPlan ?? null) !== nativeSourceHash(manual.createPlan ?? null) ||
-      (manual.createPlan && params.episodeId !== manual.request.episodeId)
-    )
-      throw new Error('native-chapter-operation:manual-original-mismatch');
-  } else if (
-    !nativeTurnReference?.toolOccurrence ||
-    !original?.toolOccurrence ||
-    original.toolOccurrence.toolName !== 'write_chapter' ||
-    original.operation.sessionId !== sessionId ||
-    nativeSourceHash(original.operation) !==
-      nativeSourceHash({
-        projectPath,
-        sessionId,
-        originalRequestId: nativeTurnReference.originalRequestId,
-      }) ||
-    nativeSourceHash(original.toolOccurrence) !==
-      nativeSourceHash(nativeTurnReference.toolOccurrence)
-  )
-    throw new Error('native-chapter-operation:ordinary-original-mismatch');
   const candidate: ChapterAcceptArtifact = {
     chapterId: params.chapterId as string,
     runId: params.runId as string,
@@ -201,9 +176,7 @@ export const acceptNativeChapterCandidateHandler: ToolHandler = async ({
     !candidate.candidate.content.trim()
   )
     throw new Error('native-chapter-operation:candidate-invalid');
-  const createPlan = params.createPlan as
-    | NonNullable<ReturnType<typeof planAutoCreateChapter>>
-    | undefined;
+  const createPlan = params.createPlan as AutoCreateChapterPlan | undefined;
   const checkpoint = await nativeDialoguePorts.readNativeChapterCheckpoint!({
     projectPath,
     parentSessionId: sessionId,
@@ -213,6 +186,20 @@ export const acceptNativeChapterCandidateHandler: ToolHandler = async ({
   const snapshot = checkpoint?.snapshot as
     | { status?: string; artifacts?: Record<string, unknown> }
     | undefined;
+  const projectForTarget = !createPlan && !manual ? loadProject(projectPath) : null;
+  const { finalReviewResume } = verifyAcceptCandidateOrigin({
+    manual,
+    nativeTurnReference,
+    original,
+    params,
+    sessionId,
+    projectPath,
+    checkpoint,
+    candidate,
+    createPlan,
+    episodeOutlines: projectForTarget?.episode_outlines,
+    novelChapters: projectForTarget?.novel?.chapters,
+  });
   const enhanced = params.nativeEnhanced as
     | { ref: PiNativeEnhancedGoalRunInput['ref']; candidateSha256: string }
     | undefined;
@@ -256,8 +243,12 @@ export const acceptNativeChapterCandidateHandler: ToolHandler = async ({
     !checkpoint ||
     !snapshot ||
     nativeSourceHash(checkpoint.operation) !== nativeSourceHash(sourceOccurrence.operation) ||
-    (!enhanced && snapshot?.status !== 'completed' && !isChapterFinalLandingReady(snapshot)) ||
     (!enhanced &&
+      !finalReviewResume &&
+      snapshot?.status !== 'completed' &&
+      !isChapterFinalLandingReady(snapshot)) ||
+    (!enhanced &&
+      !finalReviewResume &&
       nativeSourceHash(snapshot.artifacts?.chapter_accept ?? null) !==
         nativeSourceHash(candidate)) ||
     nativeSourceHash(snapshot.artifacts?.chapter_creation_plan ?? null) !==

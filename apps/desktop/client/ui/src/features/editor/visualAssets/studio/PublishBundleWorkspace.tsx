@@ -13,8 +13,6 @@ import {
   Checkbox,
   Field,
   Input,
-  MessageBar,
-  MessageBarBody,
   Radio,
   RadioGroup,
   Select,
@@ -44,6 +42,7 @@ import {
 import { normalizeProjectPathForCompare } from '../../../../shared/store/projectRunBusy';
 import { normalizeRelativePathForCompare } from '../../../../shared/store/canonicalProjectPath';
 import { useAppStore } from '../../../../shared/store/appStore';
+import { useVisualStudioStore } from '../../../../shared/store/visualStudioStore';
 import { isSandboxShowcaseMeta } from '../../../tour/sandboxGuard';
 import { getAsyncShellBridge } from '../../../../shared/store/chapterDiskDerivation';
 import { readVisualAssetMetadataRecord } from './visualStudioWave6Helpers';
@@ -57,6 +56,12 @@ import {
   toProjectRelativeVisualPath,
   triggerBlobDownload,
 } from './publishBundlePathUtils';
+import {
+  getDesktopBridge,
+  getDesktopNamespace,
+  hasDesktopMethod,
+} from '../../../../shared/api/callDesktop';
+import { AlertBanner } from '../../../../shared/components/feedback';
 
 export interface PublishBundleWorkspaceProps {
   projectId: string;
@@ -124,17 +129,19 @@ export function PublishBundleWorkspace({
 }: PublishBundleWorkspaceProps) {
   const currentProject = useAppStore((s) => s.currentProject);
   const isReadOnly = isSandboxShowcaseMeta(currentProject);
-  const visualAssets = useAppStore((s) => s.visualAssets);
-  const optionalTools = useAppStore((s) => s.visualOptionalTools);
-  const preflightReport = useAppStore((s) => s.visualExportPreflight);
-  const preflightLoading = useAppStore((s) => s.visualExportPreflightLoading);
-  const preflightError = useAppStore((s) => s.visualExportPreflightError);
-  const runVisualExportPreflight = useAppStore((s) => s.runVisualExportPreflight);
+  const visualAssets = useVisualStudioStore((s) => s.visualAssets);
+  const optionalTools = useVisualStudioStore((s) => s.visualOptionalTools);
+  const preflightReport = useVisualStudioStore((s) => s.visualExportPreflight);
+  const preflightLoading = useVisualStudioStore((s) => s.visualExportPreflightLoading);
+  const preflightError = useVisualStudioStore((s) => s.visualExportPreflightError);
+  const runVisualExportPreflight = useVisualStudioStore((s) => s.runVisualExportPreflight);
   const resolvedLocale = useAppStore((s) => s.resolvedLocale) ?? 'zh-CN';
   const novelChapters = useAppStore((s) => s.novelChapters);
   const creativeFields = useAppStore((s) => s.creativeFields);
   const sceneGraphCommitted = useAppStore((s) => s.sceneGraphCommitted);
-  const visualAuthoritativeAllowAdult = useAppStore((s) => s.visualAuthoritativeAllowAdult);
+  const visualAuthoritativeAllowAdult = useVisualStudioStore(
+    (s) => s.visualAuthoritativeAllowAdult,
+  );
   const projectWritingRulesByPath = useAppStore((s) => s.projectWritingRulesByPath);
   const projectOpenEpoch = useAppStore((s) => s.projectOpenEpoch);
 
@@ -444,7 +451,7 @@ export function PublishBundleWorkspace({
 
     if (
       typeof window !== 'undefined' &&
-      typeof window.closureDesktop?.fs?.captureManuscriptExportSnapshot === 'function' &&
+      hasDesktopMethod('fs', 'captureManuscriptExportSnapshot') &&
       effectivePath &&
       effectiveRegistryId
     ) {
@@ -473,8 +480,8 @@ export function PublishBundleWorkspace({
 
     const openFiles = storeState.openFiles ?? [];
     const readFileFn =
-      typeof window !== 'undefined' && typeof window.closureDesktop?.fs?.readFile === 'function'
-        ? window.closureDesktop.fs.readFile.bind(window.closureDesktop)
+      typeof window !== 'undefined' && hasDesktopMethod('fs', 'readFile')
+        ? getDesktopNamespace('fs')?.readFile?.bind(getDesktopBridge())
         : null;
 
     const resolved: ExportChapterPayload[] = [];
@@ -903,19 +910,19 @@ export function PublishBundleWorkspace({
         </div>
 
         {preflightError && (
-          <MessageBar intent="error" data-testid="vs-publish-preflight-error">
-            <MessageBarBody>{preflightError}</MessageBarBody>
-          </MessageBar>
+          <AlertBanner intent="error" data-testid="vs-publish-preflight-error">
+            {preflightError}
+          </AlertBanner>
         )}
         {errorNotice && (
-          <MessageBar intent="error" data-testid="vs-publish-error-notice">
-            <MessageBarBody>{errorNotice}</MessageBarBody>
-          </MessageBar>
+          <AlertBanner intent="error" data-testid="vs-publish-error-notice">
+            {errorNotice}
+          </AlertBanner>
         )}
         {resultNotice && (
-          <MessageBar intent="success" data-testid="vs-publish-result-notice">
-            <MessageBarBody>{resultNotice}</MessageBarBody>
-          </MessageBar>
+          <AlertBanner intent="success" data-testid="vs-publish-result-notice">
+            {resultNotice}
+          </AlertBanner>
         )}
 
         <div className="vs-split-grid vs-split-grid--equal">

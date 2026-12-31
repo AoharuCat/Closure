@@ -11,15 +11,43 @@
     "XDG_CONFIG_HOME",
     "XDG_DATA_HOME",
     "XDG_CACHE_HOME",
-    "XDG_STATE_HOME"
+    "XDG_STATE_HOME",
+    "RUSTUP_HOME",
+    "CARGO_HOME"
   ],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
-      "outputs": ["dist/**"]
+      "inputs": ["$TURBO_DEFAULT$", "!test/**", "!tests/**", "!**/*.test.ts", "!**/*.md"],
+      "outputs": ["dist/**", "*.node"]
+    },
+    "@closure/native-core#build": {
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", "!test/**", "!tests/**", "!**/*.test.ts", "!**/*.md"],
+      "env": ["CLOSURE_NATIVE_CORE_PREBUILT"],
+      "outputs": ["dist/**", "*.node"]
+    },
+    "@closure/desktop-shell#build": {
+      "dependsOn": ["^build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/apps/desktop/client/ui/**",
+        "!test/**",
+        "!tests/**",
+        "!**/*.test.ts",
+        "!**/*.md",
+        "!$TURBO_ROOT$/apps/desktop/client/ui/node_modules/**",
+        "!$TURBO_ROOT$/apps/desktop/client/ui/dist/**",
+        "!$TURBO_ROOT$/apps/desktop/client/ui/test/**",
+        "!$TURBO_ROOT$/apps/desktop/client/ui/**/*.test.ts",
+        "!$TURBO_ROOT$/apps/desktop/client/ui/**/*.test.tsx",
+        "!$TURBO_ROOT$/apps/desktop/client/ui/**/*.md"
+      ],
+      "outputs": ["dist/**", "*.node"]
     },
     "test": {
       "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", "vitest.config.*"],
       "env": ["SHELL_TEST_SHARD", "CLOSURE_TEST_LANE"],
       "passThroughEnv": [
         "CI",
@@ -47,7 +75,8 @@
     },
     "typecheck": {
       "dependsOn": ["^build"],
-      "outputs": []
+      "inputs": ["$TURBO_DEFAULT$", "tsconfig*.json"],
+      "outputs": ["dist/.tsbuildinfo*"]
     }
   }
 }

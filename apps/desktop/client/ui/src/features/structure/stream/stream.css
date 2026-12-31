@@ -1,0 +1,484 @@
+/* StructurePage v3 — Layout B Multi-Track Score, Birds-Eye Ribbon & Adaptive Header */
+
+.structure-v3-shell {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--background);
+  color: var(--on-surface);
+}
+
+.structure-v3-workspace {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: row;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  position: relative;
+}
+
+.structure-v3-main {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  position: relative;
+}
+
+/* 44px Single-Row Global 4-Tab Header */
+.structure-v3-header {
+  height: 44px;
+  flex: 0 0 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 12px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border-subtle);
+  min-width: 0;
+}
+
+.structure-v3-header__tabs {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  white-space: nowrap;
+}
+
+.structure-v3-header__actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.structure-v3-header__actions .fui-Button {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.structure-v3-macro-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.structure-v3-macro-count {
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.35;
+  min-height: 20px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* Cross-page focus breadcrumb banner */
+.structure-v3-focus-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 12px;
+  background: var(--surface-container-low);
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 12px;
+  color: var(--on-surface-variant);
+}
+
+.structure-v3-focus-banner__actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Adaptive Contextual Sub-Bar (wraps gracefully on narrow split widths) */
+.stream-subbar {
+  min-height: 38px;
+  height: auto;
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 6px;
+  row-gap: 6px;
+  padding: 5px 12px;
+  background: var(--surface-container-low);
+  border-bottom: 1px solid var(--border-subtle);
+  overflow: visible;
+  min-width: 0;
+}
+
+.stream-subbar__spacer {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.stream-subbar__search {
+  flex: 1 1 120px;
+  min-width: 100px;
+  max-width: 220px;
+}
+
+.stream-subbar__volume-select {
+  flex: 0 0 auto;
+  min-width: 88px;
+  max-width: 168px;
+}
+
+.stream-subbar__volume-select select {
+  min-width: 88px;
+}
+
+.stream-subbar__btn,
+.stream-subbar .fui-Button,
+.stream-subbar .fui-ToggleButton {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.stream-subbar__seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  background: var(--surface-container);
+  border-radius: 6px;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.stream-link-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 12px;
+  background: var(--accent-soft);
+  border-bottom: 1px solid var(--border-default);
+  color: var(--on-surface);
+  font-size: 12px;
+}
+
+/* Workspace Body & Scroll Viewport */
+.structure-v3-body {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  position: relative;
+}
+
+.stream-viewport {
+  flex: 1 1 auto;
+  overflow: auto;
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+}
+
+.stream-score {
+  position: relative;
+  min-height: 100%;
+  padding-bottom: 48px;
+}
+
+/* Sticky Column Header */
+.stream-sticky-header {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-sticky);
+  display: grid;
+  background: var(--surface-container-low);
+  border-bottom: 1px solid var(--border-default);
+}
+
+.stream-gutter-hdr {
+  padding: 8px 10px;
+  border-right: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+}
+
+.stream-gutter-hdr__title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--on-surface-variant);
+}
+
+.stream-gutter-hdr__meta {
+  font-size: 11px;
+  color: var(--on-surface-variant);
+}
+
+.stream-rhythm-hdr {
+  padding: 6px 8px;
+  border-right: 1px solid var(--border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--on-surface-variant);
+}
+
+.stream-col-hdr {
+  position: relative;
+  padding: 8px 10px;
+  border-right: 1px solid var(--border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.stream-col-hdr::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: var(--structure-line-color, var(--accent));
+}
+
+.stream-col-hdr__info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.stream-col-hdr__title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--on-surface);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stream-col-hdr__meta {
+  font-size: 11px;
+  color: var(--on-surface-variant);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Volume & Collapsible StoryUnit Bands */
+.stream-volume-band {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 12px;
+  background: var(--surface-container);
+  border-bottom: 1px solid var(--border-default);
+}
+
+.stream-volume-band__title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--on-surface);
+}
+
+.stream-volume-band__meta {
+  font-size: 11px;
+  color: var(--on-surface-variant);
+}
+
+.stream-unit-band {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 12px;
+  background: var(--surface-container-low);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.stream-unit-band__left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+/* Chapter Row Grid — Flex-Column Stacking eliminates dead-white gaps */
+.stream-stage {
+  position: relative;
+  isolation: isolate;
+}
+
+.stream-chapter-row {
+  display: grid;
+  border-bottom: 1px solid var(--border-subtle);
+  position: relative;
+}
+
+.stream-chapter-row--alt {
+  background: var(--surface);
+}
+
+.stream-chapter-row--written {
+  border-left: 2px solid var(--success);
+}
+
+.stream-chapter-gutter {
+  position: relative;
+  z-index: 1;
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  padding: 10px 10px 8px;
+  border-right: 1px solid var(--border-subtle);
+  background: var(--surface-container-low);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  min-height: 92px;
+}
+
+.stream-ch-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.stream-ch-num {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--on-surface);
+  font-variant-numeric: tabular-nums;
+}
+
+.stream-ch-title {
+  font-size: 12px;
+  color: var(--on-surface-variant);
+  line-height: 1.4;
+  word-break: break-word;
+}
+
+.stream-ch-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 2px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.stream-ch-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-top: auto;
+  padding-top: 4px;
+  opacity: 0;
+}
+
+.stream-chapter-gutter:hover .stream-ch-actions,
+.stream-chapter-gutter:focus-within .stream-ch-actions {
+  opacity: 1;
+}
+
+/* 78px Bipolar Emotion Rhythm Rail */
+.stream-rhythm-cell {
+  position: relative;
+  z-index: 1;
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  padding: 10px 6px;
+  border-right: 1px solid var(--border-subtle);
+  background: var(--surface-container-low);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.stream-bipolar-track {
+  position: relative;
+  height: 12px;
+  background: var(--surface-container);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.stream-bipolar-zero {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--plot-reservoir-axis);
+  z-index: 2;
+}
+
+.stream-bipolar-neg {
+  position: absolute;
+  top: 1px;
+  bottom: 1px;
+  right: 50%;
+  background: var(--plot-reservoir-compress-stroke);
+  border-radius: 2px 0 0 2px;
+}
+
+.stream-bipolar-pos {
+  position: absolute;
+  top: 1px;
+  bottom: 1px;
+  left: 50%;
+  background: var(--plot-reservoir-rebound-stroke);
+  border-radius: 0 2px 2px 0;
+}
+
+/* Plotline Lane & Convergence Band */
+.stream-lane-cell {
+  padding: 8px 9px;
+  border-right: 1px solid var(--border-faint);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.stream-lane-cell--drop {
+  background: var(--accent-soft);
+  outline: 1px dashed var(--accent);
+  outline-offset: -3px;
+}
+
+.stream-conv-band {
+  padding: 2px 9px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}

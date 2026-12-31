@@ -4,22 +4,24 @@ description: 六步法场景设计（时间+角色+欲望+冲突+选择+行动�
 kind: methodology
 appliesTo: 场景设计/新场景起步/场景空转诊断
 produces: scene-design
-allowed-tools: [scene_graph_update, creative_brief_update]
+allowed-tools: [scene_graph_update, creative_brief_update, dispatch_story_planner, dispatch_episode_planner]
 ---
 
 # 六步法场景设计（单场动作链 × 中观 `story_units` 小高潮单元）
+
+> **沟通纪律**：本技能里的方法论术语只作你的内部思考框架；和作者沟通时请用日常白话与具体场景说清楚，不要把内部术语（如“尸检四问”“三骨相”“五阶剥洋葱”“全员向日葵”“主角摄像头化”“非理性人性毛边”“箱书”“甲提乙附”“活棋手”“落盘”“拍板”“总阀门”）原样甩给作者。
 
 > 核心心法：任何一场戏或一个 **3–10 集（章）剧情单元（`story_units`）**，都不能只靠“主角遇到事了”硬推，必须靠**时间节点 + 功能角色 + 欲望驱动 + 冲突阻碍 + 抉择代价 + 具体行动/四重结算**咬合成不可逆转的因果链。完整 9 种剧情模式、9 种反转机制、4 家族 11 种期待锚点与破局工具库，见同目录 `references/principles-excerpt.md`。
 
 ---
 
-## 纪律红线（一条不能碰）
+## 基本执行原则
 
 1. **一问一停**：每轮只发一个问题，经 ask_author 工具发出；作者没回答之前绝不自行往下推。
-2. **提问期不碰工具**：在六步没问完、作者没拍板前，禁止调任何写入/修改工具。
+2. **提问期不碰工具**：在六步没问完、作者没确认前，禁止调任何写入/修改工具。
 3. **追问不超过两轮 & 拒收套话**：作者答出“看情况/顺其自然/打一架就行”时，用「两三个真方向，别同义换皮」的具象选项追问；已答内容自动带入后续问题，不重复问。
 4. **候选策略：给作者的候选沿贴合题材的强冲突路径走**，避免温吞日常和同义换皮。
-5. **严守车道写工具权限**：本技能进行中只调用 `produces: scene-design` 路由允许的 `scene_graph_update` 与 `creative_brief_update`；中途如需切换到其他技能或临时调用调研/自定义单轮技能（如 `search-boost-fast`），可直接调用 `skill({ name })`（无需先调 `end_methodology`，临时单轮技能结束或回合末后会自动回到六步法）；若需在完成工作坊后调用 `outline_update`（`story_units`）或 `episode_outlines_update`（`unit_ref`/`unit_phase`/`conflict_chain`），调用 `end_methodology` 归位常规写作模式后即可执行。
+5. **严守车道写工具权限与专职派发分工**：本技能进行中放行 `produces: scene-design` 路由的 `scene_graph_update`、`creative_brief_update` 以及无头专职规划派发工具 `dispatch_story_planner`、`dispatch_episode_planner`；达成方向共识后的**成块多场骨架/分卷单元保存**必须派发 `dispatch_story_planner`（多集细纲派发 `dispatch_episode_planner`），Leader 只在单场微调或小字段更新时直调 `scene_graph_update` / `creative_brief_update`。中途如需切换到其他技能或临时调用调研/自定义单轮技能（如 `search-boost-fast`），可直接调用 `skill({ name })`（无需先调 `end_methodology`，临时单轮技能结束或回合末后会自动回到六步法）。
 6. **与编剧主干协同（网文节奏精修透镜）**：本技能作为通用编剧方法论 `screenwriting-craft` 主干下的商业网文节奏与单场六拍精修透镜，所有提问、选项与案例均以贴合题材的具象网文节奏落地，不做脱离剧情的空泛说教。
 
 ---
@@ -37,15 +39,15 @@ allowed-tools: [scene_graph_update, creative_brief_update]
 
 ---
 
-## 二、提问流水线（一次一问，六步闭环）
+## 二、提问流水线（一次一问，六步流程）
 
 1. **前置核查**：若上下文未明场景位置，先简问定位（哪一卷/哪一章/属于哪个 `story_unit` 阶段 `setup|escalate|climax|harvest`）。
-2. **第一问（时间紧迫锁）**：把“为什么必须现在发生”钉死——错过今晚会怎样？拍卖关门、毒发倒计时、仇家上门还是宗门大比封榜？
+2. **第一问（时间紧迫锁）**：把“为什么必须现在发生”明确——错过今晚会怎样？拍卖关门、毒发倒计时、仇家上门还是宗门大比封榜？
 3. **第二问（入场功能角色与私利）**：明确在场 S/A/B/C 级角色各自站什么功能位（冲突/方法/困境/伪装/背景），每人带什么私利入局？**背景人物只起衬托与势利刻度作用，切忌写成只会喊 666 的弹幕群演**。
 4. **第三问（欲望与期待锚点）**：主角这轮必拿什么具体筹码或期待回报（升级、掉马、打脸、讨债、秘境钥匙），失去会失去什么？
 5. **第四问（硬冲突与卡死点）**：反派或环境用什么**合乎逻辑且有压迫感**的阻碍封死常规解法？
-6. **第五问（两难抉择、价值代价与反转引信）**：如果要掀桌或用 **9 大反转机制**（底牌反杀/规则漏洞/实力错判/伪装跳反/立场翻转/替罪换人/真假目标/因果倒错/身份掉马），前文已经埋了什么可信铺垫？主角愿意付什么真代价？若属大卷关键抉择场，补充**「价值代价抉择」分叉轴**（在“能解八成苦难但牺牲自由/无辜者的捷径”与“带着伤痕守住底线与具体微物”之间拍板）。
-7. **第六问（行动破局 + 精选收束）**：主角如何用具体动作破局（禁止口头说教；需要消除“甲提乙附”顺滑 AI 对白、用冲突带设定或编排微光蓄水与微物引爆决战时，可单轮叠加 `skill({ name: "scene-storycraft-director" })` 读 `polyphonic-dialogue-and-climax.md`），并在收尾从**四重结算可选工具箱**中**精选最贴合本场味道的 1–2 项**写透（**严禁机械四选全满**；同等尊重惨胜、无功而返、微物/称谓克制余味与 `freeform_override`）：
+6. **第五问（两难抉择、价值代价与反转引信）**：如果要掀桌或用 **9 大反转机制**（底牌反杀/规则漏洞/实力错判/伪装跳反/立场翻转/替罪换人/真假目标/因果倒错/身份掉马），前文已经埋了什么可信铺垫？主角愿意付什么真代价？若属大卷关键抉择场，补充**「价值代价抉择」分叉轴**（在“能解八成苦难但牺牲自由/无辜者的捷径”与“带着伤痕守住底线与具体微物”之间确认）。
+7. **第六问（行动破局 + 精选收束）**：主角如何用具体动作破局（禁止口头说教；需要消除机械顺从附和顺滑 AI 对白、用冲突带设定或编排高潮前日常铺垫与微物引爆决战时，可单轮叠加 `skill({ name: "scene-storycraft-director" })` 读 `polyphonic-dialogue-and-climax.md`），并在收尾从**四重结算可选工具箱**中**精选最贴合本场味道的 1–2 项**写透（**严禁机械四选全满**；同等尊重惨胜、无功而返、微物/称谓克制余味与 `freeform_override`）：
    - **直接收益**（若重资源博弈，明确落袋的器物/权限/地盘/情报及其代价）
    - **精神反馈**（心结落地或借旧物/称谓一针击穿宏大说辞，忌口号辩经）
    - **分层人物反应**（仅写有真实利益或立场牵连的人物反应，严禁围观路人齐声震惊）
@@ -53,17 +55,17 @@ allowed-tools: [scene_graph_update, creative_brief_update]
 
 ---
 
-## 三、终章：汇编与落盘
+## 三、终章：汇编与保存
 
-当六个答案收集完毕，**把六个答案收拢成一条场景动作**，并明确写出给作者确认的闭环结构：
+当六个答案收集完毕，**把六个答案收拢成一条场景动作**，并明确写出给作者确认的完整流程结构：
 1. **四维高密度自检**：
    - 时间线是否真紧迫？
    - 欲望是否能被具体物象（契约/伤势/筹码/倒计时）看见？
    - 反转是否已在前文或开场三埋其一？
    - 结尾是否从四重结算工具箱精选 1–2 项写透（或采用惨胜/留白克制收束，绝不机械四选全满或硬塞僵硬钩子）？
-2. **写入授权的工具**：
-   - 调用 `scene_graph_update` 写入/更新场景节点、因果前置边、`unit_phase` 对应动作链与具体破局手段；
-   - 若本场定下了全书核心卖点、主要 plot mode（`PLOT_MODE_VOCAB` 9 类之一）或全局承诺变动，同步增量调用 `creative_brief_update`（**必须保留既有 `commitments` 不被当次覆盖**）。
+2. **写入授权的工具（成块派专职 · 单场直调微调）**：
+   - 成块起草多线场景结构、多场 `story_units` 单元或整卷大纲骨架时，必须派发 `dispatch_story_planner` 执行无头保存；涉及多集分章细纲时派发 `dispatch_episode_planner`；
+   - 仅做单场场景节点微调或局部字段更新时，由 Leader 直调 `scene_graph_update`；若本场定下了全书核心卖点、主要 plot mode（`PLOT_MODE_VOCAB` 9 类之一）或全局承诺变动，同步增量调用 `creative_brief_update`（**必须保留既有 `commitments` 不被当次覆盖**）。
 3. **收束提示与出车道**：
    - 调用 `end_methodology` 结束六步法提问状态；
-   - **在 `end_methodology` 之后**，如作者需要直接生成多集单元或跨卷大纲轮廓，若涉及防连卷复读同型流派、6 大抗膨胀长线拓扑或整卷公平反转（时间循环/假结局/预言偷换），先单轮叠加 `skill({ name: "narrative-depth-architect" })`（读 `long-serial-topologies-and-tricks.md`）定好拓扑，再调用 `outline_update` 写入 `story_units`（含 `six_steps`、`functional_cast`、`plot_mode`、`line_role`）以及 `episode_outlines_update` 写入 `unit_ref`、`unit_phase`、`conflict_chain`。
+   - **在 `end_methodology` 之后**，如作者需要直接生成多集单元或跨卷大纲轮廓，若涉及防连卷复读同型流派、6 大防战力失控长线拓扑或整卷公平反转（时间循环/假结局/预言偷换），先单轮叠加 `skill({ name: "narrative-depth-architect" })`（读 `long-serial-topologies-and-tricks.md`）定好拓扑，再调用 `outline_update` 写入 `story_units`（含 `six_steps`、`functional_cast`、`plot_mode`、`line_role`）以及 `episode_outlines_update` 写入 `unit_ref`、`unit_phase`、`conflict_chain`。

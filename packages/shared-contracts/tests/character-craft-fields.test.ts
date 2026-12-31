@@ -8,7 +8,7 @@ import {
   characterIdleActionsSchema,
   checkCharacterTierCompleteness,
   type CharacterAssetCard,
-} from '../src/contracts/creative-fields';
+} from '../src';
 
 describe('Wave 9 (Plan B): characterFieldsSchema 3 lightweight optional craft fields', () => {
   it('remains 100% backward compatible with legacy character cards lacking the 3 new fields', () => {

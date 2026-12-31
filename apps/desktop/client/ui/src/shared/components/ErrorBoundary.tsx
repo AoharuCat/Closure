@@ -1,9 +1,23 @@
-import { Component, Fragment, type ErrorInfo, type MouseEvent, type ReactNode } from 'react';
+import {
+  Component,
+  Fragment,
+  Suspense,
+  lazy,
+  type ErrorInfo,
+  type MouseEvent,
+  type ReactNode,
+} from 'react';
 import { Button, FluentIcon } from './fluent';
 import { translate } from '../i18n/useI18n';
 import { useAppStore } from '../store/appStore';
-import { ErrorBoundaryDiagnosticHost } from '../../features/observability/DiagnosticReportDialog';
 import { rememberDiagnosticInvokingFocus } from '../../features/observability/diagnosticDialogFocus';
+import { callDesktopOptional } from '../api/callDesktop';
+
+const LazyErrorBoundaryDiagnosticHost = lazy(() =>
+  import('../../features/observability/DiagnosticReportDialog').then((mod) => ({
+    default: mod.ErrorBoundaryDiagnosticHost,
+  })),
+);
 
 type Props = {
   children: ReactNode;
@@ -40,7 +54,7 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
-    void window.closureDesktop?.observability?.writeLog?.({
+    void callDesktopOptional('observability', 'writeLog', {
       level: 'error',
       message: error.message || 'Unhandled renderer error',
       meta: {
@@ -109,7 +123,9 @@ export class ErrorBoundary extends Component<Props, State> {
                 {this.t('reload')}
               </Button>
             </div>
-            <ErrorBoundaryDiagnosticHost />
+            <Suspense fallback={null}>
+              <LazyErrorBoundaryDiagnosticHost />
+            </Suspense>
           </div>
         );
       } catch {

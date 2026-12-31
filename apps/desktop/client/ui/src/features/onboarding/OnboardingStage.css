@@ -293,7 +293,7 @@
   min-height: 30px;
   height: 30px;
   padding: 0 10px;
-  border-radius: var(--radius-sm, 6px);
+  border-radius: var(--radius-sm);
   border: 1px solid var(--onb-border);
   background: var(--onb-surface-card);
   color: var(--onb-text-secondary);

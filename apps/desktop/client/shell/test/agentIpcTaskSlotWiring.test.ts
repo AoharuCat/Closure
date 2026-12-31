@@ -21,7 +21,7 @@ vi.mock('electron', () => ({
   },
 }));
 
-vi.mock('../main/logger', () => ({ getLogger: () => ({ warn, info }) }));
+vi.mock('@closure/shell-core/logger', () => ({ getLogger: () => ({ warn, info }) }));
 
 // Partial mock of the agent package: the seam functions stay REAL
 // (setTaskSlotResolver / setGenerateTextFn / setExecuteToolFn /
@@ -43,12 +43,9 @@ vi.mock('../main/ipc/toolExecution', () => ({ handleToolExecute: vi.fn() }));
 
 import { resolveTaskModel, resolvePool, readContextPolicy } from '@closure/desktop-agent';
 import { registerAgentIpc } from '../main/ipc/agentIpc';
-import {
-  _setModelConfigDirForTest,
-  readTaskModelSlots,
-  readTaskModelPools,
-  readUserPreferencesFromDisk,
-} from '../main/ipc/configIpc';
+import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
+import { readTaskModelSlots, readTaskModelPools } from '@closure/shell-core/config/taskModelSlots';
+import { readUserPreferencesFromDisk } from '../main/config/userPreferencesStore';
 import { resolveModel } from '../main/ipc/modelGatewayIpc';
 import { taskModelSlotSchema } from '@closure/shared-contracts';
 

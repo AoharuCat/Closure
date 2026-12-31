@@ -11,6 +11,7 @@ import {
   type VisualTagSearchItem,
 } from '../../../../shared/api/visualStudioApi';
 import { useAppStore } from '../../../../shared/store/appStore';
+import { useVisualStudioStore } from '../../../../shared/store/visualStudioStore';
 import { resolveProjectAllowedRail } from './visualStudioWave6Helpers';
 
 const BUILTIN_FALLBACK_TAGS: readonly VisualTagSearchItem[] = [
@@ -149,7 +150,7 @@ export function ComposerProDeckDictionary({
 }: ComposerProDeckDictionaryProps) {
   const projectPath = useAppStore((s) => s.currentProject?.path);
   const writingRulesByPath = useAppStore((s) => s.projectWritingRulesByPath);
-  const authoritativeAllowAdult = useAppStore((s) => s.visualAuthoritativeAllowAdult);
+  const authoritativeAllowAdult = useVisualStudioStore((s) => s.visualAuthoritativeAllowAdult);
   const effectiveRail = useMemo<VisualContentRail>(
     () =>
       activeStudioRail ??

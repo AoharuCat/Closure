@@ -21,18 +21,18 @@ const fixture = await vi.hoisted(async () => {
   return {
     reports: [] as unknown[],
     runtime: undefined as
-      | import('../../main/runtime/piDurable/factory').ClosurePiDurableRuntime
+      | import('@closure/pi-runtime-host/runtime/piDurable/factory').ClosurePiDurableRuntime
       | undefined,
     configure: undefined as
-      | ((runtime: import('../../main/runtime/piDurable/factory').ClosurePiDurableRuntime) => void)
+      | ((runtime: import('@closure/pi-runtime-host/runtime/piDurable/factory').ClosurePiDurableRuntime) => void)
       | undefined,
     config: undefined as ModelConfig | undefined,
     home: fs.mkdtempSync(p.join(os.tmpdir(), 'TEST-round-registry-')),
   };
 });
 // Observation/fault setup wraps the actual factory; gateway and admission stay real.
-vi.mock('../../main/runtime/piDurable/factory', async (original) => {
-  const actual = await original<typeof import('../../main/runtime/piDurable/factory')>();
+vi.mock('@closure/pi-runtime-host/runtime/piDurable/factory', async (original) => {
+  const actual = await original<typeof import('@closure/pi-runtime-host/runtime/piDurable/factory')>();
   return {
     ...actual,
     openClosurePiDurableRuntime: async (
@@ -64,15 +64,17 @@ vi.mock('node:os', async (original) => ({
   homedir: () => fixture.home,
 }));
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }));
-vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => fixture.config }));
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: () => fixture.config,
+}));
 vi.mock('../../main/ipc/clientIdentity', () => ({
   computeClientUserAgent: () => 'owned-TEST-mixed-http/1',
 }));
-vi.mock('../../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: vi.fn(), info: vi.fn(), debug: vi.fn(), error: vi.fn() }),
 }));
-import { ensureProject } from '../../main/db/projectRepository';
-import { closeDb } from '../../main/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { closeDb } from '@closure/storage-engine/db';
 import { resolveProjectWorkIdentity } from '../../main/fs/sourceObserver';
 import {
   openClosureDialogueHost,
@@ -82,7 +84,7 @@ import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import { defineExtension, InboxDoc } from '@earendil-works/pi-durable';
 import type { Context } from '@earendil-works/chord/context';
 import type { HookApi, ConversationId } from '@earendil-works/pi-durable';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import { resolveModel } from '../../main/ipc/modelGatewayIpc';
 const hosts: ClosureDialogueHost[] = [],
   servers: Server[] = [],

@@ -3,6 +3,7 @@ import {
   ALL_DEEP_INQUIRY_TOOL_IDS,
   DEEP_INQUIRY_COMMAND_TOOL_IDS,
   DEEP_INQUIRY_TOOL_IDS,
+  DEEP_READING_TOOL_IDS,
   branchMergeSelectionSchema,
   deepInquiryApplyToolInputSchema,
   deepInquiryControlToolInputSchema,
@@ -11,9 +12,12 @@ import {
   deepInquiryReadToolInputSchema,
   deepInquiryStartToolInputSchema,
   deepInquirySteerToolInputSchema,
+  deepReadingReadToolInputSchema,
+  deepReadingStartToolInputSchema,
   type AnyDeepInquiryToolId,
   type DeepInquiryCommandToolId,
   type DeepInquiryToolId,
+  type DeepReadingToolId,
 } from '@closure/shared-contracts';
 import type { ToolDefinition } from '../types';
 import { remoteToolProxy } from './remote';
@@ -66,9 +70,11 @@ export {
   ALL_DEEP_INQUIRY_TOOL_IDS,
   DEEP_INQUIRY_COMMAND_TOOL_IDS,
   DEEP_INQUIRY_TOOL_IDS,
+  DEEP_READING_TOOL_IDS,
   type AnyDeepInquiryToolId,
   type DeepInquiryCommandToolId,
   type DeepInquiryToolId,
+  type DeepReadingToolId,
 };
 
 export const deepInquiryStartTool = remoteToolProxy({
@@ -155,6 +161,20 @@ export const deepInquiryDiscardBranchTool = remoteToolProxy({
   parameters: deepInquiryDiscardBranchToolInputSchema,
 });
 
+export const deepReadingStartTool = remoteToolProxy({
+  id: 'deep_reading_start',
+  description:
+    'Start a structured Deep Reading session (/read) on one or more project documents (materials/, inbox/ attachments including derived PDF/DOCX/PPTX/XLSX markdown, research/, references/, or MinerU artifacts), bound to the current conversation, returning Turn-1 structured analysis and verified dual-page citations directly. Main conversation only; forbidden in readonly mode, child/chapter-chain runs, and 00000 sandbox.',
+  parameters: deepReadingStartToolInputSchema,
+});
+
+export const deepReadingReadTool = remoteToolProxy({
+  id: 'deep_reading_read',
+  description:
+    'List readable deep reading sessions in the current project when sessionId is omitted, or read session overview and paginated turn notes/citations for a specific sessionId (with optional turnId, offsetChar, and maxChars). Main conversation only.',
+  parameters: deepReadingReadToolInputSchema,
+});
+
 export const deepInquiryTools: readonly ToolDefinition<any>[] = [
   deepInquiryStartTool,
   deepInquiryReadTool,
@@ -165,4 +185,6 @@ export const deepInquiryTools: readonly ToolDefinition<any>[] = [
   deepInquiryControlTool,
   deepInquiryMergeTool,
   deepInquiryDiscardBranchTool,
+  deepReadingStartTool,
+  deepReadingReadTool,
 ];

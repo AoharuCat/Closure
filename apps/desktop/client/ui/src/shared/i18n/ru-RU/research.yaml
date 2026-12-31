@@ -526,7 +526,11 @@ deepInquiryPanorama:
     pullSymptomPrompt: "Обнаружена скрытая предпосылка: «{premise}» (Риск: {risk}). Вопрос: {probe}. Разберём её вместе."
   readingDag:
     title: "Граф эволюции совместного чтения"
-    statsSummary: "{turns} ходов · {fork} веток · {compare} сравнений · {reread} перечитываний · {presuppose} предпосылок"
+    statTurns: "{count} ходов"
+    statFork: "{count} веток"
+    statCompare: "{count} сравнений"
+    statReread: "{count} перечитываний"
+    statPresuppose: "{count} предпосылок"
     emptyGraph: "После первого хода чтения здесь отобразятся ветвления, перекрёстные сравнения и перечитывания через линзы."
     handoffBanner: "Передано из «{source}» для совместного чтения: {target}"
     parentsLabel: "Опирается на {count} пред. ход(а)"

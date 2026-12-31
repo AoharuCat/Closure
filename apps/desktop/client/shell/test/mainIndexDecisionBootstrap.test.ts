@@ -6,18 +6,18 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 import type {
   OpenRouterService,
   ProductionOpenRouterOptions,
-} from '../main/auth/openrouter/service';
+} from '@closure/pi-runtime-host/auth/openrouter/service';
 import type {
   H2oResourceService,
   H2oResourceServiceOptions,
-} from '../main/model/localLlama/h2oResourceService';
+} from '@closure/pi-runtime-host/model/localLlama/h2oResourceService';
 import type {
   LocalLlamaDecisionRuntime,
   LocalLlamaOwner,
   LocalLlamaRegistration,
-} from '../main/model/localLlama/owner';
-import type { OptionalDecisionLocalRuntimeHandle } from '../main/model/optionalDecisionRunner';
-import { createLocalResources } from '../main/runtime/localResources';
+} from '@closure/pi-runtime-host/model/localLlama/owner';
+import type { OptionalDecisionLocalRuntimeHandle } from '@closure/pi-runtime-host/model/optionalDecisionRunner';
+import { createLocalResources } from '@closure/shell-core/core/localResources';
 import { createElectronStub, registerDefaultMainIndexStubs } from './mainIndexStubHarness';
 import { rmBestEffort } from './rmBestEffort';
 
@@ -206,9 +206,13 @@ async function bootstrapMain() {
           close: vi.fn(async () => ev('chatgpt.close')),
         }),
       },
-      '../main/ipc/configIpc': {
+      '../main/config/modelConfigReaders': {
         readModelConfigFromDisk: s.readModelConfig,
+      },
+      '../main/config/modelConfigWriters': {
         updateModelConfigFromMain: s.updateModelConfig,
+      },
+      '../main/config/configPathsAndSecrets': {
         getModelDir: s.getModelDir,
       },
     },
@@ -301,7 +305,7 @@ describe('Slice S6 — main/index.ts wiring for H2O localLlama, OptionalDecision
       '../main/runtime/piDurable/dialogueHostRegistry'
     );
     const { setOptionalDecisionLocalRuntimeResolver } = await import(
-      '../main/model/optionalDecisionRunner'
+      '@closure/pi-runtime-host/model/optionalDecisionRunner'
     );
     const { setVectorIntegrationColdStartHook } = await import('../main/db/vectorIntegration');
     expect(supplyLlama).not.toHaveBeenCalled();

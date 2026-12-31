@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-26T00:00:00.000Z",
+  "items": [
+    {
+      "id": "atlas-conflict:showcase-belltower-mist-radius",
+      "projectId": "00000",
+      "createdAt": "2026-12-25T16:00:00.000Z",
+      "updatedAt": "2026-12-26T00:00:00.000Z",
+      "status": "open",
+      "reason": "spatial-conflict",
+      "summary": "旧钟楼屋顶暗雾扩散范围与 ch02 正文描述存在微差：图册标注警戒圈覆盖石板坡道顶端，ch02 仅记录钟盘周边两度降温。",
+      "source": {
+        "episodeId": "ep-02",
+        "chapterId": "ch02",
+        "locationObjectId": "obj-belltower",
+        "locationId": "loc-belltower",
+        "intent": "story_change"
+      },
+      "targetIds": ["obj-belltower", "feat-belltower"],
+      "lockedTargetIds": [],
+      "findings": [
+        {
+          "code": "mist-radius-mismatch",
+          "target": {
+            "collection": "objects",
+            "id": "obj-belltower"
+          },
+          "message": "图册当前为 besieged 双层临界态，建议核对 ch02 与 ch03 之间暗雾由钟盘向外扩散至坡道的过渡描写。"
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "atlas-conflict:showcase-avenue-patrol-duration",
+      "projectId": "00000",
+      "createdAt": "2026-12-25T18:30:00.000Z",
+      "updatedAt": "2026-12-26T00:00:00.000Z",
+      "status": "open",
+      "reason": "review-uncertain",
+      "summary": "学园银杏通学道巡逻耗时与设定表略有出入：图册标定 280m / 步行 5 分钟，风纪观测课雨夜巡查记录因积水减速多出约 2 分钟。",
+      "source": {
+        "episodeId": "ep-03",
+        "chapterId": "ch03",
+        "locationObjectId": "obj-library",
+        "locationId": "loc-library",
+        "intent": "story_change"
+      },
+      "targetIds": ["conn-dorm-library", "feat-route-avenue"],
+      "lockedTargetIds": [],
+      "findings": [
+        {
+          "code": "rain-patrol-duration-variance",
+          "target": {
+            "collection": "connections",
+            "id": "conn-dorm-library"
+          },
+          "message": "需确认是否保持常规晴天基准 5 分钟，并在雨夜场景单独补充湿滑减速说明。"
+        }
+      ],
+      "diagnostics": []
+    }
+  ]
+}

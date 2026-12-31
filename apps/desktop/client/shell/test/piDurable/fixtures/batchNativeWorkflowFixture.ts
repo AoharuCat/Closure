@@ -8,8 +8,8 @@ import {
   writingRulesConfigSchema,
 } from '@closure/shared-contracts';
 import { createEmptyProjectDocument } from '../../../main/sync';
-import { ensureProject } from '../../../main/db/projectRepository';
-import { closeDb as closeShellDb } from '../../../main/db/index';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { closeDb as closeShellDb } from '@closure/storage-engine/db';
 import type {
   GenerationMessage,
   ModelRef,
@@ -21,7 +21,6 @@ import type {
 } from '@closure/shared-contracts';
 import type { WorkflowRuntime } from '@closure/desktop-agent';
 import type { SessionMessage, ToolCall } from '../../../../../agent/src/types';
-
 const ipc = vi.hoisted(() => ({
   runtime: undefined as WorkflowRuntime | undefined,
   ports: {} as NativeDialoguePorts,
@@ -48,7 +47,7 @@ vi.mock('electron', () => ({
     ) => ipc.handlers.set(channel, handler),
   },
 }));
-vi.mock('../../../main/ipc/agentIpc', () => ({
+vi.mock('../../../main/ipc/agentIpc/runLeaseRegistry', () => ({
   getAgentRuntime: () => {
     if (!ipc.runtime) throw new Error('owned batch runtime unavailable');
     return ipc.runtime;
@@ -68,9 +67,9 @@ vi.mock('../../../main/ipc/agentIpc', () => ({
   unregisterStreamAbortController: () => {},
   setChainRunStubSession: () => {},
 }));
-vi.mock('../../../main/runtime/modelGateway/modelResolution', async (original) => {
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (original) => {
   const actual =
-    await original<typeof import('../../../main/runtime/modelGateway/modelResolution')>();
+    await original<typeof import('@closure/pi-runtime-host/runtime/modelGateway/modelResolution')>();
   return {
     ...actual,
     resolveModel: (ref?: ModelRef) => ({
@@ -105,22 +104,25 @@ vi.mock('../../../main/ipc/modelGatewayIpc', async (original) => {
     },
   };
 });
-vi.mock('../../../main/ipc/configIpc', async () => {
+vi.mock('@closure/shell-core/config/modelConfigReaders', async () => {
   const { createSyntheticTextModelConfig } = await import('../preWriteReadyFixture');
   return {
     readModelConfigFromDisk: () =>
       createSyntheticTextModelConfig('native-batch-fixture', 'bounded-batch'),
-    encrypt: () => {
-      throw new Error('credentials forbidden');
-    },
-    decrypt: () => {
-      throw new Error('credentials forbidden');
-    },
   };
 });
-vi.mock('../../../main/ipc/projectIpc', () => ({ getSenderWatchedProjectDir: () => undefined }));
+vi.mock('@closure/shell-core/config/configPathsAndSecrets', async () => ({
+  encrypt: () => {
+    throw new Error('credentials forbidden');
+  },
+  decrypt: () => {
+    throw new Error('credentials forbidden');
+  },
+}));
+vi.mock('@closure/shell-core/core/watchedProjectRegistry', () => ({
+  getSenderWatchedProjectDir: () => undefined,
+}));
 vi.mock('../../../../../agent/src/skill/discovery', () => ({ discoverSkills: async () => [] }));
-
 import {
   createWorkflowRuntime,
   installGatewayServices,
@@ -134,9 +136,9 @@ import { _setAuthorProfilePathForTest } from '../../../../../agent/src/runtime/w
 import { setExecuteToolFn } from '../../../../../agent/src/tool/remote';
 import { loadBatchRuns } from '../../../../../agent/src/tool/batch-state';
 import { openClosureDialogueHost } from '../../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../../main/runtime/piDurable/modelsGateway';
-import { currentNativePreparationContext } from '../../../main/runtime/piDurable/nativePreparationWitness';
-import { captureNativeAuthorOperation } from '../../../main/runtime/piDurable/nativeOperation';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { currentNativePreparationContext } from '@closure/pi-runtime-host/runtime/piDurable/nativePreparationWitness';
+import { captureNativeAuthorOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { captureNativeOrdinarySource } from '../../../main/runtime/piDurable/nativeOrdinarySource';
 import {
   resolveProjectWorkIdentity,
@@ -149,7 +151,7 @@ import {
 import { handleToolExecute } from '../../../main/ipc/toolExecution';
 import { registerClosureChainIpc } from '../../../main/ipc/closureChainIpc';
 import { closeDialogueHostsForProject } from '../../../main/runtime/piDurable/dialogueHostRegistry';
-import { allowPath } from '../../../main/ipc/pathGuard';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
 import {
   PRE_WRITE_READY_CREATIVE_PHILOSOPHY,
   withPreWriteReadyProtagonist,

@@ -33,7 +33,7 @@
   gap: 2px;
   min-width: 0;
   padding: 0;
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
@@ -65,7 +65,7 @@
 .closure-status-indicator {
   min-width: 0;
   font-family: var(--font-ui);
-  font-size: var(--fontSizeBase200, 12px);
+  font-size: var(--fontSizeBase200);
 }
 
 .closure-inline-notice,
@@ -75,6 +75,7 @@
 }
 
 .closure-inline-notice {
+  flex-shrink: 0;
   gap: var(--space-xs);
   padding: var(--space-xs) var(--space-sm);
   border: 1px solid var(--border-subtle);
@@ -112,9 +113,24 @@
   font-size: 14px;
 }
 
+.closure-status-indicator__idle-ring {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1.5px solid var(--colorNeutralStroke1);
+  background: transparent;
+  box-sizing: border-box;
+  flex-shrink: 0;
+}
+
 .closure-inline-notice__icon {
   margin-top: 2px;
   color: var(--info);
+}
+
+.closure-inline-notice__icon:has(.fui-Spinner) {
+  margin-top: 0;
 }
 
 .closure-inline-notice--warning .closure-inline-notice__icon,

@@ -1,6 +1,18 @@
 import { useAppStore } from '../../shared/store/appStore';
+import { openSourceUpdatesLazy } from '../../shared/store/openSourceUpdatesLazy';
 import { formatShortcut } from '../../shared/platform/macosShortcuts';
 import { dispatchOnboardingAction } from '../tour/tourStore';
+import { isBatchWritingBlocked } from '../writing/batchWritingGuard';
+
+function buildStartBatchWritingAction(): (() => void) | undefined {
+  if (isBatchWritingBlocked(useAppStore.getState())) return undefined;
+  return () => {
+    const live = useAppStore.getState();
+    if (isBatchWritingBlocked(live)) return;
+    live.setActivePage('writing');
+    live.setBatchWritingDialogOpen(true);
+  };
+}
 
 export type CommandCategory = 'creative' | 'navigate' | 'workspace' | 'system';
 
@@ -39,6 +51,7 @@ export function buildCommandRegistry(actions: {
   reopenClosed: () => void;
   exportProject?: () => void;
   saveVersion?: () => void;
+  startBatchWriting?: () => void;
   navigate?: (
     page:
       | 'projects'
@@ -50,14 +63,16 @@ export function buildCommandRegistry(actions: {
       | 'setting'
       | 'character_graph'
       | 'world_map'
+      | 'world_sandbox'
       | 'materials'
       | 'craft'
       | 'decon'
       | 'assets'
       | 'image_gen',
   ) => void;
-  showSidebar?: (panel: 'explorer' | 'search' | 'timeline' | 'world') => void;
+  showSidebar?: (panel: 'explorer' | 'search' | 'timeline') => void;
   showWorkbench?: () => void;
+  openSourceUpdates?: () => void;
 }): CommandEntry[] {
   const { t, hasProject = true } = actions;
   const cmds: CommandEntry[] = [];
@@ -104,6 +119,16 @@ export function buildCommandRegistry(actions: {
       handler: actions.exportProject,
     });
   }
+  const batchAction = actions.startBatchWriting ?? buildStartBatchWritingAction();
+  if (hasProject && batchAction) {
+    cmds.push({
+      id: 'startBatchWriting',
+      label: t('writing.batchLaunch.triggerLabel'),
+      category: 'creative',
+      aliases: ['batch', '连写', '批量', '多章'],
+      handler: batchAction,
+    });
+  }
   if (hasProject) {
     cmds.push(
       {
@@ -137,6 +162,7 @@ export function buildCommandRegistry(actions: {
           ['setting', 'nav.setting', ['world']],
           ['character_graph', 'characterGraph.title', ['relationships', 'characters']],
           ['world_map', 'atlas.title', ['map', 'atlas']],
+          ['world_sandbox', 'nav.worldSandbox', ['world', 'sandbox', 'undercurrent', 'tables']],
           ['assets', 'nav.assets', ['media']],
           ['materials', 'nav.materials', ['reference']],
           ['craft', 'nav.craft', ['method']],
@@ -158,6 +184,29 @@ export function buildCommandRegistry(actions: {
         handler: () => actions.navigate!(id),
       });
     }
+  }
+  if (hasProject && (actions.openSourceUpdates || actions.navigate)) {
+    cmds.push({
+      id: 'sourceUpdates',
+      label: t('sourceUpdates.title'),
+      category: 'navigate',
+      aliases: [
+        '作品资料',
+        '来源更新',
+        '派生更新',
+        '资料更新',
+        'project sources',
+        'source updates',
+        'sources',
+        'sync',
+      ],
+      handler:
+        actions.openSourceUpdates ??
+        (() => {
+          actions.navigate?.('writing');
+          openSourceUpdatesLazy('batch');
+        }),
+    });
   }
 
   // 3. Workspace & sidebars (project-scoped only)
@@ -192,7 +241,6 @@ export function buildCommandRegistry(actions: {
         ['explorer', 'nav.explorer'],
         ['search', 'nav.search'],
         ['timeline', 'nav.timeline'],
-        ['world', 'nav.world'],
       ] as const) {
         cmds.push({
           id: `sidebar:${id}`,

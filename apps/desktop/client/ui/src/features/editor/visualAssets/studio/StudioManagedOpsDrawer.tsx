@@ -7,7 +7,7 @@ import type {
 } from '@closure/shared-contracts/contracts/image-studio';
 import { Button, FluentIcon } from '../../../../shared/components/fluent';
 import { AppDrawer } from '../../../../shared/components/shells/AppDrawer';
-import type { useAppStore } from '../../../../shared/store/appStore';
+import type { useVisualStudioStore } from '../../../../shared/store/visualStudioStore';
 import type { SettingsSection } from '../../../../shared/store/panelsSlice';
 import type { ComposerOperationHandoff } from './ComposerStudioWorkspace';
 import type { ManagedReferenceEdit } from './StudioManagedInputs';
@@ -18,6 +18,7 @@ import {
 } from './StudioOperationPanel';
 import type { StudioPendingSubmission } from './useStudioOperations';
 import type { LoadIntoComposerTabPayload } from './visualStudioDraftStore';
+import { InlineNotice } from '../../../../shared/components/feedback';
 
 export interface StudioManagedOpsDrawerProps {
   open: boolean;
@@ -35,7 +36,7 @@ export interface StudioManagedOpsDrawerProps {
   deriveRequest: VisualDeriveVariantRequest | null;
   onClearDeriveRequest: () => void;
   atlasLaunchBrief: AtlasImageStudioLaunchBrief | null;
-  visualCompiledResult: ReturnType<typeof useAppStore.getState>['visualCompiledResult'];
+  visualCompiledResult: ReturnType<typeof useVisualStudioStore.getState>['visualCompiledResult'];
   pendingSubmission: StudioPendingSubmission | null;
   setPendingSubmission: Dispatch<SetStateAction<StudioPendingSubmission | null>>;
   saveOperationDraft: () => Promise<ImageStudioView>;
@@ -172,9 +173,15 @@ export const StudioManagedOpsDrawer = memo(function StudioManagedOpsDrawer({
             </div>
           )}
           <div className="vs-row-between">
-            <p role="status" className="vs-muted">
+            <InlineNotice
+              intent="neutral"
+              compact
+              animated={false}
+              role="status"
+              className="vs-muted"
+            >
               {error || t('imageStudio.operation.noTarget')}
-            </p>
+            </InlineNotice>
             <Button
               size="small"
               appearance="primary"

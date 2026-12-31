@@ -116,7 +116,7 @@ describe('Wave 2: CharacterDesignSchoolPicker, CharacterSoulCorePanel & FormEnum
       );
       const primaryOpsText =
         screen.getByTestId('philosophy-char-school-ops-toxic_defense_surgery').textContent ?? '';
-      expect(primaryOpsText.split('心理防御·暗黑手术派').length - 1).toBe(1);
+      expect(primaryOpsText.split('心理防线·暗黑写实派').length - 1).toBe(1);
       // Max 2 reached: unselected card is disabled
       expect(screen.getByTestId('philosophy-char-school-classic_dramatic_web')).toBeDisabled();
 

@@ -1,0 +1,527 @@
+import {
+  FieldVersionConflictError,
+  prepareAuthorDomainField,
+  resolveCardSchemaForDomainActor,
+} from './authorDomainField';
+export { FieldVersionConflictError } from './authorDomainField';
+import { existsSync, readdirSync } from 'node:fs';
+import path from 'node:path';
+import {
+  assertScenePlanStateUnchanged,
+  sceneGraphSchema,
+  scenePlanSourceBasisSchema,
+  type CardSchemaSpec,
+  type DomainMutationActor,
+  type SceneGraph,
+  type SourceRef,
+  type CreativeFieldKey,
+  type WorkflowSyncEvent,
+  createSyncEvent,
+  markStaleFields,
+  preserveNarrativeLegacyFields,
+  projectDocumentSchema,
+  requireProjectDocumentLenient,
+  rippleDocumentWitness,
+  changedRippleCardIds,
+  assetCardsSchema,
+} from '@closure/shared-contracts';
+import {
+  FIELD_TO_KEY,
+  createEmptyProjectDocument,
+  loadProjectWithQuarantine,
+  saveProject,
+  prepareProjectSave,
+} from './localProjectRepository';
+import type { ProjectQuarantineInfo } from './localProjectRepository';
+import { readProjectDocumentSnapshotSync } from './projectShardedReader';
+import { applyInMemoryProjectMigrations } from './projectMigrations';
+import { quarantineProjectDir } from './corruptRecovery';
+
+function loadProjectForFieldEdit(projectPath: string) {
+  const filePath = path.join(projectPath, 'project.yaml');
+  const existedBeforeLoad = existsSync(filePath);
+  const loaded = loadProjectWithQuarantine(projectPath);
+  if (loaded.document) return { project: loaded.document, quarantined: loaded.quarantined };
+  if (loaded.quarantined || existedBeforeLoad) {
+    throw new Error(
+      `project-edit/recovery-required: ${loaded.quarantined?.backupPath ?? filePath}`,
+      {
+        cause: loaded.quarantined?.reason ?? 'Existing project could not be loaded',
+      },
+    );
+  }
+  const recoveryDir = quarantineProjectDir(projectPath);
+  let recovery: string | undefined;
+  try {
+    recovery = readdirSync(recoveryDir).find((name) => name.startsWith('project.yaml.corrupt-'));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+  }
+  if (recovery)
+    throw new Error(`project-edit/recovery-required: ${path.join(recoveryDir, recovery)}`);
+  return {
+    project: createEmptyProjectDocument(path.basename(projectPath), 'novel'),
+    quarantined: null,
+  };
+}
+
+export type OnFieldEditedOptions = {
+  source?: 'user' | 'agent';
+  reason?: string;
+  replaceAssetCardIds?: readonly string[];
+  expectedVersion?: number;
+  cardSchema?: CardSchemaSpec | null;
+};
+
+export type OnFieldEditedResult = {
+  syncEvent: WorkflowSyncEvent;
+  staleFields: CreativeFieldKey[];
+  quarantined: ProjectQuarantineInfo | null;
+};
+
+export interface PreparedFieldEdit {
+  readonly byteLength: number;
+  commit(): OnFieldEditedResult;
+}
+
+export function prepareOnFieldEdited(
+  projectPath: string,
+  field: CreativeFieldKey,
+  newData: unknown,
+  options?: OnFieldEditedOptions,
+): PreparedFieldEdit {
+  const { project, quarantined } = loadProjectForFieldEdit(projectPath);
+  if (options?.expectedVersion !== undefined) {
+    const actualVersion = project.field_metadata?.[field]?.version ?? 0;
+    if (actualVersion !== options.expectedVersion) {
+      throw new FieldVersionConflictError(field, options.expectedVersion, actualVersion);
+    }
+  }
+  if (field === 'scene_graph') assertScenePlanStateUnchanged(project.scene_graph, newData);
+  return prepareFieldEdit(projectPath, project, quarantined, field, newData, options);
+}
+
+export function onFieldEdited(
+  projectPath: string,
+  field: CreativeFieldKey,
+  newData: unknown,
+  options?: OnFieldEditedOptions,
+): OnFieldEditedResult {
+  return prepareOnFieldEdited(projectPath, field, newData, options).commit();
+}
+
+export function onScenePlanEdited(
+  projectPath: string,
+  graph: SceneGraph,
+  expectedSource: SourceRef,
+  options: { source: 'user' | 'agent'; reason: string },
+) {
+  return prepareScenePlanEdit(projectPath, graph, expectedSource, options).commit();
+}
+
+const sceneGraphCasVersions = new Map<string, number>();
+
+const sceneGraphCasKey = (projectPath: string): string => path.resolve(projectPath);
+const getSceneGraphCasVersion = (projectPath: string): number =>
+  sceneGraphCasVersions.get(sceneGraphCasKey(projectPath)) ?? 0;
+function bumpSceneGraphCasVersion(projectPath: string): number {
+  const key = sceneGraphCasKey(projectPath);
+  const next = (sceneGraphCasVersions.get(key) ?? 0) + 1;
+  sceneGraphCasVersions.set(key, next);
+  return next;
+}
+
+export function prepareScenePlanEdit(
+  projectPath: string,
+  graph: SceneGraph,
+  expectedSource: SourceRef,
+  options: { source: 'user' | 'agent'; reason: string },
+) {
+  const project = readPlanBasis(projectPath, expectedSource);
+  return qualifyPreparedSceneGraph(
+    projectPath,
+    expectedSource,
+    project,
+    options,
+    prepareFieldEdit(
+      projectPath,
+      project,
+      null,
+      'scene_graph',
+      sceneGraphSchema.parse(graph),
+      options,
+      { allowCrossTurn: true },
+    ),
+  );
+}
+
+function readPlanBasis(projectPath: string, expectedSource: SourceRef) {
+  const expected = scenePlanSourceBasisSchema.parse(expectedSource);
+  let snapshot, preserved: unknown;
+  try {
+    snapshot = readProjectDocumentSnapshotSync(projectPath, {
+      throwOnError: true,
+      throwOnMissing: true,
+    })!;
+    preserved = preserveNarrativeLegacyFields(applyInMemoryProjectMigrations(snapshot.doc));
+  } catch {
+    throw new Error('scene-plan-source-conflict');
+  }
+  const project = requireProjectDocumentLenient(preserved, 'readPlanBasis');
+  const hashMatches =
+    expected.contentHash === snapshot.rootSha256 ||
+    (snapshot.isSharded && expected.contentHash === snapshot.compositeSha256);
+  if (
+    expected.work.namespace !== 'project' ||
+    expected.work.workId !== project.meta.id ||
+    expected.revision !== String(project.meta.version) ||
+    !hashMatches
+  ) {
+    throw new Error('scene-plan-source-conflict');
+  }
+  return project;
+}
+
+function isPlanBasisCurrent(projectPath: string, expectedSource: SourceRef): boolean {
+  try {
+    readPlanBasis(projectPath, expectedSource);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function prepareSceneGraphStructureEdit(
+  projectPath: string,
+  graph: SceneGraph,
+  expectedSource: SourceRef,
+  options: { source: 'user' | 'agent'; reason: string },
+) {
+  const project = readPlanBasis(projectPath, expectedSource);
+  const nextGraph = sceneGraphSchema.parse(graph);
+  assertScenePlanStateUnchanged(project.scene_graph, nextGraph);
+  return qualifyPreparedSceneGraph(
+    projectPath,
+    expectedSource,
+    project,
+    options,
+    prepareFieldEdit(projectPath, project, null, 'scene_graph', nextGraph, options, {
+      allowCrossTurn: true,
+    }),
+  );
+}
+
+export interface PreparedSceneGraphCommitResult {
+  readonly syncEvent: WorkflowSyncEvent;
+  readonly staleFields: CreativeFieldKey[];
+  readonly quarantined: ProjectQuarantineInfo | null;
+  readonly applied: boolean;
+  readonly stale: boolean;
+  readonly resyncRequired: boolean;
+  readonly casVersion: number;
+}
+
+function qualifyPreparedSceneGraph(
+  projectPath: string,
+  expectedSource: SourceRef,
+  baseProject: import('zod').z.infer<typeof projectDocumentSchema>,
+  options: { source: 'user' | 'agent'; reason: string },
+  prepared: ReturnType<typeof prepareFieldEdit>,
+) {
+  const preparedCasVersion = bumpSceneGraphCasVersion(projectPath);
+  const baseFieldVersion = baseProject.field_metadata?.scene_graph?.version ?? 0;
+  let committed = false;
+
+  const makeStaleNoop = (staleReason: string): PreparedSceneGraphCommitResult => {
+    const currentCasVersion = getSceneGraphCasVersion(projectPath);
+    console.warn('[fieldSyncBridge] stale scene-graph write skipped via monotonic version CAS', {
+      projectPath: sceneGraphCasKey(projectPath),
+      staleReason,
+      preparedCasVersion,
+      currentCasVersion,
+    });
+    return {
+      syncEvent: createSyncEvent({
+        source: options.source,
+        field: 'scene_graph',
+        fromVersion: baseFieldVersion,
+        toVersion: baseFieldVersion,
+        reason: `stale-cas-noop:${staleReason}:${options.reason}`,
+      }),
+      staleFields: [],
+      quarantined: null,
+      applied: false,
+      stale: true,
+      resyncRequired: true,
+      casVersion: currentCasVersion,
+    };
+  };
+
+  return Object.freeze({
+    byteLength: prepared.byteLength,
+    casVersion: preparedCasVersion,
+    commit(): PreparedSceneGraphCommitResult {
+      if (committed) return makeStaleNoop('already-committed');
+      if (getSceneGraphCasVersion(projectPath) !== preparedCasVersion) {
+        committed = true;
+        return makeStaleNoop('superseded-cas-version');
+      }
+      if (!isPlanBasisCurrent(projectPath, expectedSource)) {
+        committed = true;
+        return makeStaleNoop('source-basis-changed');
+      }
+      committed = true;
+      const nextCasVersion = bumpSceneGraphCasVersion(projectPath);
+      const result = prepared.commit();
+      return {
+        ...result,
+        applied: true,
+        stale: false,
+        resyncRequired: false,
+        casVersion: nextCasVersion,
+      };
+    },
+  });
+}
+
+function prepareFieldEdit(
+  projectPath: string,
+  project: import('zod').z.infer<typeof projectDocumentSchema>,
+  quarantined: ProjectQuarantineInfo | null,
+  field: CreativeFieldKey,
+  newData: unknown,
+  options?: OnFieldEditedOptions,
+  saveOptions?: { allowCrossTurn?: boolean },
+) {
+  const source = options?.source ?? 'user';
+  const reason = options?.reason ?? `用户编辑了 ${field}`;
+  const actor: DomainMutationActor = source === 'agent' ? 'agent_tool' : 'author_ui';
+  const cardSchema = resolveCardSchemaForDomainActor(
+    projectPath,
+    actor,
+    field,
+    options?.cardSchema,
+  );
+  newData = prepareAuthorDomainField(project, field, newData, {
+    actor,
+    ...(cardSchema !== undefined ? { cardSchema } : {}),
+    ...(options?.replaceAssetCardIds ? { replaceAssetCardIds: options.replaceAssetCardIds } : {}),
+  });
+  const next = structuredClone(project) as Record<string, any>;
+  if (!next.field_metadata) next.field_metadata = {};
+  const currentMeta = next.field_metadata[field] ?? defaultFieldMeta();
+  if (currentMeta.locked)
+    throw new Error(
+      `project-edit/field-locked:${field} (Field ${field} is locked and cannot be edited)`,
+    );
+  const fromVersion = currentMeta.version,
+    toVersion = fromVersion + 1;
+
+  const priorStale = Object.values(project.field_metadata ?? {}).filter(
+    (meta) => meta?.stale || meta?.diagnosticBasis,
+  );
+  const priorWitness = rippleDocumentWitness(project);
+  const priorBases = priorStale.map((meta) => meta?.diagnosticBasis);
+  const trackedPrior = priorBases.every(
+    (basis) =>
+      basis &&
+      basis.documentWitness === priorWitness &&
+      !basis.coarse &&
+      basis.sourceField === field &&
+      basis.sourceVersion === project.field_metadata?.[field]?.version,
+  );
+  const parsedCards = field === 'asset_cards' ? assetCardsSchema.safeParse(newData) : undefined;
+  let changed:
+    | { changedCardIds: string[]; changedSceneIds?: string[]; changedLineIds?: string[] }
+    | undefined;
+  if (parsedCards?.success) {
+    const ids = changedRippleCardIds(project.asset_cards ?? [], parsedCards.data);
+    if (ids) changed = { changedCardIds: ids };
+  } else if (field === 'relationship_graph') {
+    const parsed = projectDocumentSchema.shape.relationship_graph.safeParse(newData);
+    if (parsed.success && parsed.data) {
+      const before = project.relationship_graph ?? { nodes: [], edges: [] };
+      const after = parsed.data;
+      const nodes = changedRippleCardIds(before.nodes, after.nodes);
+      const edges = changedRippleCardIds(before.edges, after.edges);
+      if (nodes && edges) {
+        const ids = new Set<string>();
+        let complete = true;
+        for (const graph of [before, after]) {
+          const byId = new Map(graph.nodes.map((node) => [node.id, node]));
+          for (const id of nodes) {
+            const node = byId.get(id);
+            if (node) ids.add(node.assetCardId);
+          }
+          for (const edge of graph.edges)
+            if (edges.includes(edge.id)) {
+              for (const id of [edge.from, edge.to]) {
+                const node = byId.get(id);
+                if (node) ids.add(node.assetCardId);
+                else complete = false;
+              }
+            }
+        }
+        if (complete) changed = { changedCardIds: [...ids].sort() };
+      }
+    }
+  } else if (field === 'scene_graph') {
+    const parsed = sceneGraphSchema.safeParse(newData);
+    if (parsed.success) {
+      const before = project.scene_graph ?? sceneGraphSchema.parse({});
+      const after = parsed.data;
+      const nodes = changedRippleCardIds(before.nodes, after.nodes);
+      const edges = changedRippleCardIds(before.edges, after.edges);
+      const lines = changedRippleCardIds(before.lines, after.lines);
+      const other = (graph: SceneGraph) => ({
+        ...graph,
+        nodes: [],
+        edges: [],
+        lines: [],
+        version: 0,
+        updatedBy: 'agent',
+      });
+      if (
+        nodes &&
+        edges &&
+        lines &&
+        rippleDocumentWitness(other(before)) === rippleDocumentWitness(other(after))
+      ) {
+        const ids = new Set(nodes);
+        const lineIds = new Set(lines);
+        const oldNodes = new Map(before.nodes.map((node) => [node.id, node]));
+        const newNodes = new Map(after.nodes.map((node) => [node.id, node]));
+        for (const id of nodes) {
+          const oldTags = oldNodes.get(id)?.lineTags ?? [],
+            newTags = newNodes.get(id)?.lineTags ?? [];
+          if (
+            rippleDocumentWitness([...oldTags].sort()) !==
+            rippleDocumentWitness([...newTags].sort())
+          )
+            for (const tag of [...oldTags, ...newTags]) lineIds.add(tag);
+        }
+        for (const graph of [before, after]) {
+          for (const edge of graph.edges)
+            if (edges.includes(edge.id)) {
+              ids.add(edge.from);
+              ids.add(edge.to);
+            }
+          for (const node of graph.nodes)
+            if (node.lineTags.some((id) => lineIds.has(id))) ids.add(node.id);
+        }
+        changed = {
+          changedCardIds: [],
+          changedSceneIds: [...ids].sort(),
+          changedLineIds: [...lineIds].sort(),
+        };
+      }
+    }
+  }
+  const union = (key: 'changedCardIds' | 'changedSceneIds' | 'changedLineIds') =>
+    [
+      ...new Set([...priorBases.flatMap((basis) => basis?.[key] ?? []), ...(changed?.[key] ?? [])]),
+    ].sort();
+  const accumulated =
+    changed && trackedPrior
+      ? {
+          changedCardIds: union('changedCardIds'),
+          ...(field === 'scene_graph'
+            ? { changedSceneIds: union('changedSceneIds'), changedLineIds: union('changedLineIds') }
+            : {}),
+        }
+      : undefined;
+
+  const docKey = FIELD_TO_KEY[field];
+  if (docKey) next[docKey] = newData;
+  next.field_metadata[field] = { ...currentMeta, version: toVersion, source, stale: false };
+  delete next.field_metadata[field].diagnosticBasis;
+
+  const syncEvent = createSyncEvent({ source, field, fromVersion, toVersion, reason });
+  const staleFields = markStaleFields([], field);
+  for (const staleField of staleFields) {
+    if (!next.field_metadata[staleField]) {
+      next.field_metadata[staleField] = defaultFieldMeta('agent', true);
+    } else {
+      next.field_metadata[staleField].stale = true;
+    }
+  }
+
+  bumpProjectMetaVersion(next);
+
+  const validated = requireProjectDocumentLenient(next, 'prepareFieldEdit');
+  for (const meta of Object.values(validated.field_metadata ?? {}))
+    if (meta) delete meta.diagnosticBasis;
+  const changedCount =
+    accumulated &&
+    accumulated.changedCardIds.length +
+      (accumulated.changedSceneIds?.length ?? 0) +
+      (accumulated.changedLineIds?.length ?? 0);
+  if (
+    accumulated &&
+    changedCount &&
+    changedCount <= 128 &&
+    (field === 'asset_cards' || field === 'relationship_graph' || field === 'scene_graph')
+  ) {
+    const basis = {
+      sourceField: field,
+      sourceVersion: toVersion,
+      ...accumulated,
+      documentWitness: rippleDocumentWitness(validated),
+    };
+    for (const diagnosticField of field === 'scene_graph' ? [field] : staleFields) {
+      const meta = validated.field_metadata?.[diagnosticField];
+      if (meta) meta.diagnosticBasis = basis;
+    }
+  } else if (field === 'scene_graph') {
+    validated.field_metadata!.scene_graph!.diagnosticBasis = {
+      sourceField: field,
+      sourceVersion: toVersion,
+      changedCardIds: [],
+      coarse: true,
+      documentWitness: rippleDocumentWitness(validated),
+    };
+  }
+  const prepared = prepareProjectSave(projectPath, validated, saveOptions);
+  return Object.freeze({
+    byteLength: prepared.byteLength,
+    commit() {
+      prepared.commit();
+      return { syncEvent, staleFields, quarantined };
+    },
+  });
+}
+
+function defaultFieldMeta(source: 'user' | 'agent' = 'user', stale = false) {
+  return { version: 0, source, locked: false, dependsOn: [] as CreativeFieldKey[], stale };
+}
+function bumpProjectMetaVersion(next: Record<string, any>): void {
+  if (!next.meta || typeof next.meta !== 'object') {
+    const now = new Date().toISOString();
+    next.meta = {
+      id: crypto.randomUUID(),
+      name: typeof next.name === 'string' ? next.name : 'Untitled',
+      type: next.type === 'script' ? 'script' : 'novel',
+      version: 0,
+      created_at: now,
+      updated_at: now,
+    };
+  }
+  if (typeof next.meta.version !== 'number') next.meta.version = 0;
+  next.meta.version += 1;
+  next.meta.updated_at = new Date().toISOString();
+}
+
+export function toggleFieldLock(
+  projectPath: string,
+  field: CreativeFieldKey,
+): ProjectQuarantineInfo | null {
+  const { project, quarantined } = loadProjectForFieldEdit(projectPath);
+  const next = structuredClone(project) as Record<string, any>;
+  if (!next.field_metadata) next.field_metadata = {};
+  const currentMeta = next.field_metadata[field] ?? defaultFieldMeta();
+  next.field_metadata[field] = { ...currentMeta, locked: !currentMeta.locked };
+  bumpProjectMetaVersion(next);
+  const validated = requireProjectDocumentLenient(next, 'toggleFieldLock');
+  saveProject(projectPath, validated);
+  return quarantined;
+}

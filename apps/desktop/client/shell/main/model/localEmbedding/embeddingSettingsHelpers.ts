@@ -1,20 +1,73 @@
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import type { ModelConfig, ResolvedModel } from '@closure/shared-contracts';
+import type {
+  EmbeddingSettingsStatus,
+  ModelConfig,
+  ResolvedModel,
+} from '@closure/shared-contracts';
 import type { DocumentParseIndexRead } from '../../db/documentParseIndexConsumer';
 import type { TargetVectorGeneration, VectorIntegrationOwner } from '../../db/vectorIntegration';
-import type { LocalResources } from '../../runtime/localResources';
+import type { LocalResources } from '@closure/shell-core/core/localResources';
 import type {
   CapturedGlobalMaterialAuthorization,
   GlobalMaterialOwnerRuntime,
 } from '../../runtime/piDurable/globalMaterialOwner';
 import { resolveEmbeddingModel } from '../../ipc/modelGatewayIpc';
-import { ARTIFACT_FILES, ARTIFACT_ID } from './catalog';
-import { embeddingRuntimeCatalog } from './owner/admission';
-import type { EmbeddingResidency } from './owner/factory';
-import type { ResidencyOwner } from './owner/lifecycle';
-import type { UtilityLauncher } from './owner/transports';
+import {
+  ARTIFACT_FILES,
+  ARTIFACT_ID,
+  MODEL,
+  REVISION,
+} from '@closure/storage-engine/model/localEmbedding/catalog';
+import { embeddingRuntimeCatalog } from '@closure/pi-runtime-host/model/localEmbedding/owner/admission';
+import type { EmbeddingResidency } from '@closure/pi-runtime-host/model/localEmbedding/owner/factory';
+import type { ResidencyOwner } from '@closure/pi-runtime-host/model/localEmbedding/owner/lifecycle';
+import type { UtilityLauncher } from '@closure/pi-runtime-host/model/localEmbedding/owner/transports';
+
+export function buildEmbeddingSettingsSnapshot(input: {
+  backend: 'local' | 'remote';
+  selectionRevision: string;
+  activeOwner: VectorIntegrationOwner | undefined;
+  nativeCleanup: boolean;
+  activation: EmbeddingSettingsStatus['activation'];
+  artifacts: EmbeddingSettingsStatus['artifacts'];
+  runtime: EmbeddingSettingsStatus['runtime'];
+  failed: boolean;
+  stopped: boolean;
+  vectorIntegrationAvailable: boolean;
+}): EmbeddingSettingsStatus {
+  const catalog = embeddingRuntimeCatalog();
+  return {
+    backend: input.backend,
+    selectionRevision: input.selectionRevision,
+    activeBackend: input.activeOwner
+      ? input.activeOwner.provider.descriptor.mode === 'remote'
+        ? 'remote'
+        : 'local'
+      : null,
+    activeSelectionRevision: input.activeOwner?.selectionRevision ?? null,
+    activation: input.nativeCleanup
+      ? { phase: 'cleanup-failed', errorCode: 'embedding-retirement-failed' }
+      : { ...input.activation },
+    catalog: {
+      id: ARTIFACT_ID,
+      model: MODEL,
+      revision: REVISION,
+      totalFiles: ARTIFACT_FILES.length,
+      totalBytes: ARTIFACT_FILES.reduce((sum, file) => sum + file.size, 0),
+      supported: !!catalog && catalog.files.length > 0 && catalog.missingArtifacts.length === 0,
+    },
+    artifacts: { ...input.artifacts },
+    runtime: input.nativeCleanup
+      ? { phase: 'failed', errorCode: 'embedding-retirement-failed' }
+      : input.failed
+        ? { phase: 'failed', errorCode: 'fresh-process-required' }
+        : { ...input.runtime },
+    vectorAdmission:
+      !input.nativeCleanup && !input.failed && !input.stopped && input.vectorIntegrationAvailable,
+  };
+}
 
 export interface EmbeddingSelection {
   backend: 'local' | 'remote';

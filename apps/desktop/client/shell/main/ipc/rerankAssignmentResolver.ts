@@ -1,4 +1,4 @@
-import { captureRerankAssignmentFromDisk } from './configIpc';
+import { captureRerankAssignmentFromDisk } from '@closure/shell-core/config/modelSidecarConfigs';
 
 /** Main injects the getter of its existing sole resource service; Task11 owns execution. */
 export function createRerankAssignmentResolver<P extends { readonly selectionRevision: string }>(

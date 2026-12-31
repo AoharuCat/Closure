@@ -5,8 +5,6 @@ import {
   Field,
   FluentIcon,
   Input,
-  MessageBar,
-  MessageBarBody,
   Select,
   Textarea,
 } from '../../shared/components/fluent';
@@ -54,6 +52,8 @@ import {
 import { normalizePath } from '../../shared/utils/paths';
 import { localizeCocreationError, resolveChapterContentFile } from './helpers';
 import './cocreation.css';
+import { getDesktopNamespace } from '../../shared/api/callDesktop';
+import { AlertBanner } from '../../shared/components/feedback';
 
 /** Flush debounced edits & save dirty open tab before running/committing draw variants. */
 export async function flushAndSaveTargetTab(
@@ -311,13 +311,9 @@ export function DrawVariantsModal({
     abortControllerRef.current = null;
     contextEpochRef.current += 1;
     setRunning(false);
-    const agentApi = (
-      window as {
-        closureDesktop?: {
-          agent?: { cancelDrawVariants?: (i: { projectPath: string }) => Promise<unknown> };
-        };
-      }
-    ).closureDesktop?.agent;
+    const agentApi = getDesktopNamespace('agent') as
+      | { cancelDrawVariants?: (input: { projectPath: string }) => Promise<unknown> }
+      | undefined;
     if (projectPath && typeof agentApi?.cancelDrawVariants === 'function') {
       void agentApi.cancelDrawVariants({ projectPath }).catch(() => {});
     }
@@ -677,9 +673,9 @@ export function DrawVariantsModal({
     >
       <div className="cc-stack">
         {error && (
-          <MessageBar intent="error" layout="multiline" role="alert">
-            <MessageBarBody>{error}</MessageBarBody>
-          </MessageBar>
+          <AlertBanner intent="error" role="alert">
+            {error}
+          </AlertBanner>
         )}
         {!bridgeReady || !projectPath ? (
           <EmptyState
@@ -771,25 +767,19 @@ export function DrawVariantsModal({
                       ))}
                     </Select>
                   ) : (
-                    <MessageBar
-                      intent="warning"
-                      layout="multiline"
-                      data-testid="draw-no-target-banner"
-                    >
-                      <MessageBarBody>
-                        {isOpeningMode
-                          ? t('cocreation.draw.arena.autoCreateCh1Hint')
-                          : t('cocreation.draw.noTargetChapterHint')}
-                      </MessageBarBody>
-                    </MessageBar>
+                    <AlertBanner intent="warning" data-testid="draw-no-target-banner">
+                      {isOpeningMode
+                        ? t('cocreation.draw.arena.autoCreateCh1Hint')
+                        : t('cocreation.draw.noTargetChapterHint')}
+                    </AlertBanner>
                   )}
                 </Field>
               )}
 
               {needsChapterPicker && novelChapters.length > 0 && !hasAdoptTarget && (
-                <MessageBar intent="warning" layout="multiline" data-testid="draw-no-target-banner">
-                  <MessageBarBody>{t('cocreation.draw.noTargetChapterHint')}</MessageBarBody>
-                </MessageBar>
+                <AlertBanner intent="warning" data-testid="draw-no-target-banner">
+                  {t('cocreation.draw.noTargetChapterHint')}
+                </AlertBanner>
               )}
 
               <Field label={t('cocreation.draw.basePromptLabel')} required>
@@ -885,9 +875,7 @@ export function DrawVariantsModal({
                 onToggleHybridPick={handleToggleHybridPick}
                 onAdoptVariant={(variantId, label) => void handleSelectWinner(variantId, label)}
                 renderVariantError={(message) => (
-                  <MessageBar intent="error" layout="multiline">
-                    <MessageBarBody>{message}</MessageBarBody>
-                  </MessageBar>
+                  <AlertBanner intent="error">{message}</AlertBanner>
                 )}
                 t={t}
               />

@@ -17,9 +17,6 @@ import {
   DialogTitle,
   Field,
   FluentIcon,
-  MessageBar,
-  MessageBarActions,
-  MessageBarBody,
   Select,
   Spinner,
 } from '../../shared/components/fluent';
@@ -30,6 +27,7 @@ import { useDialogMotion } from '../../shared/components/settings/useDialogMotio
 import { useModalStackRegistration } from '../../shared/store/modalStackStore';
 import { OAuthBrowserFallbackCard } from './OAuthBrowserFallbackCard';
 import type { KeyDraft } from './utils';
+import { AlertBanner, InlineNotice } from '../../shared/components/feedback';
 
 type Props = {
   draft?: KeyDraft;
@@ -243,9 +241,10 @@ export function ChatGPTConnectionSection({
     return (
       <>
         {snapshot?.planNoticeRequired ? (
-          <MessageBar layout="multiline" intent="info" className="provider-message">
-            <MessageBarBody>{t('settings.chatgpt.planNotice')}</MessageBarBody>
-            <MessageBarActions>
+          <AlertBanner
+            intent="info"
+            className="provider-message"
+            extraActions={
               <Button
                 type="button"
                 appearance="primary"
@@ -255,20 +254,22 @@ export function ChatGPTConnectionSection({
               >
                 {t('settings.chatgpt.acknowledgeNotice')}
               </Button>
-            </MessageBarActions>
-          </MessageBar>
+            }
+          >
+            {t('settings.chatgpt.planNotice')}
+          </AlertBanner>
         ) : null}
 
         {error ? (
-          <MessageBar layout="multiline" intent="error" role="alert" className="provider-message">
-            <MessageBarBody>{t(`settings.chatgpt.errors.${error}`)}</MessageBarBody>
-          </MessageBar>
+          <AlertBanner intent="error" role="alert" className="provider-message">
+            {t(`settings.chatgpt.errors.${error}`)}
+          </AlertBanner>
         ) : null}
 
         {removedRevocationUnknown ? (
-          <MessageBar layout="multiline" intent="warning" className="provider-message">
-            <MessageBarBody>{t('settings.chatgpt.removedRevocationUnknown')}</MessageBarBody>
-          </MessageBar>
+          <AlertBanner intent="warning" className="provider-message">
+            {t('settings.chatgpt.removedRevocationUnknown')}
+          </AlertBanner>
         ) : null}
 
         <SettingsCard
@@ -484,11 +485,11 @@ export function ChatGPTConnectionSection({
             distance={2}
           >
             <div>
-              <p role="status">
+              <InlineNotice intent="neutral" compact animated={false} role="status">
                 {t(`settings.chatgpt.status.${selected.status}`)}
                 {' · '}
                 {t(`settings.chatgpt.plan.${selected.plan}`)}
-              </p>
+              </InlineNotice>
               {selected.remoteRevocation === 'unknown' ? (
                 <p>{t('settings.chatgpt.revocationUnknown')}</p>
               ) : null}
@@ -576,9 +577,7 @@ export function ChatGPTConnectionSection({
         ) : null}
         {busy && !pending ? <Spinner size="tiny" label={t('settings.chatgpt.loading')} /> : null}
         {error ? (
-          <MessageBar intent="error">
-            <MessageBarBody>{t(`settings.chatgpt.errors.${error}`)}</MessageBarBody>
-          </MessageBar>
+          <AlertBanner intent="error">{t(`settings.chatgpt.errors.${error}`)}</AlertBanner>
         ) : null}
         {statusReadFailed ? (
           <Button
@@ -589,9 +588,9 @@ export function ChatGPTConnectionSection({
           </Button>
         ) : null}
         {removedRevocationUnknown ? (
-          <MessageBar intent="warning">
-            <MessageBarBody>{t('settings.chatgpt.removedRevocationUnknown')}</MessageBarBody>
-          </MessageBar>
+          <AlertBanner intent="warning">
+            {t('settings.chatgpt.removedRevocationUnknown')}
+          </AlertBanner>
         ) : null}
       </SettingsCard>
       {selected ? (
@@ -658,11 +657,9 @@ export function ChatGPTConnectionSection({
             )
           ) : null}
           {catalogCurrent && catalog?.status === 'error' ? (
-            <MessageBar intent="warning">
-              <MessageBarBody>
-                {t(`settings.chatgpt.errors.${catalog.error ?? 'invalid-response'}`)}
-              </MessageBarBody>
-            </MessageBar>
+            <AlertBanner intent="warning">
+              {t(`settings.chatgpt.errors.${catalog.error ?? 'invalid-response'}`)}
+            </AlertBanner>
           ) : null}
           {onUseModel ? <p>{t('settings.chatgpt.modelSelectionHint')}</p> : null}
           {onOpenAssignments ? (
@@ -686,9 +683,7 @@ export function ChatGPTConnectionSection({
                 {t('settings.chatgpt.welcomeBody')}
               </p>
               {error ? (
-                <MessageBar intent="error">
-                  <MessageBarBody>{t(`settings.chatgpt.errors.${error}`)}</MessageBarBody>
-                </MessageBar>
+                <AlertBanner intent="error">{t(`settings.chatgpt.errors.${error}`)}</AlertBanner>
               ) : null}
             </DialogContent>
             <DialogActions>

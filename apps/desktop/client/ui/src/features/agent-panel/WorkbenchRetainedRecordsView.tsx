@@ -1,10 +1,12 @@
 import { useMemo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../../shared/store/appStore';
+import { useChapterReviewStore } from '../../shared/store/chapterReviewStore';
 import { selectWorkbenchRetainedRecords } from '../../shared/store/workbenchRetainedRecords';
 import { Button } from '../../shared/components/fluent';
 import { Collapsible } from '../../shared/components/Collapsible';
 import { useI18n } from '../../shared/i18n/useI18n';
+import { FieldError } from '../../shared/components/feedback';
 
 /** Existing renderer records stay readable until an actual native draft save succeeds. */
 export function WorkbenchRetainedRecordsView({
@@ -21,27 +23,31 @@ export function WorkbenchRetainedRecordsView({
   onCopy: (title: string, body: string) => void;
 }) {
   const { t } = useI18n(locale);
-  const state = useAppStore(
+  const appSlice = useAppStore(
     useShallow((s) => ({
       currentProject: s.currentProject,
       agentSessionId: s.agentSessionId,
       agentSessions: s.agentSessions,
       pendingPatchBySession: s.pendingPatchBySession,
       pendingDiffsBySession: s.pendingDiffsBySession,
-      pausedReviewBySession: s.pausedReviewBySession,
       escalateFindingsBySession: s.escalateFindingsBySession,
       pendingToolConfirmBySession: s.pendingToolConfirmBySession,
       pendingPassageResolveBySession: s.pendingPassageResolveBySession,
-      compiledIntentBySession: s.compiledIntentBySession,
-      reviewSelectionBySession: s.reviewSelectionBySession,
-      reviewPresentationUnavailableBySession: s.reviewPresentationUnavailableBySession,
       nativeAuthorReadBySession: s.nativeAuthorReadBySession,
       chapterUnarchivedStorySyncByProject: s.chapterUnarchivedStorySyncByProject,
     })),
   );
+  const reviewSlice = useChapterReviewStore(
+    useShallow((s) => ({
+      pausedReviewBySession: s.pausedReviewBySession,
+      compiledIntentBySession: s.compiledIntentBySession,
+      reviewSelectionBySession: s.reviewSelectionBySession,
+      reviewPresentationUnavailableBySession: s.reviewPresentationUnavailableBySession,
+    })),
+  );
   const records = useMemo(
-    () => selectWorkbenchRetainedRecords(state, projectPath, sessionId),
-    [state, projectPath, sessionId],
+    () => selectWorkbenchRetainedRecords({ ...appSlice, ...reviewSlice }, projectPath, sessionId),
+    [appSlice, reviewSlice, projectPath, sessionId],
   );
   if (records.length === 0) return null;
   return (
@@ -74,7 +80,7 @@ export function WorkbenchRetainedRecordsView({
             header={`${title} · ${t(`workbench.retained.${record.scope}`)}`}
           >
             {body === undefined ? (
-              <p role="alert">{t('workbench.retained.unreadable')}</p>
+              <FieldError role="alert">{t('workbench.retained.unreadable')}</FieldError>
             ) : (
               <>
                 <pre className="workbench-draft-original">{body}</pre>

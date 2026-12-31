@@ -2,7 +2,7 @@ import './atlasNativeCoherentArchiveAgent.transport';
 import { createHash } from 'node:crypto';
 import { expect } from 'vitest';
 import { applyAtlasCommand, makeAtlasCommand } from '@closure/shared-contracts/atlas';
-import { encodeAtlasZip, decodeAtlasZip } from '../main/atlas/archiveCodec';
+import { encodeAtlasZip, decodeAtlasZip } from '@closure/creative-domains/atlas/archiveCodec';
 import type { AtlasArchivePreview, AtlasArchiveRequest } from '../main/atlas/archiveAdoption';
 import {
   ATLAS_ACTION_KIND,
@@ -11,7 +11,7 @@ import {
   readAtlasBoundOccurrence,
 } from '../main/atlas/agentOperationRecords';
 import { nativeSourceHash } from '../main/runtime/piDurable/nativeOperationTool';
-import { withNativeReadonlySnapshot } from '../main/runtime/piDurable/nativeReadonlySnapshot';
+import { withNativeReadonlySnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlySnapshot';
 import {
   operationFixture,
   closeOperationFixture,

@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
+import { resolveClosureDataDir } from '@closure/shell-core/bootstrap/closureUserDirs';
 
 const state = vi.hoisted(() => ({
   paths: new Map<string, string>(),
@@ -46,14 +47,18 @@ vi.mock('electron', () => ({
 // effect and actual App business module are observed at this assembly boundary.
 vi.mock('../main/bootstrap/globalMaterialFirstRelease', () => ({
   captureGlobalMaterialStartup(registry: string) {
-    expect(registry).toBe(path.join(state.profile, 'home', '.closure', 'data'));
+    const expected = path.join(
+      resolveClosureDataDir({ homedir: path.join(state.profile, 'home') }),
+      'data',
+    );
+    expect(registry).toBe(expected);
     expect(fs.existsSync(path.dirname(registry))).toBe(false);
     state.captures++;
     return { openOwner: () => Promise.reject(new Error('Not opened by order test')) };
   },
 }));
 // These assembly tests never open the DB; shared teardown must not cold-load its graph.
-vi.mock('../main/db/index', () => ({}));
+vi.mock('@closure/storage-engine/db', () => ({}));
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
@@ -78,7 +83,19 @@ async function setup(lock = true, legacy = false) {
   const base = process.env.IDENTITY_MIGRATION_FIXTURES || require('node:os').tmpdir();
   fs.mkdirSync(base, { recursive: true });
   state.profile = fs.mkdtempSync(path.join(base, 'p-'));
-  for (const key of ['HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'TEMP', 'TMP'])
+  for (const key of [
+    'HOME',
+    'USERPROFILE',
+    'APPDATA',
+    'LOCALAPPDATA',
+    'TEMP',
+    'TMP',
+    'TMPDIR',
+    'XDG_CONFIG_HOME',
+    'XDG_DATA_HOME',
+    'XDG_CACHE_HOME',
+    'XDG_STATE_HOME',
+  ])
     vi.stubEnv(key, process.env[key]);
   vi.stubEnv('CLOSURE_PRIVATE_PROFILE', '');
   vi.stubEnv('CLOSURE_LOG_DIR', '');
@@ -119,20 +136,18 @@ it('lets the actual global first-release owner retain fresh namespace creation',
   const { admitOrdinaryIdentityStartup } = await import(
     '../main/bootstrap/identityMigrationStartup'
   );
-  const { resolveRegistryStateRoot } = await import('../main/db/registryStateRoot');
+  const { resolveRegistryStateRoot } = await import('@closure/storage-engine/db/registryStateRoot');
   const actual = await vi.importActual<
     typeof import('../main/bootstrap/globalMaterialFirstRelease')
   >('../main/bootstrap/globalMaterialFirstRelease');
   const admitted = await admitOrdinaryIdentityStartup();
   expect(admitted.kind).toBe('fresh');
   expect(fs.existsSync(admitted.root)).toBe(false);
-  const startup = actual.captureGlobalMaterialStartup(
-    resolveRegistryStateRoot(),
-    state.paths.get('userData')!,
-  );
+  const registryRoot = resolveRegistryStateRoot();
+  const startup = actual.captureGlobalMaterialStartup(registryRoot, state.paths.get('userData')!);
   expect(typeof startup.openOwner).toBe('function');
-  expect(fs.existsSync(path.join(admitted.root, 'data'))).toBe(true);
-  expect(fs.existsSync(path.join(admitted.root, 'materials'))).toBe(true);
+  expect(fs.existsSync(registryRoot)).toBe(true);
+  expect(fs.existsSync(path.join(path.dirname(registryRoot), 'materials'))).toBe(true);
   expect(fs.existsSync(path.join(state.profile, 'home', '.orison'))).toBe(false);
 });
 

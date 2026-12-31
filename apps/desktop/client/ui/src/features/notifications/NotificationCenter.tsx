@@ -1,3 +1,4 @@
+import '../../shared/styles/layout/notification-center.css';
 import { bundleIcon, AlertFilled, AlertRegular } from '@fluentui/react-icons';
 import {
   useCallback,

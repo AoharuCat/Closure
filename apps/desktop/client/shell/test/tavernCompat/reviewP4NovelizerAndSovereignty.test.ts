@@ -10,27 +10,27 @@ import {
   type TavernRoleRoutingMatrix,
 } from '@closure/shared-contracts';
 import { resolveTavernSovereigntyForChapterChain } from '../../main/ipc/closureChainIpc';
-import type { TavernDecisionRunner } from '../../main/runtime/tavernCompat/compiler';
+import type { TavernDecisionRunner } from '@closure/creative-domains/runtime/tavernCompat/compiler';
 import {
   novelizePromptBlock,
   splitPromptIntoSegments,
-} from '../../main/runtime/tavernCompat/compiler/promptNovelizer';
-import { findFrozenSafetyLeak } from '../../main/runtime/tavernCompat/compiler/promptNovelizerJudge';
-import { resolveChapterChainSovereigntySlots } from '../../main/runtime/tavernCompat/compiler/sovereigntyResolver';
-import { compileTavernPrompt } from '../../main/runtime/tavernCompat/l1/promptManager';
-import { persistSandboxPresetOverrides } from '../../main/runtime/tavernCompat/store/ipcAssetMutator';
+} from '@closure/creative-domains/runtime/tavernCompat/compiler/promptNovelizer';
+import { findFrozenSafetyLeak } from '@closure/creative-domains/runtime/tavernCompat/compiler/promptNovelizerJudge';
+import { resolveChapterChainSovereigntySlots } from '@closure/creative-domains/runtime/tavernCompat/compiler/sovereigntyResolver';
+import { compileTavernPrompt } from '@closure/creative-domains/runtime/tavernCompat/l1/promptManager';
+import { persistSandboxPresetOverrides } from '@closure/creative-domains/runtime/tavernCompat/store/ipcAssetMutator';
 import {
   executeTavernSandboxPanel,
   executeTavernTriggerButton,
-} from '../../main/runtime/tavernCompat/store/ipcSandboxActions';
+} from '@closure/creative-domains/runtime/tavernCompat/store/ipcSandboxActions';
 import {
   createDefaultTavernDecisionRunner,
   selectTavernNovelizeModelRef,
-} from '../../main/runtime/tavernCompat/store/novelizerModelBridge';
+} from '@closure/creative-domains/runtime/tavernCompat/store/novelizerModelBridge';
 import {
   readProjectTavernBinding,
   writeProjectTavernBinding,
-} from '../../main/runtime/tavernCompat/store/projectBindingStore';
+} from '@closure/creative-domains/runtime/tavernCompat/store/projectBindingStore';
 import { mkRunner } from './tavernWave2cFixtures';
 
 const tempDirs: string[] = [];

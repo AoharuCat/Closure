@@ -4,7 +4,7 @@ import path from 'node:path';
 import type { ReadingActionKind } from '@closure/shared-contracts';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../main/ipc/configIpc', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [], defaultModel: undefined }),
 }));
 
@@ -14,7 +14,7 @@ vi.mock('../../main/ipc/modelGatewayIpc', () => ({
   handleGenerateTextStream: vi.fn(),
 }));
 
-vi.mock('../../main/db/projectRepository', () => ({
+vi.mock('@closure/storage-engine/db/projectRepository', () => ({
   getProject: () => null,
   listProjects: () => [],
 }));
@@ -24,7 +24,7 @@ import {
   setDeepInquiryModelDriverForTests,
   type InquiryModelCallInput,
   type InquiryModelCallResult,
-} from '../../main/runtime/deepInquiry/modelDriver';
+} from '@closure/creative-domains/runtime/deepInquiry/modelDriver';
 import { docList } from '../../main/runtime/deepInquiry/pageIndexTools';
 import {
   getDeepReadingDetail,
@@ -33,8 +33,8 @@ import {
   runDeepReadingAction,
   startDeepReadingSession,
 } from '../../main/runtime/deepInquiry/readingEngine';
-import { closeAllDeepInquiryStores } from '../../main/runtime/deepInquiry/sqliteStore';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { closeAllDeepInquiryStores } from '@closure/creative-domains/runtime/deepInquiry/sqliteStore';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 
 const tempDirs: string[] = [];
 

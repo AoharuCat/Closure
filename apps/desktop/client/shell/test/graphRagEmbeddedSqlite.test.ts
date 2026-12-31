@@ -18,7 +18,7 @@ import {
   deriveSdkNwmGraphName,
   validateSdkNwmGraphName,
   type SdkNwmOperationAuthority,
-} from '../main/graphRag/embeddedSqliteRuntime';
+} from '@closure/storage-engine/graphRag/embeddedSqliteRuntime';
 import {
   parseChunkRows,
   parseNeighborRows,

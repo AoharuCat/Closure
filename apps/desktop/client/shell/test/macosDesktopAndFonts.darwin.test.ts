@@ -11,7 +11,7 @@ import {
   normalizeWallpaperFileName,
   resolveDefaultSystemFontDirs,
   validateImportableFontFile,
-} from '../main/platform/systemFonts';
+} from '@closure/shell-core/platform/systemFonts';
 import {
   resolveDialogOwnerWindow,
   setDefaultDialogMainWindowGetter,

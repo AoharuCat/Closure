@@ -31,10 +31,10 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
 }));
 
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
-import { closeDb } from '../main/db/index';
-import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
-import { ensureProject } from '../main/db/projectRepository';
+import { closeDb } from '@closure/storage-engine/db';
+import { resetSqliteVecState } from '@closure/storage-engine/db/sqliteVecLoader';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
 import { derivedRelPathForMaterial, upsertMaterialRow } from '../main/db/materialIndexer';
 import { insertCraftTerm } from '../main/db/closureCraftTermRepository';
 import { listCraftCards } from '../main/db/closureCraftCardRepository';
@@ -44,7 +44,7 @@ import {
   getCraftDistillLedger,
   setCraftDistillActiveActionId,
   upsertCraftDistillLedger,
-} from '../main/db/closureCraftDistillRepository';
+} from '@closure/storage-engine/db/closureCraftDistillRepository';
 import {
   CLAIM_EXTRACTION_SYSTEM_PROMPT,
   __clearCraftDistillInflightForTest,
@@ -64,7 +64,7 @@ import {
   startDeconJob,
   transitionDeconJob,
 } from '../main/decon/deconJob';
-import { getDeconJob } from '../main/db/closure-decon';
+import { getDeconJob } from '@closure/storage-engine/db/closure-decon';
 import {
   listInterruptedDeconJobs,
   reconcileOrphanDeconJobs,
@@ -73,7 +73,7 @@ import {
 import {
   initSdkNwmGenerationSchema,
   reconcileOrphanSdkNwmStateOnStartup,
-} from '../main/graphRag/generationRepository';
+} from '@closure/storage-engine/graphRag/generationRepository';
 
 let root = '';
 let projectDir = '';

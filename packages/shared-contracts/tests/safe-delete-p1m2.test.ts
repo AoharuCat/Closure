@@ -4,11 +4,7 @@ import {
   applyProjectDeleteCascade,
   type SafeDeleteProjectInput,
 } from '../src/contracts/safe-delete';
-import {
-  applyPromiseActions,
-  promiseActionSchema,
-  type PromiseRegistry,
-} from '../src/contracts/creative-fields';
+import { applyPromiseActions, promiseActionSchema, type PromiseRegistry } from '../src';
 
 describe('safe-delete P1 Batch 2 cascade fixes', () => {
   it('clears episode_outlines[].unit_ref and story_unit_id when deleting story_unit', () => {

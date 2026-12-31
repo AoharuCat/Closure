@@ -23,13 +23,13 @@ import {
   type CodexRpcConnection,
   type RpcMessage,
 } from '@closure/model-protocols/codex-cli';
-import type { CodexOwnedProfile } from '../main/runtime/cliBridge/codex/profile';
+import type { CodexOwnedProfile } from '@closure/pi-runtime-host/runtime/cliBridge/codex/profile';
 import { WORKSPACE_DIRECTORY_NAME } from '../../../../../packages/shared-contracts/src/contracts/workspace-paths';
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
-import { ensureProject } from '../main/db/projectRepository';
-import { closeDb } from '../main/db';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
-import { isProjectLockHeld } from '../main/fs/projectWriteLock';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { closeDb } from '@closure/storage-engine/db';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
+import { isProjectLockHeld } from '@closure/storage-engine/fs/projectWriteLock';
 import { observeSourceLive } from '../main/fs/sourceObserver';
 import {
   prepareImageOperationTarget,
@@ -79,21 +79,21 @@ vi.mock('electron', () => ({
   },
   net: { fetch: (...args: Parameters<typeof globalThis.fetch>) => globalThis.fetch(...args) },
 }));
-vi.mock('../main/ipc/configIpc', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => structuredClone(h.config),
 }));
 vi.mock('../main/ipc/projectIpc', () => ({
   getSenderWatchedProjectDir: () => h.root,
   getSenderWatchedProjectAssociation: () => h.association,
 }));
-vi.mock('../main/ipc/toolNotify', () => ({
+vi.mock('@closure/shell-core/core/toolNotify', () => ({
   notifyUI: vi.fn(),
   registerShadowWorkspaceNotifyChecker: vi.fn(),
 }));
 // Only external profile/process/RPC ports are controlled. The real Main carrier,
 // native planner, immutable author bindings, tasks and admission remain mounted.
-vi.mock('../main/runtime/cliBridge/codex/profile', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../main/runtime/cliBridge/codex/profile')>();
+vi.mock('@closure/pi-runtime-host/runtime/cliBridge/codex/profile', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@closure/pi-runtime-host/runtime/cliBridge/codex/profile')>();
   return {
     ...actual,
     createCodexProfile: () => {
@@ -106,8 +106,8 @@ vi.mock('../main/runtime/cliBridge/codex/profile', async (importOriginal) => {
     },
   };
 });
-vi.mock('../main/runtime/cliBridge/codex/process', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../main/runtime/cliBridge/codex/process')>();
+vi.mock('@closure/pi-runtime-host/runtime/cliBridge/codex/process', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@closure/pi-runtime-host/runtime/cliBridge/codex/process')>();
   return {
     ...actual,
     resolveCodexCommand: () => {

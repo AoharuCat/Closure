@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { canonicalJsonHash } from '../../main/runtime/storeRuntimeCore';
-import { nativeDecisionIdentity } from '../../main/runtime/piDurable/nativeDecisionIdentity';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
+import { nativeDecisionIdentity } from '@closure/pi-runtime-host/runtime/piDurable/nativeDecisionIdentity';
 
 describe('native decision identity agrees with actual native admission canonical hash', () => {
   it.each([

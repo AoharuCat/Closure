@@ -43,22 +43,22 @@ vi.mock('@closure/desktop-agent', async (importOriginal) => {
   return { ...actual, resolveTaskModel: vi.fn(), assignmentThinkingControl: vi.fn() };
 });
 
-import { closeDb, getDb } from '../main/db/index';
-import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { resetSqliteVecState } from '@closure/storage-engine/db/sqliteVecLoader';
 import {
   deleteDeconProductsByMaterial,
   getDeconJob,
   getDeconProduct,
   replaceDeconEntities,
   upsertDeconDictionary,
-} from '../main/db/closure-decon';
+} from '@closure/storage-engine/db/closure-decon';
 import { upsertMaterialRow } from '../main/db/materialIndexer';
 import {
   DECON_P1A_FIXED_TOKENS,
   DECON_P4_STYLE_FIXED_TOKENS,
   estimateDeconCost,
   validateDeconDimensions,
-} from '../main/decon/deconBudget';
+} from '@closure/creative-domains/decon/deconBudget';
 import { createDeconJob, startDeconJob } from '../main/decon/deconJob';
 import { pickStyleExemplarsWithLlm } from '../main/decon/p4StyleExemplars';
 import { runDeconP4Style } from '../main/decon/p4Style';

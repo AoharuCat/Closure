@@ -10,38 +10,42 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
-import { createTrustedEmbeddingOwner } from '../main/model/localEmbedding/owner/factory';
-import { createEmbeddingWorkerService } from '../main/model/localEmbedding/owner/services';
-import { createWorkerEndpoint } from '../main/model/localEmbedding/owner/worker';
+import { createTrustedEmbeddingOwner } from '@closure/pi-runtime-host/model/localEmbedding/owner/factory';
+import { createEmbeddingWorkerService } from '@closure/pi-runtime-host/model/localEmbedding/owner/services';
+import { createWorkerEndpoint } from '@closure/pi-runtime-host/model/localEmbedding/owner/worker';
 import {
   PROTOCOL,
   route,
   type ReplyMessage,
   type WorkMessage,
-} from '../main/model/localEmbedding/owner/protocol';
-import type { UtilityLauncher } from '../main/model/localEmbedding/owner/transports';
-import { createLocalResources } from '../main/runtime/localResources';
-import { MAX_RGB_PIXELS } from '../main/model/localEmbedding/recipe';
+} from '@closure/pi-runtime-host/model/localEmbedding/owner/protocol';
+import type { UtilityLauncher } from '@closure/pi-runtime-host/model/localEmbedding/owner/transports';
+import { createLocalResources } from '@closure/shell-core/core/localResources';
+import { MAX_RGB_PIXELS } from '@closure/pi-runtime-host/model/localEmbedding/recipe';
 import {
   MAX_IMAGE_ASSET_BYTES,
   type DecodedImageLease,
   type EmbeddingInput,
   type EmbeddingRequestContext,
-} from '../main/model/localEmbedding/types';
+} from '@closure/pi-runtime-host/model/localEmbedding/types';
 import { EmbeddingSettings } from '../main/model/embeddingSettings';
-import { ARTIFACT_ID } from '../main/model/localEmbedding/catalog';
-import { closeDb, getDb } from '../main/db';
-import { ensureProject } from '../main/db/projectRepository';
-import { upsertAsset, deleteAsset } from '../main/db/assetRepository';
+import { ARTIFACT_ID } from '@closure/storage-engine/model/localEmbedding/catalog';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { upsertAsset, deleteAsset } from '@closure/storage-engine/db/assetRepository';
 import {
   reindexAsset,
   reindexAssetDelete,
   registeredAssetEntryId,
 } from '../main/db/closureIndexer';
 import * as vectors from '../main/db/vectorIntegration';
-import { allowPath } from '../main/ipc/pathGuard';
-import { vectorDigest, type VectorBinding, type VectorPayload } from '../main/db/vectorStore';
-import { SqliteVecVectorStore } from '../main/db/sqliteVecVectorStore';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
+import {
+  vectorDigest,
+  type VectorBinding,
+  type VectorPayload,
+} from '@closure/storage-engine/db/vectorStore';
+import { SqliteVecVectorStore } from '@closure/storage-engine/db/sqliteVecVectorStore';
 
 vi.mock('node:os', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:os')>();
@@ -50,10 +54,12 @@ vi.mock('node:os', async (importOriginal) => {
   return { ...scoped, default: scoped };
 });
 vi.mock('electron', () => import('./vectorIntegration.electron'));
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() }),
 }));
-vi.mock('../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({}) }));
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: () => ({}),
+}));
 vi.mock('../main/ipc/modelGatewayIpc', () => ({
   resolveEmbeddingModel: () => null,
   resolveSummaryModel: () => null,
@@ -84,7 +90,7 @@ const controls = vi.hoisted(() => ({
 }));
 // Existing runtime admission/model proofs are inherited. Only the model is numerical;
 // production factory, utility transport, broker, endpoint, service and Sharp decode are exercised.
-vi.mock('../main/model/localEmbedding/owner/admission', () => {
+vi.mock('@closure/pi-runtime-host/model/localEmbedding/owner/admission', () => {
   return {
     embeddingRuntimeCatalog: (platform: string = process.platform, arch: string = process.arch) =>
       Object.freeze({
@@ -128,12 +134,12 @@ vi.mock('../main/model/localEmbedding/owner/admission', () => {
     },
   };
 });
-vi.mock('../main/model/localEmbedding/artifacts', () => ({
+vi.mock('@closure/pi-runtime-host/model/localEmbedding/artifacts', () => ({
   async verifyArtifactsForLoad(directory: string) {
     return { directory, async assertUnchanged() {} };
   },
 }));
-vi.mock('../main/model/localEmbedding/transformersBackend', () => ({
+vi.mock('@closure/pi-runtime-host/model/localEmbedding/transformersBackend', () => ({
   createTransformersBackend: () => ({
     async load() {
       return {
@@ -149,7 +155,7 @@ vi.mock('../main/model/localEmbedding/transformersBackend', () => ({
     },
   }),
 }));
-vi.mock('../main/model/localEmbedding/artifactStore', () => ({
+vi.mock('@closure/pi-runtime-host/model/localEmbedding/artifactStore', () => ({
   ArtifactStore: class {
     get snapshot() {
       return {
@@ -631,8 +637,8 @@ it('bounded bytes unsupported input and oversized source pixels refuse before pi
 });
 it('fixed Sharp importer refuses a forged runtime capability before importing a caller path', async () => {
   const admission = await vi.importActual<
-    typeof import('../main/model/localEmbedding/owner/admission')
-  >('../main/model/localEmbedding/owner/admission');
+    typeof import('@closure/pi-runtime-host/model/localEmbedding/owner/admission')
+  >('@closure/pi-runtime-host/model/localEmbedding/owner/admission');
   await expect(
     admission.importEmbeddingSharp({
       directory: root,

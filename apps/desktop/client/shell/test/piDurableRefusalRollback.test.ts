@@ -11,12 +11,12 @@ import {
 } from '@closure/shared-contracts';
 import type { AssistantMessage } from '@earendil-works/pi-ai';
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
-import { _setModelConfigDirForTest } from '../main/ipc/configIpc';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
+import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
 import {
   PI_STREAM_REPLACED_DIAGNOSTIC_TYPE,
   createGatewayModels,
-} from '../main/runtime/piDurable/modelsGateway';
+} from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
@@ -33,8 +33,8 @@ import {
   markWatermarkMutatingStart,
   planRefusalTurnRollback,
   reconcileWatermarkFromTurnEntries,
-} from '../main/runtime/piDurable/dialogueHost/refusalTurnRollback';
-import { readSessionPresentationHistory } from '../main/runtime/piDurable/sessionPresentationHistory';
+} from '@closure/pi-runtime-host/runtime/piDurable/dialogueHost/refusalTurnRollback';
+import { readSessionPresentationHistory } from '@closure/pi-runtime-host/runtime/piDurable/sessionPresentationHistory';
 import { rmBestEffort } from './rmBestEffort';
 
 const tempDirs: string[] = [];

@@ -134,7 +134,7 @@ vi.mock('../main/runtime/nativeChapterSourceReceipt', async (importOriginal) => 
   };
 });
 
-import { closeDb, getDb } from '../main/db/index';
+import { closeDb, getDb } from '@closure/storage-engine/db';
 import {
   buildWorldSnapshotCheckpointed,
   getLatestWorldCheckpoint,

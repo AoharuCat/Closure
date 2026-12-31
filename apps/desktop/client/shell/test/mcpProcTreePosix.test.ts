@@ -12,12 +12,12 @@ import {
   killProcessTree,
   parsePosixPsOutput,
   snapshotProcesses,
-} from '../main/mcp/procTree';
+} from '@closure/pi-runtime-host/mcp/procTree';
 import {
   _setChromiumLaunchDepsForTest,
   launchOwnedChromium,
-} from '../main/research/browser/chromium';
-import { resolveWindowsPowerShellExecutable } from '../main/research/browser/windowsProcess';
+} from '@closure/media-research/research/browser/chromium';
+import { resolveWindowsPowerShellExecutable } from '@closure/shell-core/platform/adapter/win32/browserProcess';
 
 describe('mcp/procTree POSIX (darwin / linux) compatibility', () => {
   afterEach(() => {

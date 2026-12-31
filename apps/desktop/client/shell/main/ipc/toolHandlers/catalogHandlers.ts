@@ -47,12 +47,12 @@ import {
   type NativeReadContext,
   type QueryMentionsRequest,
 } from '@closure/shared-contracts';
-import { getProject } from '../../db/projectRepository';
+import { getProject } from '@closure/storage-engine/db/projectRepository';
 import {
   getCatalogEntry,
   listAdultCatalogEntryIds,
   listCatalogEntries,
-} from '../../db/catalogRepository';
+} from '@closure/storage-engine/db/catalogRepository';
 import {
   redactBoundedAuthorAssetCard,
   stripAdultFieldsFromAssetCard,
@@ -64,21 +64,24 @@ import {
   listRecentEpisodeMentionSignals,
   queryMentionLedger,
   type MentionAppearanceAggregate,
-} from '../../db/mentionLedgerRepository';
+} from '@closure/storage-engine/db/mentionLedgerRepository';
 import {
   collectAdultProjectEpisodeIds,
   listEpisodeStoryTimeWindows,
   listLastPatchFacts,
 } from '../../db/worldStateRepository';
 import { loadProject } from '../../sync';
-import { getLogger } from '../../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import { resolveSessionTrackScope } from '../dualTrackShellHelpers';
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../showcaseExecutionPolicy';
-import { readCardSchemaOptionalSync } from './cardSchemaAndGraphHandlers';
-import { isRestrictedJsonRecord, stripRestrictedTextBlocks } from './restrictedBlockSanitizer';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { readCardSchemaOptionalSync } from '@closure/storage-engine/db/cardSchemaReader';
+import {
+  isRestrictedJsonRecord,
+  stripRestrictedTextBlocks,
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
 import type { ToolHandler } from './types';
 
 const ADULT_PRUNE_OPTS = { stripAuthorOnly: false, stripAdultOnly: true } as const;

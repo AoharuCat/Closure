@@ -5,15 +5,100 @@ import type {
   WorkbenchHistoryMigration,
 } from '@closure/shared-contracts';
 import { resolveWorkbenchDraftAllowAdult } from '../../ipc/dualTrackShellHelpers';
-import { canonicalJsonHash } from '../storeRuntimeCore';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
+import {
+  AUTHOR_ABORT_RECOVERY_BINDING_HASH,
+  isVerifiedAuthorAbortRecoveryRowInTx,
+  sameCheckpointProjectPath,
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeChapterCheckpointRecovery';
+import { getLogger } from '@closure/shell-core/logger';
 import { WorkbenchDraftStore } from './workbenchDrafts';
-import type { BetterSqliteTransactionContext } from './sqliteAdapter';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 export type { WorkbenchHistoryMigration } from '@closure/shared-contracts';
 interface Owner {
   workId: string;
   sessionId: string;
   conversationId: string;
   projectPath: string;
+}
+const RAW_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const CHAPTER_ID_NUM_RE = /^(?:ch|chapter|ep|episode)[_-]?0*(\d+)$/i;
+function cleanLabel(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  if (!trimmed || RAW_UUID_RE.test(trimmed)) return undefined;
+  return trimmed.length > 40 ? `${trimmed.slice(0, 40)}…` : trimmed;
+}
+function extractReadableChapterLabel(source: unknown, depth = 0): string | undefined {
+  if (depth > 2 || source === null || typeof source !== 'object' || Array.isArray(source))
+    return undefined;
+  const rec = source as Record<string, unknown>;
+  for (const key of ['episodeTitle', 'chapterTitle', 'draftTitle'] as const) {
+    const label = cleanLabel(rec[key]);
+    if (label) return label;
+  }
+  for (const key of ['chapterNumber', 'episodeNumber'] as const) {
+    const n = rec[key];
+    if (typeof n === 'number' && Number.isSafeInteger(n) && n > 0) return `第 ${n} 章`;
+  }
+  for (const key of ['episodeId', 'chapterId'] as const) {
+    const id = typeof rec[key] === 'string' ? rec[key].trim() : '';
+    const match = CHAPTER_ID_NUM_RE.exec(id);
+    if (match) return `第 ${Number(match[1])} 章`;
+  }
+  for (const nested of ['artifacts', 'context', 'chapter', 'content'] as const) {
+    const found = extractReadableChapterLabel(rec[nested], depth + 1);
+    if (found) return found;
+  }
+  return undefined;
+}
+function formatCheckpointDraftTitle(snapshot: Record<string, unknown>, revision: number): string {
+  const label = extractReadableChapterLabel(snapshot);
+  if (!label) return `写章检查点 · 第 ${revision} 轮`;
+  return /^第\s*\d+\s*[章集回节]$/.test(label)
+    ? `${label}写章记录 · 第 ${revision} 轮`
+    : `${label} · 写章记录 · 第 ${revision} 轮`;
+}
+function extractCheckpointDraftText(snapshot: Record<string, unknown>): string {
+  const rec = (v: unknown): Record<string, unknown> | undefined =>
+    v !== null && typeof v === 'object' && !Array.isArray(v)
+      ? (v as Record<string, unknown>)
+      : undefined;
+  const artifacts = rec(snapshot.artifacts);
+  const flatInitial = rec(artifacts?.['draft.initial'])?.text;
+  if (typeof flatInitial === 'string' && flatInitial.trim()) return flatInitial;
+  const accepted = rec(rec(artifacts?.['chapter_accept'])?.candidate)?.content;
+  if (typeof accepted === 'string' && accepted.trim()) return accepted;
+  const initial = rec(rec(snapshot.draft)?.initial)?.text;
+  if (typeof initial === 'string' && initial.trim()) return initial;
+  const artifactDraft = rec(artifacts?.draft)?.text;
+  if (typeof artifactDraft === 'string' && artifactDraft.trim()) return artifactDraft;
+  if (typeof artifacts?.draft === 'string' && artifacts.draft.trim()) return artifacts.draft;
+  return '';
+}
+function formatCheckpointDraftSummary(snapshot: Record<string, unknown>, rawBytes: number): string {
+  const lines = ['> 只读检查点快照摘要（完整原生快照保留在 SQLite `checkpointRefs` 中）', ''];
+  const label = extractReadableChapterLabel(snapshot);
+  if (label) lines.push(`- 章节：${label}`);
+  if (typeof snapshot.status === 'string' && snapshot.status.trim()) {
+    lines.push(`- 状态：${snapshot.status.trim()}`);
+  }
+  if (typeof snapshot.currentNodeId === 'string' && snapshot.currentNodeId.trim()) {
+    lines.push(`- 阶段节点：${snapshot.currentNodeId.trim()}`);
+  }
+  const completedCount = Array.isArray(snapshot.completedNodes)
+    ? snapshot.completedNodes.length
+    : 0;
+  lines.push(`- 已完成节点：${completedCount}`);
+  const draftText = extractCheckpointDraftText(snapshot).trim();
+  if (draftText) {
+    lines.push(`- 草稿长度：${draftText.length} 字`);
+    const excerpt = draftText.replace(/\s+/g, ' ').slice(0, 240);
+    lines.push('', '### 稿件摘录', '', `${excerpt}${draftText.length > 240 ? '…' : ''}`);
+  } else {
+    lines.push(`- 原始快照大小：${rawBytes} 字节`);
+  }
+  return lines.join('\n');
 }
 function latestArchivedVersion(
   tx: BetterSqliteTransactionContext,
@@ -47,13 +132,25 @@ export function migrateWorkbenchHistory(
   );
   // Rule v2 re-scans old skipped chapter_review entries once; deterministic IDs prevent duplicate drafts.
   const previous = saved?.migration_version === 2 ? saved.cursor : 0;
-  const checkpointCursor = saved?.checkpoint_cursor_json
-    ? (JSON.parse(saved.checkpoint_cursor_json) as {
+  let checkpointCursor: { rowId: number; runId: string; revision: number } | undefined;
+  if (saved?.checkpoint_cursor_json) {
+    try {
+      checkpointCursor = JSON.parse(saved.checkpoint_cursor_json) as {
         rowId: number;
         runId: string;
         revision: number;
-      })
-    : undefined;
+      };
+    } catch (err) {
+      getLogger().warn(
+        {
+          projectPath: owner.projectPath,
+          sessionId: owner.sessionId,
+          err: err instanceof Error ? err.message : String(err),
+        },
+        'workbenchHistory: resetting corrupt checkpoint cursor JSON',
+      );
+    }
+  }
   const rows = tx.allSync<{ id: number; record: string }>(
     'SELECT id,record FROM entries WHERE conversation_id=? AND id>? ORDER BY id LIMIT 201',
     Number(owner.conversationId),
@@ -63,10 +160,26 @@ export function migrateWorkbenchHistory(
   let cursor = previous,
     archived = 0;
   for (const row of rows.slice(0, 200)) {
-    const entry = JSON.parse(row.record);
+    let entry: { kind?: unknown; data?: Json; model?: unknown };
+    try {
+      entry = JSON.parse(row.record);
+    } catch (err) {
+      getLogger().warn(
+        {
+          projectPath: owner.projectPath,
+          sessionId: owner.sessionId,
+          conversationId: owner.conversationId,
+          entryId: row.id,
+          err: err instanceof Error ? err.message : String(err),
+        },
+        'workbenchHistory: skipping corrupt historical entry JSON',
+      );
+      cursor = row.id;
+      continue;
+    }
     if (entry.kind === 'closure.workbench-legacy-review') {
       const existed = latestArchivedVersion(tx, owner, `legacy-review:${row.id}`);
-      archiveWorkbenchLegacyReview(tx, owner, row.id, entry.data, now);
+      archiveWorkbenchLegacyReview(tx, owner, row.id, entry.data ?? null, now);
       if (!existed) archived++;
     }
     const descriptions = (Array.isArray(entry.model) ? entry.model : [])
@@ -86,11 +199,14 @@ export function migrateWorkbenchHistory(
       const id = `legacy-approval:${row.id}`;
       if (!latestArchivedVersion(tx, owner, id)) {
         const body = JSON.stringify(descriptions, null, 2);
+        const chapterLabel = extractReadableChapterLabel(descriptions[0]);
         store.write(tx, owner.sessionId, {
           expectedVersion: 0,
           draft: {
             id,
-            title: `历史修改建议 · entry ${row.id}`,
+            title: chapterLabel
+              ? `修改建议 · ${chapterLabel} · #${row.id}`
+              : `修改建议 · #${row.id}`,
             body:
               body.length <= 1_000_000
                 ? body
@@ -107,21 +223,74 @@ export function migrateWorkbenchHistory(
     cursor = row.id;
   }
   // One snapshot per page bounds native checkpoint materialization (producer cap 32 MiB).
-  const versions = tx.allSync<{
-    archive_row_id: number;
-    run_id: string;
-    revision: number;
-    snapshot_hash: string;
-    snapshot_json: string;
-  }>(
-    'SELECT rowid AS archive_row_id,run_id,revision,snapshot_hash,snapshot_json FROM closure_pi_chapter_checkpoints WHERE project_path=? AND parent_session_id=? AND rowid>? ORDER BY rowid LIMIT 2',
-    owner.projectPath,
-    owner.sessionId,
-    checkpointCursor?.rowId ?? 0,
-  );
+  const versions = tx
+    .allSync<{
+      archive_row_id: number;
+      project_path: string;
+      run_id: string;
+      revision: number;
+      snapshot_hash: string;
+      snapshot_json: string;
+    }>(
+      'SELECT rowid AS archive_row_id,project_path,run_id,revision,snapshot_hash,snapshot_json FROM closure_pi_chapter_checkpoints WHERE parent_session_id=? AND rowid>? ORDER BY rowid',
+      owner.sessionId,
+      checkpointCursor?.rowId ?? 0,
+    )
+    .filter((v) => sameCheckpointProjectPath(v.project_path, owner.projectPath))
+    .slice(0, 2);
+  const isSupersededByLaterVerifiedAbort = (archiveRowId: number): boolean =>
+    tx
+      .allSync<{
+        project_path: string;
+        run_id: string;
+        revision: number;
+        snapshot_hash: string;
+      }>(
+        'SELECT project_path,run_id,revision,snapshot_hash FROM closure_pi_chapter_checkpoints WHERE parent_session_id=? AND binding_hash=? AND rowid>?',
+        owner.sessionId,
+        AUTHOR_ABORT_RECOVERY_BINDING_HASH,
+        archiveRowId,
+      )
+      .some(
+        (r) =>
+          sameCheckpointProjectPath(r.project_path, owner.projectPath) &&
+          isVerifiedAuthorAbortRecoveryRowInTx(tx, owner.projectPath, owner.sessionId, {
+            ...r,
+            status: 'terminal',
+            claim_id: null,
+          }),
+      );
   let nextCheckpoint = checkpointCursor;
   for (const version of versions.slice(0, 1)) {
-    const snapshot = JSON.parse(version.snapshot_json);
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(version.snapshot_json);
+    } catch (parseErr) {
+      if (!isSupersededByLaterVerifiedAbort(version.archive_row_id)) {
+        getLogger().warn(
+          {
+            projectPath: owner.projectPath,
+            sessionId: owner.sessionId,
+            runId: version.run_id,
+            revision: version.revision,
+            archiveRowId: version.archive_row_id,
+            reason: 'invalid-snapshot-json',
+            err: parseErr instanceof Error ? parseErr.message : String(parseErr),
+          },
+          'workbenchHistory: skipping corrupt historical checkpoint',
+        );
+      }
+      nextCheckpoint = {
+        rowId: version.archive_row_id,
+        runId: version.run_id,
+        revision: version.revision,
+      };
+      continue;
+    }
+    const snapshot =
+      parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)
+        ? (parsed as Record<string, unknown>)
+        : undefined;
     const ref: PiNativeChapterCheckpointRef = {
       projectPath: owner.projectPath,
       parentSessionId: owner.sessionId,
@@ -129,24 +298,41 @@ export function migrateWorkbenchHistory(
       revision: version.revision,
       snapshotHash: version.snapshot_hash,
     };
-    if (snapshot.status === 'paused') {
+    if (snapshot?.status === 'paused') {
       if (
-        snapshot.projectPath !== owner.projectPath ||
+        typeof snapshot.projectPath !== 'string' ||
+        !sameCheckpointProjectPath(snapshot.projectPath, owner.projectPath) ||
         snapshot.runId !== version.run_id ||
         canonicalJsonHash(snapshot as Json) !== version.snapshot_hash
-      )
-        throw new Error('workbench-history-checkpoint-corrupt');
+      ) {
+        if (!isSupersededByLaterVerifiedAbort(version.archive_row_id)) {
+          getLogger().warn(
+            {
+              projectPath: owner.projectPath,
+              sessionId: owner.sessionId,
+              runId: version.run_id,
+              revision: version.revision,
+              archiveRowId: version.archive_row_id,
+              reason: 'workbench-history-checkpoint-corrupt',
+            },
+            'workbenchHistory: skipping corrupt historical checkpoint',
+          );
+        }
+        nextCheckpoint = {
+          rowId: version.archive_row_id,
+          runId: version.run_id,
+          revision: version.revision,
+        };
+        continue;
+      }
       const id = `legacy-checkpoint:${canonicalJsonHash(ref as unknown as Json)}`;
       if (!latestArchivedVersion(tx, owner, id)) {
         store.write(tx, owner.sessionId, {
           expectedVersion: 0,
           draft: {
             id,
-            title: `历史写章检查点 · ${version.run_id} r${version.revision}`,
-            body:
-              version.snapshot_json.length <= 1_000_000
-                ? version.snapshot_json
-                : '原始检查点较大，请按 checkpointRefs 读取保留的原生快照。',
+            title: formatCheckpointDraftTitle(snapshot, version.revision),
+            body: formatCheckpointDraftSummary(snapshot, version.snapshot_json.length),
             status: 'unverified',
             discussionRefs: [],
             checkpointRefs: [ref],
@@ -238,11 +424,14 @@ export function archiveWorkbenchLegacyReview(
   const allowAdult = resolveWorkbenchDraftAllowAdult(owner.projectPath, owner.sessionId);
   if (!store.read(tx, ref, { allowAdult })) {
     const body = JSON.stringify(data, null, 2);
+    const chapterLabel = extractReadableChapterLabel(data);
     store.write(tx, owner.sessionId, {
       expectedVersion: 0,
       draft: {
         id,
-        title: `历史 story-sync 候选 · entry ${entryId}`,
+        title: chapterLabel
+          ? `章节同步候选 · ${chapterLabel} · #${entryId}`
+          : `章节同步候选 · #${entryId}`,
         body:
           body.length <= 1_000_000
             ? body

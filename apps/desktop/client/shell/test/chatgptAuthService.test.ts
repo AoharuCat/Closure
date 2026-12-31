@@ -3,30 +3,30 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ChatGPTActionResult, ChatGPTAuthRef, ResolvedModel } from '@closure/shared-contracts';
-import { ChatGPTStore } from '../main/auth/chatgpt/store';
-import { createChatGPTService, type ChatGPTService } from '../main/auth/chatgpt/service';
-import { ChatGPTFault } from '../main/auth/chatgpt/errors';
-import { AUTH_ORIGIN, DIRECT_SCOPE, type ChatGPTCredential } from '../main/auth/chatgpt/types';
-import { prepareChatgptPlanRegistration } from '../main/runtime/chatgptPlan/production';
+import { ChatGPTStore } from '@closure/pi-runtime-host/auth/chatgpt/store';
+import { createChatGPTService, type ChatGPTService } from '@closure/pi-runtime-host/auth/chatgpt/service';
+import { ChatGPTFault } from '@closure/pi-runtime-host/auth/chatgpt/errors';
+import { AUTH_ORIGIN, DIRECT_SCOPE, type ChatGPTCredential } from '@closure/pi-runtime-host/auth/chatgpt/types';
+import { prepareChatgptPlanRegistration } from '@closure/pi-runtime-host/runtime/chatgptPlan/production';
 import {
   registerNativeChatgptPlan,
   PLAN_MAX_OUTPUT,
-} from '../main/runtime/piDurable/chatgptPlanNative';
+} from '@closure/pi-runtime-host/runtime/piDurable/chatgptPlanNative';
 vi.mock('../main/ipc/modelGatewayIpc', () => ({
   resolveModel: () => {
     throw new Error('Configuration lookup is not used by this Main service fixture');
   },
 }));
-vi.mock('../main/ipc/configIpc', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => {
     throw new Error('Global configuration is not used by this Main service fixture');
   },
 }));
-vi.mock('../main/db/index', () => ({ closeDb: () => undefined }));
-import type { ChatGPTOAuthDriver } from '../main/auth/chatgpt/piOAuth';
+vi.mock('@closure/storage-engine/db', () => ({ closeDb: () => undefined }));
+import type { ChatGPTOAuthDriver } from '@closure/pi-runtime-host/auth/chatgpt/piOAuth';
 
 const diagnostics = vi.hoisted(() => vi.fn());
-vi.mock('../main/logger', () => ({ getLogger: () => ({ warn: diagnostics }) }));
+vi.mock('@closure/shell-core/logger', () => ({ getLogger: () => ({ warn: diagnostics }) }));
 const roots: string[] = [],
   services: ChatGPTService[] = [];
 afterEach(async () => {
@@ -1248,7 +1248,7 @@ describe('main-owned ChatGPT lifecycle', () => {
       function mark(
         phase: Phase,
         status: 'start' | 'done' | 'error',
-        diagnostic?: import('../main/auth/chatgpt/privateDirectory').PrivateAuthGuardDiagnostic,
+        diagnostic?: import('@closure/pi-runtime-host/auth/chatgpt/privateDirectory').PrivateAuthGuardDiagnostic,
       ) {
         const guard = diagnostic
           ? {
@@ -1276,8 +1276,8 @@ describe('main-owned ChatGPT lifecycle', () => {
       mkdirSync(parent);
       mark('physical-import', 'start');
       const physical = await vi.importActual<
-        typeof import('../main/auth/chatgpt/privateDirectory')
-      >('../main/auth/chatgpt/privateDirectory');
+        typeof import('@closure/pi-runtime-host/auth/chatgpt/privateDirectory')
+      >('@closure/pi-runtime-host/auth/chatgpt/privateDirectory');
       mark('physical-import', 'done');
       const createRoot = vi.fn(
         async (...args: Parameters<typeof physical.createPrivateAuthDirectoryRoot>) => {
@@ -1320,7 +1320,8 @@ describe('main-owned ChatGPT lifecycle', () => {
       const fetcher = vi.fn<typeof fetch>(async () => {
         throw new Error('network forbidden in physical storage probe');
       });
-      vi.doMock('../main/auth/chatgpt/privateDirectory', () => ({
+      vi.resetModules();
+      vi.doMock('@closure/pi-runtime-host/auth/chatgpt/privateDirectory', () => ({
         ...physical,
         createPrivateAuthDirectoryRoot: createRoot,
         securePrivateAuthDirectoryRoot: verifyRoot,
@@ -1343,12 +1344,12 @@ describe('main-owned ChatGPT lifecycle', () => {
       }));
       vi.stubGlobal('fetch', fetcher);
       let auth:
-        | ReturnType<typeof import('../main/auth/chatgpt/production').createProductionChatGPTAuth>
+        | ReturnType<typeof import('@closure/pi-runtime-host/auth/chatgpt/production').createProductionChatGPTAuth>
         | undefined;
       let awaiting: Phase = 'production-import';
       try {
         mark('production-import', 'start');
-        const { createProductionChatGPTAuth } = await import('../main/auth/chatgpt/production');
+        const { createProductionChatGPTAuth } = await import('@closure/pi-runtime-host/auth/chatgpt/production');
         mark('production-import', 'done');
         auth = createProductionChatGPTAuth(true);
         const api = auth.getService().forOwner('physical-window');

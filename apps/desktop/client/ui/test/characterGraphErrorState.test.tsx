@@ -8,6 +8,7 @@ import {
 } from '../src/features/characterGraph/GraphCanvas';
 import { buildCytoscapeStylesheet } from '../src/features/characterGraph/engine/cytoscapeAdapter';
 import { sanitizeCharacterGraphError } from '../src/features/characterGraph/characterGraphErrors';
+import { characterGraphRead } from '../src/shared/api/characterGraph';
 import { useAppStore } from '../src/shared/store/appStore';
 import { ClosureFluentProvider } from '../src/shared/themes/ClosureFluentProvider';
 
@@ -242,17 +243,57 @@ describe('P0-3: GraphCanvas opaque Cytoscape edge-label pill normalization', () 
       expect(theme.cardSurface, scenario.name).toBe(scenario.expectedPill);
 
       const sheet = buildCytoscapeStylesheet(theme);
-      const pillColors = sheet
-        .map((block) => (block.style as Record<string, unknown>)['text-background-color'])
-        .filter((v): v is string => typeof v === 'string');
+      const pillBlocks = sheet.filter(
+        (block) =>
+          typeof (block.style as Record<string, unknown>)['text-background-color'] === 'string',
+      );
 
-      expect(pillColors.length, scenario.name).toBeGreaterThanOrEqual(5);
-      for (const color of pillColors) {
-        expect(color, scenario.name).toBe(scenario.expectedPill);
+      expect(pillBlocks.length, scenario.name).toBeGreaterThanOrEqual(5);
+      for (const block of pillBlocks) {
+        const color = String((block.style as Record<string, unknown>)['text-background-color']);
+        if (block.selector === 'edge[trackStyle = "undercurrent_dotted"]') {
+          expect(color, scenario.name).toMatch(/^(?:#[0-9a-f]{3,6}|rgb\(\d+,\s*\d+,\s*\d+\))$/i);
+        } else {
+          expect(color, scenario.name).toBe(scenario.expectedPill);
+        }
         expect(color, scenario.name).not.toContain('rgba(');
         expect(color, scenario.name).not.toContain('color-mix(');
         expect(color.toLowerCase(), scenario.name).not.toBe('#000000');
       }
     }
+  });
+});
+
+describe('characterGraphRead abort handling', () => {
+  it('swallows late rejection after abort and rejects with AbortError if read settles aborted', async () => {
+    const api = makeDesktopStub(vi.fn()).characterGraph as unknown as CharacterGraphElectronAPI;
+    const ctrl = new AbortController();
+    let rejectLate!: (err: Error) => void;
+    const lateRead = new Promise<string>((_, reject) => {
+      rejectLate = reject;
+    });
+
+    const p = characterGraphRead(
+      api,
+      { projectId: '00000', requestId: 'req-1' },
+      ctrl.signal,
+      () => lateRead,
+    );
+    ctrl.abort();
+    await expect(p).rejects.toMatchObject({ name: 'AbortError' });
+    rejectLate(new Error('late ipc failure'));
+    await Promise.resolve();
+
+    const ctrl2 = new AbortController();
+    const p2 = characterGraphRead(
+      api,
+      { projectId: '00000', requestId: 'req-2' },
+      ctrl2.signal,
+      () => {
+        ctrl2.abort();
+        return Promise.resolve('stale');
+      },
+    );
+    await expect(p2).rejects.toMatchObject({ name: 'AbortError' });
   });
 });

@@ -16,12 +16,19 @@ workbench:
     sessionAbortedTitle: "Session initiale interrompue"
     sessionAborted: "Cette session a été interrompue et l’exécution initiale ne peut plus reprendre. Démarrez une nouvelle session ou relancez la rédaction."
     briefPaused: "La fiche de plan du chapitre est prête et en attente de confirmation. Poursuivez la rédaction ou révisez le plan."
+    finalReviewPaused: "La version finale de ce chapitre est prête. Relisez le texte ci-dessous puis cliquez sur « Accepter la version finale » pour l’enregistrer, ou sélectionnez un passage pour demander des modifications."
+    reviewPaused: "La chaîne d’écriture est en pause ici en attente de confirmation. Consultez le contenu ci-dessous puis choisissez de continuer ou de modifier."
     briefRevisePlaceholder: "Remarques facultatives pour modifier le plan…"
     revisePlan: "Modifier le plan"
+    researchSuspensionTitle: "En attente de validation avant rédaction"
+    researchSuspensionHint: "La vérification préalable est en pause en attente de votre réponse. Ouvrez le panneau de dialogue à droite pour confirmer et continuer."
+    openDialogue: "Ouvrir le dialogue"
+    handoffPending: "La chaîne du chapitre est en pause. Préparation de la carte de révision…"
+    pausedShownInWritingRun: "Les actions de relecture de ce chapitre sont ouvertes à gauche dans « Exécution ». Traitez-les directement là-bas."
   discussionPlanTitle: Plan de discussion
   discussionPlanChoice: Choisissez si vous souhaitez lancer ce plan de discussion. Tout changement de participants ou de tâche nécessitera un nouvel accord.
   discussionPlanUnavailable: Impossible de vérifier ce plan de discussion. Actualisez la session avant de répondre.
-  stateMenu: État de travail
+  stateMenu: "Mode de collaboration"
   stateUnknown: Chargement de l'état
   stateNew: Prêt à discuter
   stateUnavailable: État indisponible
@@ -40,7 +47,7 @@ workbench:
   allowSessionHint: "Autoriser cette action et passer en mode Exécuter pour éviter les confirmations répétées dans cette conversation"
   allowSessionAnswer: "D’accord, et passez cette conversation en mode Exécuter : {goal}"
   declineAnswer: Ne modifiez rien pour l'instant. Poursuivons la discussion.
-  requestInChat: Indiquez dans le fil ce que l'assistant doit écrire (par ex. « Appliquer le brouillon »). Dès qu'il demande confirmation, cliquez sur « Autoriser et lancer » pour passer en exécution.
+  requestInChat: "Indiquez dans le chat ce qu'il faut enregistrer (ex. « Enregistrer le brouillon »). Dès la carte affichée, cliquez sur « Autoriser et démarrer »."
   confirmPendingQuestion: "Une carte « Confirmer avant de démarrer » attend déjà ci-dessous. Cliquez sur « Autoriser et démarrer » pour passer en exécution."
   dismissHint: "Fermer l'avis"
   readFailed: État de travail indisponible. Veuillez réessayer.
@@ -127,6 +134,8 @@ workbench:
     copyHere: Copier dans cette session
     today: Aujourd'hui
     sessionPrefix: "Session {id}"
+    legacySession: "Ancien enregistrement de synchronisation"
+    roundLabel: "Tour {n}"
     ownerOwn: "Session actuelle · Modifiable"
     ownerShared: "De « {session} » · Lecture seule"
     ownerSharedWithTime: "De « {session} » · {time} · Lecture seule"
@@ -158,7 +167,7 @@ workbench:
       btnGeneral: Appliquer au projet…
       dialogTitle: Confirmer l'application du brouillon
       dialogSubtitle: "Vérifiez la destination et l'aperçu avant écriture : aucun texte ni fiche existante n'est écrasé silencieusement."
-      targetKindLabel: Destination cible
+      targetKindLabel: "Destination d'enregistrement"
       kindChapter: Manuscrit du chapitre
       kindOutline: Résumé d'épisode du plan
       kindSettingCard: Fiche d'univers
@@ -172,7 +181,7 @@ workbench:
       categoryCharacter: Personnage
       categoryProp: Objet et artefact
       categoryOrganization: Faction et organisation
-      categoryRule: Loi et règle du monde
+      categoryRule: Règle du monde
       previewCurrentLabel: Contenu actuel de la cible
       previewCurrentEmpty: (Nouvelle cible, ou aucun contenu existant)
       previewIncomingLabel: Contenu du brouillon à appliquer
@@ -434,11 +443,12 @@ workbench:
     back: Revenir à la discussion
     reread: Relire
     reading: Lecture…
-    retained: "Manuscrit conservé de l'exécution {run}"
-    paused: "Manuscrit en pause de l'exécution {run}"
-    boundary: "Lecture seule : n'atteste ni la validité actuelle des sources, ni la sauvegarde du chapitre, ni l'achèvement ou le droit de reprise."
+    retained: "Ancien brouillon en lecture seule"
+    paused: "Brouillon en lecture seule en attente de relecture"
+    boundary: "Cette vue sert uniquement à lire et vérifier : ce chapitre n'est pas encore enregistré. Utilisez « Revenir à la discussion » pour enregistrer ou modifier."
     provenance: Provenance du manuscrit
     session: Session
+    run: "ID d'exécution"
     chapter: Chapitre
     entry: Entrée de résultat native
     call: Appel d'outil
@@ -615,7 +625,7 @@ overview:
   snapshotSuccess: "Instantané enregistré"
   snapshotFailed: "Échec de l'instantané : {reason}"
   healthOk: "Projet sain"
-  healthNoRepo: "Aucun historique — initialisez la chronologie"
+  healthNoRepo: "Aucune sauvegarde de version — activer l’historique"
   healthUnsaved: "{count} modification(s) non validée(s)"
   healthError: "Échec du contrôle"
   setCover: "Définir la couverture"
@@ -623,8 +633,8 @@ overview:
   activity: "Versions et chapitres"
   noActivity: "Aucune activité"
   contractSection: "Pacte de genre"
-  contractSubtitle: "Gérez les lois du monde et les promesses clés suivies durant la planification, la rédaction et la relecture."
-  contractRulesCount: "Lois du monde {count}"
+  contractSubtitle: "Gérez les règles du monde et les promesses au lecteur de façon cohérente entre plan, rédaction et relecture."
+  contractRulesCount: "Règles du monde {count}"
   contractCommitmentsCount: "Promesses {count}"
   contractGenreTags: "Tags de genre"
   contractGenreTagsHint: "ex. : Xianxia / Urbain / Suspense / Rythmé / HE…"
@@ -634,7 +644,7 @@ overview:
   contractCommitments: "Promesses clés"
   contractCommitmentsEmpty: "Aucune promesse clé — approfondissez dans l'établi avec l'IA"
   contractWorldConstitution: "Lois du monde (Jamais)"
-  contractRulesEmpty: "Aucune loi du monde — cliquez en haut à droite pour ajouter des limites infranchissables"
+  contractRulesEmpty: "Aucune règle du monde — ajoutez ci-dessus les règles que votre récit ne brisera jamais"
   contractWorldConstitutionHint: "ex. : pas de tech moderne / pas de trahison du couple…"
   contractWorldConstitutionAdd: "Ajouter une règle"
   contractWorldConstitutionRemove: "Retirer"
@@ -663,6 +673,25 @@ overview:
   contractType_canon: "Canon"
   contractType_world: "Univers"
   contractType_cp: "Couple"
+  contractRevisionsTitle: "Historique des révisions"
+  contractRevisionsCount: "Révisions {count}"
+  contractRevisionsEmpty: "Aucune révision — notez ici pourquoi une promesse a évolué"
+  contractRevisionAddBtn: "Consigner une révision"
+  contractRevisionSupersedesLabel: "Promesse d'origine (facultatif)"
+  contractRevisionSupersedesNone: "Non liée à une promesse précise"
+  contractRevisionChapterLabel: "Chapitre d'entrée en vigueur (facultatif)"
+  contractRevisionChapterNone: "Aucun chapitre précisé"
+  contractRevisionContentLabel: "Nouvelle orientation"
+  contractRevisionContentPlaceholder: "Décrivez la promesse révisée ou la nouvelle ligne…"
+  contractRevisionReasonLabel: "Motif"
+  contractRevisionReasonPlaceholder: "Expliquez le changement (ex. : arc, rythme)…"
+  contractRevisionSaveBtn: "Enregistrer la révision"
+  contractRevisionSupersedesTag: "Remplace : {target}"
+  contractRevisionChapterTag: "À partir de {chapter}"
+  contractRevisionReasonPrefix: "Motif : {reason}"
+  contractRevisionScopeLabel: "Piste"
+  contractRevisionScopeGeneral: "Public"
+  contractRevisionScopeAdult: "Adulte uniquement"
   workingStyleSection: "Méthode de travail"
   workingStyleUnset: "Non définie (guidage standard)"
   workingStyleOutlineDepth: "Finesse du plan"
@@ -704,12 +733,12 @@ overview:
   contractCommitmentAdd: "Ajouter un engagement"
   contractCommitmentRemove: "Supprimer l’engagement"
   untitledBook: Œuvre actuelle
-  deepInquiryLeaderBtn: Combler les lacunes avec Closure
-  livingGapTreeBtn: "Aperçu des lacunes"
-  deepInquiryLeaderPrompt: Examine le plan, les fiches et l’univers de « {book} », puis guide-moi pas à pas pour combler les lacunes clés et boucles ouvertes de l’arbre des lacunes.
+  deepInquiryLeaderBtn: Chercher les lacunes avec Closure
+  livingGapTreeBtn: "Liste des points à compléter"
+  deepInquiryLeaderPrompt: "Vérifie le plan et les réglages actuels de « {book} » pour repérer les lacunes ou pistes restées ouvertes."
   philosophy:
     title: Philosophie narrative & ancre d'ouverture
-    subtitle: Fixez vos archétypes moteurs, la cadence d'ouverture, l'idée directrice, le climax cible et les lignes rouges émotionnelles pour aligner planification et rédaction.
+    subtitle: "Alignez axes créatifs, rythme d'ouverture, idée directrice, sommet visé et limites émotionnelles sur tout le livre."
     expand: Déplier
     collapse: Replier
     clearSelection: Effacer
@@ -721,8 +750,8 @@ overview:
     archetype_plot_drive_desc: Entraîner l'intérêt par une chaîne causale logique mêlant asymétrie d'information, avantage tactique et gain par l'action.
     archetype_plot_drive_ops: "Moteur d'intrigue : Honorer l'attente par l'écart d'information, l'échange d'atouts et le renversement de situation, sans mélodrame creux ni monologues forcés."
     archetype_emotion_drive: Moteur émotionnel
-    archetype_emotion_drive_desc: Fixer d'abord la courbe émotionnelle de la retenue à la catharsis et les lignes rouges, puis déduire conflits et avantages.
-    archetype_emotion_drive_ops: "Moteur émotionnel : Accumuler la pression avant de relâcher et tenir les lignes rouges ; décor et écarts d'information servent les pics d'émotion."
+    archetype_emotion_drive_desc: "Fixez d'abord l'arc tension-soulagement et les limites émotionnelles, puis déduisez le conflit."
+    archetype_emotion_drive_ops: "Porté par l'émotion : montez la pression avant de relâcher et respectez les limites émotionnelles ; le lore sert l'émotion."
     archetype_target_climax: Climax cible
     archetype_target_climax_desc: Verrouiller d'abord la grande scène culminante marquante, puis remonter par proximité l'instant d'avant, celui d'après et l'amorce.
     archetype_target_climax_ops: "Climax cible : Rayonner cercle par cercle depuis les instants collés au climax ; doter décors, objets et personnages de fonctions multiples."
@@ -752,7 +781,7 @@ overview:
     controllingIdeaPlaceholder: La proposition causale en une phrase que tout le récit met à l'épreuve ou interroge…
     targetClimaxAnchorLabel: Cible de climax
     targetClimaxAnchorPlaceholder: La grande scène ultime, révélation d'identité ou confrontation fatidique vers laquelle tout converge…
-    emotionalRedlineLabel: Ligne rouge émotionnelle
+    emotionalRedlineLabel: Limite émotionnelle
     emotionalRedlinePlaceholder: Limites de confiance envers le lecteur à ne jamais franchir (trahison gratuite, incohérence forcée…)…
     expressionLightSourceLabel: Source lumineuse d'expression
     volumeMixNotesLabel: Notes de dosage par tome
@@ -786,30 +815,117 @@ overview:
       secondaryBadge: "Secondaire"
       opsLabel: "Repères d'écriture de l'école active"
       refPrefix: "Réf. : {ref}"
-      daily_bond_charm_name: "Lueur quotidienne & réserve comique"
-      daily_bond_charm_ref: "Blue Archive"
-      daily_bond_charm_focus: "Faites monter l'émotion par des boucles comiques, des repères visuels nets et un soutien discret au quotidien."
-      daily_bond_charm_ops: "Lueur quotidienne & réserve comique : ancrez routines et travers attachants avant tout drame ; évitez la douleur sans préparation."
-      mythic_curse_bond_name: "Souhait mythique & malédiction épique"
-      mythic_curse_bond_ref: "Type-Moon / FGO"
+      daily_bond_charm_name: "Comédie du quotidien & liens chaleureux"
+      daily_bond_charm_ref: "Tranche de vie & light novels de groupe"
+      daily_bond_charm_focus: "Créez l'attachement peu à peu via un quotidien vivant, des habitudes mémorables et de petites attentions."
+      daily_bond_charm_ops: "Comédie du quotidien & liens chaleureux : installez des scènes quotidiennes et de petits travers avant les grands tournants."
+      mythic_curse_bond_name: "Serment du destin & épopée tragique"
+      mythic_curse_bond_ref: "Fantasy épique & sagas héroïques"
       mythic_curse_bond_focus: "Liez un vœu héroïque inachevé à une malédiction permanente et révélez le divin par une faille humaine."
-      mythic_curse_bond_ops: "Souhait mythique & malédiction épique : chaque idéal a son prix ; gardez une fissure humaine et une sortie qui résonne."
-      structural_wound_dossier_name: "Blessure sociale & profil sobre"
-      structural_wound_dossier_ref: "Arknights"
+      mythic_curse_bond_ops: "Serment du destin & épopée tragique : chaque conviction a un prix ; gardez une faille humaine et soignez la sortie."
+      structural_wound_dossier_name: "Contexte social & portrait retenu"
+      structural_wound_dossier_ref: "Polar de groupe & dossiers réalistes"
       structural_wound_dossier_focus: "Accordez le coût du pouvoir aux blessures systémiques et laissez place au non-dit par les regards et les objets."
-      structural_wound_dossier_ops: "Blessure sociale & profil sobre : enracinez la voix dans une position sociale et un agenda propre ; préférez l'ellipse à l'exposé omniscient."
-      catharsis_contrast_stage_name: "Chute de contraste & moment de grâce"
-      catharsis_contrast_stage_ref: "HoYoverse / Shaoji"
+      structural_wound_dossier_ops: "Contexte social & portrait retenu : ancrez la voix dans le statut social et des objectifs propres ; privilégiez le sous-entendu."
+      catharsis_contrast_stage_name: "Contraste intérieur & moment fort"
+      catharsis_contrast_stage_ref: "Retournements forts & arcs de personnage"
       catharsis_contrast_stage_focus: "Distillez l'écart entre surface et vérité avant d'embraser la scène phare par des actes coûteux."
-      catharsis_contrast_stage_ops: "Chute de contraste & moment de grâce : dosez les indices couche par couche ; prouvez les titres par l'action sans absolution facile."
-      toxic_defense_surgery_name: "Défense toxique & chirurgie sombre"
-      toxic_defense_surgery_ref: "Limbus Company"
+      catharsis_contrast_stage_ops: "Contraste intérieur & moment fort : dosez les indices avant l'apogée ; prouvez par les actes plutôt que par les louanges."
+      toxic_defense_surgery_name: "Défenses intérieures & réalisme sombre"
+      toxic_defense_surgery_ref: "Réalisme psychologique & drame sombre"
       toxic_defense_surgery_focus: "Disséquez les armures nocives où la qualité devient cage, en acceptant les aspérités et les rechutes."
-      toxic_defense_surgery_ops: "Défense toxique & chirurgie sombre : préservez la rudesse initiale et les reculs ; fissurez l'illusion par la crise, jamais par un sermon."
-      classic_dramatic_web_name: "Dramaturgie classique & toile chorale"
-      classic_dramatic_web_ref: "Sanderson / Truby / Weiland / shonen"
+      toxic_defense_surgery_ops: "Défenses intérieures & réalisme sombre : conservez les aspérités et rechutes initiales ; la façade cède sous pression extrême."
+      classic_dramatic_web_name: "Dramaturgie classique & réseau de groupe"
+      classic_dramatic_web_ref: "Théorie classique du récit et du scénario"
       classic_dramatic_web_focus: "Équilibrez sympathie, initiative et compétence tout en séparant défauts évolutifs et limites permanentes."
-      classic_dramatic_web_ops: "Dramaturgie classique & toile chorale : séparez défaut et handicap fixe, et tissez une tension réelle entre personnages secondaires."
+      classic_dramatic_web_ops: "Dramaturgie classique & réseau de groupe : séparez défauts et limites durables, et donnez aux seconds rôles des liens indépendants."
+    taste:
+      title: "Préférences et limites"
+      subtitle: "Notez ce que vous aimez développer, le rythme des transitions et vos lignes rouges. Par défaut, l’équilibre reste neutre."
+      countBadge: "{count} éléments"
+      pendingConfirmBadge: "{count} à confirmer"
+      orientationLabel: "Orientation d’écriture"
+      orientation_commercial: "Feuilleton commercial"
+      orientation_living_human_default: "Voix vivante (Défaut)"
+      orientation_expressive: "Expressive"
+      originDriveLabel: "Étincelle centrale"
+      originDrivePlaceholder: "Quel élément ou quelle scène vous donne envie d’écrire ce livre ?"
+      bridgeLabel: "Chapitres de transition"
+      bridge_crisp_skip: "Ellipse nette"
+      bridge_balanced: "Équilibré"
+      bridge_atmospheric_slow: "Atmosphère posée"
+      dualClimaxLabel: "Choix par défaut pour double enjeu"
+      dualClimaxHint: "Décidé sur le moment par défaut ; modifiable d’avance à tout moment."
+      dualClimax_undecided: "Décider le moment venu (Défaut)"
+      dualClimax_split_beats: "Temps séparés dans le chapitre"
+      dualClimax_two_chapter_relay: "Relais sur deux chapitres"
+      dualClimax_intertwined: "Entrelacé"
+      obsessionsLabel: "Préférences majeures"
+      cadence_signature_constant: "Signature constante"
+      cadence_opportunistic_treat: "Touche ponctuelle"
+      cadence_pinned_climax: "Réservé aux temps forts"
+      inferredBadge: "À confirmer"
+      confirmBtn: "Confirmer"
+      dismissAria: "Retirer la préférence « {title} »"
+      obsessionTitlePlaceholder: "Un motif que vous aimez retrouver…"
+      obsessionMotivePlaceholder: "Pourquoi cela compte (optionnel)…"
+      addObsessionBtn: "Ajouter"
+      taboosLabel: "Limites créatives"
+      removeTabooAria: "Supprimer la limite « {title} »"
+      tabooTitlePlaceholder: "Ce que le récit ne doit jamais cautionner…"
+      tabooDescPlaceholder: "Précisions (optionnel)…"
+      addTabooBtn: "Ajouter une limite"
+      expandDetails: "Ajuster"
+      collapseDetails: "Masquer les détails"
+      kindLabel: "Catégorie"
+      kind_custom: "Personnalisée"
+      kindCustomPlaceholder: "Libellé court, ex. : dialogue sous la pluie"
+      kind_sensory_object_gaze: "Objets et détails sensoriels"
+      kind_character_favoritism_comedy: "Favoritisme et comédie"
+      kind_philosophical_digression: "Digressions réflexives"
+      kind_relationship_afterglow: "Résonance relationnelle"
+      kind_formal_stylistic_quirk: "Tics de style assumés"
+      kind_contrast_catharsis: "Contraste et catharsis"
+      targetEntitiesLabel: "Personnages ou fiches liés"
+      targetEntitiesEmpty: "Aucune fiche de personnage ou de décor disponible"
+      targetEntitiesPlaceholder: "Lier un personnage ou une fiche…"
+      removeEntityAria: "Retirer le lien « {name} »"
+      anchorKeywordsLabel: "Mots-clés déclencheurs"
+      anchorKeywordsPlaceholder: "Saisissez un mot, Entrée ou virgule"
+      anchorKeywordsAddBtn: "Ajouter"
+      removeKeywordAria: "Retirer le mot-clé « {keyword} »"
+      relaxHintsLabel: "Tolérances de répétition"
+      relaxHintsPlaceholder: "ex. : autoriser les rappels de la montre"
+      relaxHintsAddBtn: "Ajouter"
+      removeRelaxHintAria: "Retirer la note « {hint} »"
+      ratingScopeLabel: "Piste"
+      ratingScope_general: "Public"
+      ratingScope_adult_only: "Adulte uniquement"
+      enforcementLabel: "Traitement"
+      enforcement_hard_on_endorsement: "Bloquer seulement si le texte cautionne cette limite ; autorisé en dialogue d'antagoniste ou en amorce."
+  societyEcology:
+    title: Société et écologie
+    subtitle: Définissez l’ordre politique, les strates sociales, les métiers courants et les monnaies du monde
+    expand: Déplier
+    collapse: Réduire
+    addBtn: Ajouter
+    removeBtn: Retirer
+    empty: Non renseigné
+    hierarchyBadge: Strates {count}
+    professionsBadge: Métiers {count}
+    currenciesBadge: Monnaies {count}
+    powerRegimeLabel: Régime et ordre du pouvoir
+    powerRegimeHint: "Décrivez la gouvernance : domaines de sectes, empire centralisé, conseils de cités ou conglomérats"
+    powerRegimePlaceholder: "Ex. : Empire provincial cogouverné avec les grandes maisons locales"
+    hierarchyLabel: Hiérarchie sociale
+    hierarchyHint: Ajoutez les principales classes ou rangs sociaux du haut vers le bas
+    hierarchyPlaceholder: "Ex. : Anciens du conseil, disciples internes, serviteurs externes"
+    professionsLabel: Métiers et corporations
+    professionsHint: Listez les métiers courants, activités annexes ou corporations propres à cet univers
+    professionsPlaceholder: "Ex. : Apothicaire, graveur de runes, courtier du marché noir"
+    currenciesLabel: Monnaies et ressources clés
+    currenciesHint: Indiquez la monnaie courante, les devises rares ou les ressources stratégiques
+    currenciesPlaceholder: "Ex. : Pierres spirituelles mineures, billets d’argent, points de mérite"
 outline:
   characters: "Portraits des personnages"
   charactersPlaceholder: "Décrivez l'histoire, le caractère et les motivations des rôles principaux..."
@@ -849,7 +965,7 @@ outline:
   estimatedChapters: "Chapitres estimés"
   auxiliaryHint: "Notes rapides liées au plan : ni indexées ni transmises au rédacteur IA. Créez des fiches d'univers officielles pour les personnages et lieux afin de les injecter dans la base de connaissances."
   aiPolish: "Peaufiner avec l'IA"
-  polishFieldMessage: "Veuillez peaufiner le champ « {field} » du plan : sa valeur actuelle est « {value} ». Proposez une formulation plus juste et percutante et enregistrez-la via outline_update."
+  polishFieldMessage: "Améliore le champ de plan « {field} » (valeur actuelle : « {value} »). Propose une formulation plus nette et enregistre-la."
   actualScenes: "{count} scènes"
   phaseEpisodes: "Épisodes de ce volume"
   episodeCount: "{count} ép."
@@ -921,7 +1037,7 @@ creative:
     unlock: "Déverrouiller le champ"
     lastModified: "Dernière modif : {source}"
     sourceUser: "Édition manuelle"
-    sourceAgent: "Appliqué par l'IA"
+    sourceAgent: "Enregistré par l'IA"
     sourceImported: "Importé"
     sourceSync: "Synchronisé"
     syncFailed: "Échec d'enregistrement de « {field} » : {reason}"
@@ -1001,6 +1117,16 @@ editor:
   unsaved: "Modifications non enregistrées"
   closeTab: "Fermer {name}"
   openFiles: "Fichiers ouverts"
+  mdLock:
+    toolbarAriaLabel: Barre de verrouillage de sections
+    lockSelection: Verrouiller la sélection
+    unlockSelection: Déverrouiller
+    lockHint: Protégez le passage sélectionné afin que l’IA ne le modifie pas
+    unlockHint: Retire le verrou de ce passage
+    lockedCount: "{count} verrouillé(s)"
+    emptySelectionHint: Sélectionnez d’abord un passage à verrouiller
+    lockedToast: Passage verrouillé ; l’IA ne le réécrira pas
+    unlockedToast: Passage déverrouillé
 
 # ── deepCreative ──
 deepCreative:
@@ -1057,7 +1183,7 @@ deepCreative:
     applyResultTitle: "Dernier résultat d'application"
     applyAgg:
       applied: "Toutes les cibles ont été appliquées (accusés détaillés ci-dessous)."
-      partially_applied: "Application partielle : les cibles réussies sont actées ; seules les cibles en suspens nécessitent une nouvelle proposition/approbation."
+      partially_applied: "Application partielle — les reçus réussis sont conservés ; seules les cibles ouvertes demandent une nouvelle proposition."
       waiting: "Occurrence(s) en suspens : {reason}"
       rejected: "Refus global : {reason}"
     replayedNote: "(rejeu idempotent du résultat validé — zéro nouvel effet)"
@@ -1097,7 +1223,7 @@ deepCreative:
       newTabBtn: "Nouveau"
       shadowSlots: "Branches {used}/{max}"
       shadowSlotsTooltip: "Emplacements de branches fantômes actifs : {used}/{max}. Une fois plein, fusionnez ou abandonnez les branches terminées, ou passez en mode recherche lecture seule."
-    lampAwaitingAuthor: "Décision requise"
+    lampAwaitingAuthor: "En attente de confirmation"
     lampRunning: "Experts en collaboration"
     lampRunningPartialError: "En cours · {failed}/{total} en erreur"
     lampRetrying: "Nouvel essai auto ({count})"
@@ -1116,9 +1242,9 @@ deepCreative:
     retryErrorCardsFailed: "Échec de la relance des experts en erreur : {reason}"
     leaseUnhealthyBanner: "La connexion d'exploration a été interrompue ou ne répond plus. Cliquez sur Reprendre pour récupérer les experts inachevés."
     awaitingBanner:
-      disposeBody: "Enquête en pause à l'étape ⑤ : {count} point(s) clé(s) attendent votre arbitrage avant de générer les pistes et le rapport final."
-      disposeAction: "Arbitrer"
-      disposeLocateAction: "Voir en attente"
+      disposeBody: "Analyse en pause à l'étape ⑤ : {count} point(s) clé(s) attendent votre confirmation avant les routes et le rapport."
+      disposeAction: "Confirmer maintenant"
+      disposeLocateAction: "Aller aux points ouverts"
       divergenceBody: "Enquête en pause à l'étape ⑥ : {count} piste(s) prête(s). Choisissez une direction pour produire le rapport final."
       divergenceAction: "Choisir la piste"
       planBody: "Le plan d'enquête est prêt. Validez-le pour lancer les experts en parallèle."
@@ -1148,11 +1274,11 @@ deepCreative:
       dag: "Graphe d'exploration"
       sisters: "Flux des expertes"
       contradictions: "Arbitrage des conflits"
-      divergence: "Choix de voie"
-      report: "Rapport double style et application"
-      pendingRulingBadge: "À arbitrer {count}"
+      divergence: "Choix de route"
+      report: "Double rapport & enregistrement"
+      pendingRulingBadge: "En attente {count}"
       pendingRouteBadge: "Piste requise"
-      ruledRouteBadge: "Validée"
+      ruledRouteBadge: "Confirmé"
     scenarios:
       sectionTitle: "Choisissez un scénario pour réunir votre brigade d'experts"
       sectionSubtitle: "Sélectionnez un scénario adapté pour préconfigurer experts, questions guides et garde-fous de bail dynamique"
@@ -1166,9 +1292,9 @@ deepCreative:
       plotForkTitle: "Bifurcations d'intrigue et effet papillon"
       plotForkDesc: "Comparer tension dramatique, coût des jalons et réactions en chaîne entre plusieurs branches"
       branchALabel: "Hypothèse Branche A"
-      branchAPlaceholder: "ex. : Lin Xue dévoile l'imposture sur-le-champ, déclenchant la scission de la secte…"
+      branchAPlaceholder: "ex. Xu Zhao dévoile aussitôt le déguisement et provoque la rupture…"
       branchBLabel: "Hypothèse Branche B"
-      branchBPlaceholder: "ex. : Lin Xue rassemble des preuves en secret pour renverser le tournoi…"
+      branchBPlaceholder: "ex. Xu Zhao rassemble des preuves en secret pour frapper au tournoi…"
       deepReadTitle: "Lecture analytique et étude de style"
       deepReadDesc: "Lecture approfondie en 8 étapes ancrée à la page d'œuvres de référence et bibles d'univers"
       deepReadPickerHint: "Sélectionnez des documents du projet pour entrer dans l'atelier de lecture en 8 gestes"
@@ -1176,13 +1302,13 @@ deepCreative:
       continuityTitle: "Audit de continuité et anti-trous de scénario"
       continuityDesc: "Détecte les vraies incohérences par chapitre et point de vue tout en préservant la tension dramatique"
       worldSandboxTitle: "Wargame multi-factions en bac à sable"
-      worldSandboxDesc: "3 à 5 acteurs agissent sur plusieurs tours sous stricte isolation cognitive pour générer des plans sous-jacents adoptables"
+      worldSandboxDesc: "3 à 5 personnages clés délibèrent sur plusieurs tours avec un savoir limité pour proposer des plans adoptables"
       continuityWholeBook: "Audit livre entier"
       continuityScoped: "Jusqu'au chapitre · garde anti-spoiler POV"
       asOfEpisodeLabel: "Jusqu'à l'ID d'épisode"
       asOfEpisodePlaceholder: "ex. : ep-12"
       povCharacterLabel: "Personnage POV"
-      povCharacterPlaceholder: "ex. : Lin Xue (vérifie uniquement ce que sait ce personnage)"
+      povCharacterPlaceholder: "ex. Xu Zhao (vérifier uniquement ce qu'il sait)"
       charALabel: "Personnage principal A"
       charAPlaceholder: "Sélectionnez ou saisissez le personnage A…"
       charBLabel: "Personnage opposé B"
@@ -1207,11 +1333,11 @@ deepCreative:
       scaleLabel: "Ampleur de l'exploration"
       scaleLightDesc: "Profondeur 1 · 2 experts parallèles · bail dynamique sans blocage dur"
       scaleStandardDesc: "Profondeur 2 · 3 experts parallèles + revue indépendante · bail dynamique"
-      scaleDeepDesc: "Profondeur 3 · 4 experts parallèles + double vérification · validation auteur du plan"
+      scaleDeepDesc: "Profondeur 3 · 4 experts en parallèle + double vérification · confirmation avant lancement"
       advancedTitle: "Orchestration avancée et garde-fous de bail"
       depthLabel: "Profondeur du graphe (1–3)"
       sisterParallelLabel: "Plafond d'experts parallèles (1–6)"
-      planApprovalLabel: "Faire une pause pour mon accord après planification avant d'envoyer les fiches"
+      planApprovalLabel: "Mettre en pause après le plan pour confirmer avant d'envoyer les cartes"
       unlimitedLeaseLabel: "Bail dynamique à la demande (aucun plafond dur, évite les blocages à 240k)"
       unlimitedLeaseHint: "Décompte les requêtes réellement achevées sans échec anticipé sur réservation statique"
       softCeilingTokensLabel: "Seuil souple de garde-fou (jetons)"
@@ -1228,7 +1354,7 @@ deepCreative:
     scaleLight: "Éclairage rapide"
     scaleStandard: "Exploration standard (Recommandée)"
     scaleDeep: "Audit long cours"
-    leaseBarUsage: "{tokens} jetons réglés · Boucle {round} · {sisters} expertes actives"
+    leaseBarUsage: "{tokens} jetons réglés · Vérification {round} · {sisters} experts actifs"
     leaseHotTuneBtn: "Ajuster le bail / Passer en illimité"
     leaseHealthy: "Progression fluide"
     leaseDeepReading: "Lecture analytique approfondie en cours"
@@ -1253,7 +1379,7 @@ deepCreative:
       phaseRedTeam: "④ Revue indépendante"
       phaseDispose: "⑤ Traitement des écarts"
       phaseDivergence: "⑥ Choix de voie"
-      phaseDecision: "⑥ Décision de l'auteur"
+      phaseDecision: "⑥ Confirmation auteur"
       phaseReport: "⑦ Rapport final"
       edgeDependsOn: "Dépend de"
       edgeFork: "Bifurcation"
@@ -1264,7 +1390,7 @@ deepCreative:
       coverageGap: "Lacune de preuve à combler"
       emptyNodes: "Construction du graphe d'exploration…"
       nodeDepthBadge: "L{depth}"
-      nodeBlockedBadge: "À arbitrer · Ouvrir"
+      nodeBlockedBadge: "À confirmer · Examiner"
       nodeClickJumpHint: "Cliquer pour ouvrir : {target}"
       nodeErrorBadge: "Erreur · {reason}"
       nodePartialErrorBadge: "{failed} en erreur · {reason}"
@@ -1278,7 +1404,7 @@ deepCreative:
       nodeNoCardsFallback: "Aucune fiche dédiée sur ce nœud ; affichage de tous les résultats experts."
       selectSecondCard: "Comparer une fiche"
       sealBadge: "Scellé · {sha}"
-      sealTooltip: "SHA-256 : {sha} · Chemin : {path}"
+      sealTooltip: "Empreinte : {sha} · Chemin enregistré : {path}"
       locateInTree: "Localiser le fichier"
       toolTraceTitle: "Trace de recherche et vérification"
       readonlyBanner: "Instantané finalisé protégé (lecture seule)"
@@ -1346,12 +1472,12 @@ deepCreative:
     consultTitle: "Poursuivre l'échange en lecture seule (branche R40 immuable — fiche d'origine intacte)"
     consultPromoteFork: "Promouvoir en nœud de bifurcation (Fork)"
     contradiction:
-      sectionTitle: "Tri en 4 catégories des contradictions (Équipe rouge)"
+      sectionTitle: "Revue des contradictions en 4 catégories"
       emptyHint: "Aucune contradiction nécessitant un arbitrage n'a été relevée ce tour-ci."
       filterAll: "Tout ({count})"
       claimALabel: "Canon / Passage antérieur A"
       claimBLabel: "Nouveau constat / Passage B"
-      rulingRecorded: "Arbitré : {disposition}"
+      rulingRecorded: "Confirmé : {disposition}"
       rulingNotePlaceholder: "Note d'arbitrage (optionnelle)…"
       factError: "Erreur factuelle de continuité · À corriger"
       dramaticTension: "Tension dramatique structurelle · À protéger"
@@ -1369,24 +1495,24 @@ deepCreative:
       actionKeepBlankDesc: "Garder volontairement ouvert pour les indices futurs et lectures multiples"
       actionEscalate: "Différer et poursuivre"
       actionEscalateDesc: "Débloquer la suite et reporter la décision finale à la révision du volume"
-      blockingGroupTitle: "À arbitrer par vous ({count})"
+      blockingGroupTitle: "Confirmation requise ({count})"
       blockingGroupGuide: "L'enquête est en pause sur {count} arbitrage(s) clé(s). Choisissez chaque traitement puis confirmez pour reprendre."
-      blockingBadge: "Bloquant · À arbitrer"
+      blockingBadge: "Bloquant · En attente"
       autoGroupHeader: "Traités par défaut ({count}) · Ignorable ou déplier pour modifier"
       autoProposedBadge: "Défaut IA : {disposition}"
       stagedOverrideBadge: "Modifié : {disposition}"
       expandOrOverrideBtn: "Détails / Modifier"
       collapseDetailBtn: "Réduire"
       cancelOverrideBtn: "Réinitialiser"
-      ruledGroupHeader: "Déjà arbitrés ({count})"
+      ruledGroupHeader: "Confirmés ({count})"
       editRulingBtn: "Modifier"
       commonChoiceTag: "Choix courant"
       aiProposedTag: "Défaut IA"
       secondaryActionsLabel: "Autres options"
-      confirmBarProgress: "{resolved}/{total} point(s) bloquant(s) choisi(s)"
-      confirmBarProgressWithOverrides: "{resolved}/{total} choisi(s) · {overrides} ajustement(s)"
+      confirmBarProgress: "{resolved}/{total} point(s) sélectionné(s)"
+      confirmBarProgressWithOverrides: "{resolved}/{total} sélectionné(s) · {overrides} modifié(s)"
       confirmBarStagedOverrides: "{count} modification(s) en attente"
-      confirmAndContinueBtn: "Confirmer et poursuivre"
+      confirmAndContinueBtn: "Confirmer et continuer"
       confirmingAndContinuingBtn: "Envoi et reprise…"
       saveAndRefreshReportBtn: "Enregistrer et actualiser"
       saveRulingChangesBtn: "Enregistrer les décisions"
@@ -1397,47 +1523,47 @@ deepCreative:
       domainUnspokenSubtext: "Sous-texte non dit"
       domainAuthorHiddenTruth: "Vérité cachée de l'auteur"
     divergence:
-      sectionTitle: "Arbitrage des bifurcations d'intrigue et d'univers"
+      sectionTitle: "Confirmation de la route d'intrigue"
       emptyTitle: "Aucune piste à choisir"
       emptyHint: "La piste actuelle est nette : aucune bifurcation à trancher."
-      blockedByContradictionsTitle: "Arbitrez d'abord les contradictions"
+      blockedByContradictionsTitle: "Confirmez d'abord les contradictions bloquantes"
       blockedByContradictionsDesc: "Terminez les {count} arbitrage(s) de l'étape ⑤ pour générer automatiquement les pistes."
       goToContradictionsBtn: "Aller aux contradictions"
       runningEmptyTitle: "Pistes non encore générées"
       runningEmptyDesc: "L'enquête est en cours. Les pistes apparaîtront après l'analyse et la vérification."
       recommendedBadge: "Recommandée"
       affectedChapters: "Portée estimée : {hint}"
-      notePlaceholder: "Ajoutez vos consignes de synthèse ou notes (optionnel)…"
-      submitDecisionBtn: "Valider les voies choisies ({count})"
-      submittingDecisionBtn: "Enregistrement…"
-      ruledBadge: "Validée"
+      notePlaceholder: "Ajoutez vos idées de synthèse ou notes (optionnel)…"
+      submitDecisionBtn: "Confirmer la route choisie ({count})"
+      submittingDecisionBtn: "Envoi de la confirmation…"
+      ruledBadge: "Confirmé"
       selectAtLeastOneHint: "Sélectionnez au moins une voie ou saisissez une note avant de valider."
-      submitNoteOnlyBtn: "Valider avec la note"
-      updateDecisionBtn: "Mettre à jour ({count})"
+      submitNoteOnlyBtn: "Confirmer avec la note"
+      updateDecisionBtn: "Mettre à jour la route ({count})"
       updateNoteOnlyBtn: "Mettre à jour la note"
-      updatingDecisionBtn: "Mise à jour…"
-      alreadyRuledBtn: "Voie déjà validée"
-      resetDraftBtn: "Rétablir le choix"
-      editHintAfterRuled: "Pour modifier votre choix, ajustez les voies ou la note ci-dessus puis mettez à jour."
-      ruledSummaryTitle: "Voie validée"
+      updatingDecisionBtn: "Mise à jour de la sélection…"
+      alreadyRuledBtn: "Route confirmée"
+      resetDraftBtn: "Réinitialiser la sélection"
+      editHintAfterRuled: "Pour changer, modifiez les routes ou la note ci-dessus puis confirmez à nouveau."
+      ruledSummaryTitle: "Route confirmée"
       ruledSummaryRoutes: "Direction retenue : {routes}"
-      ruledSummaryNoteOnly: "Poursuite selon votre note d'orientation"
-      savedResumedTitle: "Validé — enquête reprise"
+      ruledSummaryNoteOnly: "Selon votre note et direction"
+      savedResumedTitle: "Confirmé — analyse reprise"
       savedResumedBody: "Votre voie est active. L'équipe a repris l'analyse et mettra à jour le rapport."
       savedRunningTitle: "Direction appliquée"
       savedRunningBody: "Votre choix a été injecté dans l'enquête en cours pour la suite et le rapport final."
       savedCompletedTitle: "Résultats mis à jour"
-      savedCompletedBody: "Le rapport et les propositions de modification ont été actualisés selon votre choix."
+      savedCompletedBody: "Le rapport et les propositions ont été actualisés. Examinez-les et appliquez-les ensuite."
       savedBlockedByContradictionsBody: "Votre choix est enregistré, mais des contradictions restent à arbitrer avant de reprendre."
-      savedGenericTitle: "Choix de voie enregistré"
-      savedGenericBody: "Votre sélection et votre note sont enregistrées. Consultez la progression de l'enquête."
+      savedGenericTitle: "Choix de route enregistré"
+      savedGenericBody: "Votre sélection et votre note sont enregistrées. Consultez la progression pour suivre l'avancement."
       goToProgressBtn: "Voir la progression"
       goToReportBtn: "Voir le rapport"
-      submitFailedError: "Échec de l'enregistrement : {reason}"
+      submitFailedError: "Échec de la confirmation : {reason}"
     report:
       styleStoryBible: "Bible du récit (prête à écrire)"
       styleAuditDossier: "Dossier d'audit (registre de preuves)"
-      emptyReport: "Le rapport double style sera généré une fois la double vérification terminée."
+      emptyReport: "Le double rapport sera assemblé dès la fin des deux passages de vérification."
       sourcesTableTitle: "Registre anti-hallucination SOURCES.md (PageIndex mécanique)"
       stageApplyBtn: "Extraire les candidats et préparer l'application"
       stagingApplyBtn: "Extraction des modifications candidates…"
@@ -1460,15 +1586,15 @@ deepCreative:
       stageErrorsHeading: "Erreurs et blocages ({count})"
       stageEmptyOutcome: "Aucune cible ni candidat applicable retourné (0 écriture)."
       stageUnknownFailure: "Aucun accusé d'exécution valide reçu du backend."
-      approvedAppliedBadge: "Approuvé et écrit · Rapport d'exécution"
+      approvedAppliedBadge: "Approuvé et enregistré · Rapport"
       landingReportToggleShow: "Afficher le rapport d'exécution"
       landingReportToggleHide: "Masquer le rapport d'exécution"
       landingReportSnapshotLabel: "ID d'instantané"
-      landingReportAppliedAtLabel: "Horodatage d'écriture"
+      landingReportAppliedAtLabel: "Enregistré le"
       landingReportLockPolicyLabel: "Politique de verrou"
       landingReportFilePathLabel: "Chemin de fiche archivé"
       landingReportDecisionIdLabel: "ID de décision narrative"
-      landingReportDomainsHeading: "Domaines autoritatifs appliqués ({count})"
+      landingReportDomainsHeading: "Domaines enregistrés ({count})"
       landingReportDiffHeading: "Résumé des changements"
       landingReportSkippedHeading: "Éléments verrouillés ignorés ({count})"
       landingReportErrorsHeading: "Erreurs d'exécution ({count})"
@@ -1488,11 +1614,33 @@ deepCreative:
     readWorkspace:
       sessionListTitle: "Sessions de lecture"
       newSessionTitle: "Nouvelle lecture profonde"
-      selectDocsLabel: "Choisir les documents à étudier"
-      noMaterialsHint: "Aucun fichier dans materials/ ; vous pouvez aussi saisir directement un ID de document."
-      focusPromptPlaceholder: "Axe d'étude optionnel : technique narrative, rythme ou question d'univers…"
-      startReadingBtn: "Démarrer la lecture double volet"
+      selectDocsLabel: "Choisir les documents à lire"
+      dropzoneTitle: "Déposez des fichiers ici ou choisissez-les sur l'ordinateur"
+      dropzoneCompactTitle: "Déposez ou ajoutez des fichiers"
+      dropzoneActive: "Relâchez pour importer et sélectionner"
+      dropzoneHint: "Compatible PDF, DOCX, TXT, MD, EPUB, sous-titres et plus"
+      pickFilesBtn: "Choisir sur l'ordinateur"
+      importingFiles: "Importation des fichiers…"
+      importPartialWarning: "Certains fichiers n'ont pas été importés ({count}) : {names}"
+      importFailed: "Échec de l'importation : {message}"
+      emptyDocsHint: "Aucun document lisible pour l'instant. Déposez un fichier ici ou sélectionnez-en un sur votre ordinateur."
+      focusPromptLabel: "Angle de lecture (optionnel)"
+      focusPromptPlaceholder: "Technique narrative, rythme ou question d'univers à analyser…"
+      startReadingBtn: "Démarrer la lecture approfondie"
       startingReadingBtn: "Chargement du texte source et de l'index…"
+      autoSyncHint: "Les premiers résultats de lecture sont automatiquement synchronisés avec la discussion. Vous pouvez aussi déposer des fichiers directement dans le chat."
+      autoSessionTitle: "Lecture « {title} »"
+      sourceProjectMaterial: "Projet"
+      sourceGlobalMaterial: "Global"
+      sourceInbox: "Boîte de réception"
+      sourceResearch: "Recherche"
+      sourceReference: "Référence"
+      sourceMineru: "Analysé"
+      pageCountLabel: "{count} p."
+      syncToChatBtn: "Synchroniser vers le chat"
+      syncingToChatBtn: "Synchronisation…"
+      syncedToChatBtn: "Synchronisé"
+      syncToChatFailed: "Échec de la synchronisation vers le chat : {message}"
       deleteSessionTitle: "Supprimer la session de lecture approfondie"
       deleteSessionMessage: "Supprimer la session de lecture « {title} » et ses notes générées ? Elles seront déplacées dans la corbeille sans toucher aux documents sources."
       deleteSessionAria: "Supprimer la session de lecture « {title} »"
@@ -1502,6 +1650,7 @@ deepCreative:
       physicalPageLabel: "Phys. p.{page}"
       printedPageLabel: "Impr. p.{page}"
       jumpBtn: "Aller"
+      moreActionsBtn: "Plus"
       compareDocPlaceholder: "Deuxième document à comparer (optionnel)…"
       emptyPageText: "Sélectionnez une session ou sautez à une page pour lire le passage source."
       emptyTurnsHint: "Cliquez sur l'un des 8 gestes de lecture ci-dessus pour générer des notes ancrées à la page."
@@ -1531,12 +1680,12 @@ deepCreative:
       reportIncomingHandoff: "Nouvelle demande d'itinéraire reçue de l'Atlas : revenez aux scénarios pour l'appliquer."
       reportReturnToLauncher: "Retour au lanceur"
     sandbox:
-      sectionTitle: "Acteurs actifs et contraintes dures"
-      actorPickerLabel: "Choisir 3–5 acteurs S/A ({count}/5 sélectionnés)"
+      sectionTitle: "Personnages clés et contraintes"
+      actorPickerLabel: "Choisir 3 à 5 personnages clés S/A ({count}/5)"
       quickPickBtn: "Sélection rapide S/A"
       includeBTierToggle: "Autoriser les seconds rôles B"
-      noActorsHint: "Aucun acteur S/A trouvé : promouvez des personnages clés dans Codex ou activez les rôles B ci-dessus."
-      needMoreActorsHint: "Sélectionnez de 3 à 5 acteurs pour créer de véritables jeux de pouvoir et angles morts."
+      noActorsHint: "Aucun personnage clé S/A trouvé — promouvez-en dans les réglages ou incluez les personnages B ci-dessus."
+      needMoreActorsHint: "Sélectionnez au moins 3 personnages clés (jusqu'à 5) pour obtenir de vrais équilibres multiples."
       needThreeActorsError: "Choisissez 3 à 5 acteurs pour lancer le wargame multi-factions."
       constraintsLabel: "Contraintes dures d'univers"
       cognitiveIsolationToggle: "Imposer le cloisonnement cognitif strict (chacun agit selon son seul savoir)"

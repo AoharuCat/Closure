@@ -128,6 +128,41 @@ describe('Composer model trigger & StatusBar layout/routing contract (Phase 1)',
     }
   });
 
+  it('retries errored enhanced runtime snapshots on click instead of opening settings', async () => {
+    const scopeKey = JSON.stringify(['session', PROJECT_PATH, SESSION_ID]);
+    const refreshSpy = vi
+      .spyOn(useEnhancedGenerationRuntimeStore.getState(), 'refresh')
+      .mockResolvedValue(undefined);
+    const openSettingsSpy = vi.spyOn(useAppStore.getState(), 'openSettingsSection');
+    useAppStore.setState({
+      currentProject: { path: PROJECT_PATH, name: 'Test Project' } as never,
+      agentSessionId: SESSION_ID,
+    });
+    useEnhancedGenerationRuntimeStore.setState({
+      entries: {},
+      snapshots: { [scopeKey]: { status: 'error', error: 'read-failed', refs: [] } },
+    });
+    (window as unknown as { closureDesktop?: unknown }).closureDesktop = {
+      git: { isRepo: vi.fn(async () => false) },
+    };
+    try {
+      render(<StatusBar />, { wrapper });
+      const indicator = await screen.findByTestId('status-bar-enhanced-indicator');
+      expect(indicator).toHaveAttribute('data-enhanced-status', 'error');
+      fireEvent.click(indicator);
+      expect(refreshSpy).toHaveBeenCalledWith({
+        kind: 'session',
+        projectPath: PROJECT_PATH,
+        sessionId: SESSION_ID,
+      });
+      expect(openSettingsSpy).not.toHaveBeenCalled();
+    } finally {
+      refreshSpy.mockRestore();
+      openSettingsSpy.mockRestore();
+      useEnhancedGenerationRuntimeStore.setState({ entries: {}, snapshots: {} });
+    }
+  });
+
   it('renders ComposerModelMenu trigger as Fluent Button and uses natural assistant name in placeholder across locales', () => {
     const t = (key: string, params?: Record<string, string | number>) =>
       translate('zh-CN', key, params);

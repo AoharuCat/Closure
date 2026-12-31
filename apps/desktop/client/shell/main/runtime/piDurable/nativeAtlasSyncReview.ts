@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { z } from 'zod';
+import { registerL3RuntimePorts } from '@closure/shell-core/core/l3RuntimePorts';
 import {
   atlasSyncCompletedLocatorSchema,
   atlasSyncCoverageSchema,
@@ -24,16 +25,19 @@ import {
   parseAtlasSyncRawOutput,
   refuseAtlasSync,
   type AtlasSyncSourceQualification,
-} from '../../atlas/syncReview';
+} from './atlasHostProxy';
 import { getWorldSubject } from '../../db/worldStateRepository';
-import { readNativeConsumedFile, nativeConsumedFileStateSchema } from '../nativeConsumedFiles';
+import {
+  readNativeConsumedFile,
+  nativeConsumedFileStateSchema,
+} from '@closure/storage-engine/fs/nativeConsumedFiles';
 import {
   readNativeChapterProjectDocumentWithSha,
   nativeChapterSourceReadSchema,
   readNativeChapterSourceReceiptsInTx,
   type NativeChapterSourceOccurrenceRow,
 } from '../nativeChapterSourceReceipt';
-import { AtlasReadWork } from '../../atlas/nativeRead';
+import { AtlasReadWork } from './atlasHostProxy';
 import {
   nativeSourceHash,
   parseNativeToolProducer,
@@ -43,34 +47,43 @@ import {
 import {
   hasWholeChapterReadMetadata,
   queryRoleChapterReadOccurrences,
-} from './nativeChapterReadHelpers';
-import { PREPARATION_ORIGIN_MEMO, type NativeHttpPreparedInput } from './nativePreparationWitness';
-import type { NativeOriginalRequestBookend } from './nativeOriginalRequestBookend';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeChapterReadHelpers';
+import {
+  PREPARATION_ORIGIN_MEMO,
+  type NativeHttpPreparedInput,
+} from '@closure/pi-runtime-host/runtime/piDurable/nativePreparationWitness';
+import type { NativeOriginalRequestBookend } from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestBookend';
 import {
   qualifyNativeAcceptedToolProducer,
   qualifyNativeOriginalAnswer,
   qualifyNativeOriginalConsumedSystem,
-} from './nativeOriginalRequestWitness';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
 import {
   isBoundedReadonlyToolId,
   isChapterReadToolId,
   parseNativeOperationSnapshot,
-} from './nativeOperation';
-import { readNativeAtlasOwnerSourcesInTx } from './dialogueHost';
-import type { BetterSqliteTransactionContext } from './sqliteAdapter';
-import type { ClosurePiDurableRuntime } from './factory';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
+import { readNativeAtlasOwnerSourcesInTx } from './dialogueHost/readSelectors/detachedOwnerReaders';
+import { ATLAS_SYNC_RECIPE_REVISION } from '@closure/pi-runtime-host/runtime/piDurable/nativeRecipeConstants';
+export { ATLAS_SYNC_RECIPE_REVISION };
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
+import type { ClosurePiDurableRuntime } from '@closure/pi-runtime-host/runtime/piDurable/factory';
 import { assertWorkbenchInheritedEffect } from './workbenchInheritance';
-import { WORKBENCH_ANSWER_KIND, WORKBENCH_QUESTION_KIND } from './workbenchAuthority';
+import {
+  WORKBENCH_ANSWER_KIND,
+  WORKBENCH_QUESTION_KIND,
+} from '@closure/pi-runtime-host/runtime/piDurable/workbenchAuthority';
 import {
   producerCaptureSchema,
   atlasSyncApplyProofSchema,
   type AtlasSyncProducerCapture,
   type AtlasSyncApplyProof,
-} from './nativeAtlasSyncProof';
-export { atlasSyncApplyProofSchema } from './nativeAtlasSyncProof';
-export type { AtlasSyncProducerCapture, AtlasSyncApplyProof } from './nativeAtlasSyncProof';
-
-export const ATLAS_SYNC_RECIPE_REVISION = 'closure.atlas-sync-review-recipe';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeAtlasSyncProof';
+export { atlasSyncApplyProofSchema } from '@closure/pi-runtime-host/runtime/piDurable/nativeAtlasSyncProof';
+export type {
+  AtlasSyncProducerCapture,
+  AtlasSyncApplyProof,
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeAtlasSyncProof';
 const sha = atlasSyncShaSchema,
   id = z.string().min(1).max(4096),
   positive = z.number().int().positive();
@@ -141,9 +154,11 @@ const wireText = (value: unknown): string | undefined =>
         value.every((p) => p && p.type === 'text' && typeof p.text === 'string')
       ? value.map((p) => p.text).join('')
       : undefined;
-
 /** Meter the actual low-level readonly scans, including calls made by existing
  * native authority/source helpers. Delegation never changes their operands. */
+type MeteredSqlArgs =
+  Parameters<BetterSqliteTransactionContext['allSync']> extends [string, ...infer P] ? P : never;
+
 export function atlasSyncMeteredTx(
   tx: BetterSqliteTransactionContext,
   work: AtlasReadWork,
@@ -151,30 +166,14 @@ export function atlasSyncMeteredTx(
   return new Proxy(tx, {
     get(target, property) {
       if (property === 'allSync')
-        return <T extends object>(
-          sql: string,
-          ...params: Parameters<BetterSqliteTransactionContext['allSync']> extends [
-            string,
-            ...infer P,
-          ]
-            ? P
-            : never
-        ) => {
+        return <T extends object>(sql: string, ...params: MeteredSqlArgs) => {
           work.charge('sourceReads');
           const rows = target.allSync<T>(sql, ...params);
           for (const _row of rows) work.charge('visitedNodes');
           return rows;
         };
       if (property === 'getSync')
-        return <T extends object>(
-          sql: string,
-          ...params: Parameters<BetterSqliteTransactionContext['getSync']> extends [
-            string,
-            ...infer P,
-          ]
-            ? P
-            : never
-        ) => {
+        return <T extends object>(sql: string, ...params: MeteredSqlArgs) => {
           work.charge('sourceReads');
           const row = target.getSync<T>(sql, ...params);
           if (row) work.charge('visitedNodes');
@@ -185,7 +184,6 @@ export function atlasSyncMeteredTx(
     },
   });
 }
-
 /** The live Host already reopens the configured S0 operation and active tool.
  * Preserve its real origin memo now, before native terminal tasks drop memos. */
 export function captureAtlasSyncProducerInTx(
@@ -240,7 +238,6 @@ export function captureAtlasSyncProducerInTx(
     preparedOrigin: generation.memos?.[PREPARATION_ORIGIN_MEMO],
   });
 }
-
 /** Resolve a tool call to its one actual completed native result. No locator
  * string, JSON producer, caller result ID or map original supplies authority. */
 export function readAtlasSyncToolResultInTx(
@@ -251,12 +248,8 @@ export function readAtlasSyncToolResultInTx(
   const c = producerCaptureSchema.parse(capture);
   const submission = record<Record<string, unknown>>(tx, 'submissions', c.submissionId, work);
   const inputEntry = record<Entry>(tx, 'entries', c.inputEntryId, work);
-  const assistant = record<Entry>(
-    tx,
-    'entries',
-    Number(c.occurrence.sourceMessageId.slice(3)),
-    work,
-  );
+  const assistantId = Number(c.occurrence.sourceMessageId.slice(3));
+  const assistant = record<Entry>(tx, 'entries', assistantId, work);
   const generation = record<Task>(tx, 'tasks', c.taskId, work),
     tool = record<Task>(tx, 'tasks', c.toolTaskId, work);
   const resultId = tool.state.outcome?.result?.entryId;
@@ -272,24 +265,27 @@ export function readAtlasSyncToolResultInTx(
   const binding = JSON.parse(row?.binding_json ?? 'null') as Binding;
   if (nativeSourceHash(binding) !== c.bindingSha256)
     return refuseAtlasSync('parent-binding-changed');
-  qualifyNativeAcceptedToolProducer({
-    conversationId: c.conversationId,
-    originalRequestId: c.operation.originalRequestId,
-    occurrence: c.occurrence,
-    submissionId: c.submissionId,
-    inputEntryId: c.inputEntryId,
-    taskId: c.taskId,
-    toolTaskId: c.toolTaskId,
-    paramsHash: c.paramsSha256,
-    callArgumentsHash: c.paramsSha256,
-    preparedOrigin: c.preparedOrigin,
-    submission,
-    inputEntry,
-    assistant,
-    generation,
-    tool,
-    result,
-  });
+  qualifyNativeAcceptedToolProducer(
+    {
+      conversationId: c.conversationId,
+      originalRequestId: c.operation.originalRequestId,
+      occurrence: c.occurrence,
+      submissionId: c.submissionId,
+      inputEntryId: c.inputEntryId,
+      taskId: c.taskId,
+      toolTaskId: c.toolTaskId,
+      paramsHash: c.paramsSha256,
+      callArgumentsHash: c.paramsSha256,
+      preparedOrigin: c.preparedOrigin,
+      submission,
+      inputEntry,
+      assistant,
+      generation,
+      tool,
+      result,
+    },
+    { tx: atlasSyncMeteredTx(tx, work), projectPath: c.operation.projectPath },
+  );
   const text = result.model?.length === 1 && textOf(result.model[0]);
   if (typeof text !== 'string' || Buffer.byteLength(text) > 512 * 1024)
     return refuseAtlasSync('tool-result-window');
@@ -1140,3 +1136,9 @@ function readQualifiedAtlasSyncReviewInTx(
     };
   return { status: 'qualified-no-impact', evidence };
 }
+registerL3RuntimePorts({
+  piDurableHttpInputObservers: {
+    recordAtlasSyncHttpInputInTx: (tx, witness, protocol, body, prepared) =>
+      recordAtlasSyncHttpInputInTx(tx as never, witness, protocol, body, prepared as never),
+  },
+});

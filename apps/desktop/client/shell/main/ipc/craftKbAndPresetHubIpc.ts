@@ -1,7 +1,17 @@
 /** Unified Craft-KB + Bundled Skills + Preset Hub IPC Registration (Fail-Closed dual-track). */
 
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { existsSync, promises as fsPromises, readdirSync, readFileSync, statSync } from 'node:fs';
+import {
+  atomicWriteFileAsync,
+  ensureDirAsync,
+  existsAsync,
+  readBufferOrNullAsync,
+  readDirEntriesAsync,
+  readTextOrNullAsync,
+  removeIfExistsAsync,
+  statOrNullAsync,
+} from '@closure/storage-engine/fs/asyncAtomicFs';
 import path from 'node:path';
 import type { IpcMainInvokeEvent } from 'electron';
 import * as yaml from 'yaml';
@@ -54,7 +64,6 @@ import {
   CRAFT_KB_IPC_CHANNELS,
   PRESET_HUB_IPC_CHANNELS,
 } from '@closure/shared-contracts/contracts/channels';
-import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
 import {
   getActiveCraftKbLocale,
   getBundledSkillsDir,
@@ -63,14 +72,14 @@ import {
   getCraftKbUserDir,
   listBundledCraftMdFiles,
   listMdFilesIn,
-} from '../db/craftKbPaths';
+} from '@closure/storage-engine/db/craftKbPaths';
 import {
   deriveCraftId,
   extractCraftName,
   normalizeCraftRatingScope,
   parseCraftMd,
   stripUtf8Bom,
-} from '../db/craftMd';
+} from '@closure/storage-engine/db/craftMd';
 import { reindexCraftDelete, reindexCraftDoc } from '../db/closureCraftIndexer';
 import {
   derivedRelPathForMaterial,
@@ -78,17 +87,17 @@ import {
   getMaterialRow,
   relInMaterialsOfSourcePath,
 } from '../db/materialIndexer';
-import { getScopePrefs } from '../imageStudio/communityDictionaryDownloader';
-import { getLogger } from '../logger';
-import { registerGuardedIpc } from '../security/guardedIpc';
-import { assertSafePath, isSafePath } from './pathGuard';
+import { getScopePrefs } from '@closure/media-research/imageStudio/communityDictionaryDownloader';
+import { getLogger } from '@closure/shell-core/logger';
+import { createDomainActionRegistrar } from '../security/domainAction';
+import { assertSafePath, isSafePath } from '@closure/shell-core/core/pathGuard';
 import { isAuthoritativeDualTrackHybridProject } from './toolHandlers/writingRulesAndBatchHandlers';
 import {
   assertNotShowcaseSandboxWrite,
   resolveExecutionPolicy,
   resolveProjectEffectiveRatingTrack,
   resolveSenderWatchedProjectDirSafe,
-} from './showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 
 // ── Test & Path Helpers ──
 
@@ -551,16 +560,16 @@ export async function saveCraftKbOverlay(rawInput: unknown): Promise<CraftKbSave
   const rendered = `---\n${yaml.stringify(fmPayload, { lineWidth: 0 }).trimEnd()}\n---\n${body}`;
 
   try {
-    mkdirSync(overlayDir, { recursive: true });
+    await ensureDirAsync(overlayDir);
     for (const stalePath of findOverlayFilesById(overlayDir, cleanId)) {
       if (
         path.resolve(stalePath) !== path.resolve(targetPath) &&
         isSafePath(overlayDir, stalePath)
       ) {
-        rmSync(stalePath, { force: true });
+        await removeIfExistsAsync(stalePath);
       }
     }
-    atomicWriteFileSync(targetPath, rendered, 'utf-8');
+    await atomicWriteFileAsync(targetPath, rendered, 'utf-8');
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) };
   }
@@ -598,7 +607,7 @@ export async function resetCraftKbOverlay(rawInput: unknown): Promise<CraftKbRes
   const overlayDir = getCraftKbOverlayDir();
   const candidates = new Set<string>(findOverlayFilesById(overlayDir, cleanId));
   const directPath = path.join(overlayDir, `${cleanId}.md`);
-  if (existsSync(directPath)) candidates.add(directPath);
+  if (await existsAsync(directPath)) candidates.add(directPath);
 
   // Dual-track pre-check MUST happen BEFORE any disk deletion (never delete-before-auth).
   const userDir = getCraftKbUserDir();
@@ -620,7 +629,7 @@ export async function resetCraftKbOverlay(rawInput: unknown): Promise<CraftKbRes
   for (const filePath of candidates) {
     if (!isSafePath(overlayDir, filePath)) continue;
     try {
-      rmSync(filePath, { force: true });
+      await removeIfExistsAsync(filePath);
       removedOverlay = true;
     } catch (err) {
       return { ok: false, removedOverlay, error: err instanceof Error ? err.message : String(err) };
@@ -699,13 +708,17 @@ function parseAppliesToList(raw: unknown): string[] {
   return [];
 }
 
-function loadSkillFromDir(skillsRoot: string, skillId: string): LoadedSkill | null {
+async function loadSkillFromDirAsync(
+  skillsRoot: string,
+  skillId: string,
+): Promise<LoadedSkill | null> {
   const skillDir = path.join(skillsRoot, skillId);
   if (!isSafePath(skillsRoot, skillDir)) return null;
   const skillMdPath = path.join(skillDir, 'SKILL.md');
-  if (!existsSync(skillMdPath)) return null;
   try {
-    const rawMarkdown = stripUtf8Bom(readFileSync(skillMdPath, 'utf-8'));
+    const rawRead = await readTextOrNullAsync(skillMdPath);
+    if (rawRead === null) return null;
+    const rawMarkdown = stripUtf8Bom(rawRead);
     const fenceMatch = rawMarkdown.match(/^\s*---\r?\n([\s\S]*?)\r?\n---(?:\r?\n([\s\S]*)|$)/);
     let fm: Record<string, unknown> = {};
     let body = rawMarkdown;
@@ -722,24 +735,17 @@ function loadSkillFromDir(skillsRoot: string, skillId: string): LoadedSkill | nu
     }
 
     const refsDir = path.join(skillDir, 'references');
-    let referenceFiles: string[] = [];
-    if (existsSync(refsDir)) {
-      try {
-        referenceFiles = readdirSync(refsDir)
-          .filter((entry) => {
-            if (!entry.toLowerCase().endsWith('.md')) return false;
-            const full = path.join(refsDir, entry);
-            try {
-              return statSync(full).isFile();
-            } catch {
-              return false;
-            }
-          })
-          .sort((a, b) => a.localeCompare(b));
-      } catch {
-        referenceFiles = [];
+    const referenceFiles: string[] = [];
+    for (const entry of await readDirEntriesAsync(refsDir)) {
+      if (!entry.name.toLowerCase().endsWith('.md')) continue;
+      if (entry.isFile()) {
+        referenceFiles.push(entry.name);
+      } else {
+        const st = await statOrNullAsync(path.join(refsDir, entry.name)).catch(() => null);
+        if (st?.isFile()) referenceFiles.push(entry.name);
       }
     }
+    referenceFiles.sort((a, b) => a.localeCompare(b));
 
     const str = (v: unknown): string | undefined =>
       typeof v === 'string' && v.trim().length > 0 ? v.trim() : undefined;
@@ -764,14 +770,14 @@ function loadSkillFromDir(skillsRoot: string, skillId: string): LoadedSkill | nu
   }
 }
 
-export function listCraftKbSkills(rawInput?: unknown): CraftKbListSkillsResult {
+export async function listCraftKbSkills(rawInput?: unknown): Promise<CraftKbListSkillsResult> {
   const parsed = craftKbListSkillsInputSchema.parse(rawInput ?? {});
   const skillsRoot = getBundledSkillsDir();
   if (!skillsRoot) return { skills: [] };
 
   let entries: string[];
   try {
-    entries = readdirSync(skillsRoot);
+    entries = await fsPromises.readdir(skillsRoot);
   } catch {
     return { skills: [] };
   }
@@ -781,13 +787,9 @@ export function listCraftKbSkills(rawInput?: unknown): CraftKbListSkillsResult {
   const skills: CraftKbSkillSummary[] = [];
 
   for (const entry of entries) {
-    const full = path.join(skillsRoot, entry);
-    try {
-      if (!statSync(full).isDirectory()) continue;
-    } catch {
-      continue;
-    }
-    const loaded = loadSkillFromDir(skillsRoot, entry);
+    const st = await statOrNullAsync(path.join(skillsRoot, entry)).catch(() => null);
+    if (!st?.isDirectory()) continue;
+    const loaded = await loadSkillFromDirAsync(skillsRoot, entry);
     if (!loaded) continue;
     if (normalizedKind && (loaded.summary.kind ?? '').toLowerCase() !== normalizedKind) {
       continue;
@@ -814,7 +816,7 @@ export function listCraftKbSkills(rawInput?: unknown): CraftKbListSkillsResult {
   return { skills };
 }
 
-export function readCraftKbSkill(rawInput: unknown): CraftKbReadSkillResult {
+export async function readCraftKbSkill(rawInput: unknown): Promise<CraftKbReadSkillResult> {
   const parsed = craftKbReadSkillInputSchema.safeParse(rawInput);
   if (!parsed.success) {
     return { found: false, error: parsed.error.issues.map((i) => i.message).join('; ') };
@@ -829,7 +831,7 @@ export function readCraftKbSkill(rawInput: unknown): CraftKbReadSkillResult {
     return { found: false, error: 'skills-dir-unavailable' };
   }
 
-  const loaded = loadSkillFromDir(skillsRoot, skillId);
+  const loaded = await loadSkillFromDirAsync(skillsRoot, skillId);
   if (!loaded) {
     return { found: false, error: 'skill-not-found' };
   }
@@ -843,21 +845,21 @@ export function readCraftKbSkill(rawInput: unknown): CraftKbReadSkillResult {
     if (!isSafePath(refsDir, refPath)) {
       return { found: false, error: 'invalid-reference-path' };
     }
-    if (!existsSync(refPath)) {
-      return {
-        found: false,
-        skill: loaded.summary,
-        markdown: loaded.rawMarkdown,
-        error: 'reference-not-found',
-      };
-    }
     try {
-      const referenceMarkdown = stripUtf8Bom(readFileSync(refPath, 'utf-8'));
+      const refRead = await readTextOrNullAsync(refPath);
+      if (refRead === null) {
+        return {
+          found: false,
+          skill: loaded.summary,
+          markdown: loaded.rawMarkdown,
+          error: 'reference-not-found',
+        };
+      }
       return {
         found: true,
         skill: loaded.summary,
         markdown: loaded.rawMarkdown,
-        referenceMarkdown,
+        referenceMarkdown: stripUtf8Bom(refRead),
       };
     } catch (err) {
       return {
@@ -878,29 +880,28 @@ export function readCraftKbSkill(rawInput: unknown): CraftKbReadSkillResult {
 
 // ── 3. Cross-Book Personal Preset Hub (Packs Persistence) ──
 
-export function listPresetHubPacks(rawInput?: unknown): PresetHubListPacksResult {
+export async function listPresetHubPacks(rawInput?: unknown): Promise<PresetHubListPacksResult> {
   const parsed = presetHubListPacksInputSchema.parse(coercePackInputKind(rawInput ?? {}));
   if (!parsed.kind || parsed.kind === 'writing_rules') migrateLegacyWritingPresetsToPresetHub();
   const allowAdult = parsed.allowAdult === true;
   const packsDir = getPresetHubPacksDir();
-  if (!existsSync(packsDir)) return { packs: [] };
-  let entries: string[];
-  try {
-    entries = readdirSync(packsDir);
-  } catch {
-    return { packs: [] };
-  }
+  const entries = await readDirEntriesAsync(packsDir).catch(() => []);
+  if (entries.length === 0) return { packs: [] };
   const normalizedQuery = parsed.query?.trim().toLowerCase() ?? '';
   const packs: PresetHubPackRecord[] = [];
-  for (const entry of entries) {
+  for (const dirent of entries) {
+    const entry = dirent.name;
     if (!entry.toLowerCase().endsWith('.json')) continue;
     const filePath = path.join(packsDir, entry);
     if (!isSafePath(packsDir, filePath)) continue;
     try {
-      if (!statSync(filePath).isFile()) continue;
-      const validated = presetHubPackRecordSchema.safeParse(
-        JSON.parse(stripUtf8Bom(readFileSync(filePath, 'utf-8'))),
-      );
+      if (!dirent.isFile()) {
+        const st = await statOrNullAsync(filePath);
+        if (!st?.isFile()) continue;
+      }
+      const rawText = await readTextOrNullAsync(filePath);
+      if (rawText === null) continue;
+      const validated = presetHubPackRecordSchema.safeParse(JSON.parse(stripUtf8Bom(rawText)));
       if (!validated.success) continue;
       const pack = validated.data;
       if (
@@ -940,7 +941,7 @@ function inspectPackFileAdultScope(targetPath: string): { createdAt?: string; is
   return { createdAt: meta.createdAt, isAdult: meta.isAdult };
 }
 
-export function savePresetHubPack(rawInput: unknown): PresetHubSavePackResult {
+export async function savePresetHubPack(rawInput: unknown): Promise<PresetHubSavePackResult> {
   const allowAdult = extractAllowAdultFlag(rawInput);
   const parsed = presetHubSavePackInputSchema.safeParse(coercePackInputKind(rawInput));
   if (!parsed.success) {
@@ -961,7 +962,7 @@ export function savePresetHubPack(rawInput: unknown): PresetHubSavePackResult {
   }
 
   const nowIso = new Date().toISOString();
-  const existing = existsSync(targetPath)
+  const existing = (await existsAsync(targetPath))
     ? inspectPackFileAdultScope(targetPath)
     : { isAdult: false };
   const legacyAdult = hasLegacyAdultPresetFile(getLegacyWritingPresetsCandidateDirs(), packId);
@@ -990,15 +991,15 @@ export function savePresetHubPack(rawInput: unknown): PresetHubSavePackResult {
   });
 
   try {
-    mkdirSync(packsDir, { recursive: true });
-    atomicWriteFileSync(targetPath, `${JSON.stringify(record, null, 2)}\n`, 'utf-8');
+    await ensureDirAsync(packsDir);
+    await atomicWriteFileAsync(targetPath, `${JSON.stringify(record, null, 2)}\n`, 'utf-8');
     return { ok: true, pack: record };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) };
   }
 }
 
-export function deletePresetHubPack(rawInput: unknown): PresetHubDeletePackResult {
+export async function deletePresetHubPack(rawInput: unknown): Promise<PresetHubDeletePackResult> {
   const allowAdult = extractAllowAdultFlag(rawInput);
   const parsed = presetHubDeletePackInputSchema.safeParse(rawInput);
   if (!parsed.success) {
@@ -1025,14 +1026,14 @@ export function deletePresetHubPack(rawInput: unknown): PresetHubDeletePackResul
   if (!allowAdult && legacyAdult) {
     return { ok: false, deleted: false, packId, error: 'adult-restricted' };
   }
-  if (!existsSync(targetPath)) {
+  if (!(await existsAsync(targetPath))) {
     return { ok: true, deleted: false, packId };
   }
   if (!allowAdult && inspectPackFileAdultScope(targetPath).isAdult) {
     return { ok: false, deleted: false, packId, error: 'adult-restricted' };
   }
   try {
-    rmSync(targetPath, { force: true });
+    await removeIfExistsAsync(targetPath);
     return { ok: true, deleted: true, packId };
   } catch (err) {
     return {
@@ -1060,16 +1061,17 @@ type BoundedTextPreviewRead =
   | { ok: true; content: string; fullText: string; totalChars: number; truncated: boolean }
   | { ok: false; error: string };
 
-function readBoundedTextMaterialPreview(
+async function readBoundedTextMaterialPreviewAsync(
   filePath: string,
   offsetChars: number,
   maxChars: number,
-): BoundedTextPreviewRead {
+): Promise<BoundedTextPreviewRead> {
   try {
-    const st = statSync(filePath);
-    if (!st.isFile()) return { ok: false, error: 'not-a-file' };
+    const st = await statOrNullAsync(filePath);
+    if (!st || !st.isFile()) return { ok: false, error: 'not-a-file' };
     if (st.size > MAX_GLOBAL_MATERIAL_PREVIEW_BYTES) return { ok: false, error: 'file-too-large' };
-    const rawBytes = readFileSync(filePath);
+    const rawBytes = await readBufferOrNullAsync(filePath);
+    if (!rawBytes) return { ok: false, error: 'not-a-file' };
     if (rawBytes.includes(0)) return { ok: false, error: 'binary-file-unsupported' };
     const fullText = stripUtf8Bom(rawBytes.toString('utf-8'));
     const content = fullText.slice(offsetChars, offsetChars + maxChars);
@@ -1136,10 +1138,10 @@ function isAdultGlobalMaterial(meta: {
   );
 }
 
-export function readGlobalMaterialPreview(
+export async function readGlobalMaterialPreview(
   rawInput: unknown,
   options?: { allowAdult?: boolean },
-): PresetHubReadGlobalMaterialPreviewResult {
+): Promise<PresetHubReadGlobalMaterialPreviewResult> {
   const allowAdult = options?.allowAdult === true;
   const parsed = presetHubReadGlobalMaterialPreviewInputSchema.safeParse(rawInput);
   if (!parsed.success) {
@@ -1193,8 +1195,8 @@ export function readGlobalMaterialPreview(
       if (hasTraversalOrAbsolutePattern(rel)) return fail('path-outside-global-materials');
       const targetPath = path.resolve(globalRoot, rel);
       if (!isSafePath(globalRoot, targetPath)) return fail('path-outside-global-materials');
-      if (!existsSync(targetPath)) continue;
-      const preview = readBoundedTextMaterialPreview(targetPath, offsetChars, maxChars);
+      if (!(await existsAsync(targetPath))) continue;
+      const preview = await readBoundedTextMaterialPreviewAsync(targetPath, offsetChars, maxChars);
       if (preview.ok) {
         if (
           !allowAdult &&
@@ -1225,8 +1227,8 @@ export function readGlobalMaterialPreview(
   // 2. Fallback path: direct relative file inside global materials root (still strictly contained!)
   const directPath = path.resolve(globalRoot, cleanId);
   if (!isSafePath(globalRoot, directPath)) return fail('path-outside-global-materials');
-  if (!existsSync(directPath)) return fail('not-found');
-  const preview = readBoundedTextMaterialPreview(directPath, offsetChars, maxChars);
+  if (!(await existsAsync(directPath))) return fail('not-found');
+  const preview = await readBoundedTextMaterialPreviewAsync(directPath, offsetChars, maxChars);
   if (!preview.ok) return fail(preview.error);
   if (
     !allowAdult &&
@@ -1378,18 +1380,19 @@ function assertNotCraftShowcaseWrite(event: unknown, input: unknown): void {
 
 export function registerCraftKbAndPresetHubIpc(): () => void {
   const disposers: Array<() => void> = [];
-  const handle = (
-    channel: string,
-    listener: (event: IpcMainInvokeEvent, input?: unknown) => unknown,
-  ): void => {
+  const reg = createDomainActionRegistrar({
+    auth: 'optional-project-bound',
+    syncPrecheck: true,
+    sandboxEnforcer: assertNotShowcaseSandboxWrite,
+  });
+  const handle = (ch: string, fn: (e: IpcMainInvokeEvent, i?: unknown) => unknown, w = false) =>
     disposers.push(
-      registerGuardedIpc<[unknown?], unknown>(channel, {
-        frame: 'main',
-        syncPrecheck: true,
-        handler: (event, input) => listener(event, input),
+      reg.action<[unknown?], unknown>({
+        channel: ch,
+        sandboxWrite: w ? 'write' : 'allow',
+        handler: ({ event }, input) => fn(event, input),
       }),
     );
-  };
 
   handle(CRAFT_KB_IPC_CHANNELS.listDocs, (event, input) =>
     listCraftKbDocs(applyAuthoritativeProjectRatingToInput(event, input)),
@@ -1397,28 +1400,25 @@ export function registerCraftKbAndPresetHubIpc(): () => void {
   handle(CRAFT_KB_IPC_CHANNELS.readDoc, (event, input) =>
     readCraftKbDoc(applyAuthoritativeProjectRatingToInput(event, input)),
   );
-  handle(CRAFT_KB_IPC_CHANNELS.saveOverlay, (event, input) => {
-    assertNotCraftShowcaseWrite(event, input);
-    return saveCraftKbOverlay(applyAuthoritativeWriteRatingToInput(event, input));
-  });
-  handle(CRAFT_KB_IPC_CHANNELS.resetOverlay, (event, input) => {
-    assertNotCraftShowcaseWrite(event, input);
-    return resetCraftKbOverlay(applyAuthoritativeProjectRatingToInput(event, input));
-  });
+  const handleW = (ch: string, fn: (e: IpcMainInvokeEvent, i?: unknown) => unknown) =>
+    handle(ch, (e, i) => (assertNotCraftShowcaseWrite(e, i), fn(e, i)), true);
+  handleW(CRAFT_KB_IPC_CHANNELS.saveOverlay, (e, i) =>
+    saveCraftKbOverlay(applyAuthoritativeWriteRatingToInput(e, i)),
+  );
+  handleW(CRAFT_KB_IPC_CHANNELS.resetOverlay, (e, i) =>
+    resetCraftKbOverlay(applyAuthoritativeProjectRatingToInput(e, i)),
+  );
   handle(CRAFT_KB_IPC_CHANNELS.listSkills, (_event, input) => listCraftKbSkills(input));
   handle(CRAFT_KB_IPC_CHANNELS.readSkill, (_event, input) => readCraftKbSkill(input));
-
   handle(PRESET_HUB_IPC_CHANNELS.listPacks, (event, input) =>
     listPresetHubPacks(applyAuthoritativeProjectRatingToInput(event, input, true)),
   );
-  handle(PRESET_HUB_IPC_CHANNELS.savePack, (event, input) => {
-    assertNotCraftShowcaseWrite(event, input);
-    return savePresetHubPack(applyAuthoritativeWriteRatingToInput(event, input, true));
-  });
-  handle(PRESET_HUB_IPC_CHANNELS.deletePack, (event, input) => {
-    assertNotCraftShowcaseWrite(event, input);
-    return deletePresetHubPack(applyAuthoritativeWriteRatingToInput(event, input, true));
-  });
+  handleW(PRESET_HUB_IPC_CHANNELS.savePack, (e, i) =>
+    savePresetHubPack(applyAuthoritativeWriteRatingToInput(e, i, true)),
+  );
+  handleW(PRESET_HUB_IPC_CHANNELS.deletePack, (e, i) =>
+    deletePresetHubPack(applyAuthoritativeWriteRatingToInput(e, i, true)),
+  );
   handle(PRESET_HUB_IPC_CHANNELS.readGlobalMaterialPreview, (event, input) => {
     const authoritative = resolveAuthoritativeRatingForEvent(event, input);
     return readGlobalMaterialPreview(input, { allowAdult: authoritative.allowAdult });

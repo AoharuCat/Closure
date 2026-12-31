@@ -10,37 +10,37 @@ import type {
   PiNativeOperationRoleConfig,
   PiNativeTurnEvent,
 } from '@closure/shared-contracts';
-
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: (ref: ModelRef) => ({
-    ...ref,
-    protocol: 'openai-compatible',
-    baseUrl: 'https://explicit-abort.invalid',
-    apiKey: 'synthetic-only',
-  }),
-  handleGenerateText: () => {
-    throw new Error('unowned transport forbidden');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('unowned transport forbidden');
-  },
-}));
-
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: (ref: ModelRef) => ({
+      ...ref,
+      protocol: 'openai-compatible',
+      baseUrl: 'https://explicit-abort.invalid',
+      apiKey: 'synthetic-only',
+    }),
+    handleGenerateText: () => {
+      throw new Error('unowned transport forbidden');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('unowned transport forbidden');
+    },
+  })),
+);
 import { createEmptyProjectDocument } from '../../main/sync';
 import { createWorkflowRuntime, RunStateStore, setTaskSlotResolver } from '@closure/desktop-agent';
 import { closeDb } from '../../../../agent/src/agent/persistence';
 import { openClosureDialogueHost } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
-import { captureNativeOperation } from '../../main/runtime/piDurable/nativeOperation';
-import { registerCliProviderAdapter } from '../../main/runtime/cliBridge/providerRegistry';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { captureNativeOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
+import { registerCliProviderAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry';
 import {
   createNativeChapterSourceValidator,
   readNativeChapterProjectDocument,
 } from '../../main/runtime/nativeChapterSourceReceipt';
 import { rmBestEffort } from './piDurableFixture';
-import { canonicalJsonHash } from '../../main/runtime/storeRuntimeCore';
-import { _setModelConfigDirForTest } from '../../main/ipc/configIpc';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
+import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 
 const mainRef = { keyId: 'explicit-abort-main', modelId: 'main' };
 const directorRef = { keyId: 'explicit-abort-director', modelId: 'director' };

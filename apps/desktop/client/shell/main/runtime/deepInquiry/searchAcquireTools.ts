@@ -3,18 +3,18 @@ import path from 'node:path';
 import type { InquiryGenrePreset } from '@closure/shared-contracts';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
 import { sanitizeDiskName } from '@closure/shared-contracts/fs/naming';
-import { getProject } from '../../db/projectRepository';
-import { withProjectLock } from '../../fs/projectWriteLock';
-import { assertWithinProject, assertWritableSafePath } from '../../ipc/pathGuard';
-import { assertNotShowcaseSandboxWrite } from '../../ipc/showcaseExecutionPolicy';
-import { ingestMaterial } from '../../ipc/toolHandlers/materialIngest';
+import { getProject } from '@closure/storage-engine/db/projectRepository';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
+import { assertWithinProject, assertWritableSafePath } from '@closure/shell-core/core/pathGuard';
+import { assertNotShowcaseSandboxWrite } from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { getDbRuntimePorts } from '@closure/shell-core/core/dbRuntimePorts';
 import {
   mergeSearchHits,
   runWikiSiteSearches,
   wikiOutboundAllowlist,
 } from '../../ipc/toolHandlers/wikiHandlers';
-import { assertPublicHttpUrl } from '../../research/netGuard';
-import { captureRenderedPage } from '../../research/renderCapture';
+import { assertPublicHttpUrl } from '@closure/shell-core/research/netGuard';
+import { captureRenderedPage } from '@closure/media-research/research/renderCapture';
 import {
   buildUrlCacheKey,
   buildWikiCacheKey,
@@ -24,20 +24,20 @@ import {
   upsertResearchCacheEntry,
   type ResearchCacheEntry,
 } from '../../research/researchCachePool';
-import { readSearchConfig } from '../../research/searchConfig';
+import { readSearchConfig } from '@closure/media-research/research/searchConfig';
 import {
   readSearchBoostPage,
   SearchBoostPageError,
   defaultSearchBoostPageCache,
-} from '../../research/searchBoostPageService';
-import { splitBilingualQueryVariants } from '../../research/searchBoostFusion';
-import { runSearchBoostFusion, type SearchBoostRunnerDeps } from '../../research/searchBoostRunner';
+} from '@closure/media-research/research/searchBoostPageService';
+import { splitBilingualQueryVariants } from '@closure/media-research/research/searchBoostFusion';
+import { runSearchBoostFusion, type SearchBoostRunnerDeps } from '@closure/media-research/research/searchBoostRunner';
 import {
   DYNAMIC_WIKI_FARM_DOMAINS,
   extractDynamicWikiSitesFromUrls,
   loadWikiSites,
   parseMediaWikiUrlToSite,
-} from '../../research/wikiSites';
+} from '@closure/media-research/research/wikiSites';
 import {
   canPersistFetchedPage,
   collectTrustedWikiHosts,
@@ -50,10 +50,8 @@ import {
   scoreWebHitForDeepFetch,
   shouldAcceptWebHitForDeepFetch,
   type SearchFocusAnchors,
-} from './searchQueryFocus';
-
+} from '@closure/shell-core/runtime/deepInquiry/searchQueryFocus';
 export { extractFocusedSearchQueries };
-
 export interface InquiryWebSearchHit {
   readonly title: string;
   readonly url: string;
@@ -63,14 +61,12 @@ export interface InquiryWebSearchHit {
   readonly wikiTitle?: string;
   readonly sourceKind?: 'wiki' | 'web';
 }
-
 export interface InquiryWebSearchResult {
   readonly query: string;
   readonly queryVariants: readonly string[];
   readonly hits: readonly InquiryWebSearchHit[];
   readonly warnings: readonly string[];
 }
-
 export interface InquiryFetchedPage {
   readonly url: string;
   readonly finalUrl: string;
@@ -81,7 +77,6 @@ export interface InquiryFetchedPage {
   readonly fromCache: boolean;
   readonly via: string;
 }
-
 export interface DeepInquiryWebResearchResult {
   readonly query: string;
   readonly hits: readonly InquiryWebSearchHit[];
@@ -906,10 +901,15 @@ export async function acquireSourceToMaterials(input: {
         return 'local-project';
       }
     })();
-    const ingested = await ingestMaterial(
+    const ingestFn = getDbRuntimePorts().materialIngest?.ingestMaterial;
+    if (typeof ingestFn !== 'function')
+      throw new Error('core-port-unregistered:dbRuntimePorts.materialIngest.ingestMaterial');
+    const ingested = (await ingestFn(
       { scope: 'project', projectId, materialsRoot },
       sourceRelPath,
-    );
+    )) as Awaited<
+      ReturnType<typeof import('../../ipc/toolHandlers/materialIngest').ingestMaterial>
+    >;
     if (!ingested.ok) {
       return {
         ok: false,

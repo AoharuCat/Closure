@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto';
 import { closeSync, fstatSync, lstatSync, openSync, readSync, type BigIntStats } from 'node:fs';
 import path from 'node:path';
-import { assertSafePath, assertWithinProject } from '../ipc/pathGuard';
-import { MAX_IMAGE_ASSET_BYTES } from '../model/localEmbedding/types';
-export { MAX_IMAGE_ASSET_BYTES, IMAGE_ASSET_PREPROCESSING } from '../model/localEmbedding/types';
+import { assertSafePath, assertWithinProject } from '@closure/shell-core/core/pathGuard';
+import { MAX_IMAGE_ASSET_BYTES } from '@closure/pi-runtime-host/model/localEmbedding/types';
+export { MAX_IMAGE_ASSET_BYTES, IMAGE_ASSET_PREPROCESSING } from '@closure/pi-runtime-host/model/localEmbedding/types';
 
 export interface ImageAssetFileIdentity {
   sha256: string;

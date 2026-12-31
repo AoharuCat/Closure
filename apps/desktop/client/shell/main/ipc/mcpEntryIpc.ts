@@ -1,8 +1,8 @@
 import type { ExternalMcpConfigSource, McpEntryServerView } from '@closure/shared-contracts';
-import { discoverExternalMcpConfigs } from '../mcp/externalConfigDiscovery';
+import { discoverExternalMcpConfigs } from '@closure/pi-runtime-host/mcp/externalConfigDiscovery';
 import { defineGuardedIpcDomain } from '../security/guardedIpc';
-import { authorizedNativeProject } from './nativeProjectAuthority';
-import { isShowcaseSandboxTarget } from './showcaseExecutionPolicy';
+import { authorizedNativeProject } from '../core/nativeProjectAuthority';
+import { isShowcaseSandboxTarget } from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { ensureDialogueHost } from '../runtime/piDurable/dialogueHostRegistry';
 
 export function registerMcpEntryIpc(): void {

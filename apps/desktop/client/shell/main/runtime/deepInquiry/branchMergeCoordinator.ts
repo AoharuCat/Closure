@@ -18,12 +18,12 @@ import {
 import {
   invalidateProjectSqliteDerivedTables,
   resolveAuthoritativeProjectId,
-} from '../../db/projectDatabase';
-import { withProjectLock } from '../../fs/projectWriteLock';
-import { getGitRoot } from '../../ipc/gitIpc';
-import { assertNotShowcaseSandboxWrite } from '../../ipc/showcaseExecutionPolicy';
-import { notifyUI } from '../../ipc/toolNotify';
-import { sendWorldChanged } from '../../ipc/worldNotify';
+} from '@closure/storage-engine/db/projectDatabase';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
+import { getGitRoot } from '@closure/storage-engine/fs/gitOperations';
+import { assertNotShowcaseSandboxWrite } from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { notifyUI } from '@closure/shell-core/core/toolNotify';
+import { sendWorldChanged } from '@closure/shell-core/core/worldNotify';
 import {
   CANON_SHARD_FILES,
   CANON_SHARD_NAMES,
@@ -37,15 +37,15 @@ import {
   hasBranchAdultRestrictedValue,
   redactBranchReportForDualTrack,
   stripBenignNegativeAdultSchemaFlags,
-} from './branchDualTrackGuard';
-import { assertDualTrackBranchMergeBoundary } from './deepInquiryDualTrackGuard';
+} from '@closure/creative-domains/runtime/deepInquiry/branchDualTrackGuard';
+import { assertDualTrackBranchMergeBoundary } from '@closure/creative-domains/runtime/deepInquiry/deepInquiryDualTrackGuard';
 import {
   createMainMergeCommitFromFiles,
   discardProjectBranchRef,
   normalizeLocalBranchName,
   readCommitFileMap,
   readWorkingTreeTrackedFileMap,
-} from './branchGitPlumbing';
+} from '@closure/creative-domains/runtime/deepInquiry/branchGitPlumbing';
 import {
   parseBranchJournalContent,
   replayBranchJournal,
@@ -56,7 +56,7 @@ import {
 import {
   cleanupShadowBranchWorkspace,
   listActiveShadowWorkspacesForProject,
-} from './branchShadowWorkspace';
+} from '@closure/creative-domains/runtime/deepInquiry/branchShadowWorkspace';
 import {
   buildFileDiffSummary,
   buildMergeConflictId,
@@ -66,13 +66,13 @@ import {
   mergeProjectYamlThreeWay,
   mergeShardedProjectThreeWay,
   mergeTextThreeWay,
-} from './branchStructuredMerge';
+} from '@closure/creative-domains/runtime/deepInquiry/branchStructuredMerge';
 import {
   getDeepInquiryStore,
   hasInquiryDbOnDisk,
   isDeepInquiryStoreOpen,
   withExistingDeepInquiryStoreReadonly,
-} from './sqliteStore';
+} from '@closure/creative-domains/runtime/deepInquiry/sqliteStore';
 
 // ── Types ──
 

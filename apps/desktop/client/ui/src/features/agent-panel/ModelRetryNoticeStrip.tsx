@@ -27,9 +27,15 @@ export function ModelRetryNoticeStrip({
   const message = formatModelRetryStatusMessage(retry, remainingSeconds, t);
 
   return (
-    <div
+    <InlineNotice
+      intent="warning"
+      iconName="refresh"
+      compact
+      animated={false}
       className={
-        className ? `agent-model-retry-bar-host ${className}` : 'agent-model-retry-bar-host'
+        className
+          ? `agent-model-retry-bar-host agent-model-retry-bar ${className}`
+          : 'agent-model-retry-bar-host agent-model-retry-bar'
       }
       role="status"
       aria-live="polite"
@@ -38,15 +44,7 @@ export function ModelRetryNoticeStrip({
       data-retry-max={retry.maxRetries}
       data-retry-reason={retry.reasonCode}
     >
-      <InlineNotice
-        intent="warning"
-        iconName="refresh"
-        compact
-        role="presentation"
-        className="agent-model-retry-bar"
-      >
-        <span className="agent-model-retry-bar__text">{message}</span>
-      </InlineNotice>
-    </div>
+      <span className="agent-model-retry-bar__text">{message}</span>
+    </InlineNotice>
   );
 }

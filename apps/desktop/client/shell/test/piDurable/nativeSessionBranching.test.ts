@@ -6,22 +6,24 @@ import Database from 'better-sqlite3';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import type { EntryDraft } from '@earendil-works/pi-durable';
 import type { PiNativeTurnInput, TextGenerationResponse } from '@closure/shared-contracts';
-
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: (ref: { keyId: string; modelId: string }) => ({
-    ...ref,
-    protocol: 'openai-compatible',
-  }),
-  handleGenerateText: async () => {
-    throw new Error('unqualified real model dispatch');
-  },
-  handleGenerateTextStream: async () => {
-    throw new Error('unqualified real model dispatch');
-  },
-}));
-
-vi.mock('../../main/ipc/configIpc', () => ({
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: (ref: { keyId: string; modelId: string }) => ({
+      ...ref,
+      protocol: 'openai-compatible',
+    }),
+    handleGenerateText: async () => {
+      throw new Error('unqualified real model dispatch');
+    },
+    handleGenerateTextStream: async () => {
+      throw new Error('unqualified real model dispatch');
+    },
+  })),
+);
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
+}));
+vi.mock('@closure/shell-core/config/configPathsAndSecrets', () => ({
   encrypt: () => {
     throw new Error('credentials forbidden');
   },
@@ -35,15 +37,15 @@ import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
-import { openClosurePiDurableRuntime } from '../../main/runtime/piDurable/factory';
+import { openClosurePiDurableRuntime } from '@closure/pi-runtime-host/runtime/piDurable/factory';
 import {
   createGatewayModels,
   type GatewayDispatchCall,
-} from '../../main/runtime/piDurable/modelsGateway';
+} from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import { makeFauxModels, rmBestEffort } from './piDurableFixture';
-import { captureNativeOperation } from '../../main/runtime/piDurable/nativeOperation';
-import { readNativeSessionPresentationWitness } from '../../main/runtime/piDurable/nativeSessionPresentationWitness';
-import type { BetterSqliteTransactionContext } from '../../main/runtime/piDurable/sqliteAdapter';
+import { captureNativeOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
+import { readNativeSessionPresentationWitness } from '@closure/pi-runtime-host/runtime/piDurable/nativeSessionPresentationWitness';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import { setTaskSlotResolver } from '@closure/desktop-agent';
 
 const root = mkdtempSync(join(tmpdir(), 'native-session-branch-'));

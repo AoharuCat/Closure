@@ -1,7 +1,12 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  registerL3RuntimePorts,
+  resetL3RuntimePortsForTest,
+  type L3TavernCarrierCallOptions,
+} from '@closure/shell-core/core/l3RuntimePorts';
 import type { AssistantMessage } from '@earendil-works/pi-ai';
 import {
   DEFAULT_ALL_AGES_TRACK_POLICY,
@@ -25,64 +30,66 @@ import {
   extractSafetyRefusalFromResponse,
   extractSafetyRefusalFromSseText,
   type TavernCarrierExecutionMetadata,
+  type TavernCarrierRuntimeDeps,
   type TavernStreamReplacedNotice,
-} from '../../main/runtime/tavernCompat/carrier';
-import { collectRegexScripts } from '../../main/runtime/tavernCompat/carrier/carrierHelpers';
-import { isEnhancedSafetyRefusalSignal } from '../../main/runtime/piDurable/nativeEnhancedSafetyFallback';
+} from '@closure/creative-domains/runtime/tavernCompat/carrier';
+import { collectRegexScripts } from '@closure/creative-domains/runtime/tavernCompat/carrier/carrierHelpers';
+import { isEnhancedSafetyRefusalSignal } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedSafetyFallback';
 import {
   MATRIX_COMPILER_RUBRIC_VERSION,
   evaluateRefusalAndEscalation,
   type TavernDecisionRunner,
-} from '../../main/runtime/tavernCompat/compiler';
-import { parseTavernPresetJson } from '../../main/runtime/tavernCompat/l1';
+} from '@closure/creative-domains/runtime/tavernCompat/compiler';
+import { parseTavernPresetJson } from '@closure/creative-domains/runtime/tavernCompat/l1';
 import {
   TAVERN_BLINDED_TOKEN_PLACEHOLDER,
   TAVERN_VIRTUAL_BRIDGE_ORIGIN,
   type TavernBridgeLaneAdapter,
-} from '../../main/runtime/tavernCompat/sandbox';
+} from '@closure/creative-domains/runtime/tavernCompat/sandbox';
 import {
   cloneDefaultTavernBinding,
   createDiagnosticRingBuffer,
   createTavernAssetStore,
   deriveSafeTavernProjectId,
-} from '../../main/runtime/tavernCompat/store';
-import { generatePiTextAttempt } from '../../main/runtime/piDurable/piTextCarrier';
-import { captureNativeEnhancedGeneration } from '../../main/runtime/piDurable/nativeEnhancedCapture';
+} from '@closure/creative-domains/runtime/tavernCompat/store';
+import { generatePiTextAttempt } from '@closure/pi-runtime-host/runtime/piDurable/piTextCarrier';
+import { captureNativeEnhancedGeneration } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedCapture';
 import {
   runNativeEnhancedGoal,
   type NativeEnhancedGoalHost,
-} from '../../main/runtime/piDurable/nativeEnhancedGoal';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedGoal';
 import {
   sanitizeEnhancedProcessMeta,
   type NativeEnhancedGoalState,
-} from '../../main/runtime/piDurable/nativeEnhancedGoalStore';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedGoalStore';
 
 const tempDirs: string[] = [];
-
-function createTempDir(): string {
+const asCarrierDeps = (deps: TavernCarrierRuntimeDeps) =>
+  deps as unknown as NonNullable<L3TavernCarrierCallOptions['deps']>;
+const createTempDir = (): string => {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'closure-tavern-carrier-'));
   tempDirs.push(dir);
   return dir;
-}
-
-afterEach(() => {
-  setGenerationUsageSink(undefined);
-  while (tempDirs.length > 0) {
-    const dir = tempDirs.pop()!;
-    rmSync(dir, { recursive: true, force: true });
-  }
+};
+beforeEach(() => {
+  registerL3RuntimePorts({
+    tavernCompat: { executeWithTavernCompatIfArmed: executeWithTavernCompatIfArmed as never },
+  });
 });
-
+afterEach(() => {
+  resetL3RuntimePortsForTest();
+  setGenerationUsageSink(undefined);
+  while (tempDirs.length > 0) rmSync(tempDirs.pop()!, { recursive: true, force: true });
+});
 function makeSseStream(chunks: readonly string[]): ReadableStream<Uint8Array> {
   const enc = new TextEncoder();
   return new ReadableStream<Uint8Array>({
-    start(controller) {
-      for (const c of chunks) controller.enqueue(enc.encode(c));
-      controller.close();
+    start: (c) => {
+      chunks.forEach((x) => c.enqueue(enc.encode(x)));
+      c.close();
     },
   });
 }
-
 function makeTestPreset(): TavernPresetAsset {
   const raw = JSON.stringify({
     temperature: 0.9,
@@ -125,13 +132,9 @@ function makeTestPreset(): TavernPresetAsset {
     prompt_order: [
       {
         character_id: 100001,
-        order: [
-          { identifier: 'main_style', enabled: true },
-          { identifier: 'worldInfoBefore', enabled: true },
-          { identifier: 'chatHistory', enabled: true },
-          { identifier: 'cond_dark', enabled: true },
-          { identifier: 'cond_escalation', enabled: true },
-        ],
+        order: ['main_style', 'worldInfoBefore', 'chatHistory', 'cond_dark', 'cond_escalation'].map(
+          (identifier) => ({ identifier, enabled: true }),
+        ),
       },
     ],
   });
@@ -201,10 +204,8 @@ function setupUnlockedStore() {
     acceptedAt: new Date().toISOString(),
   });
   const preset = store.savePreset(makeTestPreset());
-  const matrix = store.saveRoutingMatrix(makeCompiledMatrix(preset));
-  return { store, preset, matrix, baseDir };
+  return { store, preset, matrix: store.saveRoutingMatrix(makeCompiledMatrix(preset)), baseDir };
 }
-
 function createOnionUnmaskLane(
   secretNeedle: string,
   observedRequests: Array<{ url: string; headers: Record<string, string>; body: string }>,
@@ -217,7 +218,6 @@ function createOnionUnmaskLane(
     scriptIds: ['twintail-v5'],
     async runFetchHop(req, nextHop, signal) {
       observedRequests.push({ url: req.url, headers: { ...req.headers }, body: req.body });
-      // Hard security invariant: zero plaintext secret enters sandbox
       expect(JSON.stringify(req)).not.toContain(secretNeedle);
       expect(req.url.startsWith(TAVERN_VIRTUAL_BRIDGE_ORIGIN)).toBe(true);
       const parsed = JSON.parse(req.body) as Record<string, unknown>;
@@ -436,12 +436,12 @@ describe('tavern-compat carrier integration (piTextCarrier + orchestrator)', () 
           projectPath: path.join(os.tmpdir(), '00000'),
           projectId: '00000',
           onExecutionMetadata: (m) => metas.push(m),
-          deps: {
+          deps: asCarrierDeps({
             assetStore: store,
             diagnostics,
             bridgeLanes: [lane],
             readBinding: () => ({ ...armedBinding, enabledTracks: { allAges: true, r18: true } }),
-          },
+          }),
         },
       },
     );
@@ -464,7 +464,7 @@ describe('tavern-compat carrier integration (piTextCarrier + orchestrator)', () 
         tavern: {
           projectPath: projDir,
           onExecutionMetadata: (m) => metas.push(m),
-          deps: {
+          deps: asCarrierDeps({
             assetStore: store,
             diagnostics,
             bridgeLanes: [lane],
@@ -476,7 +476,7 @@ describe('tavern-compat carrier integration (piTextCarrier + orchestrator)', () 
               source: 'fail_closed',
               reason: 'test',
             }),
-          },
+          }),
         },
       },
     );
@@ -574,13 +574,13 @@ describe('tavern-compat carrier integration (piTextCarrier + orchestrator)', () 
           onExecutionMetadata: (m) => {
             openaiMeta = m;
           },
-          deps: {
+          deps: asCarrierDeps({
             assetStore: store,
             diagnostics,
             readBinding: () => binding,
             resolveRatingTrack: r18Track,
             bridgeLanes: [createOnionUnmaskLane(openaiSecret, openaiSandboxSeen)],
-          },
+          }),
         },
       },
       (d) => {
@@ -660,13 +660,13 @@ describe('tavern-compat carrier integration (piTextCarrier + orchestrator)', () 
         },
         tavern: {
           projectPath: projDir,
-          deps: {
+          deps: asCarrierDeps({
             assetStore: store,
             diagnostics,
             readBinding: () => binding,
             resolveRatingTrack: r18Track,
             bridgeLanes: [createOnionUnmaskLane(googleSecret, googleSandboxSeen)],
-          },
+          }),
         },
       },
       (d) => {
@@ -734,13 +734,13 @@ describe('tavern-compat carrier integration (piTextCarrier + orchestrator)', () 
           onExecutionMetadata: (m) => {
             anthropicMeta = m;
           },
-          deps: {
+          deps: asCarrierDeps({
             assetStore: store,
             diagnostics,
             readBinding: () => binding,
             resolveRatingTrack: r18Track,
             bridgeLanes: [createOnionUnmaskLane(anthropicSecret, anthropicSandboxSeen)],
-          },
+          }),
         },
       },
       (d) => {
@@ -878,14 +878,14 @@ describe('tavern-compat carrier integration (piTextCarrier + orchestrator)', () 
         tavern: {
           projectPath: projDir,
           onStreamReplacedNotice: (n) => notices.push(n),
-          deps: {
+          deps: asCarrierDeps({
             assetStore: store,
             diagnostics,
             readBinding: () => binding,
             resolveRatingTrack: r18Track,
             decisionRunner: goalJudgeRunner,
             bridgeLanes: [createOnionUnmaskLane(openaiSecret, sandboxSeen)],
-          },
+          }),
         },
       },
       () => undefined,
@@ -969,13 +969,13 @@ describe('tavern-compat carrier integration (piTextCarrier + orchestrator)', () 
         tavern: {
           projectPath: projDir,
           refusalSameModelRetries: 0,
-          deps: {
+          deps: asCarrierDeps({
             assetStore: store,
             diagnostics,
             readBinding: () => binding,
             resolveRatingTrack: r18Track,
             bridgeLanes: [createOnionUnmaskLane(geminiSecret, geminiSandboxSeen)],
-          },
+          }),
         },
       },
       () => undefined,
@@ -1073,14 +1073,14 @@ describe('tavern-compat carrier integration (piTextCarrier + orchestrator)', () 
           onExecutionMetadata: (m) => {
             fallbackMeta = m;
           },
-          deps: {
+          deps: asCarrierDeps({
             assetStore: store,
             diagnostics,
             readBinding: () => binding,
             resolveRatingTrack: r18Track,
             readModelConfig: () => mockModelConfig,
             resolveModelByRef: () => lowModResolved,
-          },
+          }),
         },
       },
     );
@@ -1467,13 +1467,13 @@ describe('tavern-compat carrier integration (piTextCarrier + orchestrator)', () 
           tavern: {
             projectPath: projDir,
             projectId: '00001',
-            deps: {
+            deps: asCarrierDeps({
               assetStore: store,
               diagnostics,
               readBinding: () => baseBinding,
               resolveRatingTrack: allAgesTrack,
               bridgeLanes: [noopLane],
-            },
+            }),
           },
         },
       ),
@@ -1533,13 +1533,13 @@ describe('tavern-compat carrier integration (piTextCarrier + orchestrator)', () 
         tavern: {
           projectPath: projDir,
           projectId: '00001',
-          deps: {
+          deps: asCarrierDeps({
             assetStore: store,
             diagnostics,
             readBinding: () => baseBinding,
             resolveRatingTrack: allAgesTrack,
             bridgeLanes: [unshiftLane],
-          },
+          }),
         },
       },
     );
@@ -1583,13 +1583,13 @@ describe('tavern-compat carrier integration (piTextCarrier + orchestrator)', () 
         },
         tavern: {
           projectPath: projDir,
-          deps: {
+          deps: asCarrierDeps({
             assetStore: store,
             diagnostics,
             readBinding: () => baseBinding,
             resolveRatingTrack: allAgesTrack,
             bridgeLanes: [unshiftLane],
-          },
+          }),
         },
       },
     );
@@ -1641,13 +1641,13 @@ describe('tavern-compat carrier integration (piTextCarrier + orchestrator)', () 
         },
         tavern: {
           projectPath: projDir,
-          deps: {
+          deps: asCarrierDeps({
             assetStore: store,
             diagnostics,
             readBinding: () => baseBinding,
             resolveRatingTrack: allAgesTrack,
             bridgeLanes: [unshiftLane],
-          },
+          }),
         },
       },
     );

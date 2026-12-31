@@ -1,6 +1,6 @@
 {
   "name": "closure",
-  "version": "0.5.3",
+  "version": "0.5.4",
   "private": true,
   "description": "开源、本地优先的长篇 AI 小说创作 IDE / 叙事操作系统 — 融合双层世界账本、60 张白盒风格卡、防写崩硬护栏、双轨尺度隔离、架空地图、拆书考据与多通道模型路由。Open-source, local-first long-form AI novel-writing IDE & narrative OS.",
   "keywords": [
@@ -29,9 +29,9 @@
   "bugs": {
     "url": "https://github.com/AoharuCat/Closure/issues"
   },
-  "packageManager": "pnpm@12.23.0",
+  "packageManager": "pnpm@12.30.1",
   "engines": {
-    "node": ">=24.22.3 <25",
+    "node": ">=24.24.0 <25",
     "pnpm": ">=12.0.0"
   },
   "scripts": {
@@ -66,7 +66,8 @@
     "check:docs": "node scripts/check-docs-hygiene.mjs",
     "check:engineering": "node scripts/quality/check-engineering.mjs",
     "check:sanitized": "node scripts/check-sanitized.mjs",
-    "check:standards": "node scripts/quality/check-engineering.mjs --strict-ratchet && node scripts/quality/check-test-standards.mjs --strict-ratchet && node scripts/check-i18n-parity.mjs --require-all-10 && node scripts/i18n-sync.mjs --report-dead --fail-on-dead && node scripts/check-docs-hygiene.mjs --public-only && node --test scripts/quality/check-architecture.test.mjs scripts/quality/check-i18n-guards.test.mjs scripts/quality/check-test-standards.test.mjs && node scripts/check-sanitized.mjs",
+    "codegen:ipc": "node scripts/codegen-ipc.mjs --write",
+    "check:standards": "node scripts/codegen-ipc.mjs --check && node scripts/quality/check-engineering.mjs --strict-ratchet && node scripts/quality/check-test-standards.mjs --strict-ratchet && node scripts/check-i18n-parity.mjs --require-all-10 && node scripts/i18n-sync.mjs --report-dead --fail-on-dead && node scripts/check-docs-hygiene.mjs --public-only && node scripts/quality/check-tone-hygiene.mjs && node --test scripts/quality/check-architecture.test.mjs scripts/quality/check-i18n-guards.test.mjs scripts/quality/check-lock-guards.test.mjs scripts/quality/check-test-standards.test.mjs scripts/quality/check-closeout-sync.test.mjs && node scripts/check-sanitized.mjs",
     "check:ui-probe": "node scripts/quality/ui-visual-probe.mjs",
     "verify": "node scripts/quality/check-engineering.mjs --typecheck-fast && pnpm check:standards && node scripts/check-bundle-size.mjs",
     "set-version": "node scripts/set-version.mjs",
@@ -75,20 +76,20 @@
     "credits:test": "node --test scripts/tests/open-source-credits.test.mjs"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.10",
+    "@biomejs/biome": "^2.6.12",
     "@eslint/js": "^10.0.1",
-    "@types/node": "^24.19.2",
-    "@typescript/native": "npm:typescript@7.0.2",
-    "dependency-cruiser": "^18.9.0",
-    "eslint": "^10.16.0",
+    "@types/node": "^24.19.5",
+    "@typescript/native": "npm:typescript@7.1.2",
+    "dependency-cruiser": "^18.9.1",
+    "eslint": "^10.17.0",
     "eslint-plugin-i18next": "^6.1.5",
     "eslint-plugin-react-hooks": "^7.1.1",
-    "globals": "^17.15.0",
-    "jsdom": "^31.0.1",
-    "knip": "^6.51.1",
-    "turbo": "^2.11.13",
+    "globals": "^17.15.1",
+    "jsdom": "^31.3.0",
+    "knip": "^6.58.0",
+    "turbo": "^2.11.17",
     "typescript": "npm:@typescript/typescript6@6.0.2",
-    "typescript-eslint": "^8.74.0",
+    "typescript-eslint": "^8.77.0",
     "vitest": "^5.1.2"
   }
 }

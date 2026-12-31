@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { spawn } from 'node:child_process';
 import {
   getAuthorProfilePath,
@@ -66,7 +66,10 @@ describe.skipIf(!phase)('private native profile process phase', () => {
           selectedTargetIds: ['author_profile'],
         }),
       ).toMatchObject({ status: 'accepted' });
-      if (phase === 'apply') writeFileSync(f.profilePath, 'An intervening process edit.\n');
+      if (phase === 'apply') {
+        mkdirSync(dirname(f.profilePath), { recursive: true });
+        writeFileSync(f.profilePath, 'An intervening process edit.\n');
+      }
       expect(await f.host.authorApplication!.apply(input)).toMatchObject({ status: 'applied' });
       if (phase === 'crash') throw new Error('crash hook not reached');
     }

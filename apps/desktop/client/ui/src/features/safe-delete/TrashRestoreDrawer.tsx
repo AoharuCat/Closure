@@ -10,8 +10,6 @@ import {
   DialogSurface,
   DialogTitle,
   FluentIcon,
-  MessageBar,
-  MessageBarBody,
   Spinner,
 } from '../../shared/components/fluent';
 import { listDeleteTrash, restoreDeleteTrash } from '../../shared/api/safeDelete';
@@ -26,6 +24,7 @@ import { useToastStore } from '../../shared/store/toastStore';
 import { syncWorkspaceAfterSafeDeleteMutation, useSafeDeleteStore } from './safeDeleteStore';
 import { formatTrashManifestSummary } from './safeDeleteI18n';
 import './safeDelete.css';
+import { AlertBanner, InlineNotice } from '../../shared/components/feedback';
 
 type TrashEntryWithRiskMeta = TrashManifest & {
   isNonLatest?: boolean;
@@ -339,59 +338,56 @@ export function TrashRestoreDrawer() {
               </p>
 
               {restoreFeedback && (
-                <MessageBar
+                <AlertBanner
                   intent="success"
-                  layout="multiline"
                   role="status"
                   data-testid="trash-restore-success-banner"
                 >
-                  <MessageBarBody>
-                    <span>{restoreFeedback.message}</span>
-                    {restoreFeedback.shortOid && (
-                      <>
-                        {' '}
-                        <Badge
-                          appearance="tint"
-                          color="informative"
-                          data-testid="trash-restore-git-anchor-badge"
-                        >
-                          {t('overviewSetup.safeDelete_trashRestoreGitAnchorBadge', {
-                            oid: restoreFeedback.shortOid,
-                          })}
-                        </Badge>
-                      </>
-                    )}
-                  </MessageBarBody>
-                </MessageBar>
+                  <span>{restoreFeedback.message}</span>
+                  {restoreFeedback.shortOid && (
+                    <>
+                      {' '}
+                      <Badge
+                        appearance="tint"
+                        color="informative"
+                        data-testid="trash-restore-git-anchor-badge"
+                      >
+                        {t('overviewSetup.safeDelete_trashRestoreGitAnchorBadge', {
+                          oid: restoreFeedback.shortOid,
+                        })}
+                      </Badge>
+                    </>
+                  )}
+                </AlertBanner>
               )}
 
               {restoreFeedback?.warning && (
-                <MessageBar
+                <AlertBanner
                   intent="warning"
-                  layout="multiline"
                   role="status"
                   data-testid="trash-restore-anchor-warning"
                 >
-                  <MessageBarBody>{restoreFeedback.warning}</MessageBarBody>
-                </MessageBar>
+                  {restoreFeedback.warning}
+                </AlertBanner>
               )}
 
               {errorText && (
-                <MessageBar
-                  intent="error"
-                  layout="multiline"
-                  role="alert"
-                  data-testid="trash-restore-error-banner"
-                >
-                  <MessageBarBody>{errorText}</MessageBarBody>
-                </MessageBar>
+                <AlertBanner intent="error" role="alert" data-testid="trash-restore-error-banner">
+                  {errorText}
+                </AlertBanner>
               )}
 
               {loading ? (
-                <div role="status" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <Spinner size="tiny" />
+                <InlineNotice
+                  intent="neutral"
+                  icon={<Spinner size="tiny" />}
+                  compact
+                  animated={false}
+                  role="status"
+                  style={{ display: 'flex', alignItems: 'center', gap: 8 }}
+                >
                   <span>{t('overviewSetup.safeDelete_trashLoading')}</span>
-                </div>
+                </InlineNotice>
               ) : entries.length === 0 ? (
                 <div className="safe-delete-safety-bar" data-testid="trash-empty-state">
                   <div className="safe-delete-safety-bar__head">
@@ -594,13 +590,11 @@ export function TrashRestoreDrawer() {
             <DialogBody>
               <DialogTitle>{t('overviewSetup.safeDelete_trashNonLatestConfirmTitle')}</DialogTitle>
               <DialogContent className="safe-delete-content">
-                <MessageBar intent="warning" layout="multiline" role="alert">
-                  <MessageBarBody>
-                    {t('overviewSetup.safeDelete_trashNonLatestConfirmLead', {
-                      title: confirmRetained.value.displayTitle,
-                    })}
-                  </MessageBarBody>
-                </MessageBar>
+                <AlertBanner intent="warning" role="alert">
+                  {t('overviewSetup.safeDelete_trashNonLatestConfirmLead', {
+                    title: confirmRetained.value.displayTitle,
+                  })}
+                </AlertBanner>
 
                 {(confirmRetained.value.entry.newerEntriesCount ?? 0) > 0 && (
                   <p

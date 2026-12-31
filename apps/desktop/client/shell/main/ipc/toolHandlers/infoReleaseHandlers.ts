@@ -1,174 +1,220 @@
-/**
- * Story 6.1 InfoReleaseMap tool handlers (ADR-3 / ADR-14 / conclusions §3.1).
- *
- * Mirrors sceneGraphHandlers.ts (the creative-field write pattern). Neither
- * writes to disk directly:
- * - info_release_map_read returns the curated info_release_map from project.yaml
- *   (parsed via local-bff loadProject — single source of truth, shell has no
- *   direct yaml dep), optional sceneId/episodeId filter.
- * - info_release_map_update receives a BOUNDED action enum (add_entry /
- *   update_entry / remove_entry), projects the actions onto the current
- *   info_release_map via applyInfoReleaseActions (pure code, shared-contracts),
- *   re-validates via infoReleaseMapSchema, and returns a `field_patch` metadata
- *   envelope with the full projected map as `data` (action: 'set'). The UI
- *   surfaces the change in the patch-review flow; acceptance persists via
- *   syncField → fieldSyncBridge.onFieldEdited (version bump + stale propagate).
- *   **Story 6.3 DW-4 dual mode** (mirror promise_ledger_update A1): autoApply=true
- *   (Director 自动 authoring) → handler calls onFieldEdited(source:'agent') directly
- *   via withProjectLock, bypassing PatchReview (返 applied metadata, 非 field_patch).
- *   autoApply 缺省/false → 6.1 既有 field_patch envelope 行为不变（backward compat）。
- *
- * Trust-boundary defense (interface-contracts / data-flow spec): LLM output is
- * parsed via infoReleaseActionSchema before projection; the projection is re-
- * validated via infoReleaseMapSchema. An invalid action shape / invalid
- * projection is surfaced to the LLM rather than persisted. corrupt-project guard
- * (mirror sceneGraphReadHandler): refuse to stage an incremental edit when the
- * on-disk field / whole project is corrupt — projecting onto a fresh empty map
- * would `action:'set'`-overwrite real unreadable data (cross-field pollution).
- *
- * InfoReleaseMap is the TARGET-TRACK creative field (author-intent 「打算怎么写」,
- * conclusions §3.1「前置计划」) — NOT a derived index. CognitionGraph (actual-
- * track, prose-derived) lives in worldStateHandlers (query_cognition /
- * query_cognition_graph). The two form the 「计划 vs 实际」 dual-track that
- * Reader-Audit reconciles (6.2).
- *
- * Crosses processes via the UNIFIED `toolExecution` channel (remoteToolProxy →
- * handleToolExecute → these handlers). NO dedicated IPC channel / preload /
- * OrisonDesktopApi entry — same unified-channel pattern as scene_graph_* /
- * query_story / query_world_*.
- *
- * Handlers NEVER throw on bad input (mirror worldStateHandlers / sceneGraph
- * 「never throws」contract): a malformed param / missing project / repo failure
- * degrades to a friendly message so the agent runLoop turn never sees a rejection.
- */
 import type { ToolHandler } from './types';
-import { checkCreativeFieldWriteAllowedForTrack } from './creativeFieldDualTrackGuard';
+import { autoApplyCatchDisposition, guardRefusal, preWriteRefusal } from './preWriteNoEffect';
+import {
+  checkCreativeFieldWriteAllowedForTrack,
+  collectProjectAdultIsolationScope,
+} from './creativeFieldDualTrackGuard';
 import { commitPreparedFieldEdit } from './nativeCreativeFieldApply';
 import { currentNativeToolOccurrence } from '../../runtime/piDurable/nativeOperationTool';
 import {
   applyInfoReleaseActions,
   infoReleaseActionSchema,
   infoReleaseMapSchema,
-  isAdultOnlyAssetCard,
+  resolveSceneEpisodeIds,
+  sceneGraphSchema,
+  type EpisodeAccessorInput,
   type InfoReleaseAction,
+  type InfoReleaseEntry,
   type InfoReleaseMap,
+  type SceneInfoGapHook,
 } from '@closure/shared-contracts';
-import { collectAdultProjectEpisodeIds } from '../../db/worldStateRepository';
-import { withProjectLock } from '../../fs/projectWriteLock';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../showcaseExecutionPolicy';
-import { readCardSchemaOptionalSync } from './cardSchemaAndGraphHandlers';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { effectApplied } from './effectEvidence';
-import { isRestrictedJsonRecord, pruneRestrictedJsonValue } from './restrictedBlockSanitizer';
+import {
+  isRestrictedJsonRecord,
+  pruneRestrictedJsonValue,
+  valueContainsAdultSignal,
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
 import {
   assertNativeChapterSourceCurrent,
   nativeChapterCreativeMutations,
   readNativeChapterProjectDocumentWithSha,
 } from '../../runtime/nativeChapterSourceReceipt';
 
-const ADULT_PRUNE_OPTS = { stripAuthorOnly: false, stripAdultOnly: true } as const;
+const ADULT_PRUNE = { stripAuthorOnly: false, stripAdultOnly: true } as const;
+const [LEGACY_EP_PREFIX, CH_PLAN_PREFIX] = ['episode:', 'chapter-plan:'] as const;
+const asStr = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
+const asRec = (v: unknown): Record<string, unknown> | null =>
+  v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+const cleanRefList = (v: unknown, bad: ReadonlySet<string>) =>
+  Array.isArray(v) ? v.filter((x) => typeof x !== 'string' || !bad.has(x)) : v;
+const isSceneGraphLocked = (d: Record<string, unknown>) =>
+  asRec(asRec(d.field_metadata)?.scene_graph)?.locked === true;
 
-type InfoReleaseReadResult =
-  | { status: 'absent'; map: InfoReleaseMap; doc: Record<string, unknown> }
-  | { status: 'ok'; map: InfoReleaseMap; doc: Record<string, unknown> }
+const legacyAnchorEpId = (ref: string | undefined) => {
+  const t = ref?.trim() ?? '';
+  if (t.startsWith(LEGACY_EP_PREFIX)) return t.slice(8).trim() || undefined;
+  return t.startsWith(CH_PLAN_PREFIX) ? t.slice(13).trim() || undefined : undefined;
+};
+const entryEpId = (e: InfoReleaseEntry) => asStr(e.episodeId) || legacyAnchorEpId(e.sceneRef);
+const readEpisodes = (doc: Record<string, unknown> | null): EpisodeAccessorInput[] =>
+  Array.isArray(doc?.episode_outlines)
+    ? doc.episode_outlines.flatMap((x) => {
+        const r = asRec(x);
+        const id = asStr(r?.id);
+        return id && typeof r?.index === 'number' && Number.isInteger(r.index) && r.index >= 0
+          ? [{ id, index: r.index }]
+          : [];
+      })
+    : [];
+const sceneNodesOf = (doc: Record<string, unknown> | null) =>
+  Array.isArray(asRec(doc?.scene_graph)?.nodes)
+    ? (asRec(doc?.scene_graph)!.nodes as unknown[])
+        .map(asRec)
+        .filter((n): n is Record<string, unknown> => Boolean(n && asStr(n.id)))
+    : [];
+
+function normalizeActions(
+  actions: readonly InfoReleaseAction[],
+  doc: Record<string, unknown> | null,
+): InfoReleaseAction[] {
+  const [eps, nodes] = [readEpisodes(doc), sceneNodesOf(doc)];
+  return actions.map((a) => {
+    if (a.op === 'remove_entry') return a;
+    const [ref, legEp] = [a.entry.sceneRef.trim(), legacyAnchorEpId(a.entry.sceneRef)];
+    if (ref.startsWith(LEGACY_EP_PREFIX) && legEp) {
+      const epId = asStr(a.entry.episodeId) || legEp;
+      const hit = nodes.find((n) => resolveSceneEpisodeIds(n, eps).includes(epId));
+      return {
+        ...a,
+        entry: {
+          ...a.entry,
+          sceneRef: hit ? asStr(hit.id) : `${CH_PLAN_PREFIX}${epId}`,
+          episodeId: epId,
+        },
+      };
+    }
+    return ref.startsWith(CH_PLAN_PREFIX) && legEp && !asStr(a.entry.episodeId)
+      ? { ...a, entry: { ...a.entry, episodeId: legEp } }
+      : a;
+  });
+}
+const joinHook = (vals: readonly string[]) =>
+  [...new Set(vals.map((v) => v.trim()).filter(Boolean))].join('；').slice(0, 600) || undefined;
+function hookFromEntries(entries: readonly InfoReleaseEntry[]): SceneInfoGapHook | undefined {
+  const r = joinHook(entries.flatMap((e) => e.reveal ?? []));
+  const b = joinHook(entries.flatMap((e) => e.withhold ?? []));
+  const d = joinHook(entries.flatMap((e) => e.dramaticIrony ?? []));
+  return r || b || d
+    ? {
+        ...(r ? { readerKnows: r } : {}),
+        ...(b ? { characterBlinds: b } : {}),
+        ...(d ? { dramaticIrony: d } : {}),
+      }
+    : undefined;
+}
+const sameHook = (a?: SceneInfoGapHook, b?: SceneInfoGapHook) =>
+  (a?.readerKnows ?? '') === (b?.readerKnows ?? '') &&
+  (a?.characterBlinds ?? '') === (b?.characterBlinds ?? '') &&
+  (a?.dramaticIrony ?? '') === (b?.dramaticIrony ?? '');
+
+function syncSceneGraphForInfo(
+  doc: Record<string, unknown>,
+  touched: ReadonlySet<string>,
+  afterMap: InfoReleaseMap,
+  skip?: ReadonlySet<string>,
+) {
+  const parsed = sceneGraphSchema.safeParse(doc.scene_graph);
+  if (!parsed.success || !parsed.data.nodes.length || !touched.size) return null;
+  const byScene = new Map<string, InfoReleaseEntry[]>();
+  for (const e of afterMap.entries)
+    byScene.set(e.sceneRef, [...(byScene.get(e.sceneRef) ?? []), e]);
+  const syncedSceneIds: string[] = [];
+  const nextNodes = parsed.data.nodes.map((node) => {
+    if (!touched.has(node.id) || skip?.has(node.id)) return node;
+    const next = hookFromEntries(byScene.get(node.id) ?? []);
+    if (sameHook(node.craftBlueprint?.infoGapHook, next)) return node;
+    syncedSceneIds.push(node.id);
+    const bp = { ...(node.craftBlueprint ?? {}) };
+    if (next) return { ...node, craftBlueprint: { ...bp, infoGapHook: next } };
+    delete bp.infoGapHook;
+    const out = { ...node };
+    if (Object.keys(bp).length) out.craftBlueprint = bp;
+    else delete out.craftBlueprint;
+    return out;
+  });
+  if (!syncedSceneIds.length) return null;
+  const valid = sceneGraphSchema.safeParse({
+    ...parsed.data,
+    nodes: nextNodes,
+    version: parsed.data.version + 1,
+    updatedBy: 'agent' as const,
+  });
+  return valid.success ? { graph: valid.data, syncedSceneIds } : null;
+}
+
+type ReadResult =
+  | { status: 'absent' | 'ok'; map: InfoReleaseMap; doc: Record<string, unknown> }
   | { status: 'corrupt'; reason: string };
-
-async function readInfoReleaseMap(projectDir: string): Promise<InfoReleaseReadResult> {
+async function readInfoReleaseMap(projectDir: string): Promise<ReadResult> {
   let doc: Record<string, unknown> | null;
   try {
-    const { loadProject } = await import('../../sync');
-    doc = loadProject(projectDir) as Record<string, unknown> | null;
+    doc = (await import('../../sync')).loadProject(projectDir) as Record<string, unknown> | null;
   } catch (err) {
-    // loadProject normally catches + returns null; a throw here is unexpected.
-    // Treat as corrupt so we don't silently overwrite via a fresh-map projection.
     const reason = err instanceof Error ? err.message : String(err);
     console.warn(`[info_release_map] loadProject threw for ${projectDir}: ${reason}`);
     return { status: 'corrupt', reason: `项目设定文件加载失败：${reason}` };
   }
-
-  // loadProject null = whole project document judged corrupt/missing. Must NOT
-  // treat info_release_map as absent-empty here: the update handler would project
-  // onto a fresh map and `action:'set'` would overwrite real (unreadable) data
-  // on the next save (cross-field pollution). Refuse + surface.
-  if (doc === null) {
+  if (!doc)
     return {
       status: 'corrupt',
       reason: '项目设定文件无法读取（可能损坏或缺失）；为安全起见拒绝暂存信息释放计划的增量编辑',
     };
-  }
-
-  const raw = doc.info_release_map;
-  if (raw == null) {
+  if (doc.info_release_map == null)
     return { status: 'absent', map: infoReleaseMapSchema.parse({}), doc };
-  }
-
   try {
-    return { status: 'ok', map: infoReleaseMapSchema.parse(raw), doc };
+    return { status: 'ok', map: infoReleaseMapSchema.parse(doc.info_release_map), doc };
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err);
-    console.warn(
-      `[info_release_map] info_release_map field exists but is schema-invalid in ${projectDir}: ${reason}`,
-    );
+    console.warn(`[info_release_map] schema-invalid in ${projectDir}: ${reason}`);
     return { status: 'corrupt', reason: `信息释放计划字段数据校验失败：${reason}` };
   }
 }
 
-/** 非空 string 归一（undefined/null/空串/非 string → undefined）。 */
-function optionalNonEmptyString(v: unknown): string | undefined {
-  return typeof v === 'string' && v.length > 0 ? v : undefined;
-}
-
-/**
- * info_release_map_read：读 project.yaml info_release_map.entries，可按 sceneId/episodeId 收窄；
- * 遵循 EffectiveRatingTrack（剔除成人集/场/角色条目）与 readContext（H/POV）。永不抛。
- */
 export const infoReleaseMapReadHandler: ToolHandler = async ({
   params,
   projectDir,
   readContext,
 }) => {
-  if (readContext) {
-    if (readContext.h.kind === 'unavailable') {
-      const rawReason = readContext.h.reason ?? 'unknown';
-      return {
-        title: 'info_release_map_read',
-        output: `当前阅读范围不可用（${rawReason}）。请确认阅读范围后再查询信息释放计划。`,
-        metadata: {
-          ok: false,
-          reason: `read-context-unavailable:${rawReason}`,
-          readContextStatus: 'unavailable',
-        },
-      };
-    }
-    if (readContext.pov.kind !== 'author') {
-      return {
-        title: 'info_release_map_read',
-        output: `当前视角为「${readContext.pov.kind}」，无权读取作者全知维度的信息释放计划（info_release_map）。`,
-        metadata: {
-          ok: false,
-          reason: 'author-plan-scope-required',
-          readContextStatus: 'unavailable',
-        },
-      };
-    }
-  }
-  const sceneId = optionalNonEmptyString(params.sceneId);
-  const episodeId = optionalNonEmptyString(params.episodeId);
-
-  const result = await readInfoReleaseMap(projectDir);
-  if (result.status === 'corrupt') {
+  if (readContext?.h.kind === 'unavailable') {
+    const r = readContext.h.reason ?? 'unknown';
     return {
       title: 'info_release_map_read',
-      output: `信息释放计划无法读取：${result.reason}`,
+      output: `当前阅读范围不可用（${r}）。请确认阅读范围后再查询信息释放计划。`,
+      metadata: {
+        ok: false,
+        reason: `read-context-unavailable:${r}`,
+        readContextStatus: 'unavailable',
+      },
     };
   }
+  if (readContext && readContext.pov.kind !== 'author') {
+    return {
+      title: 'info_release_map_read',
+      output: `当前视角为「${readContext.pov.kind}」，无权读取作者全知维度的信息释放计划（info_release_map）。`,
+      metadata: {
+        ok: false,
+        reason: 'author-plan-scope-required',
+        readContextStatus: 'unavailable',
+      },
+    };
+  }
+  const [sceneId, episodeId] = [
+    typeof params.sceneId === 'string' && params.sceneId ? params.sceneId : undefined,
+    typeof params.episodeId === 'string' && params.episodeId ? params.episodeId : undefined,
+  ];
+  const result = await readInfoReleaseMap(projectDir);
+  if (result.status === 'corrupt')
+    return { title: 'info_release_map_read', output: `信息释放计划无法读取：${result.reason}` };
   const allowAdult =
     !isShowcaseSandboxTarget({ projectDir }) &&
     resolveProjectEffectiveRatingTrack(projectDir, { readContext }).allowAdult;
   const bounded = readContext?.h.kind === 'chapter-bounded';
-  const allowedEpisodeIds =
+  const allowedEpIds =
     readContext?.h.kind === 'chapter-bounded'
       ? new Set(
           (readContext.presentationOrder?.orderedEpisodeIds ?? []).slice(
@@ -177,104 +223,49 @@ export const infoReleaseMapReadHandler: ToolHandler = async ({
           ),
         )
       : null;
-  const adultEpisodeIds = allowAdult
-    ? new Set<string>()
-    : collectAdultProjectEpisodeIds(projectDir);
-  const adultSceneIds = new Set<string>();
+  const scope = allowAdult ? null : collectProjectAdultIsolationScope(projectDir, result.doc);
   const allowedSceneIds = new Set<string>();
-  const rawSg = result.doc.scene_graph as { nodes?: unknown[] } | undefined;
-  for (const rawNode of Array.isArray(rawSg?.nodes) ? rawSg.nodes : []) {
-    if (!rawNode || typeof rawNode !== 'object' || Array.isArray(rawNode)) continue;
-    const node = rawNode as Record<string, unknown>;
-    const id = typeof node.id === 'string' ? node.id.trim() : '';
-    if (!id) continue;
-    const anchors = [
-      typeof node.episodeId === 'string' ? node.episodeId.trim() : '',
-      ...(Array.isArray(node.presentationSpans)
-        ? (node.presentationSpans as Array<{ episodeId?: unknown }>).map((s) =>
-            typeof s?.episodeId === 'string' ? s.episodeId.trim() : '',
-          )
-        : []),
-    ].filter(Boolean);
-    if (
-      !allowAdult &&
-      (anchors.some((ep) => adultEpisodeIds.has(ep)) ||
-        isRestrictedJsonRecord(node, ADULT_PRUNE_OPTS))
-    ) {
-      adultSceneIds.add(id);
-    }
-    if (
-      allowedEpisodeIds !== null &&
-      anchors.length > 0 &&
-      anchors.every((ep) => allowedEpisodeIds.has(ep))
-    ) {
-      allowedSceneIds.add(id);
+  const episodes = readEpisodes(result.doc);
+  if (allowedEpIds) {
+    for (const node of sceneNodesOf(result.doc)) {
+      const anchors = resolveSceneEpisodeIds(node, episodes);
+      if (anchors.length > 0 && anchors.every((ep) => allowedEpIds.has(ep)))
+        allowedSceneIds.add(asStr(node.id));
     }
   }
-  const adultCardIds = new Set<string>();
-  if (!allowAdult && Array.isArray(result.doc.asset_cards)) {
-    const cardSchema = (() => {
-      try {
-        return readCardSchemaOptionalSync(projectDir);
-      } catch {
-        return null;
-      }
-    })();
-    for (const rawCard of result.doc.asset_cards) {
-      if (!rawCard || typeof rawCard !== 'object' || Array.isArray(rawCard)) continue;
-      const rec = rawCard as Record<string, unknown>;
-      const cid = typeof rec.id === 'string' ? rec.id.trim() : '';
-      if (
-        cid &&
-        (isAdultOnlyAssetCard(rec, cardSchema) || isRestrictedJsonRecord(rec, ADULT_PRUNE_OPTS))
-      ) {
-        adultCardIds.add(cid);
-      }
-    }
-  }
-
   let entries = result.map.entries;
-  if (!allowAdult) {
+  if (scope) {
     entries = entries
       .filter((e) => {
-        if (e.episodeId && adultEpisodeIds.has(e.episodeId)) return false;
-        if (adultSceneIds.has(e.sceneRef)) return false;
-        const rec = e as unknown as Record<string, unknown>;
-        if (isRestrictedJsonRecord(rec, ADULT_PRUNE_OPTS)) return false;
-        if (typeof rec.subjectId === 'string' && adultCardIds.has(rec.subjectId)) return false;
-        return true;
+        const [epId, rec] = [entryEpId(e), e as unknown as Record<string, unknown>];
+        return !(
+          (epId && scope.allHiddenIds.has(epId)) ||
+          scope.adultSceneIds.has(e.sceneRef) ||
+          isRestrictedJsonRecord(rec, ADULT_PRUNE) ||
+          (typeof rec.subjectId === 'string' && scope.adultCardIds.has(rec.subjectId))
+        );
       })
       .map((e) => {
         const rec = { ...(e as unknown as Record<string, unknown>) };
-        for (const k of ['targetCharacters', 'observers', 'characterIds', 'participants']) {
-          if (Array.isArray(rec[k])) {
-            rec[k] = (rec[k] as unknown[]).filter(
-              (v) => typeof v !== 'string' || !adultCardIds.has(v),
-            );
-          }
-        }
-        return pruneRestrictedJsonValue(rec, ADULT_PRUNE_OPTS) as unknown as typeof e;
+        for (const k of ['targetCharacters', 'observers', 'characterIds', 'participants'])
+          rec[k] = cleanRefList(rec[k], scope.adultCardIds);
+        return pruneRestrictedJsonValue(rec, ADULT_PRUNE) as unknown as typeof e;
       });
   }
-  if (bounded && allowedEpisodeIds !== null) {
+  if (bounded && allowedEpIds)
     entries = entries.filter((e) =>
-      e.episodeId ? allowedEpisodeIds.has(e.episodeId) : allowedSceneIds.has(e.sceneRef),
+      entryEpId(e) ? allowedEpIds.has(entryEpId(e)!) : allowedSceneIds.has(e.sceneRef),
     );
-  }
   if (sceneId) entries = entries.filter((e) => e.sceneRef === sceneId);
-  if (episodeId) entries = entries.filter((e) => e.episodeId === episodeId);
-
-  if (entries.length === 0) {
-    const filterDesc = [
-      sceneId ? `sceneId=${sceneId}` : '',
-      episodeId ? `episodeId=${episodeId}` : '',
-    ]
+  if (episodeId) entries = entries.filter((e) => entryEpId(e) === episodeId);
+  if (!entries.length) {
+    const desc = [sceneId ? `sceneId=${sceneId}` : '', episodeId ? `episodeId=${episodeId}` : '']
       .filter(Boolean)
       .join(' / ');
     return {
       title: 'info_release_map_read',
-      output: filterDesc
-        ? `未找到匹配的信息释放计划条目（filter: ${filterDesc}）。`
+      output: desc
+        ? `未找到匹配的信息释放计划条目（filter: ${desc}）。`
         : '项目尚未填写信息释放计划（info_release_map 为空）。',
       metadata: { ok: true, count: 0, entries: [], allowAdult, clipped: bounded },
     };
@@ -286,214 +277,226 @@ export const infoReleaseMapReadHandler: ToolHandler = async ({
   };
 };
 
-/**
- * 投影 InfoRelease actions 到当前 map → schema-validated full map（trust-boundary：parse → project →
- * re-validate）。read+project+validate 单源 helper，leader PatchReview 路径 + Director autoApply 路径共用。
- *
- * - corrupt on-disk map（或整文档 corrupt）→ 拒绝（不投影到 fresh map 致 action:'set' overwrite）。
- * - projected schema-invalid（projector drift / 坏 entry）→ 拒绝（belt-and-suspenders，trust-boundary defense）。
- */
 async function computeProjectedMap(
   projectDir: string,
   actions: InfoReleaseAction[],
-): Promise<{ ok: true; map: InfoReleaseMap } | { ok: false; message: string }> {
-  // Project actions onto the current map → full projected map (mirror sceneGraphUpdateHandler).
-  // CR-corrupt: refuse to stage an incremental edit when the on-disk
-  // info_release_map is corrupt (or the whole project failed to load) — projecting
-  // onto a fresh empty map would `action:'set'`-overwrite real unreadable data.
-  // absent (legit empty / new project) is the only case where a fresh map is correct.
+  skipSceneIds?: ReadonlySet<string>,
+) {
   const readResult = await readInfoReleaseMap(projectDir);
-  if (readResult.status === 'corrupt') {
+  if (readResult.status === 'corrupt')
     return {
-      ok: false,
+      ok: false as const,
       message: `信息释放计划更新被拒：${readResult.reason}。请先在项目设定文件中修复或移除损坏的 info_release_map，再重新提交增量编辑。`,
     };
+  const normalized = normalizeActions(actions, readResult.doc);
+  const existingById = new Map(readResult.map.entries.map((e) => [e.id, e]));
+  const touched = new Set<string>();
+  for (const a of normalized) {
+    const prev = existingById.get(a.op === 'remove_entry' ? a.entryId : a.entry.id);
+    if (prev) touched.add(prev.sceneRef);
+    if (a.op !== 'remove_entry') touched.add(a.entry.sceneRef);
   }
-  const current = readResult.map; // 'absent' -> fresh empty map; 'ok' -> loaded map
-
-  const projected = applyInfoReleaseActions(current, actions);
-
-  // Trust-boundary defense: re-validate the projection. applyInfoReleaseActions is
-  // pure mechanical by-id, but a malformed entry (e.g. add_entry carrying an entry
-  // missing required sceneRef would already fail infoReleaseActionSchema.parse above).
-  // The safeParse here is belt-and-suspenders + guards against future projector drift.
-  const validated = infoReleaseMapSchema.safeParse(projected);
-  if (!validated.success) {
+  const validated = infoReleaseMapSchema.safeParse(
+    applyInfoReleaseActions(readResult.map, normalized),
+  );
+  if (!validated.success)
     return {
-      ok: false,
+      ok: false as const,
       message: `信息释放计划更新被拒：投影后的计划数据校验失败（${validated.error.message}）。add/update 须携带完整条目（id + sceneRef 必填）。`,
     };
-  }
-  return { ok: true, map: validated.data };
+  return {
+    ok: true as const,
+    map: validated.data,
+    doc: readResult.doc,
+    sceneGraphSync: syncSceneGraphForInfo(readResult.doc, touched, validated.data, skipSceneIds),
+  };
 }
 
-/**
- * info_release_map_update：bounded action enum（add/update/remove entry）→ 纯代码投影 full map。**两种落盘模式**
- * （Story 6.3 DW-4 / mirror promise_ledger_update A1 双落盘模式）：
- *
- * 1. **autoApply=true（Director 自动 authoring 落盘）**：Director 是 leader 侧子 agent（非人决策的自动 authoring），
- *    mirror 6.5 emergence autoApply + 6.6 world-state 自动写。handler **直接调** local-bff `onFieldEdited(source:'agent')`
- *    写盘（version bump + markStaleFields + projectDocumentSchema.parse + saveProject，mirror 用户编辑流但 source='agent'），
- *    经 withProjectLock 串行化（防并发编辑丢更新，mirror fieldSyncIpc / closureChainIpc accept 路径 / promiseLedgerHandlers）。
- *    返 `{ok, applied:true, entryCount}` metadata（非 field_patch envelope）。onFieldEdited throw（locked field / save fail）
- *    → graceful error 返（Director 记 writeError 不破 chain，mirror promiseLedgerHandlers autoApply graceful）。
- *
- * 2. **autoApply 缺省/false（leader PatchReview 路径，默认）**：返 `{type:'field_patch', field:'info_release_map',
- *    action:'set', data: fullMap}` envelope（6.1 既有行为，backward compat）。field_patch → UI patch-review → syncField →
- *    onFieldEdited（source:'user'）落盘 + version bump。leader / 工作台手 authoring 走此路径（6.1 不变）。
- *
- * LLM 经此工具写 InfoReleaseMap 条目（AC「LLM 写入并对它负责」）。**sync version**（field_metadata[field].version）
- * 由 fieldSyncBridge.onFieldEdited 落盘时 bump（sync 真值）；in-data info_release_map.version/updatedBy 为
- * 既有装饰字段（mirror foreshadow_registry，非 sync 真值——CR-O1）。projector 只管 entries（纯机械 by-id）。
- */
 export const infoReleaseMapUpdateHandler: ToolHandler = async ({
   params,
   projectDir,
   readContext,
 }) => {
-  const rawActions = (params as { actions?: unknown }).actions;
-  const actionList = Array.isArray(rawActions) ? rawActions : [];
-  // Story 6.3 DW-4：Director 调时传 autoApply:true → 自动落盘 creative field（绕开 PatchReview）。
-  // leader / 工作台手 authoring 调缺省 false → field_patch envelope 走 UI patch-review（6.1 既有行为不变）。
+  const actionList = Array.isArray((params as { actions?: unknown }).actions)
+    ? (params as { actions: unknown[] }).actions
+    : [];
   const autoApply = (params as { autoApply?: unknown }).autoApply === true;
-
-  // Trust-boundary: parse each action through the discriminated-union schema.
-  // An invalid action shape is surfaced to the LLM via the tool output rather
-  // than silently dropping or persisting a malformed map.
   let actions: InfoReleaseAction[];
   try {
     actions = actionList.map((a) => infoReleaseActionSchema.parse(a));
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err);
-    return {
-      title: 'info_release_map_update',
-      output:
-        `信息释放计划更新被拒：操作格式无效（${reason}）。` +
-        '可用操作为 add_entry/update_entry（携带完整条目：id + sceneRef 必填）/ remove_entry（携带 entryId）。',
-    };
+    return preWriteRefusal(
+      'info_release_map_update',
+      `信息释放计划更新被拒：操作格式无效（${reason}）。可用操作为 add_entry/update_entry（携带完整条目：id + sceneRef 必填）/ remove_entry（携带 entryId）。`,
+      autoApply,
+      'invalid-action-schema',
+    );
   }
-
-  let infoDocForTrack: Record<string, unknown> | null = null;
+  let docForTrack: Record<string, unknown> | null = null;
   try {
-    const { loadProject } = await import('../../sync');
-    infoDocForTrack = (loadProject(projectDir) as Record<string, unknown> | null) ?? null;
+    docForTrack =
+      ((await import('../../sync')).loadProject(projectDir) as Record<string, unknown> | null) ??
+      null;
   } catch {
-    infoDocForTrack = null;
+    docForTrack = null;
   }
-  const infoTargetIds = actions.flatMap((a) => {
-    const rec = a as unknown as Record<string, unknown>;
-    const ids: string[] = [];
-    if (typeof rec.entryId === 'string') ids.push(rec.entryId);
-    if (rec.entry && typeof rec.entry === 'object') {
-      const e = rec.entry as Record<string, unknown>;
-      if (typeof e.id === 'string') ids.push(e.id);
-      if (typeof e.sceneRef === 'string') ids.push(e.sceneRef);
-      if (typeof e.episodeId === 'string') ids.push(e.episodeId);
-    }
-    return ids;
+  const rawEntries = asRec(docForTrack?.info_release_map)?.entries;
+  const existingById = new Map(
+    (Array.isArray(rawEntries) ? rawEntries : []).flatMap((x) => {
+      const r = asRec(x);
+      return r && asStr(r.id) ? [[asStr(r.id), r] as const] : [];
+    }),
+  );
+  const idsOf = (r: Record<string, unknown> | undefined) =>
+    r
+      ? [
+          asStr(r.id),
+          asStr(r.sceneRef),
+          asStr(r.episodeId),
+          legacyAnchorEpId(asStr(r.sceneRef)) ?? '',
+        ].filter(Boolean)
+      : [];
+  const existingTargets = actions.flatMap((a) => {
+    const p = existingById.get(a.op === 'remove_entry' ? a.entryId : a.entry.id);
+    return p ? [p] : [];
   });
-  const infoTrackGuard = checkCreativeFieldWriteAllowedForTrack({
+  const targetIds = actions.flatMap((a) => [
+    ...(a.op === 'remove_entry' ? [a.entryId] : idsOf(a.entry as Record<string, unknown>)),
+    ...idsOf(existingById.get(a.op === 'remove_entry' ? a.entryId : a.entry.id)),
+  ]);
+  const trackGuard = checkCreativeFieldWriteAllowedForTrack({
     projectDir,
-    doc: infoDocForTrack,
+    doc: docForTrack,
     payload: actions,
     readContext,
-    targetIds: infoTargetIds,
+    targetIds,
     fieldLabel: 'info_release_map_update',
   });
-  if (!infoTrackGuard.allowed) {
-    return {
-      title: 'info_release_map_update',
-      output: infoTrackGuard.message!,
-      isError: true,
-      metadata: { ok: false, applied: false, reason: infoTrackGuard.reason },
-    };
-  }
-
-  // ── autoApply 路径：Director 自动落盘（mirror 6.5 promiseLedgerHandlers autoApply + 6.6 world-state 自动写）──
-  // 经 withProjectLock 串行化 read-modify-write（read + project + onFieldEdited 一原子单元，防并发编辑丢更新）。
-  // onFieldEdited 内部 loadProject→mutate→save（source='agent'）；lock 保证 read 与 onFieldEdited 内 read 间无并发写。
+  const existingBlocked =
+    !trackGuard.allowAdult &&
+    existingTargets.some(
+      (t) =>
+        isRestrictedJsonRecord(t, ADULT_PRUNE) ||
+        valueContainsAdultSignal(t, trackGuard.scope.adultCustomCategoryIds),
+    );
+  if (!trackGuard.allowed || existingBlocked)
+    return guardRefusal(
+      'info_release_map_update',
+      trackGuard.message ?? '目标信息释放计划条目含当前全龄/公开轨不可见的受限内容，已拒绝修改。',
+      autoApply,
+      trackGuard.reason ?? 'dual-track-isolated',
+    );
+  const skipSceneIds = trackGuard.allowAdult ? undefined : trackGuard.scope.adultSceneIds;
   if (autoApply) {
     let writerStarted = false;
     let hasNative = false;
     try {
       return await withProjectLock(projectDir, async () => {
-        const result = await computeProjectedMap(projectDir, actions);
-        if (!result.ok) {
-          return { title: 'info_release_map_update', output: result.message };
-        }
-        const map = result.map;
-        const sync = await import('../../sync');
-        const native = await assertNativeChapterSourceCurrent(projectDir);
+        const result = await computeProjectedMap(projectDir, actions, skipSceneIds);
+        if (!result.ok) return preWriteRefusal('info_release_map_update', result.message, true);
+        const [sync, native, beforeDoc] = [
+          await import('../../sync'),
+          await assertNativeChapterSourceCurrent(projectDir),
+          readNativeChapterProjectDocumentWithSha(projectDir),
+        ];
         hasNative = Boolean(native);
-        const beforeDocument = readNativeChapterProjectDocumentWithSha(projectDir);
-        const before = beforeDocument.doc;
         commitPreparedFieldEdit(
           sync,
           projectDir,
           'info_release_map',
-          map,
+          result.map,
           { source: 'agent', reason: 'Director 自动 authoring（6.3，非人决策）' },
           () => {
             writerStarted = true;
             native?.markEffectStarted();
           },
         );
-        const afterDocument = readNativeChapterProjectDocumentWithSha(projectDir);
-        const after = afterDocument.doc;
-        const mutation = nativeChapterCreativeMutations('info_release_map', before, after, {
-          before: beforeDocument,
-          after: afterDocument,
-        });
+        const syncedSceneIds: string[] = [];
+        if (result.sceneGraphSync && !isSceneGraphLocked(result.doc)) {
+          commitPreparedFieldEdit(
+            sync,
+            projectDir,
+            'scene_graph',
+            result.sceneGraphSync.graph,
+            {
+              source: 'agent',
+              reason: 'info_release_map ↔ scene_graph.craftBlueprint.infoGapHook 双向同步',
+            },
+            () => undefined,
+          );
+          syncedSceneIds.push(...result.sceneGraphSync.syncedSceneIds);
+        }
+        const afterDoc = readNativeChapterProjectDocumentWithSha(projectDir);
+        const docStep = { before: beforeDoc, after: afterDoc };
+        const infoMut = nativeChapterCreativeMutations(
+          'info_release_map',
+          beforeDoc.doc,
+          afterDoc.doc,
+          docStep,
+        );
+        const sgTargets = syncedSceneIds.length
+          ? nativeChapterCreativeMutations('scene_graph', beforeDoc.doc, afterDoc.doc, docStep)
+              .targets
+          : [];
+        const tKey = (t: (typeof infoMut.targets)[number]) =>
+          `${t.kind}:${'field' in t ? t.field : ''}`;
+        const seen = new Set(infoMut.targets.map(tKey));
+        const mutation = {
+          version: 1 as const,
+          targets: [...infoMut.targets, ...sgTargets.filter((t) => !seen.has(tKey(t)))],
+        };
         await native?.recordSourceMutation(mutation);
         return {
           title: 'info_release_map_update',
-          output: `信息释放计划已生效（共 ${map.entries.length} 条，已写入项目设定）。`,
+          output: `信息释放计划已生效（共 ${result.map.entries.length} 条，已写入项目设定）。`,
           metadata: {
             ok: true,
             applied: true,
-            entryCount: map.entries.length,
+            entryCount: result.map.entries.length,
+            ...(syncedSceneIds.length ? { syncedSceneIds } : {}),
             nativeChapterSourceMutation: mutation,
           },
-          // A2：onFieldEdited 同步落盘完成。
           ...effectApplied('info_release_map_update:autoApply'),
         };
       });
     } catch (err) {
-      // onFieldEdited throws on locked field（用户锁 info_release_map 拒自动改）/ save failure / parse fail →
-      // graceful（Director 记 writeError 不破 chain，mirror promiseLedgerHandlers autoApply graceful）。
       const reason = err instanceof Error ? err.message : String(err);
       console.warn(`[info_release_map] autoApply landing failed for ${projectDir}: ${reason}`);
+      const disp = autoApplyCatchDisposition(
+        writerStarted,
+        hasNative || Boolean(currentNativeToolOccurrence()),
+      );
       return {
         title: 'info_release_map_update',
         output: `信息释放计划自动生效失败：${reason}。${writerStarted ? '落盘结果无法确认，需先核对本次操作。' : 'Director 的操作已产出但未落盘（链继续）。'}`,
-        metadata: {
-          ok: false,
-          ...(writerStarted
-            ? { nativeChapterSourceMutationUncertain: true }
-            : hasNative || Boolean(currentNativeToolOccurrence())
-              ? { nativeLeafDisposition: { status: 'failed-no-effect' } }
-              : {}),
-        },
+        metadata: { ok: false, ...disp },
       };
     }
   }
-
-  // ── leader PatchReview 路径（默认，6.1 既有行为不变）：field_patch envelope → UI patch-review → syncField → onFieldEdited ──
-  const result = await computeProjectedMap(projectDir, actions);
-  if (!result.ok) {
-    return { title: 'info_release_map_update', output: result.message };
-  }
-  const projectedMap = result.map;
-
-  const entryCount = projectedMap.entries.length;
+  const result = await computeProjectedMap(projectDir, actions, skipSceneIds);
+  if (!result.ok) return { title: 'info_release_map_update', output: result.message };
+  const sgPatch =
+    result.sceneGraphSync && !isSceneGraphLocked(result.doc)
+      ? {
+          syncedSceneIds: result.sceneGraphSync.syncedSceneIds,
+          sceneGraphPatch: {
+            type: 'field_patch',
+            field: 'scene_graph',
+            action: 'set',
+            data: result.sceneGraphSync.graph,
+          },
+        }
+      : {};
   return {
     title: 'info_release_map_update',
-    output: `信息释放计划更新已备好：调整后共 ${entryCount} 条。请在补丁面板审阅——确认后写入项目设定。`,
+    output: `信息释放计划更新已备好：调整后共 ${result.map.entries.length} 条。请在补丁面板审阅——确认后写入项目设定。`,
     metadata: {
       type: 'field_patch',
       field: 'info_release_map',
       action: 'set',
-      data: projectedMap,
+      data: result.map,
+      ...sgPatch,
     },
   };
 };

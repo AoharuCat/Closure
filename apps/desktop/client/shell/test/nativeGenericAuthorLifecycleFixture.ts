@@ -12,8 +12,8 @@ import type {
 } from '@closure/shared-contracts';
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
 
-vi.mock('../main/runtime/modelGateway/modelResolution', async (original) => {
-  const actual = await original<typeof import('../main/runtime/modelGateway/modelResolution')>();
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (original) => {
+  const actual = await original<typeof import('@closure/pi-runtime-host/runtime/modelGateway/modelResolution')>();
   return {
     ...actual,
     resolveModel: (model: unknown) => model,
@@ -34,7 +34,9 @@ vi.mock('../main/ipc/modelGatewayIpc', async (original) => {
   };
 });
 vi.mock('../main/ipc/projectIpc', () => ({ getSenderWatchedProjectDir: () => undefined }));
-vi.mock('../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({ keys: [] }) }));
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: () => ({ keys: [] }),
+}));
 vi.mock('electron', () => ({
   app: { getPath: () => process.env.HOME || tmpdir(), isPackaged: false },
   ipcMain: { handle: () => undefined },
@@ -44,7 +46,7 @@ import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../main/runtime/piDurable/modelsGateway';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import { handleToolExecute } from '../main/ipc/toolExecution';
 import { genreContractUpdateHandler } from '../main/ipc/toolHandlers/genreContractHandlers';
 import { assetCardsUpdateHandler } from '../main/ipc/toolHandlers/assetCardsHandlers';
@@ -54,10 +56,10 @@ import { settingMdUpdateHandler } from '../main/ipc/toolHandlers/settingMdHandle
 import { storyDecisionsUpdateHandler } from '../main/ipc/toolHandlers/storyDecisionHandlers';
 import { sceneGraphUpdateHandler } from '../main/ipc/toolHandlers/sceneGraphHandlers';
 import type { ToolHandler } from '../main/ipc/toolHandlers/types';
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
 import { resolveProjectWorkIdentity } from '../main/fs/sourceObserver';
-import { closeDb } from '../main/db';
-import { ensureProject } from '../main/db/projectRepository';
+import { closeDb } from '@closure/storage-engine/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
 
 const PROPOSAL_HANDLERS: Record<string, ToolHandler> = {
   genre_contract_update: genreContractUpdateHandler,

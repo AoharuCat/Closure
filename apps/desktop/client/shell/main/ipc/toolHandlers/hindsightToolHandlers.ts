@@ -20,14 +20,14 @@ import {
   assertNotShowcaseSandboxWrite,
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   SecurityMiddlewareError,
   isAuthorizedDirectWriteMode,
   type SessionPermissionMode,
-} from '../../security/securityAndScopeMiddleware';
-import { assertNoSecretLeakInDto } from '../../security/strictSecretVault';
-import { notifyUI } from '../toolNotify';
+} from '@closure/shell-core/security/securityAndScopeMiddleware';
+import { assertNoSecretLeakInDto } from '@closure/shell-core/security/strictSecretVault';
+import { notifyUI } from '@closure/shell-core/core/toolNotify';
 import {
   HindsightDualTrackViolationError,
   acquireProjectHindsightDbForRead,
@@ -38,7 +38,7 @@ import {
   retainHindsightMemory,
   retractHindsightMemory,
   rowToMemoryUnit,
-} from '../../runtime/hindsight';
+} from '@closure/storage-engine/runtime/hindsight';
 
 const recordAuthorOpinionToolArgsSchema = z.discriminatedUnion('action', [
   z.object({

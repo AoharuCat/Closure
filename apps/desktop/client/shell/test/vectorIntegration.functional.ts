@@ -7,16 +7,16 @@ import type {
   EmbeddingInput,
   EmbeddingRequestContext,
   EmbeddingResult,
-} from '../main/model/localEmbedding/types';
-import { createRecipe, describeEmbeddingRecipe } from '../main/model/localEmbedding/recipe';
-import { createLocalResources } from '../main/runtime/localResources';
+} from '@closure/pi-runtime-host/model/localEmbedding/types';
+import { createRecipe, describeEmbeddingRecipe } from '@closure/pi-runtime-host/model/localEmbedding/recipe';
+import { createLocalResources } from '@closure/shell-core/core/localResources';
 import {
   vectorDigest,
   vectorPayloadKey,
   type VectorBinding,
   type VectorPayload,
-} from '../main/db/vectorStore';
-import { SqliteVecVectorStore } from '../main/db/sqliteVecVectorStore';
+} from '@closure/storage-engine/db/vectorStore';
+import { SqliteVecVectorStore } from '@closure/storage-engine/db/sqliteVecVectorStore';
 import { testIpcHandler } from './vectorIntegration.electron';
 
 const root = path.resolve(process.argv[2]!),
@@ -92,10 +92,10 @@ let recipe = createRecipe({
 });
 
 async function main() {
-  const dbModule = await import('../main/db/index');
+  const dbModule = await import('@closure/storage-engine/db');
   const vectors = await import('../main/db/vectorIntegration');
-  const registry = await import('../main/db/projectRepository');
-  const assets = await import('../main/db/assetRepository');
+  const registry = await import('@closure/storage-engine/db/projectRepository');
+  const assets = await import('@closure/storage-engine/db/assetRepository');
   const assetWriter = await import('../main/db/closureIndexer');
   const cardWriter = await import('../main/db/assetCardsIndexer');
   const settings = await import('../main/db/settingMdIndexer');
@@ -109,9 +109,9 @@ async function main() {
   const craftSearch = await import('../main/db/closureCraftRetrieval');
   const distill = await import('../main/ipc/toolHandlers/craftDistillPipeline');
   const observer = await import('../main/fs/sourceObserver');
-  const sweep = await import('../main/db/embeddingSweepGate');
+  const sweep = await import('@closure/storage-engine/db/embeddingSweepGate');
   const rebuild = await import('../main/db/vectorRebuild');
-  const identity = await import('../main/db/materialIdentityMigration');
+  const identity = await import('@closure/storage-engine/db/materialIdentityMigration');
   const contracts = await import('@closure/shared-contracts');
   const local = await import('../main/sync');
   const db = dbModule.getDb();
@@ -488,9 +488,9 @@ async function main() {
       assert(found[0]!.vecDistance !== undefined);
       // Real summary producer/router + real native parent/child host. Only textual
       // generation is a deterministic component; no completed/native/basis port is replaced.
-      const { createGatewayModels } = await import('../main/runtime/piDurable/modelsGateway');
+      const { createGatewayModels } = await import('@closure/pi-runtime-host/runtime/piDurable/modelsGateway');
       const { openClosureDialogueHost } = await import('../main/runtime/piDurable/dialogueHost');
-      const summaryRoute = await import('../main/db/docSummaryNativeRoute');
+      const summaryRoute = await import('@closure/storage-engine/db/docSummaryNativeRoute');
       const summaryModel: ResolvedModel = {
         keyId: 'd4-summary-component',
         modelId: 'd4-summary-component',

@@ -27,15 +27,15 @@ import {
 } from '../main/ipc/toolHandlers/fetchHandlers';
 import { fetchOnlinePageAsMarkdown } from '../main/ipc/toolHandlers/onlineMaterial';
 import { createParseDocumentHandler } from '../main/ipc/toolHandlers/parseDocumentHandlers';
-import { PROJECT_SCOPED_SQLITE_TABLES } from '../main/db/projectScopedTables';
+import { PROJECT_SCOPED_SQLITE_TABLES } from '@closure/storage-engine/db/projectScopedTables';
 import {
   closeProjectSqliteDatabase,
   openProjectSqliteDatabase,
   resolveProjectSqlitePath,
-} from '../main/db/projectDatabase';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
-import { EngineGate } from '../main/research/netGuard';
-import { SHOWCASE_SANDBOX_SUBDIR } from '../main/ipc/showcaseExecutionPolicy';
+} from '@closure/storage-engine/db/projectDatabase';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
+import { EngineGate } from '@closure/shell-core/research/netGuard';
+import { SHOWCASE_SANDBOX_SUBDIR } from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { rmBestEffort } from './rmBestEffort';
 
 let sqliteUsable = true;

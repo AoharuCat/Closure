@@ -14,6 +14,7 @@ import { RerankerResourceSection } from '../src/features/model-settings/Reranker
 import { translate } from '../src/shared/i18n/useI18n';
 import type { RerankerResourceSnapshot } from '../src/shared/rerank/presentation';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useRerankerResourceStore } from '../src/shared/store/rerankerResourceStore';
 
 const t: RerankerResourceCardProps['t'] = (key, vars) => translate('en-US', key, vars);
 const ready: RerankerResourceSnapshot = Object.freeze({
@@ -254,7 +255,7 @@ it('renders unified local-model-progress with percent, bytes, verified files, an
 
 it('syncs modelConfig once when reranker becomes ready/loaded under an unconfigured profile', async () => {
   const origLoadModelConfig = useAppStore.getState().loadModelConfig;
-  const origWatch = useAppStore.getState().watchRerankerResources;
+  const origWatch = useRerankerResourceStore.getState().watchRerankerResources;
   const loadModelConfig = vi.fn(async () => undefined);
   const readySnap: ContractRerankerSnapshot = {
     state: 'ready',
@@ -265,15 +266,15 @@ it('syncs modelConfig once when reranker becomes ready/loaded under an unconfigu
     offline: false,
     operationId: null,
   };
-  useAppStore.setState({
+  useRerankerResourceStore.setState({
     rerankerResourceSnapshot: readySnap,
     rerankerResourceSubscribed: true,
     rerankerResourceReading: false,
     rerankerResourcePendingAction: null,
     rerankerResourceError: null,
     watchRerankerResources: () => () => {},
-    loadModelConfig,
   });
+  useAppStore.setState({ loadModelConfig });
   try {
     const unconfigured: ModelConfig = { keys: [] };
     const { rerender } = render(
@@ -284,7 +285,9 @@ it('syncs modelConfig once when reranker becomes ready/loaded under an unconfigu
     await waitFor(() => expect(loadModelConfig).toHaveBeenCalledTimes(1));
 
     // Repeated snapshot updates while still ready/loaded must not re-enter loadModelConfig.
-    useAppStore.setState({ rerankerResourceSnapshot: { ...readySnap, state: 'loaded' } });
+    useRerankerResourceStore.setState({
+      rerankerResourceSnapshot: { ...readySnap, state: 'loaded' },
+    });
     rerender(
       <FluentProvider theme={webLightTheme}>
         <RerankerResourceSection t={t} modelConfig={unconfigured} onOpenAssignments={vi.fn()} />
@@ -305,8 +308,8 @@ it('syncs modelConfig once when reranker becomes ready/loaded under an unconfigu
     );
     expect(loadModelConfig).not.toHaveBeenCalled();
   } finally {
-    useAppStore.setState({
-      loadModelConfig: origLoadModelConfig,
+    useAppStore.setState({ loadModelConfig: origLoadModelConfig });
+    useRerankerResourceStore.setState({
       watchRerankerResources: origWatch,
       rerankerResourceSnapshot: null,
       rerankerResourceSubscribed: false,

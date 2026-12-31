@@ -30,7 +30,9 @@ vi.mock('../main/runtime/piDurable/dialogueHostRegistry', async (importOriginal)
     { get: (_, key) => injected.ports[key as keyof NativeDialoguePorts] },
   ),
 }));
-vi.mock('../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({}) }));
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: () => ({}),
+}));
 vi.mock('../main/ipc/modelGatewayIpc', () => ({
   resolveEmbeddingModel: () => null,
   resolveRerankModel: () => null,
@@ -49,9 +51,9 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
     throw new Error('unexpected provider');
   },
 }));
-import { allowPath } from '../main/ipc/pathGuard';
-import { ensureProject, getProject } from '../main/db/projectRepository';
-import { closeDb, getDb } from '../main/db';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
+import { ensureProject, getProject } from '@closure/storage-engine/db/projectRepository';
+import { closeDb, getDb } from '@closure/storage-engine/db';
 import { upsertChapterSummary } from '../main/db/worldStateRepository';
 import { reindexChapterSummaryEntry } from '../main/db/chapterSummaryIndexer';
 import { reindexChapter } from '../main/db/chapterChunkIndexer';
@@ -60,8 +62,8 @@ import {
   type ClosureDialogueHost,
 } from '../main/runtime/piDurable/dialogueHost';
 import { captureNativeOriginalRequestBookendForProject } from '../main/runtime/piDurable/dialogueHostRegistry';
-import { captureNativeAuthorOperation } from '../main/runtime/piDurable/nativeOperation';
-import { createGatewayModels } from '../main/runtime/piDurable/modelsGateway';
+import { captureNativeAuthorOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import {
   readWorkbenchRecallSnapshot,
   readRetainedWorkbenchRecallEvidence,

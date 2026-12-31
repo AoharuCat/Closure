@@ -17,7 +17,7 @@ import {
   narrativeReadUsageSchema,
   type NarrativeReadUsage,
 } from '@closure/shared-contracts';
-import { readSessionPresentationHistory } from '../../main/runtime/piDurable/sessionPresentationHistory';
+import { readSessionPresentationHistory } from '@closure/pi-runtime-host/runtime/piDurable/sessionPresentationHistory';
 import { observeSourceLive, resolveProjectWorkIdentity } from '../../main/fs/sourceObserver';
 import {
   capturePackageBAcceptedFacts,

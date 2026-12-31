@@ -9,6 +9,7 @@ import {
 import { registerCloseSaveParticipant } from '../../shared/hooks/closeSaveParticipants';
 import { useRetainedOpenValue } from '../../shared/hooks/useDialogExitLifecycle';
 import { useAppStore } from '../../shared/store/appStore';
+import { useDeconStore } from '../../shared/store/deconStore';
 import { contentModeFromProfile } from '../../shared/store/agentSettingsSlice';
 import { normalizeProjectPathForCompare } from '../../shared/store/projectRunBusy';
 import { useToastStore } from '../../shared/store/toastStore';
@@ -17,16 +18,7 @@ import { presetHubApi } from '../../shared/api/presetHubApi';
 import { WritingRulesTavernBadge } from './WritingRulesTavernBadge';
 import { isR18UnlockedProfile, isWritingStyleEstablished } from './builtInSuites';
 import { ContentModeSwitchConfirmDialog } from '../overview/ContentModeSwitchConfirmDialog';
-import {
-  Button,
-  FluentIcon,
-  MessageBar,
-  MessageBarBody,
-  Select,
-  Tab,
-  TabList,
-  Tooltip,
-} from '../../shared/components/fluent';
+import { Button, FluentIcon, Select, Tab, TabList, Tooltip } from '../../shared/components/fluent';
 import { PanelEmpty, PanelHeader } from '../../shared/components/panel';
 import { ContentTransition } from '../../shared/components/motion';
 import { isSandboxShowcaseMeta, notifySandboxReadonly } from '../tour/sandboxGuard';
@@ -64,6 +56,7 @@ import {
   type StyleMdComplementStatus,
 } from './writingRulesApi';
 import './WritingRulesPage.css';
+import { AlertBanner } from '../../shared/components/feedback';
 
 export { extractGenreTags };
 
@@ -86,6 +79,7 @@ export function WritingRulesPage() {
   );
   const [activeTab, setActiveTab] = useWritingRulesTabState();
   const [styleDrawerOpen, setStyleDrawerOpen] = useState(false);
+  const [secondaryReady, setSecondaryReady] = useState(false);
   const [dryRunOpen, setDryRunOpen] = useState(false);
   const [dryRunMounted, setDryRunMounted] = useState(false);
   const [styleDrawerMounted, setStyleDrawerMounted] = useState(false);
@@ -159,6 +153,16 @@ export function WritingRulesPage() {
     return next;
   };
 
+  const clearDebounce = () => {
+    if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+    debounceTimerRef.current = null;
+  };
+  const ensureWritable = () => {
+    if (!isSandboxShowcase) return true;
+    notifySandboxReadonly(resolvedLocale);
+    return false;
+  };
+
   const refreshPersonalPresets = async (
     targetPath?: string,
     expectedEpoch = visitEpochRef.current,
@@ -191,10 +195,7 @@ export function WritingRulesPage() {
     const visitEpoch = options?.visitEpoch ?? visitEpochRef.current;
     let pendingSnapshot = options?.snapshotConfig;
     const isExplicitSnapshot = pendingSnapshot !== undefined;
-    if (!isExplicitSnapshot && debounceTimerRef.current) {
-      clearTimeout(debounceTimerRef.current);
-      debounceTimerRef.current = null;
-    }
+    if (!isExplicitSnapshot) clearDebounce();
     if (options?.isSandbox ?? isSandboxRef.current) {
       if (isActiveVisit(targetPath, visitEpoch)) {
         savedSeqRef.current = dirtySeqRef.current;
@@ -315,10 +316,7 @@ export function WritingRulesPage() {
       labelKey: 'writingRulesStudio.navTitle',
       prepare: async () => {
         if (isSandboxRef.current) {
-          if (debounceTimerRef.current) {
-            clearTimeout(debounceTimerRef.current);
-            debounceTimerRef.current = null;
-          }
+          clearDebounce();
           savedSeqRef.current = dirtySeqRef.current;
           startedSeqRef.current = dirtySeqRef.current;
           saveErrorRef.current = false;
@@ -337,10 +335,7 @@ export function WritingRulesPage() {
         }
       },
       discard: () => {
-        if (debounceTimerRef.current) {
-          clearTimeout(debounceTimerRef.current);
-          debounceTimerRef.current = null;
-        }
+        clearDebounce();
         savedSeqRef.current = dirtySeqRef.current;
         startedSeqRef.current = dirtySeqRef.current;
         saveErrorRef.current = false;
@@ -379,13 +374,33 @@ export function WritingRulesPage() {
     setStyleDrawerOpen(false);
     setDryRunOpen(false);
     setSavingCrossBookPack(false);
+    setSecondaryReady(false);
     setSaving(getInFlightCount(mountedProjectPath) > 0);
-    void refreshPersonalPresets(mountedProjectPath, visitEpoch);
-    if (!mountedProjectPath)
+    let secondaryTimer: ReturnType<typeof setTimeout> | null = null;
+    const cancelSecondary = () => {
+      if (secondaryTimer !== null) clearTimeout(secondaryTimer);
+      secondaryTimer = null;
+    };
+    const scheduleSecondary = () => {
+      if (cancelled || secondaryTimer !== null) return;
+      secondaryTimer = setTimeout(() => {
+        secondaryTimer = null;
+        if (cancelled || !isActiveVisit(mountedProjectPath, visitEpoch)) return;
+        setSecondaryReady(true);
+        void refreshPersonalPresets(mountedProjectPath, visitEpoch);
+        if (mountedProjectPath)
+          void checkStyleMdStatus(mountedProjectPath).then((st) => {
+            if (!cancelled && isActiveVisit(mountedProjectPath, visitEpoch)) setStyleMdStatus(st);
+          });
+      }, 60);
+    };
+    if (!mountedProjectPath) {
+      scheduleSecondary();
       return () => {
         cancelled = true;
+        cancelSecondary();
       };
-
+    }
     const initialConfig =
       getCachedWritingRules(mountedProjectPath) ??
       useAppStore.getState().projectWritingRulesByPath?.[
@@ -395,23 +410,21 @@ export function WritingRulesPage() {
     persistedProfileRef.current = initialConfig.bookDistributionProfile;
     setConfig(initialConfig);
     latestConfigRef.current = initialConfig;
-
-    void loadProjectWritingRules(mountedProjectPath).then((loaded) => {
-      if (
-        !cancelled &&
-        isActiveVisit(mountedProjectPath, visitEpoch) &&
-        !userMutatedRef.current &&
-        getInFlightCount(mountedProjectPath) === 0 &&
-        !debounceTimerRef.current
-      ) {
-        persistedProfileRef.current = loaded.bookDistributionProfile;
-        setConfig(loaded);
-        latestConfigRef.current = loaded;
-      }
-    });
-    void checkStyleMdStatus(mountedProjectPath).then((st) => {
-      if (!cancelled && isActiveVisit(mountedProjectPath, visitEpoch)) setStyleMdStatus(st);
-    });
+    void loadProjectWritingRules(mountedProjectPath)
+      .then((loaded) => {
+        if (
+          !cancelled &&
+          isActiveVisit(mountedProjectPath, visitEpoch) &&
+          !userMutatedRef.current &&
+          getInFlightCount(mountedProjectPath) === 0 &&
+          !debounceTimerRef.current
+        ) {
+          persistedProfileRef.current = loaded.bookDistributionProfile;
+          setConfig(loaded);
+          latestConfigRef.current = loaded;
+        }
+      })
+      .finally(scheduleSecondary);
 
     const unsubscribeCache = subscribeWritingRulesCache(() => {
       if (
@@ -430,12 +443,10 @@ export function WritingRulesPage() {
 
     return () => {
       cancelled = true;
+      cancelSecondary();
       unsubscribeCache();
       const hadDebounce = debounceTimerRef.current !== null;
-      if (debounceTimerRef.current) {
-        clearTimeout(debounceTimerRef.current);
-        debounceTimerRef.current = null;
-      }
+      clearDebounce();
       if (
         !mountedIsSandbox &&
         (hadDebounce || dirtySeqRef.current > Math.max(savedSeqRef.current, startedSeqRef.current))
@@ -466,10 +477,7 @@ export function WritingRulesPage() {
   }, [normProjectKey, project?.path, storeProjectRules]);
 
   const handleConfigChange = (next: WritingRulesConfig) => {
-    if (isSandboxShowcase) {
-      notifySandboxReadonly(resolvedLocale);
-      return;
-    }
+    if (!ensureWritable()) return;
     userMutatedRef.current = true;
     setConfig(next);
     latestConfigRef.current = next;
@@ -490,20 +498,14 @@ export function WritingRulesPage() {
   };
 
   const handleDistributionProfileSelect = (targetProfile: BookDistributionProfile) => {
-    if (isSandboxShowcase) {
-      notifySandboxReadonly(resolvedLocale);
-      return;
-    }
+    if (!ensureWritable()) return;
     const currentCfg = latestConfigRef.current;
     if (targetProfile === currentCfg.bookDistributionProfile) return;
     const crossesBoundary =
       contentModeFromProfile(currentCfg.bookDistributionProfile) !==
       contentModeFromProfile(targetProfile);
     if (crossesBoundary) {
-      if (debounceTimerRef.current) {
-        clearTimeout(debounceTimerRef.current);
-        debounceTimerRef.current = null;
-      }
+      clearDebounce();
       setPendingModeSwitch({
         fromProfile: currentCfg.bookDistributionProfile,
         toProfile: targetProfile,
@@ -565,11 +567,6 @@ export function WritingRulesPage() {
     }
   };
 
-  const ensureWritable = () => {
-    if (!isSandboxShowcase) return true;
-    notifySandboxReadonly(resolvedLocale);
-    return false;
-  };
   const handleSaveNow = async () => {
     if (!ensureWritable() || !project?.path || saving) return;
     userMutatedRef.current = true;
@@ -591,7 +588,7 @@ export function WritingRulesPage() {
   const handleOpenDecon = () => {
     if (!ensureWritable()) return;
     useAppStore.getState().setActivePage('decon');
-    useAppStore.getState().setDeconWizardOpen(true);
+    useDeconStore.getState().setDeconWizardOpen(true);
   };
 
   const flushPendingRulesForDiskAuthority = async (
@@ -622,10 +619,7 @@ export function WritingRulesPage() {
   };
 
   const handleSavePreset = async (name: string): Promise<boolean> => {
-    if (isSandboxShowcase) {
-      notifySandboxReadonly(resolvedLocale);
-      return false;
-    }
+    if (!ensureWritable()) return false;
     const targetPath = project?.path;
     const visitEpoch = visitEpochRef.current;
     setPresetActionError(null);
@@ -656,10 +650,7 @@ export function WritingRulesPage() {
   };
 
   const handleApplyPreset = (preset: WritingPreset) => {
-    if (isSandboxShowcase) {
-      notifySandboxReadonly(resolvedLocale);
-      return;
-    }
+    if (!ensureWritable()) return;
     const base = latestConfigRef.current;
     const result = applyPersonalWritingPresetToConfig(
       base,
@@ -675,10 +666,7 @@ export function WritingRulesPage() {
   };
 
   const handleDeletePreset = async (presetId: string) => {
-    if (isSandboxShowcase) {
-      notifySandboxReadonly(resolvedLocale);
-      return;
-    }
+    if (!ensureWritable()) return;
     const targetPath = project?.path;
     const visitEpoch = visitEpochRef.current;
     setPresetActionError(null);
@@ -695,10 +683,7 @@ export function WritingRulesPage() {
   };
 
   const handleSaveCrossBookPack = async () => {
-    if (isSandboxShowcase) {
-      notifySandboxReadonly(resolvedLocale);
-      return;
-    }
+    if (!ensureWritable()) return;
     if (!project || savingCrossBookPack) return;
     const targetPath = project.path;
     const visitEpoch = visitEpochRef.current;
@@ -739,10 +724,7 @@ export function WritingRulesPage() {
   };
 
   const handleSaveWordbankPack = async () => {
-    if (isSandboxShowcase) {
-      notifySandboxReadonly(resolvedLocale);
-      return;
-    }
+    if (!ensureWritable()) return;
     if (!project) return;
     const targetPath = project.path;
     const visitEpoch = visitEpochRef.current;
@@ -834,12 +816,14 @@ export function WritingRulesPage() {
               </Button>
             )}
 
-            <WritingRulesTavernBadge
-              projectPath={project.path}
-              isSandboxShowcase={isSandboxShowcase}
-              r18Unlocked={r18Unlocked}
-              t={t}
-            />
+            {secondaryReady && (
+              <WritingRulesTavernBadge
+                projectPath={project.path}
+                isSandboxShowcase={isSandboxShowcase}
+                r18Unlocked={r18Unlocked}
+                t={t}
+              />
+            )}
 
             {styleMdStatus.exists && styleMdStatus.fullPath && (
               <Tooltip label={t('writingRulesStudio.page.styleMd.detected')}>
@@ -878,23 +862,23 @@ export function WritingRulesPage() {
               icon={<FluentIcon name="save" />}
               disabled={savingCrossBookPack}
               data-testid="save-cross-book-rules-pack-btn"
-              onClick={() => {
-                void handleSaveCrossBookPack();
-              }}
+              onClick={() => void handleSaveCrossBookPack()}
             >
               {t('writingRulesStudio.page.saveCrossBookPackBtn')}
             </Button>
 
-            <Button
-              size="small"
-              appearance="primary"
-              aria-label={t('writingRulesStudio.page.wakeAiBtn')}
-              icon={<FluentIcon name="bot" />}
-              data-testid="wake-ai-style-btn"
-              onClick={handleWakeAi}
-            >
-              {t('writingRulesStudio.page.wakeAiBtn')}
-            </Button>
+            {styleEstablished && (
+              <Button
+                size="small"
+                appearance="primary"
+                aria-label={t('writingRulesStudio.page.wakeAiBtn')}
+                icon={<FluentIcon name="bot" />}
+                data-testid="wake-ai-style-btn"
+                onClick={handleWakeAi}
+              >
+                {t('writingRulesStudio.page.wakeAiBtn')}
+              </Button>
+            )}
 
             <Button
               size="small"
@@ -926,13 +910,9 @@ export function WritingRulesPage() {
       </TabList>
 
       {isSandboxShowcase && (
-        <MessageBar
-          intent="info"
-          layout="multiline"
-          data-testid="writing-rules-sandbox-readonly-banner"
-        >
-          <MessageBarBody>{t('writingRulesStudio.page.sandboxReadonlyBanner')}</MessageBarBody>
-        </MessageBar>
+        <AlertBanner intent="info" data-testid="writing-rules-sandbox-readonly-banner">
+          {t('writingRulesStudio.page.sandboxReadonlyBanner')}
+        </AlertBanner>
       )}
 
       <div className="wr-scroll-body">
@@ -943,6 +923,7 @@ export function WritingRulesPage() {
                 <LazyStyleExemplarSection
                   projectPath={project.path}
                   readOnly={isSandboxShowcase}
+                  hideUnboundGuide={!styleEstablished}
                   onAbstractMutedChange={setExemplarAbstractMuted}
                   t={t}
                 />
@@ -951,6 +932,7 @@ export function WritingRulesPage() {
                 config={config}
                 styleEstablished={styleEstablished}
                 abstractStyleMuted={exemplarAbstractMuted}
+                chapterCount={novelChapters.length}
                 onWakeAi={handleWakeAi}
                 onOpenDecon={handleOpenDecon}
                 onChange={handleConfigChange}
@@ -1046,12 +1028,8 @@ export function WritingRulesPage() {
           toProfile={modeSwitchRetained.value.toProfile}
           existingChapterCount={modeSwitchRetained.value.existingChapterCount}
           submitting={modeSwitchSubmitting}
-          onCancel={() => {
-            if (!modeSwitchSubmitting) setPendingModeSwitch(null);
-          }}
-          onConfirm={() => {
-            void handleConfirmModeSwitch();
-          }}
+          onCancel={() => !modeSwitchSubmitting && setPendingModeSwitch(null)}
+          onConfirm={() => void handleConfirmModeSwitch()}
         />
       ) : null}
     </div>

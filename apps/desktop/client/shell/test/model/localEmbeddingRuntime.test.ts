@@ -3,13 +3,13 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, mkdir, writeFile, symlink } from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
-import { RetrievalQuerySession } from '../../main/db/retrievalQuerySession';
+import { RetrievalQuerySession } from '@closure/storage-engine/db/retrievalQuerySession';
 import {
   LOCAL_EXECUTE_PENDING_LIMIT,
   createLocalResources,
-} from '../../main/runtime/localResources';
-import { ARTIFACT_FILES } from '../../main/model/localEmbedding/catalog';
-import { verifyArtifactDirectory } from '../../main/model/localEmbedding/artifacts';
+} from '@closure/shell-core/core/localResources';
+import { ARTIFACT_FILES } from '@closure/storage-engine/model/localEmbedding/catalog';
+import { verifyArtifactDirectory } from '@closure/pi-runtime-host/model/localEmbedding/artifacts';
 import {
   createRecipe,
   describeEmbeddingRecipe,
@@ -21,12 +21,12 @@ import {
   normalizeVectors,
   snapshotInputs,
   inputFingerprint,
-} from '../../main/model/localEmbedding/recipe';
-import { LocalEmbeddingRuntime } from '../../main/model/localEmbedding/runtime';
+} from '@closure/pi-runtime-host/model/localEmbedding/recipe';
+import { LocalEmbeddingRuntime } from '@closure/pi-runtime-host/model/localEmbedding/runtime';
 import {
   LocalEmbeddingProvider,
   describeEmbeddingRecipeChange,
-} from '../../main/model/localEmbedding/provider';
+} from '@closure/pi-runtime-host/model/localEmbedding/provider';
 import {
   LocalEmbeddingError,
   type BackendSession,
@@ -34,7 +34,7 @@ import {
   type EmbeddingInput,
   type EmbeddingRequestContext,
   type LocalEmbeddingSelection,
-} from '../../main/model/localEmbedding/types';
+} from '@closure/pi-runtime-host/model/localEmbedding/types';
 
 function deferred<T>() {
   let resolve!: (value: T) => void;

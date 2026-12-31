@@ -8,23 +8,23 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   createManifestArtifactStore,
   type ArtifactManifestFile,
-} from '../main/model/localEmbedding/artifactStore';
+} from '@closure/pi-runtime-host/model/localEmbedding/artifactStore';
 import {
   expandGitHubMirrorUrls,
   expandHfMirrorUrls,
   expandMirrorUrls,
   GITHUB_MIRROR_PREFIXES,
   HF_MIRROR_ORIGINS,
-} from '../main/tools/artifactMirrors';
+} from '@closure/shell-core/tools/artifactMirrors';
 import {
   AtomicDirSwapError,
   atomicSwapDirectory,
   atomicSwapDirectorySync,
-} from '../main/tools/atomicDirSwap';
+} from '@closure/shell-core/tools/atomicDirSwap';
 import {
   downloadVerifiedArtifactToFile,
   parseContentRangeHeader,
-} from '../main/tools/verifiedArtifactDownloader';
+} from '@closure/shell-core/tools/verifiedArtifactDownloader';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const shellMainRoot = path.resolve(here, '../main');

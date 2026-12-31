@@ -81,6 +81,11 @@
       "import": "./src/contracts/character-pipeline-radar.ts",
       "default": "./src/contracts/character-pipeline-radar.ts"
     },
+    "./contracts/chapter-review-presentation": {
+      "types": "./src/contracts/chapter-review-presentation.ts",
+      "import": "./src/contracts/chapter-review-presentation.ts",
+      "default": "./src/contracts/chapter-review-presentation.ts"
+    },
     "./contracts/chatgpt": {
       "types": "./src/contracts/chatgpt.ts",
       "import": "./src/contracts/chatgpt.ts",
@@ -256,6 +261,21 @@
       "types": "./src/contracts/project.ts",
       "import": "./src/contracts/project.ts",
       "default": "./src/contracts/project.ts"
+    },
+    "./contracts/project-parse": {
+      "types": "./src/contracts/project-parse.ts",
+      "import": "./src/contracts/project-parse.ts",
+      "default": "./src/contracts/project-parse.ts"
+    },
+    "./contracts/observability": {
+      "types": "./src/contracts/observability.ts",
+      "import": "./src/contracts/observability.ts",
+      "default": "./src/contracts/observability.ts"
+    },
+    "./ipc/generated/ipcChannelNames": {
+      "types": "./src/ipc/generated/ipcChannelNames.gen.ts",
+      "import": "./src/ipc/generated/ipcChannelNames.gen.ts",
+      "default": "./src/ipc/generated/ipcChannelNames.gen.ts"
     },
     "./contracts/project-meta": {
       "types": "./src/contracts/project-meta.ts",

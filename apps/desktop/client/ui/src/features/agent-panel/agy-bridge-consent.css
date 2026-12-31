@@ -67,7 +67,7 @@
 }
 
 .agybridge-conflict-rules code {
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
   font-size: var(--text-xs);
   overflow-wrap: anywhere;
   color: var(--on-surface-variant);

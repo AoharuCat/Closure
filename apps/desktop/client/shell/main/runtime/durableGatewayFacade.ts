@@ -19,10 +19,13 @@ import type {
   TranscriptOutboxSource,
 } from '@closure/desktop-agent';
 import { canonicalArgsHash, getGatewayServices, resolveToolRevision } from '@closure/desktop-agent';
-import { openManagedSqliteDatabase } from '../db';
-import { getProject, type ProjectRecord } from '../db/projectRepository';
-import { assertProjectRestoreAdmissionOpen, projectWriteKey } from '../fs/projectWriteLock';
-import { getLogger } from '../logger';
+import { openManagedSqliteDatabase } from '@closure/storage-engine/db';
+import { getProject, type ProjectRecord } from '@closure/storage-engine/db/projectRepository';
+import {
+  assertProjectRestoreAdmissionOpen,
+  projectWriteKey,
+} from '@closure/storage-engine/fs/projectWriteLock';
+import { getLogger } from '@closure/shell-core/logger';
 import {
   appendGatewayEvent,
   bootstrapGatewayHostSchema,
@@ -36,9 +39,9 @@ import {
   type PiDurableGatewayHandle,
   type RetainedExternalBlockedClaimRecord,
   type StaleBlockedClaimReconcileRecord,
-} from './piDurable/gatewayReconcile';
-import type { NativeRestoreWriteOwner } from './piDurable/nativeRestoreAuthorWrite';
-import { defaultDurableStoreClock } from './storeRuntimeCore';
+} from '@closure/pi-runtime-host/runtime/piDurable/gatewayReconcile';
+import type { NativeRestoreWriteOwner } from '@closure/pi-runtime-host/runtime/piDurable/nativeRestoreAuthorWrite';
+import { defaultDurableStoreClock } from '@closure/shell-core/core/storeRuntimeCore';
 
 export {
   isDeterministicPreDispatchNoEffectFailure,

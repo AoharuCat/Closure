@@ -6,15 +6,7 @@ import {
   type DocumentParseState,
   type DocumentParseTarget,
 } from '@closure/shared-contracts';
-import {
-  Badge,
-  Button,
-  Field,
-  MessageBar,
-  MessageBarBody,
-  ProgressBar,
-  Select,
-} from '../../shared/components/fluent';
+import { Badge, Button, Field, ProgressBar, Select } from '../../shared/components/fluent';
 import {
   PanelBody,
   PanelEmpty,
@@ -28,6 +20,7 @@ import { SettingsExpander } from '../../shared/components/settings/SettingsCard'
 import { getDocumentParseState, runDocumentParseAction } from '../../shared/api/documentParse';
 import { fetchResearchConfig } from '../../shared/api/researchConfig';
 import { MaterialParserPageSource } from './MaterialParserPageSource';
+import { AlertBanner, InlineNotice } from '../../shared/components/feedback';
 
 type Translate = (key: string, vars?: Record<string, string | number>) => string;
 
@@ -324,13 +317,11 @@ export function MaterialParserPanel({
           />
         )}
         {state?.unavailableReason && (
-          <MessageBar intent="warning">
-            <MessageBarBody>
-              {t('materials.parser.unavailable', {
-                message: formatUnavailableReason(state.unavailableReason, t),
-              })}
-            </MessageBarBody>
-          </MessageBar>
+          <AlertBanner intent="warning">
+            {t('materials.parser.unavailable', {
+              message: formatUnavailableReason(state.unavailableReason, t),
+            })}
+          </AlertBanner>
         )}
         {state && !job && !state.unavailableReason && (
           <PanelEmpty
@@ -361,12 +352,12 @@ export function MaterialParserPanel({
         )}
         {job && (
           <>
-            <p role="status">
+            <InlineNotice intent="neutral" compact animated={false} role="status">
               {t('materials.parser.jobSummary', {
                 status: t(`materials.parser.status.${job.status}`),
                 mode: t(`materials.parser.mode.${job.mode}`),
               })}
-            </p>
+            </InlineNotice>
             <p className="form-field-hint">{t('materials.parser.frozenSettings')}</p>
             <ol className="materials-parser-stages" aria-label={t('materials.parser.stages')}>
               {DOCUMENT_PARSE_STAGES.map((stage) => (
@@ -380,9 +371,9 @@ export function MaterialParserPanel({
               <ProgressBar aria-label={t('materials.parser.working')} />
             )}
             {job.reason && (
-              <MessageBar intent={job.status === 'failed' ? 'error' : 'warning'}>
-                <MessageBarBody>{job.reason}</MessageBarBody>
-              </MessageBar>
+              <AlertBanner intent={job.status === 'failed' ? 'error' : 'warning'}>
+                {job.reason}
+              </AlertBanner>
             )}
             {job.coverage !== 'complete' && <p>{t(`materials.parser.coverage.${job.coverage}`)}</p>}
             <div className="materials-parser-actions">

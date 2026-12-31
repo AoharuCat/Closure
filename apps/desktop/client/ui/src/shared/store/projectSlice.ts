@@ -7,6 +7,12 @@ import { runProjectResets } from './resetRegistry';
 import { notifySandboxReadonly } from '../../features/tour/sandboxGuard';
 import { gitIsRepo, gitStatusCount } from '../api/git';
 import type { ProjectHydrationProgressEvent } from './chapterDiskDerivation';
+import {
+  callDesktop,
+  callDesktopOptional,
+  getDesktopBridge,
+  getDesktopNamespace,
+} from '../api/callDesktop';
 
 let worktreeReloadHandler: ((projectPath: string) => Promise<void>) | null = null;
 
@@ -56,7 +62,7 @@ export function isShowcaseSandboxProject(project: ProjectMeta | null | undefined
 }
 
 function invokeCloseShowcaseSandbox(): Promise<unknown> | undefined {
-  const desktop = window.closureDesktop as
+  const desktop = getDesktopBridge() as
     | (typeof window.closureDesktop & {
         closeShowcaseSandbox?: () => Promise<unknown>;
       })
@@ -74,7 +80,7 @@ async function releaseProjectWatch(
     await releaseWatch(projectPath ?? undefined, { forceUnwatch });
   } else if (forceUnwatch) {
     try {
-      await window.closureDesktop?.project?.unwatchProject?.();
+      await callDesktopOptional('project', 'unwatchProject');
     } catch {
       /* Best-effort unwatch */
     }
@@ -253,7 +259,7 @@ export const createProjectSlice: StateCreator<ProjectSlice, [], [], ProjectSlice
         gitRepoStatus: EMPTY_GIT_STATUS,
       }));
       if (isSamePathReopen) {
-        const projectApi = window.closureDesktop?.project;
+        const projectApi = getDesktopNamespace('project');
         if (!projectApi?.openProjectShell && !projectApi?.loadProjectDocument)
           void (get() as { refreshSceneGraph?: () => unknown }).refreshSceneGraph?.();
       }
@@ -261,12 +267,10 @@ export const createProjectSlice: StateCreator<ProjectSlice, [], [], ProjectSlice
       if (!nextIsSandbox) {
         persistLastProject(project);
         if (project.path) {
-          void window.closureDesktop?.project
-            ?.touchProjectRegistration?.({
-              localFingerprint: project.path,
-              coverImage: project.coverImage,
-            })
-            .catch(() => {});
+          void callDesktopOptional('project', 'touchProjectRegistration', {
+            localFingerprint: project.path,
+            coverImage: project.coverImage,
+          })?.catch(() => {});
         }
       }
       return { opened: true, failed: [] };
@@ -279,7 +283,7 @@ export const createProjectSlice: StateCreator<ProjectSlice, [], [], ProjectSlice
       void (async () => {
         let reachable: boolean | undefined;
         try {
-          reachable = await window.closureDesktop?.fs?.pathExists?.(project.path);
+          reachable = await callDesktopOptional('fs', 'pathExists', project.path);
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err);
           if (/Path outside allowed scope/i.test(msg)) {
@@ -488,12 +492,12 @@ export const createProjectSlice: StateCreator<ProjectSlice, [], [], ProjectSlice
         savedProjectMetaVersion = Math.max(savedProjectMetaVersion, savingVersion);
         return { ok: true };
       }
-      if (!window.closureDesktop?.project?.saveProjectMeta) {
+      if (!getDesktopNamespace('project')?.saveProjectMeta) {
         (get() as any).setSaveStatus?.('error');
         return { ok: false, error: 'project metadata bridge unavailable' };
       }
       try {
-        const result = await window.closureDesktop.project.saveProjectMeta(project.path, meta);
+        const result = await callDesktop('project', 'saveProjectMeta', project.path, meta);
         if (!result?.ok) {
           console.warn('[project] metadata save failed:', result?.error);
           if (get().currentProject?.path === project.path) (get() as any).setSaveStatus?.('error');
@@ -698,7 +702,7 @@ export const createProjectSlice: StateCreator<ProjectSlice, [], [], ProjectSlice
       // unsaved buffer would otherwise be counted one edit stale (the bug).
       const result = await get().flushDirty();
       if (result.failed.length > 0 || result.error) return;
-      const count = (await window.closureDesktop?.fs?.wordCount?.(project.path)) ?? 0;
+      const count = (await callDesktopOptional('fs', 'wordCount', project.path)) ?? 0;
       if (
         projectMetaScopeVersion === capturedScope &&
         sameProjectPath(get().currentProject?.path, project.path)
@@ -925,7 +929,7 @@ export const createProjectSlice: StateCreator<ProjectSlice, [], [], ProjectSlice
         await (get() as any).loadProjectWritingRulesConfig?.(projectPath);
         if (!isStillCurrent()) return;
 
-        const count = await window.closureDesktop?.fs?.wordCount?.(projectPath);
+        const count = await callDesktopOptional('fs', 'wordCount', projectPath);
         if (isStillCurrent() && typeof count === 'number') {
           set({ projectWordCount: count });
         }

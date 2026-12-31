@@ -17,10 +17,6 @@ import {
   Field,
   FluentIcon,
   Input,
-  MessageBar,
-  MessageBarActions,
-  MessageBarBody,
-  MessageBarTitle,
   useId,
 } from './fluent';
 import { useDialogMotion } from './settings/useDialogMotion';
@@ -37,6 +33,8 @@ import {
   RECOMMENDED_POST_WRITE_DEPTH,
   type WorkingStylePresetKey,
 } from './NewProjectWorkingStyleFields';
+import { callDesktop, callDesktopOptional } from '../api/callDesktop';
+import { AlertBanner } from './feedback';
 
 type Props = {
   open?: boolean;
@@ -68,6 +66,7 @@ export function NewProjectDialog({ open = true, onClose }: Props) {
   const [coverSrc, setCoverSrc] = useState<string | null>(null);
   const coverPreviewUrl = useMemo(() => resolveProjectCoverUrl(null, coverSrc), [coverSrc]);
   const [creating, setCreating] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
   const coverLabelId = useId('new-project-cover-label');
   const motion = useDialogMotion(open);
@@ -86,6 +85,7 @@ export function NewProjectDialog({ open = true, onClose }: Props) {
     setPostWriteDepthManuallySet(false);
     setCoverSrc(null);
     setCreating(false);
+    setError(null);
     nameInputRef.current?.focus();
   }, [open]);
 
@@ -100,7 +100,7 @@ export function NewProjectDialog({ open = true, onClose }: Props) {
   };
 
   const handlePickCover = async () => {
-    const file = await window.closureDesktop?.project?.pickCoverImage();
+    const file = await callDesktopOptional('project', 'pickCoverImage');
     if (file) setCoverSrc(file);
   };
 
@@ -122,6 +122,7 @@ export function NewProjectDialog({ open = true, onClose }: Props) {
 
   const handleCreate = async () => {
     if (!canCreate || creating) return;
+    setError(null);
     setCreating(true);
     try {
       // Round 13 P1 #1 / Round 17 BLOCKER-1 & P1-1: Safely close & unbind ANY active
@@ -142,23 +143,30 @@ export function NewProjectDialog({ open = true, onClose }: Props) {
         }
       }
 
-      const projectDir = await window.closureDesktop.project.createProjectDirectory(
+      const projectDir = await callDesktop(
+        'project',
+        'createProjectDirectory',
         parentDir,
         name.trim(),
       );
 
       let coverImage: string | undefined;
       if (coverSrc) {
-        coverImage = await window.closureDesktop.project.copyCoverImage(coverSrc, projectDir);
+        coverImage = await callDesktop('project', 'copyCoverImage', coverSrc, projectDir);
       }
 
-      let projectId: string | undefined;
-      try {
-        projectId = await ensureProjectRegistration({
-          project: { name: name.trim(), type, path: projectDir, coverImage },
+      const rawProjectId = await ensureProjectRegistration({
+        project: { name: name.trim(), type, path: projectDir, coverImage },
+      });
+      const projectId = typeof rawProjectId === 'string' ? rawProjectId.trim() : '';
+      if (!projectId) {
+        const message = t('projects.createFailed', {
+          reason: 'Project registration did not return a valid project ID',
         });
-      } catch {
-        projectId = undefined;
+        setError(message);
+        showToast(message, 'error');
+        setCreating(false);
+        return;
       }
 
       const creativePreferences = buildNewProjectCreativePreferences(
@@ -170,7 +178,7 @@ export function NewProjectDialog({ open = true, onClose }: Props) {
         name: name.trim(),
         type,
         coverImage: coverImage ?? null,
-        projectId: projectId ?? null,
+        projectId,
         creativeBrief: { rawRequirement: name.trim() },
         ...(creativePreferences ? { creativePreferences } : {}),
         ...(contentMode === 'r18'
@@ -187,7 +195,7 @@ export function NewProjectDialog({ open = true, onClose }: Props) {
           : {}),
       };
       // CR-008：save-meta 失败返回 {ok:false,error}（不抛错），此处检查以保留错误可见性。
-      const saveResult = await window.closureDesktop.project.saveProjectMeta(projectDir, meta);
+      const saveResult = await callDesktop('project', 'saveProjectMeta', projectDir, meta);
       if (!saveResult.ok) {
         throw new Error(saveResult.error);
       }
@@ -216,9 +224,11 @@ export function NewProjectDialog({ open = true, onClose }: Props) {
       setAgentPanelOpen(true);
       onClose();
     } catch (err) {
-      // Disk/permission/path failures must be visible, not a dead button.
+      // Disk/permission/path/registration failures must be visible, not a dead button.
       const reason = err instanceof Error ? err.message : String(err);
-      showToast(t('projects.createFailed', { reason }), 'error');
+      const message = t('projects.createFailed', { reason });
+      setError(message);
+      showToast(message, 'error');
       setCreating(false);
     }
   };
@@ -252,6 +262,12 @@ export function NewProjectDialog({ open = true, onClose }: Props) {
           </DialogTitle>
           <DialogContent className="closure-project-dialog-content new-project-fields">
             <p className="closure-dialog-description">{t('projects.newProjectHint')}</p>
+
+            {error ? (
+              <AlertBanner intent="error" data-testid="new-project-error-banner">
+                {error}
+              </AlertBanner>
+            ) : null}
 
             <div className="new-project-top-grid">
               <Field label={t('projects.projectName')} required>
@@ -327,19 +343,12 @@ export function NewProjectDialog({ open = true, onClose }: Props) {
                       onChange={(_, data) => setR18Confirmed(Boolean(data.checked))}
                     />
                     {!enhancedReadiness.r18ReadyForAdultMode ? (
-                      <MessageBar
-                        layout="multiline"
+                      <AlertBanner
                         intent="warning"
                         className="new-project-r18-bar"
                         data-testid="new-project-r18-enhanced-guide"
-                      >
-                        <MessageBarBody>
-                          <MessageBarTitle>
-                            {t('modelRoles.r18ReadinessBannerTitle')}
-                          </MessageBarTitle>
-                          {t('modelRoles.r18ReadinessMissingDesc')}
-                        </MessageBarBody>
-                        <MessageBarActions>
+                        title={<>{t('modelRoles.r18ReadinessBannerTitle')}</>}
+                        extraActions={
                           <Button
                             type="button"
                             size="small"
@@ -354,8 +363,10 @@ export function NewProjectDialog({ open = true, onClose }: Props) {
                           >
                             {t('modelRoles.r18ReadinessJumpAction')}
                           </Button>
-                        </MessageBarActions>
-                      </MessageBar>
+                        }
+                      >
+                        {t('modelRoles.r18ReadinessMissingDesc')}
+                      </AlertBanner>
                     ) : null}
                     <Collapsible
                       className="new-project-scale-details closure-disclosure"

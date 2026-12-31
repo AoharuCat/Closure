@@ -1,6 +1,15 @@
 import { z } from 'zod';
-import { structureStrictnessSchema, vadTripleSchema } from './creative-fields';
-import type { VadTriple, EmotionPoint, EmotionCurve, StructureStrictness } from './creative-fields';
+import { FREEFORM_EXEMPT_SOURCES, type FreeformExemptSource } from './author-taste-constants';
+import {
+  structureStrictnessSchema,
+  type StructureStrictness,
+} from './creativeFields/fieldMetadata';
+import {
+  vadTripleSchema,
+  type EmotionCurve,
+  type EmotionPoint,
+  type VadTriple,
+} from './creativeFields/curvesAndInfoRelease';
 import type { WorldPatch } from './world-state';
 
 // ── Story 5.3：verify-loop DTW/setpoint 数学纯函数层（design §1-§12 / ADR-3 / AGENT-005）──
@@ -124,12 +133,8 @@ export interface EmotionPlotRulerInput {
 }
 
 /** 自由破格/刻意变奏豁免来源。 */
-export const freeformExemptSourceSchema = z.enum([
-  'freeform_override',
-  'literary_freeform',
-  'intentional_variance_reason',
-]);
-export type FreeformExemptSource = z.infer<typeof freeformExemptSourceSchema>;
+export const freeformExemptSourceSchema = z.enum(FREEFORM_EXEMPT_SOURCES);
+export type { FreeformExemptSource };
 
 /** 实际生效的分布区间压爽比记录（透传给 UI 与下游诊断）。 */
 export const appliedRatioBandSchema = z.object({

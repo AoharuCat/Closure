@@ -29,7 +29,7 @@ const trajectory = decayTrajectory(setpoint, peak, tau, t);
 - 设定覆盖缺口检测 = 纯代码 id 存在性比对（`dangling_ref`/`scene_no_refs`）；「设定够不够用/缺哪个该补」= LLM 对话。单源双消费（leader 注入段与就绪门共用同一纯函数）。
 - 正文→设定反哺（story-sync）三段：提取 = LLM（track-conflation：状态变化归五轴）；机械门 = 纯代码（白名单/merge-only/版本锁/cap/per-field 再校验）；语义采信 = 人审（`suggest` 档）/ 授权落盘（`execution` 与 `auto` 对等授权）。「状态 vs 结构性」是语义判断，无机械断言可实现，防线 = prompt 契约测试 + 机械门 + belt。
 - 关系图遍历召回臂 = 纯代码（`query_relations` BFS 沿 `closure_relation` 图召回「结构关联但语义不相似」条目——这类条目只有结构召回臂能产出，语义检索会淹没它；同时写前由 `loadChainProjectInput` 注入 `relationship_graph` → `compileSettingContext` / `character_graph_edges`）；「该不该用」归 retrieval LLM。
-- 弧生命周期三段：弧闭合节拍 = 写手侧链上 LLM（创作意图在写作那一刻的写手视角，结构数据机械反推判不了）；关口/停滞/span 判定 = 纯代码（集合查询/计数）；弧审（挣得裁判 + 三档分类 + 通读摘要）= arc-audit-agent LLM。存储分家：beats 住 creative field（重跑不复现）；弧审产物住 DERIVED 表（可 drop 重建）。契约文件 `contracts/arc-registry.ts` 头注释。
+- 弧生命周期三段：弧闭合节拍 = 写手侧链上 LLM（创作意图在写作那一刻的写手视角，结构数据机械反推判不了）；关口/停滞/span 判定 = 纯代码（集合查询/计数）；弧审（挣得裁判 + 三档分类 + 通读摘要）= `macro-prose-reader-judge`（L2–L4 宏审引擎 LLM）。存储分家：beats 住 creative field（重跑不复现）；弧审产物住 DERIVED 表（可 drop 重建）。契约文件 `contracts/arc-registry.ts` 头注释。
 - 两级摘要：**章级 = 纯代码汇编**（六字段 over 既有结构化数据，每章都跑必须便宜）；**卷/弧级 = LLM 通读正文撰写 + 宽松预算**（机械折叠跨几十章丢细节找不出盲区）。章摘要可作弧 agent 的导航地图，弧摘要语义内容由通读产出。
 
 ## 0.5.0 写前规划环、裁决与审校抢救的机械 vs 语义红线（已落地：2026-11-24）

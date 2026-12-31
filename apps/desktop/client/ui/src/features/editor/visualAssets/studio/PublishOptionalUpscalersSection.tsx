@@ -1,15 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { OptionalLocalVisualToolId } from '@closure/shared-contracts';
-import {
-  Badge,
-  Button,
-  FluentIcon,
-  makeStyles,
-  MessageBar,
-  MessageBarBody,
-  MessageBarTitle,
-  shorthands,
-} from '../../../../shared/components/fluent';
+import { Badge, Button, FluentIcon, makeStyles, shorthands } from '../../../../shared/components/fluent';
 import {
   formatRedactedExecutablePath,
   isOptionalVisualToolVulkanBlocked,
@@ -19,6 +10,8 @@ import {
 import type { OptionalLocalVisualToolStatusWithMeta } from '../../../../shared/api/visualStudioApi';
 import { useAppStore } from '../../../../shared/store/appStore';
 
+import { useVisualStudioStore } from '../../../../shared/store/visualStudioStore';
+import { AlertBanner } from '../../../../shared/components/feedback';
 const usePublishToolStyles = makeStyles({
   toolStack: {
     display: 'flex',
@@ -92,7 +85,7 @@ export function PublishOptionalUpscalersSection({
   t,
 }: PublishOptionalUpscalersSectionProps) {
   const publishStyles = usePublishToolStyles();
-  const pickVisualOptionalToolPath = useAppStore((s) => s.pickVisualOptionalToolPath);
+  const pickVisualOptionalToolPath = useVisualStudioStore((s) => s.pickVisualOptionalToolPath);
   const [pickingToolIds, setPickingToolIds] = useState<Set<OptionalLocalVisualToolId>>(
     () => new Set(),
   );
@@ -130,7 +123,7 @@ export function PublishOptionalUpscalersSection({
         const picked = await pickVisualOptionalToolPath?.(input);
         if (!mountedRef.current || toolPickSeqRef.current.get(tool.toolId) !== seq) return;
         if (!picked) {
-          const reason = useAppStore.getState().visualProfileError;
+          const reason = useVisualStudioStore.getState().visualProfileError;
           if (reason) {
             onErrorNotice(
               t(
@@ -223,20 +216,9 @@ export function PublishOptionalUpscalersSection({
         </div>
 
         {vulkanBlockedUpscalers.map((tool) => (
-          <MessageBar
-            key={`vulkan-${tool.toolId}`}
-            intent="warning"
-            layout="multiline"
-            className={publishStyles.vulkanBanner}
-            data-testid={`vs-publish-vulkan-warning-${tool.toolId}`}
-          >
-            <MessageBarBody>
-              <MessageBarTitle>
-                {t('imageStudio.workbench.publish.vulkanPrecheckTitle', { name: tool.meta.name })}
-              </MessageBarTitle>
-              {t(resolveVulkanPrecheckReasonKey(tool.vulkanPrecheck?.reasonCode))}
-            </MessageBarBody>
-          </MessageBar>
+          <AlertBanner key={`vulkan-${tool.toolId}`} intent="warning" className={publishStyles.vulkanBanner} data-testid={`vs-publish-vulkan-warning-${tool.toolId}`} title={<>{t('imageStudio.workbench.publish.vulkanPrecheckTitle', { name: tool.meta.name })}</>}>
+{t(resolveVulkanPrecheckReasonKey(tool.vulkanPrecheck?.reasonCode))}
+</AlertBanner>
         ))}
 
         {pickableUpscalers.map((tool) => {
@@ -293,15 +275,9 @@ export function PublishOptionalUpscalersSection({
                 )}
               </div>
               {customInvalid && (
-                <MessageBar
-                  intent="error"
-                  layout="multiline"
-                  data-testid={`vs-publish-tool-custom-invalid-${tool.toolId}`}
-                >
-                  <MessageBarBody>
-                    {t('imageStudio.workbench.publish.toolCustomPathInvalidNotice')}
-                  </MessageBarBody>
-                </MessageBar>
+                <AlertBanner intent="error" data-testid={`vs-publish-tool-custom-invalid-${tool.toolId}`}>
+{t('imageStudio.workbench.publish.toolCustomPathInvalidNotice')}
+</AlertBanner>
               )}
             </div>
           );

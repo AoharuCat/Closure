@@ -3,13 +3,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { CliPreparedTurn, CliTurnCallbacks, CliTurnInput } from '@closure/shared-contracts';
-import { createAntigravityAcpAdapter } from '../main/runtime/cliBridge/antigravityAcpAdapter';
+import { createAntigravityAcpAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpAdapter';
 import {
   bindPreparedReleaseValidation,
   registerNativeReleaseValidation,
-} from '../main/runtime/cliBridge/nativeReleaseGuard';
+} from '@closure/pi-runtime-host/runtime/cliBridge/nativeReleaseGuard';
 import { acpAgent, acpMemoryWire } from './antigravityAcpFixture';
-import { AntigravityAcpClient } from '../main/runtime/cliBridge/antigravityAcpClient';
+import { AntigravityAcpClient } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpClient';
 import {
   createAgyBridgeRegistry,
   installShellAgyBridgeCore,
@@ -22,14 +22,14 @@ const fixture = vi.hoisted(() => ({
   prepareLaunch: vi.fn(),
 }));
 
-vi.mock('../main/runtime/cliBridge/antigravityAcpQualification', () => ({
+vi.mock('@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpQualification', () => ({
   qualifyInstalledAntigravityAcp: fixture.qualify,
 }));
-vi.mock('../main/runtime/cliBridge/antigravityAcpLaunch', async (original) => {
-  const actual = await original<typeof import('../main/runtime/cliBridge/antigravityAcpLaunch')>();
+vi.mock('@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpLaunch', async (original) => {
+  const actual = await original<typeof import('@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpLaunch')>();
   return { ...actual, prepareAgyAcpLaunch: fixture.prepareLaunch };
 });
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() }),
 }));
 

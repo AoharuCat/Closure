@@ -1,6 +1,6 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
-import * as yaml from 'yaml';
+import { readProjectDocumentRecordReadonlyCached } from '@closure/storage-engine/sync/projectShardedReader';
 import {
   resolveChapterIdForEpisode,
   type ResolvableChapter,
@@ -11,16 +11,16 @@ import {
   type WorldPatchOp,
 } from '@closure/shared-contracts';
 import { containsEpistemicAdultSignal } from '@closure/shared-contracts/agent-tools';
-import { getDb } from './index';
+import { getDb } from '@closure/storage-engine/db';
 import {
   openProjectSqliteDatabase,
   resolveProjectIdReadCandidates,
   resolveProjectSqlitePath,
-} from './projectDatabase';
-import { resolveAllowedRatingScopes } from './projectLedgerEvents';
-import { resolveNarrativeOrderMap } from './projectLedgerTemporal';
-import { getProject } from './projectRepository';
-import { decodeEpistemicMetaJson } from './worldPatchEpistemicCodec';
+} from '@closure/storage-engine/db/projectDatabase';
+import { resolveAllowedRatingScopes } from '@closure/storage-engine/db/projectLedgerEvents';
+import { resolveNarrativeOrderMap } from '@closure/storage-engine/db/projectLedgerTemporal';
+import { getProject } from '@closure/storage-engine/db/projectRepository';
+import { decodeEpistemicMetaJson } from '@closure/storage-engine/db/worldPatchEpistemicCodec';
 import { collectAdultProjectEpisodeIds } from './worldStateRepository';
 
 export interface LoadReadonlyTemporalFactsForLagOptions {
@@ -29,6 +29,7 @@ export interface LoadReadonlyTemporalFactsForLagOptions {
   readonly allowAdult: boolean;
   readonly targetChapterId?: string;
   readonly orderedChapterIds?: readonly string[];
+  readonly adultChapterIds?: ReadonlySet<string> | readonly string[];
 }
 
 const VALID_STATUSES = new Set<TemporalFactLagRecord['status']>([
@@ -40,6 +41,32 @@ const VALID_STATUSES = new Set<TemporalFactLagRecord['status']>([
 
 function nonEmptyString(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim().length > 0 ? value.trim() : undefined;
+}
+
+function normalizeChapterKey(chapterId: string): string {
+  return chapterId.trim().replace(/\.md$/i, '');
+}
+
+function buildNormalizedAdultChapterSet(
+  projectPath: string,
+  explicit?: ReadonlySet<string> | readonly string[],
+): Set<string> {
+  const out = new Set<string>();
+  const addId = (raw: string) => {
+    const trimmed = raw.trim();
+    if (!trimmed) return;
+    out.add(trimmed);
+    out.add(normalizeChapterKey(trimmed));
+  };
+  if (explicit) {
+    for (const id of explicit) addId(id);
+  }
+  try {
+    for (const id of collectAdultProjectEpisodeIds(projectPath)) addId(id);
+  } catch {
+    /* degrade safely */
+  }
+  return out;
 }
 
 /** Strictly readonly loader for `project_temporal_facts` supersession chains. */
@@ -58,6 +85,9 @@ export function loadReadonlyTemporalFactsForLag(
   const projectCandidates = resolveProjectIdReadCandidates(trimmedPath, options.projectId);
   if (projectCandidates.length === 0) return [];
   const allowAdult = options.allowAdult === true;
+  const adultChapterSet = allowAdult
+    ? undefined
+    : buildNormalizedAdultChapterSet(trimmedPath, options.adultChapterIds);
   const allowedScopes = resolveAllowedRatingScopes({
     ratingScope: allowAdult ? 'adult_only' : 'general',
   });
@@ -102,6 +132,14 @@ export function loadReadonlyTemporalFactsForLag(
         row.rating_scope === 'adult_only' ? 'adult_only' : 'general';
       if (!allowAdult && ratingScope === 'adult_only') continue;
       const validFromChapterId = nonEmptyString(row.valid_from_chapter_id);
+      if (
+        !allowAdult &&
+        validFromChapterId &&
+        adultChapterSet &&
+        (adultChapterSet.has(validFromChapterId) ||
+          adultChapterSet.has(normalizeChapterKey(validFromChapterId)))
+      )
+        continue;
       const validFromOrdinal =
         validFromChapterId && orderOf ? orderOf.get(validFromChapterId) : undefined;
       if (
@@ -212,6 +250,7 @@ export function loadReadonlyTemporalFactsForWorldSim(options: {
   readonly targetChapterId?: string;
   readonly targetEpisodeId?: string;
   readonly fallbackOrderedEpisodeIds?: readonly string[];
+  readonly adultChapterIds?: ReadonlySet<string> | readonly string[];
 }): ResolvedTemporalLagChapterScope & { readonly temporalFacts: TemporalFactLagRecord[] } {
   const scope = resolveTemporalLagChapterScope(options.doc, options);
   const temporalFacts = loadReadonlyTemporalFactsForLag({
@@ -220,6 +259,7 @@ export function loadReadonlyTemporalFactsForWorldSim(options: {
     allowAdult: options.allowAdult,
     ...(scope.targetChapterId ? { targetChapterId: scope.targetChapterId } : {}),
     ...(scope.orderedChapterIds.length > 0 ? { orderedChapterIds: scope.orderedChapterIds } : {}),
+    ...(options.adultChapterIds ? { adultChapterIds: options.adultChapterIds } : {}),
   });
   return { ...scope, temporalFacts };
 }
@@ -259,12 +299,9 @@ function readOrdinalLookup(projectPath: string, orderedChapterIds?: readonly str
   const chapterByEp = new Map<string, string>();
   if (orderedChapterIds?.length)
     for (const [id, ord] of resolveNarrativeOrderMap(orderedChapterIds)) ordinalById.set(id, ord);
-  const yamlPath = path.join(projectPath, 'project.yaml');
-  if (!existsSync(yamlPath)) return { ordinalById, chapterByEp };
+  const doc = readProjectDocumentRecordReadonlyCached(projectPath) as TemporalLagDocLike | null;
+  if (!doc) return { ordinalById, chapterByEp };
   try {
-    const doc = yaml.parse(
-      readFileSync(yamlPath, 'utf8').replace(/^\uFEFF/, ''),
-    ) as TemporalLagDocLike | null;
     const scope = resolveTemporalLagChapterScope(doc);
     scope.orderedChapterIds.forEach((id, idx) => {
       if (!ordinalById.has(id)) ordinalById.set(id, idx);

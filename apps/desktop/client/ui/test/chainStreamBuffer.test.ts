@@ -1,13 +1,4 @@
-/**
- * dogfood T1 Stage 6（design §4/§6.2）：链运行态缓冲与状态机。
- *
- * 覆盖（implement.md Stage 6 测试清单）：
- * - (nodeId, seq) 拼接不混旧流：同流拼接 / 新 seq 重开段 / 同流换 messageId 轮另起。
- * - flush 节流（fake-timer）：delta 不即写 store，250ms flush；>20K 自适应 500ms。
- * - chain-node-done 状态机：节点步进 / error·blocked 标注 / 哨兵终态映射（completed /
- *   paused / aborted / error / blocked→error；legacy auto_revise_pending→completed——CR-22 白名单）。
- * - 终态后再收事件 = 新 run 重置；finalizeChainRun 兜底（done→aborted / error；paused 保持）。
- */
+/** 链运行态缓冲与状态机单元测试。 */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { create } from 'zustand';
 import type { AgentStreamEvent } from '../src/shared/api/agent';
@@ -33,11 +24,7 @@ import {
   type ChainRunState,
 } from '../src/shared/store/chainStreamBuffer';
 
-// ════════════════════════════════════════════════════════════════════════════
-// 链序镜像对照（链流程重排 W1d）：CHAIN_NODE_ORDER 是 agent 包 CHAPTER_CHAIN_NODE_IDS
-// （chapter-chain.ts 链装配权威序）的本地镜像——UI 包不依赖 agent 包，跨包一致性靠此字面快照
-// 钉死（agent 侧改链序 → 此测试红 → 强制同步镜像）。
-// ════════════════════════════════════════════════════════════════════════════
+// 链序镜像对照（与 agent CHAPTER_CHAIN_NODE_IDS 保持同步）
 
 describe('CHAIN_NODE_ORDER 镜像对照（agent 包 CHAPTER_CHAIN_NODE_IDS 权威序）', () => {
   it('链序字面快照（W1d 新链：规划环 → 自审环 7 节点（含写手）→ 提取段 E1-E10）', () => {
@@ -92,8 +79,7 @@ type TestState = ChainBufferState & {
   setPausedReview: () => void;
   setPendingPatch: () => void;
   fieldMetadata: Record<string, unknown>;
-  /** dogfood R2 #105 假中断守卫：resume 在途判据（chapterReviewSlice 面——dispatcher 结构读）。
-   * 09-13 子3 W4：reviewResuming 单槽 → BySession 键控（done-probe 同批改读）。 */
+  /** resume 在途判据（按会话键控）。 */
   reviewResumingBySession: Record<string, boolean>;
   pausedReviewBySession: Record<string, unknown>;
 };
@@ -216,11 +202,11 @@ describe('applyChainDelta — (nodeId, seq) 拼接', () => {
     expect(run()?.streamText).toBe('第二轮正文');
   });
 
-  it('>20K 字符自适应：flush 间隔拉长到 500ms（250ms 不写，500ms 写）', () => {
+  it('>20K 字符自适应：rAF 前景下节流至 64ms（16ms 不写，64ms 写）', () => {
     applyChainDelta(useTestStore, 'sess-a', chainDelta({ delta: '长'.repeat(21000) }));
-    vi.advanceTimersByTime(250);
-    expect(run()?.streamText).toBe(''); // 基准窗不 flush
-    vi.advanceTimersByTime(250);
+    vi.advanceTimersByTime(16);
+    expect(run()?.streamText).toBe(''); // 基准帧不 flush
+    vi.advanceTimersByTime(64);
     expect(run()?.streamText).toBe('长'.repeat(21000));
   });
 });
@@ -483,17 +469,17 @@ describe('CR-T1-051 终帧先 flush 后删 + per-session 降频', () => {
     expect(run()?.streamText).toBe('尾巴');
   });
 
-  it('per-session 降频：A 会话 >20K 长文不再拖慢 B 会话的 250ms flush（块5 附注跨会话耦合）', () => {
+  it('per-session 降频：A 会话 >20K 长文不再拖慢 B 会话的 rAF 首帧 flush', () => {
     applyChainDelta(useTestStore, 'sess-a', chainDelta({ delta: '长'.repeat(21000) }));
     applyChainDelta(useTestStore, 'sess-b', chainDelta({ delta: '短文本' }));
 
-    vi.advanceTimersByTime(250);
-    // B 会话基准窗照 flush（旧全局 nextFlushDelayMs 会因 A >20K 把 B 也拖到 500ms）。
+    vi.advanceTimersByTime(16);
+    // B 会话基准帧照 flush（A >20K 不再拖慢 B）。
     expect(useTestStore.getState().chainRunBySession['sess-b']?.streamText).toBe('短文本');
     expect(useTestStore.getState().chainRunBySession['sess-a']?.streamText).toBe('');
 
-    // A 会话降频窗（500ms）到——写。
-    vi.advanceTimersByTime(250);
+    // A 会话降频窗（64ms）到——写。
+    vi.advanceTimersByTime(64);
     expect(useTestStore.getState().chainRunBySession['sess-a']?.streamText).toBe(
       '长'.repeat(21000),
     );
@@ -633,11 +619,7 @@ describe('applyChainDelta — channel 分流（09-13 子2 W1）', () => {
     expect(run()?.reasoningPreview).toBe('新窗');
   });
 
-  // ══════════════════════════════════════════════════════════════════════════
-  // CR-21（W-CR 批）：run paused 后 reasoning 增量跳过缓冲——审阅等待窗内「当前思考」尾窗
-  // 不再被在途尾帧突变（与 text 车道 paused 语义对齐）；resume（node-done/text delta 翻回
-  // running）后 reasoning 照常入缓冲。
-  // ══════════════════════════════════════════════════════════════════════════
+  // CR-21：run paused 后 reasoning 增量跳过缓冲；resume 后照常入缓冲。
 
   it('CR-21：paused 后 reasoning delta 跳过缓冲——reasoningPreview 停在 pause 时的尾窗（flush 窗后不变）', () => {
     applyChainNodeDone(useTestStore, 'sess-a', chainNodeDone('brief-reviewer-node', 'done'));
@@ -670,6 +652,24 @@ describe('applyChainDelta — channel 分流（09-13 子2 W1）', () => {
     );
     vi.advanceTimersByTime(250);
     expect(run()?.reasoningPreview).toBe('编译思考');
+  });
+
+  it('reasoning delta advances currentNodeId and clears preparingLabel without churning unchanged runs', () => {
+    applyChainNodeDone(useTestStore, 'sess-a', chainNodeDone('brief-compiler-node', 'done'));
+    useTestStore.setState((s) => ({
+      chainRunBySession: {
+        ...s.chainRunBySession,
+        'sess-a': { ...s.chainRunBySession['sess-a'], preparingLabel: 'prewrite-consultation' },
+      },
+    }));
+    const d = reasoningDelta({ nodeId: 'brief-reviewer-node', delta: '思考中' });
+    applyChainDelta(useTestStore, 'sess-a', d);
+    const updated = run();
+    expect(updated?.currentNodeId).toBe('brief-reviewer-node');
+    expect(updated?.status).toBe('running');
+    expect(updated?.preparingLabel).toBeUndefined();
+    applyChainDelta(useTestStore, 'sess-a', { ...d, delta: '继续思考' });
+    expect(run()).toBe(updated);
   });
 });
 

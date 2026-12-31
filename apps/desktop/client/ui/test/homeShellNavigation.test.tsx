@@ -1,13 +1,9 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { create } from 'zustand';
 import { useAppStore } from '../src/shared/store/appStore';
-import {
-  createMaterialsSlice,
-  MATERIALS_EVENT_DEBOUNCE_MS,
-} from '../src/shared/store/materialsSlice';
-import { createCraftSlice, CRAFT_EVENT_DEBOUNCE_MS } from '../src/shared/store/craftSlice';
-import { createDeconSlice, DECON_EVENT_DEBOUNCE_MS } from '../src/shared/store/deconSlice';
+import { useMaterialsStore, MATERIALS_EVENT_DEBOUNCE_MS } from '../src/shared/store/materialsStore';
+import { useCraftStore, CRAFT_EVENT_DEBOUNCE_MS } from '../src/shared/store/craftStore';
+import { useDeconStore, DECON_EVENT_DEBOUNCE_MS } from '../src/shared/store/deconStore';
 import { buildCommandRegistry } from '../src/features/command-palette/commandRegistry';
 import { HomeShell } from '../src/pages/home/HomeShell';
 import { SideNav } from '../src/features/side-nav/SideNav';
@@ -136,66 +132,73 @@ describe('HomeShell navigation & global routing', () => {
 
     const setActivePage = vi.fn();
     const setHomeSection = vi.fn();
-    const store = create<any>()((...a) => ({
+    const prevSetActivePage = useAppStore.getState().setActivePage;
+    const prevSetHomeSection = useAppStore.getState().setHomeSection;
+    useAppStore.setState({
       currentProject: null,
       activePage: 'materials',
       homeSection: 'projects',
       setActivePage,
       setHomeSection,
-      ...createMaterialsSlice(...a),
-      ...createCraftSlice(...a),
-      ...createDeconSlice(...a),
-    }));
+    } as any);
+    useCraftStore.setState({ craftDistillProgress: {} });
 
-    // Stale activePage='materials' must NOT pass gate when homeSection='projects'.
-    store.setState({ materialsScope: 'global' });
-    store
-      .getState()
-      .handleMaterialChanged({ scope: 'global', reason: 'imported', materialId: 'm1' });
-    store.getState().handleCraftDistillProgress({
-      materialId: 'm1',
-      status: 'running',
-      phase: 'extract',
-    });
-    vi.advanceTimersByTime(MATERIALS_EVENT_DEBOUNCE_MS + CRAFT_EVENT_DEBOUNCE_MS + 10);
-    expect(listMaterials).not.toHaveBeenCalled();
-    expect(store.getState().craftDistillProgress).toEqual({});
+    try {
+      // Stale activePage='materials' must NOT pass gate when homeSection='projects'.
+      useMaterialsStore.setState({ materialsScope: 'global' });
+      useMaterialsStore
+        .getState()
+        .handleMaterialChanged({ scope: 'global', reason: 'imported', materialId: 'm1' });
+      useCraftStore.getState().handleCraftDistillProgress({
+        materialId: 'm1',
+        status: 'running',
+        phase: 'extract',
+      });
+      vi.advanceTimersByTime(MATERIALS_EVENT_DEBOUNCE_MS + CRAFT_EVENT_DEBOUNCE_MS + 10);
+      expect(listMaterials).not.toHaveBeenCalled();
+      expect(useCraftStore.getState().craftDistillProgress).toEqual({});
 
-    // Switching homeSection to 'materials' unlocks materials + craft badges.
-    store.setState({ homeSection: 'materials' });
-    store
-      .getState()
-      .handleMaterialChanged({ scope: 'global', reason: 'imported', materialId: 'm1' });
-    store.getState().handleCraftDistillProgress({
-      materialId: 'm1',
-      status: 'done',
-    });
-    vi.advanceTimersByTime(Math.max(MATERIALS_EVENT_DEBOUNCE_MS, CRAFT_EVENT_DEBOUNCE_MS) + 20);
-    expect(listMaterials).toHaveBeenCalledTimes(1);
-    expect(craftDistillStatus).toHaveBeenCalledTimes(1);
+      // Switching homeSection to 'materials' unlocks materials + craft badges.
+      useAppStore.setState({ homeSection: 'materials' } as any);
+      useMaterialsStore
+        .getState()
+        .handleMaterialChanged({ scope: 'global', reason: 'imported', materialId: 'm1' });
+      useCraftStore.getState().handleCraftDistillProgress({
+        materialId: 'm1',
+        status: 'done',
+      });
+      vi.advanceTimersByTime(Math.max(MATERIALS_EVENT_DEBOUNCE_MS, CRAFT_EVENT_DEBOUNCE_MS) + 20);
+      expect(listMaterials).toHaveBeenCalledTimes(1);
+      expect(craftDistillStatus).toHaveBeenCalledTimes(1);
 
-    // Null-project decon visibility + openDeconJob routes via setHomeSection.
-    store.setState({ homeSection: 'decon', activePage: 'overview' });
-    store.getState().handleDeconProgress({ jobId: 'j1', status: 'done' });
-    vi.advanceTimersByTime(DECON_EVENT_DEBOUNCE_MS + 20);
-    expect(deconList).toHaveBeenCalledTimes(1);
+      // Null-project decon visibility + openDeconJob routes via setHomeSection.
+      useAppStore.setState({ homeSection: 'decon', activePage: 'overview' } as any);
+      useDeconStore.getState().handleDeconProgress({ jobId: 'j1', status: 'done' });
+      vi.advanceTimersByTime(DECON_EVENT_DEBOUNCE_MS + 20);
+      expect(deconList).toHaveBeenCalledTimes(1);
 
-    store.getState().openDeconJob('j2');
-    expect(setHomeSection).toHaveBeenCalledWith('decon');
-    expect(setActivePage).not.toHaveBeenCalled();
+      useDeconStore.getState().openDeconJob('j2');
+      expect(setHomeSection).toHaveBeenCalledWith('decon');
+      expect(setActivePage).not.toHaveBeenCalled();
 
-    // Backward compat: omitting homeSection falls back to activePage.
-    const legacyStore = create<any>()((...a) => ({
-      currentProject: null,
-      activePage: 'materials',
-      ...createMaterialsSlice(...a),
-    }));
-    legacyStore.setState({ materialsScope: 'global' });
-    legacyStore
-      .getState()
-      .handleMaterialChanged({ scope: 'global', reason: 'imported', materialId: 'm2' });
-    vi.advanceTimersByTime(MATERIALS_EVENT_DEBOUNCE_MS + 20);
-    expect(listMaterials).toHaveBeenCalledTimes(2);
+      // Backward compat: omitting homeSection falls back to activePage.
+      useAppStore.setState({
+        currentProject: null,
+        activePage: 'materials',
+        homeSection: undefined,
+      } as any);
+      useMaterialsStore.setState({ materialsScope: 'global' });
+      useMaterialsStore
+        .getState()
+        .handleMaterialChanged({ scope: 'global', reason: 'imported', materialId: 'm2' });
+      vi.advanceTimersByTime(MATERIALS_EVENT_DEBOUNCE_MS + 20);
+      expect(listMaterials).toHaveBeenCalledTimes(2);
+    } finally {
+      useAppStore.setState({
+        setActivePage: prevSetActivePage,
+        setHomeSection: prevSetHomeSection,
+      } as any);
+    }
   });
 
   it('filters buildCommandRegistry to global commands when hasProject is false', () => {
@@ -245,6 +248,7 @@ describe('HomeShell navigation & global routing', () => {
       'page:writing',
       'page:overview',
       'page:world_map',
+      'sourceUpdates',
     ]) {
       expect(ids).not.toContain(excluded);
     }

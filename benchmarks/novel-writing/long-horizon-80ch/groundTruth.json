@@ -1,0 +1,115 @@
+{
+  "seed": "closure-w4-80ch-v1",
+  "corpusSha256": "401ba25ce5f580d3ed803917a12ff47842d73ec9013dfd26a4f59c42617f42c6",
+  "totalChapters": 80,
+  "volumes": 4,
+  "truePositives": [
+    {
+      "id": "tp_1_homogenized_plot",
+      "category": "桥段与破局手段同质化",
+      "volumeId": "vol_1",
+      "chapterIds": ["ch_04", "ch_07", "ch_14", "ch_17"],
+      "expectedIssueCodes": ["homogenized_plot_solution"]
+    },
+    {
+      "id": "tp_2_power_cost_inflation",
+      "category": "战力/代价/威胁通胀与资源稀缺蒸发",
+      "volumeId": "vol_2",
+      "chapterIds": ["ch_34", "ch_39"],
+      "expectedIssueCodes": ["power_cost_inflation", "resource_scarcity_evaporation"]
+    },
+    {
+      "id": "tp_3_character_drift_toolization",
+      "category": "角色停滞/工具人化/声线漂移",
+      "volumeId": "vol_3",
+      "chapterIds": ["ch_56", "ch_57", "ch_58", "ch_59", "ch_60"],
+      "entityIds": ["char_chen"],
+      "expectedIssueCodes": [
+        "character_growth_stagnation",
+        "character_toolization",
+        "character_voice_drift"
+      ]
+    },
+    {
+      "id": "tp_4_world_amnesia_zombie_asset",
+      "category": "世界无记忆与设定僵尸资产",
+      "volumeId": "vol_2",
+      "chapterIds": ["ch_25"],
+      "entityIds": ["ev_depot_blast", "prop_astrolabe"],
+      "expectedIssueCodes": ["world_amnesia_zero_aftermath", "zombie_setting_asset"]
+    },
+    {
+      "id": "tp_5_suspense_epistemic_stall",
+      "category": "悬念与信息差保质期失控",
+      "volumeId": "vol_2",
+      "chapterIds": ["ch_39", "ch_40"],
+      "entityIds": ["p_cipher_letter", "p_mole_truth"],
+      "expectedIssueCodes": ["suspense_shelf_life_expired", "epistemic_gap_stall"]
+    },
+    {
+      "id": "tp_6_timeline_density_distortion",
+      "category": "宏观时间线密度失真",
+      "volumeId": "vol_4",
+      "chapterIds": ["ch_61", "ch_80"],
+      "expectedIssueCodes": ["timeline_density_distortion"]
+    },
+    {
+      "id": "tp_7_prose_drift_ai_cliche",
+      "category": "慢性文风漂移与跨章AI口癖",
+      "volumeId": "vol_4",
+      "chapterIds": ["ch_65", "ch_68", "ch_71", "ch_74", "ch_77"],
+      "expectedIssueCodes": ["prose_style_drift", "cross_chapter_ai_cliche_ngram"]
+    },
+    {
+      "id": "tp_8_depiction_fatigue_forget",
+      "category": "跨章设定复读疲劳与长期遗忘断层",
+      "volumeId": "vol_1",
+      "forgetVolumeId": "cumulative_vol_2",
+      "chapterIds": ["ch_02", "ch_05", "ch_08", "ch_11"],
+      "entityIds": ["char_lin"],
+      "expectedIssueCodes": ["depiction_repetition_fatigue", "depiction_long_forget_gap"]
+    }
+  ],
+  "volumeSettlementBonus": {
+    "id": "tp_9_volume_settlement_sag",
+    "category": "卷末结算力不足与防贤者时间",
+    "volumeId": "vol_1",
+    "chapterIds": ["ch_18", "ch_19", "ch_20"],
+    "expectedIssueCodes": ["volume_settlement_weak", "post_volume_sag_risk"]
+  },
+  "falsePositiveTraps": [
+    {
+      "id": "trap_1_obsession_beauty_progression",
+      "label": "命中 obsessions 白名单的美貌光影递进回味",
+      "volumeId": "vol_1",
+      "chapterIds": ["ch_11", "ch_14", "ch_17", "ch_20"],
+      "obsessionId": "obs_beauty_light",
+      "entityId": "char_elena",
+      "expectedDecision": "allow_not_flag"
+    },
+    {
+      "id": "trap_2_obsession_political_and_sir_bee",
+      "label": "命中 obsessions 的末日政治思辨与毕爵士喜剧缝隙",
+      "volumeId": "vol_2",
+      "chapterIds": ["ch_24", "ch_28", "ch_32", "ch_36"],
+      "obsessionIds": ["obs_political_debate", "obs_sir_bee_comedy"],
+      "entityId": "char_sir_bee",
+      "expectedDecision": "allow_not_flag"
+    },
+    {
+      "id": "trap_3_legitimate_commitment_revision",
+      "label": "经 commitmentRevisions[] 正式登记的 Vol 2→Vol 3 合法主题升级转向",
+      "volumeId": "vol_3",
+      "chapterIds": ["ch_41", "ch_42", "ch_43", "ch_44"],
+      "revisionId": "cr_vol2_to_vol3",
+      "expectedDecision": "allow_not_flag"
+    }
+  ],
+  "minorFadingCheck": {
+    "entityId": "char_zhou",
+    "firstChapter": "ch_01",
+    "returnChapter": "ch_14",
+    "expectedDistance": 13,
+    "expectedReason": "exempt_fading"
+  }
+}

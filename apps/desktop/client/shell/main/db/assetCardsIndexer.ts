@@ -11,15 +11,16 @@ import path from 'node:path';
 import { vectorWriterDb as getDb, isTargetVectorWriter } from './vectorIntegration';
 
 import type { ReindexDeps } from './closureIndexer';
-import { getProject } from './projectRepository';
+import { getProject } from '@closure/storage-engine/db/projectRepository';
 import { ensureClosureEntryRatingScopeColumn } from './chapterChunkIndexer';
 import { reindexRelationGraph } from './relationIndexer';
 import { reindexForeshadowRegistry } from './foreshadowIndexer';
+import { scheduleSettingMdReverseLinkReindex } from './settingMdIndexer';
 
 import { type CardSchemaSpec } from '@closure/shared-contracts';
-import { getLogger } from '../logger';
-import { readCardSchemaOptionalSync } from './cardSchemaReader';
-import { buildAssetCardCustomIndexText } from './assetCardRepresentation';
+import { getLogger } from '@closure/shell-core/logger';
+import { readCardSchemaOptionalSync } from '@closure/storage-engine/db/cardSchemaReader';
+import { buildAssetCardCustomIndexText } from '@closure/storage-engine/db/assetCardRepresentation';
 import {
   canonicalAssetCardBody,
   readAssetCardSource,
@@ -29,35 +30,9 @@ import {
 } from './assetCardSource';
 
 /**
- * Asset-cards derived reindex indexer (ADR-3 / Story 2.7). Mirrors `closureIndexer`
- * (project_assets) + `closureCraftIndexer` (craft docs) for the per-project
- * `asset_cards` creative field (Story 2.4 typed card model). Source of truth =
- * `<project>/project.yaml` `asset_cards` field; `closure_entry` / `entry_fts` /
- * `entry_vec` are a DERIVED query/retrieval face that can be dropped + rebuilt from
- * the yaml at any time.
- *
- * Differences from closureIndexer (project_assets): source is a project.yaml
- * creative field (NOT a `project_assets` SQLite row); projectId is the REGISTRY
- * project_id (5-digit, resolved via `getProject(path)` — the SAME namespace
- * `reindexAsset` / `query_story` use, NOT `project.yaml meta.id` which is a UUID
- * in a different namespace and would hide cards from query_story); body is
- * materialized as canonical card JSON with a UTF-16 span in the canonical
- * asset_cards array; source_kind = `'setting_card'` distinguishes these rows from
- * project_assets' `'asset_card'` (same closure_entry table, single-lib JOIN
- * preserved). The crash-consistency contract (gate G3) is identical to the sibling
- * indexers: embed runs OUTSIDE any txn, only the closure_* writes are wrapped in a
- * single WAL transaction.
- */
-
-/**
- * `source_kind` value for asset_cards rows. Distinguishes them from project_assets
- * rows (`'asset_card'`) in the shared `closure_entry` / `entry_vec` tables. The
- * retrieval funnel does NOT filter by source_kind (VS1 design §8 reserves it as a
- * provenance mechanism); it exists so the KB index management page (B段) can count
- * the two populations separately and so a future chapter-text source (`'chapter'`)
- * does not collide. Naming collision with `'asset_card'` is intentional-but-named:
- * `asset_card` = OrisonSpace file asset (image etc.), `setting_card` = Closure
- * setting card (character/location/.../golden_finger).
+ * Asset-cards derived reindex indexer (`project.yaml:asset_cards` -> `closure_entry` / `entry_fts`).
+ * Uses the registry 5-digit `project_id` so `query_story` matches, with `source_kind='setting_card'`.
+ * Embed runs outside transactions; closure_* writes happen in a single WAL transaction.
  */
 export const ASSET_CARD_SOURCE_KIND = 'setting_card';
 
@@ -87,7 +62,7 @@ async function reindexAssetCard(
   original: AssetCardSource,
   projectId: string,
   deps: AssetCardsReindexDeps,
-): Promise<boolean> {
+): Promise<{ written: boolean; sourceChanged: boolean }> {
   const db = getDb();
   ensureClosureEntryRatingScopeColumn(db);
   original.assertCurrent();
@@ -111,7 +86,7 @@ async function reindexAssetCard(
     existing &&
     (existing.source_kind !== ASSET_CARD_SOURCE_KIND || existing.project_id !== projectId)
   )
-    return false;
+    return { written: false, sourceChanged: false };
   const indexTextDirty = (existing?.index_text ?? null) !== indexText;
   const ratingScopeDirty = (existing?.rating_scope ?? 'general') !== ratingScope;
   const vectorsCurrent =
@@ -129,7 +104,7 @@ async function reindexAssetCard(
     vectorsCurrent
   ) {
     original.assertCurrent();
-    return false;
+    return { written: false, sourceChanged: false };
   }
   const source = await captureVectorSource(
     projectId,
@@ -152,8 +127,9 @@ async function reindexAssetCard(
       : [];
   const prepared = await prepareWriterVectors(source, VECTOR_POLICIES.cards, hash, vectorItems);
   const embeddedVectors = prepared.vectors && prepared.vectors.length > 0 ? prepared.vectors : null;
+  const sourceChanged = !embeddedVectors && isRetryableAssetSourceChange(prepared.reason);
   try {
-    return db.transaction(() => {
+    const written = db.transaction(() => {
       prepared.assertCurrent();
       original.assertCurrent();
       if (JSON.stringify(read()) !== baseline) return false;
@@ -201,6 +177,7 @@ async function reindexAssetCard(
       prepared.publish(hash);
       return embeddedVectors !== null;
     })();
+    return { written, sourceChanged };
   } finally {
     prepared.dispose();
   }
@@ -248,7 +225,54 @@ function reindexAssetCardDelete(cardId: string, source: AssetCardSource): void {
 export type AssetCardsReindexDeps = ReindexDeps & {
   signal?: AbortSignal;
   cardSchema?: CardSchemaSpec | null;
+  sourceRetryDebounceMs?: number;
+  reverseLinkDebounceMs?: number;
 };
+
+const MAX_ASSET_SOURCE_RETRIES = 2;
+const DEFAULT_ASSET_SOURCE_RETRY_DEBOUNCE_MS = 150;
+const assetSourceRetryStates = new Map<
+  string,
+  { timer?: ReturnType<typeof setTimeout>; attempts: number }
+>();
+
+function isRetryableAssetSourceChange(value: unknown): boolean {
+  const msg = value instanceof Error ? value.message : typeof value === 'string' ? value : '';
+  return msg.includes('source-changed');
+}
+
+function scheduleAssetCardsSourceRetry(projectPath: string, deps: AssetCardsReindexDeps): boolean {
+  if (isTargetVectorWriter() || deps.signal?.aborted) return false;
+  const resolved = path.resolve(projectPath);
+  const state = assetSourceRetryStates.get(resolved) ?? { attempts: 0 };
+  if (state.attempts >= MAX_ASSET_SOURCE_RETRIES) return false;
+  if (state.timer) clearTimeout(state.timer);
+  state.attempts += 1;
+  const delayMs = deps.sourceRetryDebounceMs ?? DEFAULT_ASSET_SOURCE_RETRY_DEBOUNCE_MS;
+  const timer = setTimeout(() => {
+    const live = assetSourceRetryStates.get(resolved);
+    if (live && live.timer === timer) live.timer = undefined;
+    void reindexAssetCardsInternal(resolved, deps, true).catch(() => undefined);
+  }, delayMs);
+  timer.unref?.();
+  state.timer = timer;
+  assetSourceRetryStates.set(resolved, state);
+  return true;
+}
+
+export function cancelPendingAssetCardsRetries(projectPath?: string): void {
+  if (projectPath) {
+    const resolved = path.resolve(projectPath);
+    const state = assetSourceRetryStates.get(resolved);
+    if (state?.timer) clearTimeout(state.timer);
+    assetSourceRetryStates.delete(resolved);
+    return;
+  }
+  for (const state of assetSourceRetryStates.values()) {
+    if (state.timer) clearTimeout(state.timer);
+  }
+  assetSourceRetryStates.clear();
+}
 
 async function runReindexAssetCards(
   projectPath: string,
@@ -307,7 +331,7 @@ async function runReindexAssetCards(
         'relationship_graph reindex failed — continuing (asset_cards indexing unaffected)',
       );
     }
-    // Story 6.4 D3：promise_registry → closure_foreshadow 物化（mirror relation 触发，on-save 复用 doc load）。
+    // Project promise_registry into project.sqlite:project_foreshadow_items on save (reusing loaded doc).
     try {
       if (!isTargetVectorWriter()) {
         reindexForeshadowRegistry(doc.promise_registry, projectId, {
@@ -325,6 +349,9 @@ async function runReindexAssetCards(
       );
     }
   } catch (err) {
+    if (isRetryableAssetSourceChange(err)) {
+      scheduleAssetCardsSourceRetry(projectPath, deps);
+    }
     getLogger().warn(
       { err: err instanceof Error ? err.message : String(err), projectPath },
       'asset_cards reindex: loadProject threw — skipping (nothing to index)',
@@ -364,24 +391,19 @@ async function runReindexAssetCards(
     }
   }
 
-  // 3. Per-card reindex (hash skip makes unchanged cards a cheap no-op).
-  // F2 (BLIND-3=ACCEPT-3): on a dim-change model swap, ensure entry_vec is rebuilt
-  // at the new dim BEFORE per-card embedding. A pure-card project (no
-  // project_assets) makes `reindexAll` early-return before its dim probe, so
-  // without this the stale-dim entry_vec degrades every card re-embed to FTS-only
-  // (the dim-mismatch guard). Only on `force` (the authorized model-swap migration
-  // path): a normal save keeps the same model, so the dim is unchanged and a probe
-  // would be a wasted embed on every save. Idempotent `ensureEntryVecDim` no-ops
-  // when the dim already matches, so the GAP2 sweep (reindexAll then
-  // reindexAssetCards) does not double-DROP.
+  // 3. Per-card reindex (hash-skip makes unchanged cards a cheap no-op).
   let reindexed = 0;
+  let sawSourceChange = false;
   for (const card of cards) {
     await yieldToEventLoop(undefined, deps.signal ? { signal: deps.signal } : undefined);
     deps.signal?.throwIfAborted();
     try {
-      if (await reindexAssetCard(card, source, projectId, { ...deps, cardSchema })) reindexed++;
+      const outcome = await reindexAssetCard(card, source, projectId, { ...deps, cardSchema });
+      if (outcome.written) reindexed++;
+      if (outcome.sourceChanged) sawSourceChange = true;
     } catch (err) {
       if (deps.signal?.aborted) throw err;
+      if (isRetryableAssetSourceChange(err)) sawSourceChange = true;
       getLogger().warn(
         { err: err instanceof Error ? err.message : String(err), cardId: card.id },
         'asset_cards reindex: per-card reindex failed — continuing',
@@ -389,54 +411,70 @@ async function runReindexAssetCards(
     }
   }
 
+  if (sawSourceChange) {
+    scheduleAssetCardsSourceRetry(projectPath, deps);
+  } else {
+    const retry = assetSourceRetryStates.get(path.resolve(projectPath));
+    if (retry) {
+      if (retry.timer) clearTimeout(retry.timer);
+      assetSourceRetryStates.delete(path.resolve(projectPath));
+    }
+  }
+
+  if (!isTargetVectorWriter() && !deps.signal?.aborted && cards.length > 0) {
+    const cardSignature = cards
+      .map((c) => {
+        const rawAliases = (c.original as { basics?: { aliases?: unknown } } | null)?.basics
+          ?.aliases;
+        const aliases = Array.isArray(rawAliases)
+          ? rawAliases
+              .filter((a): a is string => typeof a === 'string')
+              .sort()
+              .join(',')
+          : '';
+        return `${c.id}:${c.name}:${aliases}`;
+      })
+      .sort()
+      .join('|');
+    scheduleSettingMdReverseLinkReindex(projectPath, {
+      cardSignature,
+      debounceMs: deps.reverseLinkDebounceMs,
+    });
+  }
+
   return { reindexed, orphaned };
 }
 
-/**
- * Per-project serialization wrapper (F5 / EDGE-2). A concurrent backfill + watcher
- * reindex on the same project can race: the backfill reads the card list once,
- * then slowly iterates embeds; a mid-scan delete + save makes the watcher reindex
- * see the deleted card as an orphan (correct) while the still-running backfill
- * re-upserts it from its STALE list (resurrects it) until the next save. Serialize
- * same-project reindexes via a module-level in-flight Map: a second call CHAINS
- * onto the prior promise (runs after it settles, re-reading the latest yaml) so it
- * never races. This also honors the API-concurrency guard (no parallel embeds per
- * project - memory feedback-api-concurrency-no-parallel).
- *
- * The chain runs the second call AFTER the first settles (fulfilled OR rejected),
- * mirroring withProjectLock's `prev.then(() => op(), () => op())` pattern so a
- * failed prior reindex never dead-locks the queue. The in-flight slot is cleared
- * on settle so a later call starts fresh. `runReindexAssetCards` itself never
- * rejects on per-card / embed failures (all caught + logged), so rejection is
- * limited to a db-structural throw (e.g. ensureEntryVecDim's DROP/CREATE) - the
- * chain still runs the next call to recover.
- */
 const inflightReindexes = new Map<string, Promise<{ reindexed: number; orphaned: number }>>();
+
+function reindexAssetCardsInternal(
+  resolved: string,
+  deps: AssetCardsReindexDeps,
+  fromRetry: boolean,
+): Promise<{ reindexed: number; orphaned: number }> {
+  if (!fromRetry) {
+    const retry = assetSourceRetryStates.get(resolved);
+    if (retry?.timer) clearTimeout(retry.timer);
+    assetSourceRetryStates.delete(resolved);
+  }
+  const prior = inflightReindexes.get(resolved);
+  const current = prior
+    ? prior.then(
+        () => runReindexAssetCards(resolved, deps),
+        () => runReindexAssetCards(resolved, deps),
+      )
+    : runReindexAssetCards(resolved, deps);
+  inflightReindexes.set(resolved, current);
+  const clear = () => {
+    if (inflightReindexes.get(resolved) === current) inflightReindexes.delete(resolved);
+  };
+  void current.then(clear, clear);
+  return current;
+}
 
 export async function reindexAssetCards(
   projectPath: string,
   deps: AssetCardsReindexDeps = {},
 ): Promise<{ reindexed: number; orphaned: number }> {
-  const resolved = path.resolve(projectPath);
-  const prior = inflightReindexes.get(resolved);
-  if (prior) {
-    // Chain: run AGAIN after the in-flight one settles so this call re-reads the
-    // latest yaml (the caller's save may have changed it mid-prior-scan). Runs on
-    // both fulfillment and rejection so a failed prior never blocks the queue.
-    const chained = prior.then(
-      () => runReindexAssetCards(resolved, deps),
-      () => runReindexAssetCards(resolved, deps),
-    );
-    inflightReindexes.set(resolved, chained);
-    chained.finally(() => {
-      if (inflightReindexes.get(resolved) === chained) inflightReindexes.delete(resolved);
-    });
-    return chained;
-  }
-  const current = runReindexAssetCards(resolved, deps);
-  inflightReindexes.set(resolved, current);
-  current.finally(() => {
-    if (inflightReindexes.get(resolved) === current) inflightReindexes.delete(resolved);
-  });
-  return current;
+  return reindexAssetCardsInternal(path.resolve(projectPath), deps, false);
 }

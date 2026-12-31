@@ -1,20 +1,4 @@
-/**
- * 09-13 子3 W2（design §2 / §8）：写作页运行时间线 store（chainTimeline）。
- *
- * 覆盖（design §8 timeline 面全项）：
- * - append-only 累积（同 nodeId 多 attempt——环重跑各持 entry，到达序即圈序）。
- * - 同 attempt 覆写重发（through verdict）取末帧 / resume done 帧重放 absorb（累积无洞）。
- * - 新 run 重置（终态后首条链事件；text delta 也参与边界但不积累）+ 终态保留 entries。
- * - reasoning 分段（messageId 换轮）与双 cap（per-segment REASONING_TAIL_CAP 保尾弃头 +
- *   会话总量 cap LRU 丢最旧段）。
- * - paused 窗口跳过（CR-21 口径）。
- * - tool 累积 / done-only 兜底 entry / 节流 flush（fake timers，含等值跳过）。
- * - 清理（forgetChainTimeline + 哨兵/finalize 的 pending 尾巴 force 落）。
- * - dispatcher 接线（chain-node-artifact / chain-tool case + chain-delta·done 双写 +
- *   done 兜底 finalizeChainTimeline）+ legacy findings retained as factual tool metadata without approvals。
- * - CR-19 全局 reasoning 预算分层保留（清旧终态链文本 → 仍超限丢最旧链；活跃/观察链不降级）。
- * - nodeCatalog 对拍 gate（键集 === CHAIN_NODE_ORDER）。
- */
+/** 写作页运行时间线 store（chainTimeline）单元测试。 */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { create } from 'zustand';
 import type { AgentStreamEvent } from '../src/shared/api/agent';
@@ -58,6 +42,7 @@ import {
   type ChainRunStatus,
 } from '../src/shared/store/chainStreamBuffer';
 import { CHAIN_NODE_CATALOG, CHAIN_NODE_SEGMENTS } from '../src/features/writing/nodeCatalog';
+import { entryDurationMs } from '../src/features/writing/chainTimelineView';
 
 // ── 测试 store（直接满足 AgentDispatchState + 时间线三键——dispatcher 集成与直apply 共用） ──
 
@@ -362,29 +347,43 @@ describe('新 run 重置与终态保留', () => {
     expect(entries()).toHaveLength(0); // 重置发生，text 不积累
   });
 
-  it('哨兵 paused 非终态：不标 runEnded——resume 续同链跨 pause/resume 累积无洞', () => {
-    applyTimelineChainDelta(
-      useTestStore,
-      'sess-a',
-      reasoningDelta({ messageId: 'r1', delta: '改稿前思考' }),
-    );
-    vi.advanceTimersByTime(250);
-    applyTimelineNodeDone(
-      useTestStore,
-      'sess-a',
-      chainNodeDone(CHAIN_RUN_SENTINEL_NODE_ID, 'paused'),
-    );
+  it('哨兵 paused 冻结耗时，resume 收到 reasoning/text delta 解冻且耗时剔除停顿空闲', () => {
+    const delta = (d: Parameters<typeof applyTimelineChainDelta>[2]) =>
+      applyTimelineChainDelta(useTestStore, 'sess-a', d);
+    const done = (nodeId: string, status: string) =>
+      applyTimelineNodeDone(useTestStore, 'sess-a', chainNodeDone(nodeId, status));
+    delta(reasoningDelta({ messageId: 'r1', delta: '改稿前思考' }));
+    vi.advanceTimersByTime(750); // +250ms 建 entry，+500ms 暂停前活跃
+    done(CHAIN_RUN_SENTINEL_NODE_ID, 'paused');
     expect(tl()?.runEnded).toBeUndefined();
-    // resume：同节点新轮思考 + node-done 收口。
-    applyTimelineChainDelta(
-      useTestStore,
-      'sess-a',
-      reasoningDelta({ messageId: 'r2', delta: '改稿后思考' }),
-    );
-    applyTimelineNodeDone(useTestStore, 'sess-a', chainNodeDone('brief-reviewer-node', 'done'));
+    const frozenAt = entries()[0].completedAt!;
+    expect(typeof frozenAt).toBe('number');
+    vi.advanceTimersByTime(10_000); // 暂停空闲 10s 不计入耗时
+    delta(reasoningDelta({ messageId: 'r2', delta: '改稿后思考' }));
+    expect(entries()[0].completedAt).toBeUndefined();
+    vi.advanceTimersByTime(700); // 恢复后活跃 700ms
+    done('brief-reviewer-node', 'done');
     expect(entries()).toHaveLength(1);
     expect(entries()[0].reasoning.map((s) => s.text)).toEqual(['改稿前思考', '改稿后思考']);
     expect(entries()[0].status).toBe('done');
+    expect(entries()[0].completedAt).toBeGreaterThan(frozenAt);
+    expect(entryDurationMs(entries(), 0, Date.now())).toBe(1200);
+
+    // 恢复后仅发 textDelta（无 reasoning 写手）同样解冻且常态 text 不产多余写。
+    applyTimelineTool(useTestStore, 'sess-a', toolOf('draft-writer-agent', 'recall_story'));
+    vi.advanceTimersByTime(400);
+    done(CHAIN_RUN_SENTINEL_NODE_ID, 'paused');
+    const textFrozenAt = entries()[1].completedAt!;
+    vi.advanceTimersByTime(8_000);
+    delta(textDelta({ nodeId: 'draft-writer-agent', delta: '续写1' }));
+    expect(entries()[1].completedAt).toBeUndefined();
+    const tlRef = tl();
+    delta(textDelta({ nodeId: 'draft-writer-agent', delta: '续写2' }));
+    expect(tl()).toBe(tlRef);
+    vi.advanceTimersByTime(600);
+    done('draft-writer-agent', 'done');
+    expect(entries()[1].completedAt).toBeGreaterThan(textFrozenAt);
+    expect(entryDurationMs(entries(), 1, Date.now())).toBe(1000);
   });
 
   it('reasoning-first 新 run 不被反复重置（终态记忆自持——peer chainRunBySession 仍终态时旧实现会反复 wipe）', () => {
@@ -784,9 +783,7 @@ describe('legacy escalate findings stay factual after approval retirement', () =
   });
 });
 
-// ════════════════════════════════════════════════════════════════════════════
-// nodeCatalog 对拍 gate（design §2.3——键集 === CHAIN_NODE_ORDER 守门）
-// ════════════════════════════════════════════════════════════════════════════
+// ── nodeCatalog 对拍 gate（design §2.3——键集 === CHAIN_NODE_ORDER 守门） ──
 
 describe('nodeCatalog 对拍 gate', () => {
   it('键集 === CHAIN_NODE_ORDER ∪ CHAIN_COMPACT_NODE_ORDER（完整链/精简链任一改序或漏节点即红）', () => {
@@ -799,12 +796,13 @@ describe('nodeCatalog 对拍 gate', () => {
     expect(Object.keys(CHAIN_NODE_CATALOG)).toHaveLength(25);
   });
 
-  it('档位分布：writer 唯一（draft-writer）/ quick 纯代码 9 位 / analysis 15 位（含精简写后 2 节点）', () => {
+  it('档位分布：writer 唯一（draft-writer）/ quick 纯代码 10 位 / analysis 14 位（含精简写后 2 节点）', () => {
     const tiers = Object.values(CHAIN_NODE_CATALOG).map((e) => e.tier);
     expect(tiers.filter((t) => t === 'writer')).toEqual(['writer']);
-    expect(tiers.filter((t) => t === 'quick')).toHaveLength(9);
-    expect(tiers.filter((t) => t === 'analysis')).toHaveLength(15);
+    expect(tiers.filter((t) => t === 'quick')).toHaveLength(10);
+    expect(tiers.filter((t) => t === 'analysis')).toHaveLength(14);
     expect(CHAIN_NODE_CATALOG['brief-compiler-node']?.tier).toBe('quick'); // 纯代码编译器
+    expect(CHAIN_NODE_CATALOG['completeness-verify-node']?.tier).toBe('quick'); // 0-LLM 轻脉搏传感器
     expect(CHAIN_NODE_CATALOG['draft-writer-agent']?.tier).toBe('writer');
     expect(CHAIN_NODE_CATALOG['post-write-extract']?.tier).toBe('analysis');
     expect(CHAIN_NODE_CATALOG['post-write-settle']?.tier).toBe('quick');

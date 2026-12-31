@@ -32,25 +32,25 @@ vi.mock('electron', () => ({
   },
 }));
 
-import { closeDb } from '../main/db';
-import { ensureProject } from '../main/db/projectRepository';
+import { closeDb } from '@closure/storage-engine/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
 import { reindexRelationGraph } from '../main/db/relationIndexer';
-import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
+import { resetSqliteVecState } from '@closure/storage-engine/db/sqliteVecLoader';
 import { publishWorldGeneration, upsertWorldSubject } from '../main/db/worldStateRepository';
 import { observeSourceLive } from '../main/fs/sourceObserver';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { CHARACTER_GRAPH_LIMITS } from '../main/characterGraph/context';
 import {
   CHARACTER_GRAPH_ACTION_KIND,
   installCharacterGraphNativeHost,
 } from '../main/characterGraph/nativeOwner';
-import * as studioFiles from '../main/imageStudio/imageStudioFiles';
+import * as studioFiles from '@closure/media-research/imageStudio/imageStudioFiles';
 import * as imageSource from '../main/fs/imageAssetSource';
-import { STUDIO_STATE_RELATIVE, type StudioState } from '../main/imageStudio/store';
+import { STUDIO_STATE_RELATIVE, type StudioState } from '@closure/media-research/imageStudio/store';
 import {
   openClosurePiDurableRuntime,
   type ClosurePiDurableRuntime,
-} from '../main/runtime/piDurable/factory';
+} from '@closure/pi-runtime-host/runtime/piDurable/factory';
 import { makeFauxModels, NO_RETRY_NO_COMPACTION } from './piDurable/piDurableFixture';
 import { rmBestEffort } from './rmBestEffort';
 

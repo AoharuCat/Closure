@@ -12,7 +12,7 @@ import {
 import path from 'node:path';
 import type Database from 'better-sqlite3';
 import type { IpcMainInvokeEvent } from 'electron';
-import { openManagedSqliteDatabase } from '../db';
+import { openManagedSqliteDatabase } from '@closure/storage-engine/db';
 import { requireCurrentMainFrame } from '../ipc/nativeMainFrame';
 import {
   canonicalDirectory,
@@ -196,20 +196,20 @@ export async function recoverGlobalMaterialLibrary(
   if (!existsSync(roots.materialsRoot))
     mkdirSync(roots.materialsRoot, { recursive: true, mode: 0o700 });
   assertAuthorCurrent();
-  let hintWitness: string | undefined;
+  const state: { hintWitness: string | undefined } = { hintWitness: undefined };
   const assertCurrent = () => {
     assertAuthorCurrent();
-    if (hintWitness !== undefined) input.assertHintWitness(hintWitness);
+    if (state.hintWitness !== undefined) input.assertHintWitness(state.hintWitness);
   };
   const q = native.captureGlobalMaterialAuthorInitializationQualification(event, {
     roots,
     assertInitialBindingCurrent: assertCurrent,
   });
-  hintWitness = input.persistExpectation(false);
+  state.hintWitness = input.persistExpectation(false);
   const owner = await native.initializeGlobalMaterialOwnerForAuthor(q, {
     roots,
     assertInitialBindingCurrent: assertCurrent,
   });
   await verifyRecoveredOwner(owner, assertCurrent);
-  return { owner, hintWitness, mode: 'backup-reinitialize', backupDir };
+  return { owner, hintWitness: state.hintWitness, mode: 'backup-reinitialize', backupDir };
 }

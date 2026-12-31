@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { getDesktopBridge } from '../../shared/api/callDesktop';
 import {
   type PiNativeChapterCheckpointRef,
   type WorkbenchDraft,
@@ -41,6 +42,11 @@ import {
 } from '../../shared/api/workbench';
 import { AgentFluentIcon } from './fluentAgentIcons';
 import { renderAgentMessageMarkdown } from './markdown';
+import { formatDraftDisplayTitle } from './workbenchDraftTitle';
+import {
+  WorkbenchCheckpointDraftView,
+  isCheckpointDraftRecord,
+} from './WorkbenchCheckpointDraftView';
 import { WorkbenchDraftSourcesPopover } from './WorkbenchDraftSourcesPopover';
 import { WorkbenchRetainedRecordsView } from './WorkbenchRetainedRecordsView';
 import {
@@ -52,6 +58,7 @@ import {
   type DraftApplyTargetKind,
 } from './workbenchDraftApply';
 import './workbench.css';
+import { FieldError } from '../../shared/components/feedback';
 
 type DraftContent = Omit<
   WorkbenchDraft,
@@ -95,6 +102,7 @@ function draftContent(draft: WorkbenchDraft): DraftContent {
     deleted: draft.deleted,
   };
 }
+const LEGACY_SESSION_RE = /^legacy-(?:story-sync:|)/i;
 function formatDraftTime(ms: number | undefined, todayLabel: string): string {
   if (typeof ms !== 'number' || !Number.isFinite(ms) || ms <= 0) return '';
   const date = new Date(ms);
@@ -106,12 +114,10 @@ function formatDraftTime(ms: number | undefined, todayLabel: string): string {
     date.getFullYear() === now.getFullYear() &&
     date.getMonth() === now.getMonth() &&
     date.getDate() === now.getDate()
-  ) {
+  )
     return `${todayLabel} ${hhmm}`;
-  }
   const mmdd = `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${hhmm}`;
-  if (date.getFullYear() === now.getFullYear()) return mmdd;
-  return `${date.getFullYear()}-${mmdd}`;
+  return date.getFullYear() === now.getFullYear() ? mmdd : `${date.getFullYear()}-${mmdd}`;
 }
 
 /** Editors are retained by AgentPanel while history/task views temporarily replace this pane. */
@@ -347,7 +353,8 @@ export function WorkbenchDraftPanel({
   );
   const editor = buffer.current.editors.get(selected);
   const hasEditor = Boolean(editor);
-  const own = !isSandboxShowcase && editor?.owner === sessionId;
+  const isCheckpointEditor = Boolean(editor && isCheckpointDraftRecord(editor.content));
+  const own = !isSandboxShowcase && !isCheckpointEditor && editor?.owner === sessionId;
   const editorTitle = editor?.content.title ?? '';
 
   const syncTitleHeight = useCallback(() => {
@@ -703,18 +710,16 @@ export function WorkbenchDraftPanel({
   useEffect(() => {
     if (hidden || !projectPath) return;
     let cancelled = false;
-    const desktop = (
-      window as unknown as {
-        closureDesktop?: {
+    const desktop = getDesktopBridge() as unknown as
+      | {
           agent?: {
             listAgentSessions?: (
               path: string,
               opts?: { includeAllRoles?: boolean },
             ) => Promise<Array<{ id: string; title?: string; updatedAt?: string | number }>>;
           };
-        };
-      }
-    ).closureDesktop;
+        }
+      | undefined;
     if (typeof desktop?.agent?.listAgentSessions === 'function') {
       void desktop.agent
         .listAgentSessions(projectPath, { includeAllRoles: true })
@@ -740,14 +745,20 @@ export function WorkbenchDraftPanel({
           : undefined);
       const rawTitle = matched?.title?.trim();
       const normalizedTitle =
-        locale !== 'en-US' && rawTitle === 'New conversation' ? t('agent.draftSession') : rawTitle; // i18n-guard-allow: localize legacy backend sentinel title
+        locale !== 'en-US' && rawTitle === 'New conversation' // i18n-guard-allow: localize legacy backend sentinel title
+          ? t('agent.draftSession')
+          : rawTitle && LEGACY_SESSION_RE.test(rawTitle)
+            ? t('workbench.drafts.legacySession')
+            : rawTitle;
       const sessionName = normalizedTitle
         ? normalizedTitle
         : matched
           ? t('agent.untitledSession')
-          : targetSessionId.length > 16
-            ? t('workbench.drafts.sessionPrefix', { id: targetSessionId.slice(0, 8) })
-            : targetSessionId;
+          : LEGACY_SESSION_RE.test(targetSessionId)
+            ? t('workbench.drafts.legacySession')
+            : targetSessionId.length > 16
+              ? t('workbench.drafts.sessionPrefix', { id: targetSessionId.slice(0, 8) })
+              : targetSessionId;
       const fallbackMs = matched?.updatedAt ? new Date(matched.updatedAt).getTime() : undefined;
       const effectiveMs = draftUpdatedAtMs && draftUpdatedAtMs > 0 ? draftUpdatedAtMs : fallbackMs;
       const timeLabel = formatDraftTime(effectiveMs, t('workbench.drafts.today'));
@@ -873,7 +884,7 @@ export function WorkbenchDraftPanel({
   };
 
   const localUnsavedItems = [...buffer.current.editors.entries()]
-    .filter(([key, val]) => !summaries.some((item) => draftKey(item.sessionId, item.id) === key))
+    .filter(([key]) => !summaries.some((item) => draftKey(item.sessionId, item.id) === key))
     .map(([key, val]) => {
       const meta = resolveSessionMeta(val.owner);
       return {
@@ -913,12 +924,90 @@ export function WorkbenchDraftPanel({
       timeLabel: meta.timeLabel,
     };
   });
-  const allItems = [...localUnsavedItems, ...summaryItems];
+  const allItems = [...localUnsavedItems, ...summaryItems]
+    .filter((it) => !isCheckpointDraftRecord(it))
+    .map((it) => ({
+      ...it,
+      title: formatDraftDisplayTitle(
+        it.title,
+        t('workbench.drafts.legacySession'),
+        t('workbench.drafts.untitled'),
+        (n) => t('workbench.drafts.roundLabel', { n }),
+      ),
+    }));
   const currentSessionItems = allItems.filter((item) => item.sessionId === sessionId);
   const otherSessionItems = allItems.filter((item) => item.sessionId !== sessionId);
   const isDetailOpen = detailOpenNarrow && Boolean(selected);
   const isEmptyLibrary = !loading && allItems.length === 0 && !submittedQuery.trim();
   const selectedItemIndex = selected ? allItems.findIndex((item) => item.key === selected) : -1;
+  const renderDraftCard = (item: (typeof allItems)[number], isOther: boolean) => (
+    <div
+      key={item.key}
+      className={`wb-draft-card-item${selected === item.key ? ' is-active' : ''}`}
+    >
+      <Button
+        appearance="transparent"
+        size="small"
+        type="button"
+        aria-label={item.title}
+        className={`wb-draft-card${isOther ? ' wb-draft-card--other' : ''}${selected === item.key ? ' is-active' : ''}`}
+        data-draft-key={item.key}
+        onClick={() => activateDraftItem(item)}
+      >
+        <div className="wb-draft-card__top" aria-hidden="true">
+          <span className="wb-draft-card__title">{item.title}</span>
+          <span className={`wb-draft-card__status wb-draft-card__status--${item.status}`}>
+            {`● ${t(`workbench.drafts.status.${item.status}`)}`}
+          </span>
+        </div>
+        {isOther && (
+          <div className="wb-draft-card__session-row" aria-hidden="true">
+            <span className="wb-draft-card__session-name" title={item.sessionName}>
+              <AgentFluentIcon name="history" className="wb-draft-card__session-icon" />
+              <span>{item.sessionName}</span>
+            </span>
+            {item.timeLabel && (
+              <span className="wb-draft-card__session-time">{item.timeLabel}</span>
+            )}
+          </div>
+        )}
+        <div className="wb-draft-card__meta" aria-hidden="true">
+          <span className={`wb-draft-card__type wb-draft-card__type--${item.draftType}`}>
+            {t(`workbench.drafts.types.${item.draftType}`)}
+          </span>
+          <span className="wb-draft-card__version">
+            {`v${item.version}${!isOther && item.dirty ? ` · ${t('workbench.drafts.unsaved')}` : ''}`}
+          </span>
+          {!isOther && item.timeLabel && (
+            <span className="wb-draft-card__time">{item.timeLabel}</span>
+          )}
+          {item.discussionCount > 0 && (
+            <span className="wb-draft-card__refs">
+              <AgentFluentIcon name="format_quote" />
+              <span>{item.discussionCount}</span>
+            </span>
+          )}
+        </div>
+      </Button>
+      {!isOther && (
+        <Button
+          appearance="transparent"
+          size="small"
+          type="button"
+          className="wb-draft-card__delete"
+          aria-label={`${t('workbench.drafts.delete')}: ${item.title}`}
+          title={t('workbench.drafts.delete')}
+          disabled={isSandboxShowcase || saving}
+          onClick={(event) => {
+            event.stopPropagation();
+            void deleteDraft(item.key);
+          }}
+        >
+          <AgentFluentIcon name="delete" />
+        </Button>
+      )}
+    </div>
+  );
   const selectedItemMeta = editor
     ? resolveSessionMeta(
         editor.owner,
@@ -998,15 +1087,17 @@ export function WorkbenchDraftPanel({
     setApplyError(null);
     setApplyDialogOpen(true);
   };
-
   const handleApplyKindChange = (nextKind: DraftApplyTargetKind) => {
     setApplyTargetKind(nextKind);
     setApplyError(null);
     if (!applyResolution) return;
-    if (nextKind === 'chapter_prose') setApplyTargetId(applyResolution.defaultChapterId);
-    else if (nextKind === 'episode_outline') setApplyTargetId(applyResolution.defaultEpisodeId);
-    else if (nextKind === 'setting_card') setApplyTargetId(applyResolution.defaultCardId);
-    else setApplyTargetId('setting_note');
+    const ids: Record<DraftApplyTargetKind, string> = {
+      chapter_prose: applyResolution.defaultChapterId,
+      episode_outline: applyResolution.defaultEpisodeId,
+      setting_card: applyResolution.defaultCardId,
+      setting_note: 'setting_note',
+    };
+    setApplyTargetId(ids[nextKind]);
   };
 
   const confirmApplyDraft = async () => {
@@ -1248,63 +1339,7 @@ export function WorkbenchDraftPanel({
                       <span className="wb-draft-group__badge">{currentSessionItems.length}</span>
                     </div>
                     {currentSessionItems.length > 0 ? (
-                      currentSessionItems.map((item) => (
-                        <div
-                          key={item.key}
-                          className={`wb-draft-card-item${selected === item.key ? ' is-active' : ''}`}
-                        >
-                          <button
-                            type="button"
-                            aria-label={item.title || t('workbench.drafts.untitled')}
-                            className={`wb-draft-card${selected === item.key ? ' is-active' : ''}`}
-                            data-draft-key={item.key}
-                            onClick={() => activateDraftItem(item)}
-                          >
-                            <div className="wb-draft-card__top" aria-hidden="true">
-                              <span className="wb-draft-card__title">
-                                {item.title || t('workbench.drafts.untitled')}
-                              </span>
-                              <span
-                                className={`wb-draft-card__status wb-draft-card__status--${item.status}`}
-                              >
-                                {`● ${t(`workbench.drafts.status.${item.status}`)}`}
-                              </span>
-                            </div>
-                            <div className="wb-draft-card__meta" aria-hidden="true">
-                              <span
-                                className={`wb-draft-card__type wb-draft-card__type--${item.draftType}`}
-                              >
-                                {t(`workbench.drafts.types.${item.draftType}`)}
-                              </span>
-                              <span className="wb-draft-card__version">
-                                {`v${item.version}${item.dirty ? ` · ${t('workbench.drafts.unsaved')}` : ''}`}
-                              </span>
-                              {item.timeLabel && (
-                                <span className="wb-draft-card__time">{item.timeLabel}</span>
-                              )}
-                              {item.discussionCount > 0 && (
-                                <span className="wb-draft-card__refs">
-                                  <AgentFluentIcon name="format_quote" />
-                                  <span>{item.discussionCount}</span>
-                                </span>
-                              )}
-                            </div>
-                          </button>
-                          <button
-                            type="button"
-                            className="wb-draft-card__delete"
-                            aria-label={`${t('workbench.drafts.delete')}: ${item.title || t('workbench.drafts.untitled')}`}
-                            title={t('workbench.drafts.delete')}
-                            disabled={isSandboxShowcase || saving}
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              void deleteDraft(item.key);
-                            }}
-                          >
-                            <AgentFluentIcon name="delete" />
-                          </button>
-                        </div>
-                      ))
+                      currentSessionItems.map((item) => renderDraftCard(item, false))
                     ) : (
                       <div
                         className={`wb-draft-group__empty${otherSessionItems.length > 0 ? ' is-compact' : ''}`}
@@ -1322,62 +1357,7 @@ export function WorkbenchDraftPanel({
                         </span>
                         <span className="wb-draft-group__badge">{otherSessionItems.length}</span>
                       </div>
-                      {otherSessionItems.map((item) => (
-                        <div
-                          key={item.key}
-                          className={`wb-draft-card-item${selected === item.key ? ' is-active' : ''}`}
-                        >
-                          <button
-                            type="button"
-                            aria-label={item.title || t('workbench.drafts.untitled')}
-                            className={`wb-draft-card wb-draft-card--other${selected === item.key ? ' is-active' : ''}`}
-                            data-draft-key={item.key}
-                            onClick={() => activateDraftItem(item)}
-                          >
-                            <div className="wb-draft-card__top" aria-hidden="true">
-                              <span className="wb-draft-card__title">
-                                {item.title || t('workbench.drafts.untitled')}
-                              </span>
-                              <span
-                                className={`wb-draft-card__status wb-draft-card__status--${item.status}`}
-                              >
-                                {`● ${t(`workbench.drafts.status.${item.status}`)}`}
-                              </span>
-                            </div>
-                            <div className="wb-draft-card__session-row" aria-hidden="true">
-                              <span
-                                className="wb-draft-card__session-name"
-                                title={item.sessionName}
-                              >
-                                <AgentFluentIcon
-                                  name="history"
-                                  className="wb-draft-card__session-icon"
-                                />
-                                <span>{item.sessionName}</span>
-                              </span>
-                              {item.timeLabel && (
-                                <span className="wb-draft-card__session-time">
-                                  {item.timeLabel}
-                                </span>
-                              )}
-                            </div>
-                            <div className="wb-draft-card__meta" aria-hidden="true">
-                              <span
-                                className={`wb-draft-card__type wb-draft-card__type--${item.draftType}`}
-                              >
-                                {t(`workbench.drafts.types.${item.draftType}`)}
-                              </span>
-                              <span className="wb-draft-card__version">v{item.version}</span>
-                              {item.discussionCount > 0 && (
-                                <span className="wb-draft-card__refs">
-                                  <AgentFluentIcon name="format_quote" />
-                                  <span>{item.discussionCount}</span>
-                                </span>
-                              )}
-                            </div>
-                          </button>
-                        </div>
-                      ))}
+                      {otherSessionItems.map((item) => renderDraftCard(item, true))}
                     </div>
                   )}
 
@@ -1555,18 +1535,18 @@ export function WorkbenchDraftPanel({
                             <span>{t('workbench.drafts.previewMode')}</span>
                           </button>
                         </div>
-
                         <Button
                           type="button"
                           appearance="outline"
                           size="small"
-                          className="wb-draft-apply-btn wb-draft-apply-btn"
+                          className="wb-draft-apply-btn"
                           data-testid="wb-draft-apply-btn"
                           aria-label={applyButtonLabel}
                           icon={<AgentFluentIcon name="check" />}
                           disabled={
                             isSandboxShowcase ||
                             saving ||
+                            isCheckpointEditor ||
                             editor.content.deleted ||
                             !editor.content.body.trim()
                           }
@@ -1574,7 +1554,6 @@ export function WorkbenchDraftPanel({
                         >
                           {applyButtonLabel}
                         </Button>
-
                         <Button
                           type="button"
                           appearance="outline"
@@ -1587,7 +1566,6 @@ export function WorkbenchDraftPanel({
                         >
                           {t('workbench.drafts.quoteToChat')}
                         </Button>
-
                         <WorkbenchDraftSourcesPopover
                           locale={locale}
                           selectedKey={selected}
@@ -1618,9 +1596,7 @@ export function WorkbenchDraftPanel({
                               title={t('workbench.drafts.delete')}
                               disabled={saving}
                               icon={<AgentFluentIcon name="delete" />}
-                              onClick={() => {
-                                void deleteDraft(selected);
-                              }}
+                              onClick={() => void deleteDraft(selected)}
                             >
                               {t('workbench.drafts.deleteShort')}
                             </Button>
@@ -1638,9 +1614,7 @@ export function WorkbenchDraftPanel({
                               appearance="primary"
                               size="small"
                               disabled={saving || !editor.dirty || !editor.content.title.trim()}
-                              onClick={() => {
-                                void save();
-                              }}
+                              onClick={() => void save()}
                             >
                               {t('workbench.drafts.save')}
                             </Button>
@@ -1649,7 +1623,7 @@ export function WorkbenchDraftPanel({
                           <Button
                             appearance="primary"
                             size="small"
-                            disabled={isSandboxShowcase || saving}
+                            disabled={isSandboxShowcase || saving || isCheckpointEditor}
                             onClick={copyHere}
                           >
                             {t('workbench.drafts.copyHere')}
@@ -1659,7 +1633,9 @@ export function WorkbenchDraftPanel({
                     </div>
                   </div>
 
-                  {viewMode === 'preview' ? (
+                  {isCheckpointEditor ? (
+                    <WorkbenchCheckpointDraftView draft={editor.content} locale={locale} />
+                  ) : viewMode === 'preview' ? (
                     <div
                       className="wb-draft-preview agent-msg-md"
                       dangerouslySetInnerHTML={{
@@ -1744,18 +1720,19 @@ export function WorkbenchDraftPanel({
                       >
                         {applyResolution.availableKinds.map((kind) => (
                           <option key={kind} value={kind}>
-                            {kind === 'chapter_prose'
-                              ? t('workbench.drafts.apply.kindChapter')
-                              : kind === 'episode_outline'
-                                ? t('workbench.drafts.apply.kindOutline')
-                                : kind === 'setting_card'
-                                  ? t('workbench.drafts.apply.kindSettingCard')
-                                  : t('workbench.drafts.apply.kindSettingNote')}
+                            {t(
+                              kind === 'chapter_prose'
+                                ? 'workbench.drafts.apply.kindChapter'
+                                : kind === 'episode_outline'
+                                  ? 'workbench.drafts.apply.kindOutline'
+                                  : kind === 'setting_card'
+                                    ? 'workbench.drafts.apply.kindSettingCard'
+                                    : 'workbench.drafts.apply.kindSettingNote',
+                            )}
                           </option>
                         ))}
                       </Select>
                     </Field>
-
                     {applyTargetKind !== 'setting_note' && (
                       <Field label={t('workbench.drafts.apply.targetItemLabel')}>
                         <Select
@@ -1770,16 +1747,17 @@ export function WorkbenchDraftPanel({
                             </option>
                           ))}
                           <option value={CREATE_NEW_TARGET_ID}>
-                            {applyTargetKind === 'chapter_prose'
-                              ? t('workbench.drafts.apply.createNewChapter')
-                              : applyTargetKind === 'episode_outline'
-                                ? t('workbench.drafts.apply.createNewEpisode')
-                                : t('workbench.drafts.apply.createNewCard')}
+                            {t(
+                              applyTargetKind === 'chapter_prose'
+                                ? 'workbench.drafts.apply.createNewChapter'
+                                : applyTargetKind === 'episode_outline'
+                                  ? 'workbench.drafts.apply.createNewEpisode'
+                                  : 'workbench.drafts.apply.createNewCard',
+                            )}
                           </option>
                         </Select>
                       </Field>
                     )}
-
                     {applyTargetKind === 'setting_card' &&
                       applyTargetId === CREATE_NEW_TARGET_ID && (
                         <Field label={t('workbench.drafts.apply.cardCategoryLabel')}>
@@ -1803,7 +1781,6 @@ export function WorkbenchDraftPanel({
                           </Select>
                         </Field>
                       )}
-
                     <div className="wb-draft-apply-preview">
                       <div className="wb-draft-apply-preview__pane">
                         <span className="wb-draft-apply-preview__label">
@@ -1827,9 +1804,9 @@ export function WorkbenchDraftPanel({
                   </>
                 )}
                 {applyError && (
-                  <p className="wb-draft-apply-dialog__error" role="alert">
+                  <FieldError className="wb-draft-apply-dialog__error" role="alert">
                     {applyError}
-                  </p>
+                  </FieldError>
                 )}
               </div>
             </DialogContent>
@@ -1845,9 +1822,7 @@ export function WorkbenchDraftPanel({
                 appearance="primary"
                 data-testid="wb-draft-apply-confirm-btn"
                 disabled={applyingDraft}
-                onClick={() => {
-                  void confirmApplyDraft();
-                }}
+                onClick={() => void confirmApplyDraft()}
               >
                 {t(
                   applyingDraft

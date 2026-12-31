@@ -11,6 +11,7 @@ import {
   inspectChapterFrontmatterRestrictions,
   type ManuscriptExportScope,
 } from './exportBuilder';
+import { callDesktop, hasDesktopMethod } from '../api/callDesktop';
 
 export { FRONTMATTER_BLOCK_RE };
 
@@ -135,14 +136,12 @@ export async function readDiskOverridesForProject(
   if (
     !projectPath ||
     typeof window === 'undefined' ||
-    typeof window.closureDesktop?.fs?.readFile !== 'function'
+    !hasDesktopMethod('fs', 'readFile')
   ) {
     return {};
   }
   try {
-    const raw = await window.closureDesktop.fs.readFile(
-      joinProjectPath(projectPath, CHAPTER_OVERRIDES_REL_PATH),
-    );
+    const raw = await callDesktop('fs', 'readFile', joinProjectPath(projectPath, CHAPTER_OVERRIDES_REL_PATH));
     return parseOverridesMap(raw);
   } catch {
     return {};

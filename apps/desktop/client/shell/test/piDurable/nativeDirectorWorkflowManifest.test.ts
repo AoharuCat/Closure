@@ -16,21 +16,25 @@ import { z } from '../../../../agent/node_modules/zod';
 const fixture = vi.hoisted(() => ({
   protocol: 'openai-compatible' as 'openai-compatible' | CliProtocol,
 }));
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: (ref: ModelRef) => ({
-    ...ref,
-    protocol: fixture.protocol,
-    cliExecutable: 'owned-no-process-director',
-  }),
-  handleGenerateText: () => {
-    throw new Error('unqualified HTTP');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('unqualified HTTP');
-  },
-}));
-vi.mock('../../main/ipc/configIpc', () => ({
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: (ref: ModelRef) => ({
+      ...ref,
+      protocol: fixture.protocol,
+      cliExecutable: 'owned-no-process-director',
+    }),
+    handleGenerateText: () => {
+      throw new Error('unqualified HTTP');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('unqualified HTTP');
+    },
+  })),
+);
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
+}));
+vi.mock('@closure/shell-core/config/configPathsAndSecrets', () => ({
   encrypt: () => {
     throw new Error('credentials forbidden');
   },
@@ -38,8 +42,10 @@ vi.mock('../../main/ipc/configIpc', () => ({
     throw new Error('credentials forbidden');
   },
 }));
-vi.mock('../../main/ipc/projectIpc', () => ({ getSenderWatchedProjectDir: () => undefined }));
-vi.mock('../../main/logger', () => ({
+vi.mock('@closure/shell-core/core/watchedProjectRegistry', () => ({
+  getSenderWatchedProjectDir: () => undefined,
+}));
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: vi.fn(), info: vi.fn(), debug: vi.fn(), error: vi.fn() }),
 }));
 
@@ -55,18 +61,18 @@ import {
   nativeDialoguePorts,
   closeDialogueHostsForProject,
 } from '../../main/runtime/piDurable/dialogueHostRegistry';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import {
   createGatewayModels,
   type GatewayDispatchCall,
-} from '../../main/runtime/piDurable/modelsGateway';
-import { captureNativeOperation } from '../../main/runtime/piDurable/nativeOperation';
-import { registerCliProviderAdapter } from '../../main/runtime/cliBridge/providerRegistry';
+} from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { captureNativeOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
+import { registerCliProviderAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry';
 import {
   createNativeChapterSourceValidator,
   readNativeChapterProjectDocument,
 } from '../../main/runtime/nativeChapterSourceReceipt';
-import { currentNativePreparationContext } from '../../main/runtime/piDurable/nativePreparationWitness';
+import { currentNativePreparationContext } from '@closure/pi-runtime-host/runtime/piDurable/nativePreparationWitness';
 import { rmBestEffort } from './piDurableFixture';
 
 const projects: string[] = [];

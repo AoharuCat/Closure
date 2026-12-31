@@ -1,3 +1,4 @@
+import './observability-bar.css';
 import { useEffect, useRef, useState } from 'react';
 import { OBSERVABILITY_POLICY_VERSION } from '@closure/shared-contracts';
 import { useShallow } from 'zustand/react/shallow';
@@ -7,6 +8,7 @@ import { useToastStore } from '../../shared/store/toastStore';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { Button, FluentIcon } from '../../shared/components/fluent';
 import { formatCommandError, formatObservationCode } from './observabilityFormatters';
+import { FieldError } from '../../shared/components/feedback';
 
 /**
  * Non-blocking first-run privacy & basic statistics notice bar.
@@ -106,9 +108,9 @@ export function ObservabilityNoticeBar() {
               : t('observability.notice.bodyRetainedOff')}
           </span>
           {inlineError && (
-            <span className="observability-notice-bar__error" role="alert">
+            <FieldError className="observability-notice-bar__error" role="alert">
               {inlineError}
-            </span>
+            </FieldError>
           )}
         </div>
       </div>

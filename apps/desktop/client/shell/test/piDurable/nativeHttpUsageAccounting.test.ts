@@ -16,11 +16,13 @@ const fixture = vi.hoisted(() => ({
   userAgent: 'owned-native-http-usage/1',
 }));
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }));
-vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => fixture.config }));
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: () => fixture.config,
+}));
 vi.mock('../../main/ipc/clientIdentity', () => ({
   computeClientUserAgent: () => fixture.userAgent,
 }));
-vi.mock('../../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: vi.fn(), info: vi.fn(), debug: vi.fn(), error: vi.fn() }),
 }));
 
@@ -28,18 +30,18 @@ import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
-import { captureNativeOperation } from '../../main/runtime/piDurable/nativeOperation';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { captureNativeOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { handleGenerateTextStream, resolveModel } from '../../main/ipc/modelGatewayIpc';
 import {
   currentNativeCarrierPreparationContext,
   currentNativePreparationContext,
   currentNativePreparationWitness,
   type NativePreparationContext,
-} from '../../main/runtime/piDurable/nativePreparationWitness';
-import { PiGatewayServices } from '../../main/runtime/piDurable/gatewayServices';
-import { PiCompactionTracker } from '../../main/runtime/piDurable/compaction';
-import { _setGatewayRetryPolicyForTest } from '../../main/model/modelRetryContext';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativePreparationWitness';
+import { PiGatewayServices } from '@closure/pi-runtime-host/runtime/piDurable/gatewayServices';
+import { PiCompactionTracker } from '@closure/pi-runtime-host/runtime/piDurable/compaction';
+import { _setGatewayRetryPolicyForTest } from '@closure/shell-core/model/modelRetryContext';
 import { rmBestEffort } from './piDurableFixture';
 
 describe('nativeHttpCacheUsageAliases', () => {

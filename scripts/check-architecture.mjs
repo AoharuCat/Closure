@@ -21,6 +21,12 @@
  *  14. `no-unwrapped-project-parse`         — Direct `projectDocumentSchema.parse(...)` hard-abort parses (use `parseProjectDocumentLenient` / `safeParse`)
  *  15. `no-raw-guarded-ipc-in-new-domain`   — Raw `registerGuardedIpc(...)` in new `shell/main/ipc/**` files or files using `createDomainActionRegistrar`/`defineDomainAction`
  *  16. `no-bare-app-get-version`            — Bare `app.getVersion()` / `electronApp.getVersion()` / `electron.app.getVersion()` in `shell/main/**` outside `appVersion.ts`
+ *  17. `no-new-sync-fs-in-main`             — Ratcheted `fs.*Sync(...)` calls in `shell/main/**` (allow `// sync-fs-allow: <reason>` for boot/init)
+ *  18. `no-new-non-core-appstore-slice`     — Freezes `ui/src/shared/store/appStore.ts` to the current 43-slice allowlist (only shrinking allowed)
+ *  19. `no-new-eager-import-in-main-index`  — Ratchets static top-level runtime imports in `shell/main/index.ts` (forces lazy domain registration)
+ *  20. `no-unwired-orphan-module`           — Static import-graph check flagging `shell/main/**` non-entry/non-index/non-test `.ts` modules with 0 production business importers (barrel `index.ts` `export *` and `dispose*`-only hooks excluded)
+ *  21. `no-raw-os-shell-command`            — 0-debt hard error banning direct OS shell/CLI invocations outside `platform/adapter/**`, `shared-contracts/src/platform/posixProcess.ts`, and `scripts/**`
+ *  22. `no-electron-in-headless-packages`   — 0-debt hard error banning `electron` imports and `BrowserWindow` references across L1–L5 headless packages (`packages/{shell-core,storage-engine,pi-runtime-host,media-research,creative-domains}/src/**`)
  *
  * Usage:
  *   node scripts/check-architecture.mjs                    # Verify against baseline (exit 1 on any regression)
@@ -58,6 +64,7 @@ const SKIP_DIRS = new Set([
   '.git',
   '.turbo',
   '.vite',
+  '.wrangler',
   '.trellis',
   'tmp-profiles',
   'NovelAIPromptStudio',
@@ -69,9 +76,15 @@ const SKIP_DIRS = new Set([
 
 const WORKSPACE_PACKAGE_ROOTS = [
   'packages/shared-contracts',
+  'packages/native-core',
   'packages/model-protocols',
   'packages/story-sync',
   'packages/novelai-core',
+  'packages/shell-core',
+  'packages/storage-engine',
+  'packages/pi-runtime-host',
+  'packages/media-research',
+  'packages/creative-domains',
   'apps/desktop/client/shell',
   'apps/desktop/client/ui',
   'apps/desktop/agent',
@@ -79,9 +92,40 @@ const WORKSPACE_PACKAGE_ROOTS = [
   'apps/diagnostics-worker',
 ];
 
+const HEADLESS_PACKAGE_LAYERS = new Map([
+  ['packages/shell-core', 1],
+  ['packages/storage-engine', 2],
+  ['packages/pi-runtime-host', 3],
+  ['packages/media-research', 4],
+  ['packages/creative-domains', 5],
+]);
+
+const WORKSPACE_LAYER_BY_PKG_NAME = new Map([
+  ['@closure/shell-core', 1],
+  ['@closure/storage-engine', 2],
+  ['@closure/pi-runtime-host', 3],
+  ['@closure/media-research', 4],
+  ['@closure/creative-domains', 5],
+  ['@closure/desktop-shell', 6],
+]);
+
+function headlessLayerOf(normFile) {
+  for (const [prefix, layer] of HEADLESS_PACKAGE_LAYERS.entries()) {
+    if (normFile.startsWith(`${prefix}/src/`)) return layer;
+  }
+  return 0;
+}
+
+function targetLayerOfSpecifier(specText) {
+  if (!specText.startsWith('@closure/')) return 0;
+  const parts = specText.split('/');
+  const pkgName = `${parts[0]}/${parts[1]}`;
+  return WORKSPACE_LAYER_BY_PKG_NAME.get(pkgName) ?? 0;
+}
+
 const RENDERER_PREFIXES = ['apps/desktop/client/ui/src/', 'apps/desktop/client/shell/renderer/'];
 
-const EXEMPT_SQLITE_FILES = new Set(['apps/desktop/client/shell/main/db/index.ts']);
+const EXEMPT_SQLITE_FILES = new Set(['packages/storage-engine/src/db/index.ts']);
 
 const EXEMPT_IPC_HANDLE_FILES = new Set(['apps/desktop/client/shell/main/security/guardedIpc.ts']);
 
@@ -93,6 +137,11 @@ const EXEMPT_LOCALSTORAGE_FILES = new Set([
 const EXEMPT_RENDERER_BUILD_CLI_FILES = new Set([
   // Build-time CLI script executed by Node/tsx during theme compilation (mirrors .dependency-cruiser.cjs)
   'apps/desktop/client/ui/src/shared/themes/buildThemes.ts',
+]);
+
+const EXEMPT_VITE_BUILD_CONFIG_FILES = new Set([
+  // Electron-Vite bundler config imports renderer build-time Vite plugins (production code stays 0 escape)
+  'apps/desktop/client/shell/electron.vite.config.ts',
 ]);
 
 const UI_SRC_PREFIX = 'apps/desktop/client/ui/src/';
@@ -112,6 +161,105 @@ const FORBIDDEN_ICON_NAMESPACE_PATTERNS = [
 const INTERVAL_GUARD_ALLOW_RE = /\/\/\s*interval-guard-allow:\s*\S+/;
 const INTERVAL_GUARD_ALLOW_STANDALONE_RE = /^\s*\/\/\s*interval-guard-allow:\s*\S+/;
 
+const SYNC_FS_ALLOW_RE = /\/\/\s*sync-fs-allow:\s*\S+/;
+const SYNC_FS_ALLOW_STANDALONE_RE = /^\s*\/\/\s*sync-fs-allow:\s*\S+/;
+
+const EXEMPT_RAW_OS_SHELL_PREFIXES = [
+  'apps/desktop/client/shell/main/platform/adapter/',
+  'packages/shell-core/src/platform/adapter/',
+  'scripts/',
+];
+const EXEMPT_RAW_OS_SHELL_FILES = new Set([
+  'packages/shared-contracts/src/platform/posixProcess.ts',
+]);
+const RAW_OS_SHELL_CALL_NAMES = new Set([
+  'spawn',
+  'spawnSync',
+  'exec',
+  'execSync',
+  'execFile',
+  'execFileSync',
+  'execFileAsync',
+  'runExec',
+  'join',
+]);
+const RAW_OS_SHELL_BIN_RE =
+  /^(?:cmd\.exe|powershell(?:\.exe)?|pwsh(?:\.exe)?|taskkill(?:\.exe)?|wmic(?:\.exe)?|reg\.exe|rundll32\.exe|osascript|scutil|xattr|xdg-open|gsettings)$/i;
+const RAW_OS_SHELL_ABS_BIN_RE =
+  /^\/usr\/(?:bin\/(?:security|osascript|xattr|xdg-open|gsettings)|sbin\/scutil|libexec\/path_helper)$/i;
+const RAW_OS_SHELL_PREFILTER_RE =
+  /cmd\.exe|powershell|pwsh|taskkill|wmic|reg\.exe|rundll32|osascript|scutil|xattr|\/usr\/bin\/security|\/usr\/libexec\/path_helper|xdg-open|gsettings/i;
+
+function isExemptFromRawOsShellRule(normFile) {
+  return (
+    EXEMPT_RAW_OS_SHELL_FILES.has(normFile) ||
+    EXEMPT_RAW_OS_SHELL_PREFIXES.some((prefix) => normFile.startsWith(prefix))
+  );
+}
+
+function matchForbiddenOsShellExecutable(rawValue) {
+  const trimmed = rawValue.trim();
+  if (!trimmed) return null;
+  if (RAW_OS_SHELL_ABS_BIN_RE.test(trimmed)) return trimmed;
+  const norm = trimmed.replace(/\\/g, '/');
+  const base = norm.slice(norm.lastIndexOf('/') + 1);
+  if (RAW_OS_SHELL_BIN_RE.test(base)) return base;
+  return null;
+}
+
+const APPSTORE_PATH = 'apps/desktop/client/ui/src/shared/store/appStore.ts';
+const MAIN_INDEX_PATH = 'apps/desktop/client/shell/main/index.ts';
+
+export const ALLOWED_APPSTORE_SLICES = new Set([
+  'createObservabilitySlice',
+  'createProjectSlice',
+  'createSettingsSlice',
+  'createPanelsSlice',
+  'createCreativeFieldsSlice',
+  'createFileTabsSlice',
+  'createNovelChapterSlice',
+  'createOutputSlice',
+  'createRecentProjectsSlice',
+  'createBackgroundTasksSlice',
+  'createUpdateSlice',
+  'createCommandPaletteSlice',
+  'createAgentSessionSlice',
+  'createAgentSkillSlice',
+  'createAgentDiffSlice',
+  'createAgentSettingsSlice',
+  'createAutoSaveSlice',
+  'createEditorCommandSlice',
+  'createNotificationSlice',
+  'createInsightInteractionSlice',
+  'createSettingMdPatchSlice',
+  'createAuthorProfilePatchSlice',
+  'createStyleInputSlice',
+  'createHomeNavSlice',
+  'createWritingPageSlice',
+  'createChapterDerivationSlice',
+]);
+
+const SYNC_FS_CALL_RE = /\b[A-Za-z0-9_]+Sync\s*\(/;
+const NODE_FS_LITERAL_RE = /['"`](?:node:)?fs['"`]/;
+const DISPOSE_ONLY_EXPORT_RE = /^(?:dispose|hasActive)/i;
+const DISPOSE_METHOD_NAME_RE = /^dispose/i;
+
+// Real Vite build entrypoints & alias targets declared in apps/desktop/client/shell/electron.vite.config.ts
+const MAIN_EXCLUDED_ENTRY_FILES = new Set([
+  'apps/desktop/client/shell/main/index.ts',
+  'apps/desktop/client/shell/main/bootstrapEntry.ts',
+  'packages/pi-runtime-host/src/model/localEmbedding/owner/embeddingUtilityEntry.ts',
+  'packages/pi-runtime-host/src/model/localEmbedding/owner/ortNodeEntry.ts',
+  'packages/shell-core/src/stubs/nodeSqlite.ts',
+]);
+
+// Roots for reachability BFS.
+const MAIN_REACHABILITY_ROOTS = [
+  'apps/desktop/client/shell/main/bootstrapEntry.ts',
+  'apps/desktop/client/shell/main/index.ts',
+  'packages/pi-runtime-host/src/model/localEmbedding/owner/embeddingUtilityEntry.ts',
+];
+
 const GLOBAL_HOST_NAMES = new Set(['window', 'globalThis', 'self']);
 
 const RELATIVE_SPEC_RE = /['"`](\.\.\/[^'"`\r\n]+)['"`]/g;
@@ -126,6 +274,7 @@ const FORBIDDEN_RENDERER_PATTERNS = [
   /^node:/,
   /^better-sqlite3(?:\/|$)/,
   /^@earendil-works\/pi-/,
+  /^@closure\/(?:native-core|shell-core|storage-engine|pi-runtime-host|media-research|creative-domains)(?:\/|$)/,
 ];
 
 const FORBIDDEN_RENDERER_SERVER_CONTRACT_PATTERNS = [
@@ -492,6 +641,31 @@ function needsAstScan(relPath, text) {
   ) {
     return true;
   }
+  // Rule 17: fs.*Sync calls (including aliased/destructured/bracket calls) in shell/main/**
+  if (
+    relPath.startsWith(SHELL_MAIN_PREFIX) &&
+    !isTestFile(relPath) &&
+    (SYNC_FS_CALL_RE.test(text) || NODE_FS_LITERAL_RE.test(text))
+  ) {
+    return true;
+  }
+  // Rule 18: appStore.ts slice allowlist
+  if (relPath === APPSTORE_PATH) return true;
+  // Rule 19: shell/main/index.ts eager top-level imports
+  if (relPath === MAIN_INDEX_PATH) return true;
+  // Rule 21: raw OS shell commands outside platform/adapter/**
+  if (!isExemptFromRawOsShellRule(relPath) && RAW_OS_SHELL_PREFILTER_RE.test(text)) return true;
+  // Rule 22: headless package electron / BrowserWindow / upward layer import checks
+  const hl = headlessLayerOf(relPath);
+  if (
+    hl > 0 &&
+    !isTestFile(relPath) &&
+    (QUOTED_ELECTRON_SPEC_RE.test(text) ||
+      text.includes('@closure/') ||
+      (hl >= 1 && text.includes('BrowserWindow')))
+  ) {
+    return true;
+  }
 
   return false;
 }
@@ -543,11 +717,23 @@ export function analyzeSourceText(relPath, text) {
   const srcPkg = workspacePackageOf(normFile);
   const checkDesktopBridge =
     normFile.startsWith(UI_SRC_PREFIX) && !EXEMPT_DESKTOP_BRIDGE_FILES.has(normFile);
-  const checkRawGuardedIpc = normFile.startsWith(SHELL_MAIN_IPC_PREFIX);
+  const EXEMPT_RAW_GUARDED_IPC_FILES = new Set([
+    'apps/desktop/client/shell/main/security/domainAction.ts',
+    'apps/desktop/client/shell/main/security/guardedIpc.ts',
+  ]);
+  const checkRawGuardedIpc =
+    normFile.startsWith(SHELL_MAIN_PREFIX) &&
+    !EXEMPT_RAW_GUARDED_IPC_FILES.has(normFile) &&
+    !isTestFile(normFile);
   const checkBareAppVersion =
     normFile.startsWith(SHELL_MAIN_PREFIX) &&
     !EXEMPT_APP_VERSION_FILES.has(normFile) &&
     !isTestFile(normFile);
+  const checkSyncFs = normFile.startsWith(SHELL_MAIN_PREFIX) && !isTestFile(normFile);
+  const checkAppStoreSlices = normFile === APPSTORE_PATH;
+  const checkMainEagerImports = normFile === MAIN_INDEX_PATH;
+  const checkRawOsShell = !isExemptFromRawOsShellRule(normFile) && !isTestFile(normFile);
+  const srcHeadlessLayer = isTestFile(normFile) ? 0 : headlessLayerOf(normFile);
 
   let cachedLines = null;
   function getLineTextCached(lineNumber) {
@@ -565,12 +751,37 @@ export function analyzeSourceText(relPath, text) {
   const projectSchemaIdents = new Set(['projectDocumentSchema']);
   const guardedIpcIdents = new Set(['registerGuardedIpc']);
   let usesDomainActionRegistrar = false;
+  const fsNamespaces = new Set(['fs']);
+  const fsSyncIdents = new Map();
+  let eagerImportCount = 0;
 
   for (const stmt of sf.statements) {
     if (ts.isImportDeclaration(stmt) && ts.isStringLiteral(stmt.moduleSpecifier)) {
       const mod = stmt.moduleSpecifier.text;
+      // Count bare side-effect imports (`import './foo'`) too — only skip type-only imports.
+      if (checkMainEagerImports && !isTypeOnlyImportOrExport(stmt)) {
+        eagerImportCount += 1;
+      }
+
       const clause = stmt.importClause;
       if (!clause || clause.isTypeOnly) continue;
+
+      if (checkSyncFs && (mod === 'node:fs' || mod === 'fs')) {
+        if (clause.name) fsNamespaces.add(clause.name.text);
+        if (clause.namedBindings) {
+          if (ts.isNamespaceImport(clause.namedBindings)) {
+            fsNamespaces.add(clause.namedBindings.name.text);
+          } else if (ts.isNamedImports(clause.namedBindings)) {
+            for (const spec of clause.namedBindings.elements) {
+              if (spec.isTypeOnly) continue;
+              const imported = (spec.propertyName ?? spec.name).text;
+              if (imported.endsWith('Sync')) {
+                fsSyncIdents.set(spec.name.text, imported);
+              }
+            }
+          }
+        }
+      }
 
       // Rule 11: 0-debt ban on namespace imports from Fluent / Lucide / Heroicons
       if (
@@ -680,9 +891,21 @@ export function analyzeSourceText(relPath, text) {
     });
   }
 
+  if (checkMainEagerImports && eagerImportCount > 0) {
+    findings.push({
+      rule: 'no-new-eager-import-in-main-index',
+      file: normFile,
+      symbol: '<eager-imports>',
+      anchor: 'max-eager-imports',
+      sample: `${eagerImportCount} static top-level runtime imports`,
+      line: 1,
+      weight: eagerImportCount,
+    });
+  }
+
   function checkModuleSpecifier(specNode, specText, { isTypeOnly = false } = {}) {
-    // Rule 4: Cross-package relative path escape (repo-root ?raw legal notices exempted)
-    if (srcPkg && specText.startsWith('../')) {
+    // Rule 4: Cross-package relative path escape (repo-root ?raw legal notices & Vite build configs exempted)
+    if (srcPkg && !EXEMPT_VITE_BUILD_CONFIG_FILES.has(normFile) && specText.startsWith('../')) {
       const resolved = path.posix.normalize(
         path.posix.join(path.posix.dirname(normFile), specText),
       );
@@ -729,6 +952,27 @@ export function analyzeSourceText(relPath, text) {
         `import:${specText}`,
         `Forbidden renderer import: ${specText}`,
       );
+    }
+
+    // Rule 22: Headless packages (L1-L5) must not import electron or depend upward on higher layers
+    if (srcHeadlessLayer > 0) {
+      if (specText === 'electron' || specText.startsWith('electron/')) {
+        recordFinding(
+          'no-electron-in-headless-packages',
+          specNode,
+          `L${srcHeadlessLayer}->electron`,
+          `Forbidden electron import in L${srcHeadlessLayer} package: ${specText}`,
+        );
+      }
+      const dstLayer = targetLayerOfSpecifier(specText);
+      if (dstLayer > srcHeadlessLayer) {
+        recordFinding(
+          'no-db-layer-inversion',
+          specNode,
+          `layer-inversion:L${srcHeadlessLayer}->L${dstLayer}`,
+          `Upward layer import forbidden: ${specText}`,
+        );
+      }
     }
 
     // Rule 9: Renderer forbidden server/agent-only shared-contracts subpaths
@@ -817,6 +1061,74 @@ export function analyzeSourceText(relPath, text) {
 
     if (ts.isVariableDeclaration(node)) {
       collectBoundNamesFromPattern(node.name, scopeStack[scopeStack.length - 1]);
+      // Rule 17: track `const { readFileSync, existsSync: hasFile } = fs`
+      if (checkSyncFs && node.initializer && ts.isObjectBindingPattern(node.name)) {
+        const init = unwrapExpr(node.initializer);
+        if (ts.isIdentifier(init) && fsNamespaces.has(init.text)) {
+          for (const el of node.name.elements) {
+            const prop = el.propertyName
+              ? getStaticPropertyKey(el.propertyName)
+              : ts.isIdentifier(el.name)
+                ? el.name.text
+                : null;
+            if (prop && prop.endsWith('Sync') && ts.isIdentifier(el.name)) {
+              fsSyncIdents.set(el.name.text, `${init.text}.${prop}`);
+            }
+          }
+        }
+      }
+      // Rule 18: inspect `useAppStore = create<AppState>()((...a) => ({ ... }))` object literal directly
+      if (
+        checkAppStoreSlices &&
+        ts.isIdentifier(node.name) &&
+        node.name.text === 'useAppStore' &&
+        node.initializer
+      ) {
+        const init = unwrapExpr(node.initializer);
+        const factoryFn = ts.isCallExpression(init) ? unwrapExpr(init.arguments[0]) : null;
+        const rawBody =
+          factoryFn && (ts.isArrowFunction(factoryFn) || ts.isFunctionExpression(factoryFn))
+            ? unwrapExpr(factoryFn.body)
+            : null;
+        let objLit = rawBody && ts.isObjectLiteralExpression(rawBody) ? rawBody : null;
+        if (!objLit && rawBody && ts.isBlock(rawBody)) {
+          for (const s of rawBody.statements) {
+            if (ts.isReturnStatement(s) && s.expression) {
+              const ret = unwrapExpr(s.expression);
+              if (ts.isObjectLiteralExpression(ret)) {
+                objLit = ret;
+                break;
+              }
+            }
+          }
+        }
+        if (objLit) {
+          for (const prop of objLit.properties) {
+            if (ts.isSpreadAssignment(prop)) {
+              const expr = unwrapExpr(prop.expression);
+              const calleeExpr = ts.isCallExpression(expr) ? unwrapExpr(expr.expression) : null;
+              const sliceName = calleeExpr && ts.isIdentifier(calleeExpr) ? calleeExpr.text : null;
+              if (!sliceName || !ALLOWED_APPSTORE_SLICES.has(sliceName)) {
+                const label = sliceName ?? prop.expression.getText(sf).slice(0, 60);
+                recordFinding(
+                  'no-new-non-core-appstore-slice',
+                  prop,
+                  `slice:${label}`,
+                  `Disallowed new appStore spread: ${label}`,
+                );
+              }
+            } else {
+              const propKey = getStaticPropertyKey(prop.name) ?? prop.getText(sf).slice(0, 40);
+              recordFinding(
+                'no-new-non-core-appstore-slice',
+                prop,
+                `inline:${propKey}`,
+                `Disallowed inline property in useAppStore: ${propKey}`,
+              );
+            }
+          }
+        }
+      }
       // Track `const { handle, on, once } = ipcMain`
       if (node.initializer && isIpcMainExpr(node.initializer)) {
         if (ts.isObjectBindingPattern(node.name)) {
@@ -1039,6 +1351,76 @@ export function analyzeSourceText(relPath, text) {
           );
         }
       }
+
+      // Rule 21: Raw OS shell/CLI binary invocation outside platform/adapter/**
+      if (checkRawOsShell && !isInsideTypeNode(node)) {
+        const callName = ts.isIdentifier(callee)
+          ? callee.text
+          : ts.isPropertyAccessExpression(callee)
+            ? callee.name.text
+            : null;
+        if (callName && RAW_OS_SHELL_CALL_NAMES.has(callName)) {
+          const checkArgs = callName === 'join' ? node.arguments : node.arguments.slice(0, 1);
+          for (const arg of checkArgs) {
+            const unwrappedArg = unwrapExpr(arg);
+            if (
+              unwrappedArg &&
+              (ts.isStringLiteral(unwrappedArg) || ts.isNoSubstitutionTemplateLiteral(unwrappedArg))
+            ) {
+              const matchedBin = matchForbiddenOsShellExecutable(unwrappedArg.text);
+              if (matchedBin) {
+                recordFinding(
+                  'no-raw-os-shell-command',
+                  node,
+                  `${getEnclosingSymbol(node)}->${callName}(${matchedBin})`,
+                  getLineTextCached(getLineNumber(sf, node.getStart(sf))),
+                );
+                break;
+              }
+            }
+          }
+        }
+      }
+
+      // Rule 17: Sync fs calls in `shell/main/**` unless explicitly allowed via `// sync-fs-allow: <reason>`
+      if (checkSyncFs && !isInsideTypeNode(node)) {
+        let syncFsTarget = null;
+        if (ts.isIdentifier(callee) && fsSyncIdents.has(callee.text)) {
+          syncFsTarget = fsSyncIdents.get(callee.text);
+        } else if (
+          ts.isPropertyAccessExpression(callee) &&
+          callee.name.text.endsWith('Sync') &&
+          ts.isIdentifier(unwrapExpr(callee.expression)) &&
+          fsNamespaces.has(unwrapExpr(callee.expression).text)
+        ) {
+          syncFsTarget = `${unwrapExpr(callee.expression).text}.${callee.name.text}`;
+        } else if (
+          ts.isElementAccessExpression(callee) &&
+          ts.isIdentifier(unwrapExpr(callee.expression)) &&
+          fsNamespaces.has(unwrapExpr(callee.expression).text)
+        ) {
+          const propKey = getStaticPropertyKey(callee.argumentExpression);
+          if (propKey && propKey.endsWith('Sync')) {
+            syncFsTarget = `${unwrapExpr(callee.expression).text}.${propKey}`;
+          }
+        }
+        if (syncFsTarget) {
+          const line = getLineNumber(sf, node.getStart(sf));
+          const curLineText = getLineTextCached(line);
+          const prevLineText = line > 1 ? getLineTextCached(line - 1) : '';
+          if (
+            !SYNC_FS_ALLOW_RE.test(curLineText) &&
+            !SYNC_FS_ALLOW_STANDALONE_RE.test(prevLineText)
+          ) {
+            recordFinding(
+              'no-new-sync-fs-in-main',
+              node,
+              `${getEnclosingSymbol(node)}->${syncFsTarget}`,
+              curLineText,
+            );
+          }
+        }
+      }
     }
 
     // Rule 1: Bare `new Database(...)`
@@ -1097,6 +1479,21 @@ export function analyzeSourceText(relPath, text) {
       }
     }
 
+    // Rule 22: L1-L5 headless packages must not reference BrowserWindow (except comments/strings/property keys)
+    if (
+      srcHeadlessLayer >= 1 &&
+      ts.isIdentifier(node) &&
+      node.text === 'BrowserWindow' &&
+      !(ts.isPropertyAccessExpression(node.parent) && node.parent.name === node)
+    ) {
+      recordFinding(
+        'no-electron-in-headless-packages',
+        node,
+        `L${srcHeadlessLayer}->BrowserWindow`,
+        getLineTextCached(getLineNumber(sf, node.getStart(sf))),
+      );
+    }
+
     // Rule 12: Direct `window.closureDesktop` in `ui/src/**` outside `callDesktop.ts`
     if (checkDesktopBridge && !isInsideTypeNode(node)) {
       if (ts.isPropertyAccessExpression(node) && node.name.text === 'closureDesktop') {
@@ -1141,9 +1538,10 @@ export function groupFindingsToEntries(findings) {
   const map = new Map();
   for (const f of findings) {
     const fp = fingerprintOf(f);
+    const weight = typeof f.weight === 'number' ? f.weight : 1;
     const existing = map.get(fp);
     if (existing) {
-      existing.count += 1;
+      existing.count += weight;
       if (typeof f.lines === 'number') {
         existing.maxLines = Math.max(existing.maxLines ?? 0, f.lines);
       }
@@ -1156,7 +1554,7 @@ export function groupFindingsToEntries(findings) {
         anchor: f.anchor,
         sample: f.sample,
         line: f.line,
-        count: 1,
+        count: weight,
       };
       if (typeof f.lines === 'number') {
         entry.maxLines = f.lines;
@@ -1185,11 +1583,485 @@ export function summarizeByRule(entries) {
     'no-unwrapped-project-parse': 0,
     'no-raw-guarded-ipc-in-new-domain': 0,
     'no-bare-app-get-version': 0,
+    'no-new-sync-fs-in-main': 0,
+    'no-new-non-core-appstore-slice': 0,
+    'no-new-eager-import-in-main-index': 0,
+    'no-unwired-orphan-module': 0,
+    'no-raw-os-shell-command': 0,
+    'no-electron-in-headless-packages': 0,
   };
   for (const e of entries) {
     counts[e.rule] = (counts[e.rule] ?? 0) + e.count;
   }
   return counts;
+}
+
+/**
+ * Rule 20: Reachability-based orphan module check across `shell/main/**`.
+ * - Starts from real main/utility process entrypoints (`MAIN_REACHABILITY_ROOTS`) and performs BFS.
+ * - Propagates barrel (`index.ts`) re-exports at the **symbol level** (only the submodule actually
+ *   exporting a consumed symbol becomes reachable; `export *` with 0 consumed symbols stays orphaned).
+ * - Ignores `dispose*` / `hasActive*`-only static imports AND dynamic `import()` inside `dispose*`
+ *   methods/properties or assigned variables whose accesses are all `dispose*` / `hasActive*`.
+ * - Excludes real Vite entrypoints/aliases (`MAIN_EXCLUDED_ENTRY_FILES`) and pure type-only modules.
+ */
+export function analyzeMainOrphanModules(mainFileTexts) {
+  const mainFiles = [...mainFileTexts.keys()].sort();
+  const fileSet = new Set(mainFiles);
+
+  function resolveMainRel(src, spec) {
+    if (!spec.startsWith('.')) return null;
+    const clean = spec.split('?')[0];
+    const cand = path.posix.normalize(path.posix.join(path.posix.dirname(src), clean));
+    if (cand.endsWith('.js') || cand.endsWith('.mjs') || cand.endsWith('.cjs')) {
+      const tsCand = `${cand.slice(0, cand.lastIndexOf('.'))}.ts`;
+      if (fileSet.has(tsCand)) return tsCand;
+    }
+    for (const ext of ['', '.ts', '/index.ts']) {
+      if (fileSet.has(`${cand}${ext}`)) return `${cand}${ext}`;
+    }
+    return null;
+  }
+
+  function hasExportModifier(stmt) {
+    return Boolean(stmt.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword));
+  }
+
+  function isDeclareStatement(stmt) {
+    return Boolean(stmt.modifiers?.some((m) => m.kind === ts.SyntaxKind.DeclareKeyword));
+  }
+
+  function isTypeOnlyModule(sf) {
+    if (sf.statements.length === 0) return true;
+    for (const stmt of sf.statements) {
+      if (ts.isInterfaceDeclaration(stmt) || ts.isTypeAliasDeclaration(stmt)) continue;
+      if (ts.isImportDeclaration(stmt) && isTypeOnlyImportOrExport(stmt)) continue;
+      if (ts.isExportDeclaration(stmt) && isTypeOnlyImportOrExport(stmt)) continue;
+      if (isDeclareStatement(stmt)) continue;
+      return false;
+    }
+    return true;
+  }
+
+  function collectBoundExportNames(nameNode, out) {
+    if (ts.isIdentifier(nameNode)) out.add(nameNode.text);
+    else if (ts.isObjectBindingPattern(nameNode) || ts.isArrayBindingPattern(nameNode)) {
+      for (const el of nameNode.elements) {
+        if (ts.isBindingElement(el)) collectBoundExportNames(el.name, out);
+      }
+    }
+  }
+
+  function isEnclosingDisposeFn(node) {
+    let cur = node.parent;
+    while (cur) {
+      if (
+        (ts.isPropertyAssignment(cur) ||
+          ts.isMethodDeclaration(cur) ||
+          ts.isFunctionDeclaration(cur) ||
+          ts.isVariableDeclaration(cur)) &&
+        cur.name &&
+        (ts.isIdentifier(cur.name) || ts.isStringLiteral(cur.name)) &&
+        DISPOSE_METHOD_NAME_RE.test(cur.name.text)
+      ) {
+        return true;
+      }
+      cur = cur.parent;
+    }
+    return false;
+  }
+
+  function isDisposeOnlyAccessOfVar(sf, varName) {
+    let totalRefs = 0;
+    let disposeRefs = 0;
+    function scan(n) {
+      if (
+        ts.isPropertyAccessExpression(n) &&
+        ts.isIdentifier(n.expression) &&
+        n.expression.text === varName
+      ) {
+        totalRefs += 1;
+        if (DISPOSE_ONLY_EXPORT_RE.test(n.name.text)) disposeRefs += 1;
+      } else if (ts.isIdentifier(n) && n.text === varName) {
+        const p = n.parent;
+        const isDecl = ts.isVariableDeclaration(p) && p.name === n;
+        const isPropObj = ts.isPropertyAccessExpression(p) && p.expression === n;
+        if (!isDecl && !isPropObj) totalRefs += 1;
+      }
+      ts.forEachChild(n, scan);
+    }
+    scan(sf);
+    return totalRefs > 0 && disposeRefs === totalRefs;
+  }
+
+  function collectNamespaceAccessedSymbols(sf, nsName) {
+    const accessed = new Set();
+    let escaped = false;
+    function scan(n) {
+      if (escaped) return;
+      if (
+        ts.isPropertyAccessExpression(n) &&
+        ts.isIdentifier(n.expression) &&
+        n.expression.text === nsName
+      ) {
+        accessed.add(n.name.text);
+        return;
+      }
+      if (ts.isIdentifier(n) && n.text === nsName) {
+        const p = n.parent;
+        const isDecl = (ts.isNamespaceImport(p) || ts.isVariableDeclaration(p)) && p.name === n;
+        const isTypeRef = isInsideTypeNode(n);
+        if (!isDecl && !isTypeRef) {
+          escaped = true;
+        }
+      }
+      ts.forEachChild(n, scan);
+    }
+    scan(sf);
+    return escaped || accessed.size === 0 ? '*' : accessed;
+  }
+
+  // Per-file metadata: local value exports, named re-exports, star re-exports, runtime imports
+  const fileInfo = new Map();
+  for (const rel of mainFiles) {
+    const text = mainFileTexts.get(rel);
+    const sf = ts.createSourceFile(rel, text, ts.ScriptTarget.Latest, true, scriptKindFor(rel));
+    const localExports = new Set();
+    const namedReexports = new Map(); // exportName -> { target, origName }
+    const starReexports = new Set(); // target
+    const imports = []; // { target, names: Set<string> | '*' }
+    const typeOnly = isTypeOnlyModule(sf);
+
+    for (const stmt of sf.statements) {
+      if (
+        ts.isImportDeclaration(stmt) &&
+        stmt.moduleSpecifier &&
+        ts.isStringLiteral(stmt.moduleSpecifier)
+      ) {
+        if (isTypeOnlyImportOrExport(stmt)) continue;
+        const target = resolveMainRel(rel, stmt.moduleSpecifier.text);
+        if (!target || target === rel) continue;
+        const clause = stmt.importClause;
+        if (!clause) {
+          // Side-effect import
+          imports.push({ target, names: '*' });
+        } else if (clause.name) {
+          imports.push({ target, names: '*' });
+        } else if (clause.namedBindings && ts.isNamespaceImport(clause.namedBindings)) {
+          const nsNames = collectNamespaceAccessedSymbols(sf, clause.namedBindings.name.text);
+          if (nsNames === '*') {
+            imports.push({ target, names: '*' });
+          } else {
+            const nonDispose = [...nsNames].filter((n) => !DISPOSE_ONLY_EXPORT_RE.test(n));
+            if (nonDispose.length > 0) imports.push({ target, names: new Set(nonDispose) });
+          }
+        } else if (clause.namedBindings && ts.isNamedImports(clause.namedBindings)) {
+          const valEls = clause.namedBindings.elements.filter((el) => !el.isTypeOnly);
+          const origNames = valEls.map((el) => (el.propertyName ?? el.name).text);
+          if (origNames.length > 0 && origNames.every((n) => DISPOSE_ONLY_EXPORT_RE.test(n))) {
+            continue;
+          }
+          imports.push({
+            target,
+            names: new Set(origNames.filter((n) => !DISPOSE_ONLY_EXPORT_RE.test(n))),
+          });
+        }
+      } else if (ts.isExportDeclaration(stmt)) {
+        if (isTypeOnlyImportOrExport(stmt)) continue;
+        if (stmt.moduleSpecifier && ts.isStringLiteral(stmt.moduleSpecifier)) {
+          const target = resolveMainRel(rel, stmt.moduleSpecifier.text);
+          if (!target || target === rel) continue;
+          if (!stmt.exportClause) {
+            starReexports.add(target);
+          } else if (ts.isNamespaceExport(stmt.exportClause)) {
+            namedReexports.set(stmt.exportClause.name.text, { target, origName: '*' });
+          } else if (ts.isNamedExports(stmt.exportClause)) {
+            for (const el of stmt.exportClause.elements) {
+              if (el.isTypeOnly) continue;
+              const exported = el.name.text;
+              const origName = (el.propertyName ?? el.name).text;
+              namedReexports.set(exported, { target, origName });
+            }
+          }
+        } else if (stmt.exportClause && ts.isNamedExports(stmt.exportClause)) {
+          for (const el of stmt.exportClause.elements) {
+            if (!el.isTypeOnly) localExports.add(el.name.text);
+          }
+        }
+      } else if (ts.isExportAssignment(stmt)) {
+        localExports.add('default');
+      } else if (hasExportModifier(stmt)) {
+        if (
+          (ts.isFunctionDeclaration(stmt) ||
+            ts.isClassDeclaration(stmt) ||
+            ts.isEnumDeclaration(stmt)) &&
+          stmt.name
+        ) {
+          localExports.add(stmt.name.text);
+        } else if (ts.isVariableStatement(stmt)) {
+          for (const decl of stmt.declarationList.declarations) {
+            collectBoundExportNames(decl.name, localExports);
+          }
+        }
+      }
+    }
+
+    function walkDynamic(node) {
+      if (ts.isCallExpression(node) && node.arguments.length >= 1) {
+        const arg0 = node.arguments[0];
+        const isDynImport = node.expression.kind === ts.SyntaxKind.ImportKeyword;
+        const isRequire = ts.isIdentifier(node.expression) && node.expression.text === 'require';
+        if (
+          (isDynImport || isRequire) &&
+          (ts.isStringLiteral(arg0) || ts.isNoSubstitutionTemplateLiteral(arg0))
+        ) {
+          const target = resolveMainRel(rel, arg0.text);
+          if (target && target !== rel) {
+            let skipAsDispose = isEnclosingDisposeFn(node);
+            if (!skipAsDispose) {
+              // Check `const mod = await import('./x')` where `mod` only accesses dispose*/hasActive*
+              const p = node.parent;
+              const awaitParent = ts.isAwaitExpression(p) ? p.parent : p;
+              if (
+                awaitParent &&
+                ts.isVariableDeclaration(awaitParent) &&
+                ts.isIdentifier(awaitParent.name) &&
+                isDisposeOnlyAccessOfVar(sf, awaitParent.name.text)
+              ) {
+                skipAsDispose = true;
+              }
+            }
+            if (!skipAsDispose) {
+              const p = node.parent;
+              const exprRoot = ts.isAwaitExpression(p) ? p : node;
+              const up = exprRoot.parent;
+              let dynNames = '*';
+              if (
+                up &&
+                ts.isParenthesizedExpression(up) &&
+                up.parent &&
+                ts.isPropertyAccessExpression(up.parent) &&
+                up.parent.expression === up
+              ) {
+                const propName = up.parent.name.text;
+                dynNames = DISPOSE_ONLY_EXPORT_RE.test(propName) ? new Set() : new Set([propName]);
+              } else if (up && ts.isPropertyAccessExpression(up) && up.expression === exprRoot) {
+                const propName = up.name.text;
+                dynNames = DISPOSE_ONLY_EXPORT_RE.test(propName) ? new Set() : new Set([propName]);
+              } else if (up && ts.isVariableDeclaration(up) && up.initializer === exprRoot) {
+                if (ts.isObjectBindingPattern(up.name)) {
+                  const extracted = new Set();
+                  let hasRest = false;
+                  for (const el of up.name.elements) {
+                    if (el.dotDotDotToken) {
+                      hasRest = true;
+                      break;
+                    }
+                    const orig = el.propertyName
+                      ? getStaticPropertyKey(el.propertyName)
+                      : ts.isIdentifier(el.name)
+                        ? el.name.text
+                        : null;
+                    if (orig && !DISPOSE_ONLY_EXPORT_RE.test(orig)) extracted.add(orig);
+                  }
+                  if (!hasRest) dynNames = extracted;
+                } else if (ts.isIdentifier(up.name)) {
+                  const nsNames = collectNamespaceAccessedSymbols(sf, up.name.text);
+                  dynNames =
+                    nsNames === '*'
+                      ? '*'
+                      : new Set([...nsNames].filter((n) => !DISPOSE_ONLY_EXPORT_RE.test(n)));
+                }
+              } else if (up && ts.isArrayLiteralExpression(up)) {
+                // Handle `const [..., { sym }] = await Promise.all([..., import('./barrel')])`
+                const elemIdx = up.elements.indexOf(exprRoot);
+                const paCall = up.parent;
+                const paAwait =
+                  paCall && ts.isCallExpression(paCall) && ts.isAwaitExpression(paCall.parent)
+                    ? paCall.parent
+                    : paCall;
+                const varDecl = paAwait?.parent;
+                if (
+                  elemIdx >= 0 &&
+                  paCall &&
+                  ts.isCallExpression(paCall) &&
+                  ts.isPropertyAccessExpression(paCall.expression) &&
+                  paCall.expression.name.text === 'all' &&
+                  varDecl &&
+                  ts.isVariableDeclaration(varDecl) &&
+                  varDecl.initializer === paAwait &&
+                  ts.isArrayBindingPattern(varDecl.name)
+                ) {
+                  const boundEl = varDecl.name.elements[elemIdx];
+                  if (boundEl && ts.isBindingElement(boundEl)) {
+                    if (ts.isObjectBindingPattern(boundEl.name)) {
+                      const extracted = new Set();
+                      let hasRest = false;
+                      for (const el of boundEl.name.elements) {
+                        if (el.dotDotDotToken) {
+                          hasRest = true;
+                          break;
+                        }
+                        const orig = el.propertyName
+                          ? getStaticPropertyKey(el.propertyName)
+                          : ts.isIdentifier(el.name)
+                            ? el.name.text
+                            : null;
+                        if (orig && !DISPOSE_ONLY_EXPORT_RE.test(orig)) extracted.add(orig);
+                      }
+                      if (!hasRest) dynNames = extracted;
+                    } else if (ts.isIdentifier(boundEl.name)) {
+                      const nsNames = collectNamespaceAccessedSymbols(sf, boundEl.name.text);
+                      dynNames =
+                        nsNames === '*'
+                          ? '*'
+                          : new Set([...nsNames].filter((n) => !DISPOSE_ONLY_EXPORT_RE.test(n)));
+                    }
+                  }
+                }
+              }
+              if (dynNames === '*' || dynNames.size > 0) {
+                imports.push({ target, names: dynNames });
+              }
+            }
+          }
+        }
+      }
+      ts.forEachChild(node, walkDynamic);
+    }
+    walkDynamic(sf);
+
+    fileInfo.set(rel, {
+      isBarrel: path.posix.basename(rel) === 'index.ts',
+      typeOnly,
+      localExports,
+      namedReexports,
+      starReexports,
+      imports,
+    });
+  }
+
+  // Does `file` (directly or via re-exports) export `symbol`?
+  function fileProvidesSymbol(file, sym, seen = new Set()) {
+    if (seen.has(file)) return false;
+    seen.add(file);
+    const info = fileInfo.get(file);
+    if (!info) return false;
+    if (info.localExports.has(sym) || info.namedReexports.has(sym)) return true;
+    for (const st of info.starReexports) {
+      if (fileProvidesSymbol(st, sym, seen)) return true;
+    }
+    return false;
+  }
+
+  // Given a consumer importing `sym` (or `'*'`) from `target`, return all backing implementation files
+  // reached through barrel re-exports (`index.ts`).
+  function resolveSymbolTargets(target, sym, visited = new Set(), out = new Set()) {
+    const visitKey = `${target}::${sym}`;
+    if (visited.has(visitKey)) return out;
+    visited.add(visitKey);
+    const info = fileInfo.get(target);
+    if (!info) return out;
+    if (sym === '*') {
+      out.add(target);
+      for (const re of info.namedReexports.values()) {
+        if (!DISPOSE_ONLY_EXPORT_RE.test(re.origName)) {
+          resolveSymbolTargets(re.target, re.origName, visited, out);
+        }
+      }
+      for (const st of info.starReexports) {
+        resolveSymbolTargets(st, '*', visited, out);
+      }
+      return out;
+    }
+    if (info.localExports.has(sym)) {
+      out.add(target);
+      return out;
+    }
+    const named = info.namedReexports.get(sym);
+    if (named) {
+      resolveSymbolTargets(named.target, named.origName, visited, out);
+      return out;
+    }
+    let matchedStar = false;
+    for (const st of info.starReexports) {
+      if (fileProvidesSymbol(st, sym)) {
+        matchedStar = true;
+        resolveSymbolTargets(st, sym, visited, out);
+      }
+    }
+    // Fall back to marking target itself if symbol couldn't be statically attributed (e.g. CJS/default)
+    if (!matchedStar) out.add(target);
+    return out;
+  }
+
+  // BFS reachability from real entrypoints
+  const reachable = new Set();
+  const queue = [];
+  for (const root of MAIN_REACHABILITY_ROOTS) {
+    if (fileSet.has(root) && !reachable.has(root)) {
+      reachable.add(root);
+      queue.push(root);
+    }
+  }
+  while (queue.length > 0) {
+    const cur = queue.shift();
+    const info = fileInfo.get(cur);
+    if (!info) continue;
+    for (const imp of info.imports) {
+      const targetInfo = fileInfo.get(imp.target);
+      if (!targetInfo) continue;
+      if (imp.names === '*') {
+        // Namespace/default/side-effect import reaches target; if target is a barrel, follow its re-exports.
+        const targets = targetInfo.isBarrel
+          ? resolveSymbolTargets(imp.target, '*')
+          : new Set([imp.target]);
+        for (const t of targets) {
+          if (!reachable.has(t)) {
+            reachable.add(t);
+            queue.push(t);
+          }
+        }
+      } else {
+        // Named import: resolve exact symbol owners through barrels
+        for (const sym of imp.names) {
+          for (const t of resolveSymbolTargets(imp.target, sym)) {
+            if (!reachable.has(t)) {
+              reachable.add(t);
+              queue.push(t);
+            }
+          }
+        }
+        // Also mark the target barrel itself visited so non-barrel helpers are tracked accurately
+        if (targetInfo.isBarrel && !reachable.has(imp.target)) {
+          reachable.add(imp.target);
+        }
+      }
+    }
+  }
+
+  const findings = [];
+  for (const rel of mainFiles) {
+    if (MAIN_EXCLUDED_ENTRY_FILES.has(rel)) continue;
+    if (path.posix.basename(rel) === 'index.ts') continue;
+    if (isTestFile(rel)) continue;
+    if (fileInfo.get(rel)?.typeOnly) continue;
+    if (!reachable.has(rel)) {
+      findings.push({
+        rule: 'no-unwired-orphan-module',
+        file: rel,
+        symbol: 'orphan-module',
+        anchor: 'unreachable-from-main-entries',
+        sample: 'unreachable from shell/main production entries (0 active business consumers)',
+        line: 1,
+      });
+    }
+  }
+  return {
+    findings,
+    orphanCount: findings.length,
+    orphans: findings.map((f) => f.file),
+  };
 }
 
 /**
@@ -1416,6 +2288,9 @@ export function scanRepository(rootDir = ROOT, { timeoutMs = DEFAULT_TIMEOUT_MS 
   const cycleReport = analyzeMainProcessImportCycles(mainFileTexts);
   if (cycleReport.findings.length > 0) findings.push(...cycleReport.findings);
 
+  const orphanReport = analyzeMainOrphanModules(mainFileTexts);
+  if (orphanReport.findings.length > 0) findings.push(...orphanReport.findings);
+
   const entries = groupFindingsToEntries(findings);
   return {
     scannedFiles: files.length,
@@ -1427,6 +2302,9 @@ export function scanRepository(rootDir = ROOT, { timeoutMs = DEFAULT_TIMEOUT_MS 
       sccCount: cycleReport.sccCount,
       maxSccSize: cycleReport.maxSccSize,
       sccSizes: cycleReport.sccSizes,
+    },
+    mainOrphans: {
+      orphanCount: orphanReport.orphanCount,
     },
   };
 }
@@ -1457,7 +2335,7 @@ export function runSelfTest() {
   assert(dbBad.length === 3, `Rule 1 expected 3 bare sqlite hits, got ${dbBad.length}`);
 
   const dbExempt = analyzeSourceText(
-    'apps/desktop/client/shell/main/db/index.ts',
+    'packages/storage-engine/src/db/index.ts',
     `import Database from 'better-sqlite3'; export function openManagedSqliteDatabase(p: string) { return new Database(p); }`,
   ).filter((f) => f.rule === 'no-bare-sqlite-database');
   assert(dbExempt.length === 0, `Rule 1 single-source exemption failed: got ${dbExempt.length}`);
@@ -1533,12 +2411,13 @@ export function runSelfTest() {
       import fs from 'node:fs';
       import Database from 'better-sqlite3';
       import { foo } from '@earendil-works/pi-ai';
+      import { native } from '@closure/native-core';
       import { ok } from '@closure/shared-contracts/renderer';
     `,
   ).filter((f) => f.rule === 'no-renderer-forbidden-import');
   assert(
-    rendForbidden.length === 4,
-    `Rule 5 expected 4 forbidden renderer imports, got ${rendForbidden.length}`,
+    rendForbidden.length === 5,
+    `Rule 5 expected 5 forbidden renderer imports, got ${rendForbidden.length}`,
   );
 
   const rendBuildCli = analyzeSourceText(
@@ -1826,10 +2705,183 @@ export function runSelfTest() {
     `Rule 16 exemption/scope check failed: got ${appVerExempt.length}`,
   );
 
+  // 18. Rule 17 (no-new-sync-fs-in-main) — including alias without *Sync( literal, bracket access, destructuring
+  const syncFsHits = analyzeSourceText(
+    'apps/desktop/client/shell/main/ipc/demoSync.ts',
+    `
+      import fs, { readFileSync, existsSync as hasFile } from 'node:fs';
+      const { appendFileSync: appSync } = fs;
+      // sync-fs-allow: boot path init
+      export const ok1 = fs.readFileSync('/boot', 'utf8');
+      export const ok2 = existsSync('/boot'); // sync-fs-allow: boot guard
+      export const bad1 = readFileSync('/a', 'utf8');
+      export const bad2 = fs.writeFileSync('/b', 'x');
+      export const bad3 = hasFile('/c');
+      export const bad4 = fs['statSync']('/d');
+      export const bad5 = appSync('/e', 'y');
+    `,
+  ).filter((f) => f.rule === 'no-new-sync-fs-in-main');
+  assert(syncFsHits.length === 5, `Rule 17 expected 5 sync fs hits, got ${syncFsHits.length}`);
+  const syncFsAliasOnly = analyzeSourceText(
+    'apps/desktop/client/shell/main/ipc/aliasOnly.ts',
+    `import { readFileSync as rfs } from 'node:fs'; export const x = rfs('/a', 'utf8');`,
+  ).filter((f) => f.rule === 'no-new-sync-fs-in-main');
+  assert(
+    syncFsAliasOnly.length === 1,
+    `Rule 17 alias-only bypass check failed: got ${syncFsAliasOnly.length}`,
+  );
+
+  // 19. Rule 18 (no-new-non-core-appstore-slice) — blocks renamed slices, member calls, inline props
+  const storeHits = analyzeSourceText(
+    APPSTORE_PATH,
+    `
+      export const useAppStore = create()((...a) => ({
+        ...createProjectSlice(...a),
+        ...makeSneakySlice(...a),
+        ...slices.buildExtra(...a),
+        inlineFlag: true,
+      }));
+    `,
+  ).filter((f) => f.rule === 'no-new-non-core-appstore-slice');
+  assert(
+    storeHits.length === 3,
+    `Rule 18 expected 3 disallowed store entries, got ${storeHits.length}`,
+  );
+
+  // 20. Rule 19 (no-new-eager-import-in-main-index) — includes bare side-effect imports
+  const eagerEntries = groupFindingsToEntries(
+    analyzeSourceText(
+      MAIN_INDEX_PATH,
+      `
+        import './sideEffectInit';
+        import type { Foo } from './types';
+        import { a } from './a';
+        import { b } from './b';
+        export const x = [a, b];
+      `,
+    ),
+  ).filter((e) => e.rule === 'no-new-eager-import-in-main-index');
+  assert(
+    eagerEntries.length === 1 && eagerEntries[0].count === 3,
+    `Rule 19 expected eager count 3 (incl side-effect), got ${eagerEntries[0]?.count}`,
+  );
+
+  // 21. Rule 20 (no-unwired-orphan-module) — symbol-level barrel propagation, dispose-only dynamic import, dead subgraph, pure type exclusion
+  const orphanRes = analyzeMainOrphanModules(
+    new Map([
+      [
+        MAIN_INDEX_PATH,
+        `
+          import { run } from './wired';
+          import { liveFn } from './barrel';
+          import { disposeAll } from './disposeOnly';
+          const cfg = {
+            disposeWorker: async () => {
+              const mod = await import('./workerClient');
+              if (mod.hasActiveWorker()) await mod.disposeWorker();
+            },
+          };
+          run();
+          liveFn();
+          disposeAll();
+          export { cfg };
+        `,
+      ],
+      [
+        'apps/desktop/client/shell/main/barrel/index.ts',
+        `export * from './liveSub'; export * from './deadSub';`,
+      ],
+      ['apps/desktop/client/shell/main/barrel/liveSub.ts', `export function liveFn() {}`],
+      ['apps/desktop/client/shell/main/barrel/deadSub.ts', `export function unusedSub() {}`],
+      ['apps/desktop/client/shell/main/disposeOnly.ts', `export function disposeAll() {}`],
+      [
+        'apps/desktop/client/shell/main/workerClient.ts',
+        `import { k } from './workerKernel'; export const hasActiveWorker = () => k(); export const disposeWorker = async () => {};`,
+      ],
+      ['apps/desktop/client/shell/main/workerKernel.ts', `export const k = () => false;`],
+      ['apps/desktop/client/shell/main/wired.ts', `export function run() {}`],
+      [
+        'apps/desktop/client/shell/main/deadA.ts',
+        `import { b } from './deadB'; export const a = () => b();`,
+      ],
+      ['apps/desktop/client/shell/main/deadB.ts', `export const b = () => 1;`],
+      [
+        'apps/desktop/client/shell/main/pureTypes.ts',
+        `export interface Foo { id: string; }\nexport type Bar = Foo;`,
+      ],
+    ]),
+  );
+  assert(
+    orphanRes.orphans.includes('apps/desktop/client/shell/main/barrel/deadSub.ts') &&
+      !orphanRes.orphans.includes('apps/desktop/client/shell/main/barrel/liveSub.ts') &&
+      orphanRes.orphans.includes('apps/desktop/client/shell/main/disposeOnly.ts') &&
+      orphanRes.orphans.includes('apps/desktop/client/shell/main/workerClient.ts') &&
+      orphanRes.orphans.includes('apps/desktop/client/shell/main/workerKernel.ts') &&
+      orphanRes.orphans.includes('apps/desktop/client/shell/main/deadA.ts') &&
+      orphanRes.orphans.includes('apps/desktop/client/shell/main/deadB.ts') &&
+      !orphanRes.orphans.includes('apps/desktop/client/shell/main/wired.ts') &&
+      !orphanRes.orphans.includes('apps/desktop/client/shell/main/pureTypes.ts'),
+    `Rule 20 unexpected orphans: ${orphanRes.orphans.join(', ')}`,
+  );
+
+  // 22. Rule 21 (no-raw-os-shell-command): bans raw OS shell commands outside platform/adapter & posixProcess.ts
+  const r21Bad = analyzeSourceText(
+    'apps/desktop/client/shell/main/runtime/demo.ts',
+    `
+      import { execFile, spawn } from 'node:child_process';
+      import path from 'node:path';
+      // execFile('taskkill', ['/PID', '1'])
+      const msg = 'Install xdg-open to open links.';
+      export function bad() {
+        execFile('taskkill', ['/PID', '1']);
+        spawn('powershell.exe', ['-NoProfile']);
+        execFile('/usr/bin/osascript', ['-e', '1']);
+        return path.join('C:/Windows', 'System32', 'reg.exe');
+      }
+    `,
+  ).filter((f) => f.rule === 'no-raw-os-shell-command');
+  const r21Exempt = [
+    ...analyzeSourceText(
+      'apps/desktop/client/shell/main/platform/adapter/win32/demo.ts',
+      `execFile('powershell.exe', []);`,
+    ),
+    ...analyzeSourceText(
+      'packages/shared-contracts/src/platform/posixProcess.ts',
+      `execFile('taskkill', []);`,
+    ),
+  ].filter((f) => f.rule === 'no-raw-os-shell-command');
+  assert(
+    r21Bad.length === 4 && r21Exempt.length === 0,
+    `Rule 21 expected 4 raw OS shell hits & 0 exempt hits, got ${r21Bad.length}/${r21Exempt.length}`,
+  );
+
+  // 23. Rule 22 (no-electron-in-headless-packages) + upward layer inversion across L1-L5
+  const r22L1 = analyzeSourceText(
+    'packages/shell-core/src/bad.ts',
+    `import { app } from 'electron'; import { x } from '@closure/pi-runtime-host/index'; export { app, x };`,
+  );
+  const r22L1Bw = analyzeSourceText(
+    'packages/shell-core/src/badBw.ts',
+    `export function mk(w: BrowserWindow) { return w; }`,
+  ).filter((f) => f.rule === 'no-electron-in-headless-packages');
+  const r22L4 = analyzeSourceText(
+    'packages/media-research/src/bad.ts',
+    `export function mk(w: BrowserWindow) { return w; }`,
+  ).filter((f) => f.rule === 'no-electron-in-headless-packages');
+  assert(
+    r22L1.some((f) => f.rule === 'no-electron-in-headless-packages') &&
+      r22L1.some(
+        (f) => f.rule === 'no-db-layer-inversion' && f.symbol === 'layer-inversion:L1->L3',
+      ) &&
+      r22L1Bw.length === 1 &&
+      r22L4.length === 1,
+    `Rule 22 failed: L1=${r22L1.map((f) => f.rule).join(',')}, L1Bw=${r22L1Bw.length}, L4=${r22L4.length}`,
+  );
+
   if (errors.length > 0) {
     throw new Error(`[check-architecture --self-test] FAILED:\n  - ${errors.join('\n  - ')}`);
   }
-  return { passed: true, checks: 24 };
+  return { passed: true, checks: 32 };
 }
 
 function buildBaselinePayload(scan) {

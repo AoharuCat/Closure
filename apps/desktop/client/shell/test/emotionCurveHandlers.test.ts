@@ -50,7 +50,12 @@ import { loadProject, onFieldEdited } from '../main/sync';
 import {
   emotionCurveReadHandler,
   emotionCurveUpdateHandler,
+  pacingCurveReadHandler,
 } from '../main/ipc/toolHandlers/emotionCurveHandlers';
+import {
+  sanitizeEmotionCurvePointForWrite,
+  sanitizeEmotionCurvePointsForRead,
+} from '../main/ipc/toolHandlers/emotionCurveSanitizer';
 
 const ctx = (params: Record<string, unknown>, projectDir = '/proj') => ({
   params,
@@ -304,5 +309,189 @@ describe('emotionCurveUpdateHandler autoApply (Story 5.2 — Director 自动 aut
     expect(res.output).toContain('自动生效失败');
     expect(res.output).toContain('locked');
     warn.mockRestore();
+  });
+});
+
+describe('emotionCurveHandlers Wave 1B 三轨字段双轨脱敏与 POV 剥离', () => {
+  beforeEach(() => {
+    vi.mocked(loadProject).mockReturnValue(ABSENT_DOC as any);
+    vi.mocked(onFieldEdited).mockClear();
+  });
+
+  const AUTHORIAL_POINT = {
+    ...FULL_POINT,
+    plotSignificance: 'turning_point' as const,
+    authorPulse: 'obsessed' as const,
+    authorImpulseNote: '此处留足战后余韵再收束',
+    dualClimaxInChapterMode: 'split_beats' as const,
+    expandWordBudget: true,
+  };
+
+  it('allows valid three-track authorial fields in suggest mode and blocks adult signal in authorImpulseNote', async () => {
+    const ok = await emotionCurveUpdateHandler(
+      ctx({ actions: [{ op: 'add_point', point: AUTHORIAL_POINT }] }),
+    );
+    expect(ok.metadata?.type).toBe('field_patch');
+    const saved = (ok.metadata?.data as any).points[0];
+    expect(saved.plotSignificance).toBe('turning_point');
+    expect(saved.authorPulse).toBe('obsessed');
+    expect(saved.authorImpulseNote).toBe('此处留足战后余韵再收束');
+    expect(saved.dualClimaxInChapterMode).toBe('split_beats');
+    expect(saved.expandWordBudget).toBe(true);
+
+    const blocked = await emotionCurveUpdateHandler(
+      ctx({
+        actions: [
+          {
+            op: 'add_point',
+            point: { ...AUTHORIAL_POINT, authorImpulseNote: 'R18 NSFW explicit cue' },
+          },
+        ],
+      }),
+    );
+    expect((blocked as { isError?: boolean }).isError).toBe(true);
+    expect(blocked.metadata?.ok).toBe(false);
+    expect(blocked.metadata?.applied).toBe(false);
+    expect(blocked.metadata?.reason).toBe('dual-track-isolated');
+  });
+
+  it('prunes restricted blocks via sanitizeEmotionCurvePointForWrite when !allowAdult', () => {
+    const sanitized = sanitizeEmotionCurvePointForWrite(
+      {
+        ...AUTHORIAL_POINT,
+        authorImpulseNote: '正常备忘 [ADULT_ONLY]秘密段[/ADULT_ONLY]',
+      } as any,
+      false,
+    );
+    expect(sanitized.authorImpulseNote).toBe('正常备忘');
+    expect(sanitized.authorPulse).toBe('obsessed');
+    expect(sanitized.expandWordBudget).toBe(true);
+  });
+
+  it('strips all 5 author god-view fields for reader/character POV while keeping strict author-plan-scope-required on emotionCurveReadHandler', async () => {
+    for (const povKind of ['reader', 'character'] as const) {
+      const stripped = sanitizeEmotionCurvePointsForRead([AUTHORIAL_POINT as any], {
+        allowAdult: true,
+        povKind,
+      });
+      expect(stripped[0].refId).toBe('s_court');
+      expect(stripped[0].sceneMood).toBe('压抑');
+      expect(stripped[0].plotSignificance).toBeUndefined();
+      expect(stripped[0].authorPulse).toBeUndefined();
+      expect(stripped[0].authorImpulseNote).toBeUndefined();
+      expect(stripped[0].dualClimaxInChapterMode).toBeUndefined();
+      expect(stripped[0].expandWordBudget).toBeUndefined();
+    }
+
+    vi.mocked(loadProject).mockReturnValue({
+      ...ABSENT_DOC,
+      emotion_curve: { unit: 'scene', points: [AUTHORIAL_POINT] },
+    } as any);
+    const readRes = await emotionCurveReadHandler({
+      ...ctx({}),
+      readContext: { h: { kind: 'unbounded' }, pov: { kind: 'reader' } } as any,
+    });
+    expect(readRes.metadata).toMatchObject({ ok: false, reason: 'author-plan-scope-required' });
+  });
+
+  it('resolves mixed scene + episode + chapter points under unit:scene without blanking byChapter or dropping chapter points under chapter-bounded horizon', async () => {
+    vi.mocked(loadProject).mockReturnValue({
+      ...ABSENT_DOC,
+      episode_outlines: [
+        { id: 'ep1', index: 0, title: '第一章' },
+        { id: 'ep2', index: 1, title: '第二章' },
+        { id: 'ep3', index: 2, title: '第三章' },
+      ],
+      scene_graph: {
+        nodes: [
+          {
+            id: 's_ep1',
+            episodeId: 'ep1',
+            storyTime: 0,
+            presentationOrder: { chapter: 0, pos: 0 },
+            role: 'normal',
+            lineTags: [],
+          },
+        ],
+        edges: [],
+        lines: [],
+        art_overrides: [],
+        version: 1,
+        updatedBy: 'user',
+      },
+      emotion_curve: {
+        unit: 'scene',
+        points: [
+          { refId: 's_ep1', sceneMood: '开篇', author_pulse: 'fond', characters: [] },
+          { refId: 'ep2', sceneMood: '转折', authorPulse: 'obsessed', characters: [] },
+          { refId: 'ep3', sceneMood: '未来剧透', authorPulse: 'craft', characters: [] },
+        ],
+      },
+      pacing_curve: {
+        unit: 'scene',
+        points: [
+          { refId: 's_ep1', intensity: 4 },
+          { refId: 'ep2', intensity: 8 },
+          { refId: 'ep3', intensity: 10 },
+        ],
+        risks: [],
+      },
+    } as any);
+
+    const boundedCtx = {
+      h: { kind: 'chapter-bounded', targetOrdinal: 1 },
+      pov: { kind: 'author' },
+      presentationOrder: { orderedEpisodeIds: ['ep1', 'ep2', 'ep3'] },
+    } as any;
+
+    const emoRes = await emotionCurveReadHandler({ ...ctx({}), readContext: boundedCtx });
+    expect(emoRes.metadata?.count).toBe(2);
+    expect(emoRes.metadata?.resolvedChapterCount).toBe(2);
+    const emoPoints = emoRes.metadata?.points as any[];
+    expect(emoPoints.map((p) => p.refId)).toEqual(['s_ep1', 'ep2']);
+    expect(emoPoints[0].authorPulse).toBe('fond'); // legacy snake_case double-read preserved
+
+    const pacingRes = await pacingCurveReadHandler({ ...ctx({}), readContext: boundedCtx });
+    expect(pacingRes.metadata?.count).toBe(2);
+    expect(pacingRes.metadata?.resolvedChapterCount).toBe(2);
+    expect((pacingRes.metadata?.curve as any).points.map((p: any) => p.refId)).toEqual([
+      's_ep1',
+      'ep2',
+    ]);
+  });
+
+  it('blocks update_point targeting an adult episode via chapter alias (ch-2 / 第2章 / 2)', async () => {
+    vi.mocked(loadProject).mockReturnValue({
+      ...ABSENT_DOC,
+      episode_outlines: [
+        { id: 'ep1', index: 0, title: '第一章' },
+        { id: 'ep2_adult', index: 1, title: '第二章' },
+      ],
+      novel: {
+        chapters: [
+          { id: 'ch1', title: '第一章', sort_order: 1, episodeRefs: ['ep1'], sections: [] },
+          {
+            id: 'ch2',
+            title: '第二章',
+            sort_order: 2,
+            episodeRefs: ['ep2_adult'],
+            chapter_kind: 'interlude',
+            distribution_mode: 'internal_unlocked',
+            sections: [],
+          },
+        ],
+      },
+      emotion_curve: { unit: 'chapter', points: [] },
+    } as any);
+
+    for (const refId of ['ch-2', '第2章', '2']) {
+      const blocked = await emotionCurveUpdateHandler(
+        ctx({
+          actions: [{ op: 'add_point', point: { refId, sceneMood: '紧张', characters: [] } }],
+        }),
+      );
+      expect((blocked as { isError?: boolean }).isError).toBe(true);
+      expect(blocked.metadata?.reason).toBe('dual-track-isolated');
+    }
   });
 });

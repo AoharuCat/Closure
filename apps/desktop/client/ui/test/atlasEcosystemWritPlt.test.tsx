@@ -25,7 +25,11 @@ import type {
 } from '../src/features/writing/referenceDrawer/useChapterAlignedReference';
 import { translate } from '../src/shared/i18n/useI18n';
 import { useAppStore } from '../src/shared/store/appStore';
-import { buildAtlasSnapshotScopeKey } from '../src/shared/store/atlasEcosystemSlice';
+import {
+  buildAtlasSnapshotScopeKey,
+  useAtlasEcosystemStore,
+} from '../src/shared/store/atlasEcosystemStore';
+import { useOutlineViewStore } from '../src/shared/store/outlineViewStore';
 import { useToastStore } from '../src/shared/store/toastStore';
 import { ClosureFluentProvider } from '../src/shared/themes/ClosureFluentProvider';
 
@@ -253,6 +257,12 @@ function makeAlignedReference(): ChapterAlignedReferenceResult {
   };
 }
 
+const setAtlas = (snap: AtlasProjectSnapshot | null) =>
+  useAtlasEcosystemStore.setState({
+    atlasSnapshot: snap,
+    atlasSnapshotProjectPath: snap ? PROJECT_PATH : null,
+  });
+
 describe('Wave 8B Batch 8B.2: 写作页 × 总览页 × 大纲页 Atlas 空间微锚点渗透 UI', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -390,12 +400,6 @@ describe('Wave 8B Batch 8B.2: 写作页 × 总览页 × 大纲页 Atlas 空间�
       },
       fieldMetadata: {},
       novelChapters: [makeSampleChapter()],
-      atlasSnapshot: null,
-      atlasSnapshotProjectPath: null,
-      atlasSnapshotViewpoint: null,
-      atlasSnapshotAsOfChapterOrdinal: null,
-      atlasSnapshotsByScope: {},
-      atlasContinuityIssues: [],
       focusWorldMap: vi.fn(),
       setActivePage: vi.fn(),
       updateField: vi.fn((key, value) => {
@@ -403,6 +407,14 @@ describe('Wave 8B Batch 8B.2: 写作页 × 总览页 × 大纲页 Atlas 空间�
           creativeFields: { ...s.creativeFields, [key]: value },
         }));
       }),
+    });
+    useAtlasEcosystemStore.setState({
+      atlasSnapshot: null,
+      atlasSnapshotProjectPath: null,
+      atlasSnapshotViewpoint: null,
+      atlasSnapshotAsOfChapterOrdinal: null,
+      atlasSnapshotsByScope: {},
+      atlasContinuityIssues: [],
     });
   });
 
@@ -414,7 +426,8 @@ describe('Wave 8B Batch 8B.2: 写作页 × 总览页 × 大纲页 Atlas 空间�
   it('SpatialMiniRadarCard：0 地图静默 1 行轻引导；有地图默认折叠 1 行状态胶囊，展开含 1 跳邻接/敌友碰撞与世界图册深链', () => {
     const focusWorldMap = vi.fn();
     const setActivePage = vi.fn();
-    useAppStore.setState({ atlasSnapshot: null, focusWorldMap, setActivePage });
+    useAppStore.setState({ focusWorldMap, setActivePage });
+    setAtlas(null);
 
     const { rerender } = render(
       <ClosureFluentProvider>
@@ -441,10 +454,7 @@ describe('Wave 8B Batch 8B.2: 写作页 × 总览页 × 大纲页 Atlas 空间�
 
     // 有地图：默认折叠为 1 行状态胶囊
     focusWorldMap.mockClear();
-    useAppStore.setState({
-      atlasSnapshot: makeSampleSnapshot(),
-      atlasSnapshotProjectPath: PROJECT_PATH,
-    });
+    setAtlas(makeSampleSnapshot());
     rerender(
       <ClosureFluentProvider>
         <SpatialMiniRadarCard
@@ -517,7 +527,7 @@ describe('Wave 8B Batch 8B.2: 写作页 × 总览页 × 大纲页 Atlas 空间�
 
     // 注入当前章空间异常
     act(() => {
-      useAppStore.setState({ atlasContinuityIssues: [issue] });
+      useAtlasEcosystemStore.setState({ atlasContinuityIssues: [issue] });
     });
     rerender(
       <ClosureFluentProvider>
@@ -562,7 +572,7 @@ describe('Wave 8B Batch 8B.2: 写作页 × 总览页 × 大纲页 Atlas 空间�
       overrideScope: 'sc-12',
     };
     act(() => {
-      useAppStore.setState({ atlasContinuityIssues: [sceneOnlyIssue] });
+      useAtlasEcosystemStore.setState({ atlasContinuityIssues: [sceneOnlyIssue] });
     });
     rerender(
       <ClosureFluentProvider>
@@ -579,11 +589,8 @@ describe('Wave 8B Batch 8B.2: 写作页 × 总览页 × 大纲页 Atlas 空间�
   // ── 3. 编辑器红线：TiptapEditor 默认正文 100% 零装饰 + 划词右键 + opt-in 开关 ──
   it('TiptapEditor：默认正文 100% 零下划线/底纹/悬浮按钮；划词右键「查看地点卡片」及 opt-in 开关可唤出 .closure-acrylic 轻卡', async () => {
     const focusWorldMap = vi.fn();
-    useAppStore.setState({
-      atlasSnapshot: makeSampleSnapshot(),
-      atlasSnapshotProjectPath: PROJECT_PATH,
-      focusWorldMap,
-    });
+    useAppStore.setState({ focusWorldMap });
+    setAtlas(makeSampleSnapshot());
 
     const { container } = render(
       <ClosureFluentProvider>
@@ -648,12 +655,8 @@ describe('Wave 8B Batch 8B.2: 写作页 × 总览页 × 大纲页 Atlas 空间�
   // ── 4. 总览页：MapTransitionPrecursorsBar + 世界图册快捷入口 + 已落图比例 ──
   it('OverviewPage & MapTransitionPrecursorsBar：少于2卷隐藏；>=2卷默认折叠1行，展开对比上卷→本卷舞台/战力阶层/换图契机并支持直跳世界图册', () => {
     const focusWorldMap = vi.fn();
-    useAppStore.setState({
-      activePage: 'overview',
-      atlasSnapshot: makeSampleSnapshot(),
-      atlasSnapshotProjectPath: PROJECT_PATH,
-      focusWorldMap,
-    });
+    useAppStore.setState({ activePage: 'overview', focusWorldMap });
+    setAtlas(makeSampleSnapshot());
 
     // < 2 卷时不渲染
     const singleRender = render(
@@ -732,12 +735,8 @@ describe('Wave 8B Batch 8B.2: 写作页 × 总览页 × 大纲页 Atlas 空间�
   // ── 5. 大纲页：PhaseCard / PhaseDetailPane / StoryUnitsSection / PhaseEpisodes / OutlineSandboxView ──
   it('大纲页：PhaseCard 地点微胶囊、PhaseDetailPane 折叠空间区、StoryUnit 路线跨度胶囊与「查看单元行进路线」、安全挂载章节地点且严保 .outline-ep-form 零 button', () => {
     const focusWorldMap = vi.fn();
-    useAppStore.setState({
-      activePage: 'outline',
-      atlasSnapshot: makeSampleSnapshot(),
-      atlasSnapshotProjectPath: PROJECT_PATH,
-      focusWorldMap,
-    });
+    useAppStore.setState({ activePage: 'outline', focusWorldMap });
+    setAtlas(makeSampleSnapshot());
 
     const phases = (useAppStore.getState().creativeFields.outline as { phases: OutlinePhase[] })
       .phases;
@@ -897,15 +896,15 @@ describe('Wave 8B Batch 8B.2: 写作页 × 总览页 × 大纲页 Atlas 空间�
     paneView.unmount();
 
     // 5d. OutlineSandboxView（在 OutlineEditor 默认沙盘视图内）：泳道路线胶囊 + [查看单元行进路线] + 单章地点芯片
-    focusWorldMap.mockClear();
-    useAppStore.setState({
+    useOutlineViewStore.setState({
       outlineView: {
         viewMode: 'sandbox',
         selectedPhaseId: 'phase-1',
         detailOpen: false,
-        inspectorTarget: null,
         draftsOpen: { characters: false, arc: false, pacing: false },
       },
+      viewMode: 'sandbox',
+      inspectorTarget: null,
       outlineViewHydratedPath: PROJECT_PATH,
     });
     render(
@@ -1009,8 +1008,7 @@ describe('Wave 8B Batch 8B.2: 写作页 × 总览页 × 大纲页 Atlas 空间�
       },
     };
 
-    // 全局先缓存作者全知基线快照
-    useAppStore.setState({
+    useAtlasEcosystemStore.setState({
       atlasSnapshot: authorSnapshot,
       atlasSnapshotProjectPath: PROJECT_PATH,
       atlasSnapshotViewpoint: 'author',
@@ -1049,7 +1047,7 @@ describe('Wave 8B Batch 8B.2: 写作页 × 总览页 × 大纲页 Atlas 空间�
     expect(toggle.textContent).not.toContain('暗影总坛');
 
     // 全局作者基线快照未被 reader 视角快照污染覆盖，而 reader 快照落在独立作用域缓存键下
-    const stateAfterReader = useAppStore.getState();
+    const stateAfterReader = useAtlasEcosystemStore.getState();
     expect(stateAfterReader.atlasSnapshot).toBe(authorSnapshot);
     expect(stateAfterReader.atlasSnapshot?.locationBindings[0]?.title).toBe('暗影总坛');
     const readerKey = buildAtlasSnapshotScopeKey(PROJECT_PATH, {
@@ -1086,12 +1084,14 @@ describe('Wave 8B Batch 8B.2: 写作页 × 总览页 × 大纲页 Atlas 空间�
       asOfChapterOrdinal: 12,
       viewpoint: 'author',
     });
-    expect(useAppStore.getState().atlasSnapshotsByScope[authorCh12Key]?.snapshot).toBe(
+    expect(useAtlasEcosystemStore.getState().atlasSnapshotsByScope[authorCh12Key]?.snapshot).toBe(
       chapterAuthorSnapshot,
     );
-    expect(useAppStore.getState().atlasSnapshotsByScope[readerKey]?.snapshot).toBe(readerSnapshot);
+    expect(useAtlasEcosystemStore.getState().atlasSnapshotsByScope[readerKey]?.snapshot).toBe(
+      readerSnapshot,
+    );
     // 全局作者基线快照仍保持原样（不被单章切片覆写）
-    expect(useAppStore.getState().atlasSnapshot).toBe(authorSnapshot);
+    expect(useAtlasEcosystemStore.getState().atlasSnapshot).toBe(authorSnapshot);
   });
 
   // ── 8. Minor-3：PhaseDetailPane 0 地图且无空间锚点/前兆数据时完全隐身 ──
@@ -1143,16 +1143,13 @@ describe('Wave 8B Batch 8B.2: 写作页 × 总览页 × 大纲页 Atlas 空间�
       );
 
     // 1. atlasSnapshot === null 且空分卷 -> 完全隐身
-    useAppStore.setState({ atlasSnapshot: null, atlasSnapshotProjectPath: null });
+    setAtlas(null);
     const v1 = renderPane(emptyPhase);
     expect(screen.queryByTestId('phase-pane-spatial-section')).toBeNull();
     v1.unmount();
 
     // 2. atlasSnapshot.hasAtlas === false 且空分卷 -> 完全隐身
-    useAppStore.setState({
-      atlasSnapshot: makeSampleSnapshot({ hasAtlas: false, maps: [], locationBindings: [] }),
-      atlasSnapshotProjectPath: PROJECT_PATH,
-    });
+    setAtlas(makeSampleSnapshot({ hasAtlas: false, maps: [], locationBindings: [] }));
     const v2 = renderPane(emptyPhase);
     expect(screen.queryByTestId('phase-pane-spatial-section')).toBeNull();
     v2.unmount();
@@ -1167,10 +1164,7 @@ describe('Wave 8B Batch 8B.2: 写作页 × 总览页 × 大纲页 Atlas 空间�
     v3.unmount();
 
     // 4. 项目存在地图（hasAtlas: true）即使当前分卷尚无锚点 -> 显示折叠行以便绑定
-    useAppStore.setState({
-      atlasSnapshot: makeSampleSnapshot({ hasAtlas: true }),
-      atlasSnapshotProjectPath: PROJECT_PATH,
-    });
+    setAtlas(makeSampleSnapshot({ hasAtlas: true }));
     const v4 = renderPane(emptyPhase);
     expect(screen.getByTestId('phase-pane-spatial-section')).toBeTruthy();
     v4.unmount();

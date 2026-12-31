@@ -10,6 +10,7 @@ import type {
 } from '@closure/shared-contracts';
 import { DeepCreativeView } from '../src/features/deep-creative/DeepCreativeView';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useDeepInquiryStore } from '../src/shared/store/deepInquiryStore';
 import { useModalStackStore } from '../src/shared/store/modalStackStore';
 import { translate } from '../src/shared/i18n/useI18n';
 import type { DeepInquiryRunSummaryWithArchive } from '../src/shared/api/deepInquiryApi';
@@ -30,6 +31,7 @@ if (typeof window !== 'undefined' && typeof window.ResizeObserver !== 'function'
 const PROJECT_A = '/proj/novel-alpha';
 const PROJECT_B = '/proj/novel-beta';
 const initialState = useAppStore.getState();
+const initialDiState = useDeepInquiryStore.getState();
 
 function makeRun(
   overrides: Partial<DeepInquiryRunSummaryWithArchive> = {},
@@ -90,6 +92,7 @@ describe('Deep Inquiry Archive, Run Card, Launcher & Project Isolation UX', () =
   beforeEach(() => {
     cleanup();
     useAppStore.setState(initialState, true);
+    useDeepInquiryStore.setState(initialDiState, true);
     useModalStackStore.setState({ entries: [] });
     runsStore = [];
     legacyActivities = [];
@@ -356,7 +359,7 @@ describe('Deep Inquiry Archive, Run Card, Launcher & Project Isolation UX', () =
         archivedAtMs: 1_700_000_123_000,
       }),
     ];
-    useAppStore.setState({ diWorkbenchMode: 'legacy' });
+    useDeepInquiryStore.setState({ diWorkbenchMode: 'legacy' });
 
     render(<DeepCreativeView onClose={vi.fn()} />);
 
@@ -369,29 +372,29 @@ describe('Deep Inquiry Archive, Run Card, Launcher & Project Isolation UX', () =
   it('clears diCurrentRunId and diCurrentDetail when archiving or deleting the currently open run', async () => {
     const run = makeRun({ runId: 'inq-open-1' });
     runsStore = [run];
-    useAppStore.setState({
+    useDeepInquiryStore.setState({
       diRuns: [run],
       diCurrentRunId: 'inq-open-1',
       diCurrentDetail: makeDetail(run),
     });
 
     await act(async () => {
-      await useAppStore.getState().diArchiveRun('inq-open-1');
+      await useDeepInquiryStore.getState().diArchiveRun('inq-open-1');
     });
-    expect(useAppStore.getState().diCurrentRunId).toBeNull();
-    expect(useAppStore.getState().diCurrentDetail).toBeNull();
+    expect(useDeepInquiryStore.getState().diCurrentRunId).toBeNull();
+    expect(useDeepInquiryStore.getState().diCurrentDetail).toBeNull();
 
     // Re-open and delete
-    useAppStore.setState({
+    useDeepInquiryStore.setState({
       diCurrentRunId: 'inq-open-1',
       diCurrentDetail: makeDetail(run),
     });
     await act(async () => {
-      await useAppStore.getState().diDeleteRun('inq-open-1');
+      await useDeepInquiryStore.getState().diDeleteRun('inq-open-1');
     });
-    expect(useAppStore.getState().diCurrentRunId).toBeNull();
-    expect(useAppStore.getState().diCurrentDetail).toBeNull();
-    expect(useAppStore.getState().diRuns.some((r) => r.runId === 'inq-open-1')).toBe(false);
+    expect(useDeepInquiryStore.getState().diCurrentRunId).toBeNull();
+    expect(useDeepInquiryStore.getState().diCurrentDetail).toBeNull();
+    expect(useDeepInquiryStore.getState().diRuns.some((r) => r.runId === 'inq-open-1')).toBe(false);
   });
 
   it('resets local workbench and launcher state cleanly when switching novel projects', async () => {

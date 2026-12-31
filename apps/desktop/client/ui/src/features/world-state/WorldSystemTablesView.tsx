@@ -1,9 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { LocationRegular, MapRegular } from '@fluentui/react-icons';
 import {
   applyCustomTableMutation,
-  evaluateSafeFormula,
   recommendCustomTableRenderMode,
   renderCustomTableInline,
   type CustomColumnDef,
@@ -11,10 +10,11 @@ import {
   type CustomTableOp,
   type CustomTableRow,
   type CustomWorldTableDef,
-  type LevelProgressValue,
 } from '@closure/shared-contracts';
 import type { AtlasSnapshotLocationBinding } from '../../shared/api/atlasEcosystem';
 import { useAppStore } from '../../shared/store/appStore';
+import { useAtlasEcosystemStore } from '../../shared/store/atlasEcosystemStore';
+import { useWorldStateStore } from '../../shared/store/worldStateStore';
 import type { WorldMapFocusTarget } from '../../shared/store/panelsSlice';
 import { useConfirmStore } from '../../shared/store/confirmStore';
 import { useToastStore } from '../../shared/store/toastStore';
@@ -24,8 +24,6 @@ import {
   Checkbox,
   FluentIcon,
   Input,
-  MessageBar,
-  MessageBarBody,
   Select,
   Switch,
   ToggleButton,
@@ -41,200 +39,26 @@ import {
   isBooleanEnumColumn,
   type QuickTablePresetKind,
 } from './WorldTableDesignerDialog';
-
-const TRIGGERS: readonly CustomTableInlineTrigger[] = [
-  'routine_delta',
-  'first_awakening_or_unlock',
-  'major_breakthrough_or_upgrade',
-  'structural_arc_boundary',
-];
-
-function isLevelProgressObj(val: unknown): val is LevelProgressValue {
-  return (
-    val !== null &&
-    typeof val === 'object' &&
-    !Array.isArray(val) &&
-    typeof (val as Record<string, unknown>).level === 'number' &&
-    typeof (val as Record<string, unknown>).exp === 'number'
-  );
-}
-
-function resolveNextLevelExpForDisplay(
-  col: CustomColumnDef,
-  level: number,
-  rowValues: Readonly<Record<string, unknown>>,
-  fallbackNextLevelExp?: number,
-): number | undefined {
-  if (col.maxLevel !== undefined && level >= col.maxLevel) return undefined;
-  if (col.levelThresholds && level >= 1 && level <= col.levelThresholds.length) {
-    return col.levelThresholds[level - 1];
-  }
-  if (col.expPerLevelFormula) {
-    try {
-      const computed = evaluateSafeFormula(col.expPerLevelFormula, { ...rowValues, level });
-      if (Number.isFinite(computed) && computed > 0) {
-        return computed;
-      }
-    } catch {
-      // Ignore transient formula error during schema/row edits and fall back safely.
-    }
-  }
-  return fallbackNextLevelExp;
-}
-
-function resolveLevelProgressDisplay(
-  col: CustomColumnDef,
-  row: CustomTableRow,
-  val: unknown,
-): LevelProgressValue {
-  if (isLevelProgressObj(val)) {
-    const nextLevelExp = resolveNextLevelExpForDisplay(
-      col,
-      val.level,
-      row.values,
-      val.nextLevelExp,
-    );
-    return {
-      level: val.level,
-      exp: val.exp,
-      ...(nextLevelExp !== undefined ? { nextLevelExp } : {}),
-    };
-  }
-  const refVal = col.levelColRef ? row.values[col.levelColRef] : undefined;
-  const level = typeof refVal === 'number' && Number.isFinite(refVal) ? Math.floor(refVal) : 1;
-  const exp = typeof val === 'number' && Number.isFinite(val) ? val : 0;
-  const nextLevelExp = resolveNextLevelExpForDisplay(col, level, row.values, undefined);
-  return {
-    level,
-    exp,
-    ...(nextLevelExp !== undefined ? { nextLevelExp } : {}),
-  };
-}
-
-function defaultCellForEditor(col: CustomColumnDef): unknown {
-  if (col.defaultValue !== undefined) return col.defaultValue;
-  if (isBooleanEnumColumn(col)) return 'false';
-  switch (col.type) {
-    case 'number':
-    case 'currency':
-    case 'cooldown_timer':
-      return col.min ?? 0;
-    case 'bounded_meter':
-      return col.max ?? col.min ?? 0;
-    case 'level_progress':
-      return col.levelColRef ? 0 : { level: 1, exp: 0, nextLevelExp: 100 };
-    case 'enum':
-      return col.enumValues?.[0] ?? '';
-    case 'tag_list':
-      return [];
-    case 'computed_formula':
-      return 0;
-    case 'text':
-    default:
-      return '';
-  }
-}
-
-function synthesizeDefaultSingletonRow(def: CustomWorldTableDef): CustomTableRow {
-  const values: Record<string, unknown> = {};
-  for (const col of def.columns) {
-    values[col.key] = defaultCellForEditor(col);
-  }
-  return { rowKey: 'main', values };
-}
-
-function formatAuditValue(val: unknown): string {
-  if (val === undefined) return '∅';
-  if (val === null) return 'null';
-  if (isLevelProgressObj(val)) {
-    return `Lv.${val.level}(${val.exp}${val.nextLevelExp !== undefined ? `/${val.nextLevelExp}` : ''})`;
-  }
-  if (Array.isArray(val)) return `[${val.join(', ')}]`;
-  if (typeof val === 'object') return JSON.stringify(val);
-  return String(val);
-}
-
-async function copyTextSafe(text: string): Promise<boolean> {
-  try {
-    if (!navigator.clipboard?.writeText) throw new Error('clipboard-unavailable');
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch (err) {
-    console.warn('WorldSystemTablesView: clipboard write failed', err);
-    return false;
-  }
-}
-
-type SystemTableViewMode = 'table' | 'by-location';
-
-interface ProjectedMapMetricState {
-  tableId: string;
-  metricColumn: string;
-  metricLabel: string;
-  groupKey: string;
-}
-
-interface LocationGroupBucket {
-  groupKey: string;
-  title: string;
-  mapped: boolean;
-  unassigned: boolean;
-  binding: AtlasSnapshotLocationBinding | null;
-  cardId: string | null;
-  rows: CustomTableRow[];
-}
-
-const NUMERIC_METRIC_TYPES = new Set<CustomColumnDef['type']>([
-  'number',
-  'currency',
-  'bounded_meter',
-  'computed_formula',
-  'level_progress',
-  'cooldown_timer',
-]);
-
-function resolvePrimaryMetricColumn(def: CustomWorldTableDef): CustomColumnDef | null {
-  const configuredKey = def.spatialBinding?.primaryMetricKey;
-  if (configuredKey) {
-    const found = def.columns.find((c) => c.key === configuredKey);
-    if (found) return found;
-  }
-  const locKey = def.spatialBinding?.locationColumnKey;
-  const numeric = def.columns.find((c) => c.key !== locKey && NUMERIC_METRIC_TYPES.has(c.type));
-  if (numeric) return numeric;
-  return def.columns.find((c) => c.key !== locKey) ?? def.columns[0] ?? null;
-}
-
-function resolveDisplayMetricColumns(
-  def: CustomWorldTableDef,
-  primaryCol: CustomColumnDef | null,
-): CustomColumnDef[] {
-  const locKey = def.spatialBinding?.locationColumnKey;
-  const overlayKeys = def.spatialBinding?.overlayColumnKeys;
-  const list: CustomColumnDef[] = [];
-  const seen = new Set<string>();
-  if (primaryCol) {
-    list.push(primaryCol);
-    seen.add(primaryCol.key);
-  }
-  if (overlayKeys && overlayKeys.length > 0) {
-    for (const key of overlayKeys) {
-      if (seen.has(key)) continue;
-      const col = def.columns.find((c) => c.key === key);
-      if (col) {
-        list.push(col);
-        seen.add(col.key);
-      }
-    }
-    return list;
-  }
-  for (const col of def.columns) {
-    if (col.key === locKey || seen.has(col.key)) continue;
-    list.push(col);
-    seen.add(col.key);
-  }
-  return list;
-}
+import { AlertBanner } from '../../shared/components/feedback';
+import {
+  CompactSystemDataTable,
+  dedupeRenderedInlineUnits,
+  resolveLegacyRowCardMeta,
+  sanitizeInlineDefUnits,
+} from './tables/CompactSystemDataTable';
+import {
+  TRIGGERS,
+  copyTextSafe,
+  defaultCellForEditor,
+  formatAuditValue,
+  resolveDisplayMetricColumns,
+  resolveLevelProgressDisplay,
+  resolvePrimaryMetricColumn,
+  synthesizeDefaultSingletonRow,
+  type LocationGroupBucket,
+  type ProjectedMapMetricState,
+  type SystemTableViewMode,
+} from './tables/worldSystemTableHelpers';
 
 export function WorldSystemTablesView(props: {
   t: Translate;
@@ -243,6 +67,8 @@ export function WorldSystemTablesView(props: {
   externalCreateTrigger?: number;
   isSandboxShowcase?: boolean;
   hideSandboxBanner?: boolean;
+  headerExtra?: ReactNode;
+  embeddedInWorkbench?: boolean;
   locale?: string;
 }) {
   const {
@@ -252,6 +78,8 @@ export function WorldSystemTablesView(props: {
     externalCreateTrigger = 0,
     isSandboxShowcase,
     hideSandboxBanner = false,
+    headerExtra,
+    embeddedInWorkbench = false,
     locale,
   } = props;
   const showToast = useToastStore((s) => s.showToast);
@@ -278,14 +106,7 @@ export function WorldSystemTablesView(props: {
     upsertWorldCustomTable,
     mutateWorldCustomTable,
     deleteWorldCustomTable,
-    currentProject,
-    resolvedLocale,
-    activePage,
-    assetCards,
-    creativeBrief,
-    atlasSnapshot,
-    focusWorldMap,
-  } = useAppStore(
+  } = useWorldStateStore(
     useShallow((s) => ({
       tables: s.worldCustomTables,
       radar: s.worldCustomTablesRadar,
@@ -308,15 +129,18 @@ export function WorldSystemTablesView(props: {
       upsertWorldCustomTable: s.upsertWorldCustomTable,
       mutateWorldCustomTable: s.mutateWorldCustomTable,
       deleteWorldCustomTable: s.deleteWorldCustomTable,
+    })),
+  );
+  const { currentProject, resolvedLocale, assetCards, creativeBrief, focusWorldMap } = useAppStore(
+    useShallow((s) => ({
       currentProject: s.currentProject,
       resolvedLocale: s.resolvedLocale,
-      activePage: s.activePage,
       assetCards: s.creativeFields.asset_cards,
       creativeBrief: s.creativeFields.creative_brief as { genre_tags?: unknown } | undefined,
-      atlasSnapshot: s.atlasSnapshot,
       focusWorldMap: s.focusWorldMap,
     })),
   );
+  const atlasSnapshot = useAtlasEcosystemStore((s) => s.atlasSnapshot);
   const activeLocale = locale ?? resolvedLocale;
   const sandboxReadonly = isSandboxShowcase ?? isSandboxShowcaseMeta(currentProject);
   const projectGenreTags = useMemo(
@@ -476,22 +300,23 @@ export function WorldSystemTablesView(props: {
     }
     if (dryRunResult && dryRunResult.def.tableId === activeDef.tableId && dryRunResult.ok) {
       return {
-        full: dryRunResult.renderedFull,
-        compact: dryRunResult.renderedCompact,
+        full: dedupeRenderedInlineUnits(dryRunResult.renderedFull, activeDef),
+        compact: dedupeRenderedInlineUnits(dryRunResult.renderedCompact, activeDef),
         recommended: dryRunResult.renderRecommendation,
       };
     }
     let full = '';
     let compact = '';
     try {
+      const previewDef = sanitizeInlineDefUnits(activeDef);
       full = renderCustomTableInline(
-        activeDef,
+        previewDef,
         draftProjection.workingRows,
         draftProjection.baseRows,
         'full',
       );
       compact = renderCustomTableInline(
-        activeDef,
+        previewDef,
         draftProjection.workingRows,
         draftProjection.baseRows,
         'compact',
@@ -642,7 +467,7 @@ export function WorldSystemTablesView(props: {
     focusWorldMap(currentProject.path, metricFocus, {
       ...(asOfT !== null ? { asOfStoryTime: asOfT } : {}),
       returnOrigin: {
-        page: activePage,
+        page: useAppStore.getState().activePage,
         label: t('worldState.title'),
         contextId: activeDef.tableId,
       },
@@ -651,6 +476,7 @@ export function WorldSystemTablesView(props: {
 
   const handleLocateGroupOnMap = (group: LocationGroupBucket) => {
     if (!currentProject?.path) return;
+    const returnPage = useAppStore.getState().activePage;
     if (group.binding?.locationId) {
       focusWorldMap(
         currentProject.path,
@@ -661,7 +487,7 @@ export function WorldSystemTablesView(props: {
         },
         {
           ...(asOfT !== null ? { asOfStoryTime: asOfT } : {}),
-          returnOrigin: { page: activePage, label: t('worldState.title') },
+          returnOrigin: { page: returnPage, label: t('worldState.title') },
         },
       );
       return;
@@ -676,7 +502,7 @@ export function WorldSystemTablesView(props: {
         },
         {
           ...(asOfT !== null ? { asOfStoryTime: asOfT } : {}),
-          returnOrigin: { page: activePage, label: t('worldState.title') },
+          returnOrigin: { page: returnPage, label: t('worldState.title') },
         },
       );
       return;
@@ -687,7 +513,7 @@ export function WorldSystemTablesView(props: {
         { kind: 'location-card', assetCardId: group.cardId },
         {
           ...(asOfT !== null ? { asOfStoryTime: asOfT } : {}),
-          returnOrigin: { page: activePage, label: t('worldState.title') },
+          returnOrigin: { page: returnPage, label: t('worldState.title') },
         },
       );
     }
@@ -830,7 +656,7 @@ export function WorldSystemTablesView(props: {
         >
           <span className="world-sys-computed-val">
             {val !== undefined && val !== null ? String(val) : '—'}
-            {col.unit ? ` ${col.unit}` : ''}
+            {col.unit ?? ''}
           </span>
           <span className="world-sys-badge world-sys-badge--formula">
             {t('worldState.systemTables.editor.computedAutoBadge')}
@@ -1161,56 +987,69 @@ export function WorldSystemTablesView(props: {
       <div className="world-sys-workspace">
         {/* Table selector & schema actions */}
         <div className="world-sys-topbar">
-          <Select
-            size="small"
-            className="world-sys-table-select"
-            aria-label={t('worldState.systemTables.selectTableLabel')}
-            value={selectedTableId ?? ''}
-            onChange={(e) => selectCustomWorldTable(e.target.value || null)}
-            data-testid="world-sys-table-select"
-          >
-            {tables.map((item) => (
-              <option key={item.tableId} value={item.tableId}>
-                {item.def.name} ({t(`worldState.systemTables.modes.${item.def.mode}`)})
-              </option>
-            ))}
-          </Select>
-          <div className="world-sys-topbar-actions">
-            <Button
+          {embeddedInWorkbench && activeDef ? (
+            <div className="ws-sys-embedded-head">
+              <span className="ws-sys-embedded-title">{activeDef.name}</span>
+              <Badge shape="rounded" appearance="tint" color="informative" size="small">
+                {t(`worldState.systemTables.modes.${activeDef.mode}`)}
+              </Badge>
+            </div>
+          ) : (
+            <Select
               size="small"
-              appearance="subtle"
-              icon={<FluentIcon name="add" />}
-              aria-label={t('worldState.systemTables.createTable')}
-              aria-disabled={sandboxReadonly || undefined}
-              title={t('worldState.systemTables.createTable')}
-              onClick={() => openCreateDesigner(null)}
-              data-testid="world-sys-create-btn"
-            />
+              className="world-sys-table-select"
+              aria-label={t('worldState.systemTables.selectTableLabel')}
+              value={selectedTableId ?? ''}
+              onChange={(e) => selectCustomWorldTable(e.target.value || null)}
+              data-testid="world-sys-table-select"
+            >
+              {tables.map((item) => (
+                <option key={item.tableId} value={item.tableId}>
+                  {item.def.name} ({t(`worldState.systemTables.modes.${item.def.mode}`)})
+                </option>
+              ))}
+            </Select>
+          )}
+          <div className="world-sys-topbar-actions">
+            {headerExtra}
+            {(!embeddedInWorkbench || !sandboxReadonly) && (
+              <Button
+                size="small"
+                appearance="subtle"
+                icon={<FluentIcon name="add" />}
+                aria-label={t('worldState.systemTables.createTable')}
+                aria-disabled={sandboxReadonly || undefined}
+                title={t('worldState.systemTables.createTable')}
+                onClick={() => openCreateDesigner(null)}
+                data-testid="world-sys-create-btn"
+              />
+            )}
+            {activeDef && (!embeddedInWorkbench || !sandboxReadonly) && (
+              <Button
+                size="small"
+                appearance="subtle"
+                icon={<FluentIcon name="edit" />}
+                aria-label={t('worldState.systemTables.editTableSchema')}
+                aria-disabled={sandboxReadonly || undefined}
+                title={t('worldState.systemTables.editTableSchema')}
+                onClick={() => openEditDesigner(activeDef)}
+                data-testid="world-sys-edit-schema-btn"
+              />
+            )}
             {activeDef && (
-              <>
-                <Button
-                  size="small"
-                  appearance="subtle"
-                  icon={<FluentIcon name="edit" />}
-                  aria-label={t('worldState.systemTables.editTableSchema')}
-                  aria-disabled={sandboxReadonly || undefined}
-                  title={t('worldState.systemTables.editTableSchema')}
-                  onClick={() => openEditDesigner(activeDef)}
-                  data-testid="world-sys-edit-schema-btn"
-                />
-                <Button
-                  size="small"
-                  appearance="subtle"
-                  icon={<FluentIcon name="delete" />}
-                  aria-label={t('worldState.systemTables.deleteTable')}
-                  aria-disabled={sandboxReadonly || undefined}
-                  title={t('worldState.systemTables.deleteTable')}
-                  onClick={() => {
-                    void handleDeleteTable();
-                  }}
-                  data-testid="world-sys-delete-btn"
-                />
-              </>
+              <Button
+                size="small"
+                appearance="subtle"
+                icon={<FluentIcon name="delete" />}
+                aria-label={t('worldState.systemTables.deleteTable')}
+                aria-disabled={sandboxReadonly || undefined}
+                disabledFocusable={sandboxReadonly || undefined}
+                title={t('worldState.systemTables.deleteTable')}
+                onClick={() => {
+                  void handleDeleteTable();
+                }}
+                data-testid="world-sys-delete-btn"
+              />
             )}
           </div>
         </div>
@@ -1500,15 +1339,20 @@ export function WorldSystemTablesView(props: {
               </div>
             ) : (
               /* Interactive Data Editor */
-              <div className="world-sys-card" data-testid="world-sys-data-editor">
-                <div className="world-sys-section-head">
-                  <span className="world-sys-section-title">
-                    {t('worldState.systemTables.editor.dataSection')} · {activeDef.name}
-                  </span>
-                  <span className="world-sys-badge">
-                    {t(`worldState.systemTables.modes.${activeDef.mode}`)}
-                  </span>
-                </div>
+              <div
+                className={`world-sys-card${embeddedInWorkbench && activeDef.mode === 'multi_row' && readOnlyEditor ? ' world-sys-card--compact-embed' : ''}`}
+                data-testid="world-sys-data-editor"
+              >
+                {!(embeddedInWorkbench && activeDef.mode === 'multi_row') && (
+                  <div className="world-sys-section-head">
+                    <span className="world-sys-section-title">
+                      {t('worldState.systemTables.editor.dataSection')} · {activeDef.name}
+                    </span>
+                    <span className="world-sys-badge">
+                      {t(`worldState.systemTables.modes.${activeDef.mode}`)}
+                    </span>
+                  </div>
+                )}
 
                 {activeDef.mode === 'singleton_kv' && (
                   <div className="world-sys-kv-list">
@@ -1556,66 +1400,59 @@ export function WorldSystemTablesView(props: {
                         </Button>
                       </div>
                     )}
-                    {draftProjection.workingRows.map((row) => {
-                      const isInternalRowId = /^(loc|char|subj|node|item|faction|org)[-_]/i.test(
-                        row.rowKey,
-                      );
-                      const nameCol = activeDef.columns.find((c) => {
-                        const raw = row.values[c.key];
-                        if (typeof raw !== 'string') return false;
-                        const trimmed = raw.trim();
-                        if (!trimmed || trimmed === row.rowKey) return false;
-                        return (
-                          /(name|title|label|place|location|地标|地点|名称)/i.test(
-                            `${c.key} ${c.label}`,
-                          ) || !/^(loc|char|subj|node)[-_]/i.test(trimmed)
+                    {embeddedInWorkbench ? (
+                      <CompactSystemDataTable
+                        def={activeDef}
+                        rows={draftProjection.workingRows}
+                        readOnly={readOnlyEditor}
+                        mutating={mutating}
+                        onRemoveRow={(rowKey) => enqueueOp({ op: 'remove_row', rowKey })}
+                        renderCellEditor={renderCellEditor}
+                        t={t}
+                      />
+                    ) : (
+                      draftProjection.workingRows.map((row) => {
+                        const { displayRowTitle, visibleColumns } = resolveLegacyRowCardMeta(
+                          activeDef,
+                          row,
+                          readOnlyEditor,
                         );
-                      });
-                      const displayRowTitle =
-                        isInternalRowId && nameCol && typeof row.values[nameCol.key] === 'string'
-                          ? String(row.values[nameCol.key]).trim()
-                          : row.rowKey;
-                      const visibleColumns = readOnlyEditor
-                        ? activeDef.columns.filter((col) => {
-                            const raw = row.values[col.key];
-                            if (typeof raw === 'string' && raw === row.rowKey && isInternalRowId)
-                              return false;
-                            return true;
-                          })
-                        : activeDef.columns;
-                      return (
-                        <div
-                          key={row.rowKey}
-                          className="world-sys-row-card"
-                          data-testid={`world-sys-row-${row.rowKey}`}
-                        >
-                          <div className="world-sys-row-head">
-                            <span className="world-sys-row-key" title={row.rowKey}>
-                              {displayRowTitle}
-                            </span>
-                            {!readOnlyEditor && (
-                              <Button
-                                size="small"
-                                appearance="subtle"
-                                icon={<FluentIcon name="delete" />}
-                                aria-label={t('worldState.systemTables.editor.removeRow')}
-                                onClick={() => enqueueOp({ op: 'remove_row', rowKey: row.rowKey })}
-                              />
-                            )}
-                          </div>
-                          <div className="world-sys-kv-list">
-                            {visibleColumns.map((col) => (
-                              <div key={col.key} className="world-sys-kv-row">
-                                <span className="world-sys-kv-label">{col.label}</span>
-                                <div className="world-sys-kv-control">
-                                  {renderCellEditor(row, col, readOnlyEditor || mutating)}
+                        return (
+                          <div
+                            key={row.rowKey}
+                            className="world-sys-row-card"
+                            data-testid={`world-sys-row-${row.rowKey}`}
+                          >
+                            <div className="world-sys-row-head">
+                              <span className="world-sys-row-key" title={row.rowKey}>
+                                {displayRowTitle}
+                              </span>
+                              {!readOnlyEditor && (
+                                <Button
+                                  size="small"
+                                  appearance="subtle"
+                                  icon={<FluentIcon name="delete" />}
+                                  aria-label={t('worldState.systemTables.editor.removeRow')}
+                                  onClick={() =>
+                                    enqueueOp({ op: 'remove_row', rowKey: row.rowKey })
+                                  }
+                                />
+                              )}
+                            </div>
+                            <div className="world-sys-kv-list">
+                              {visibleColumns.map((col) => (
+                                <div key={col.key} className="world-sys-kv-row">
+                                  <span className="world-sys-kv-label">{col.label}</span>
+                                  <div className="world-sys-kv-control">
+                                    {renderCellEditor(row, col, readOnlyEditor || mutating)}
+                                  </div>
                                 </div>
-                              </div>
-                            ))}
+                              ))}
+                            </div>
                           </div>
-                        </div>
-                      );
-                    })}
+                        );
+                      })
+                    )}
                   </div>
                 )}
 
@@ -1987,13 +1824,13 @@ export function WorldSystemTablesView(props: {
       aria-labelledby={labelledBy}
     >
       {sandboxReadonly && !hideSandboxBanner && (
-        <MessageBar
+        <AlertBanner
           intent="info"
           className="world-error-strip"
           data-testid="world-sys-sandbox-readonly-banner"
         >
-          <MessageBarBody>{t('worldState.tables.sandboxReadonlyBanner')}</MessageBarBody>
-        </MessageBar>
+          {t('worldState.tables.sandboxReadonlyBanner')}
+        </AlertBanner>
       )}
       {renderBodyContent()}
       <WorldTableDesignerDialog

@@ -5,6 +5,7 @@ import { Badge, Button, FluentIcon, makeStyles } from '../../shared/components/f
 import { useVisualHostHydration } from '../../shared/hooks/useVisualHostHydration';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
+import { useVisualStudioStore } from '../../shared/store/visualStudioStore';
 import {
   STORAGE_KEYS,
   readTypedJsonStorage,
@@ -62,13 +63,13 @@ export interface OverviewCoverStudioTriggerProps {
  */
 export function OverviewCoverStudioTrigger({ hasCover }: OverviewCoverStudioTriggerProps) {
   useVisualHostHydration();
-  const { resolvedLocale, setVisualActiveStudioTab, setActivePage } = useAppStore(
+  const { resolvedLocale, setActivePage } = useAppStore(
     useShallow((s) => ({
       resolvedLocale: s.resolvedLocale,
-      setVisualActiveStudioTab: s.setVisualActiveStudioTab,
       setActivePage: s.setActivePage,
     })),
   );
+  const setVisualActiveStudioTab = useVisualStudioStore((s) => s.setVisualActiveStudioTab);
   const { t } = useI18n(resolvedLocale);
 
   return (
@@ -113,22 +114,24 @@ export function OverviewCoverDirectorBanner({
 }: OverviewCoverDirectorBannerProps) {
   const styles = useStyles();
   useVisualHostHydration({ projectId: projectId ?? null });
+  const { resolvedLocale, setActivePage } = useAppStore(
+    useShallow((s) => ({
+      resolvedLocale: s.resolvedLocale,
+      setActivePage: s.setActivePage,
+    })),
+  );
   const {
-    resolvedLocale,
     visualDirectorPlan,
     visualDirectorPolicy,
     visualStylePacks,
     setVisualActiveStudioTab,
-    setActivePage,
     dismissVisualDirectorCandidate,
-  } = useAppStore(
+  } = useVisualStudioStore(
     useShallow((s) => ({
-      resolvedLocale: s.resolvedLocale,
       visualDirectorPlan: s.visualDirectorPlan,
       visualDirectorPolicy: s.visualDirectorPolicy,
       visualStylePacks: s.visualStylePacks,
       setVisualActiveStudioTab: s.setVisualActiveStudioTab,
-      setActivePage: s.setActivePage,
       dismissVisualDirectorCandidate: s.dismissVisualDirectorCandidate,
     })),
   );
@@ -268,7 +271,7 @@ export function OverviewCoverDirectorBanner({
       <div className="overview-cover-director__actions">
         <Button
           size="small"
-          appearance="primary"
+          appearance="secondary"
           icon={<FluentIcon name="image" />}
           data-testid="overview-cover-director-open-btn"
           onClick={handleOpenCoverStudio}

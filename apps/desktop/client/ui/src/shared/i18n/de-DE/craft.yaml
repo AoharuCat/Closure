@@ -280,8 +280,8 @@ craft:
         custom: Projekt- & eigene Skills
       displayNames:
         screenwritingCraft: Drehbuchhandwerk & 3-Szenen-Schwenk
-        openingThreeChaptersOptimizer: Auftakt-3-Kapitel-Optimierer
-        writersRoomRevisionCoach: Writers’-Room-Revisionscoach
+        openingThreeChaptersOptimizer: Auftakt-Check (3 Kapitel)
+        writersRoomRevisionCoach: Mehrperspektiven-Coach
         antiCollapseGuardrailsMethod: Langform-Stabilitätsleitplanken
         characterArchitect: Figurenarchitektur & Profiltiefe
         desireEmotionMethod: Begehren & Emotionsspannung
@@ -301,15 +301,15 @@ craft:
         coldStartBackbone: "Kaltstart: Schnelles Handlungsgerüst"
         coldStartLightweight: "Kaltstart: Leichtgewichtiger Sofortentwurf"
       descriptions:
-        screenwritingCraft: Entwirf spannungsgeladene Szenen mit Polaritätswechseln, Subtext-Blocking und 3-Szenarien-Tests.
+        screenwritingCraft: "Spannungsstarke Szenen mit Wendungen, Subtext und Mehrwinkel-Tests entwerfen."
         openingThreeChaptersOptimizer: Prüfe Kapitel 1–3 nach Verlagsstandards auf Hooks, Payoffs und Schauplatzwechsel.
-        writersRoomRevisionCoach: Simuliere eine Writers’-Room-Runde zur Diagnose flacher Entwürfe und präzisen Überarbeitung.
+        writersRoomRevisionCoach: Flache oder stockende Entwürfe aus mehreren Leser- und Lektorenwinkeln prüfen und gezielt überarbeiten.
         antiCollapseGuardrailsMethod: Setze klare Grenzen, rationale Gegenspieler, Machtobergrenzen und Anti-Kollaps-Leitplanken für Langserien.
         characterArchitect: Baue Hauptfiguren und Ensembles mit Begehrensketten, inneren Defiziten, Eigeninteressen und Beziehungsdruck.
         desireEmotionMethod: Gliedere äußere Ziele, innere Bedürfnisse und emotionale Steigerungskurven über Szenen hinweg.
         fourCausesMethod: Prüfe die Zwangsläufigkeit der Handlung anhand von Stoff-, Form-, Wirk- und Zweckursache.
         informationGapMethod: Steuere Wissensasymmetrien zwischen Leserschaft und Figuren für präzise Spannung und Wendungen.
-        sixStepMethod: Treibe Langform-Entwicklung über sechs Phasen aus Eskalation, Krisen und Payoff-Schleifen voran.
+        sixStepMethod: Langformen in sechs steigenden Phasen mit Krisen und Auflösungen steuern.
         worldSystemArchitect: Entwirf schlüssige Weltregeln, Fraktionsinteressen und nachverfolgbare System- bzw. Wertetabellen.
         characterNaming: Erzeuge unverwechselbare, epochengerechte Namen passend zu Herkunft, Rolle und Klangrhythmus.
         narrativeDepthArchitect: Steigere Subtext-Dichte, Motivechos und vielschichtige dramatische Resonanz in Schlüsselszenen.
@@ -442,6 +442,14 @@ craft:
       preWriteReadiness: Startbereitschafts-Check
       cognitionGraph: Figuren-Wissensperspektive
       independentAgenda: eigenständige Agenda
+      voiceAnchorFields: "Rollentag, Sprachmerkmal und Einzeilen-Anker"
+      roleTag: "Rollentag"
+      speechTic: "Sprachmerkmal"
+      oneLineAnchor: "Einzeilen-Anker"
+      npcAutonomy: "Eigenständigkeit von Nebenfiguren"
+      dramaticMisalignment: "dramatische Fehlstellung"
+      antiDeusExMachinaAndSanderson: "Regeln gegen Deus ex Machina und für Fähigkeitskosten"
+      cadenceChapters: "Rhythmusintervall (Kapitel)"
       syncIntoStoryFiles: und synchronisiert direkt in die Werkdateien
       storyUnits: Handlungseinheiten
       settingArchive: zugehöriges Kodex-Archiv
@@ -465,7 +473,7 @@ craft:
       savedToast: Projekt-Skill „{slug}“ kristallisiert
       saveFailedGeneric: Skill konnte nicht kristallisiert werden. Bitte Eingaben prüfen und erneut versuchen.
       successTitle: "Projekt-Skill gespeichert: {slug}"
-      savedPathLabel: "Gespeichert unter:"
+      savedPathLabel: "Speicherpfad:"
       descriptionTruncatedHint: "Hinweis: Die Kurzbeschreibung war zu lang und wurde automatisch gekürzt."
       securityWarningsTitle: Gespeichert mit Sicherheitshinweisen
       securityBlockedTitle: Vom Sicherheitsscanner blockiert (nicht gespeichert)
@@ -496,7 +504,7 @@ craft:
       fieldProduces: Ergebnisart (optional)
       fieldProducesPlaceholder: z. B. scene-drama, information-gap
       fieldSourceSummary: Erfahrungsquelle (optional)
-      fieldSourceSummaryPlaceholder: z. B. Überarbeitung Kap. 12 & Lückenbaum Runde 3
+      fieldSourceSummaryPlaceholder: "z. B. Rückblick Kapitel 12 & Lückenprüfung Runde 3"
       fieldOverwrite: Vorhandenen gleichnamigen Projekt-Skill überschreiben
       createAnother: Weiteren Skill anlegen
       cancelBtn: Abbrechen
@@ -872,6 +880,19 @@ materials:
     mappingAbsent: "Noch keine kalibrierte Absatz-zu-Zeitachse-Zuordnung"
     transcriptDigest: "Untertitel-Prüfsumme: {hash}"
     modalityBoundaryNote: "Kontaktbögen dienen nur der groben Übersicht und Frame-Analysen erfassen nur ausgewählte Clips; Musik, Raumklang und Stimmfärbung werden ohne aktivierte Spracherkennung nicht analysiert."
+  transcribe:
+    action: Audio transkribieren (Whisper)
+    running: Transkribiere…
+    hint: Wandelt Audio oder Video mit lokalem oder eingerichtetem Whisper in Text und Untertitel um
+    noProject: Öffnen Sie zuerst ein Projekt, bevor Sie Medien transkribieren
+    successToast: "Transkription abgeschlossen: {chars} Zeichen ({cues} Untertitel)"
+    summaryTitle: Transkription fertig ({chars} Zeichen · {cues} Untertitel)
+    provider: "Dienst: {provider}"
+    srtPath: "Untertiteldatei: {path}"
+    truncated: Ergebnis ist lang; nur der Anfang wird als Vorschau gezeigt
+    envMissingHint: Whisper ist lokal noch nicht eingerichtet oder der Dienst ist derzeit nicht erreichbar. Prüfen Sie die Einstellungen und versuchen Sie es erneut.
+    failed: "Transkription fehlgeschlagen: {message}"
+    emptyOutput: Transkription abgeschlossen, aber keine verwertbare Sprache erkannt.
 
 # ── kbIndex ──
 kbIndex:
@@ -893,7 +914,7 @@ kbIndex:
   count: "Einträge"
   projectAssets: "Medien (Bilder)"
   assetCards: "Setting-Karten"
-  settingMd: "Setting-Prosa (settings/*.md)"
+  settingMd: "Setting-Prosadokumente"
   chapterChunks: "Kapitelabschnitte"
   chapterSummaries: "Kapitelzusammenfassungen"
   pending: "Offene Vektoren"
@@ -907,11 +928,11 @@ kbIndex:
   degradedMixed: "Bestehende Vektoren stammen aus {n} verschiedenen Modellversionen (gemischte Vektorräume) – vollständiger Neuaufbau nötig."
   degradedAction: "Prüfe das aktive Retrieval-Backend und baue den Index neu auf. Modell bei Bedarf vorher laden oder verbinden."
   # ── Rebuild buttons ──
-  rebuildCraft: "Craft KB neu bauen"
+  rebuildCraft: "Schreibtechnik-Wissensdatenbank neu aufbauen"
   rebuildStory: "Setting-Index neu bauen"
   rebuilding: "Wird neu gebaut…"
   # ── Toasts ──
-  rebuildCraftSuccess: "Craft KB neu aufgebaut – {n} Einträge."
+  rebuildCraftSuccess: "Schreibtechnik-Wissensdatenbank neu aufgebaut – {n} Einträge."
   rebuildStorySuccess: "Setting-Index neu aufgebaut – {n} Einträge."
   indexedSuccess: "Setting-Kartenindex bereit – {n} Karten."
   indexedError: "Fehler beim Setting-Kartenindex: {reason}"
@@ -965,7 +986,7 @@ sourceUpdates:
   selectSource: "Quelle zur Ansicht auswählen"
   sourceUnavailable: "Aktueller Text nicht verifizierbar. Keine Aktualisierung gestartet."
   diagnosticsReadOnly: "Diagnosen werden separat eingesehen und durch diese Aktion nicht neu erzeugt."
-  actionIdentity: "Ursprungsvorgang: {id}"
+  actionIdentity: "Aufgaben-ID: {id}"
   scopeCount: "{n} Quelle(n)"
   scopeLabelsNote: "Aktuelle Kapitelnummern und -titel dienen nur der Navigation; ursprüngliche Aufgabenquellen bleiben unverändert."
   unmappedChapter: "Ursprungskapitel (aktuell nicht zuordenbar)"
@@ -985,9 +1006,33 @@ sourceUpdates:
   absentReceipt: "Nur protokollierte Phasen werden gelistet. Fehlt eine Phase, heißt das nicht, dass sie nicht ausgeführt wurde."
   noStageReceipt: "Noch keine Phasenquittung vorhanden; Ausführungsergebnis unbestätigt."
   resultDetail: "Phasendetails"
+  technicalDetails: "Technische Details"
+  rawReference: "Vollständige ID: {id}"
+  detailCodes:
+    materialBytesChanged: "Projektquelldateien wurden während der Aktualisierung geändert. Klicken Sie auf „Offene Phasen fortsetzen“, um erneut zu synchronisieren."
+    materialStale: "Projektquelldateien oder Einstellungen haben sich während der Ausführung geändert; dieses Ergebnis ist veraltet. Aktualisieren Sie die Ansicht und klicken Sie auf „Offene Phasen fortsetzen“."
+    materialUnavailable: "Benötigter Kapiteltext oder Quelldateien konnten nicht gelesen oder geprüft werden. Prüfen Sie, ob die Dateien vorhanden und nicht gesperrt sind, und versuchen Sie es erneut."
+    temperatureUnsupported: "Das gewählte Modell unterstützt keinen benutzerdefinierten Temperaturwert. Passen Sie die Modelleinstellungen an oder wechseln Sie das Modell."
+    runtimeBusy: "Der Modellkanal ist derzeit ausgelastet. Warten Sie kurz und versuchen Sie es über „Offene Phasen fortsetzen“ erneut."
+    providerUnavailable: "Der lokale oder externe Modelldienst ist derzeit nicht erreichbar. Prüfen Sie Modelleinstellungen und Verbindung."
+    capabilityUnsupported: "Der ausgewählte Modellkanal unterstützt einen für diese Aktualisierung nötigen Parameter oder eine Funktion nicht. Passen Sie die Einstellungen an oder wechseln Sie zu einem kompatiblen Modell."
+    runtimeError: "Der Modellkanal hat einen Fehler gemeldet. Prüfen Sie die Modelleinstellungen und klicken Sie auf „Ergebnis prüfen“ oder „Offene Phasen fortsetzen“."
+    hostPortUnavailable: "Ein Hintergrunddienst der App ist noch nicht bereit. Versuchen Sie es kurz darauf erneut oder starten Sie die App neu."
+    checkpointMismatch: "Der Kapitelaufgaben-Eintrag passt nicht zum aktuellen Projektstand. Klicken Sie zuerst auf „Ergebnis prüfen“, bevor Sie eine neue Aktualisierung starten."
+    stageCheckFailed: "Diese Phase hat die Quellprüfung nicht bestanden. Klicken Sie auf „Ergebnis prüfen“ oder „Offene Phasen fortsetzen“."
+    timeout: "Zeitüberschreitung in dieser Phase. Warten Sie kurz und klicken Sie auf „Ergebnis prüfen“ oder „Offene Phasen fortsetzen“."
+    aborted: "Diese Phase wurde unterbrochen. Klicken Sie auf „Ergebnis prüfen“ oder „Offene Phasen fortsetzen“, um fortzufahren."
+    genericCode: "Bei dieser Phase ist ein Problem aufgetreten. Klicken Sie auf „Ergebnis prüfen“ oder „Offene Phasen fortsetzen“."
+    sourceDrift: "Kapiteltext oder Einstellungen wurden vor dem Start geändert, daher wurde diese Aufgabe nicht gestartet. Aktualisieren Sie und versuchen Sie es erneut."
+    axisOutcomesIncomplete: "Einige Bereiche wurden nicht vollständig geprüft oder extrahiert. Klicken Sie auf „Offene Phasen fortsetzen“, um es erneut zu versuchen."
+    noPublishedGeneration: "Dieser Aktualisierungsversuch ist fehlgeschlagen und es liegt noch keine veröffentlichte Version vor. Prüfen Sie Ihre Modelleinstellungen und versuchen Sie es erneut."
+    stalePublishedGeneration: "Dieser Aktualisierungsversuch ist fehlgeschlagen; die vorherige veröffentlichte Version bleibt vorerst erhalten (möglicherweise veraltet). Sie können die Aktualisierung erneut starten."
+  workbenchDraftFallbackNotice: "Die Werkbank konnte nicht sofort senden. Ihre Anweisung wurde im Entwurfsfeld gespeichert, damit Sie sie prüfen und absenden können."
+  capsuleAriaWithRecentFailures: "{base}, {count} frühere Fehlermeldung(en)"
   axisUsage:
-    title: "Achsen-Quellstatus & historische Nutzung"
-    readOnly: "Aktuelle Quellqualifizierung und ursprüngliche Abrechnung werden getrennt angezeigt; nach Quelländerungen bleibt historische Nutzung erhalten. Aktualisieren liest nur bestehende Einträge."
+    title: "Bereichsstatus & Protokolle"
+    readOnly: "Zeigt, ob jeder Bereich aktuell und sein Protokoll vollständig ist. Aktualisieren liest nur vorhandene Einträge."
+    detailsToggle: "Bereichsdetails anzeigen"
     chapterScope: "Achsendiagnose nur für Ursprungskapitel: {id}"
     rows: "Diagnose je Achse"
     qualification: "Aktuelle Quellqualifizierung"
@@ -1016,7 +1061,7 @@ sourceUpdates:
       native-usage-unavailable: "Native Nutzung nicht lesbar"
       native-usage-owner-mismatch: "Native Nutzung passt nicht zum Ursprungsvorgang"
       native-completed-axis-proof-unavailable: "Abschlussnachweis der Achse fehlt"
-      native-completed-axis-proof-rejected: "Abschlussnachweis der Achse abgelehnt"
+      native-completed-axis-proof-rejected: "Abschlussnachweis für diesen Bereich nicht anerkannt"
       native-completed-axis-proof-mismatch: "Abschlussnachweis der Achse stimmt nicht überein"
       native-facts-changed: "Native Fakten änderten sich während der Prüfung"
       operation-not-completed: "Ursprungsvorgang nicht abgeschlossen"
@@ -1025,8 +1070,8 @@ sourceUpdates:
       recipe-not-current: "Rezept geändert"
       recipe-unavailable: "Rezept konnte nicht geprüft werden"
       axis-usage-not-recorded: "Achsennutzung nicht erfasst"
-      axis-usage-unsettled: "Achsennutzung noch nicht abgerechnet"
-      unattributed-native-calls: "Einzelne native Aufrufe nicht zugeordnet"
+      axis-usage-unsettled: "Verbrauchsprotokoll für diesen Bereich noch nicht abgerechnet"
+      unattributed-native-calls: "Es gibt Aufrufe, die dieser Aufgabe nicht zugeordnet sind"
   outcomes:
     current-reused: "Vorhandenes Ergebnis übernommen"
     rebuilt: "Neuaufbau ausgeführt"
@@ -1074,6 +1119,7 @@ sourceUpdates:
     unknown: "Anfrageergebnis unbestätigt. Zuerst Ursprungsvorgang prüfen."
     scopeChanged: "Projektidentität geändert. Alte Quellen und Auswahl geleert. Ansicht neu öffnen."
     selectionLimit: "Maximal 128 Quellen gleichzeitig wählbar; Bereich bitte eingrenzen."
+    reconcileInProgress: "Diese Aktualisierung läuft noch im Hintergrund. Bitte auf die automatische Aktualisierung warten."
   focusedRepair:
     title: "Weltzustand des Kapitels gezielt nachbessern"
     subtitle: "Korrigiert gezielt einzelne Details am bereits extrahierten Weltzustand per Kurzanweisung, ohne das ganze Kapitel neu zu extrahieren. Mit Diff-Vorschau vor dem Speichern und Ein-Klick-Rückgängig danach."

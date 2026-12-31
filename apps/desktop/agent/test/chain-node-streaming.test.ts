@@ -1160,15 +1160,13 @@ describe('WorkflowRuntime.runChapterChain — 链事件（chain-delta / chain-no
     const reasoningNodes = new Set(
       deltas.filter((d) => d.data.channel === 'reasoning').map((d) => d.data.nodeId as string),
     );
-    // 15 位集合断言（W2b 收满）：全链 15 个 LLM 位逐 nodeId 至少一条 reasoning 事件——
-    // 10 单发（W1/W2a）+ writer loop 族（W1）+ composite 4 位（W2b）。
-    const ALL_15_LLM_NODES = [
+    // 14 位集合断言：completeness-verify-node 转为 0-LLM 轻脉搏传感器，全链 14 个 LLM 位各发 reasoning 事件。
+    const ALL_14_LLM_NODES = [
       'brief-reviewer-node',
       'revision-optimizer-node',
       'draft-writer-agent',
       'revision-guard-agent',
       'multi-review-agent',
-      'completeness-verify-node',
       'route-agent',
       'world-extractor-physical',
       'world-extractor-cognitive',
@@ -1179,13 +1177,10 @@ describe('WorkflowRuntime.runChapterChain — 链事件（chain-delta / chain-no
       'arc-emergence-node',
       'story-sync-agent',
     ];
-    for (const id of ALL_15_LLM_NODES) {
-      expect(reasoningNodes.has(id), `nodeId ${id} 应有 reasoning 事件（15 位全开流漏接）`).toBe(
-        true,
-      );
+    for (const id of ALL_14_LLM_NODES) {
+      expect(reasoningNodes.has(id), `nodeId ${id} 应有 reasoning 事件`).toBe(true);
     }
-    // 集合恰为 15——无计划外节点混入（接线面 = 15 LLM 位整，纯代码节点零事件）。
-    expect(reasoningNodes.size).toBe(ALL_15_LLM_NODES.length);
+    expect(reasoningNodes.size).toBe(ALL_14_LLM_NODES.length);
     // guard L2 真跑（anchored 圈）+ splice 落地（终稿正文含改后段——guard 事件非孤立）。
     expect(
       deltas.some(
@@ -1662,29 +1657,9 @@ describe('createChapterChainNodes — W2b composite 4 位开流（装配面逐�
     expect(deltas.every((d) => d.channel !== 'tool')).toBe(true);
   });
 
-  it('completeness 位：L2 reasoning → chain-delta（nodeId=节点 id / role=yaml 名有意区分）', async () => {
+  it('completeness 位：0-LLM 轻脉搏传感器产出契约 artifact 且零 LLM delta', async () => {
     const { createChapterChainNodes } = await import('./nativeChapterChainFixture');
-    const generate = vi.fn(
-      async (
-        _msgs: unknown[],
-        _sys: string,
-        _tls: unknown,
-        _abort: AbortSignal,
-        opts?: {
-          onDelta?: (d: {
-            type: 'text' | 'reasoning' | 'tool';
-            delta: string;
-            toolName?: string;
-          }) => void;
-        },
-      ) => {
-        opts?.onDelta?.({ type: 'reasoning', delta: '[completeness-think]' });
-        return {
-          content: JSON.stringify({ findings: [], summary: '无缺漏', degraded: false }),
-          finishReason: 'stop',
-        };
-      },
-    );
+    const generate = vi.fn(async () => ({ content: '{}', finishReason: 'stop' }));
     const deltas: WireDelta[] = [];
     const chain = createChapterChainNodes(
       generate as never,
@@ -1714,16 +1689,8 @@ describe('createChapterChainNodes — W2b composite 4 位开流（装配面逐�
       requirement: '',
     });
     expect(result.stateKey).toBe('completeness_verify_result');
-    expect(
-      deltas.map(({ nodeId, role, channel, delta }) => ({ nodeId, role, channel, delta })),
-    ).toEqual([
-      {
-        nodeId: 'completeness-verify-node',
-        role: 'completeness-verify-agent',
-        channel: 'reasoning',
-        delta: '[completeness-think]',
-      },
-    ]);
+    expect(generate).not.toHaveBeenCalled();
+    expect(deltas).toEqual([]);
   });
 
   it('story-sync 位：LLM 路径 reasoning → chain-delta（单发一次预分配 messageId）', async () => {
@@ -1900,8 +1867,8 @@ describe('createChapterChainNodes — W2b composite 4 位开流（装配面逐�
       });
       expect((result.artifact as { error?: boolean }).error).not.toBe(true);
     }
-    // 4 位共 5 次 generate（multi-review-agent 含 Wave 19B 并行双审 2 次）；全部 opts 不含 onDelta 键。
-    expect(generate.mock.calls.length).toBe(5);
+    // 4 位中 completeness 为 0-LLM，其余 3 位共 4 次 generate（multi-review 并行双审 2 次）；全部不含 onDelta 键。
+    expect(generate.mock.calls.length).toBe(4);
     for (const opts of seenOpts) expect('onDelta' in opts).toBe(false);
   });
 });

@@ -5,8 +5,8 @@ import path from 'node:path';
 import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
 import { serializeAtlasDocument, type AtlasWorkspace } from '@closure/shared-contracts/atlas';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
-import { closeProjectSqliteDatabase } from '../main/db/projectDatabase';
-import { allowPath } from '../main/ipc/pathGuard';
+import { closeProjectSqliteDatabase } from '@closure/storage-engine/db/projectDatabase';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
 import {
   buildWikiCacheKey,
   getResearchCacheEntry,
@@ -20,7 +20,7 @@ import {
   hasExternalLoreOrAdaptationSignal,
   resolveFormationForInquiry,
   resolveInquiryGenrePreset,
-} from '../main/runtime/deepInquiry/genreSisterTemplates';
+} from '@closure/creative-domains/runtime/deepInquiry/genreSisterTemplates';
 import {
   createInquiryRun,
   waitForInquiryRunIdle,
@@ -30,7 +30,7 @@ import {
   setDeepInquiryModelDriverForTests,
   type InquiryModelCallInput,
   type InquiryModelCallResult,
-} from '../main/runtime/deepInquiry/modelDriver';
+} from '@closure/creative-domains/runtime/deepInquiry/modelDriver';
 import {
   assertDeepInquiryReadonlyToolAllowed,
   assertDeepInquiryReadonlyToolPolicy,
@@ -57,7 +57,7 @@ import {
 import {
   closeAllDeepInquiryStores,
   getDeepInquiryStore,
-} from '../main/runtime/deepInquiry/sqliteStore';
+} from '@closure/creative-domains/runtime/deepInquiry/sqliteStore';
 
 const tempDirs: string[] = [];
 

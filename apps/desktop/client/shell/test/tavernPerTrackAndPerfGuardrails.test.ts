@@ -11,32 +11,32 @@ import {
   type TavernProjectBinding,
 } from '@closure/shared-contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import * as strictVault from '../main/security/strictSecretVault';
+import * as strictVault from '@closure/shell-core/security/strictSecretVault';
 import {
   _setModelConfigDirForTest,
   invalidateModelConfigCache,
-  readRedactedModelConfigFromDisk,
-} from '../main/ipc/configIpc';
+} from '@closure/shell-core/config/configPathsAndSecrets';
+import { readRedactedModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
 import {
   discoverCliProvider,
   invalidateCliDiscoveryCache,
   registerCliProviderAdapter,
-} from '../main/runtime/cliBridge/providerRegistry';
+} from '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry';
 import {
   currentNativePreparationContext,
   runWithNativePreparationContext,
-} from '../main/runtime/piDurable/nativePreparationWitness';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativePreparationWitness';
 import {
   installTavernSovereigntyChainArtifactInjector,
   resolveTavernSovereigntyForChapterChain,
-} from '../main/runtime/tavernCompat/carrier/chapterChainSovereigntyBridge';
+} from '@closure/creative-domains/runtime/tavernCompat/carrier/chapterChainSovereigntyBridge';
 import {
   type CliTavernTurnInput,
   prepareCliTavernTurn,
-} from '../main/runtime/tavernCompat/carrier/cliTavernL1L2Bridge';
-import { executeWithTavernCompatIfArmed } from '../main/runtime/tavernCompat/carrier/tavernCarrierOrchestrator';
-import { computeSha256Hex } from '../main/runtime/tavernCompat/l1';
-import { TavernDomainAllowlistGuard } from '../main/runtime/tavernCompat/sandbox';
+} from '@closure/creative-domains/runtime/tavernCompat/carrier/cliTavernL1L2Bridge';
+import { executeWithTavernCompatIfArmed } from '@closure/creative-domains/runtime/tavernCompat/carrier/tavernCarrierOrchestrator';
+import { computeSha256Hex } from '@closure/creative-domains/runtime/tavernCompat/l1';
+import { TavernDomainAllowlistGuard } from '@closure/creative-domains/runtime/tavernCompat/sandbox';
 import {
   _setGlobalTavernBindingPathForTest,
   cloneDefaultTavernBinding,
@@ -45,9 +45,9 @@ import {
   readEffectiveTavernBindingForTrack,
   readProjectTavernBindingIfExists,
   writeGlobalTavernBinding,
-} from '../main/runtime/tavernCompat/store';
-import { executeTavernSaveBinding } from '../main/runtime/tavernCompat/store/ipcQueryAndAllowlist';
-import { executeTavernSandboxPanel } from '../main/runtime/tavernCompat/store/ipcSandboxActions';
+} from '@closure/creative-domains/runtime/tavernCompat/store';
+import { executeTavernSaveBinding } from '@closure/creative-domains/runtime/tavernCompat/store/ipcQueryAndAllowlist';
+import { executeTavernSandboxPanel } from '@closure/creative-domains/runtime/tavernCompat/store/ipcSandboxActions';
 
 const tempDirs: string[] = [];
 const makeTempDir = (prefix: string) => {
@@ -368,31 +368,31 @@ describe('Wave B1: per-track Tavern isolation + G1/G2/G3 chapterId propagation',
 
 describe('Wave B1: static anti-fragmentation & P0 performance guardrails', () => {
   it('static guardrail: every tavernCompat consumer reading raw binding projects per track and forwards targetChapterId', () => {
-    const root = path.resolve(__dirname, '../main/runtime/tavernCompat');
-    const walk = (dir: string): string[] =>
-      readdirSync(dir, { withFileTypes: true }).flatMap((ent) => {
-        const full = path.join(dir, ent.name);
-        if (ent.isDirectory()) return walk(full);
-        return ent.name.endsWith('.ts') ? [full] : [];
-      });
+    const root = path.resolve(
+      __dirname,
+      '../../../../../packages/creative-domains/src/runtime/tavernCompat',
+    );
+    const walk = (d: string): string[] =>
+      readdirSync(d, { withFileTypes: true }).flatMap((e) =>
+        e.isDirectory()
+          ? walk(path.join(d, e.name))
+          : e.name.endsWith('.ts')
+            ? [path.join(d, e.name)]
+            : [],
+      );
 
     const files = walk(root);
     const bindingReaders: string[] = [];
+    const skipRels = new Set(['store/projectBindingStore.ts', 'store/globalBindingStore.ts']);
+    const readerRe =
+      /\b(?:readProjectTavernBinding|readProjectTavernBindingIfExists|readGlobalTavernBinding|readEffectiveTavernBindingForTrack)\b/;
     for (const file of files) {
       const rel = path.relative(root, file).replace(/\\/g, '/');
-      if (
-        rel === 'store/projectBindingStore.ts' ||
-        rel === 'store/globalBindingStore.ts' ||
-        rel.endsWith('index.ts')
-      ) {
+      if (skipRels.has(rel) || rel.endsWith('index.ts')) {
         continue;
       }
       const src = readFileSync(file, 'utf8');
-      if (
-        !/\b(?:readProjectTavernBinding|readProjectTavernBindingIfExists|readGlobalTavernBinding|readEffectiveTavernBindingForTrack)\b/.test(
-          src,
-        )
-      ) {
+      if (!readerRe.test(src)) {
         continue;
       }
       bindingReaders.push(rel);
@@ -413,13 +413,13 @@ describe('Wave B1: static anti-fragmentation & P0 performance guardrails', () =>
     }
     expect(bindingReaders.length).toBeGreaterThanOrEqual(5);
 
-    for (const rel of [
-      'carrier/cliTavernL1L2Bridge.ts',
-      'carrier/tavernCarrierOrchestrator.ts',
-      'carrier/chapterChainSovereigntyBridge.ts',
-    ]) {
-      const src = readFileSync(path.join(root, rel), 'utf8');
-      expect(src, `${rel} must forward targetChapterId`).toContain('targetChapterId');
+    const rels = [
+      'cliTavernL1L2Bridge.ts',
+      'tavernCarrierOrchestrator.ts',
+      'chapterChainSovereigntyBridge.ts',
+    ];
+    for (const rel of rels) {
+      expect(readFileSync(path.join(root, 'carrier', rel), 'utf8')).toContain('targetChapterId');
     }
   });
 

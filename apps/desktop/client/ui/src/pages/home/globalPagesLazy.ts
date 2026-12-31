@@ -1,7 +1,9 @@
 import { lazy } from 'react';
+import { ensureI18nDomains } from '../../shared/i18n/useI18n';
 
 export const MaterialsPage = lazy(async () => {
-  const [, m] = await Promise.all([
+  const [, , m] = await Promise.all([
+    ensureI18nDomains(['craft']),
     import('../../features/materials/materials.css'),
     import('../../features/materials/MaterialsPage'),
   ]);
@@ -9,7 +11,8 @@ export const MaterialsPage = lazy(async () => {
 });
 
 export const CraftPage = lazy(async () => {
-  const [, , m] = await Promise.all([
+  const [, , , m] = await Promise.all([
+    ensureI18nDomains(['craft']),
     import('../../features/materials/materials.css'),
     import('../../features/craft/craft.css'),
     import('../../features/craft/CraftPage'),
@@ -18,7 +21,8 @@ export const CraftPage = lazy(async () => {
 });
 
 export const DeconPage = lazy(async () => {
-  const [, , m] = await Promise.all([
+  const [, , , m] = await Promise.all([
+    ensureI18nDomains(['decon']),
     import('../../features/materials/materials.css'),
     import('../../features/decon/decon.css'),
     import('../../features/decon/DeconPage'),

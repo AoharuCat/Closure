@@ -5,12 +5,22 @@ import {
   WORKSPACE_DIRECTORY_NAME,
   detectConservativeRatingScope,
   foldPathForDenyOrKey,
+  type DeepReadingDocCandidate,
+  type DeepReadingDocSource,
+  type DeepReadingListDocsResult,
   type DocVerifyStatus,
   type EffectiveRatingTrack,
   type InquirySourceCitationView,
   type Material,
 } from '@closure/shared-contracts';
-import { parseChapterMarkers } from '@closure/shared-contracts/server';
+import {
+  matchInboxDocumentQuery,
+  paginatePlainMarkdown,
+  safeFileMtimeMs,
+  scanInboxDocuments,
+  sortDeepReadingCandidates,
+  walkFilesRecursive,
+} from './readingInboxScanner';
 import {
   derivedRelPathForMaterial,
   getGlobalMaterialsRoot,
@@ -18,25 +28,25 @@ import {
   listMaterialRows,
   relInMaterialsOfSourcePath,
 } from '../../db/materialIndexer';
-import { isDbOpen } from '../../db';
-import { getProject, listProjects } from '../../db/projectRepository';
-import { assertWithinProject } from '../../ipc/pathGuard';
+import { isDbOpen } from '@closure/storage-engine/db';
+import { getProject, listProjects } from '@closure/storage-engine/db/projectRepository';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
 import {
   hasRestrictedFrontmatterFileSync,
   isRestrictedAdultRelativePath,
-} from '../../ipc/toolHandlers/restrictedBlockSanitizer';
-import { shingleSimilarity } from '../../research/attachmentMeta';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
+import { shingleSimilarity } from '@closure/media-research/research/attachmentMeta';
 import {
   readDocumentParseArtifact,
   readDocumentParseImage,
   type DocumentParseArtifact,
-} from '../../research/documentParseArtifacts';
-import type { VisionAnalysisNativeContext } from '../../research/visionAnalysis';
+} from '@closure/media-research/research/documentParseArtifacts';
+import type { VisionAnalysisNativeContext } from '@closure/media-research/research/visionAnalysis';
 import {
   isBlockedDiskDoc,
   isMaterialAdultRestricted,
   resolveScopedDeepInquiryAllowAdult,
-} from './deepInquiryDualTrackGuard';
+} from '@closure/creative-domains/runtime/deepInquiry/deepInquiryDualTrackGuard';
 
 export interface PageIndexTrackOptions {
   readonly allowAdult?: boolean;
@@ -56,8 +66,11 @@ export interface ResolvedProjectDocument {
   readonly docId: string;
   readonly title: string;
   readonly relPath: string;
+  readonly source: DeepReadingDocSource;
   readonly hasMineruArtifact: boolean;
   readonly sourceByteHash: string;
+  readonly materialId?: string;
+  readonly updatedAtMs?: number;
   readonly pages: readonly IndexedPageEntry[];
   readonly mineruContext?: {
     readonly artifactRoot: string;
@@ -70,9 +83,12 @@ export interface DocListItem {
   readonly docId: string;
   readonly title: string;
   readonly relPath: string;
+  readonly source: DeepReadingDocSource;
   readonly pageCount: number;
   readonly hasPhysicalPages: boolean;
   readonly sourceByteHash: string;
+  readonly materialId?: string;
+  readonly updatedAtMs?: number;
 }
 
 export interface DocOutlineEntry {
@@ -138,8 +154,6 @@ let overrideVisionBridge: VisionBridgeFn | null = null;
 export function setPageIndexVisionBridgeForTests(fn: VisionBridgeFn | null): void {
   overrideVisionBridge = fn;
 }
-
-const PSEUDO_PAGE_TARGET_CHARS = 1600;
 
 function sha256Hex(input: Uint8Array | string): string {
   return createHash('sha256').update(input).digest('hex');
@@ -244,85 +258,6 @@ function detectPrintedPageLabel(displayPage: number, blockTexts: readonly string
   return String(displayPage);
 }
 
-function paginatePlainMarkdown(markdown: string): IndexedPageEntry[] {
-  const normalized = markdown.replace(/\r\n/g, '\n');
-  const markers = parseChapterMarkers(normalized);
-  const lines = normalized.split('\n');
-  const pages: IndexedPageEntry[] = [];
-
-  // Check if explicit form-feed (\f) or `<!-- page: N -->` markers exist
-  if (normalized.includes('\f') || /<!--\s*page[:\s]/i.test(normalized)) {
-    const rawPages = normalized.split(/\f|<!--\s*page[:\s][^-]*-->/i);
-    rawPages.forEach((chunk, idx) => {
-      const text = chunk.trim();
-      if (!text && rawPages.length > 1) return;
-      const headingMatch = /^#{1,3}\s+(.+)$/m.exec(text);
-      const printedMatch = /\[印刷\s*p\.?\s*([^\]\s]+)\]/i.exec(text);
-      pages.push({
-        physicalPage: pages.length + 1,
-        printedPage: printedMatch?.[1] ?? String(idx + 1),
-        ...(headingMatch?.[1] ? { heading: headingMatch[1].trim() } : {}),
-        text,
-        assetTokens: [],
-      });
-    });
-    if (pages.length > 0) return pages;
-  }
-
-  let buffer: string[] = [];
-  let bufferChars = 0;
-  let currentHeading: string | undefined;
-
-  const flush = () => {
-    const text = buffer.join('\n').trim();
-    if (!text) return;
-    const physicalPage = pages.length + 1;
-    pages.push({
-      physicalPage,
-      printedPage: String(physicalPage),
-      ...(currentHeading ? { heading: currentHeading } : {}),
-      text,
-      assetTokens: [],
-    });
-    buffer = [];
-    bufferChars = 0;
-  };
-
-  for (const line of lines) {
-    if (/^<!--\s*mat-chapter\b/.test(line)) {
-      const titleMatch = /title="([^"]+)"/.exec(line);
-      if (bufferChars >= 200) flush();
-      if (titleMatch?.[1]) currentHeading = titleMatch[1];
-      continue;
-    }
-    const mdHeading = /^(#{1,3})\s+(.+)$/.exec(line.trim());
-    if (mdHeading?.[2]) {
-      if (bufferChars >= 400 && mdHeading[1]!.length <= 2) {
-        flush();
-      }
-      currentHeading = mdHeading[2].trim();
-    }
-    buffer.push(line);
-    bufferChars += line.length + 1;
-    if (bufferChars >= PSEUDO_PAGE_TARGET_CHARS && line.trim() === '') {
-      flush();
-    }
-  }
-  flush();
-
-  if (pages.length === 0) {
-    const fallbackTitle = markers[0]?.title;
-    pages.push({
-      physicalPage: 1,
-      printedPage: '1',
-      ...(fallbackTitle ? { heading: fallbackTitle } : {}),
-      text: normalized.trim(),
-      assetTokens: [],
-    });
-  }
-  return pages;
-}
-
 function scanMineruArtifactsInProject(projectRoot: string): ResolvedProjectDocument[] {
   const results: ResolvedProjectDocument[] = [];
   const candidateRoots = [
@@ -406,14 +341,12 @@ function scanMineruArtifactsInProject(projectRoot: string): ResolvedProjectDocum
           docId: `mineru:${jobId}`,
           title,
           relPath,
+          source: 'mineru',
           hasMineruArtifact: true,
           sourceByteHash: verified.sourceByteHash ?? `sha256:${manifestHash}`,
+          updatedAtMs: safeFileMtimeMs(manifestPath),
           pages,
-          mineruContext: {
-            artifactRoot,
-            jobId,
-            artifact: verified,
-          },
+          mineruContext: { artifactRoot, jobId, artifact: verified },
         });
       } catch {
         // Ignore unreadable artifact directory.
@@ -421,36 +354,6 @@ function scanMineruArtifactsInProject(projectRoot: string): ResolvedProjectDocum
     }
   }
   return results;
-}
-
-function walkFilesRecursive(rootDir: string, maxFiles = 200): string[] {
-  const out: string[] = [];
-  if (!existsSync(rootDir)) return out;
-  const stack = [rootDir];
-  while (stack.length > 0 && out.length < maxFiles) {
-    const current = stack.pop()!;
-    let names: string[] = [];
-    try {
-      names = readdirSync(current);
-    } catch {
-      continue;
-    }
-    for (const name of names) {
-      if (name.startsWith('.') && name !== '.derived') continue;
-      const full = path.join(current, name);
-      try {
-        const st = statSync(full);
-        if (st.isDirectory()) {
-          stack.push(full);
-        } else if (st.isFile()) {
-          out.push(full);
-        }
-      } catch {
-        // Ignore transient fs errors.
-      }
-    }
-  }
-  return out;
 }
 
 function normalizeDocIdFromRel(relFromMaterials: string): string {
@@ -560,11 +463,18 @@ export function loadProjectDocuments(
       .replace(/^materials\//i, '')
       .toLowerCase();
     if (blockedAdultRels?.has(relKey)) continue;
+    if (
+      !allowAdult &&
+      (isRestrictedAdultRelativePath(mineruDoc.relPath) ||
+        detectConservativeRatingScope({ name: mineruDoc.title, filePath: mineruDoc.relPath }) ===
+          'adult_only')
+    )
+      continue;
     docs.set(mineruDoc.docId, mineruDoc);
   }
   const materialsDir = path.join(root, 'materials');
   if (existsSync(materialsDir)) {
-    for (const full of walkFilesRecursive(path.join(materialsDir, '.derived'))) {
+    for (const full of walkFilesRecursive(path.join(materialsDir, '.derived'), 200, root)) {
       if (!full.toLowerCase().endsWith('.md')) continue;
       try {
         assertWithinProject(root, full);
@@ -582,17 +492,22 @@ export function loadProjectDocuments(
             continue;
         }
         const rawBytes = readFileSync(full);
+        const matId =
+          matRow?.materialId ?? (/^mat-[a-z0-9_-]+$/i.test(baseName) ? baseName : undefined);
         docs.set(`mat:${baseKey}`, {
           docId: `mat:${baseKey}`,
           title: matRow?.name?.trim() || baseName,
           relPath: `materials/${relFromMat}`,
+          source: 'project_material',
           hasMineruArtifact: false,
           sourceByteHash: `sha256:${sha256Hex(rawBytes)}`,
+          ...(matId ? { materialId: matId } : {}),
+          updatedAtMs: safeFileMtimeMs(full),
           pages: paginatePlainMarkdown(rawBytes.toString('utf8')),
         });
       } catch {}
     }
-    for (const full of walkFilesRecursive(materialsDir)) {
+    for (const full of walkFilesRecursive(materialsDir, 200, root)) {
       const relFromMat = path.relative(materialsDir, full).replace(/\\/g, '/');
       if (relFromMat.startsWith('.derived/')) continue;
       const ext = path.extname(full).toLowerCase();
@@ -614,39 +529,61 @@ export function loadProjectDocuments(
       try {
         assertWithinProject(root, full);
         const rawBytes = readFileSync(full);
-        const pages = paginatePlainMarkdown(rawBytes.toString('utf8'));
+        const matId =
+          matRow?.materialId ?? (/^mat-[a-z0-9_-]+$/i.test(baseName) ? baseName : undefined);
         docs.set(docId, {
           docId,
           title: path.basename(relFromMat),
           relPath: `materials/${relFromMat}`,
+          source: 'project_material',
           hasMineruArtifact: false,
           sourceByteHash: `sha256:${sha256Hex(rawBytes)}`,
-          pages,
+          ...(matId ? { materialId: matId } : {}),
+          updatedAtMs: safeFileMtimeMs(full),
+          pages: paginatePlainMarkdown(rawBytes.toString('utf8')),
         });
       } catch {
         /* Skip unreadable material. */
       }
     }
   }
+  for (const inboxRec of scanInboxDocuments({
+    projectRoot: root,
+    allowAdult,
+    walkFiles: walkFilesRecursive,
+    sha256Hex,
+  })) {
+    if (!docs.has(inboxRec.docId)) {
+      docs.set(inboxRec.docId, {
+        docId: inboxRec.docId,
+        title: inboxRec.title,
+        relPath: inboxRec.relPath,
+        source: 'inbox',
+        hasMineruArtifact: false,
+        sourceByteHash: inboxRec.sourceByteHash,
+        updatedAtMs: inboxRec.updatedAtMs,
+        pages: paginatePlainMarkdown(inboxRec.rawText),
+      });
+    }
+  }
 
-  // Scan project `research/` and `references/` directories so Deep Inquiry sees ALL local reference notes,
-  // while skipping Deep Inquiry's own auto-generated run artifact folders (contain `00-brief.md` / `01-plan.md`).
   const isInquiryArtifactSubdir = (baseDir: string, relFromExtra: string): boolean => {
     const firstSeg = relFromExtra.split('/')[0];
     if (!firstSeg || firstSeg === relFromExtra) return false;
     const subdirAbs = path.join(baseDir, firstSeg);
+    // sync-fs-allow: sync-page-index-read
     return (
       existsSync(path.join(subdirAbs, '00-brief.md')) ||
       existsSync(path.join(subdirAbs, '01-plan.md'))
     );
   };
   for (const extraDirSpec of [
-    { dirName: 'research', idPrefix: 'research:' },
-    { dirName: 'references', idPrefix: 'ref:' },
-  ] as const) {
+    { dirName: 'research', idPrefix: 'research:', source: 'research' as const },
+    { dirName: 'references', idPrefix: 'ref:', source: 'reference' as const },
+  ]) {
     const extraDir = path.join(root, extraDirSpec.dirName);
     if (!existsSync(extraDir)) continue;
-    for (const full of walkFilesRecursive(extraDir)) {
+    for (const full of walkFilesRecursive(extraDir, 200, root)) {
       const relFromExtra = path.relative(extraDir, full).replace(/\\/g, '/');
       if (relFromExtra.startsWith('.')) continue;
       if (extraDirSpec.dirName === 'research' && isInquiryArtifactSubdir(extraDir, relFromExtra))
@@ -669,17 +606,17 @@ export function loadProjectDocuments(
             filePath: projectRel,
             text: rawText.slice(0, 4000),
           }) === 'adult_only'
-        ) {
+        )
           continue;
-        }
-        const pages = paginatePlainMarkdown(rawText);
         docs.set(docId, {
           docId,
           title: path.basename(relFromExtra),
           relPath: projectRel,
+          source: extraDirSpec.source,
           hasMineruArtifact: false,
           sourceByteHash: `sha256:${sha256Hex(rawBytes)}`,
-          pages,
+          updatedAtMs: safeFileMtimeMs(full),
+          pages: paginatePlainMarkdown(rawText),
         });
       } catch {
         /* Skip unreadable research/reference file. */
@@ -687,7 +624,6 @@ export function loadProjectDocuments(
     }
   }
 
-  // Scan registered global materials (`scope === 'global'`) so shared encyclopedias / lore books are visible.
   if (isDbOpen()) {
     try {
       const globalRoot = path.resolve(getGlobalMaterialsRoot());
@@ -712,13 +648,16 @@ export function loadProjectDocuments(
                 docId,
                 title: row.name.trim() || row.materialId,
                 relPath: `global:materials/${rel.replace(/\\/g, '/')}`,
+                source: 'global_material',
                 hasMineruArtifact: false,
                 sourceByteHash: `sha256:${sha256Hex(rawBytes)}`,
+                materialId: row.materialId,
+                updatedAtMs: safeFileMtimeMs(full),
                 pages: paginatePlainMarkdown(rawBytes.toString('utf8')),
               });
               break;
             } catch {
-              // Try next candidate path
+              /* Try next candidate path */
             }
           }
         }
@@ -759,8 +698,11 @@ function loadRegisteredMaterialDocument(
           docId: `mat:${matRow.materialId}`,
           title: matRow.name.trim() || matRow.materialId,
           relPath: `global:materials/${rel.replace(/\\/g, '/')}`,
+          source: 'global_material',
           hasMineruArtifact: false,
           sourceByteHash: `sha256:${sha256Hex(rawBytes)}`,
+          materialId: matRow.materialId,
+          updatedAtMs: safeFileMtimeMs(full),
           pages: paginatePlainMarkdown(rawBytes.toString('utf8')),
         };
       }
@@ -770,7 +712,6 @@ function loadRegisteredMaterialDocument(
     return undefined;
   }
 
-  // Project-scoped registered material: enforce same-project ownership before disk read.
   const currentProjectId = resolveCurrentProjectId(projectRoot);
   if (!matRow.projectId || !currentProjectId || matRow.projectId !== currentProjectId)
     return undefined;
@@ -785,8 +726,11 @@ function loadRegisteredMaterialDocument(
         docId: `mat:${matRow.materialId}`,
         title: matRow.name.trim() || matRow.materialId,
         relPath: `materials/${rel.replace(/\\/g, '/')}`,
+        source: 'project_material',
         hasMineruArtifact: false,
         sourceByteHash: `sha256:${sha256Hex(rawBytes)}`,
+        materialId: matRow.materialId,
+        updatedAtMs: safeFileMtimeMs(full),
         pages: paginatePlainMarkdown(rawBytes.toString('utf8')),
       };
     }
@@ -818,6 +762,8 @@ export function resolveProjectDocument(
     all.find((d) => d.docId === needle) ??
     all.find((d) => d.relPath === needle || d.title === needle);
   if (direct) return direct;
+  const inboxHit = matchInboxDocumentQuery(all, needle);
+  if (inboxHit) return inboxHit;
   if (norm.stripped) {
     const byNorm =
       all.find((d) => d.docId === `mat:${norm.stripped}` || d.docId === norm.stripped) ??
@@ -835,21 +781,48 @@ export function resolveProjectDocument(
 }
 
 export function docList(projectPath: string, opts?: PageIndexTrackOptions): DocListItem[] {
-  return loadProjectDocuments(projectPath, opts).map((d) => {
-    const { docId, title, relPath, sourceByteHash } = d;
-    return {
-      docId,
-      title,
-      relPath,
-      pageCount: d.pages.length,
-      hasPhysicalPages: d.hasMineruArtifact,
-      sourceByteHash,
-    };
-  });
+  return loadProjectDocuments(projectPath, opts).map((d) => ({
+    docId: d.docId,
+    title: d.title,
+    relPath: d.relPath,
+    source: d.source,
+    pageCount: d.pages.length,
+    hasPhysicalPages: d.hasMineruArtifact,
+    sourceByteHash: d.sourceByteHash,
+    ...(d.materialId ? { materialId: d.materialId } : {}),
+    ...(d.updatedAtMs !== undefined ? { updatedAtMs: d.updatedAtMs } : {}),
+  }));
 }
 
-export function docOutline(projectPath: string, docId: string): DocOutlineEntry[] {
-  const doc = resolveProjectDocument(projectPath, docId);
+export function listDeepReadingDocs(
+  projectPath: string,
+  opts?: PageIndexTrackOptions,
+): DeepReadingListDocsResult {
+  try {
+    const candidates: DeepReadingDocCandidate[] = loadProjectDocuments(projectPath, opts).map(
+      (d) => ({
+        docId: d.docId,
+        title: d.title,
+        relPath: d.relPath,
+        source: d.source,
+        pageCount: d.pages.length,
+        hasPhysicalPages: d.hasMineruArtifact,
+        ...(d.materialId ? { materialId: d.materialId } : {}),
+        ...(d.updatedAtMs !== undefined ? { updatedAtMs: d.updatedAtMs } : {}),
+      }),
+    );
+    return { ok: true, docs: sortDeepReadingCandidates(candidates) };
+  } catch (err) {
+    return { ok: false, docs: [], error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+export function docOutline(
+  projectPath: string,
+  docId: string,
+  opts?: PageIndexTrackOptions,
+): DocOutlineEntry[] {
+  const doc = resolveProjectDocument(projectPath, docId, opts);
   if (!doc) return [];
   const outline: DocOutlineEntry[] = [];
   const seen = new Set<string>();
@@ -898,8 +871,13 @@ function parsePageSpecRange(
   return { start: 1, end: Math.min(totalPages, 3) };
 }
 
-export function docRead(projectPath: string, docId: string, pageSpec?: string): DocReadResult {
-  const doc = resolveProjectDocument(projectPath, docId);
+export function docRead(
+  projectPath: string,
+  docId: string,
+  pageSpec?: string,
+  opts?: PageIndexTrackOptions,
+): DocReadResult {
+  const doc = resolveProjectDocument(projectPath, docId, opts);
   if (!doc) {
     return {
       ok: false,
@@ -1012,11 +990,12 @@ export function docFind(
   docId: string,
   query: string,
   limit = 16,
+  opts?: PageIndexTrackOptions,
 ): DocFindHit[] {
   const docs =
     docId === '*' || !docId.trim()
-      ? loadProjectDocuments(projectPath)
-      : [resolveProjectDocument(projectPath, docId)].filter(
+      ? loadProjectDocuments(projectPath, opts)
+      : [resolveProjectDocument(projectPath, docId, opts)].filter(
           (d): d is ResolvedProjectDocument => d !== undefined,
         );
   const terms = extractSearchTermsForDocFind(query);
@@ -1159,9 +1138,10 @@ export function docVerify(
   docId: string,
   quote: string,
   claimedPhysicalPage?: number,
+  opts?: PageIndexTrackOptions,
 ): DocVerifyResult {
   const VERIFY_THRESHOLD = 0.72;
-  let doc = resolveProjectDocument(projectPath, docId);
+  let doc = resolveProjectDocument(projectPath, docId, opts);
   let effectiveClaimedPage = claimedPhysicalPage;
 
   if (!doc) {
@@ -1183,7 +1163,7 @@ export function docVerify(
       }
       let topDoc: ResolvedProjectDocument | undefined;
       let topScore = 0;
-      for (const candidateDoc of loadProjectDocuments(projectPath)) {
+      for (const candidateDoc of loadProjectDocuments(projectPath, opts)) {
         for (const page of candidateDoc.pages) {
           const sim = bestQuoteSimilarityOnPage(quote, page.text).similarity;
           if (sim > topScore) {
@@ -1279,8 +1259,9 @@ export function buildVerifiedCitation(
     claimedPage?: number;
     assetToken?: string;
   },
+  opts?: PageIndexTrackOptions,
 ): InquirySourceCitationView {
-  const verified = docVerify(projectPath, input.docId, input.quoteExcerpt, input.claimedPage);
+  const verified = docVerify(projectPath, input.docId, input.quoteExcerpt, input.claimedPage, opts);
   return {
     citationId: input.citationId,
     docId: verified.docId,
@@ -1382,7 +1363,7 @@ export async function docPageImage(
       sha256,
     });
   } else {
-    const { runVisionAnalysis } = await import('../../research/visionAnalysis');
+    const { runVisionAnalysis } = await import('@closure/media-research/research/visionAnalysis');
     const visionRes = await runVisionAnalysis({
       imageB64: Buffer.from(bytes).toString('base64'),
       mimeType: mime,

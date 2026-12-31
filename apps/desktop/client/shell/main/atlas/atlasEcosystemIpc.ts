@@ -12,7 +12,11 @@
  * can consume unified projections without opening a full Atlas editor session.
  */
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import {
+  atomicWriteFileAsync,
+  ensureDirAsync,
+  readTextOrNullAsync,
+} from '@closure/storage-engine/fs/asyncAtomicFs';
 import path from 'node:path';
 import * as electron from 'electron';
 import { app, type BrowserWindow } from 'electron';
@@ -27,8 +31,11 @@ import {
   promiseRegistrySchema,
   reduceSubject,
   relationshipGraphSchema,
+  resolveSceneEpisodeIds,
+  resolveSceneLocationIds,
   sceneGraphSchema,
   type AssetCard,
+  type SceneNode,
 } from '@closure/shared-contracts';
 import {
   applyAtlasCommand,
@@ -86,10 +93,9 @@ import {
   type SpatialObject,
   type TerritoryControlStatus,
 } from '@closure/shared-contracts/atlas';
-import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
-import { getProject } from '../db/projectRepository';
-import { findVisualAssetBySha256 } from '../db/visualRegistryRepository';
-import { aggregateCustomWorldTablesByLocation } from '../db/worldCustomTablesRepository';
+import { getProject } from '@closure/storage-engine/db/projectRepository';
+import { findVisualAssetBySha256 } from '@closure/storage-engine/db/visualRegistryRepository';
+import { aggregateCustomWorldTablesByLocation } from '@closure/storage-engine/db/worldCustomTablesRepository';
 import {
   collectAdultProjectEpisodeIds,
   listWorldPatches,
@@ -97,34 +103,43 @@ import {
   listWorldSubjects,
   parseEpisodeIdFromSliceId,
 } from '../db/worldStateRepository';
-import { snapshotToLocalHistory } from '../fs/localHistory';
-import { hasPrivatePromptMetadata, wipeImagePrivateMetadata } from '../fs/manuscriptExportVisuals';
+import { snapshotToLocalHistory } from '@closure/storage-engine/fs/localHistory';
+import {
+  hasPrivatePromptMetadata,
+  wipeImagePrivateMetadata,
+} from '@closure/media-research/fs/manuscriptExportVisuals';
 import { registerSelfWrite } from '../fs/projectWatcher';
-import { assertProjectRestoreAdmissionOpen, withProjectLock } from '../fs/projectWriteLock';
+import {
+  assertProjectRestoreAdmissionOpen,
+  withProjectLock,
+} from '@closure/storage-engine/fs/projectWriteLock';
 import { observeSourceLive, resolveProjectWorkIdentity } from '../fs/sourceObserver';
-import { loadProjectVisualPathAuthorityMap } from '../imageStudio/visualDiskScanAuthority';
-import { wipePngMetadataAndStealthSync } from '../imageStudio/visualPixelCodec';
+import { loadProjectVisualPathAuthorityMap } from '@closure/media-research/imageStudio/visualDiskScanAuthority';
+import { wipePngMetadataAndStealthSync } from '@closure/media-research/imageStudio/visualPixelCodec';
 import {
   assertAtlasSessionRevisionCurrent,
   assertAtlasWriteGateOpen,
   getAtlasSessionRevisionEpoch,
 } from '../ipc/gitRestoreCoordinator';
-import { captureAuthorizedNativeProject } from '../ipc/nativeProjectAuthority';
-import { assertNotInternalProjectMetadataPath, assertWithinProject } from '../ipc/pathGuard';
+import { captureAuthorizedNativeProject } from '../core/nativeProjectAuthority';
+import {
+  assertNotInternalProjectMetadataPath,
+  assertWithinProject,
+} from '@closure/shell-core/core/pathGuard';
 import { createSceneAuthorCapture } from '../ipc/sceneAuthorContext';
 import {
   isShowcaseSandboxTarget,
   resolveExecutionPolicy,
   resolveProjectEffectiveRatingTrack,
-} from '../ipc/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   isRestrictedJsonRecord,
   pruneRestrictedJsonValue,
   stripRestrictedTextBlocks,
-} from '../ipc/toolHandlers/restrictedBlockSanitizer';
-import { notifyUI } from '../ipc/toolNotify';
-import { getLogger } from '../logger';
-import { readNativeChapterProjectDocumentWithSha } from '../runtime/nativeChapterSourceReceipt';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
+import { notifyUI } from '@closure/shell-core/core/toolNotify';
+import { getLogger } from '@closure/shell-core/logger';
+import { readNativeChapterProjectDocumentWithShaReadonly } from '../runtime/nativeChapterSourceReceipt';
 import { inspectLocationCardChangesForAtlas } from './locationLifecycle';
 import {
   assertOrdinaryAtlasPath,
@@ -134,8 +149,8 @@ import {
   readAtlasFileBytes,
   type AtlasDecodedImage,
   type AtlasImageDecoder,
-} from './managedAssets';
-import { readAtlasSyncConflictInbox } from './syncConflictInbox';
+} from '@closure/creative-domains/atlas/managedAssets';
+import { readAtlasSyncConflictInbox } from '@closure/creative-domains/atlas/syncConflictInbox';
 
 const projectPathSchema = z.string().min(1).max(32768);
 const point2Schema = z.object({ x: z.number().finite(), y: z.number().finite() }).strict();
@@ -185,7 +200,7 @@ const VALID_TERRITORY_STATUSES = new Set<TerritoryControlStatus>([
 
 function readProjectDocSafe(projectPath: string): Record<string, unknown> {
   try {
-    return readNativeChapterProjectDocumentWithSha(projectPath).doc;
+    return readNativeChapterProjectDocumentWithShaReadonly(projectPath).doc;
   } catch {
     return {};
   }
@@ -425,6 +440,47 @@ function isAdultAtlasCardRecord(rec: Record<string, unknown>): boolean {
   });
 }
 
+const isAdultRec = (v: unknown) =>
+  isRestrictedJsonRecord(v as Record<string, unknown>, ATLAS_ADULT_PRUNE);
+const pruneA = <T>(v: T) => pruneRestrictedJsonValue(v, ATLAS_ADULT_PRUNE);
+const keepTrackEps = (
+  eps: readonly { id: string; title: string }[],
+  aEps: ReadonlySet<string>,
+  allow: boolean,
+) =>
+  allow
+    ? eps
+    : pruneA(eps.filter((e) => !aEps.has(e.id) && !isAdultRec(e) && !hasAdultAtlasText(e.title)));
+const keepTrackNodes = (
+  nodes: readonly SceneNode[],
+  eps: readonly { id: string; index: number }[],
+  cards: readonly AssetCard[],
+  aEps: ReadonlySet<string>,
+  aCards: ReadonlySet<string>,
+) =>
+  pruneA(
+    nodes.filter((n) => {
+      const epHits = [
+        ...resolveSceneEpisodeIds(n, eps),
+        ...(n.episodeId ? [n.episodeId] : []),
+        ...(n.presentationSpans ?? []).map((s) => s.episodeId),
+        ...(n.placement?.status === 'scheduled' ? n.placement.episodeIds : []),
+      ];
+      const locHits = [
+        ...resolveSceneLocationIds(n, { assetCards: cards }),
+        ...(n.locationIds ?? []),
+        ...(n.location_refs ?? []),
+        ...(n.assetRefs ?? []),
+      ];
+      return (
+        !epHits.some((e) => aEps.has(e)) &&
+        !isAdultRec(n) &&
+        !hasAdultAtlasText(n.title) &&
+        !locHits.some((r) => matchesAdultAtlasId(r, aCards))
+      );
+    }),
+  );
+
 function partitionCardsForAtlasTrack(
   rawCards: readonly unknown[],
   parsedCards: readonly AssetCard[],
@@ -482,16 +538,15 @@ function sanitizeWorkspaceForAllAges(
   for (const obj of Object.values(ws.objects)) {
     if (
       (obj.locationId && matchesAdultAtlasId(obj.locationId, adultCardIds)) ||
-      isRestrictedJsonRecord(obj as unknown as Record<string, unknown>, ATLAS_ADULT_PRUNE) ||
+      isAdultRec(obj) ||
       hasAdultAtlasText(obj.title)
-    ) {
+    )
       adultObjectIds.add(obj.objectId);
-    }
   }
   const objects: Record<string, SpatialObject> = {};
   for (const [id, obj] of Object.entries(ws.objects)) {
     if (adultObjectIds.has(id)) continue;
-    const cleaned = pruneRestrictedJsonValue(cloneJson(obj), ATLAS_ADULT_PRUNE);
+    const cleaned = pruneA(cloneJson(obj));
     if (cleaned.parentObjectId && adultObjectIds.has(cleaned.parentObjectId))
       delete cleaned.parentObjectId;
     objects[id] = cleaned;
@@ -500,23 +555,20 @@ function sanitizeWorkspaceForAllAges(
   for (const [id, conn] of Object.entries(ws.connections)) {
     if (
       adultObjectIds.has(conn.from.objectId) ||
-      (conn.destination.kind === 'object' && adultObjectIds.has(conn.destination.objectId))
+      (conn.destination.kind === 'object' && adultObjectIds.has(conn.destination.objectId)) ||
+      isAdultRec(conn)
     )
       continue;
-    if (isRestrictedJsonRecord(conn as unknown as Record<string, unknown>, ATLAS_ADULT_PRUNE))
-      continue;
-    connections[id] = pruneRestrictedJsonValue(cloneJson(conn), ATLAS_ADULT_PRUNE);
+    connections[id] = pruneA(cloneJson(conn));
   }
   const features: AtlasWorkspace['features'] = {};
   for (const [id, feat] of Object.entries(ws.features)) {
     if (feat.objectId && adultObjectIds.has(feat.objectId)) continue;
-    features[id] = pruneRestrictedJsonValue(cloneJson(feat), ATLAS_ADULT_PRUNE);
+    features[id] = pruneA(cloneJson(feat));
   }
   const bindings: AtlasWorkspace['bindings'] = {};
-  for (const [id, binding] of Object.entries(ws.bindings)) {
-    if (adultObjectIds.has(binding.objectId)) continue;
-    bindings[id] = pruneRestrictedJsonValue(cloneJson(binding), ATLAS_ADULT_PRUNE);
-  }
+  for (const [id, b] of Object.entries(ws.bindings))
+    if (!adultObjectIds.has(b.objectId)) bindings[id] = pruneA(cloneJson(b));
   return { workspace: { ...ws, objects, connections, features, bindings }, adultObjectIds };
 }
 
@@ -545,19 +597,15 @@ export async function readAtlasProjectSnapshot(
     parsedCards.success ? parsedCards.data : [],
     allowAdult,
   );
-
-  const locationCards = cards.filter(
-    (c): c is Extract<AssetCard, { type: 'location' }> =>
-      c.type === 'location' && c.status !== 'deprecated',
-  );
-  const characterCards = cards.filter(
-    (c): c is Extract<AssetCard, { type: 'character' }> =>
-      c.type === 'character' && c.status !== 'deprecated',
-  );
-  const orgCards = cards.filter(
-    (c): c is Extract<AssetCard, { type: 'organization' }> =>
-      c.type === 'organization' && c.status !== 'deprecated',
-  );
+  const byType = <T extends AssetCard['type']>(t: T) =>
+    cards.filter(
+      (c): c is Extract<AssetCard, { type: T }> => c.type === t && c.status !== 'deprecated',
+    );
+  const [locationCards, characterCards, orgCards] = [
+    byType('location'),
+    byType('character'),
+    byType('organization'),
+  ];
   const locationCardLookups = locationCards.map((c) => ({
     id: c.id,
     name: c.name,
@@ -570,53 +618,24 @@ export async function readAtlasProjectSnapshot(
   const phases = allowAdult ? rawPhases : pruneRestrictedJsonValue(rawPhases, ATLAS_ADULT_PRUNE);
   const episodesParsed = episodeOutlinesSchema.safeParse(doc.episode_outlines ?? []);
   const rawEpisodes = episodesParsed.success ? episodesParsed.data : [];
-  const episodes = allowAdult
-    ? rawEpisodes
-    : pruneRestrictedJsonValue(
-        rawEpisodes.filter(
-          (ep) =>
-            !adultEpisodeIds.has(ep.id) &&
-            !isRestrictedJsonRecord(ep as unknown as Record<string, unknown>, ATLAS_ADULT_PRUNE) &&
-            !hasAdultAtlasText(ep.title),
-        ),
-        ATLAS_ADULT_PRUNE,
-      );
-  const promiseParsed = promiseRegistrySchema.safeParse(doc.promise_registry);
-  const promiseRegistry = promiseParsed.success
-    ? allowAdult
-      ? promiseParsed.data
-      : pruneRestrictedJsonValue(promiseParsed.data, ATLAS_ADULT_PRUNE)
-    : undefined;
-  const infoReleaseParsed = infoReleaseMapSchema.safeParse(doc.info_release_map);
-  const infoReleaseMap = infoReleaseParsed.success
-    ? allowAdult
-      ? infoReleaseParsed.data
-      : pruneRestrictedJsonValue(infoReleaseParsed.data, ATLAS_ADULT_PRUNE)
-    : undefined;
-  const relGraphParsed = relationshipGraphSchema.safeParse(doc.relationship_graph);
-  const relGraph = relGraphParsed.success
-    ? allowAdult
-      ? relGraphParsed.data
-      : pruneRestrictedJsonValue(relGraphParsed.data, ATLAS_ADULT_PRUNE)
-    : undefined;
+  const episodes = keepTrackEps(rawEpisodes, adultEpisodeIds, allowAdult);
+  const optTrack = <T>(p: { success: true; data: T } | { success: false }) =>
+    p.success ? (allowAdult ? p.data : pruneA(p.data)) : undefined;
+  const promiseRegistry = optTrack(promiseRegistrySchema.safeParse(doc.promise_registry));
+  const infoReleaseMap = optTrack(infoReleaseMapSchema.safeParse(doc.info_release_map));
+  const relGraph = optTrack(relationshipGraphSchema.safeParse(doc.relationship_graph));
   const sceneGraphParsed = sceneGraphSchema.safeParse(doc.scene_graph);
   const sceneGraph = sceneGraphParsed.success
     ? allowAdult
       ? sceneGraphParsed.data
       : {
           ...sceneGraphParsed.data,
-          nodes: pruneRestrictedJsonValue(
-            sceneGraphParsed.data.nodes.filter(
-              (n) =>
-                !(n.episodeId && adultEpisodeIds.has(n.episodeId)) &&
-                !isRestrictedJsonRecord(
-                  n as unknown as Record<string, unknown>,
-                  ATLAS_ADULT_PRUNE,
-                ) &&
-                !hasAdultAtlasText(n.title) &&
-                !(n.location_refs ?? []).some((ref) => matchesAdultAtlasId(ref, adultCardIds)),
-            ),
-            ATLAS_ADULT_PRUNE,
+          nodes: keepTrackNodes(
+            sceneGraphParsed.data.nodes,
+            rawEpisodes,
+            parsedCards.success ? parsedCards.data : [],
+            adultEpisodeIds,
+            adultCardIds,
           ),
         }
     : undefined;
@@ -624,7 +643,8 @@ export async function readAtlasProjectSnapshot(
   const episodeOrderMap = buildEpisodeOrderMap(doc);
   const syncInboxCount = readAtlasSyncConflictInbox(root).openCount;
 
-  if (!existsSync(atlasPath)) {
+  const atlasRaw = await readTextOrNullAsync(atlasPath);
+  if (atlasRaw === null) {
     const unmappedLocations: AtlasSnapshotUnmappedLocation[] = locationCards.map((card) => ({
       locationId: card.id,
       name: card.name,
@@ -664,7 +684,7 @@ export async function readAtlasProjectSnapshot(
     return allowAdult ? emptySnapshot : pruneRestrictedJsonValue(emptySnapshot, ATLAS_ADULT_PRUNE);
   }
 
-  const parsedDoc = readAtlasDocument(readFileSync(atlasPath, 'utf-8'), resolvedProjectId);
+  const parsedDoc = readAtlasDocument(atlasRaw, resolvedProjectId);
   if (parsedDoc.status !== 'ok') {
     throw new Error(`atlas-ecosystem:corrupt-workspace:${parsedDoc.status}`);
   }
@@ -917,7 +937,10 @@ export async function readAtlasProjectSnapshot(
     sceneIdsByObjectId.set(objId, new Set(sceneList));
   }
   for (const node of sceneGraph?.nodes ?? []) {
-    const refs = [...(node.location_refs ?? []), ...(node.assetRefs ?? [])];
+    const refs = [
+      ...resolveSceneLocationIds(node, { assetCards: cards }),
+      ...(node.assetRefs ?? []),
+    ];
     for (const ref of refs) {
       const objId =
         index.locationIdToObjectId.get(ref) ?? (index.byObjectId.has(ref) ? ref : undefined);
@@ -1567,7 +1590,7 @@ export async function bootstrapAtlasFromProjectWork(
   assertAtlasWriteGateOpen(root);
   const capturedEpoch = getAtlasSessionRevisionEpoch(root);
 
-  return withProjectLock(root, () => {
+  return withProjectLock(root, async () => {
     const doc = readProjectDocSafe(root);
     const metaObj =
       doc.meta && typeof doc.meta === 'object' ? (doc.meta as Record<string, unknown>) : {};
@@ -1585,7 +1608,8 @@ export async function bootstrapAtlasFromProjectWork(
     let workspace: AtlasWorkspace;
     let newlyInitialized = false;
 
-    if (!existsSync(atlasPath)) {
+    const atlasRaw = await readTextOrNullAsync(atlasPath);
+    if (atlasRaw === null) {
       const title =
         opts.title?.trim() ||
         (typeof metaObj.name === 'string' && metaObj.name.trim()
@@ -1615,7 +1639,7 @@ export async function bootstrapAtlasFromProjectWork(
       workspace = applied.workspace;
       newlyInitialized = true;
     } else {
-      const parsed = readAtlasDocument(readFileSync(atlasPath, 'utf-8'), expectedProjectId);
+      const parsed = readAtlasDocument(atlasRaw, expectedProjectId);
       if (parsed.status !== 'ok') {
         return { ok: false, createdCount: 0, message: `现有图册文件解析失败（${parsed.status}）` };
       }
@@ -1839,13 +1863,11 @@ export async function bootstrapAtlasFromProjectWork(
       assertProjectRestoreAdmissionOpen(root);
       assertAtlasWriteGateOpen(root);
       assertAtlasSessionRevisionCurrent(root, capturedEpoch);
-      if (!existsSync(path.dirname(atlasPath))) {
-        mkdirSync(path.dirname(atlasPath), { recursive: true });
-      }
+      await ensureDirAsync(path.dirname(atlasPath));
       const serialized = serializeAtlasDocument(workspace);
       snapshotToLocalHistory(root, atlasPath, serialized, { force: true });
       registerSelfWrite(atlasPath);
-      atomicWriteFileSync(atlasPath, serialized, 'utf-8');
+      await atomicWriteFileAsync(atlasPath, serialized, 'utf-8');
       notifyUI({
         type: 'file:changed',
         projectPath: root,
@@ -1878,12 +1900,13 @@ export async function computeProjectSpatialContinuityIssues(
   const root = path.resolve(projectPath);
   const atlasPath = path.join(root, 'maps', 'atlas.json');
   assertWithinProject(root, atlasPath);
-  if (!existsSync(atlasPath)) return [];
+  const atlasRaw = await readTextOrNullAsync(atlasPath);
+  if (atlasRaw === null) return [];
   const doc = readProjectDocSafe(root);
   const expectedProjectId = resolveExpectedAtlasProjectId(root, doc);
   const allowAdult = resolveAtlasEcosystemAllowAdult(root, expectedProjectId);
   const adultEpisodeIds = allowAdult ? new Set<string>() : collectAdultProjectEpisodeIds(root);
-  const parsedAtlas = readAtlasDocument(readFileSync(atlasPath, 'utf-8'), expectedProjectId);
+  const parsedAtlas = readAtlasDocument(atlasRaw, expectedProjectId);
   if (parsedAtlas.status !== 'ok') return [];
   const episodeOrderMap = buildEpisodeOrderMap(doc);
   const rawCardsAll = Array.isArray(doc.asset_cards) ? doc.asset_cards : [];
@@ -1904,25 +1927,21 @@ export async function computeProjectSpatialContinuityIssues(
     : sanitizeWorkspaceForAllAges(folded, adultCardIds);
   const sceneGraphParsed = sceneGraphSchema.safeParse(doc.scene_graph);
   if (!sceneGraphParsed.success || sceneGraphParsed.data.nodes.length === 0) return [];
+  const episodesParsed = episodeOutlinesSchema.safeParse(doc.episode_outlines ?? []);
   const filteredSceneGraph = allowAdult
     ? sceneGraphParsed.data
     : {
         ...sceneGraphParsed.data,
-        nodes: pruneRestrictedJsonValue(
-          sceneGraphParsed.data.nodes.filter(
-            (n) =>
-              !(n.episodeId && adultEpisodeIds.has(n.episodeId)) &&
-              !isRestrictedJsonRecord(n as unknown as Record<string, unknown>, ATLAS_ADULT_PRUNE) &&
-              !hasAdultAtlasText(n.title) &&
-              !(n.location_refs ?? []).some((ref) => matchesAdultAtlasId(ref, adultCardIds)) &&
-              !(n.assetRefs ?? []).some((ref) => matchesAdultAtlasId(ref, adultCardIds)),
-          ),
-          ATLAS_ADULT_PRUNE,
+        nodes: keepTrackNodes(
+          sceneGraphParsed.data.nodes,
+          episodesParsed.success ? episodesParsed.data : [],
+          cardsParsed.success ? cardsParsed.data : [],
+          adultEpisodeIds,
+          adultCardIds,
         ),
       };
   if (filteredSceneGraph.nodes.length === 0) return [];
   const outlineParsed = outlineV2Schema.safeParse(doc.outline_v2 ?? doc.outline);
-  const episodesParsed = episodeOutlinesSchema.safeParse(doc.episode_outlines ?? []);
   const promiseParsed = promiseRegistrySchema.safeParse(doc.promise_registry);
   const infoReleaseParsed = infoReleaseMapSchema.safeParse(doc.info_release_map);
   const assetCards = cards.map((c) => ({
@@ -1933,20 +1952,7 @@ export async function computeProjectSpatialContinuityIssues(
     aliases: readLocationAliases(rawCards, c.id),
   }));
   const episodes = episodesParsed.success
-    ? allowAdult
-      ? episodesParsed.data
-      : pruneRestrictedJsonValue(
-          episodesParsed.data.filter(
-            (ep) =>
-              !adultEpisodeIds.has(ep.id) &&
-              !isRestrictedJsonRecord(
-                ep as unknown as Record<string, unknown>,
-                ATLAS_ADULT_PRUNE,
-              ) &&
-              !hasAdultAtlasText(ep.title),
-          ),
-          ATLAS_ADULT_PRUNE,
-        )
+    ? keepTrackEps(episodesParsed.data, adultEpisodeIds, allowAdult)
     : [];
   const issues = computeSpatialContinuityIssuesPure({
     workspace,
@@ -2136,11 +2142,12 @@ export async function adoptProjectAssetAsBaseImage(
   assertOrdinaryAtlasPath(resolvedSource, 'file');
 
   return withProjectLock(root, async () => {
-    if (!existsSync(atlasPath)) {
+    const atlasRaw = await readTextOrNullAsync(atlasPath);
+    if (atlasRaw === null) {
       return { ok: false, mapId: input.mapId, message: '项目尚未初始化世界图册' };
     }
     const expectedProjectId = resolveExpectedAtlasProjectId(root, readProjectDocSafe(root));
-    const parsed = readAtlasDocument(readFileSync(atlasPath, 'utf-8'), expectedProjectId);
+    const parsed = readAtlasDocument(atlasRaw, expectedProjectId);
     if (parsed.status !== 'ok') {
       return { ok: false, mapId: input.mapId, message: `图册文件损坏（${parsed.status}）` };
     }
@@ -2268,15 +2275,13 @@ export async function adoptProjectAssetAsBaseImage(
     assertProjectRestoreAdmissionOpen(root);
     assertAtlasWriteGateOpen(root);
     assertAtlasSessionRevisionCurrent(root, capturedEpoch);
-    if (!existsSync(path.dirname(managedDest))) {
-      mkdirSync(path.dirname(managedDest), { recursive: true });
-    }
+    await ensureDirAsync(path.dirname(managedDest));
     const serialized = serializeAtlasDocument(applied.workspace);
     snapshotToLocalHistory(root, atlasPath, serialized, { force: true });
     registerSelfWrite(managedDest);
-    atomicWriteFileSync(managedDest, sanitizedBytes);
+    await atomicWriteFileAsync(managedDest, sanitizedBytes);
     registerSelfWrite(atlasPath);
-    atomicWriteFileSync(atlasPath, serialized, 'utf-8');
+    await atomicWriteFileAsync(atlasPath, serialized, 'utf-8');
     notifyUI({
       type: 'file:changed',
       projectPath: root,

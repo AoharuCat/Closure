@@ -82,8 +82,6 @@ export const LOCAL_LOG_EVENT_NAMES: readonly string[] = Object.freeze([
   'doc-summary-failed',
   // apps/desktop/client/shell/main/db/embeddingIndexReconcile.ts
   'embedding reconcile completed its observations; gaps remain pending',
-  // apps/desktop/client/shell/main/db/foreshadowIndexer.ts
-  'findOpenForeshadows failed → empty',
   // apps/desktop/client/shell/main/db/index.ts
   'closure closure_craft_fts integrity-check failed - rebuilding FTS index',
   'closure closure_craft_fts rebuild also failed - FTS index left degraded (closure_craft_entry data is intact)',
@@ -583,9 +581,6 @@ export const LOCAL_LOG_EVENT_NAMES: readonly string[] = Object.freeze([
   'tool gateway shell services installed (modes frozen for this process run)',
   // apps/desktop/client/shell/main/ipc/toolHandlers/analyzeImageHandlers.ts
   'analyze_image: unexpected kernel failure',
-  // apps/desktop/client/shell/main/ipc/toolHandlers/arcLedgerHandlers.ts
-  'query_arc_summary failed',
-  'record_arc_audit failed',
   // apps/desktop/client/shell/main/ipc/toolHandlers/assetCardsHandlers.ts
   '[asset_cards] field is schema-invalid',
   '[asset_cards] loadProject threw',
@@ -1207,7 +1202,6 @@ export const LOCAL_LOG_EVENT_NAMES: readonly string[] = Object.freeze([
   'write_chapter: Director storyDecisions readonly 档 → 文字建议（不调工具不 stage）',
   'write_chapter: Director storyDecisions 登记被拒（guard / 落盘失败）',
   'write_chapter: adjudicator dispatch failed → graceful skip adjudication block',
-  'write_chapter: arc-audit dispatch failed → graceful skip (surface text only)',
   'write_chapter: batch suspension mark failed → graceful skip（batch_status 对账仍可见挂起章未推进）',
   'write_chapter: director dispatch failed → graceful skip info-release/emotion authoring',
   'write_chapter: dropped Director atomicEditProposals anchoring non-existent scene (hallucinated sceneId)',
@@ -1218,13 +1212,10 @@ export const LOCAL_LOG_EVENT_NAMES: readonly string[] = Object.freeze([
   'write_chapter: project.yaml malformed yaml',
   'write_chapter: project.yaml unreadable',
   'write_chapter: promise_ledger_update handler 调用失败 → graceful skip atomic-edit promise apply',
-  'write_chapter: record_arc_audit failed → history not persisted',
-  'write_chapter: record_arc_audit tool not registered → history not persisted',
   'write_chapter: revision version node committed (ADR-8 回退 + FR-293 traceability)',
   'write_chapter: scene_graph_update handler 调用失败 → graceful skip atomic-edit scene_graph apply',
   'write_chapter: self-held paused chain + changed chapterBrief → abort snapshot + fresh rerun（改卡全量重查）',
   'write_chapter: self-held paused chain + unchanged/no brief → resume continue（维持原案：belt 自动转重查 + approvedDeviations 绑定）',
   'write_chapter: story_decisions_update handler 调用失败 → graceful skip Director decision 登记',
   'write_chapter: story_decisions_update 未注册 → graceful skip Director decision 登记',
-  'write_chapter: volume close beat detected but span unresolvable (query_arc window truncation?) → skip closure audit',
 ]);

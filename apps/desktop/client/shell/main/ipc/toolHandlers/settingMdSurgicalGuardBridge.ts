@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import * as yaml from 'yaml';
+import { readProjectDocumentRecordSync } from '@closure/storage-engine/sync/projectShardedReader';
 import {
   applySettingMdActions,
   containsLockOrRestrictedMarker,
@@ -25,13 +25,13 @@ import {
   isSettingWholeDocLocked,
   parseSettingMd,
   resolveSettingMdRatingScope,
-} from '../../db/settingMd';
-import { snapshotToLocalHistory } from '../../fs/localHistory';
-import { isSafePath } from '../pathGuard';
+} from '@closure/storage-engine/db/settingMd';
+import { snapshotToLocalHistory } from '@closure/storage-engine/fs/localHistory';
+import { isSafePath } from '@closure/shell-core/core/pathGuard';
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   resolveCanonMemoryPolicyForTarget,
   sanitizeValueForFactsOnlyCanon,
@@ -39,7 +39,7 @@ import {
 import {
   hasRestrictedFrontmatterDocument,
   stripRestrictedTextBlocks,
-} from './restrictedBlockSanitizer';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
 import {
   prepareSettingMdPatchesWithAuthorPreserve,
   recordStorySyncSettingMdBaseline,
@@ -265,17 +265,18 @@ export async function applyStorySyncSettingMdPatches(
 
   const [{ isProjectLockHeld, withProjectLock }, { registerSelfWrite }, { reindexSettingMd }] =
     await Promise.all([
-      import('../../fs/projectWriteLock'),
+      import('@closure/storage-engine/fs/projectWriteLock'),
       import('../../fs/projectWatcher'),
       import('../../db/settingMdIndexer'),
     ]);
   const nativeMods = input.nativeReceiptTargets
     ? await Promise.all([
         import('../../runtime/nativeChapterSourceReceipt'),
-        import('../../runtime/nativeConsumedFiles'),
+        import('@closure/storage-engine/fs/nativeConsumedFiles'),
       ])
     : null;
 
+  const reindexPaths: string[] = [];
   const run = async (): Promise<void> => {
     const settingsDir = path.join(input.projectPath, 'settings');
     const rawIn = Array.isArray(input.rawSettingMdPatches) ? input.rawSettingMdPatches : null;
@@ -392,7 +393,7 @@ export async function applyStorySyncSettingMdPatches(
           input.nativeReceiptTargets.push(...mut.targets);
         }
         appliedSettingIds.push(settingId);
-        await reindexSettingMd(input.projectPath, filePath).catch(() => undefined);
+        reindexPaths.push(filePath);
       } catch (err) {
         if (wrote && nativeMods) uncertain = true;
         pushFail(
@@ -406,6 +407,9 @@ export async function applyStorySyncSettingMdPatches(
 
   if (isProjectLockHeld(input.projectPath)) await run();
   else await withProjectLock(input.projectPath, run);
+  for (const fp of reindexPaths) {
+    await reindexSettingMd(input.projectPath, fp).catch(() => undefined);
+  }
   return { appliedSettingIds, failedSettingMdPatches, ...(uncertain ? { uncertain: true } : {}) };
 }
 
@@ -417,16 +421,12 @@ async function recordGuardDegradedNoteBestEffort(
   if (!chapterId || isShowcaseSandboxTarget({ projectDir: projectPath })) return;
   try {
     const [{ getProject }, { getDb }] = await Promise.all([
-      import('../../db/projectRepository'),
-      import('../../db/index'),
+      import('@closure/storage-engine/db/projectRepository'),
+      import('@closure/storage-engine/db'),
     ]);
     const projectId = getProject(path.resolve(projectPath))?.projectId;
-    const yamlPath = path.join(projectPath, 'project.yaml');
-    if (!projectId || !existsSync(yamlPath)) return;
-    const doc = yaml.parse(readFileSync(yamlPath, 'utf8').replace(/^\uFEFF/, '')) as Record<
-      string,
-      unknown
-    > | null;
+    const doc = projectId ? readProjectDocumentRecordSync(projectPath) : null;
+    if (!projectId || !doc) return;
     const eps = ((doc?.episode_outlines as unknown[]) ?? []).filter(
       (e): e is ResolvableEpisode =>
         typeof (e as ResolvableEpisode)?.id === 'string' &&

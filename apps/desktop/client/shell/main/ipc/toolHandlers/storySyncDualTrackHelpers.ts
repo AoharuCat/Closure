@@ -1,8 +1,10 @@
-import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import * as yaml from 'yaml';
 import { isAdultOnlyAssetCard, type CardSchemaSpec } from '@closure/shared-contracts';
-import { hasAdultRestrictedTextContent, isRestrictedJsonRecord } from './restrictedBlockSanitizer';
+import {
+  hasAdultRestrictedTextContent,
+  isRestrictedJsonRecord,
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
+import { readProjectDocumentRecordSync } from '@closure/storage-engine/sync/projectShardedReader';
 
 export const STORY_SYNC_ADULT_PRUNE_OPTS = {
   stripAuthorOnly: false,
@@ -81,12 +83,7 @@ export function collectRawYamlHiddenAdultCardIds(
 ): Set<string> {
   const ids = new Set<string>();
   try {
-    const yamlPath = path.resolve(projectDir, 'project.yaml');
-    if (!existsSync(yamlPath)) return ids;
-    const rawDoc = yaml.parse(readFileSync(yamlPath, 'utf-8').replace(/^\uFEFF/, '')) as Record<
-      string,
-      unknown
-    > | null;
+    const rawDoc = readProjectDocumentRecordSync(path.resolve(projectDir));
     for (const raw of Array.isArray(rawDoc?.asset_cards) ? rawDoc.asset_cards : []) {
       if (!isPlainObject(raw)) continue;
       const id = typeof raw.id === 'string' ? raw.id.trim() : '';

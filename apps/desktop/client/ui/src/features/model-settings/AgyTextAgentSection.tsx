@@ -8,6 +8,7 @@ import {
   enableAgyTextAgent,
   fetchAgyTextAgentStatus,
 } from '../../shared/api/agyTextAgent';
+import { FieldError } from '../../shared/components/feedback';
 
 /**
  * 设置页「Closure 文本 Agent」小节（09-19 CLI 白名单 W4；09-25 工作区通道切换重写为
@@ -133,7 +134,7 @@ export function AgyTextAgentSection({ t }: Props) {
         description={t('agyTextAgent.sectionSubtitle')}
         action={<Switch checked={false} disabled aria-label={t('agyTextAgent.sectionTitle')} />}
       >
-        <div className="agy-bridge-state-block" role="alert">
+        <FieldError className="agy-bridge-state-block" role="alert">
           <FluentIcon name="cloudOff" />
           <span>{t('agyTextAgent.statusFailed')}</span>
           <Button
@@ -147,7 +148,7 @@ export function AgyTextAgentSection({ t }: Props) {
           >
             {t('agyTextAgent.recheck')}
           </Button>
-        </div>
+        </FieldError>
       </SettingsCard>
     );
   }

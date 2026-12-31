@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { CliProtocol, CliProviderAdapter } from '@closure/shared-contracts';
-vi.mock('../main/db/index', () => ({ closeDb: () => undefined }));
+vi.mock('@closure/storage-engine/db', () => ({ closeDb: () => undefined }));
 const fixture = vi.hoisted(() => ({
   home: '',
   consent: undefined as 'allowed' | 'declined' | undefined,
@@ -21,13 +21,13 @@ vi.mock('../main/ipc/agyBridge', () => ({
     },
   }),
 }));
-import { resolveClosureConfigDir } from '../main/bootstrap/closureUserDirs';
-import { readCliBridgeConsent, setCliBridgeConsent } from '../main/runtime/cliBridge/consent';
+import { resolveClosureConfigDir } from '@closure/shell-core/bootstrap/closureUserDirs';
+import { readCliBridgeConsent, setCliBridgeConsent } from '@closure/pi-runtime-host/runtime/cliBridge/consent';
 import {
   discoverCliProvider,
   registerCliProviderAdapter,
   qualifyCliProviderTurn,
-} from '../main/runtime/cliBridge/providerRegistry';
+} from '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry';
 import { rmBestEffort } from './rmBestEffort';
 const registrations: (() => void)[] = [];
 beforeEach(() => {

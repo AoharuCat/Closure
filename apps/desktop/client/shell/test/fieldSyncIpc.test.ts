@@ -22,8 +22,8 @@ vi.mock('../main/atlas/locationCardAdmission', () => ({
 }));
 
 import { registerFieldSyncIpc } from '../main/ipc/fieldSyncIpc';
-import { allowPath, allowReadableStaticRoot } from '../main/ipc/pathGuard';
-import { isProjectLockHeld } from '../main/fs/projectWriteLock';
+import { allowPath, allowReadableStaticRoot } from '@closure/shell-core/core/pathGuard';
+import { isProjectLockHeld } from '@closure/storage-engine/fs/projectWriteLock';
 import { rmBestEffort } from './rmBestEffort';
 
 let TEST_PROJECT_PATH: string;

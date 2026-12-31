@@ -22,33 +22,33 @@ import {
   type RawRuntimeCatalogAssetV2,
   type RuntimeCatalogFile,
   type RuntimeTargetKey,
-} from '../main/model/localEmbedding/owner/runtimeCatalog';
+} from '@closure/pi-runtime-host/model/localEmbedding/owner/runtimeCatalog';
 import {
   getBundledEmbeddingRuntimeRoot,
   getManagedUserDataEmbeddingRuntimeRoot,
   resolveEmbeddingRuntimeRoot,
   resolveSharpRuntimeCandidatesSync,
-} from '../main/model/localEmbedding/owner/runtimeRootResolver';
+} from '@closure/pi-runtime-host/model/localEmbedding/owner/runtimeRootResolver';
 import {
   admitEmbeddingRuntime,
   admitEmbeddingRuntimeFromRoots,
   admitOrtComponent,
-} from '../main/model/localEmbedding/owner/admission';
+} from '@closure/pi-runtime-host/model/localEmbedding/owner/admission';
 import {
   createEmbeddingWorkerService,
   parseWorkerConfiguration,
-} from '../main/model/localEmbedding/owner/services';
+} from '@closure/pi-runtime-host/model/localEmbedding/owner/services';
 import {
   createElectronEmbeddingTransport,
   type UtilityLauncher,
-} from '../main/model/localEmbedding/owner/transports';
+} from '@closure/pi-runtime-host/model/localEmbedding/owner/transports';
 import {
   detectImageFormatFromMagic,
   encodeRawPixelsToPng,
   resetOptionalSharpCacheForTest,
   transcodeImageToFormat,
   tryLoadOptionalSharp,
-} from '../main/imageStudio/visualPixelCodec';
+} from '@closure/media-research/imageStudio/visualPixelCodec';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CATALOG_JSON_PATH = path.resolve(

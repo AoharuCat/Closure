@@ -1,11 +1,13 @@
 import { randomUUID } from 'node:crypto';
-import type {
-  AgentBehaviorMode,
-  CanonicalVisualEvidence,
-  GenerationLane,
-  GenerationMessage,
-  ModelProtocol,
-  ThinkingControl,
+import {
+  ALL_DEEP_INQUIRY_TOOL_IDS,
+  DEEP_READING_TOOL_IDS,
+  type AgentBehaviorMode,
+  type CanonicalVisualEvidence,
+  type GenerationLane,
+  type GenerationMessage,
+  type ModelProtocol,
+  type ThinkingControl,
 } from '@closure/shared-contracts';
 import { toolInputJsonSchema } from '../tool/jsonSchema';
 import {
@@ -104,7 +106,6 @@ export const BRIDGE_TOOL_FACE_PARITY: readonly string[] = [
   'record_episode_mentions',
   'degrade_episode_mentions',
   'arc_ledger_update',
-  'record_arc_audit',
   'growth_curve_update',
   'pacing_curve_update',
   'emotion_curve_update',
@@ -146,6 +147,7 @@ export const BRIDGE_TOOL_FACE_PARITY: readonly string[] = [
   'dispatch_researcher',
   'dispatch_story_planner',
   'dispatch_episode_planner',
+  'dispatch_asset_architect',
   'dispatch_style_analyzer',
   'dispatch_council_member',
   'ask_author',
@@ -156,13 +158,12 @@ export const BRIDGE_TOOL_FACE_PARITY: readonly string[] = [
   // Stage 2（Misaka v0.19.29）：CardOwner 通用并行拆卡看板 + R40 已完成卡只读追问。
   'card_board_dispatch',
   'card_board_consult',
-  // Atlas 读写与同步工具（5 件；只读 5 件已收口至 inspect_atlas）。
+  // Atlas 读写与同步工具（5 件；只读 5 件已收口至 inspect_atlas）+ 后台子代理续跑（1 件）。
   'atlas_edit',
   'atlas_operation',
   'atlas_sync_propose',
   'atlas_sync_review',
   'atlas_sync_apply',
-  // 后台子代理续跑（1 件）。
   'bg_task_resume',
   // 浏览器与音视频研究证据工具（10 件）。
   'browser_start',
@@ -183,15 +184,10 @@ export const BRIDGE_TOOL_FACE_PARITY: readonly string[] = [
   'workbench_read_draft',
   'workbench_discover_drafts',
   'workbench_plan_discussion',
-  'deep_inquiry_start',
-  'deep_inquiry_read',
-  'deep_inquiry_apply',
-  'deep_inquiry_steer',
-  'deep_inquiry_plan_change',
-  'deep_inquiry_decide',
-  'deep_inquiry_control',
+  ...ALL_DEEP_INQUIRY_TOOL_IDS,
   'deep_inquiry_merge',
   'deep_inquiry_discard_branch',
+  ...DEEP_READING_TOOL_IDS,
   'request_deep_research',
   'consult_plot_council',
   // Wave 7：设定卡 Schema/关系图（3 件）、自定义世界系统表（3 件）、安全删除/回退只读提议（3 件）、时间线里程碑与恢复只读提议（2 件）。

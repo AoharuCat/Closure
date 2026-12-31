@@ -5,6 +5,7 @@ import type {
   InquiryPendingAuthorPrompt,
 } from '@closure/shared-contracts';
 import { useAppStore } from '../../../shared/store/appStore';
+import { useDeepInquiryStore } from '../../../shared/store/deepInquiryStore';
 import { useI18n } from '../../../shared/i18n/useI18n';
 import {
   Badge,
@@ -33,12 +34,8 @@ export interface BranchRulingStripProps {
 type RulingDraftMode = 'none' | 'reject' | 'reframe' | 'defer';
 
 export function BranchRulingStrip({ runId, runTitle, awaitingPrompts }: BranchRulingStripProps) {
-  const { resolvedLocale, diSubmitBranchRuling } = useAppStore(
-    useShallow((s) => ({
-      resolvedLocale: s.resolvedLocale,
-      diSubmitBranchRuling: s.diSubmitBranchRuling,
-    })),
-  );
+  const resolvedLocale = useAppStore((s) => s.resolvedLocale);
+  const diSubmitBranchRuling = useDeepInquiryStore((s) => s.diSubmitBranchRuling);
   const { t } = useI18n(resolvedLocale);
 
   const [activeIndex, setActiveIndex] = useState(0);
@@ -114,11 +111,11 @@ export function BranchRulingStrip({ runId, runTitle, awaitingPrompts }: BranchRu
   };
 
   const handlePullToChat = () => {
-    const st = useAppStore.getState();
+    const di = useDeepInquiryStore.getState();
     const matchedRun =
-      st.diCurrentDetail?.run?.runId === runId
-        ? st.diCurrentDetail.run
-        : st.diRuns.find((r) => r.runId === runId);
+      di.diCurrentDetail?.run?.runId === runId
+        ? di.diCurrentDetail.run
+        : di.diRuns.find((r) => r.runId === runId);
     dispatchDeepCreativeHandoff({
       target: 'leader_chat',
       runId,

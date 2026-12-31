@@ -8,9 +8,14 @@ import { buildNativeReadContext, type NativeReadContext } from '@closure/shared-
 import { z } from 'zod';
 import {
   persistCandidateTitlesToProjectYaml,
-  runPreFreezeWorldPreflight,
   withProjectLock,
-} from '../src/tool/write-chapter';
+} from '../src/tool/writeChapter/dualTrackAndProjectLock';
+import { loadChainProjectInput } from '../src/tool/writeChapter/paramsAndProjectInput';
+import {
+  getProjectYamlStatSignatureSync,
+  readProjectDocumentAssembledSync,
+} from '../src/tool/readShardedProjectYaml';
+import { runPreFreezeWorldPreflight } from '../src/tool/writeChapter/worldPreflight';
 import { registry } from '../src/tool/registry';
 
 const tempDirs: string[] = [];
@@ -496,5 +501,77 @@ describe('write-chapter L0 锁保护与写前预检（runPreFreezeWorldPreflight
     expect(ep2Initial['settings_context']).toBe(ep3Initial['settings_context']);
     expect(String(ep2Initial['settings_context'])).toContain('绝不可让主角失去理智黑化');
     expect(String(ep2Initial['settings_context'])).not.toContain('hp');
+  });
+
+  it('reads Option A+ v2 shards in loadChainProjectInput, invalidates stat signature on shard edit, and updates candidate_titles inside canon/outline.yaml without flattening root', async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'closure-v2-write-chapter-'));
+    tempDirs.push(dir);
+    const outlineYaml = yaml.stringify({
+      novel: {
+        chapters: [{ id: 'ch-1', title: '第一章', sort_order: 0 }],
+      },
+      episode_outlines: [{ id: 'ep-1', index: 0, title: '第一章' }],
+    });
+    const cardsYaml = yaml.stringify({
+      asset_cards: [{ id: 'c-1', type: 'character', name: '林晚', tier: 'core' }],
+      world_setting: { era: '现代都市' },
+    });
+    const scenesYaml = yaml.stringify({
+      scene_graph: { scenes: [{ id: 's-1', title: '雨夜重逢', summary: '开场冲突' }] },
+    });
+    const promisesYaml = yaml.stringify({
+      promise_registry: { promises: [] },
+    });
+    const sha = (s: string) => createHash('sha256').update(Buffer.from(s, 'utf8')).digest('hex');
+    const canonDir = path.join(dir, 'canon');
+    const { mkdirSync } = await import('node:fs');
+    mkdirSync(canonDir, { recursive: true });
+    writeFileSync(path.join(canonDir, 'outline.yaml'), outlineYaml, 'utf-8');
+    writeFileSync(path.join(canonDir, 'cards.yaml'), cardsYaml, 'utf-8');
+    writeFileSync(path.join(canonDir, 'scenes.yaml'), scenesYaml, 'utf-8');
+    writeFileSync(path.join(canonDir, 'promises.yaml'), promisesYaml, 'utf-8');
+    writeFileSync(
+      path.join(dir, 'project.yaml'),
+      yaml.stringify({
+        canon_layout_version: 2,
+        meta: { id: 'p-v2', title: '分片项目' },
+        creative_brief: { premise: '测试分片' },
+        canon_shards: {
+          outline: sha(outlineYaml),
+          cards: sha(cardsYaml),
+          scenes: sha(scenesYaml),
+          promises: sha(promisesYaml),
+        },
+      }),
+      'utf-8',
+    );
+
+    const loaded = await loadChainProjectInput(dir);
+    expect(loaded).not.toBeNull();
+    expect(loaded?.world_setting).toMatchObject({ era: '现代都市' });
+    expect(loaded?.asset_cards).toHaveLength(1);
+    expect(loaded?.scene_graph).toBeDefined();
+    expect(loaded?.promise_registry).toBeDefined();
+    expect(loaded?.novelChapters?.[0]?.id).toBe('ch-1');
+
+    const sigBefore = getProjectYamlStatSignatureSync(dir);
+    await persistCandidateTitlesToProjectYaml(dir, 'ch-1', ['备选标题A', '备选标题B']);
+    const sigAfter = getProjectYamlStatSignatureSync(dir);
+    expect(sigAfter).not.toBe(sigBefore);
+
+    const rootRaw = yaml.parse(readFileSync(path.join(dir, 'project.yaml'), 'utf-8')) as Record<
+      string,
+      unknown
+    >;
+    expect(rootRaw.canon_layout_version).toBe(2);
+    expect(rootRaw.novel).toBeUndefined();
+    const updatedOutlineRaw = readFileSync(path.join(canonDir, 'outline.yaml'), 'utf-8');
+    expect((rootRaw.canon_shards as Record<string, string>).outline).toBe(sha(updatedOutlineRaw));
+
+    const assembled = readProjectDocumentAssembledSync(dir);
+    expect(
+      (assembled.novel as { chapters: Array<{ candidate_titles?: string[] }> }).chapters[0]
+        ?.candidate_titles ?? [],
+    ).toEqual(['备选标题A', '备选标题B']);
   });
 });

@@ -16,6 +16,7 @@ import { castDeclarationSchema } from '@closure/shared-contracts/agent-tools';
 import type { AgentNode, NodeResult, NodeRunInput, RunSnapshot } from '../contracts/run';
 import { chapterFinalSourceText } from '@closure/shared-contracts/server';
 import { currentNativeChapterOperation } from './native-chapter-operation';
+import { canBridgeReExtractMentions, dispatchMentionLedgerWrite } from './reExtractChapterScope';
 import { artifactAsRecord, resolveEpisodeId } from './nodeArtifactHelpers';
 import { registry } from '../tool/registry';
 import { executeChainToolCall } from '../gateway';
@@ -611,40 +612,34 @@ export function createMentionLedgerNode(): AgentNode {
         return skippedResult(run, null, 'no_episodeId', 'skip: no episodeId');
       }
 
-      // ── 2. 工具可用性（测试环境 registry 空 → 跳过，mirror chapter-summary）──
       const tool = registry.get('record_episode_mentions');
-      if (!tool) {
+      if (!tool && !canBridgeReExtractMentions(run.projectPath, episodeId)) {
         logger.warn(
           { episodeId },
           'mention-ledger-node: record_episode_mentions tool not registered → skip ledger (chain continues)',
         );
         return skippedResult(run, episodeId, 'tool_not_registered', 'skip: tool not registered');
       }
-
-      // ── 3. 链内 artifact 投影（db 侧取不到的三件）──
       const declaration = readDeclaration(run);
       const draftText = chapterFinalSourceText(run.artifacts);
+      const fallbackDraftText =
+        typeof (run.artifacts['draft.initial'] as { text?: unknown } | undefined)?.text === 'string'
+          ? (run.artifacts['draft.initial'] as { text: string }).text
+          : undefined;
       const plannedAssetRefs = collectPlannedAssetRefs(run.artifacts['scene_graph'], episodeId);
-
-      // ── 4. 调工具汇账（handler：db + project.yaml 取数 → 纯函数合并 → upsert + synopsis 回填）──
       try {
         const operation = currentNativeChapterOperation();
-        if (!operation || operation.projectPath !== run.projectPath || draftText === undefined) {
-          throw new Error('mention-accepted-native-input-required');
-        }
-        const result = await executeChainToolCall({
-          tool,
-          toolId: 'record_episode_mentions',
-          params: {
+        const metaRecord = asMetadata(
+          await dispatchMentionLedgerWrite({
+            projectPath: run.projectPath,
             episodeId,
-            ...(declaration !== undefined ? { declaration } : {}),
             draftText,
-            ...(plannedAssetRefs !== undefined ? { plannedAssetRefs } : {}),
-          },
-          ctx: operation.derivativeToolContext(),
-          grant: { workflowId: 'chapter-chain', stage: 'mention-ledger' },
-        });
-        const metaRecord = asMetadata((result as { metadata?: unknown } | undefined)?.metadata);
+            fallbackDraftText,
+            declaration,
+            plannedAssetRefs,
+            tool,
+          }),
+        );
         if (metaRecord !== undefined && metaRecord.ok === true) {
           const signals = Array.isArray(metaRecord.signals)
             ? (metaRecord.signals as MentionSignal[])
@@ -668,7 +663,7 @@ export function createMentionLedgerNode(): AgentNode {
                 ? (run.artifacts['mention_ledger_rows'] as Record<string, unknown>[])
                 : undefined;
             const queryMentionsTool = registry.get('query_mentions');
-            if (!mentionRows && queryMentionsTool) {
+            if (!mentionRows && queryMentionsTool && operation) {
               try {
                 const qRes = await executeChainToolCall({
                   tool: queryMentionsTool,

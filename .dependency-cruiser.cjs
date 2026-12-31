@@ -7,7 +7,7 @@ module.exports = {
       name: 'no-shared-to-features',
       comment:
         'shared/* 不得依赖 features/*（层级倒置）。UI 分层：app→pages→widgets→features→shared，只能高依赖低。',
-      severity: 'warn', // 存量 SettingsDialog→ModelSettingsPage 一例，D 阶段清后升 error
+      severity: 'warn', // 存量 37 例（ui/src/shared -> features），清零后升 error
       from: { path: 'apps/desktop/client/ui/src/shared' },
       to: { path: 'apps/desktop/client/ui/src/features' },
     },
@@ -24,10 +24,12 @@ module.exports = {
     {
       name: 'renderer-no-shell-main',
       comment:
-        'renderer 不得直接 import shell/main（原 local-bff 已并入 shell/main/sync & atlas），写入必须走 preload→shell。',
+        'renderer 不得直接 import shell/main 或 L1-L5 服务端物理包（写入必须走 preload→shell）。',
       severity: 'error',
       from: { path: 'apps/desktop/client/ui/src' },
-      to: { path: 'apps/desktop/client/shell/main' },
+      to: {
+        path: '(apps/desktop/client/shell/main|packages/(shell-core|storage-engine|pi-runtime-host|media-research|creative-domains|native-core))',
+      },
     },
     // agent-no-legacy-engine-nodes 已删（08-28 release prep）：OrisonSpace 时代的规则，
     // 前提是「engine/nodes 为弃用死代码」。Closure 的写章链节点（nodes/chapter-chain、
@@ -36,7 +38,7 @@ module.exports = {
     {
       name: 'no-circular',
       comment: '禁止模块循环依赖（type-only imports 不计入）。',
-      severity: 'warn',
+      severity: 'warn', // 存量 2615 条（shell=1928, agent=409, ui=30），清零后升 error
       from: {},
       to: { circular: true, dependencyTypesNot: ['type-only'] },
     },

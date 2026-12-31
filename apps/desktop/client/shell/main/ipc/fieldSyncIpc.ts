@@ -3,7 +3,7 @@ import { createSceneAuthorCapture } from './sceneAuthorContext';
 import { upgradeAuthorDomainBeforeEdit } from '../characterGraph/authorDomainUpgrade';
 import { captureLocationCardAdmission } from '../atlas/locationCardAdmission';
 import { readNativeChapterProjectDocumentWithSha } from '../runtime/nativeChapterSourceReceipt';
-import { nativeSourceHash } from '../runtime/piDurable/nativeOperationTool';
+import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { commitSceneGraphStructure, syncLegacySceneGraph } from '../narrativeTime/scenePlanService';
 import {
   sceneGraphStructureOptionsSchema,
@@ -14,12 +14,12 @@ import type { BrowserWindow } from 'electron';
 import { creativeFieldKeySchema } from '@closure/shared-contracts';
 import type { ProjectFieldPatch } from '@closure/shared-contracts';
 import { onFieldEdited, applyFieldPatchesWithSkippedAsync, toggleFieldLock } from '../sync';
-import { FieldVersionConflictError } from '../sync/fieldSyncBridge';
+import { FieldVersionConflictError } from '@closure/storage-engine/sync/fieldSyncBridge';
 import { defineGuardedIpcDomain } from '../security/guardedIpc';
-import { assertWritableSafePath } from './pathGuard';
-import { assertNotShowcaseSandboxWrite } from './showcaseExecutionPolicy';
-import { withProjectLock } from '../fs/projectWriteLock';
-import { notifyProjectQuarantined } from './toolNotify';
+import { assertWritableSafePath } from '@closure/shell-core/core/pathGuard';
+import { assertNotShowcaseSandboxWrite } from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
+import { notifyProjectQuarantined } from '@closure/shell-core/core/toolNotify';
 
 const fieldSyncCasOptionsSchema = z
   .object({

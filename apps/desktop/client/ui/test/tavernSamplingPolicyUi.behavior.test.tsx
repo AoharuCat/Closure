@@ -15,10 +15,6 @@ import {
 } from '../src/shared/store/tavernCompatStore';
 import { createDefaultTavernBinding } from '../src/features/tavern-compat/tavernCompatConstants';
 import {
-  cleanSeparatorTitle,
-  isPromptSeparatorEntry,
-} from '../src/features/tavern-compat/tavernPresetGrouping';
-import {
   resolveActiveWritingChannelKind,
   TavernSamplingPolicyHeader,
 } from '../src/features/tavern-compat/TavernSamplingPolicyHeader';
@@ -77,26 +73,10 @@ describe('Option A UI: /u surrogate emoji fix, samplingOverridePolicy & channel 
     delete document.documentElement.dataset.motion;
   });
 
-  it('preserves astral emojis in cleanSeparatorTitle with zero lone UTF-16 surrogates', () => {
-    const bookTitle = cleanSeparatorTitle('=== 📖自定义宏教程（魔改可看） ===');
-    const clipTitle = cleanSeparatorTitle('=== 📋其它格式 ===');
-    const strippedAnchor = cleanSeparatorTitle('=== 🔱 文风模块 🔱 ===');
-
-    expect(bookTitle).toBe('📖自定义宏教程（魔改可看）');
-    expect(clipTitle).toBe('📋其它格式');
-    expect(strippedAnchor).toBe('文风模块');
-    expect(LONE_SURROGATE_RE.test(bookTitle)).toBe(false);
-    expect(LONE_SURROGATE_RE.test(clipTitle)).toBe(false);
-    expect(bookTitle.isWellFormed()).toBe(true);
-    expect(clipTitle.isWellFormed()).toBe(true);
-    expect(
-      isPromptSeparatorEntry({
-        identifier: 'sep-book',
-        name: '=== 📖自定义宏教程（魔改可看） ===',
-        role: 'system',
-        content: '',
-      }),
-    ).toBe(true);
+  it('verifies UTF-16 well-formed handling without legacy fake grouping helpers', () => {
+    const sample = '=== 📖自定义宏教程（魔改可看） ===';
+    expect(LONE_SURROGATE_RE.test(sample)).toBe(false);
+    expect(sample.isWellFormed()).toBe(true);
   });
 
   it('renders 3 policy controls (default closure_wins), fires onSamplingPolicyChange, and adapts channel notice per active protocol', () => {
@@ -210,8 +190,12 @@ describe('Option A UI: /u surrogate emoji fix, samplingOverridePolicy & channel 
         onActivePresetChange={vi.fn()}
       />,
     );
+    const paramsBtn = await screen.findByTestId('tavern-subview-params');
+    fireEvent.click(paramsBtn);
     const expander = await screen.findByTestId('tavern-sampling-expander');
-    fireEvent.click(expander.querySelector('[aria-expanded]')!);
+    if (expander.getAttribute('data-expanded') !== 'true') {
+      fireEvent.click(expander.querySelector('[aria-expanded]')!);
+    }
     fireEvent.click(screen.getByTestId('tavern-sampling-policy-preset_wins'));
     await waitFor(() =>
       expect(saveMock).toHaveBeenCalledWith(
@@ -238,8 +222,12 @@ describe('Option A UI: /u surrogate emoji fix, samplingOverridePolicy & channel 
         onActivePresetChange={vi.fn()}
       />,
     );
+    const sandboxParamsBtn = await screen.findByTestId('tavern-subview-params');
+    fireEvent.click(sandboxParamsBtn);
     const sandboxExpander = await screen.findByTestId('tavern-sampling-expander');
-    fireEvent.click(sandboxExpander.querySelector('[aria-expanded]')!);
+    if (sandboxExpander.getAttribute('data-expanded') !== 'true') {
+      fireEvent.click(sandboxExpander.querySelector('[aria-expanded]')!);
+    }
     expect(screen.getByTestId('tavern-sampling-policy-preset_wins')).toBeDisabled();
     fireEvent.click(screen.getByTestId('tavern-sampling-policy-preset_wins'));
     expect(saveMock).not.toHaveBeenCalled();

@@ -9,7 +9,7 @@
  * merge 三态 + 零路由提示）。
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-vi.mock('../main/db/index', () => ({
+vi.mock('@closure/storage-engine/db', () => ({
   closeDb: () => undefined,
   getDb: () => {
     throw new Error('pure projection test has no DB');
@@ -25,11 +25,14 @@ vi.mock('../main/sync', () => ({
   onFieldEdited: vi.fn(() => ({ syncEvent: { id: 'evt' }, staleFields: [] })),
 }));
 
-vi.mock('../main/logger', () => ({ getLogger: () => ({ warn: vi.fn() }) }));
+vi.mock('@closure/shell-core/logger', () => ({ getLogger: () => ({ warn: vi.fn() }) }));
 
 import { loadProject, onFieldEdited } from '../main/sync';
 import { projectDocumentSchema } from '@closure/shared-contracts';
-import { creativeBriefUpdateHandler } from '../main/ipc/toolHandlers/creativeBriefHandlers';
+import {
+  creativeBriefUpdateHandler,
+  sanitizeCreativeBriefForReadContext,
+} from '../main/ipc/toolHandlers/creativeBriefHandlers';
 
 const ctx = (params: Record<string, unknown>) => ({
   params,
@@ -402,5 +405,186 @@ describe('creativeBriefUpdateHandler Wave 8 P0-02 商业卖点与预留 V3 字�
     expect(badModes.metadata).toBeUndefined();
     expect(badModes.output).toContain('被拒');
     expect(badModes.output).toContain('本次更新');
+  });
+});
+
+describe('creativeBriefUpdateHandler author_taste_profile & commitment_revisions (Wave 1B)', () => {
+  beforeEach(() => {
+    vi.mocked(loadProject).mockReturnValue({
+      ...ABSENT_DOC,
+      creative_brief: EXISTING_BRIEF,
+    } as any);
+    vi.mocked(onFieldEdited).mockReset();
+  });
+
+  it('allows author_taste_profile and commitment_revisions updates and partial-merges profile fields', async () => {
+    vi.mocked(loadProject).mockReturnValue({
+      ...ABSENT_DOC,
+      creative_brief: {
+        ...EXISTING_BRIEF,
+        author_taste_profile: {
+          writingOrientation: 'living_human_default',
+          originDrive: '想看废墟里生辩政治伦理',
+          bridgePreference: 'balanced',
+          dualClimaxDefaultStrategy: 'undecided',
+          obsessions: [
+            {
+              id: 'obs-gen',
+              kind: 'philosophical_digression',
+              title: '废墟辩论',
+              motive: '保留冷峻思辨',
+              cadence: 'opportunistic_treat',
+              confidence: 'author_confirmed',
+              ratingScope: 'general',
+            },
+          ],
+          structuredTaboos: [],
+        },
+      },
+    } as any);
+
+    const res = await creativeBriefUpdateHandler(
+      ctx({
+        updates: {
+          author_taste_profile: { writingOrientation: 'expressive' },
+          commitment_revisions: [
+            {
+              id: 'rev-1',
+              supersedesCommitmentId: 'c-1',
+              content: '改为冷冽克制的群像收束',
+              reason: '写到第二卷发现更契合主题',
+            },
+          ],
+        },
+      }),
+    );
+    expect(res.metadata?.type).toBe('field_patch');
+    const data = res.metadata?.data as Record<string, any>;
+    expect(data.author_taste_profile.writingOrientation).toBe('expressive');
+    expect(data.author_taste_profile.originDrive).toBe('想看废墟里生辩政治伦理');
+    expect(data.author_taste_profile.obsessions).toHaveLength(1);
+    expect(data.commitment_revisions).toHaveLength(1);
+  });
+
+  it('blocks adult_only author_taste_profile/taboo writes on !allowAdult track', async () => {
+    const blockedFlag = await creativeBriefUpdateHandler(
+      ctx({
+        updates: {
+          author_taste_profile: {
+            obsessions: [
+              {
+                id: 'obs-adult',
+                kind: 'sensory_object_gaze',
+                title: '私密偏好',
+                motive: '测试拦截',
+                cadence: 'signature_constant',
+                confidence: 'author_confirmed',
+                ratingScope: 'adult_only',
+              },
+            ],
+          },
+        },
+      }),
+    );
+    expect((blockedFlag as { isError?: boolean }).isError).toBe(true);
+    expect(blockedFlag.metadata?.ok).toBe(false);
+    expect(blockedFlag.metadata?.applied).toBe(false);
+    expect(blockedFlag.metadata?.reason).toBe('dual-track-isolated');
+
+    const blockedWord = await creativeBriefUpdateHandler(
+      ctx({
+        updates: {
+          author_taste_profile: {
+            structuredTaboos: [
+              {
+                id: 'tab-adult',
+                title: 'R18 禁区',
+                description: 'NSFW 内容说明',
+                ratingScope: 'general',
+                enforcement: 'hard_on_endorsement',
+              },
+            ],
+          },
+        },
+      }),
+    );
+    expect((blockedWord as { isError?: boolean }).isError).toBe(true);
+    expect(blockedWord.metadata?.ok).toBe(false);
+    expect(blockedWord.metadata?.applied).toBe(false);
+    expect(blockedWord.metadata?.reason).toBe('dual-track-isolated');
+  });
+
+  it('silently strips adult_only obsessions/structuredTaboos on !allowAdult readback and strips author-plan fields outside author POV', async () => {
+    vi.mocked(loadProject).mockReturnValue({
+      ...ABSENT_DOC,
+      creative_brief: {
+        ...EXISTING_BRIEF,
+        core_selling_point: '秘密卖点',
+        author_taste_profile: {
+          writingOrientation: 'living_human_default',
+          originDrive: '驱动',
+          bridgePreference: 'balanced',
+          dualClimaxDefaultStrategy: 'undecided',
+          obsessions: [
+            {
+              id: 'obs-gen',
+              kind: 'character_favoritism_comedy',
+              title: '毕爵士犯傻',
+              motive: '可爱反差',
+              cadence: 'opportunistic_treat',
+              confidence: 'author_confirmed',
+              ratingScope: 'general',
+            },
+            {
+              id: 'obs-hidden',
+              kind: 'relationship_afterglow',
+              title: '隐藏偏好',
+              motive: '成人轨专用',
+              cadence: 'pinned_climax',
+              confidence: 'author_confirmed',
+              ratingScope: 'adult_only',
+            },
+          ],
+          structuredTaboos: [
+            {
+              id: 'tab-gen',
+              title: '不圣母',
+              description: '不原谅仇敌',
+              ratingScope: 'general',
+              enforcement: 'hard_on_endorsement',
+            },
+            {
+              id: 'tab-hidden',
+              title: '隐藏毒点',
+              description: '成人轨专用',
+              ratingScope: 'adult_only',
+              enforcement: 'hard_on_endorsement',
+            },
+          ],
+        },
+        commitment_revisions: [
+          { id: 'r-gen', content: '常规修正', reason: '节奏优化', ratingScope: 'general' },
+          { id: 'r-hidden', content: '隐藏修正', reason: '成人轨专用', ratingScope: 'adult_only' },
+        ],
+      },
+    } as any);
+
+    const res = await creativeBriefUpdateHandler(ctx({ updates: { tone: '热血' } }));
+    const data = res.metadata?.data as Record<string, any>;
+    expect(data.author_taste_profile.obsessions.map((i: any) => i.id)).toEqual(['obs-gen']);
+    expect(data.author_taste_profile.structuredTaboos.map((i: any) => i.id)).toEqual(['tab-gen']);
+    expect(data.commitment_revisions.map((i: any) => i.id)).toEqual(['r-gen']);
+    expect(JSON.stringify(data)).not.toContain('obs-hidden');
+    expect(JSON.stringify(data)).not.toContain('tab-hidden');
+    expect(JSON.stringify(data)).not.toContain('r-hidden');
+
+    const readerView = sanitizeCreativeBriefForReadContext(data, {
+      allowAdult: true,
+      readContext: { h: { kind: 'unbounded' }, pov: { kind: 'reader' } } as any,
+    });
+    expect(readerView.author_taste_profile).toBeUndefined();
+    expect(readerView.commitment_revisions).toBeUndefined();
+    expect(readerView.core_selling_point).toBeUndefined();
+    expect(readerView.tone).toBe('热血');
   });
 });

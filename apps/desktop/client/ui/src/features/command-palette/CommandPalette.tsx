@@ -8,6 +8,7 @@ import {
   type CSSProperties,
 } from 'react';
 import { useAppStore } from '../../shared/store/appStore';
+import { openSourceUpdatesLazy } from '../../shared/store/openSourceUpdatesLazy';
 import { useShallow } from 'zustand/react/shallow';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useOpenProject } from '../../shared/hooks/useOpenProject';
@@ -41,6 +42,7 @@ import { useToastStore } from '../../shared/store/toastStore';
 import { gitCreateNode } from '../../shared/api/git';
 import { useCommandPaletteLifecycle } from './useCommandPaletteLifecycle';
 import './CommandPalette.css';
+import { FieldError } from '../../shared/components/feedback';
 
 const STAGGER_CAP_INDEX = 8;
 function staggerStyle(index: number): CSSProperties {
@@ -88,29 +90,20 @@ export function CommandPalette() {
   const commands = useMemo(() => {
     if (!open || mode !== 'commands') return [];
     const state = useAppStore.getState();
+    const withSettingsOpener = (run: (live: ReturnType<typeof useAppStore.getState>) => void) => {
+      const live = useAppStore.getState();
+      if (!live.settingsDialogOpen) {
+        const trigger = document.querySelector<HTMLElement>('[data-settings-focus-trigger]');
+        rememberSettingsDialogOpener(trigger);
+        trigger?.focus();
+      }
+      run(live);
+    };
     return buildCommandRegistry({
       hasProject: Boolean(state.currentProject),
       t,
-      openSettings: () => {
-        // Avoid refocusing the topbar trigger when settings are already open,
-        // which would steal focus outside the active dialog.
-        const live = useAppStore.getState();
-        if (!live.settingsDialogOpen) {
-          const trigger = document.querySelector<HTMLElement>('[data-settings-focus-trigger]');
-          rememberSettingsDialogOpener(trigger);
-          trigger?.focus();
-        }
-        live.setSettingsDialogOpen(true);
-      },
-      openAbout: () => {
-        const live = useAppStore.getState();
-        if (!live.settingsDialogOpen) {
-          const trigger = document.querySelector<HTMLElement>('[data-settings-focus-trigger]');
-          rememberSettingsDialogOpener(trigger);
-          trigger?.focus();
-        }
-        live.openSettingsSection('about');
-      },
+      openSettings: () => withSettingsOpener((live) => live.setSettingsDialogOpen(true)),
+      openAbout: () => withSettingsOpener((live) => live.openSettingsSection('about')),
       openGuide: () => {
         guideAfterExit.current = true;
       },
@@ -211,6 +204,19 @@ export function CommandPalette() {
       },
       showSidebar: (panel) => state.setActiveSidebarPanel(panel),
       showWorkbench: () => state.setAgentPanelOpen(true),
+      openSourceUpdates: () => {
+        const current = useAppStore.getState();
+        if (!current.currentProject) return;
+        const go = () => {
+          const live = useAppStore.getState();
+          if (!live.currentProject) return;
+          live.setActivePage('writing');
+          openSourceUpdatesLazy('batch');
+        };
+        if (typeof current.guardStaleChapterLeave === 'function')
+          current.guardStaleChapterLeave(go, { targetPage: 'writing' });
+        else go();
+      },
     }).concat([
       {
         id: 'enhancedGenerationSettings',
@@ -233,16 +239,11 @@ export function CommandPalette() {
           'evaluator',
           'classifier',
         ],
-        handler: () => {
-          const live = useAppStore.getState();
-          if (!live.settingsDialogOpen) {
-            const trigger = document.querySelector<HTMLElement>('[data-settings-focus-trigger]');
-            rememberSettingsDialogOpener(trigger);
-            trigger?.focus();
-          }
-          requestEnhancedGenerationFocus();
-          live.openSettingsSection('agent');
-        },
+        handler: () =>
+          withSettingsOpener((live) => {
+            requestEnhancedGenerationFocus();
+            live.openSettingsSection('agent');
+          }),
       },
       {
         id: 'decisionModelsSettings',
@@ -262,15 +263,7 @@ export function CommandPalette() {
           'evaluator',
           'enhanced generation',
         ],
-        handler: () => {
-          const live = useAppStore.getState();
-          if (!live.settingsDialogOpen) {
-            const trigger = document.querySelector<HTMLElement>('[data-settings-focus-trigger]');
-            rememberSettingsDialogOpener(trigger);
-            trigger?.focus();
-          }
-          live.openSettingsSection('model');
-        },
+        handler: () => withSettingsOpener((live) => live.openSettingsSection('model')),
       },
     ]);
   }, [open, mode, projectPath, t, handleOpenProject]);
@@ -453,9 +446,7 @@ export function CommandPalette() {
       if (mode === 'files' && rawVal.startsWith('>')) {
         preservedQueryRef.current = rawVal.slice(1).trimStart();
         openPalette('commands');
-        requestAnimationFrame(() => {
-          inputRef.current?.focus();
-        });
+        requestAnimationFrame(() => inputRef.current?.focus());
         return;
       }
       setQuery(rawVal);
@@ -560,14 +551,14 @@ export function CommandPalette() {
                 </div>
               )}
               {listError && (
-                <div className="cmd-palette-empty" role="alert">
+                <FieldError className="cmd-palette-empty" role="alert">
                   {listError}
-                </div>
+                </FieldError>
               )}
               {!loadingFiles && !listError && openError && (
-                <div className="cmd-palette-empty" role="alert">
+                <FieldError className="cmd-palette-empty" role="alert">
                   {openError}
-                </div>
+                </FieldError>
               )}
               {!loadingFiles &&
                 !listError &&

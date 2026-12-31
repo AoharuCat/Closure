@@ -41,17 +41,17 @@ Never write stiff, dusty prose or bloated pacing in a light novel! **Chapters 1�
 
 ## Character Archetypes & Mid-Book Pacing
 
-- **Protagonist Iron Rule: Never Be a Dense, Passive "Nice-Guy Doormat" (`Yasashii` Airhead)**:
+- **Protagonist Core Principle: Never Be a Dense, Passive "Nice-Guy Doormat" (`Yasashii` Airhead)**:
   - Classic anime heroes ignoring blatantly obvious confessions with *"Huh? You're such a good friend!"* spark instant rage today! A winning lead is **socially sharp, quick with dry banter, and driven by concrete money, career, or protection goals**—he sees the girls' schemes clearly and only lands in crossfire due to contracts, shared secrets, or moral debts, making his desperate damage-control half the comedy.
 - **Slice-of-Life Chapters vs. Volume Centerpiece Arcs**:
   - Anchor each volume around one **concrete school, urban, or fantasy event** (cultural festival stage crisis, stormy beach training camp, club-disbandment wager, Demon Castle bankruptcy rescue). Warm up bonds through crisp comedy skits, then strip away the jokes at volume climax for **one genuine, heartfelt heroic beat** where the slacker steps up cleanly to heal a heroine's family trauma—*"goofy every day, breathtakingly reliable when it counts"* wins forever!
 
-## Fatal Pitfalls & Anti-Collapse Iron Rules
+## Common Pitfalls & Practical Fixes
 
-- **Trap 1: Turning a fun Shuraba into vicious catfighting and backstabbing**. Readers show up for cute jealousy tactics and sharp banter—toxic schemers ruining people's lives kill the vibe instantly! **Iron Rule**: Keep rivalry playful yet fierce (racing for the shotgun seat, bento cook-offs, veiled territory claims), with every core heroine fundamentally lovable and united against outside threats.
-- **Trap 2: Cringey anime-ese translation-speak in modern settings**. Dropping *"Ara ara," "Neh-neh,"* or *"Baka"* every two lines feels excruciatingly unnatural. **Iron Rule**: Keep light-novel zippy paragraph rhythm and punchy metaphors inside crisp, natural contemporary dialogue.
-- **Trap 3: Repeating the exact same over-interpretation gag 30 chapters straight**. *"I swept the floor → bystander kneels screaming Sword God"* delights for five chapters and numbs by fifty. **Iron Rule**: Snowball misunderstandings into real faction tremors, and pair the lead with 1–2 semi-in-the-know snarky sidekicks to keep setups evolving.
-- **Trap 4: Endless romantic stasis feeding empty teasing**. **Iron Rule**: Every major volume arc must measurably advance intimacy, shared secrets, and physical boundaries!
+- **Trap 1: Turning a fun Shuraba into vicious catfighting and backstabbing**. Readers show up for cute jealousy tactics and sharp banter—toxic schemers ruining people's lives kill the vibe instantly! **Recommended Fix**: Keep rivalry playful yet fierce (racing for the shotgun seat, bento cook-offs, veiled territory claims), with every core heroine fundamentally lovable and united against outside threats.
+- **Trap 2: Cringey anime-ese translation-speak in modern settings**. Dropping *"Ara ara," "Neh-neh,"* or *"Baka"* every two lines feels excruciatingly unnatural. **Recommended Fix**: Keep light-novel zippy paragraph rhythm and punchy metaphors inside crisp, natural contemporary dialogue.
+- **Trap 3: Repeating the exact same over-interpretation gag 30 chapters straight**. *"I swept the floor → bystander kneels screaming Sword God"* delights for five chapters and numbs by fifty. **Recommended Fix**: Snowball misunderstandings into real faction tremors, and pair the lead with 1–2 semi-in-the-know snarky sidekicks to keep setups evolving.
+- **Trap 4: Endless romantic stasis feeding empty teasing**. **Recommended Fix**: Every major volume arc must measurably advance intimacy, shared secrets, and physical boundaries!
 
 ## Reader Promises & World Rules
 
@@ -71,12 +71,3 @@ Recommended world-rule seeds:
   3. **Cross-Server Volley**: Rapid dialogue collides with frantic internal monologue as two totally incompatible logic tracks lock together word-for-word.
   4. **Absurd Escape & Fresh Fuse**: Hero slips free via an accidental stroke of genius that quietly arms an even bigger mess next arc.
 - **Prose Craft Tip**: Light novels live on **airy whitespace and razor metaphors**—keep paragraphs short, ditch clunky emotion summaries, and write vivid micro-actions (*crushing a strawberry-milk carton straw flat; nudging a chair half a foot closer to the fire exit*).
-
-## Wave 7–9B Engineering Integration Notes
-
-- **S/A/B/C Character Tiers & Context Budget**: Protagonist and 2–3 core Shuraba partners / top over-thinkers at **Tier S** (bind `dramaticMisalignment` with `forced_persona_contrast` or `identity_value_mismatch` plus `triggerSceneCues` to auto-spark comedic timing); snarky best-friend straight-man, student-council officers, and delusional sect elders at **Tier A** (wire `CognitionGraph` `false_belief` tags to feed comedic misreads); clubmates at **Tier B** (`habitualGesture` forward); background classmates at 3-line **Tier C**.
-- **`CustomSystemTables` Recommended Ledgers**: Optional `shuraba_tension_board` (`mode: "multi_row"`, `category: "rule_tracker"`) tracking apparent affection / over-interpreted awe, secret awareness, and jealousy alert bars (`bounded_meter` 0–100)—capped at 1-line cues so tables never choke breezy pacing.
-- **`StoryUnit` & `PATTERN_SEEDS` Skeleton**: Tailored to **`lotus-converging`** (everyday secrets colliding at cultural festivals/retreats) or **`triple-interactive`** (hero's slacking track + parallel club life + concealed truth track). Frame **3–6 chapter** comedy units spotlighting **Tiered Cast Reactions** (cross-server shock) and **Foreshadowing Hooks** (next collision setup).
-- **`Atlas` Spatial Topology & Transit Costs**: Map a tight everyday loop (`Rooftop → Clubroom → Shared Apartment → Shopping-Street Half-Price Mart`), noting sightline blocks, wall soundproofing, and `modern_transit` schedules so hiding inside the same supply locker obeys real geometry.
-- **`WorldSim V2` Faction Clocks & Undercurrent Hooks**: Use **`undercurrent_auto`**. Attach **`FactionWorldClock`** timers to festival rehearsals, camp typhoons, and club-disbandment deadlines while `CognitionGraph`-isolated **`ActorAgendaClock`** tracks drive each heroine or sect elder to hatch wildly opposite *"courtship or crusade"* plans offscreen.
-- **`BookStyleKit` Visual Mood Anchors**: Bright, high-clarity modern anime cel-shaded art—sunlit blue rooftop skies, amber sunset classroom windows, warm convenience-store glow in rain—spotlighting signature hairpins, uniform details, and expressive micro-reactions.

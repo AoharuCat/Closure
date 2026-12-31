@@ -9,7 +9,7 @@ import {
   type WritingRulesConfig,
 } from './writing-rules';
 
-// ── 五段式白盒文风套件（12 套 × 5 槽）与 8 套章名预设 SSoT；兼容旧项目 suiteId 别名解析。 ──
+// ── 五段式白盒文风套件（12 套 × 5 槽）与 9 套章名预设 SSoT；兼容旧项目 suiteId 别名解析。 ──
 
 export interface BuiltInStyleSuite {
   readonly suiteId: string;
@@ -42,22 +42,12 @@ export interface CompileStyleSlotOptions {
   isOutlinePlanning?: boolean;
 }
 
-export interface BuiltInTitlePreset {
-  /** UI 主键（与 `presetCardId` 同值） */
-  readonly presetId: string;
-  /** Agent / Outline QuickCard 主键（与 `presetId` 同值） */
-  readonly presetCardId: string;
-  readonly label: string;
-  readonly labelEn: string;
-  readonly patternHint: string;
-  readonly promptDirective: string;
-  /** 统一规范样题（与 `sampleTitles` / `defaultSamples` 保持完全一致，消除双源漂移） */
-  readonly examples: readonly string[];
-  readonly sampleTitles: readonly string[];
-  readonly defaultSamples: readonly string[];
-  readonly isAdultR18Only: boolean;
-  readonly adultOnly: boolean;
-}
+export {
+  BUILTIN_TITLE_PRESETS,
+  getBuiltInTitlePresetById,
+  getBuiltInTitlePresets,
+  type BuiltInTitlePreset,
+} from './writing-rules-title-presets';
 
 function makeCard(
   suiteId: string,
@@ -138,7 +128,7 @@ export const BUILT_IN_STYLE_SUITES: readonly BuiltInStyleSuite[] = Object.freeze
     suiteNameEn: 'Urban Fast-Paced Reversal',
     description:
       '聚焦现实利益落差、干脆反击与明确信息差兑现，适合都市逆袭、职场商战、文娱与快节奏爽文。',
-    tagline: '三段进冲突 · 筹码可视化 · 当场兑现爽感',
+    tagline: '三段进冲突 · 利益可视化 · 当场兑现爽感',
     taglineEn: 'Immediate friction · Visible stakes · Crisp payoff',
     genreTags: ['都市', '爽文', '职场', '逆袭', '文娱', '商战', '神豪'],
     isAdultR18Only: false,
@@ -146,29 +136,29 @@ export const BUILT_IN_STYLE_SUITES: readonly BuiltInStyleSuite[] = Object.freeze
       opening: {
         label: '都市开局·利益失衡切入',
         actionDirectives: [
-          '首段直接落入具体利益交割或当众轻视现场，300字内亮出主角底牌端倪与当前困局。',
+          '首段直接落入具体利益交割或当众轻视现场，300字内亮出主角破局端倪与当前困局。',
           '用价码、合同条款或席位排序等硬细节显影地位差，替代空口解释背景。',
-          '前三章每章末尾兑现一次局部认知反转，把更大筹码留作下一章钩子。',
+          '前三章每章末尾兑现一次局部认知反转，把更大看点留作下一章钩子。',
         ],
         antiPatterns: ['慢热回忆童年铺垫', '路人排队惊叹吹捧'],
       },
       arcTree: {
-        label: '都市卷纲·筹码递进台阶',
+        label: '都市卷纲·利益递进台阶',
         actionDirectives: [
-          '每卷围绕单一核心资源盘设计「受压试探→暗线布局→公开掀桌→更高维入局」四拍闭环。',
-          '配角行动必须绑定各自账本与利益诉求，禁止无动机纯工具人挑衅。',
+          '每卷围绕单一核心资源盘设计「受压试探→暗线布局→公开掀桌→更高维入局」四拍递进。',
+          '配角行动必须绑定各自盘算与利益诉求，禁止无动机纯工具人挑衅。',
           '卷末结算须同时刷新主角可调动资源与新对手警戒线。',
         ],
         antiPatterns: ['同质化换地图重复打脸', '反派无逻辑强行降智'],
       },
       chapterTitle: {
-        label: '都市章名·筹码反差钩子',
+        label: '都市章名·直给冲突与反转',
         actionDirectives: [
-          '章名锚定本章核心筹码、身份错位或一句关键判词，制造干脆悬念。',
-          '控制在4至10字以内，用动作或数字反差替代空洞情绪词。',
-          '严守悬念底牌，不在标题提前剧透最终胜负结果。',
+          '直白亮出本章核心博弈、反转或打脸看点，口语利落。',
+          '允许问号或感叹号带出情绪，一眼看懂想点进去。',
+          '不提前剧透最终胜负结果，也不硬拼无趣名词串。',
         ],
-        antiPatterns: ['第X章：震惊全场', '无具象锚点的四字套话'],
+        antiPatterns: ['第X章：震惊全场', '空洞金融套词与堆砌名词串'],
       },
       proseNarrative: {
         label: '都市正文·利落短句交锋',
@@ -215,18 +205,18 @@ export const BUILT_IN_STYLE_SUITES: readonly BuiltInStyleSuite[] = Object.freeze
         actionDirectives: [
           '副本按「表层守则试错→发现被篡改条款→逆推污染源→借规则漏洞破局」排布。',
           '每次代价与折损必须源自已知规则误读或盲区，确保事后逻辑可复盘。',
-          '通关奖励中埋入连接主世界异变或因果旧账的实物线索。',
+          '通关奖励中埋入连接主世界异变或前情因果的实物线索。',
         ],
         antiPatterns: ['机械套用红衣女鬼模板', '靠机械降神强行免疫规则'],
       },
       chapterTitle: {
-        label: '怪谈章名·告示器物冷感',
+        label: '怪谈章名·日常违和与冷惊悚',
         actionDirectives: [
-          '提取副本门牌、时刻、民俗器物或守则残句入题，保持冷静档案质感。',
-          '利用常规事物与异常限制并置制造寒意，不直接写恐怖形容词。',
-          '相邻章节轮换器物名、时刻点与动作祈使句式，避免顺拐。',
+          '用一句平常却让人发毛的话、反常状况或简短禁忌入题。',
+          '靠日常里的违和直觉制造寒意，不直接写恐怖形容词。',
+          '句式随剧情自然切换，避免每章都像档案编号。',
         ],
-        antiPatterns: ['恐怖的夜晚', '惊悚危机降临'],
+        antiPatterns: ['固定门牌号或档案编号模板', '恐怖危机降临类空词'],
       },
       proseNarrative: {
         label: '怪谈正文·零尖叫冷观察',
@@ -278,13 +268,13 @@ export const BUILT_IN_STYLE_SUITES: readonly BuiltInStyleSuite[] = Object.freeze
         antiPatterns: ['换地图即清零前卷因果', '斗法写成技能报菜名对轰'],
       },
       chapterTitle: {
-        label: '仙侠章名·风物剑意凝练',
+        label: '仙侠章名·利落点题与气韵',
         actionDirectives: [
-          '汲取节气、风雪、剑器、渡口或因果短语凝练4至8字标题。',
-          '动静相宜兼具叙事指向与余韵，整卷保持清隽疏朗的古汉语节奏。',
-          '杜绝空洞战天斗地口号与违和现代词混入。',
+          '用2至8字干脆短语点出修炼事件、交锋或山门境遇。',
+          '顺口有劲，兼具画面指向与余韵，保持清隽自然的古风节奏。',
+          '不生造拗口伪古风，也不混入违和现代词。',
         ],
-        antiPatterns: ['半文半白生造拗口词', '与本章剧情无关的空洞写景'],
+        antiPatterns: ['生造矫情伪古风', '空洞战天斗地口号'],
       },
       proseNarrative: {
         label: '仙侠正文·清隽白话配斗法实感',
@@ -311,7 +301,7 @@ export const BUILT_IN_STYLE_SUITES: readonly BuiltInStyleSuite[] = Object.freeze
     suiteName: '冷硬刑侦·心理悬疑白描',
     suiteNameEn: 'Hardboiled Crime & Psychological Noir',
     description: '克制干练的硬汉派摄影机视点，重物证链条、审讯微反应、时间线咬合与潮湿城市质感。',
-    tagline: '冷峻机位 · 潜台词锋刃 · 证物链闭环',
+    tagline: '冷峻机位 · 潜台词锋刃 · 证物链互证',
     taglineEn: 'Cool camera · Razor subtext · Tight evidence chain',
     genreTags: ['悬疑', '刑侦', '推理', '冷硬', '罪案'],
     isAdultR18Only: false,
@@ -328,20 +318,20 @@ export const BUILT_IN_STYLE_SUITES: readonly BuiltInStyleSuite[] = Object.freeze
       arcTree: {
         label: '刑侦卷纲·多线证词交叉锁死',
         actionDirectives: [
-          '按「表象嫌疑人→不在场证明崩塌→旧案暗线并案→动机与物证双闭环」排布。',
+          '按「表象嫌疑人→不在场证明崩塌→旧案暗线并案→动机与物证双互证」排布。',
           '每次走访审讯必须产出可验证的新线索或推翻旧假设，信息获取必有博弈。',
           '反转建立在已公平展示给读者的细节重解之上。',
         ],
         antiPatterns: ['凶手临终强行万字自白', '关键线索对读者恶意隐瞒'],
       },
       chapterTitle: {
-        label: '刑侦章名·证物时刻切片',
+        label: '刑侦章名·疑点直击与冷悬念',
         actionDirectives: [
-          '以关键证物、时间刻度、地点门牌或法医特征入题，冷峻克制。',
-          '禁止在章名提前点名真凶或泄露反转底牌。',
-          '长短句交替，不套用雷同的「XX之谜」模板。',
+          '抓住谎言、反常细节或审讯破绽直戳好奇心，冷峻克制。',
+          '绝不提前点名真凶或泄露反转底牌，一句挑起悬念。',
+          '长短句自然交替，不写机械清单式的证物编号。',
         ],
-        antiPatterns: ['真相大白的一天', '惊天大案水落石出'],
+        antiPatterns: ['第N枚证物等机械拼盘', '真相大白的一天'],
       },
       proseNarrative: {
         label: '刑侦正文·摄影机零度外显',
@@ -393,13 +383,13 @@ export const BUILT_IN_STYLE_SUITES: readonly BuiltInStyleSuite[] = Object.freeze
         antiPatterns: ['无主线推进的纯水日常', '危机时刻强行插烂梗'],
       },
       chapterTitle: {
-        label: '轻小章名·灵动反差小命题',
+        label: '轻小章名·吐槽反差与活人感',
         actionDirectives: [
-          '允许冷幽默、常识错位或角色心声式短句入题，一眼透出轻快分镜感。',
-          '紧扣本章核心乌龙、道具或高燃转折，避免无意义的纯卖萌废话。',
-          '相邻章名在俏皮长句与利落名词短语间交替变化。',
+          '支持「关于我……」「开局……」、括号玩梗与直球吐槽入题。',
+          '可短至2至4字利落点题，也可拉长至20多字整活，活人感优先。',
+          '紧扣本章核心乌龙、反差或转折，避免无聊公文梗。',
         ],
-        antiPatterns: ['老气横秋的套路四字词', '生硬过时的陈年老梗'],
+        antiPatterns: ['老气横秋的套路四字词', '过时公文梗或陈年老段子'],
       },
       proseNarrative: {
         label: '轻小正文·分镜画面配精准吐槽',
@@ -445,7 +435,7 @@ export const BUILT_IN_STYLE_SUITES: readonly BuiltInStyleSuite[] = Object.freeze
       opening: {
         label: '情感开局·近距失衡切入',
         actionDirectives: [
-          '从一顿热饭、雨夜屋檐、一杯冷茶或打破常规的视线交汇切入自然交集。',
+          '从一顿热饭、雨夜屋檐、顺手留下的热饮或打破常规的视线交汇切入自然交集。',
           '立住双方各自独立的生活重心与性格防线，好感或交锋从具体小事生根。',
           '保持清爽边界感，不写一见面就莫名其妙倾家荡产宠溺。',
         ],
@@ -455,25 +445,25 @@ export const BUILT_IN_STYLE_SUITES: readonly BuiltInStyleSuite[] = Object.freeze
         label: '情感卷纲·防线松动与双线咬合',
         actionDirectives: [
           '按「克制试探→共历风波→防线失守一角→双向确认」层层升温，严守阶段锁。',
-          '事业/宅斗博弈与关系演进绑在同一筹码上：每破一局，信任或裂痕必进一寸。',
+          '事业/宅斗博弈与关系演进绑在同一处得失上：每破一局，信任或裂痕必进一寸。',
           '摩擦源自真实性格差异或立场冲突，拒绝强行不长嘴的人工误会。',
         ],
         antiPatterns: ['工具人恶毒配角排队送助攻', '感情进度忽冷忽热跳级'],
       },
       chapterTitle: {
-        label: '情感章名·风物半句留白',
+        label: '情感章名·心动拉扯与网感短句',
         actionDirectives: [
-          '撷取吃食、天气光影、节气器物或欲言又止的半句入题，清爽温润。',
-          '字面平淡克制，读罢正文方觉其中暗藏偏爱或宿命机锋。',
-          '避免肉麻直白的喊口号式霸总甜宠标题。',
+          '用活人称呼、直白情绪词或暧昧拉扯瞬间入题，清爽自然。',
+          '短促好读，一眼带出双方距离感变化与暗藏偏爱。',
+          '拒绝古早文青腔和油腻霸总口号。',
         ],
-        antiPatterns: ['霸道王爷狠狠爱', '宠妻无度甜爆了'],
+        antiPatterns: ['霸道王爷狠狠爱', '古早文青腔端着写景'],
       },
       proseNarrative: {
         label: '情感正文·微动作与言行反差',
         actionDirectives: [
-          '把心动藏在递伞倾斜角度、顺手温茶、衣袖垂落与慢半拍指尖停顿里。',
-          '嘴上客套周全、动作却诚实偏向对方，用三分明说七分留白拉满暗流。',
+          '把心动藏在递伞倾斜角度、顺手添水、衣袖垂落与慢半拍指尖停顿里。',
+          '嘴上客套周全、动作却诚实偏向对方，用三分明说七分留白留足张力。',
           '亲近试探写耳根发热、视线错开与呼吸分寸，水到渠成不油腻。',
         ],
         antiPatterns: ['邪魅一笑三分凉薄套话', '空喊好甜好心动无细节'],
@@ -494,38 +484,38 @@ export const BUILT_IN_STYLE_SUITES: readonly BuiltInStyleSuite[] = Object.freeze
     suiteName: '年代市井·种田基建与严肃质感',
     suiteNameEn: 'Slice-of-Life, Kingdom Building & Literary Grounding',
     description:
-      '重柴米油盐器物肌理、四时节气营生账本与鲜活群像烟火气，适合年代、种田基建、家族经营与现实文学。',
-    tagline: '器物食味质感 · 实据营生账本 · 平淡见真章',
-    taglineEn: 'Tactile craft & hearth · Grounded ledgers · Literary restraint',
+      '重柴米油盐器物肌理、四时生计营生与鲜活群像烟火气，适合年代、种田基建、家族经营与现实文学。',
+    tagline: '器物食味质感 · 踏实营生日常 · 平淡见真章',
+    taglineEn: 'Tactile craft & hearth · Grounded livelihood · Literary restraint',
     genreTags: ['种田', '年代', '现实', '日常', '家族修仙', '基建', '严肃文学'],
     isAdultR18Only: false,
     cards: {
       opening: {
         label: '烟火开局·灶火生计切入',
         actionDirectives: [
-          '从一顿热饭、一门手艺工序或一笔紧迫的家计/领地账目切入具体现场。',
+          '从一顿热饭、一门手艺工序或一桩紧迫的家计营生切入具体现场。',
           '用院落物件磨损、时令风物与家人说话口吻自然立住时代或乡土肌理。',
           '首章给出小切口可验证目标（盘活摊子、度过春荒、守住灵田），踏实抓人。',
         ],
         antiPatterns: ['悬浮脱离柴米油盐常识', '开篇堆砌大段百科资料'],
       },
       arcTree: {
-        label: '烟火卷纲·节气营生稳步兴家',
+        label: '烟火卷纲·四时营生稳步兴家',
         actionDirectives: [
-          '顺应四时节气、市集账本、工坊产线与手艺精进节奏稳步拓开版图。',
+          '顺应四时时令、集市买卖、工坊产线与手艺精进节奏稳步拓开版图。',
           '邻里族人各有算盘亦有温情，拒绝非黑即白的极品亲戚连环闹剧。',
-          '每一步生活改善皆有实打实的劳作工序与资源账目支撑。',
+          '每一步生活改善皆有实打实的劳作工序与收支来处支撑。',
         ],
         antiPatterns: ['无视生产力条件凭空暴富', '一卷内重复三次同类吵架'],
       },
       chapterTitle: {
-        label: '烟火章名·风物食味质朴',
+        label: '烟火章名·朴实生活与营生短题',
         actionDirectives: [
-          '以当季吃食、节气农事、手艺器物或账目名目入题，质朴温润。',
-          '字数简净匀称，读之可感热气、生机与具体生活切面。',
-          '避免浮夸营销号标题与空洞宏大叙事词。',
+          '用家常事、具体手艺、时令变化或人物称呼2至6字自然点题。',
+          '接地气、读起来有生活温度，不往标题里硬拼冷僻物件。',
+          '避免浮夸营销号标题和流水账式对账名目。',
         ],
-        antiPatterns: ['震惊全村的操作', '无焦点的流水账编号'],
+        antiPatterns: ['震惊全村的操作', '地点时段加数字物品的长拼盘'],
       },
       proseNarrative: {
         label: '烟火正文·五感白描与克制深情',
@@ -539,7 +529,7 @@ export const BUILT_IN_STYLE_SUITES: readonly BuiltInStyleSuite[] = Object.freeze
       polishRevision: {
         label: '烟火润色·校物价常识留余味',
         actionDirectives: [
-          '核验物价、时令作物、器物形制与账本数字前后一致不穿帮。',
+          '核验物价、时令作物、器物形制与收支数字前后一致不穿帮。',
           '删去刻意拔高的议论总结句，保留生活本真的余味。',
           '确保每章既有踏实烟火细节，又有清晰的生计或关系微推进。',
         ],
@@ -552,8 +542,8 @@ export const BUILT_IN_STYLE_SUITES: readonly BuiltInStyleSuite[] = Object.freeze
     suiteName: '无限流智斗·游戏竞技与战术博弈',
     suiteNameEn: 'Infinite-Flow Mind Games & Tactical Arena',
     description:
-      '高密度信息博弈、倒计时副本、刚体动作分镜与冷却资源硬账，适合无限流、系统流、游戏电竞与体育竞技。',
-    tagline: '底牌博弈 · 刚体战术分镜 · 绝境资源翻盘',
+      '高密度信息博弈、倒计时副本、刚体动作分镜与冷却资源约束，适合无限流、系统流、游戏电竞与体育竞技。',
+    tagline: '悬念博弈 · 刚体战术分镜 · 绝境资源翻盘',
     taglineEn: 'Hidden-card bluffs · Crisp tactical choreography · Clutch reversals',
     genreTags: ['无限流', '智斗', '生存游戏', '游戏', '体育', '系统流', '烧脑智斗'],
     isAdultR18Only: false,
@@ -568,7 +558,7 @@ export const BUILT_IN_STYLE_SUITES: readonly BuiltInStyleSuite[] = Object.freeze
         antiPatterns: ['超长新手村系统说明书', '主角开局全知全能剧透'],
       },
       arcTree: {
-        label: '博弈卷纲·双层底牌智斗闭环',
+        label: '博弈卷纲·明暗双线智斗互证',
         actionDirectives: [
           '每场副本或赛事建构「明面规则题+暗面心理博弈题」，破局须双锁同解。',
           '能力与战术受冷却、体能、地形与代价约束，越有限制越显精妙。',
@@ -577,13 +567,13 @@ export const BUILT_IN_STYLE_SUITES: readonly BuiltInStyleSuite[] = Object.freeze
         antiPatterns: ['技能道具写后即忘', '临场口胡新技能机械爆种'],
       },
       chapterTitle: {
-        label: '博弈章名·筹码回合命题',
+        label: '博弈章名·局点悬念与破局短句',
         actionDirectives: [
-          '用博弈术语、回合数、倒计时节点或关键道具入题，锐利紧绷。',
-          '绝不暴露内鬼身份或最终底牌，保留读者同步推理快感。',
-          '控制字数凝练有力，避免冗长副标题解释。',
+          '点出副本机制、胜负危机或反杀转折，短促带劲。',
+          '绝不暴露内鬼身份或最终胜负，保留读者同步推理快感。',
+          '字数干净利落，不写冗长副标题解释。',
         ],
-        antiPatterns: ['最终BOSS大决战（一）', '主角开启无敌外挂'],
+        antiPatterns: ['最终BOSS大决战（一）', '反复堆砌筹码或底牌套词'],
       },
       proseNarrative: {
         label: '博弈正文·动作推演双线并进',
@@ -595,11 +585,11 @@ export const BUILT_IN_STYLE_SUITES: readonly BuiltInStyleSuite[] = Object.freeze
         antiPatterns: ['打斗中途站桩解说五百字', '直接背诵属性面板流水账'],
       },
       polishRevision: {
-        label: '博弈润色·锁信息差与消耗账',
+        label: '博弈润色·锁信息差与消耗核对',
         actionDirectives: [
           '严查各角色当前情报清单，杜绝跨视角信息偷跑。',
           '核对弹药、体力、冷却回合与负伤部位前后连续一致。',
-          '章末卡在底牌掀开前半秒或计策落地的瞬刻。',
+          '章末卡在翻盘前半秒或计策落地的瞬刻。',
         ],
         antiPatterns: ['反派话多死于自曝', '重伤下一秒满血乱跳'],
       },
@@ -620,7 +610,7 @@ export const BUILT_IN_STYLE_SUITES: readonly BuiltInStyleSuite[] = Object.freeze
         label: '异域开局·质感切面与危机委托',
         actionDirectives: [
           '用酸雨霓虹、义体杂音或煤气街灯、火漆羊皮契约瞬间锚定异域实感。',
-          '开篇切入出了岔子的灰色委托、异常仪式或生存物资交易，账本紧迫直接。',
+          '开篇切入出了岔子的灰色委托、异常仪式或生存物资交易，处境紧迫直接。',
           '严格锚定单场主视角感官所见，不作全知鸟瞰式背景灌输。',
         ],
         antiPatterns: ['生硬背诵阵营编年史', '伪翻译腔堆砌冗长外文名'],
@@ -635,13 +625,13 @@ export const BUILT_IN_STYLE_SUITES: readonly BuiltInStyleSuite[] = Object.freeze
         antiPatterns: ['轻松推翻巨企当救世主', '多视角散乱拼盘无交集'],
       },
       chapterTitle: {
-        label: '异域章名·冷铁纹章与信号意象',
+        label: '异域章名·极简点题与强画面',
         actionDirectives: [
-          '融汇工业冷铁、频段刻度或纹章圣物、雾夜地标入题，沉稳锐利。',
-          '按分卷可统一意象母题（金属、潮汐、牌面）增强史诗秩序感。',
-          '避免劣质直译长标题与廉价中二口号。',
+          '用2至8字聚焦1个人物、地标或异常事件，干净耐看。',
+          '单一意象直落，留出异域质感与想象空间。',
+          '避免冷僻工业词、刻度词与伪翻译腔长拼盘。',
         ],
-        antiPatterns: ['最强改造人归来', '佶屈聱牙伪翻译腔长题'],
+        antiPatterns: ['生硬工业词拼盘', '佶屈聱牙伪翻译腔长题'],
       },
       proseNarrative: {
         label: '异域正文·地道中文载重工与神秘',
@@ -693,13 +683,13 @@ export const BUILT_IN_STYLE_SUITES: readonly BuiltInStyleSuite[] = Object.freeze
         antiPatterns: ['无视后勤万里瞬移奔袭', '把老辣权臣枭雄写成草包'],
       },
       chapterTitle: {
-        label: '历史章名·史传凝练笔法',
+        label: '历史章名·干练断事与时局短题',
         actionDirectives: [
-          '仿史传与古典章回精髓而不泥古，以制度器物、地名关隘或兵策入题。',
-          '字句端庄劲健，四至八字为佳，带有冷峻分量感。',
-          '杜绝轻佻现代网梗与空洞喊口号混入章名。',
+          '用2至8字直指政局、兵事、人物动向或关键抉择。',
+          '凝练顺口，有分量感但不端架子。',
+          '杜绝生僻典故堆砌与轻佻现代网梗。',
         ],
-        antiPatterns: ['震惊满朝文武的操作', '无敌大军碾压全场'],
+        antiPatterns: ['震惊满朝文武的操作', '晦涩拗口的生造古语'],
       },
       proseNarrative: {
         label: '历史正文·沉稳史笔配战场实感',
@@ -744,26 +734,26 @@ export const BUILT_IN_STYLE_SUITES: readonly BuiltInStyleSuite[] = Object.freeze
       arcTree: {
         label: '禁忌卷纲·心理防线递进瓦解',
         actionDirectives: [
-          '按「维持体面抗拒→把柄受制周旋→指令下身体诚实→共犯沉沦→权力倒转或臣服」排布。',
-          '每次亲密越界承接剧情权力筹码流转，改写双方控制半径。',
+          '按「维持体面抗拒→把柄受制周旋→指令下身体诚实→彻底沉溺→权力倒转或臣服」排布。',
+          '每次亲密越界承接剧情权力关系流转，改写双方控制半径。',
           '高压掌控之后留出反差鲜明的事后温存、擦拭安抚或脆弱依恋余波。',
         ],
         antiPatterns: ['剧情线与亲密戏割裂脱节', '机械复制同一套姿势流程'],
       },
       chapterTitle: {
-        label: '禁忌章名·束缚器物与失控临界',
+        label: '禁忌章名·越界张力与强情绪',
         actionDirectives: [
-          '提取领带、门锁、手腕红痕、训诫口令或半掩百叶窗等控制意象入题。',
-          '冷感克制字面下暗藏越界危险与暧昧张力，不堆砌粗糙字眼。',
-          '兼顾私密空间紧迫感与人物关系质变刻度。',
+          '扣住关系压迫、失控瞬间或短促命令口吻，直白带感。',
+          '活人感强，一眼透出私密空间里的紧绷拉扯。',
+          '不用冷硬办公室道具或医学物理词装冷淡。',
         ],
-        antiPatterns: ['粗糙标题党堆砌', '空洞无物的纯数字编号'],
+        antiPatterns: ['冷硬办公道具或物理医学翻译腔', '空洞纯数字编号'],
       },
       proseNarrative: {
         label: '禁忌正文·支配博弈与感官细描',
         actionDirectives: [
           '写透主导方从容掌控（慢条斯理指令、视线审视、悬置停顿）与承受方抗拒失守。',
-          '每个动作绑定「施力触感→体温阻尼→呼吸错拍与肢体本能迎合」完整感官链。',
+          '每个动作绑定「施力触感→皮肤热度与阻力→呼吸错拍与肢体本能迎合」完整感官链。',
           '对白简短带压迫感或破碎克制，善用耳畔低语与称呼改口放大拉扯。',
         ],
         antiPatterns: ['冰冷解剖学器官词单堆砌', '破坏气氛的廉价古早雅称'],
@@ -809,13 +799,13 @@ export const BUILT_IN_STYLE_SUITES: readonly BuiltInStyleSuite[] = Object.freeze
         antiPatterns: ['每场戏分镜动作完全复读', '设定触发规则前后矛盾'],
       },
       chapterTitle: {
-        label: '幻想章名·潮热气味与契约印记',
+        label: '幻想章名·直球诱惑与设定反差',
         actionDirectives: [
-          '以潮热气息、腺体印记、契约纹路、体温刻度或夜间私语入题，浓艳具象。',
-          '一眼传达本章独特的设定玩法与亲密氛围钩子。',
-          '跨章轮换核心感官母题（视觉/听觉/触觉/气味），避免干瘪重复。',
+          '直白点出本章特殊体质、契约玩法或亲密拉扯焦点。',
+          '鲜活带感，让读者一眼看懂这章的张力所在。',
+          '不堆生硬设定词条或冰冷物理刻度词。',
         ],
-        antiPatterns: ['千篇一律的流水编号', '毫无美感的生硬词条拼接'],
+        antiPatterns: ['生硬设定词条拼接', '千篇一律的流水编号'],
       },
       proseNarrative: {
         label: '幻想正文·全感官包裹与多拍展开',
@@ -1132,124 +1122,4 @@ export function compileFiveStageStyleSlot(
   }
 
   return compileWhiteBoxStyleCard(card);
-}
-
-// ── 8 套统一章节标题预设（替代 builtInSuites.ts / PhaseTitleRuleQuickCard.tsx / titlePolicyCompiler.ts 三源漂移） ──
-
-function defineTitlePreset(input: {
-  presetId: string;
-  label: string;
-  labelEn: string;
-  patternHint: string;
-  promptDirective: string;
-  examples: readonly string[];
-  isAdultR18Only?: boolean;
-}): BuiltInTitlePreset {
-  const frozenSamples = Object.freeze([...input.examples]);
-  const isAdult = Boolean(input.isAdultR18Only);
-  return Object.freeze({
-    presetId: input.presetId,
-    presetCardId: input.presetId,
-    label: input.label,
-    labelEn: input.labelEn,
-    patternHint: input.patternHint,
-    promptDirective: input.promptDirective,
-    examples: frozenSamples,
-    sampleTitles: frozenSamples,
-    defaultSamples: frozenSamples,
-    isAdultR18Only: isAdult,
-    adultOnly: isAdult,
-  });
-}
-
-export const BUILTIN_TITLE_PRESETS: readonly BuiltInTitlePreset[] = Object.freeze([
-  defineTitlePreset({
-    presetId: 'reversal_slap',
-    label: '都市反差亮牌风',
-    labelEn: 'Urban Reversal Hook',
-    patternHint: '数字筹码 / 身份反差 / 干脆短句',
-    promptDirective: '锚定本章核心利益筹码、席位错位或关键数字反差，干脆利落留悬念。',
-    examples: ['三千万违约金', '末席签字人', '作废的底牌'],
-  }),
-  defineTitlePreset({
-    presetId: 'rule_taboo',
-    label: '怪谈禁忌条文风',
-    labelEn: 'Weird Rule Taboo',
-    patternHint: '时刻门牌 + 平静禁令句式',
-    promptDirective: '提取空间门牌、时刻刻度或守则残句入题，保持冷静档案违和感。',
-    examples: ['404室夜间守则', '零点十三分停表', '请勿核对倒影'],
-  }),
-  defineTitlePreset({
-    presetId: 'ancient_fate',
-    label: '古典风雪意境风',
-    labelEn: 'Classical Poetic Fate',
-    patternHint: '风物节气 + 器物动静凝练',
-    promptDirective: '取节气器物、棋局礼制或古典半句入题，字面清雅而暗藏机锋。',
-    examples: ['惊蛰借刀', '半盏冷茶局', '风雪夜归印'],
-  }),
-  defineTitlePreset({
-    presetId: 'folklore_eerie',
-    label: '民俗诡谲器物风',
-    labelEn: 'Folklore Eerie Object',
-    patternHint: '传统民俗物件 + 反常动作',
-    promptDirective: '以民间行当器物、节令忌讳或短谚作题，烟火朴素中透出一丝邪性。',
-    examples: ['纸马饮水', '夜路莫应声', '借寿红账'],
-  }),
-  defineTitlePreset({
-    presetId: 'suspense_paradox',
-    label: '冷硬证物悖论风',
-    labelEn: 'Noir Evidence Paradox',
-    patternHint: '时间锚点 / 不在场证物',
-    promptDirective: '以关键物证特征、不在场时间切口或悖论状态入题，冷硬不剧透。',
-    examples: ['第二枚泥鞋印', '失踪的通话记录', '干涸雨衣'],
-  }),
-  defineTitlePreset({
-    presetId: 'light_novel_quip',
-    label: '轻小说灵动吐槽风',
-    labelEn: 'Light-Novel Snappy Quip',
-    patternHint: '口语反差 / 荒诞日常切片',
-    promptDirective: '允许带冷幽默或常识错位的鲜活短句入题，与利落名词短语交替使用。',
-    examples: ['勇者的报销单被驳回了', '地下城禁止外带火锅', '替补队员的底牌'],
-  }),
-  defineTitlePreset({
-    presetId: 'bittersweet_halfline',
-    label: '细腻半句留白风',
-    labelEn: 'Delicate Half-Line Resonance',
-    patternHint: '气候光影 / 微小分寸刻度',
-    promptDirective: '撷取时令风物、日常吃食或旧物细节入题，平淡克制而余味绵长。',
-    examples: ['晚来风急', '温在炉上的粥', '第二把伞'],
-  }),
-  defineTitlePreset({
-    presetId: 'r18_undercurrent',
-    label: 'R18 暗涌与私密张力风',
-    labelEn: 'R18 Undercurrent & Tension',
-    patternHint: '指令短语 / 密闭温度与器物张力',
-    promptDirective: '提取领带、门锁、体温刻度或半掩光影等私密张力意象入题，冷感克制。',
-    examples: ['反锁的百叶窗', '第三颗纽扣', '失温临界'],
-    isAdultR18Only: true,
-  }),
-]);
-
-export function getBuiltInTitlePresets(options?: { allowAdult?: boolean }): BuiltInTitlePreset[] {
-  const allowAdult = options?.allowAdult ?? true;
-  if (allowAdult) {
-    return [...BUILTIN_TITLE_PRESETS];
-  }
-  return BUILTIN_TITLE_PRESETS.filter((preset) => !preset.isAdultR18Only);
-}
-
-export function getBuiltInTitlePresetById(
-  presetId: string,
-  options?: { allowAdult?: boolean },
-): BuiltInTitlePreset | undefined {
-  const trimmed = presetId.trim();
-  if (!trimmed) return undefined;
-  const preset = BUILTIN_TITLE_PRESETS.find(
-    (item) => item.presetId === trimmed || item.presetCardId === trimmed,
-  );
-  if (!preset) return undefined;
-  if (preset.isAdultR18Only && options?.allowAdult === false) {
-    return undefined;
-  }
-  return preset;
 }

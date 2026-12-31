@@ -1,5 +1,5 @@
 import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
-import { openManagedSqliteDatabase } from '../../db';
+import { openManagedSqliteDatabase } from '@closure/storage-engine/db';
 import { existsSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import type {
@@ -7,7 +7,7 @@ import type {
   PiNativeManualChapterView,
   PiNativeOperationRef,
 } from '@closure/shared-contracts';
-import { assertSafePath, assertWithinProject } from '../../ipc/pathGuard';
+import { assertSafePath, assertWithinProject } from '@closure/shell-core/core/pathGuard';
 import { readNativeChapterProjectDocumentWithSha } from '../nativeChapterSourceReceipt';
 import {
   MANUAL_CHAPTER_QUESTION_KIND,
@@ -24,19 +24,19 @@ import {
   nativeSourceHash,
   nativeSourceJson,
 } from './nativeOperationTool';
-import { isPlainObject } from './runBudget';
+import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
 import { resolveProjectWorkIdentity } from '../../fs/sourceObserver';
 import {
   OPERATION_REVISION,
   parseNativeConfiguredRole,
   parseNativeOperationSnapshot,
-} from './nativeOperation';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import type { NativeDialoguePorts } from '@closure/shared-contracts';
-import type { BetterSqliteTransactionContext } from './sqliteAdapter';
-import { withNativeReadonlySnapshot } from './nativeReadonlySnapshot';
-import { readNativeChapterAcceptedInputFromSnapshot } from './dialogueHost';
-
-export const MANUAL_CHAPTER_RESULT_KIND = 'closure.manual-chapter-result';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
+import { withNativeReadonlySnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlySnapshot';
+import { readNativeChapterAcceptedInputFromSnapshot } from './dialogueHost/readSelectors/detachedOwnerReaders';
+import { MANUAL_CHAPTER_RESULT_KIND } from '@closure/pi-runtime-host/runtime/piDurable/nativeRecipeConstants';
+export { MANUAL_CHAPTER_RESULT_KIND };
 type Reader = Pick<BetterSqliteTransactionContext, 'getSync' | 'allSync'>;
 /** Native facts only. This projection grants/claims/resumes nothing. */
 export function projectNativeManualChapterInTx(
@@ -378,3 +378,15 @@ function withNativeManualRead<T>(
     db.close();
   }
 }
+
+import { registerDbRuntimePorts } from '@closure/shell-core/core/dbRuntimePorts';
+import { registerNativeDialoguePorts } from '@closure/shell-core/core/nativeDialoguePorts';
+registerDbRuntimePorts({
+  mentionQualificationNative: {
+    readNativeMentionByteAssemblyDetached: readNativeMentionByteAssemblyDetached as never,
+  },
+});
+registerNativeDialoguePorts({
+  projectNativeManualChapterInTx: projectNativeManualChapterInTx as never,
+  readNativeMentionByteAssemblyDetached: readNativeMentionByteAssemblyDetached as never,
+});

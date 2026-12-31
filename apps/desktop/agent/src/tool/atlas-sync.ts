@@ -1,6 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import * as yaml from 'yaml';
 import { z } from 'zod';
 import {
   atlasSyncExtendedProposeParamsSchema,
@@ -19,6 +18,7 @@ import {
   type SpatialObject,
   type StoryPatch,
 } from '@closure/shared-contracts/atlas';
+import { readProjectDocumentAssembledSync } from './readShardedProjectYaml';
 import { defineTool } from './define';
 import { registry } from './registry';
 import type { NativeTurnReference, ToolContext } from '../types';
@@ -306,7 +306,7 @@ export function detectAtlasBootstrapHint(
     try {
       const yamlPath = resolve(projectPath, 'project.yaml');
       if (existsSync(yamlPath)) {
-        const parsed = yaml.parse(readFileSync(yamlPath, 'utf8'));
+        const parsed = readProjectDocumentAssembledSync(projectPath);
         if (parsed && typeof parsed === 'object') {
           collectCards((parsed as Record<string, unknown>).asset_cards);
         }

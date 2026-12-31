@@ -59,15 +59,15 @@ vi.mock('../main/db/closureIndexer', () => ({ reindexAll }));
 vi.mock('../main/db/closureCraftIndexer', () => ({ reindexAllCraft }));
 vi.mock('../main/db/assetCardsIndexer', () => ({ reindexAssetCards }));
 vi.mock('../main/db/settingMdIndexer', () => ({ reindexAllSettingMd }));
-vi.mock('../main/db/projectRepository', () => ({ getProjectById, getProject }));
-vi.mock('../main/db/index', () => ({ getDb }));
-vi.mock('../main/logger', () => ({ getLogger: () => ({ warn, info }) }));
+vi.mock('@closure/storage-engine/db/projectRepository', () => ({ getProjectById, getProject }));
+vi.mock('@closure/storage-engine/db', () => ({ getDb }));
+vi.mock('@closure/shell-core/logger', () => ({ getLogger: () => ({ warn, info }) }));
 
-import { EngineGate, createSearchResultCache } from '../main/research/netGuard';
-import type { EngineFetchResult, EngineFetcher } from '../main/research/searchEngines';
-import type { SearchChainOutcome } from '../main/research/searchChain';
-import type { SearchBoostInnerFetch } from '../main/research/searchBoostTransport';
-import { resetSearchBoostFlightsForTest } from '../main/research/searchBoostRunner';
+import { EngineGate, createSearchResultCache } from '@closure/shell-core/research/netGuard';
+import type { EngineFetchResult, EngineFetcher } from '@closure/media-research/research/searchEngines';
+import type { SearchChainOutcome } from '@closure/media-research/research/searchChain';
+import type { SearchBoostInnerFetch } from '@closure/media-research/research/searchBoostTransport';
+import { resetSearchBoostFlightsForTest } from '@closure/media-research/research/searchBoostRunner';
 import type { SearchConfig } from '@closure/shared-contracts';
 import {
   coerceSearchParams,

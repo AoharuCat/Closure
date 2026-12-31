@@ -25,9 +25,10 @@ export type ActivePage =
   | 'writing'
   | 'writing_rules'
   | 'character_graph'
-  | 'world_map';
+  | 'world_map'
+  | 'world_sandbox';
 export type NavPage = ActivePage;
-export type SidebarPanel = 'explorer' | 'search' | 'timeline' | 'world';
+export type SidebarPanel = 'explorer' | 'search' | 'timeline';
 export type BottomPanelTab = 'output' | 'tasks' | 'lint';
 export type ThemeSetting = 'system' | 'light' | 'dark' | (string & {});
 export type LocaleSetting = 'system' | (string & {});

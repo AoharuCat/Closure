@@ -1,4 +1,5 @@
 import type { ResearchConfigView } from '@closure/shared-contracts';
+import { getDesktopBridge } from '../../shared/api/callDesktop';
 
 export type WikiSearchKind = 'opensearch' | 'fulltext';
 
@@ -16,14 +17,14 @@ const WIKI_DISABLE_PREFIX = 'wiki-disable:';
 const researchConfigViewCache = new WeakMap<object, ResearchConfigView>();
 
 export function getCachedResearchConfigView(): ResearchConfigView | null {
-  const bridge = window.closureDesktop;
+  const bridge = getDesktopBridge();
   if (!bridge || typeof bridge !== 'object') return null;
   if (typeof bridge.settings?.loadResearchConfig !== 'function') return null;
   return researchConfigViewCache.get(bridge) ?? null;
 }
 
 export function setCachedResearchConfigView(view: ResearchConfigView): void {
-  const bridge = window.closureDesktop;
+  const bridge = getDesktopBridge();
   if (
     bridge &&
     typeof bridge === 'object' &&
@@ -34,7 +35,7 @@ export function setCachedResearchConfigView(view: ResearchConfigView): void {
 }
 
 export function clearCachedResearchConfigView(): void {
-  const bridge = window.closureDesktop;
+  const bridge = getDesktopBridge();
   if (bridge && typeof bridge === 'object') {
     researchConfigViewCache.delete(bridge);
   }

@@ -16,7 +16,9 @@ it('detects an earlier file changing during later hashing and after a verified a
   }));
   for (const file of files) await writeFile(path.join(root, file.path), 'good');
   vi.resetModules();
-  vi.doMock('../../main/model/localEmbedding/catalog', () => ({ ARTIFACT_FILES: files }));
+  vi.doMock('@closure/storage-engine/model/localEmbedding/catalog', () => ({
+    ARTIFACT_FILES: files,
+  }));
   let mutateDuringHash = true;
   vi.doMock('node:fs', async (original) => ({
     ...(await original<typeof import('node:fs')>()),
@@ -28,7 +30,7 @@ it('detects an earlier file changing during later hashing and after a verified a
       })(),
   }));
   try {
-    const { verifyArtifactsForLoad } = await import('../../main/model/localEmbedding/artifacts');
+    const { verifyArtifactsForLoad } = await import('@closure/pi-runtime-host/model/localEmbedding/artifacts');
     await expect(verifyArtifactsForLoad(root)).rejects.toMatchObject({ code: 'artifact-invalid' });
     mutateDuringHash = false;
     await writeFile(path.join(root, 'README.md'), 'good');

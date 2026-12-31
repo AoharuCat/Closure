@@ -280,8 +280,8 @@ craft:
         custom: 專案結晶與自訂技能
       displayNames:
         screenwritingCraft: 編劇式構思與三景推演
-        openingThreeChaptersOptimizer: 開篇三章簽約健檢
-        writersRoomRevisionCoach: 編劇室圍讀改稿教練
+        openingThreeChaptersOptimizer: 開篇前三章診斷
+        writersRoomRevisionCoach: 多視角改稿教練
         antiCollapseGuardrailsMethod: 長篇防寫崩護欄設計
         characterArchitect: 角色架構與立體塑造
         desireEmotionMethod: 慾望驅動與情緒張力法
@@ -301,15 +301,15 @@ craft:
         coldStartBackbone: 冷啟動：主幹快速建書
         coldStartLightweight: 冷啟動：輕量極速開寫
       descriptions:
-        screenwritingCraft: 用極性翻轉、潛台詞調度與同題三景演練來構思高張力場景。
+        screenwritingCraft: 用情勢反轉、潛台詞與多角度試寫來構思有張力的場景。
         openingThreeChaptersOptimizer: 按網路小說簽約標準逐章診斷開篇前三章的鉤子、衝突兌現與換地圖節點。
-        writersRoomRevisionCoach: 模擬編劇室多視角圍讀，對卡稿或平淡草稿做結構診斷與局部重寫。
+        writersRoomRevisionCoach: 從多個讀者與編輯視角診斷卡稿或平淡草稿，給出結構與局部改稿建議。
         antiCollapseGuardrailsMethod: 為長篇設定邊界、反派理性、力量天花板與防寫崩護欄。
         characterArchitect: 建立主角與群像的慾望鏈、內在缺口、獨立議程與關係網張力。
         desireEmotionMethod: 拆解人物表層目標、底層渴求與情緒起伏曲線。
         fourCausesMethod: 以質料因、形式因、動力因、目的因校驗主線與轉折的必然性。
         informationGapMethod: 編排讀者與角色之間的資訊落差，精準釋放懸念與反轉。
-        sixStepMethod: 透過六階段結構推進主線升級、階段危機與核心爽點閉環。
+        sixStepMethod: 透過六階段結構推進主線升級、階段危機與核心爽點回收。
         worldSystemArchitect: 搭建規則自洽的世界底座、勢力博弈與可追蹤數值／系統表。
         characterNaming: 結合時代背景、階層氣質與音律節奏產生不重樣、有辨識度的姓名。
         narrativeDepthArchitect: 增強單場戲的潛台詞密度、意象呼應與多義性層次。
@@ -442,6 +442,14 @@ craft:
       preWriteReadiness: 寫前完備度檢查
       cognitionGraph: 角色認知視角
       independentAgenda: 獨立行動議程
+      voiceAnchorFields: "角色定位、口頭禪與一句話錨點"
+      roleTag: "角色定位"
+      speechTic: "口頭禪"
+      oneLineAnchor: "一句話錨點"
+      npcAutonomy: "配角自主性"
+      dramaticMisalignment: "戲劇錯位"
+      antiDeusExMachinaAndSanderson: "防機械降神與能力代價法則"
+      cadenceChapters: "推進節奏章數"
       syncIntoStoryFiles: 並自動沉澱至作品設定與大綱檔案
       storyUnits: 劇情單元
       settingArchive: 對應設定檔案
@@ -465,7 +473,7 @@ craft:
       savedToast: 已結晶專案技能「{slug}」
       saveFailedGeneric: 結晶技能失敗，請檢查輸入內容後重試。
       successTitle: 已寫入專案技能：{slug}
-      savedPathLabel: 寫入路徑：
+      savedPathLabel: 儲存路徑：
       descriptionTruncatedHint: 提示：簡短說明超出長度上限，已自動裁剪為精簡摘要。
       securityWarningsTitle: 已儲存，但觸發安全覆核提示
       securityBlockedTitle: 安全掃描已攔截，未寫入磁碟
@@ -496,7 +504,7 @@ craft:
       fieldProduces: 產出類型（選填）
       fieldProducesPlaceholder: 例如：場景衝突、懸念資訊差
       fieldSourceSummary: 經驗來源簡記（選填）
-      fieldSourceSummaryPlaceholder: 例如：第 12 章修稿覆盤與活體缺口樹第 3 輪深挖結論
+      fieldSourceSummaryPlaceholder: 例如：第 12 章修稿覆盤與設定查漏第 3 輪結論
       fieldOverwrite: 如存在同名專案技能則覆蓋更新
       createAnother: 繼續結晶下一條
       cancelBtn: 取消
@@ -871,6 +879,19 @@ materials:
     mappingAbsent: "尚未產生段落至時間軸的校準對映"
     transcriptDigest: "字幕雜湊值：{hash}"
     modalityBoundaryNote: "縮圖總覽僅作粗略瀏覽，抽影格分析僅涵蓋受觀察片段；未啟用語音辨識前不會解讀背景音樂、環境音或說話語氣。"
+  transcribe:
+    action: 語音轉文字（Whisper）
+    running: 正在轉寫…
+    hint: 使用本機或已設定的 Whisper 服務將音影片轉寫為文字字幕
+    noProject: 請先開啟專案後再轉寫音影片材料
+    successToast: 已完成語音轉文字，共 {chars} 字（{cues} 條字幕）
+    summaryTitle: 已完成語音轉文字（{chars} 字 · {cues} 條字幕）
+    provider: 引擎：{provider}
+    srtPath: 字幕檔案：{path}
+    truncated: 結果較長，僅顯示前段預覽
+    envMissingHint: 本機尚未設定 Whisper 語音轉寫環境，或目前轉寫服務無法使用。請在設定中檢查語音轉寫設定後重試。
+    failed: 語音轉文字失敗：{message}
+    emptyOutput: 已完成轉寫，但未辨識出有效文字內容。
 
 # ── kbIndex ──
 kbIndex:
@@ -889,7 +910,7 @@ kbIndex:
   count: "項目數"
   projectAssets: "資產（圖片等）"
   assetCards: "設定卡片"
-  settingMd: "設定散文（settings/*.md）"
+  settingMd: "設定散文文件"
   chapterChunks: "章節正文區塊"
   chapterSummaries: "章摘要"
   pending: "待補向量"
@@ -902,10 +923,10 @@ kbIndex:
   degradedModel: "既有向量來自「{stored}」，與目前設定的「{configured}」不相符，需重建後方可生效。"
   degradedMixed: "既有向量來自 {n} 個不同的模型版本，向量空間混雜——需整體重建後方可生效。"
   degradedAction: "請先檢查目前檢索後端，再重建此索引；必要時先載入模型或連線至雲端。"
-  rebuildCraft: "重建 Craft KB"
+  rebuildCraft: "重建技法知識庫"
   rebuildStory: "重建設定索引"
   rebuilding: "重建中…"
-  rebuildCraftSuccess: "Craft 知識庫已重建，共 {n} 筆。"
+  rebuildCraftSuccess: "技法知識庫已重建，共 {n} 筆。"
   rebuildStorySuccess: "設定索引已重建，共 {n} 筆。"
   indexedSuccess: "設定卡片索引就緒，共 {n} 張。"
   indexedError: "設定卡片索引發生錯誤：{reason}"
@@ -958,7 +979,7 @@ sourceUpdates:
   selectSource: "選擇來源檢視詳情"
   sourceUnavailable: "目前正文無法核對，暫不發起資料更新。"
   diagnosticsReadOnly: "診斷紀錄獨立檢視，不參與本次資料補建。"
-  actionIdentity: "原始操作：{id}"
+  actionIdentity: "任務編號：{id}"
   scopeCount: "{n} 份來源"
   scopeLabelsNote: "目前章號與標題僅供定位，任務原有來源保持不變。"
   unmappedChapter: "原章節（目前無法定位）"
@@ -978,9 +999,33 @@ sourceUpdates:
   absentReceipt: "僅列出已記錄的環節；未列出不代表未執行。"
   noStageReceipt: "尚無可顯示的環節回執，執行結果待核實。"
   resultDetail: "檢視環節說明"
+  technicalDetails: "技術詳情"
+  rawReference: "完整編號：{id}"
+  detailCodes:
+    materialBytesChanged: "更新期間專案來源檔案已變更，請點擊「續接未完成的環節」重新同步。"
+    materialStale: "專案來源檔案或設定在執行期間有變動，本次結果已過期。請重新整理核對後點擊「續接未完成的環節」重新同步。"
+    materialUnavailable: "目前無法讀取或核對所需的章節正文或資料檔案，請確認檔案存在且未被佔用後重試。"
+    temperatureUnsupported: "目前所選模型不支援自訂溫度參數，請在模型設定中調整設定或切換模型後重試。"
+    runtimeBusy: "目前模型通道忙碌中，請稍候片刻再點擊「續接未完成的環節」重試。"
+    providerUnavailable: "本地或外部模型服務目前無法使用，請檢查模型設定與連線狀態後重試。"
+    capabilityUnsupported: "目前模型通道不支援本次更新所需的參數或能力，請調整模型設定或切換相容模型後重試。"
+    runtimeError: "模型執行通道回傳了異常，請檢查模型設定後點擊「核實結果」或「續接未完成的環節」重試。"
+    hostPortUnavailable: "應用程式背景服務尚未就緒，本次環節未能啟動。請稍後重試或重新啟動應用程式。"
+    checkpointMismatch: "章節任務紀錄與目前專案狀態不一致，請先點擊「核實結果」後再重新發起更新。"
+    stageCheckFailed: "此環節未能通過來源核對，請點擊「核實結果」或「續接未完成的環節」重新同步。"
+    timeout: "本次環節處理逾時，請稍候片刻後點擊「核實結果」或「續接未完成的環節」重試。"
+    aborted: "本次環節已中止，如需補齊請點擊「核實結果」或「續接未完成的環節」。"
+    genericCode: "此環節執行遇到問題，請點擊「核實結果」或「續接未完成的環節」重試。"
+    sourceDrift: "啟動前章節正文或設定已發生變化，本次任務未啟動。請重新整理核對後再發起。"
+    axisOutcomesIncomplete: "部分維度未能完成核對或提取，結果尚不完整。請點擊「續接未完成的環節」重試。"
+    noPublishedGeneration: "本輪補齊未成功，目前尚未產生可用的已發布版本。請檢查模型設定後重試。"
+    stalePublishedGeneration: "本輪重新整理未成功，目前仍保留上一版已生效資料（內容可能已過期），可重新補齊。"
+  workbenchDraftFallbackNotice: "右側工作台暫無法直接傳送，指令已放入輸入框草稿，請確認後點擊傳送。"
+  capsuleAriaWithRecentFailures: "{base}，另有 {count} 項歷史異常記錄"
   axisUsage:
-    title: "五軸來源資格與歷史用量"
-    readOnly: "目前來源資格與原執行結算分開顯示；來源已變更時，歷史已結算用量仍保留。重新整理僅讀取既有紀錄。"
+    title: "各維度資料狀態與紀錄"
+    readOnly: "顯示本章各維度資料是否最新，以及對應處理紀錄是否完整；重新整理僅讀取既有紀錄。"
+    detailsToggle: "展開各維度詳情"
     chapterScope: "本次軸診斷僅含原章節：{id}"
     rows: "每軸診斷"
     qualification: "目前來源資格"
@@ -1009,7 +1054,7 @@ sourceUpdates:
       native-usage-unavailable: "原生用量無法讀取"
       native-usage-owner-mismatch: "原生用量與原操作不相符"
       native-completed-axis-proof-unavailable: "缺少軸完成證明"
-      native-completed-axis-proof-rejected: "軸完成證明未獲認可"
+      native-completed-axis-proof-rejected: "此維度的完成紀錄未通過校驗"
       native-completed-axis-proof-mismatch: "軸完成證明不相符"
       native-facts-changed: "原生事實在核對期間變更"
       operation-not-completed: "原操作尚未完成"
@@ -1018,8 +1063,8 @@ sourceUpdates:
       recipe-not-current: "配方已變更"
       recipe-unavailable: "配方無法核對"
       axis-usage-not-recorded: "軸用量未記錄"
-      axis-usage-unsettled: "軸用量尚未結算"
-      unattributed-native-calls: "存在未歸屬的原生呼叫"
+      axis-usage-unsettled: "此維度用量紀錄尚未結算"
+      unattributed-native-calls: "存在未歸屬至此任務的呼叫紀錄"
   outcomes:
     current-reused: "沿用已有結果"
     rebuilt: "已執行重建"
@@ -1067,6 +1112,7 @@ sourceUpdates:
     unknown: "請求結果尚未核實，請先檢視原操作。"
     scopeChanged: "作品識別碼已改變，舊資料與選取已清除，請重新開啟。"
     selectionLimit: "每次最多選取 128 份來源，請縮小範圍。"
+    reconcileInProgress: "目前的更新任務仍在背景推進中，請稍候自動重新整理，無需重複核實。"
   focusedRepair:
     title: "僅微調本章世界狀態"
     subtitle: "不重新擷取整章，僅依一句說明對已擷取的世界狀態做局部修正；寫入前可預覽差異，寫入後支援一鍵復原。"

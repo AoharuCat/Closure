@@ -11,12 +11,12 @@ import {
   VECTOR_POLICIES,
   vectorIntegrationDescriptor,
 } from './vectorIntegration';
-import { getProjectById } from './projectRepository';
+import { getProjectById } from '@closure/storage-engine/db/projectRepository';
 import { readImageAssetFile, IMAGE_ASSET_PREPROCESSING } from '../fs/imageAssetSource';
-import { vectorDigest } from './vectorStore';
-import { registeredAssetEntryId } from './registeredAssetIdentity';
+import { vectorDigest } from '@closure/storage-engine/db/vectorStore';
+import { registeredAssetEntryId } from '@closure/storage-engine/db/registeredAssetIdentity';
 import { migrateRegisteredAssetRelations } from './relationIndexer';
-export { registeredAssetEntryId } from './registeredAssetIdentity';
+export { registeredAssetEntryId } from '@closure/storage-engine/db/registeredAssetIdentity';
 
 /** Legacy encoding helpers remain for the identity migration's retained old-vec snapshot. */
 export const EMBED_DIM = 1024;

@@ -21,7 +21,7 @@ vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn(), removeHandler: vi.fn() },
   BrowserWindow: { getAllWindows: vi.fn(() => []) },
 }));
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({
     warn: mocks.warn,
     debug: mocks.debug,
@@ -33,12 +33,13 @@ vi.mock('../main/db/mentionLedgerDegrade', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../main/db/mentionLedgerDegrade')>()),
   degradeMentionLedgerForChapterFile: mocks.degradeMentionLedgerForChapterFile,
 }));
-vi.mock('../main/ipc/toolNotify', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../main/ipc/toolNotify')>()),
+vi.mock('@closure/shell-core/core/toolNotify', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@closure/shell-core/core/toolNotify')>()),
   notifyUI: mocks.notifyUI,
 }));
-vi.mock('../main/db/projectRepository', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../main/db/projectRepository')>();
+vi.mock('@closure/storage-engine/db/projectRepository', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('@closure/storage-engine/db/projectRepository')>();
   return {
     ...actual,
     getProject: (...args: Parameters<typeof actual.getProject>) => mocks.getProject(...args),
@@ -56,11 +57,11 @@ vi.mock('../main/runtime/piDurable/dialogueHostRegistry', async (importOriginal)
     },
   };
 });
-vi.mock('../main/ipc/configIpc', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
 }));
-vi.mock('../main/runtime/modelGateway/modelResolution', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../main/runtime/modelGateway/modelResolution')>()),
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@closure/pi-runtime-host/runtime/modelGateway/modelResolution')>()),
   resolveModel: () => ({
     keyId: 'owned',
     modelId: 'bounded',
@@ -96,7 +97,7 @@ import {
   searchHandler,
 } from '../main/ipc/toolHandlers/fileHandlers';
 import { summarizeQueryStoryChannels } from '../main/ipc/toolHandlers/closureHandlers';
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
 import {
   M2_READONLY_TOOL_IDS,
   captureNativeAuthorOperation,
@@ -104,7 +105,7 @@ import {
   isStrictOneShotRole,
   readNativeOperationCapture,
   resolveConfiguredRoleSelection,
-} from '../main/runtime/piDurable/nativeOperation';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import {
   _resetSdkNwmBackgroundRefreshStateForTests,
   getSdkNwmBackgroundRefreshDiagnostic,

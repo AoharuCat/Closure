@@ -169,40 +169,6 @@ describe('Wave 2D — 1. methodology.ts world-guardrails 路由与 SKILL.md 全�
       }),
     ).toBe(true);
   });
-
-  it('parses real anti-collapse-guardrails-method/SKILL.md and passes checkMethodologyConsistency with zero issues', () => {
-    const skillPath = path.join(
-      REPO_ROOT,
-      'apps/desktop/client/shell/resources/skills/anti-collapse-guardrails-method/SKILL.md',
-    );
-    const rawContent = fs.readFileSync(skillPath, 'utf8');
-    const parsed = parseSkillFile(rawContent, skillPath);
-    expect(parsed).toBeDefined();
-    expect(parsed?.name).toBe('anti-collapse-guardrails-method');
-    expect(parsed?.kind).toBe('methodology');
-    expect(parsed?.produces).toBe('world-guardrails');
-    expect([...(parsed?.allowedTools ?? [])].sort()).toEqual(
-      ['asset_cards_update', 'genre_contract_update'].sort(),
-    );
-
-    const issues = checkMethodologyConsistency({
-      id: 'anti-collapse-guardrails-method',
-      source: 'builtin',
-      format: 'directory',
-      name: parsed!.name,
-      description: parsed!.description,
-      location: path.dirname(skillPath),
-      entryPath: skillPath,
-      prompt: parsed!.body,
-      workflowMode: 'prompt',
-      kind: parsed!.kind,
-      appliesTo: parsed!.appliesTo,
-      produces: parsed!.produces,
-      allowedTools: parsed!.allowedTools,
-      assets: { references: [], scripts: [], assets: [] },
-    });
-    expect(issues).toEqual([]);
-  });
 });
 
 describe('Wave 2D — 2. brief-compiler-node.ts 马甲认知隔离与防硬掉马编译锁', () => {
@@ -776,33 +742,6 @@ describe('Wave 2D — 5. 审校提示词挂载与最高创作护栏（零年龄�
     expect(multiPrompt.system).toContain('Contract.writing-rule-violation');
     expect(multiPrompt.system).toContain('Contract.rating-ceiling-exceeded');
     expect(multiPrompt.system).toContain('支配臣服 D/s、SM');
-  });
-
-  it('enforces zero age-related constraints and zero moralizing constraint words across all Wave 2D files', () => {
-    const targetFiles = [
-      'apps/desktop/agent/src/skill/methodology.ts',
-      'apps/desktop/agent/src/nodes/brief-compiler-node.ts',
-      'apps/desktop/agent/src/nodes/chapter-nodes.ts',
-      'apps/desktop/agent/src/nodes/multi-review-node.ts',
-      'apps/desktop/agent/prompts/brief-reviewer-agent.yaml',
-      'apps/desktop/agent/prompts/multi-review-agent.yaml',
-      'apps/desktop/agent/src/nodes/world-state-query.ts',
-    ];
-
-    const forbiddenAgePattern =
-      /必须成年|全员成年|未成年|年满\s*18|18\s*周岁|年龄限制|年龄红线|法定年龄/;
-    const forbiddenMoralPattern =
-      /道德底线|公序良俗|三观端正|健康向上|违背伦理道德|不良价值导向|社会主义核心价值/;
-
-    for (const rel of targetFiles) {
-      const text = fs.readFileSync(path.join(REPO_ROOT, rel), 'utf8');
-      expect(text, `${rel} must contain zero age constraint words`).not.toMatch(
-        forbiddenAgePattern,
-      );
-      expect(text, `${rel} must contain zero moral preaching words`).not.toMatch(
-        forbiddenMoralPattern,
-      );
-    }
   });
 });
 

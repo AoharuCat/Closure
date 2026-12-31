@@ -6,7 +6,8 @@ import {
   type ActualTimeRead,
   type AcceptedPatchTimeWork,
 } from '../narrativeTime/acceptedPatchTimes';
-import { nativeSourceHash } from '../runtime/piDurable/nativeOperationTool';
+import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
+import { registerPiDurableHostPorts } from '@closure/shell-core/core/piDurableHostPorts';
 import { createAtlasHistoricalQualification } from './qualification';
 import type { ReadScope, AuthorityRef } from '@closure/shared-contracts/atlas';
 import type { AtlasBindingRead } from './bindingTargets';
@@ -14,7 +15,7 @@ import type { AtlasBindingRead } from './bindingTargets';
 /** Same finite request budget includes native reads, actual proof and final guards. */
 export class AtlasReadWork implements AcceptedPatchTimeWork {
   private used = 0;
-  readonly deadline = Date.now() + 30_000;
+  readonly deadline = Date.now() + 60_000;
   constructor(readonly signal: AbortSignal) {}
   get remaining() {
     return 30_000 - this.used;
@@ -79,7 +80,14 @@ export async function openAtlasNativeRead(input: {
     assertCurrent,
     bindingRead: input.bindingRead,
   });
-  await assertCurrent();
-  actual?.assertCurrent();
+  if (actual) {
+    await assertCurrent();
+    actual.assertCurrent();
+  } else {
+    work.charge('sourceReads');
+    native.assertSourcesCurrent();
+  }
   return { native, scope, qualification, work, actual, assertCurrent };
 }
+
+registerPiDurableHostPorts({ atlas: { AtlasReadWork } });

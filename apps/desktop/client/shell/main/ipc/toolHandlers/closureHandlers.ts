@@ -1,4 +1,8 @@
 import { researchArchiveRead } from './researchArchiveRead';
+import {
+  createArchiveAbortScopeView,
+  withSettledAbortScope,
+} from '../../db/archiveGuardAbortScope';
 /**
  * Closure KB query tool handler (`query_story` -> unified `toolExecution` channel -> `searchClosure`).
  * Resolves project_id, enforces read-context/dual-track/budget gates, and formats qualified evidence.
@@ -19,7 +23,7 @@ import {
   type RelationHit,
 } from '@closure/shared-contracts';
 import { readEvidenceBudgetSchema } from '@closure/shared-contracts/agent-tools';
-import { getProject } from '../../db/projectRepository';
+import { getProject } from '@closure/storage-engine/db/projectRepository';
 import { searchClosure } from '../../db/closureRetrieval';
 import { withSdkNwmStoryChannel, type SdkNwmQueryStatus } from '../../graphRag/query';
 import { mergeThreeWayHitsIntoStoryHits } from '../../graphRag/threeWayProductionBridge';
@@ -36,40 +40,35 @@ import {
 import {
   buildProjectChapterTrackMap,
   resolveProjectEffectiveRatingTrack,
-} from '../showcaseExecutionPolicy';
-import { readCardSchemaOptionalSync } from './cardSchemaAndGraphHandlers';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { readCardSchemaOptionalSync } from '@closure/storage-engine/db/cardSchemaReader';
 import {
   assembleEvidence,
   expandEvidence,
   findEvidenceMatch,
 } from '../../db/retrievalEvidenceAssembly';
-import type { RerankEvidence } from '../../model/localReranker/types';
-import { RetrievalQuerySession } from '../../db/retrievalQuerySession';
-import { resolveRetrievalNames } from '../../db/retrievalIdentity';
-import { getDb } from '../../db/index';
-import { readNativeChapterProjectDocumentWithSha } from '../../runtime/nativeChapterSourceReceipt';
+import type { RerankEvidence } from '@closure/shell-core/model/localReranker/types';
+import { RetrievalQuerySession } from '@closure/storage-engine/db/retrievalQuerySession';
+import { resolveRetrievalNames } from '@closure/storage-engine/db/retrievalIdentity';
+import { getDb } from '@closure/storage-engine/db';
+import { readNativeChapterProjectDocumentWithShaReadonly } from '../../runtime/nativeChapterSourceReceipt';
 import { retrievalEvidenceWindow } from '../../db/retrievalEvidenceWindow';
-// Type-only + 纯函数静态引入（模块除 qualifyStoryChapterSources 体内 lazy db 边外全纯
-// ——静态图不拉 better-sqlite3，纯 mock 测试面安全；db 边只在真有章命中时才加载）。
 import { type SourceEvidenceQualification } from '../../db/retrievalSourceQualification';
 import {
   searchQualifiedWorldRelations,
   searchRelations,
   relationEntryAliases,
 } from '../../db/relationRetrieval';
-import { qualifyRelationGraphIndex } from '../../db/relationIndexQualification';
-import type { RelationDerivationQualification } from '../../db/relationIndexQualification';
-// 纯 facts reader（零 db/durable 依赖的独立模块——不随 nativeReadContext 拉 better-sqlite3 边）。
-import { getLogger } from '../../logger';
+import {
+  qualifyRelationGraphIndex,
+  type RelationDerivationQualification,
+} from '../../db/relationIndexQualification';
+import { getLogger } from '@closure/shell-core/logger';
 import type { ToolHandler, ToolExecuteResponse } from './types';
 
-/** Max body_text chars rendered per hit (keeps the LLM context bounded). */
 const BODY_CAP = 500;
-
-function truncate(text: string, cap: number): string {
-  return text.length > cap ? `${text.slice(0, cap)}…` : text;
-}
-
+const truncate = (text: string, cap: number) =>
+  text.length > cap ? `${text.slice(0, cap)}…` : text;
 function renderHitHeader(h: EntryHit): string {
   if (
     h.sourceKind === 'chapter' &&
@@ -97,12 +96,8 @@ export function renderEvidenceLine(q: SourceEvidenceQualification): string {
       return `_证据: 未核验·资格核验失败（${q.detail ?? 'unknown'}）——本次不主张当前性_`;
     case 'unverified':
       return `_证据: 未核验·${q.detail ?? absentContractFallback(q.reason)}——证据为索引时预览，不主张与当前源一致_`;
-    default: {
-      // CR-4（review-fixes）：导出纯函数的 JS 直调面可能传非联合类型 status——
-      // 兜底行而非渲染 undefined。未知状态 = 不主张任何当前性。
-      const s: string = q.status;
-      return `_证据: 未核验·未知资格状态（${s}）——本次不主张当前性_`;
-    }
+    default:
+      return `_证据: 未核验·未知资格状态（${String(q.status)}）——本次不主张当前性_`;
   }
 }
 
@@ -118,9 +113,7 @@ export function formatHitsForLlm(
   evidence?: ReadonlyMap<string, SourceEvidenceQualification>,
   narrative?: ReadonlyMap<string, NarrativeEligibilityLabel>,
 ): string {
-  if (hits.length === 0) {
-    return `未找到与 "${query}" 相关的条目。`;
-  }
+  if (hits.length === 0) return `未找到与 "${query}" 相关的条目。`;
   return hits
     .map((h) => {
       const body = retrievalEvidenceWindow(h.bodyText ?? '', query, BODY_CAP);
@@ -128,14 +121,9 @@ export function formatHitsForLlm(
       const evidenceLine = evidence?.get(h.entryId);
       const evidenceNote =
         evidenceLine === undefined ? '' : `\n${renderEvidenceLine(evidenceLine)}`;
-      // 2026-10-22 read-context：仅目标预编辑基底 / 不合格兜底逐条标注（plan-mode 由
-      // footer 统一声明，普通合格章不加行——输出预算留给证据正文）。
       const label = narrative?.get(h.entryId);
       const narrativeNote =
-        label === undefined ||
-        label === 'eligible' ||
-        label === 'plan-mode' ||
-        label === 'no-trusted-context'
+        !label || label === 'eligible' || label === 'plan-mode' || label === 'no-trusted-context'
           ? ''
           : `\n_资格: ${label === 'eligible-target-pre-edit' ? '目标章预编辑基底——改稿参考，非已发布事实' : label}_`;
       return `${renderHitHeader(h)}\n${body}\n${relevance}${evidenceNote}${narrativeNote}`;
@@ -143,16 +131,7 @@ export function formatHitsForLlm(
     .join('\n\n');
 }
 
-// ── 2026-10-22 read-context：query_story 的 H 闸 + 叙事资格标签（dispatch §4）──
-
-/**
- * 叙事资格标签（closed vocabulary；与字节新鲜度 sourceEvidence 分账——fresh ≠ eligible）：
- * - eligible：合格章内正文（严格前章），或非章源（卡/设定为作者设计材料，不受 H 闸）。
- * - eligible-target-pre-edit：target 章预编辑基底——仅 author POV 的改稿参考，非已发布事实。
- * - plan-mode：whole-book 作者计划模式——可读但恒为 plan 材料，永不当 fact。
- * - not-eligible:{reason}：不合格（闸后正常不出现；defensive 兜底透出原因）。
- * - no-trusted-context：standalone 调用（无冻结上下文）——无叙事资格判定，不主张全账。
- */
+/** Closed-vocabulary narrative eligibility label (independent of byte freshness). */
 export type NarrativeEligibilityLabel =
   | 'eligible'
   | 'eligible-target-pre-edit'
@@ -198,7 +177,6 @@ export function computeChapterGateFromReadContext(
 
   const h = context.h;
   if (h.kind === 'unavailable') {
-    // defensive：transport 边界只应携带 qualified 上下文；真出现时零章合格（不静默放宽）。
     return {
       allowedChapterIds: [],
       byChapterId: new Map(),
@@ -209,21 +187,18 @@ export function computeChapterGateFromReadContext(
     if (
       effectiveTrack !== undefined &&
       !doesEffectiveRatingTrackAllowAdult(effectiveTrack) &&
-      trackMap &&
-      trackMap.size > 0 &&
-      Array.isArray(facts.novelChapters)
+      trackMap?.size &&
+      Array.isArray(facts.novelChapters) &&
+      facts.novelChapters.some((ch) => isChapterExcludedByTrack(ch.id))
     ) {
-      const hasExcluded = facts.novelChapters.some((ch) => isChapterExcludedByTrack(ch.id));
-      if (hasExcluded) {
-        const safeIds = facts.novelChapters
-          .filter((ch) => !isChapterExcludedByTrack(ch.id))
-          .map((ch) => ch.id);
-        return {
-          allowedChapterIds: safeIds,
-          byChapterId: new Map(safeIds.map((id) => [id, 'plan-mode' as const])),
-          fallbackChapterLabel: 'not-eligible:dual-track-isolated',
-        };
-      }
+      const safeIds = facts.novelChapters
+        .filter((ch) => !isChapterExcludedByTrack(ch.id))
+        .map((ch) => ch.id);
+      return {
+        allowedChapterIds: safeIds,
+        byChapterId: new Map(safeIds.map((id) => [id, 'plan-mode' as const])),
+        fallbackChapterLabel: 'not-eligible:dual-track-isolated',
+      };
     }
     return {
       allowedChapterIds: undefined,
@@ -231,34 +206,30 @@ export function computeChapterGateFromReadContext(
       fallbackChapterLabel: 'plan-mode',
     };
   }
-  // chapter-bounded：witness 序位 + chapterReadEligibility 纯序位比较 + M:N episodeRefs 优先 / 1:1 映射回退。
   const byChapterId = new Map<string, NarrativeEligibilityLabel>();
   const orderedIds = context.presentationOrder.orderedEpisodeIds;
-  const isSafeChapterEpisodeSet = (ch: { episodeRefs?: ReadonlyArray<string> }): boolean => {
-    if (context.pov.kind === 'author' || !Array.isArray(ch.episodeRefs)) return true;
-    return ch.episodeRefs.every((ref) => {
+  const isSafeChapterEpisodeSet = (ch: { episodeRefs?: ReadonlyArray<string> }): boolean =>
+    context.pov.kind === 'author' ||
+    !Array.isArray(ch.episodeRefs) ||
+    ch.episodeRefs.every((ref) => {
       const idx = orderedIds.indexOf(ref);
       return idx === -1 || chapterReadEligibility(h, idx).eligible;
     });
-  };
   for (let ordinal = 0; ordinal < orderedIds.length; ordinal++) {
     const q = chapterReadEligibility(h, ordinal);
     if (!q.eligible) continue;
     const epId = orderedIds[ordinal];
+    const label: NarrativeEligibilityLabel =
+      q.targetPreEdit === true ? 'eligible-target-pre-edit' : 'eligible';
     const allExplicitMatches = (facts.novelChapters ?? []).filter(
       (ch) => Array.isArray(ch.episodeRefs) && ch.episodeRefs.includes(epId),
     );
     if (allExplicitMatches.length > 0) {
-      const explicitMatches = allExplicitMatches.filter(
-        (ch) => isSafeChapterEpisodeSet(ch) && !isChapterExcludedByTrack(ch.id),
-      );
-      const label: NarrativeEligibilityLabel =
-        q.targetPreEdit === true ? 'eligible-target-pre-edit' : 'eligible';
-      for (const ch of explicitMatches) {
+      for (const ch of allExplicitMatches) {
+        if (!isSafeChapterEpisodeSet(ch) || isChapterExcludedByTrack(ch.id)) continue;
         const prev = byChapterId.get(ch.id);
-        if (!prev || (prev === 'eligible-target-pre-edit' && label === 'eligible')) {
+        if (!prev || (prev === 'eligible-target-pre-edit' && label === 'eligible'))
           byChapterId.set(ch.id, label);
-        }
       }
       continue;
     }
@@ -268,14 +239,8 @@ export function computeChapterGateFromReadContext(
       epId,
       undefined,
     );
-    if (chapterId === undefined) continue; // 映射失败/无章文件 → 无章内容可闸（卡类非章源另行放行）
-    if (isChapterExcludedByTrack(chapterId)) continue;
-    if (!byChapterId.has(chapterId)) {
-      byChapterId.set(
-        chapterId,
-        q.targetPreEdit === true ? 'eligible-target-pre-edit' : 'eligible',
-      );
-    }
+    if (chapterId === undefined || isChapterExcludedByTrack(chapterId)) continue;
+    if (!byChapterId.has(chapterId)) byChapterId.set(chapterId, label);
   }
   return {
     allowedChapterIds: [...byChapterId.keys()],
@@ -284,7 +249,6 @@ export function computeChapterGateFromReadContext(
   };
 }
 
-/** 单行冻结上下文摘要（output footer；模型可读的 H/T/POV 边界声明）。 */
 export function renderReadContextFooter(context: NativeReadContext): string {
   const h =
     context.h.kind === 'chapter-bounded'
@@ -304,10 +268,7 @@ export function renderReadContextFooter(context: NativeReadContext): string {
       : `POV=${context.pov.kind}`;
   return `_阅读上下文(冻结 ${context.contextSha256.slice(0, 12)}): ${h} | ${t} | ${pov}_`;
 }
-
 type EvidenceBudget = { total_tokens: number; output_reserve: number };
-
-/** Include every serialized field, including the estimate itself and duplicated proof. */
 function fitsEvidenceResponse(response: ToolExecuteResponse, budget: EvidenceBudget): boolean {
   const report = response.metadata?.budget as Record<string, unknown> | undefined;
   if (report) {
@@ -322,14 +283,13 @@ function fitsEvidenceResponse(response: ToolExecuteResponse, budget: EvidenceBud
     estimateTextTokens(JSON.stringify(response)) <= budget.total_tokens - budget.output_reserve
   );
 }
-
 function boundedEvidenceFailure(
   response: ToolExecuteResponse,
   budget: EvidenceBudget,
   kind: 'story' | 'relations' = 'story',
 ): ToolExecuteResponse {
   if (fitsEvidenceResponse(response, budget)) return response;
-  const refusal = {
+  const refusal: ToolExecuteResponse = {
     title: '查询不可用',
     output: '预算不足，未交付依据。',
     metadata: {
@@ -343,16 +303,10 @@ function boundedEvidenceFailure(
 }
 
 export type RetrievalChannelId = 'fts' | 'sqlite-vec' | 'sdk-nwm' | 'onnx-rerank';
-
 export interface QueryStoryChannelSummary {
   channels: RetrievalChannelId[];
   degradedReasons: string[];
 }
-
-/**
- * Pure helper summarizing which retrieval channels actually participated in a `query_story`
- * call and why any optional channel degraded (WS-4 observability — no black-box fallback).
- */
 export function summarizeQueryStoryChannels(input: {
   hits: ReadonlyArray<Pick<EntryHit, 'vecDistance'>>;
   retrievalDiagnostics: {
@@ -370,53 +324,47 @@ export function summarizeQueryStoryChannels(input: {
   const pushReason = (reason: string) => {
     if (reason && !degradedReasons.includes(reason)) degradedReasons.push(reason);
   };
-
   const vectorFallbacks = input.retrievalDiagnostics.fallbacks.filter((f) => f.includes('vector'));
   const vecRan =
     vectorFallbacks.length === 0 &&
     (input.retrievalDiagnostics.embeddingCalls > 0 ||
       input.retrievalDiagnostics.embeddingReuses > 0 ||
       input.hits.some((h) => h.vecDistance != null));
-  if (vecRan) {
-    channels.push('sqlite-vec');
-  } else if (vectorFallbacks.length > 0) {
-    for (const reason of vectorFallbacks) pushReason(reason);
-  } else {
-    pushReason('sqlite-vec:inactive');
-  }
-
+  if (vecRan) channels.push('sqlite-vec');
+  else if (vectorFallbacks.length > 0) vectorFallbacks.forEach(pushReason);
+  else pushReason('sqlite-vec:inactive');
   for (const fallback of input.retrievalDiagnostics.fallbacks) {
     if (!fallback.includes('vector')) pushReason(fallback);
   }
-
-  if (input.sdkStatus.state === 'ready') {
-    channels.push('sdk-nwm');
-  } else if (input.sdkStatus.state === 'disabled') {
-    pushReason('sdk-nwm:disabled');
-  } else {
-    pushReason(`sdk-nwm:${input.sdkStatus.state}:${input.sdkStatus.reason}`);
-  }
-  if (input.backgroundRefreshErrorCode) {
+  if (input.sdkStatus.state === 'ready') channels.push('sdk-nwm');
+  else if (input.sdkStatus.state === 'disabled') pushReason('sdk-nwm:disabled');
+  else pushReason(`sdk-nwm:${input.sdkStatus.state}:${input.sdkStatus.reason}`);
+  if (input.backgroundRefreshErrorCode)
     pushReason(`sdk-nwm-bg:${input.backgroundRefreshErrorCode}`);
-  }
-
   const rerankTraces = input.retrievalDiagnostics.rerankTrace ?? [];
   const rerankApplied =
     rerankTraces.some(
       (t) => (t.returnedScores ?? 0) > 0 || t.state === 'applied' || t.state === 'ok',
     ) || input.retrievalDiagnostics.rerank.some((r) => r === 'applied' || r === 'reranked');
-  if (rerankApplied) {
-    channels.push('onnx-rerank');
-  } else {
-    for (const r of input.retrievalDiagnostics.rerank) {
-      pushReason(`rerank:${r}`);
-    }
-    for (const t of rerankTraces) {
-      if (t.reason) pushReason(`rerank:${t.reason}`);
-    }
+  if (rerankApplied) channels.push('onnx-rerank');
+  else {
+    for (const r of input.retrievalDiagnostics.rerank) pushReason(`rerank:${r}`);
+    for (const t of rerankTraces) if (t.reason) pushReason(`rerank:${t.reason}`);
   }
-
   return { channels, degradedReasons };
+}
+
+function pickProofSourceFields(
+  proof: NonNullable<ReturnType<NarrativeReadScope['proofs']['get']>>,
+) {
+  return {
+    sourceRef: proof.sourceRef,
+    sourceInput: proof.sourceInput,
+    reason: proof.sourceReason,
+    sourceRepresentation: proof.sourceRepresentation,
+    materialExtraction: proof.materialExtraction,
+    settingLinks: proof.settingLinks,
+  };
 }
 
 export const queryStoryHandler: ToolHandler = async (ctx) => {
@@ -434,7 +382,7 @@ export const queryStoryHandler: ToolHandler = async (ctx) => {
     const eligibleEntryIds = await scope.prepareEntries();
     if (parsed.action === 'expand') {
       if (!parsed.evidence_handle) throw new Error('evidence-handle-required');
-      const response = (
+      const renderResponse = (
         expanded: Awaited<ReturnType<typeof expandEvidence>>,
       ): ToolExecuteResponse => ({
         title: '展开来源依据',
@@ -453,9 +401,9 @@ export const queryStoryHandler: ToolHandler = async (ctx) => {
         },
       });
       const expanded = await expandEvidence(parsed.evidence_handle, scope, budget, (candidate) =>
-        fitsEvidenceResponse(response(candidate), budget),
+        fitsEvidenceResponse(renderResponse(candidate), budget),
       );
-      const result = response(expanded);
+      const result = renderResponse(expanded);
       if (!fitsEvidenceResponse(result, budget))
         throw new Error('evidence-expansion-budget-insufficient');
       ctx.assertSourceOccurrenceDelivery = () => scope.assertSourcesCurrent?.();
@@ -463,375 +411,431 @@ export const queryStoryHandler: ToolHandler = async (ctx) => {
     }
     const query = parsed.query.trim();
     if (!query) throw new Error('query-required');
-    return await withSdkNwmStoryChannel(
-      { scope, query, topK: Math.min(100, Math.max(parsed.k, 20)) },
-      async (sdk) => {
-        const rows = getDb()
-          .prepare(`SELECT entry_id, name FROM closure_entry WHERE project_id = ?
+    const runStoryChannel = async (
+      sdk: Parameters<Parameters<typeof withSdkNwmStoryChannel>[1]>[0],
+    ) => {
+      const rows = getDb()
+        .prepare(`SELECT entry_id, name FROM closure_entry WHERE project_id = ?
       AND entry_id IN (SELECT value FROM json_each(?)) ORDER BY entry_id`)
-          .all(projectId, JSON.stringify(eligibleEntryIds)) as Array<{
-          entry_id: string;
-          name: string;
-        }>;
-        const identities = rows.map((row) => ({
-          entryId: row.entry_id,
-          name: row.name,
-          aliases: [] as string[],
-        }));
-        if (
-          scope.planning ||
-          scope.boundedAuthor ||
-          (scope.context.h.kind === 'chapter-bounded' && scope.context.pov.kind === 'author')
-        ) {
-          const doc = readNativeChapterProjectDocumentWithSha(projectDir).doc;
-          const cards = Array.isArray(doc.asset_cards) ? doc.asset_cards : [];
-          let cardSchema: ReturnType<typeof readCardSchemaOptionalSync> | null = null;
-          try {
-            cardSchema = readCardSchemaOptionalSync(projectDir);
-          } catch {
-            cardSchema = null;
-          }
-          const customTableSnapshots = scope.getCustomTableSnapshots?.(cards, cardSchema);
-          for (const raw of cards) {
-            if (!raw || typeof raw !== 'object') continue;
-            const resolved =
-              scope.planning && scope.effectiveRatingTrack.allowAdult && !customTableSnapshots
-                ? (raw as Record<string, unknown>)
-                : resolveAssetCardForReadContext(
-                    raw,
-                    scope.context,
-                    scope.chapterOrdinalById,
-                    cardSchema,
-                    {
-                      effectiveRatingTrack: scope.effectiveRatingTrack.track,
-                      customTableSnapshots,
-                    },
-                  );
-            if (!resolved) continue;
-            const card = resolved as {
-              id?: unknown;
-              aliases?: unknown;
-              basics?: { aliases?: unknown };
-              identity?: { aliases?: unknown };
-            };
-            const identity = identities.find((item) => item.entryId === card.id);
-            if (identity)
-              identity.aliases = [
-                ...new Set(
-                  [card.identity?.aliases, card.basics?.aliases, card.aliases].flatMap((aliases) =>
-                    Array.isArray(aliases)
-                      ? aliases.filter((value): value is string => typeof value === 'string')
-                      : [],
-                  ),
-                ),
-              ];
-          }
+        .all(projectId, JSON.stringify(eligibleEntryIds)) as Array<{
+        entry_id: string;
+        name: string;
+      }>;
+      const identities = rows.map((row) => ({
+        entryId: row.entry_id,
+        name: row.name,
+        aliases: [] as string[],
+      }));
+      const identityByEntryId = new Map(identities.map((item) => [item.entryId, item]));
+      if (
+        scope.planning ||
+        scope.boundedAuthor ||
+        (scope.context.h.kind === 'chapter-bounded' && scope.context.pov.kind === 'author')
+      ) {
+        const doc = readNativeChapterProjectDocumentWithShaReadonly(projectDir).doc;
+        const cards = Array.isArray(doc.asset_cards) ? doc.asset_cards : [];
+        let cardSchema: ReturnType<typeof readCardSchemaOptionalSync> | null;
+        try {
+          cardSchema = readCardSchemaOptionalSync(projectDir);
+        } catch {
+          cardSchema = null;
         }
-        const lexical = resolveRetrievalNames(query, identities);
-        const session = ctx.retrievalQuerySession ?? new RetrievalQuerySession();
-        const native = ctx.nativeTurnReference;
-        const rerankIdentity =
-          session.rerankIdentity ??
-          (native
-            ? {
-                projectId,
-                requestId: native.originalRequestId,
-                logicalQueryId: native.toolOccurrence?.callId ?? native.originalRequestId,
-                priority: 'foreground' as const,
-                signal: abort,
-              }
-            : undefined);
-        const rerankEvidence = new Map<string, RerankEvidence>();
-        const bodies = getDb()
-          .prepare(
-            'SELECT entry_id,body_text,name,entry_type,source_kind,visibility,chapter_id FROM closure_entry WHERE project_id=? AND entry_id IN (SELECT value FROM json_each(?))',
+        const customTableSnapshots = scope.getCustomTableSnapshots?.(cards, cardSchema);
+        for (const raw of cards) {
+          if (!raw || typeof raw !== 'object') continue;
+          const resolved =
+            scope.planning && scope.effectiveRatingTrack.allowAdult && !customTableSnapshots
+              ? (raw as Record<string, unknown>)
+              : resolveAssetCardForReadContext(
+                  raw,
+                  scope.context,
+                  scope.chapterOrdinalById,
+                  cardSchema,
+                  {
+                    effectiveRatingTrack: scope.effectiveRatingTrack.track,
+                    customTableSnapshots,
+                  },
+                );
+          if (!resolved) continue;
+          const card = resolved as {
+            id?: unknown;
+            aliases?: unknown;
+            basics?: { aliases?: unknown };
+            identity?: { aliases?: unknown };
+          };
+          const identity = typeof card.id === 'string' ? identityByEntryId.get(card.id) : undefined;
+          if (identity)
+            identity.aliases = [
+              ...new Set(
+                [card.identity?.aliases, card.basics?.aliases, card.aliases].flatMap((aliases) =>
+                  Array.isArray(aliases)
+                    ? aliases.filter((value): value is string => typeof value === 'string')
+                    : [],
+                ),
+              ),
+            ];
+        }
+      }
+      const lexical = resolveRetrievalNames(query, identities);
+      const session = ctx.retrievalQuerySession ?? new RetrievalQuerySession();
+      const native = ctx.nativeTurnReference;
+      const rerankIdentity =
+        session.rerankIdentity ??
+        (native
+          ? {
+              projectId,
+              requestId: native.originalRequestId,
+              logicalQueryId: native.toolOccurrence?.callId ?? native.originalRequestId,
+              priority: 'foreground' as const,
+              signal: abort,
+            }
+          : undefined);
+      const resolveRerankEvidence = (
+        entryIds: readonly string[],
+        candidates?: ReadonlyArray<Pick<EntryHit, 'entryId' | 'bodyText' | 'name'>>,
+      ): ReadonlyMap<string, RerankEvidence> => {
+        const evidenceMap = new Map<string, RerankEvidence>();
+        if (entryIds.length === 0) return evidenceMap;
+        const byId = new Map(
+          (candidates ?? []).map((c) => [c.entryId, { body: c.bodyText, name: c.name }]),
+        );
+        const missingIds = entryIds.filter((id) => !byId.has(id));
+        if (missingIds.length > 0) {
+          const fetched = getDb()
+            .prepare(
+              'SELECT entry_id,body_text,name FROM closure_entry WHERE project_id=? AND entry_id IN (SELECT value FROM json_each(?))',
+            )
+            .all(projectId, JSON.stringify(missingIds)) as Array<{
+            entry_id: string;
+            body_text: string;
+            name: string;
+          }>;
+          for (const r of fetched) byId.set(r.entry_id, { body: r.body_text, name: r.name });
+        }
+        for (const entryId of entryIds) {
+          const proof = scope.proofs.get(entryId);
+          const item = byId.get(entryId);
+          const sourceRevision =
+            proof?.sourceRef?.revision ?? proof?.sourceInput?.settingFile.sha256;
+          if (
+            !item ||
+            proof?.byteStatus !== 'verified-current' ||
+            proof.materialExtraction ||
+            !sourceRevision
           )
-          .all(projectId, JSON.stringify(eligibleEntryIds)) as Array<{
-          entry_id: string;
-          body_text: string;
-          name: string;
-          entry_type?: string;
-          source_kind?: string | null;
-          visibility?: string | null;
-          chapter_id?: string | null;
-        }>;
-        for (const row of bodies) {
-          const proof = scope.proofs.get(row.entry_id);
-          // Current material bytes and retained coverage do not establish reliable OCR text.
-          if (proof?.byteStatus !== 'verified-current' || proof.materialExtraction) continue;
-          const sourceRevision = proof.sourceRef?.revision ?? proof.sourceInput?.settingFile.sha256;
-          if (!sourceRevision) continue;
-          const effectiveBody = scope.redactedEntryBody?.(row.entry_id) ?? row.body_text;
+            continue;
+          const effectiveBody = scope.redactedEntryBody?.(entryId) ?? item.body;
           const match = findEvidenceMatch(effectiveBody, query);
-          rerankEvidence.set(row.entry_id, {
-            candidateId: row.entry_id,
+          evidenceMap.set(entryId, {
+            candidateId: entryId,
             sourceRevision,
             textKind: 'text',
             body: effectiveBody,
-            metadata: row.name,
+            metadata: item.name,
             sourceStart: proof.charStart ?? 0,
             primarySpan: match
               ? { start: match.found.index, end: match.found.index + match.found[0].length }
               : { start: 0, end: effectiveBody.length },
           });
         }
-        let archiveSelection: { basis: unknown; assertCurrent: () => void } | undefined;
-        const rawHits = await searchClosure(projectId, query, {
-          entryType: parsed.entry_type,
-          status: parsed.status,
-          visibility: parsed.visibility,
-          k: parsed.k,
-          eligibleEntryIds,
-          coveredEntries: scope.coveredEntries,
-          effectiveRatingTrack: scope.effectiveRatingTrack.track,
-          signal: sdk.signal,
-          querySession: session,
-          sdkNwm: sdk.selection,
-          lexicalQueries: lexical.variants,
-          revalidate: () => scope.revalidate(),
-          rerankIdentity,
-          rerankEvidence,
-          onArchiveSelection: (basis, assertCurrent) => {
-            archiveSelection = { basis, assertCurrent };
-          },
-        });
-        const baseHits = rawHits.filter((hit) => {
-          const redacted = scope.redactedEntryBody?.(hit.entryId);
-          if (redacted === undefined) return true;
-          // If a card only matched a future-redacted field via lexical text, omit it rather than leaking existence.
-          if (hit.vecDistance == null && !findEvidenceMatch(redacted, query)) return false;
-          return true;
-        });
-        const threeWayMerged = mergeThreeWayHitsIntoStoryHits({
-          projectId,
-          existingHits: baseHits,
-          threeWay: sdk.threeWay,
-          candidateRows: bodies,
-          maxHits: parsed.k,
-        });
-        const hits = threeWayMerged.hits;
-        if (scope.context.pov.kind === 'character' && sdk.threeWay?.hits.length) {
-          for (const twHit of sdk.threeWay.hits) {
-            if (twHit.metadata?.epistemicBelief !== true || scope.proofs.has(twHit.id)) continue;
-            const rev =
-              typeof twHit.metadata.contentHash === 'string'
-                ? twHit.metadata.contentHash
-                : twHit.id;
-            scope.proofs.set(twHit.id, {
-              entryId: twHit.id,
-              label: 'eligible',
-              byteStatus: 'verified-current',
-              domain: 'character-belief',
-              indexHash: rev,
-              charStart: 0,
-              charEnd: twHit.text.length,
-              sourceRef: {
-                work: { namespace: 'project', registryId: projectId, workId: scope.context.workId },
-                domain: 'world-generation',
-                sourceId: twHit.id,
-                revision: rev,
-              },
-            });
-          }
+        return evidenceMap;
+      };
+      let archiveSelection: { basis: unknown; assertCurrent: () => void } | undefined;
+      const rawHits = await searchClosure(projectId, query, {
+        entryType: parsed.entry_type,
+        status: parsed.status,
+        visibility: parsed.visibility,
+        k: parsed.k,
+        eligibleEntryIds,
+        coveredEntries: scope.coveredEntries,
+        effectiveRatingTrack: scope.effectiveRatingTrack.track,
+        signal: sdk.signal,
+        querySession: session,
+        sdkNwm: sdk.selection,
+        lexicalQueries: lexical.variants,
+        revalidate: () => scope.revalidate(),
+        rerankIdentity,
+        resolveRerankEvidence,
+        onArchiveSelection: (basis, assertCurrent) =>
+          void (archiveSelection = { basis, assertCurrent }),
+      });
+      const baseHits = rawHits.filter((hit) => {
+        const redacted = scope.redactedEntryBody?.(hit.entryId);
+        return (
+          redacted === undefined ||
+          hit.vecDistance != null ||
+          Boolean(findEvidenceMatch(redacted, query))
+        );
+      });
+      type ThreeWayRow = Parameters<
+        typeof mergeThreeWayHitsIntoStoryHits
+      >[0]['candidateRows'][number];
+      let threeWayCandidateRows: ThreeWayRow[] = [];
+      if (sdk.threeWay?.hits.length && baseHits.length < Math.max(parsed.k, 1)) {
+        const eligibleSet = new Set(eligibleEntryIds);
+        const ids = [
+          ...new Set(
+            sdk.threeWay.hits.flatMap((h) =>
+              h.metadata?.epistemicBelief === true
+                ? []
+                : [h.id, h.chunkKey].filter((v): v is string => Boolean(v && eligibleSet.has(v))),
+            ),
+          ),
+        ];
+        const chIds = [
+          ...new Set(
+            sdk.threeWay.hits.flatMap((h) =>
+              h.metadata?.epistemicBelief === true || !h.chapterId ? [] : [h.chapterId],
+            ),
+          ),
+        ];
+        const clauses = [
+          ...(ids.length ? ['entry_id IN (SELECT value FROM json_each(?))'] : []),
+          ...(chIds.length ? ['chapter_id IN (SELECT value FROM json_each(?))'] : []),
+        ];
+        if (clauses.length) {
+          threeWayCandidateRows = getDb()
+            .prepare(
+              `SELECT entry_id,body_text,name,entry_type,source_kind,visibility,chapter_id FROM closure_entry WHERE project_id=? AND entry_id IN (SELECT value FROM json_each(?)) AND (${clauses.join(' OR ')})`,
+            )
+            .all(
+              projectId,
+              JSON.stringify(eligibleEntryIds),
+              ...(ids.length ? [JSON.stringify(ids)] : []),
+              ...(chIds.length ? [JSON.stringify(chIds)] : []),
+            ) as ThreeWayRow[];
         }
-        await scope.revalidate();
-        const referenceGaps = Object.entries(scope.diagnostics.exclusions)
-          .filter(([reason]) => reason.startsWith('material-') || reason.startsWith('setting-'))
-          .slice(0, 8);
-        const referenceGapFooter = referenceGaps.length
-          ? `\n\n来源缺口: ${referenceGaps.map(([reason, count]) => `${reason} (${count})`).join('；')}`
+      }
+      const threeWayMerged = mergeThreeWayHitsIntoStoryHits({
+        projectId,
+        existingHits: baseHits,
+        threeWay: sdk.threeWay,
+        candidateRows: threeWayCandidateRows,
+        maxHits: parsed.k,
+      });
+      const hits = threeWayMerged.hits;
+      if (scope.context.pov.kind === 'character' && sdk.threeWay?.hits.length) {
+        for (const twHit of sdk.threeWay.hits) {
+          if (twHit.metadata?.epistemicBelief !== true || scope.proofs.has(twHit.id)) continue;
+          const rev =
+            typeof twHit.metadata.contentHash === 'string' ? twHit.metadata.contentHash : twHit.id;
+          scope.proofs.set(twHit.id, {
+            entryId: twHit.id,
+            label: 'eligible',
+            byteStatus: 'verified-current',
+            domain: 'character-belief',
+            indexHash: rev,
+            charStart: 0,
+            charEnd: twHit.text.length,
+            sourceRef: {
+              work: {
+                namespace: 'project',
+                registryId: projectId,
+                workId: scope.context.workId,
+              },
+              domain: 'world-generation',
+              sourceId: twHit.id,
+              revision: rev,
+            },
+          });
+        }
+      }
+      await scope.revalidate();
+      const referenceGaps = Object.entries(scope.diagnostics.exclusions)
+        .filter(([reason]) => reason.startsWith('material-') || reason.startsWith('setting-'))
+        .slice(0, 8);
+      const referenceGapFooter = referenceGaps.length
+        ? `\n\n来源缺口: ${referenceGaps.map(([reason, count]) => `${reason} (${count})`).join('；')}`
+        : '';
+      const unstartedOptionalSdk =
+        sdk.status.state === 'unavailable' && sdk.status.reason === 'runtime-not-started';
+      let bgRefreshDiag: ReturnType<typeof getSdkNwmBackgroundRefreshDiagnostic>;
+      try {
+        bgRefreshDiag = getSdkNwmBackgroundRefreshDiagnostic?.(projectDir);
+      } catch {
+        bgRefreshDiag = undefined;
+      }
+      const channelSummary = summarizeQueryStoryChannels({
+        hits,
+        retrievalDiagnostics: session.diagnostics,
+        sdkStatus: sdk.status,
+        ...(bgRefreshDiag?.state === 'failed' && bgRefreshDiag.errorCode
+          ? { backgroundRefreshErrorCode: bgRefreshDiag.errorCode }
+          : {}),
+      });
+      const channelFooter =
+        `\n_检索通道: ${channelSummary.channels.join(' + ')}` +
+        `${channelSummary.degradedReasons.length ? `（降级: ${channelSummary.degradedReasons.slice(0, 4).join(', ')}）` : ''}_`;
+      const sdkMissFooter =
+        sdk.status.state === 'index-required' || sdk.status.state === 'unavailable'
+          ? `\n\n图检索: ${sdk.status.state} (${sdk.status.reason})；本次仅交付既有检索的合格依据。`
           : '';
-        const unstartedOptionalSdk =
-          sdk.status.state === 'unavailable' && sdk.status.reason === 'runtime-not-started';
-        let bgRefreshDiag: ReturnType<typeof getSdkNwmBackgroundRefreshDiagnostic>;
-        try {
-          bgRefreshDiag = getSdkNwmBackgroundRefreshDiagnostic?.(projectDir);
-        } catch {
-          bgRefreshDiag = undefined;
-        }
-        const channelSummary = summarizeQueryStoryChannels({
-          hits,
-          retrievalDiagnostics: session.diagnostics,
-          sdkStatus: sdk.status,
-          ...(bgRefreshDiag?.state === 'failed' && bgRefreshDiag.errorCode
-            ? { backgroundRefreshErrorCode: bgRefreshDiag.errorCode }
-            : {}),
-        });
-        const channelFooter =
-          `\n_检索通道: ${channelSummary.channels.join(' + ')}` +
-          `${channelSummary.degradedReasons.length ? `（降级: ${channelSummary.degradedReasons.slice(0, 4).join(', ')}）` : ''}_`;
-        const sdkMissFooter =
-          sdk.status.state === 'index-required' || sdk.status.state === 'unavailable'
-            ? `\n\n图检索: ${sdk.status.state} (${sdk.status.reason})；本次仅交付既有检索的合格依据。`
-            : '';
-        let response: ToolExecuteResponse | undefined;
-        let archiveProjection: unknown;
-        for (let count = hits.length; count >= 0 && !response; count--) {
-          for (const maxWindowChars of [1000, 512, 256, 128, 64, 32]) {
-            const assembly = assembleEvidence(
-              hits.slice(0, count),
-              query,
-              scope,
-              budget,
-              renderReadContextFooter(scope.context) + channelFooter + referenceGapFooter,
-              maxWindowChars,
-            );
-            const { output: _assemblyOutput, ...assemblyMeta } = assembly;
-            const omissions = [
-              ...assembly.omissions,
-              ...hits
-                .slice(count)
-                .map((hit) => ({ entryId: hit.entryId, reason: 'total-token-budget' })),
-            ];
-            const omitted = omissions.filter((item) => item.reason !== 'duplicate-span').length;
-            const budgetOmitted = omissions.filter(
-              (item) => item.reason === 'total-token-budget',
-            ).length;
-            const candidate: ToolExecuteResponse = {
-              title: `查找依据: ${query.slice(0, 40)}`,
-              output: assembly.hits.length
-                ? assembly.output
-                : (budgetOmitted
-                    ? '预算内无法交付匹配依据，请增加依据预算。'
-                    : omitted || Object.keys(scope.diagnostics.exclusions).length
-                      ? '当前范围内没有可交付的合格证据；存在未核实或范围外来源。'
-                      : `未找到与“${query}”相关的条目。`) +
-                  channelFooter +
-                  referenceGapFooter +
-                  sdkMissFooter,
-              metadata: {
-                ok: true,
-                count: assembly.hits.length,
-                ...assemblyMeta,
-                omissions,
-                lexical,
-                budget: { ...assembly.budget, omitted: budgetOmitted },
-                completeness: omitted ? 'partial' : 'selected-candidates',
-                narrativeEligibility: Object.fromEntries(
-                  [...scope.proofs]
-                    .filter(([id]) => assembly.hits.some((hit) => hit.entryId === id))
-                    .map(([id, proof]) => [id, proof.label]),
-                ),
-                sourceEvidence: Object.fromEntries(
-                  assembly.hits.map((hit) => {
-                    const proof = scope.proofs.get(hit.entryId)!;
-                    return [
-                      hit.entryId,
-                      {
-                        status: proof.byteStatus,
-                        sourceRef: proof.sourceRef,
-                        sourceInput: proof.sourceInput,
-                        reason: proof.sourceReason,
-                        sourceRepresentation: proof.sourceRepresentation,
-                        materialExtraction: proof.materialExtraction,
-                        settingLinks: proof.settingLinks,
-                      },
-                    ];
-                  }),
-                ),
-                diagnostics: {
-                  qualification: scope.diagnostics,
-                  retrieval: session.diagnostics,
-                  channels: channelSummary.channels,
-                  degradedReasons: channelSummary.degradedReasons,
-                  ...(bgRefreshDiag ? { sdkNwmBackgroundRefresh: bgRefreshDiag } : {}),
-                  ...(sdk.threeWay
-                    ? {
-                        threeWayOrthogonal: {
-                          hitCount: sdk.threeWay.hits.length,
-                          mergedCount: threeWayMerged.mergedCount,
-                          ...sdk.threeWay.diagnostics,
-                        },
-                      }
-                    : {}),
-                  ...(!unstartedOptionalSdk ? { sdkNwm: sdk.status } : {}),
-                },
-                narrativeReadUsage: storyNarrativeReadUsage(
-                  scope,
-                  assembly.hits.length > 0 && unstartedOptionalSdk ? undefined : sdk,
-                  assembly.hits.map((hit) => hit.entryId),
-                  omissions
-                    .filter((item) => item.reason !== 'duplicate-span')
-                    .map((item) => item.reason),
-                ),
-                readContext: {
-                  h: scope.context.h,
-                  t: scope.context.t,
-                  pov: scope.context.pov,
-                  contextSha256: scope.context.contextSha256,
-                },
-              },
-            };
-            if (fitsEvidenceResponse(candidate, budget)) {
-              response = candidate;
-              // Request-local expansion locators are requalified by the current
-              // producer; retain the actual semantic windows and source basis.
-              archiveProjection = {
-                hits: assembly.hits,
-                omissions,
-                lexical,
-                entries: assembly.entries.map(({ handle, ...entry }) => {
-                  if (!handle) return entry;
-                  const { contextSha256: _context, ...sourceHandle } = handle;
-                  return { ...entry, handle: sourceHandle };
-                }),
-                budget: candidate.metadata?.budget,
-                completeness: candidate.metadata?.completeness,
-                narrativeEligibility: candidate.metadata?.narrativeEligibility,
-                evidence: assembly.hits.map((hit) => {
+      let response: ToolExecuteResponse | undefined;
+      let archiveProjection: unknown;
+      for (let count = hits.length; count >= 0 && !response; count--) {
+        for (const maxWindowChars of [1000, 512, 256, 128, 64, 32]) {
+          const assembly = assembleEvidence(
+            hits.slice(0, count),
+            query,
+            scope,
+            budget,
+            renderReadContextFooter(scope.context) + channelFooter + referenceGapFooter,
+            maxWindowChars,
+          );
+          const { output: _assemblyOutput, ...assemblyMeta } = assembly;
+          const omissions = [
+            ...assembly.omissions,
+            ...hits
+              .slice(count)
+              .map((hit) => ({ entryId: hit.entryId, reason: 'total-token-budget' })),
+          ];
+          const omitted = omissions.filter((item) => item.reason !== 'duplicate-span').length;
+          const budgetOmitted = omissions.filter(
+            (item) => item.reason === 'total-token-budget',
+          ).length;
+          const candidate: ToolExecuteResponse = {
+            title: `查找依据: ${query.slice(0, 40)}`,
+            output: assembly.hits.length
+              ? assembly.output
+              : (budgetOmitted
+                  ? '预算内无法交付匹配依据，请增加依据预算。'
+                  : omitted || Object.keys(scope.diagnostics.exclusions).length
+                    ? '当前范围内没有可交付的合格证据；存在未核实或范围外来源。'
+                    : `未找到与“${query}”相关的条目。`) +
+                channelFooter +
+                referenceGapFooter +
+                sdkMissFooter,
+            metadata: {
+              ok: true,
+              count: assembly.hits.length,
+              ...assemblyMeta,
+              omissions,
+              lexical,
+              budget: { ...assembly.budget, omitted: budgetOmitted },
+              completeness: omitted ? 'partial' : 'selected-candidates',
+              narrativeEligibility: Object.fromEntries(
+                [...scope.proofs]
+                  .filter(([id]) => assembly.hits.some((hit) => hit.entryId === id))
+                  .map(([id, proof]) => [id, proof.label]),
+              ),
+              sourceEvidence: Object.fromEntries(
+                assembly.hits.map((hit) => {
                   const proof = scope.proofs.get(hit.entryId)!;
-                  return {
-                    entryId: hit.entryId,
-                    sourceRef: proof.sourceRef,
-                    byteStatus: proof.byteStatus,
-                    label: proof.label,
-                    domain: proof.domain,
-                    reason: proof.sourceReason,
-                    sourceRepresentation: proof.sourceRepresentation,
-                    materialExtraction: proof.materialExtraction,
-                    settingLinks: proof.settingLinks,
-                    acceptedDisclosure: proof.acceptedDisclosure,
-                    charStart: proof.charStart,
-                    charEnd: proof.charEnd,
-                  };
+                  return [
+                    hit.entryId,
+                    { status: proof.byteStatus, ...pickProofSourceFields(proof) },
+                  ];
                 }),
-              };
-              break;
-            }
+              ),
+              diagnostics: {
+                qualification: scope.diagnostics,
+                retrieval: session.diagnostics,
+                channels: channelSummary.channels,
+                degradedReasons: channelSummary.degradedReasons,
+                ...(bgRefreshDiag ? { sdkNwmBackgroundRefresh: bgRefreshDiag } : {}),
+                ...(sdk.threeWay
+                  ? {
+                      threeWayOrthogonal: {
+                        hitCount: sdk.threeWay.hits.length,
+                        mergedCount: threeWayMerged.mergedCount,
+                        ...sdk.threeWay.diagnostics,
+                      },
+                    }
+                  : {}),
+                ...(!unstartedOptionalSdk ? { sdkNwm: sdk.status } : {}),
+              },
+              narrativeReadUsage: storyNarrativeReadUsage(
+                scope,
+                assembly.hits.length > 0 && unstartedOptionalSdk ? undefined : sdk,
+                assembly.hits.map((hit) => hit.entryId),
+                omissions
+                  .filter((item) => item.reason !== 'duplicate-span')
+                  .map((item) => item.reason),
+              ),
+              readContext: {
+                h: scope.context.h,
+                t: scope.context.t,
+                pov: scope.context.pov,
+                contextSha256: scope.context.contextSha256,
+              },
+            },
+          };
+          if (fitsEvidenceResponse(candidate, budget)) {
+            response = candidate;
+            // Request-local expansion locators are requalified by the current
+            // producer; retain the actual semantic windows and source basis.
+            archiveProjection = {
+              hits: assembly.hits,
+              omissions,
+              lexical,
+              entries: assembly.entries.map(({ handle, ...entry }) => {
+                if (!handle) return entry;
+                const { contextSha256: _context, ...sourceHandle } = handle;
+                return { ...entry, handle: sourceHandle };
+              }),
+              budget: candidate.metadata?.budget,
+              completeness: candidate.metadata?.completeness,
+              narrativeEligibility: candidate.metadata?.narrativeEligibility,
+              evidence: assembly.hits.map((hit) => {
+                const proof = scope.proofs.get(hit.entryId)!;
+                const { sourceInput: _si, ...shared } = pickProofSourceFields(proof);
+                return {
+                  entryId: hit.entryId,
+                  byteStatus: proof.byteStatus,
+                  label: proof.label,
+                  domain: proof.domain,
+                  acceptedDisclosure: proof.acceptedDisclosure,
+                  charStart: proof.charStart,
+                  charEnd: proof.charEnd,
+                  ...shared,
+                };
+              }),
+            };
+            break;
           }
         }
-        if (!response) throw new Error('evidence-budget-insufficient-for-response');
-        await scope.revalidate();
+      }
+      if (!response) throw new Error('evidence-budget-insufficient-for-response');
+      await scope.revalidate();
+      scope.assertSourcesCurrent?.();
+      sdk.selection?.assertCurrent();
+      ctx.assertSourceOccurrenceDelivery = () => {
         scope.assertSourcesCurrent?.();
         sdk.selection?.assertCurrent();
-        ctx.assertSourceOccurrenceDelivery = () => {
-          scope.assertSourcesCurrent?.();
-          sdk.selection?.assertCurrent();
-        };
-        if (
-          !archiveSelection ||
-          Object.keys(scope.diagnostics.exclusions).length ||
-          [...scope.proofs.values()].some((proof) => proof.byteStatus !== 'verified-current')
-        )
-          return response;
-        const selection = archiveSelection;
-        return researchArchiveRead(
-          ctx,
-          'query_story',
-          response,
-          'qualified-story-evidence:v2',
-          {
-            selection: selection.basis,
-            qualification: scope.archiveReadBasis(),
-            projection: archiveProjection,
-          },
-          () => {
-            selection.assertCurrent();
-            scope.assertArchiveSourcesCurrent();
-          },
-          (qualified) => fitsEvidenceResponse(qualified, budget),
-        );
-      },
+      };
+      if (
+        !archiveSelection ||
+        Object.keys(scope.diagnostics.exclusions).length ||
+        [...scope.proofs.values()].some((proof) => proof.byteStatus !== 'verified-current')
+      )
+        return response;
+      const selection = archiveSelection;
+      return researchArchiveRead(
+        ctx,
+        'query_story',
+        response,
+        'qualified-story-evidence:v2',
+        {
+          selection: selection.basis,
+          qualification: scope.archiveReadBasis(),
+          projection: archiveProjection,
+        },
+        () => {
+          selection.assertCurrent();
+          scope.assertArchiveSourcesCurrent();
+        },
+        (qualified) => fitsEvidenceResponse(qualified, budget),
+      );
+    };
+    return await withSettledAbortScope(abort, (scopedSignal) =>
+      withSdkNwmStoryChannel(
+        {
+          scope: createArchiveAbortScopeView(scope, scopedSignal),
+          query,
+          topK: Math.min(100, Math.max(parsed.k, 20)),
+        },
+        runStoryChannel,
+      ),
     );
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
@@ -857,13 +861,7 @@ export const queryStoryHandler: ToolHandler = async (ctx) => {
   }
 };
 
-// ── Story 6.4 D2：query_relations 图遍历召回臂（mirror query_story，通用工具）──
-//
-// 图遍历召回「结构关联但语义不相似」条目（补 query_story 语义盲区）。seed→N-hop 递归 CTE
-// （relationRetrieval.searchRelations）。mirror queryStoryHandler「never throws」+ toolExecution channel。
-// 范式判据：递归 CTE 纯代码；消费者裁判（retrieval/Writer/Reviewer）归各 LLM。
-
-/** Render relation hits as Markdown（mirror formatHitsForLlm，但 relevance 换成结构维度）。 */
+/** Render relation hits as Markdown. */
 export function formatRelationHits(
   hits: Array<RelationHit & { derivation?: RelationDerivationQualification }>,
 ): string {
@@ -988,7 +986,9 @@ export const queryRelationsHandler: ToolHandler = async (ctx) => {
       );
     }
     const eligible = await scope.prepareEntries();
-    const relationIndex = await qualifyRelationGraphIndex(scope);
+    const relationIndex = await withSettledAbortScope(abort, (scopedSignal) =>
+      qualifyRelationGraphIndex(createArchiveAbortScopeView(scope, scopedSignal)),
+    );
     const aliases = relationEntryAliases(projectId, eligible);
     const { hits, diagnostics } = searchRelations(projectId, parsed.seed_entry_id, {
       depth: parsed.depth,
@@ -1105,6 +1105,7 @@ export const queryRelationsHandler: ToolHandler = async (ctx) => {
     );
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
+    const reason = abort.aborted ? 'cancelled' : 'relation-unavailable';
     return boundedEvidenceFailure(
       {
         title: '查找关联',
@@ -1114,11 +1115,8 @@ export const queryRelationsHandler: ToolHandler = async (ctx) => {
           count: 0,
           hits: [],
           error: message,
-          reason: abort.aborted ? 'cancelled' : 'relation-unavailable',
-          narrativeReadUsage: unavailableNarrativeReadUsage(
-            'relations',
-            abort.aborted ? 'cancelled' : 'relation-unavailable',
-          ),
+          reason,
+          narrativeReadUsage: unavailableNarrativeReadUsage('relations', reason),
         },
       },
       budget,

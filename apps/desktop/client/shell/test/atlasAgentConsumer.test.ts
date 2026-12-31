@@ -79,12 +79,12 @@ import { setExecuteToolFn } from '../../../agent/src/tool/remote';
 import { ATLAS_READ_TOOL_IDS, atlasAgentReadSchemas } from '../../../agent/src/tool/atlas-tools';
 import { WRITER_READONLY_TOOL_IDS } from '../../../agent/src/nodes/writer-node';
 import { classifyTool } from '../../../agent/src/runtime/toolPolicy';
-import { closeDb } from '../main/db';
-import { ensureProject } from '../main/db/projectRepository';
+import { closeDb } from '@closure/storage-engine/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
 import { upsertWorldSubject } from '../main/db/worldStateRepository';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { registerProjectIpc } from '../main/ipc/projectIpc';
-import { captureAuthorizedNativeProject } from '../main/ipc/nativeProjectAuthority';
+import { captureAuthorizedNativeProject } from '../main/core/nativeProjectAuthority';
 import { handleToolExecute } from '../main/ipc/toolExecution';
 import { handleAtlasAgentRead } from '../main/atlas/agentConsumer';
 import {
@@ -92,14 +92,14 @@ import {
   closeDialogueHostsForProject,
   ensureDialogueHost,
 } from '../main/runtime/piDurable/dialogueHostRegistry';
-import { captureNativeAuthorOperation } from '../main/runtime/piDurable/nativeOperation';
+import { captureNativeAuthorOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { captureNativeOrdinarySource } from '../main/runtime/piDurable/nativeOrdinarySource';
 import {
   createFileRunBudgetPlanStore,
   prepareNativeAuthorRunPlan,
-} from '../main/runtime/piDurable/runPlanStore';
-import { WRITER_FALLBACK_READ_TOOLS } from '../main/runtime/piDurable/nativeWriterReadonlyFallback';
-import { withNativeReadonlySnapshot } from '../main/runtime/piDurable/nativeReadonlySnapshot';
+} from '@closure/pi-runtime-host/runtime/piDurable/runPlanStore';
+import { WRITER_FALLBACK_READ_TOOLS } from '@closure/pi-runtime-host/runtime/piDurable/nativeWriterReadonlyFallback';
+import { withNativeReadonlySnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlySnapshot';
 import { rmBestEffort } from './rmBestEffort';
 
 let home: string | undefined, projectPath: string | undefined;

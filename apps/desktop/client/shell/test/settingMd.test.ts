@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { parseSettingMd, extractSettingName, deriveSettingId } from '../main/db/settingMd';
+import {
+  parseSettingMd,
+  extractSettingName,
+  deriveSettingId,
+} from '@closure/storage-engine/db/settingMd';
 
 describe('parseSettingMd (Story 2.3)', () => {
   it('parses frontmatter + body (markdown content after the closing ---)', () => {

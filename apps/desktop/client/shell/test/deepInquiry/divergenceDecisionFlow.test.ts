@@ -6,7 +6,7 @@ import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 
 const mockWakeGateReset = vi.hoisted(() => vi.fn(() => 1));
 
-vi.mock('../../main/ipc/configIpc', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [], defaultModel: undefined }),
 }));
 
@@ -16,21 +16,21 @@ vi.mock('../../main/ipc/modelGatewayIpc', () => ({
   handleGenerateTextStream: vi.fn(),
 }));
 
-vi.mock('../../main/db/projectRepository', () => ({
+vi.mock('@closure/storage-engine/db/projectRepository', () => ({
   SHOWCASE_SANDBOX_PROJECT_ID: '00000',
   getProject: () => null,
   listProjects: () => [],
 }));
 
-vi.mock('../../main/ipc/agentIpc', () => ({
+vi.mock('../../main/ipc/agentIpc/runLeaseRegistry', () => ({
   getAgentRuntime: () => ({
     resetAwaitingAuthorWakeGate: mockWakeGateReset,
     notifyLeaderEvent: vi.fn(async () => true),
   }),
 }));
 
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
-import { subscribeDeepInquiryEvents } from '../../main/runtime/deepInquiry/eventBus';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
+import { subscribeDeepInquiryEvents } from '@closure/creative-domains/runtime/deepInquiry/eventBus';
 import {
   createInquiryRun,
   getInquiryRunDetail,
@@ -40,18 +40,18 @@ import {
 import {
   buildWorkspaceArtifactRelDir,
   sealCardDeliveryOnDisk,
-} from '../../main/runtime/deepInquiry/markdownProjector';
+} from '@closure/creative-domains/runtime/deepInquiry/markdownProjector';
 import {
   setDeepInquiryModelDriverForTests,
   type InquiryModelCallInput,
   type InquiryModelCallResult,
-} from '../../main/runtime/deepInquiry/modelDriver';
+} from '@closure/creative-domains/runtime/deepInquiry/modelDriver';
 import { DIVERGENCE_SELECTION_INSTRUCTION_PREFIX } from '../../main/runtime/deepInquiry/recursiveDagEngine';
 import {
   closeAllDeepInquiryStores,
   getDeepInquiryStore,
   hasInquiryDbOnDisk,
-} from '../../main/runtime/deepInquiry/sqliteStore';
+} from '@closure/creative-domains/runtime/deepInquiry/sqliteStore';
 
 const tempDirs: string[] = [];
 

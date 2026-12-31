@@ -7,6 +7,7 @@
     ".": "./src/index.ts"
   },
   "scripts": {
+    "build": "tsc -p tsconfig.build.json",
     "dev": "tsx watch src/index.ts --env-file=.env.agent",
     "test": "vitest --run",
     "test:heavy": "node --input-type=module -e \"import { spawn } from 'node:child_process'; import { createRequire } from 'node:module'; import path from 'node:path'; const vitest = path.join(path.dirname(createRequire(import.meta.url).resolve('vitest/package.json')), 'vitest.mjs'); const raw = process.argv.slice(1); const args = raw[0] === '--' ? raw.slice(1) : raw; const child = spawn(process.execPath, [vitest, 'run', '--maxWorkers=1', ...args], { stdio: 'inherit', env: { ...process.env, CLOSURE_TEST_LANE: 'heavy', VITEST_MAX_WORKERS: '1' } }); child.on('close', (code, sig) => (sig ? process.kill(process.pid, sig) : process.exit(code ?? 1)));\"",
@@ -16,6 +17,7 @@
   },
   "dependencies": {
     "@node-rs/jieba": "2.0.4",
+    "@closure/native-core": "workspace:*",
     "@closure/shared-contracts": "workspace:*",
     "@closure/story-sync": "workspace:*",
     "pino": "^10.4.0",
@@ -27,7 +29,7 @@
   },
   "devDependencies": {
     "@types/better-sqlite3": "^9.6.0",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "vitest": "^5.1.2"
   }
 }

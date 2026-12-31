@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ResolvedModel } from '@closure/shared-contracts';
-import { generatePiTextAttempt } from '../../main/runtime/piDurable/piTextCarrier';
-import type { PiTextCarrierContext } from '../../main/runtime/piDurable/piTextCarrier';
-import type { NativePreparationContext } from '../../main/runtime/piDurable/nativePreparationWitness';
+import { generatePiTextAttempt } from '@closure/pi-runtime-host/runtime/piDurable/piTextCarrier';
+import type { PiTextCarrierContext } from '@closure/pi-runtime-host/runtime/piDurable/piTextCarrier';
+import type { NativePreparationContext } from '@closure/pi-runtime-host/runtime/piDurable/nativePreparationWitness';
 
 const resolved: ResolvedModel = {
   keyId: 'fixture',

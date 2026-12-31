@@ -21,7 +21,7 @@ tags: [character, subtext, dialogue tension, character voice, cast budget]
 
 ---
 
-## 2. Never Write Dishwater Dialogue: Four Iron Rules of Subtext
+## 2. Never Write Dishwater Dialogue: Four Core Subtext Principles
 
 1. **Ban Mutual Lore-Dump Recitation**: Character A must never ask, "Senior Brother, what is a Spirit-Gathering Pill?" so Character B can recite a 300-word alchemy manual. To convey how precious the pill is, write: *"A stared fixedly at the jade vial, his throat bobbing half an inch before he dropped his voice to quote the reserve price it failed to meet at auction six months ago."*
 2. **Purpose, Concealment, and Pushback**: Every pivotal exchange requires an agenda on both sides—one party probing for intel, driving down the price, or stalling for time; the other parrying with half-truths or turning the tables to bait a trap. Cut empty pleasantries that carry zero friction.
@@ -53,7 +53,7 @@ Even a minor gatekeeper, barkeep, or informant stops sounding like a cardboard q
 
 ---
 
-## 5. Ensemble Web, Protagonist Mirrors & Anti-Sunflower Ecology
+## 5. Ensemble Web, Protagonist Mirrors & Independent Cast Dynamics
 
 The quietest failure mode of long-running ensembles is the **sunflower cast**: every supporting character pivots solely toward the protagonist, holding zero independent grudges, deals, or loyalty toward one another. Take the hero out of the room and the room freezes.
 

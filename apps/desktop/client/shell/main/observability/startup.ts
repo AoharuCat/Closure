@@ -13,7 +13,7 @@ import type Database from 'better-sqlite3';
 import { z } from 'zod';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
 import { observationBuildSchema, observationReleaseSchema } from '@closure/shared-contracts';
-import { assertWithinProject } from '../ipc/pathGuard';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
 
 export const STARTUP_SUMMARY_MAX_BYTES = 64 * 1024;
 const startupSummarySchema = z

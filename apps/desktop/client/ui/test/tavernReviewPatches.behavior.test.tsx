@@ -25,7 +25,7 @@ import {
   countActiveRegexOverrides,
   persistTavernProjectBindingPatch,
 } from '../src/features/tavern-compat/tavernBindingOverrides';
-import { scanPresetMacroVariables } from '../src/features/tavern-compat/tavernPresetGrouping';
+import { scanPresetMacroVariables } from '../src/features/tavern-compat/tavernMacroScanner';
 import { formatTavernNovelizerFallbackReason } from '../src/features/tavern-compat/tavernNovelizerHelpers';
 import { TavernInlineCustomPromptCard } from '../src/features/tavern-compat/TavernInlineCustomPromptCard';
 import { TavernMacroVarsSection } from '../src/features/tavern-compat/TavernMacroVarsSection';
@@ -239,12 +239,9 @@ describe('Three-Layer Review Scope P5A: Tavern UI Regression Guards', () => {
         onActivePresetChange={vi.fn()}
       />,
     );
-    await screen.findByTestId('tavern-preset-grouped-list');
-    // Fluent Button renders .fui-Button class on group toggle
-    const presetToggle = document.querySelector('.tavern-group-header__toggle');
-    expect(presetToggle?.classList.contains('fui-Button')).toBe(true);
+    await screen.findByTestId('tavern-preset-order-list');
 
-    // Search filters out opt_alpha, leaving only opt_beta visible; enabling opt_beta MUST disable hidden opt_alpha!
+    // Search filters out opt_alpha, leaving only opt_beta visible; enabling opt_beta MUST NOT silently disable opt_alpha!
     const searchInput = screen.getByPlaceholderText('按名称、标识或正文搜索词条…');
     fireEvent.change(searchInput, { target: { value: 'Beta' } });
     const betaRow = await screen.findByTestId('tavern-preset-row-opt_beta');
@@ -256,7 +253,6 @@ describe('Three-Layer Review Scope P5A: Tavern UI Regression Guards', () => {
             tracks: expect.objectContaining({
               allAges: expect.objectContaining({
                 promptEnabledOverrides: expect.objectContaining({
-                  opt_alpha: false,
                   opt_beta: true,
                 }),
               }),
@@ -265,6 +261,12 @@ describe('Three-Layer Review Scope P5A: Tavern UI Regression Guards', () => {
         }),
       ),
     );
+    const savedOverrides = (
+      saveMock.mock.calls.at(-1)?.[0] as {
+        binding: { tracks?: { allAges?: { promptEnabledOverrides?: Record<string, boolean> } } };
+      }
+    )?.binding.tracks?.allAges?.promptEnabledOverrides;
+    expect(savedOverrides?.opt_alpha).toBeUndefined();
     first.unmount();
 
     // Verify TavernRegexList group toggle also uses Fluent Button

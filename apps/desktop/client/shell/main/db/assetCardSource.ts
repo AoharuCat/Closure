@@ -11,24 +11,22 @@ import {
   type Json,
   type RatingScope,
 } from '@closure/shared-contracts';
-import { canonicalJsonHash, canonicalJsonString } from '../runtime/storeRuntimeCore';
-import {
-  readNativeChapterProjectDocumentWithSha,
-  observeNativeChapterCreativeSource,
-} from '../runtime/nativeChapterSourceReceipt';
+import { canonicalJsonHash, canonicalJsonString } from '@closure/shell-core/core/storeRuntimeCore';
+import { readNativeChapterProjectDocumentWithShaReadonly } from '@closure/storage-engine/fs/nativeProjectDocument';
+import { observeNativeChapterCreativeSource } from '@closure/shell-core/core/creativeFieldBaseline';
 import { observeSourceLive } from '../fs/sourceObserver';
 
 import {
   ASSET_CARD_TEXT_RECIPE,
   resolveAssetCardRatingScope,
   stripAdultOnlyFieldsForPublicIndex,
-} from './assetCardRepresentation';
+} from '@closure/storage-engine/db/assetCardRepresentation';
 export {
   ASSET_CARD_TEXT_RECIPE,
   ASSET_CARD_COORDINATES,
   ASSET_CARD_REPRESENTATION_KIND,
   type AssetCardRepresentation,
-} from './assetCardRepresentation';
+} from '@closure/storage-engine/db/assetCardRepresentation';
 const headerSchema = z.object({
   id: z.string().min(1),
   type: assetCardTypeSchema,
@@ -153,7 +151,7 @@ export function readAssetCardSource(
   projectId: string,
   cardSchema?: CardSchemaSpec | null,
 ) {
-  const { doc } = readNativeChapterProjectDocumentWithSha(projectPath);
+  const { doc } = readNativeChapterProjectDocumentWithShaReadonly(projectPath);
   const workId = (doc.meta as { id?: unknown } | undefined)?.id;
   if (typeof workId !== 'string' || !workId) throw new Error('asset-card-source/work-unavailable');
   const observed = observeSourceLive(projectPath, {

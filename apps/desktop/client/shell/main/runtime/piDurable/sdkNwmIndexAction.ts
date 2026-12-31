@@ -6,28 +6,31 @@ import {
   type PiRunBudgetBindingBlock,
 } from '@closure/shared-contracts';
 import type { Context } from '@earendil-works/chord/context';
-import { getProjectById } from '../../db/projectRepository';
+import { getProjectById } from '@closure/storage-engine/db/projectRepository';
 import { NarrativeReadScope } from '../../db/narrativeReadQualification';
 import { resolveProjectWorkIdentity } from '../../fs/sourceObserver';
-import { withProjectLock } from '../../fs/projectWriteLock';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import { readPackageBOrdinalDomainRegistrations } from '../../narrativeTime/packageBOrdinalDomains';
 import type { SdkNwmRecipes } from '../../graphRag/scopeView';
-import type { SdkNwmOperationAuthority } from '../../graphRag/runtime';
+import type { SdkNwmOperationAuthority } from '@closure/storage-engine/graphRag/embeddedSqliteRuntime';
 import { captureSdkNwmProjectBasis } from '../../graphRag/nativeAuthorityBasis';
-import { readNativeChapterProjectDocumentWithSha } from '../nativeChapterSourceReceipt';
-import type { ClosurePiDurableRuntime } from './factory';
+import {
+  readNativeChapterProjectDocumentWithSha,
+  readNativeChapterProjectDocumentWithShaReadonly,
+} from '../nativeChapterSourceReceipt';
+import type { ClosurePiDurableRuntime } from '@closure/pi-runtime-host/runtime/piDurable/factory';
 import { createNativeAuthorActionWriter } from './nativeAuthorActionWrite';
-import { nativeSourceHash, nativeSourceJson } from './nativeOperationTool';
-import { readQualifiedReadContextFacts as readReadContextProjectFacts } from './readQualifiedReadContextFacts';
-import type { RunBudgetPlanStore } from './runPlanStore';
+import { nativeSourceHash, nativeSourceJson } from '@closure/shell-core/core/storeRuntimeCore';
+import { readQualifiedReadContextFacts as readReadContextProjectFacts } from '@closure/pi-runtime-host/runtime/piDurable/readQualifiedReadContextFacts';
+import type { RunBudgetPlanStore } from '@closure/pi-runtime-host/runtime/piDurable/runPlanStore';
 import {
   captureSdkNwmEmbedding,
   createSdkNwmNativeAuthority,
   type SdkNwmNativeAuthority,
   type SdkNwmNativeEmbedding,
 } from './sdkNwmNative';
-import { createSdkNwmRemoteAdmission } from './sdkNwmRemote';
-import type { GatewayModelsHandle } from './modelsGateway';
+import { createSdkNwmRemoteAdmission } from '@closure/pi-runtime-host/runtime/piDurable/sdkNwmRemote';
+import type { GatewayModelsHandle } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 
 export const SDK_NWM_INDEX_ACTION = 'closure.sdk-nwm-index-action';
 export interface SdkNwmNativeIndexInput {
@@ -153,15 +156,30 @@ export async function runSdkNwmNativeIndex<T>(
         },
       };
       const hash = nativeSourceHash(artifact);
+      const expectedSourceHash = nativeSourceHash(source.source);
+      const cachedFacts = facts;
+      const cachedSubjectsKey = JSON.stringify(facts.characterSubjects ?? null);
       const assertSource = () => {
         current();
         domains.assertSourcesCurrent();
         if (
-          nativeSourceHash(readNativeChapterProjectDocumentWithSha(input.projectPath).source) !==
-            nativeSourceHash(source.source) ||
-          nativeSourceHash(readReadContextProjectFacts(input.projectPath)) !==
-            artifact.packet.factsHash
+          nativeSourceHash(
+            readNativeChapterProjectDocumentWithShaReadonly(input.projectPath).source,
+          ) !== expectedSourceHash
         ) {
+          throw new Error('sdk-nwm/native-index-source-changed');
+        }
+        const liveFacts = readReadContextProjectFacts(input.projectPath);
+        if (!liveFacts) throw new Error('sdk-nwm/native-index-source-changed');
+        const liveSubjectsKey = JSON.stringify(liveFacts.characterSubjects ?? null);
+        const factsIdentical =
+          liveSubjectsKey === cachedSubjectsKey &&
+          (liveFacts === cachedFacts ||
+            (liveFacts.workId === cachedFacts.workId &&
+              liveFacts.episodeOutlines === cachedFacts.episodeOutlines &&
+              liveFacts.novelChapters === cachedFacts.novelChapters &&
+              liveFacts.characterCardIds === cachedFacts.characterCardIds));
+        if (!factsIdentical && nativeSourceHash(liveFacts) !== artifact.packet.factsHash) {
           throw new Error('sdk-nwm/native-index-source-changed');
         }
       };

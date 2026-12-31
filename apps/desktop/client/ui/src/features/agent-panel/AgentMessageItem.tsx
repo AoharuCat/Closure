@@ -11,14 +11,17 @@ import {
   useEffect,
   createContext,
   useContext,
+  type MutableRefObject,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
+  type RefObject,
 } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { Button, FluentIcon } from '../../shared/components/fluent';
-import { AlertBanner, InlineNotice, StatusIndicator } from '../../shared/components/feedback';
+import { InlineNotice, StatusIndicator } from '../../shared/components/feedback';
 import { CopyIconButton, GlidingStreamCaret, SpringCollapse } from '../../shared/components/motion';
 import { useAppStore } from '../../shared/store/appStore';
+import { useDeepInquiryStore } from '../../shared/store/deepInquiryStore';
 import { sameProjectPath } from '../../shared/store/projectRunBusy';
 import { useToastStore } from '../../shared/store/toastStore';
 import { useI18n } from '../../shared/i18n/useI18n';
@@ -27,23 +30,24 @@ import { readFile } from '../../shared/api/filesystem';
 import { normalizePath } from '../../shared/utils/paths';
 import { parseSafeAgentMarkdownHref } from './agentMarkdownLinks';
 import type { AgentMessage } from '../../shared/store/agentSlice';
-import { nativeForkTarget } from '../../shared/store/agentSessionSlice';
+import { nativeForkTarget } from '../../shared/store/agentSessionHelpers';
 import type { ImageAttachment } from '@closure/shared-contracts';
 import type { Attachment, SelectionAttachment } from '../../shared/types/attachment';
 import { chatImageAbsolutePath } from '../../shared/api/chatImages';
 import { modelDisplayName } from '../../shared/model/modelDisplay';
-import { renderNativeOutcomeErrorMessage } from '../../shared/utils/agentErrorDisplay';
 import {
   extractBakedUserAttachmentPrefix,
   mergeUserMessageReferences,
 } from '../../shared/utils/userAttachmentPrefix';
 import { AgentToolCard } from './AgentToolCard';
+import { NativeOutcomeAlertBanner } from './BrokenCheckpointResetAction';
 export const ManuscriptOriginContext = createContext<string | undefined>(undefined);
 import { DispatchDraftCard, dispatchDraftBadgeKey } from './DispatchDraftCard';
 import { ChainDirectiveCard, parseChainDirectiveJson } from './ChainDirectiveCard';
 import { ReviewFindingsCard, extractReaderAuditFindings } from './ReviewFindingsCard';
 import { Collapsible } from '../../shared/components/Collapsible';
-import { toolPresentation, toolLabel, roleLabel, parseChildTag } from './toolMeta';
+import { formatChildHeaderRoleForMessage } from '../../shared/store/agentRoleLabel';
+import { toolPresentation, toolLabel, parseChildTag } from './toolMeta';
 import { useAgyBridgeLaneActive } from './useAgyBridgeLane';
 import { useTypewriter } from './useTypewriter';
 import {
@@ -85,6 +89,7 @@ import {
   type TurnWriteEntryDto,
 } from '../../shared/api/cocreationKernel';
 import { AgentMessageUndoSlot } from '../cocreation/AgentCocreationSlot';
+import { callDesktopOptional } from '../../shared/api/callDesktop';
 
 type Props = {
   manuscriptSessionId?: string;
@@ -401,7 +406,7 @@ function ImageReferenceThumb({
     const fullPath = chatImageAbsolutePath(projectPath, image.path);
     void (async () => {
       try {
-        const payload = await window.closureDesktop?.fs?.readFileBinary?.(fullPath);
+        const payload = await callDesktopOptional('fs', 'readFileBinary', fullPath);
         if (cancelled) return;
         if (payload?.base64) {
           setLoadedUrl(`data:${payload.mimeType};base64,${payload.base64}`);
@@ -538,12 +543,7 @@ export function ReasoningFold({
     revealed,
     track: false,
   });
-  useEffect(() => {
-    if (!streaming || !open || !followRef.current) return;
-    const el = bodyRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-    // 依赖 visibleReasoning（非原文）——平滑轨每步生长都贴底，不然 250ms flush 粒度跟不上帧级生长。
-  }, [visibleReasoning, streaming, open]);
+  useRafAutoScrollBottom(bodyRef, followRef, visibleReasoning, streaming && open);
   const handleBodyScroll = () => {
     const el = bodyRef.current;
     if (!el) return;
@@ -628,11 +628,7 @@ export function ReasoningBody({ reasoning, streaming }: { reasoning: string; str
     revealed: revealRef.current,
     track: false,
   });
-  useEffect(() => {
-    if (!streaming || !followRef.current) return;
-    const el = bodyRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [visibleReasoning, streaming]);
+  useRafAutoScrollBottom(bodyRef, followRef, visibleReasoning, streaming);
   const handleBodyScroll = () => {
     const el = bodyRef.current;
     if (!el) return;
@@ -649,6 +645,44 @@ export function ReasoningBody({ reasoning, streaming }: { reasoning: string; str
         {renderStreamChunks(reasoningStream.chunks, reasoningStream.effect)}
       </span>
     </div>
+  );
+}
+
+function useRafAutoScrollBottom(
+  ref: RefObject<HTMLDivElement | null>,
+  followRef: MutableRefObject<boolean>,
+  dep: string,
+  enabled: boolean,
+): void {
+  const rafRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!enabled || !followRef.current) {
+      if (rafRef.current !== null && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+      return;
+    }
+    if (typeof requestAnimationFrame !== 'function') {
+      const el = ref.current;
+      if (el) el.scrollTop = el.scrollHeight;
+      return;
+    }
+    if (rafRef.current !== null) return;
+    rafRef.current = requestAnimationFrame(() => {
+      rafRef.current = null;
+      const el = ref.current;
+      if (followRef.current && el) el.scrollTop = el.scrollHeight;
+    });
+  }, [dep, enabled, followRef, ref]);
+  useEffect(
+    () => () => {
+      if (rafRef.current !== null && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+    },
+    [],
   );
 }
 
@@ -696,7 +730,9 @@ function AgentMessageItemImpl({
   const forking = useAppStore((state) => state.forkingSessionId !== null);
   const canFork = useAppStore((state) => nativeForkTarget(state, message).ok);
   const forkButton = canFork ? (
-    <button
+    <Button
+      appearance="transparent"
+      size="small"
       key="fork"
       type="button"
       className="agent-msg-meta-btn agent-msg-fork"
@@ -708,11 +744,13 @@ function AgentMessageItemImpl({
       }}
     >
       {t(forking ? 'agent.forkCreating' : 'agent.meta.fork')}
-    </button>
+    </Button>
   ) : null;
   const truncateButton =
     canTruncateFrom && onTruncateFrom ? (
-      <button
+      <Button
+        appearance="transparent"
+        size="small"
         key="truncate"
         type="button"
         className="agent-msg-meta-btn agent-msg-truncate"
@@ -721,7 +759,7 @@ function AgentMessageItemImpl({
         onClick={() => onTruncateFrom(message.id)}
       >
         {t('agent.meta.truncate')}
-      </button>
+      </Button>
     ) : null;
   const requestedModelName = message.generatedBy
     ? modelDisplayName(modelConfigForBadge, message.generatedBy)
@@ -877,7 +915,7 @@ function AgentMessageItemImpl({
       }
 
       if (parsed.type === 'closure-inquiry') {
-        useAppStore.getState().diRequestOpenWorkbench({
+        useDeepInquiryStore.getState().diRequestOpenWorkbench({
           mode: 'inquiry',
           runId: parsed.runId,
           ...(parsed.tab ? { tab: parsed.tab } : {}),
@@ -1028,6 +1066,16 @@ function AgentMessageItemImpl({
         ? { sessionId: originSessionId, entryId: message.nativeEntryId, callId }
         : undefined;
 
+    const stepCards = stepResults.map((r, i) => (
+      <AgentToolCard
+        key={`step-${i}`}
+        result={r}
+        bridge={bridgeOnTool}
+        manuscriptContext={manuscriptContext(r.toolCallId)}
+        sessionId={undoSessionId || undefined}
+      />
+    ));
+
     return (
       <div className="agent-msg agent-msg-tool">
         {cardBoardViews.map((board, i) => (
@@ -1065,26 +1113,10 @@ function AgentMessageItemImpl({
                 </>
               }
             >
-              {stepResults.map((r, i) => (
-                <AgentToolCard
-                  key={`step-${i}`}
-                  result={r}
-                  bridge={bridgeOnTool}
-                  manuscriptContext={manuscriptContext(r.toolCallId)}
-                />
-              ))}
+              {stepCards}
             </Collapsible>
           ) : (
-            <div className="agent-work-steps">
-              {stepResults.map((r, i) => (
-                <AgentToolCard
-                  key={`step-${i}`}
-                  result={r}
-                  bridge={bridgeOnTool}
-                  manuscriptContext={manuscriptContext(r.toolCallId)}
-                />
-              ))}
-            </div>
+            <div className="agent-work-steps">{stepCards}</div>
           ))}
         {turnNarrativeRead && <NarrativeTurnReadSummaryView summary={turnNarrativeRead} />}
         {forkButton && <div className="agent-msg-footer-actions">{forkButton}</div>}
@@ -1095,14 +1127,16 @@ function AgentMessageItemImpl({
   const recallEntryId = onOpenRecall ? recallNativeEntryId(message) : undefined;
   const recallButton =
     onOpenRecall && recallEntryId ? (
-      <button
+      <Button
+        appearance="transparent"
+        size="small"
         key="recall"
         type="button"
         className="agent-msg-meta-btn workbench-recall-entry"
         onClick={() => onOpenRecall(recallEntryId)}
       >
         {t('workbench.recall.title')}
-      </button>
+      </Button>
     ) : null;
 
   const assistantInfo: ReactNode[] = [];
@@ -1190,6 +1224,9 @@ function AgentMessageItemImpl({
     Boolean(assistantContent || hasCouncilToolCall);
   const effectiveOpinionReceipt = opinionReceipt ?? extractMessageOpinionReceipt(message);
 
+  const childHeaderRole = childTag
+    ? formatChildHeaderRoleForMessage(childTag.role, modelConfigForBadge, message.generatedBy, t)
+    : '';
   return (
     <div
       className={`agent-msg agent-msg-assistant${childTag ? ' agent-msg-assistant--child' : ''}${enter ? ' closure-agent-msg-enter' : ''}`}
@@ -1202,8 +1239,7 @@ function AgentMessageItemImpl({
           <>
             {childTag.source === 'skill' ? t('agent.childSkill') : t('agent.subAgent')}
             {' · '}
-            {roleLabel(childTag.role, t)}
-            {childTag.depth > 1 ? ` · d${childTag.depth}` : ''}
+            {childHeaderRole}
           </>
         ) : isCouncilHost ? (
           <>
@@ -1224,22 +1260,11 @@ function AgentMessageItemImpl({
         )}
       </div>
       {message.nativeOutcome && !suppressNativeOutcome && (
-        <AlertBanner
-          intent={message.nativeOutcome.status === 'failed' ? 'error' : 'warning'}
-          compact
-          title={t(
-            message.nativeOutcome.status === 'failed'
-              ? 'agent.nativeResponseFailed'
-              : message.nativeOutcome.status === 'aborted'
-                ? 'agent.nativeResponseAborted'
-                : 'agent.nativeResponseUnavailable',
-          )}
-          className="agent-message-native-outcome"
-        >
-          {message.nativeOutcome.status !== 'unavailable'
-            ? renderNativeOutcomeErrorMessage(message.nativeOutcome.errorMessage, t)
-            : null}
-        </AlertBanner>
+        <NativeOutcomeAlertBanner
+          outcome={message.nativeOutcome}
+          sessionId={undoSessionId || undefined}
+          t={t}
+        />
       )}
       {!proseOnly && message.reasoning ? (
         <ReasoningFold
@@ -1328,8 +1353,8 @@ function AgentMessageItemImpl({
         <AuthorOpinionReceiptPill receipt={effectiveOpinionReceipt} />
       )}
       {!proseOnly && isStreaming && message.streamingToolName && (
-        <div className="agent-tool-call-badge agent-tool-call-badge--live" role="status">
-          <StatusIndicator status="running" />
+        <div className="agent-tool-call-badge agent-tool-call-badge--live">
+          <StatusIndicator status="running" role="status" />
           {t('agent.toolCalling', { name: toolLabel(message.streamingToolName, t) })}
           {bridgeLaneActive && !childTag ? (
             <span className="agent-tool-call-bridge-chip" title={t('agent.bridgeToolBadgeTitle')}>

@@ -1,3 +1,4 @@
+import type Database from 'better-sqlite3';
 import {
   captureVectorSource,
   prepareWriterVectors,
@@ -12,13 +13,16 @@ import {
   fstatSync,
   lstatSync,
   openSync,
+  promises as fsPromises,
   readdirSync,
   readSync,
   realpathSync,
   statSync,
 } from 'node:fs';
+const { lstat: lstatAsync, open: openAsync, realpath: realpathAsync, stat: statAsync } = fsPromises;
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises';
 import path from 'node:path';
+import { chunkChapterNative } from '@closure/native-core';
 import type { RatingScope, ResolvedModel } from '@closure/shared-contracts';
 import {
   chapterChunkSchema,
@@ -29,20 +33,20 @@ import {
   sameWorkIdentity,
   shouldExcludeChapterFromTrack,
 } from '@closure/shared-contracts';
-import { buildChunkIndexText, chunkChapter } from '@closure/shared-contracts/server';
+import { buildChunkIndexText } from '@closure/shared-contracts/server';
 
 import { vectorWriterDb as getDb } from './vectorIntegration';
-import { getProject, getProjectById } from './projectRepository';
+import { getProject, getProjectById } from '@closure/storage-engine/db/projectRepository';
 import {
   hasDocumentAdultFrontmatter,
   hasDocumentAuthorOnlyFrontmatter,
   sanitizeIndexableTextForScope,
-} from './settingMd';
+} from '@closure/storage-engine/db/settingMd';
 import { listChapterSummaries } from './worldStateRepository';
-import { getLogger } from '../logger';
-import { readProjectChapterTrackMetadata } from '../ipc/showcaseExecutionPolicy';
-import { readNativeChapterProjectDocumentWithSha } from '../runtime/nativeChapterSourceReceipt';
-import { invalidateSdkNwmProject } from './sdkNwmSchema';
+import { getLogger } from '@closure/shell-core/logger';
+import { readProjectChapterTrackMetadata } from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { readNativeChapterProjectDocumentWithSha } from '@closure/storage-engine/fs/nativeProjectDocument';
+import { invalidateSdkNwmProject } from '@closure/storage-engine/db/sdkNwmSchema';
 import { readCachedRawProjectYamlWithSha } from '../sync';
 
 function resolveChapterIndexContent(
@@ -68,7 +72,7 @@ const migratedClosureEntryRatingScopeDbs = new WeakSet<object>();
  * Wave A1 · 根治 M-P0-06 路径 A：为 `closure_entry` 幂等补齐物理 `rating_scope` 列与索引
  * （向后兼容旧库，不触碰 `db/index.ts`）。非成人轨检索在 SQL 层直接隔离 `'adult_only'` 间章块。
  */
-export function ensureClosureEntryRatingScopeColumn(db = getDb()): void {
+export function ensureClosureEntryRatingScopeColumn(db: Database.Database = getDb()): void {
   if (migratedClosureEntryRatingScopeDbs.has(db)) return;
   try {
     const cols = db.prepare('PRAGMA table_info("closure_entry")').all() as Array<{ name: string }>;
@@ -293,6 +297,303 @@ export type ChapterSourceReadOutcome =
  *  7. gate-v4：`absent` 只保留给「根仍合格前提下的单章确认 ENOENT」——项目根/chapters 根缺失
  *     或不可建立（root-unavailable）一律 `unavailable`，不据此清行。
  */
+export async function readChapterSourceCheckedAsync(
+  projectDir: string,
+  chapterId: string,
+  observeRaw?: (
+    bytes: Buffer,
+    source: import('@closure/shared-contracts').PiNativeConsumedFileState,
+    sourcePath: string,
+  ) => void,
+  signal?: AbortSignal,
+): Promise<ChapterSourceReadOutcome> {
+  signal?.throwIfAborted();
+  if (!chapterSourceIdLexical(chapterId)) {
+    return {
+      kind: 'unavailable',
+      reason: 'guard-refused',
+      detail: `chapter id fails lexical containment (traversal/separator/ADS/control-char${process.platform === 'win32' ? '/reserved device name' : ''})`,
+    };
+  }
+  const fold = winFoldPath();
+  let realChapters: string;
+  let chaptersIdentity: string;
+  {
+    let realProject: string;
+    try {
+      realProject = await realpathAsync(projectDir);
+    } catch (err) {
+      if (err instanceof Error && (err as NodeJS.ErrnoException).code === 'ENOENT') {
+        return {
+          kind: 'unavailable',
+          reason: 'boundary',
+          detail:
+            'registered project root missing/unresolvable - chapter absence not provable (root-unavailable)',
+        };
+      }
+      return {
+        kind: 'unavailable',
+        reason: 'unreadable',
+        detail: `project root resolution failed: ${err instanceof Error ? err.message : String(err)}`,
+      };
+    }
+    try {
+      const resolved = await realpathAsync(path.resolve(projectDir, 'chapters'));
+      const foldedProject = fold(realProject);
+      if (
+        !fold(resolved).startsWith(
+          foldedProject.endsWith('/') ? foldedProject : `${foldedProject}/`,
+        )
+      ) {
+        return {
+          kind: 'unavailable',
+          reason: 'boundary',
+          detail:
+            'resolved chapters directory escapes the registered project root (chapters-only junction/alias is not a whole-project alias)',
+        };
+      }
+      realChapters = resolved;
+    } catch (err) {
+      if (err instanceof Error && (err as NodeJS.ErrnoException).code === 'ENOENT') {
+        return {
+          kind: 'unavailable',
+          reason: 'boundary',
+          detail:
+            'chapters root missing under the registered project - chapter absence not provable (root-unavailable)',
+        };
+      }
+      return {
+        kind: 'unavailable',
+        reason: 'unreadable',
+        detail: `chapters root resolution failed: ${err instanceof Error ? err.message : String(err)}`,
+      };
+    }
+    let chaptersStat;
+    try {
+      chaptersStat = await statAsync(realChapters, { bigint: true });
+    } catch {
+      return {
+        kind: 'unavailable',
+        reason: 'race-detected',
+        detail:
+          'chapters root vanished after resolution (rename/swap detected) - chapter absence not proven',
+      };
+    }
+    if (!chaptersStat.isDirectory()) {
+      return {
+        kind: 'unavailable',
+        reason: 'boundary',
+        detail: 'resolved chapters path is not a directory',
+      };
+    }
+    const provenChaptersIdentity = provenStatIdentity(chaptersStat);
+    if (provenChaptersIdentity === undefined) {
+      return {
+        kind: 'unavailable',
+        reason: 'unreadable',
+        detail:
+          'chapters root file identity not provable on this platform/filesystem (dev/ino unavailable) - refusing approximate boundary proof',
+      };
+    }
+    chaptersIdentity = provenChaptersIdentity;
+  }
+  const target = path.join(realChapters, `${chapterId}.md`);
+  let fh: Awaited<ReturnType<typeof openAsync>> | undefined;
+  let closeFailure: string | undefined;
+  let observerThrew = false;
+  let mutableOutcome:
+    | { kind: 'text'; text: string; closeWarning?: string }
+    | {
+        kind: 'unavailable';
+        reason: 'guard-refused' | 'boundary' | 'unreadable' | 'race-detected';
+        detail: string;
+      }
+    | undefined;
+  const refuse = (
+    reason: 'boundary' | 'unreadable' | 'race-detected',
+    detail: string,
+  ): ChapterSourceReadOutcome => {
+    const outcome: ChapterSourceReadOutcome = { kind: 'unavailable', reason, detail };
+    mutableOutcome = outcome;
+    return outcome;
+  };
+  try {
+    let targetStat;
+    try {
+      targetStat = await lstatAsync(target, { bigint: true });
+    } catch (err) {
+      if (err instanceof Error && (err as NodeJS.ErrnoException).code === 'ENOENT') {
+        try {
+          if (
+            provenStatIdentity(await statAsync(realChapters, { bigint: true })) !== chaptersIdentity
+          ) {
+            return refuse(
+              'race-detected',
+              'chapters root changed while reading (rename/swap detected) - source absence not proven',
+            );
+          }
+        } catch {
+          return refuse(
+            'race-detected',
+            'chapters root vanished while reading (rename/swap detected) - source absence not proven',
+          );
+        }
+        return { kind: 'absent' };
+      }
+      throw err;
+    }
+    if (!targetStat.isFile()) {
+      return refuse(
+        'boundary',
+        `final chapter path is a ${targetStat.isSymbolicLink() ? 'symlink/junction' : 'non-regular entry'} (reparse alias refused)`,
+      );
+    }
+    const targetIdentity = provenStatIdentity(targetStat);
+    if (targetIdentity === undefined) {
+      return refuse(
+        'unreadable',
+        'chapter file identity not provable on this platform/filesystem (dev/ino unavailable) - refusing approximate boundary proof',
+      );
+    }
+    fh = await openAsync(target, 'r');
+    const fdStat = await fh.stat({ bigint: true });
+    if (!fdStat.isFile()) {
+      return refuse('boundary', 'opened chapter source is not a regular file');
+    }
+    const fdIdentity = provenStatIdentity(fdStat);
+    if (fdIdentity === undefined) {
+      return refuse(
+        'unreadable',
+        'opened chapter file identity not provable on this platform/filesystem (dev/ino unavailable) - refusing approximate boundary proof',
+      );
+    }
+    if (fdIdentity !== targetIdentity || fdStat.size !== targetStat.size) {
+      return refuse(
+        'race-detected',
+        'opened file identity differs from the validated target (path swapped between check and open)',
+      );
+    }
+    try {
+      const realChaptersNow = await realpathAsync(path.resolve(projectDir, 'chapters'));
+      if (
+        fold(realChaptersNow) !== fold(realChapters) ||
+        provenStatIdentity(await statAsync(realChaptersNow, { bigint: true })) !== chaptersIdentity
+      ) {
+        return refuse(
+          'race-detected',
+          'chapters root was replaced after validation (rename/junction swap) - refusing pathname-derived read',
+        );
+      }
+      if (provenStatIdentity(await lstatAsync(target, { bigint: true })) !== fdIdentity) {
+        return refuse(
+          'race-detected',
+          'chapter target identity changed after open (path swapped) - refusing pathname-derived read',
+        );
+      }
+    } catch {
+      return refuse(
+        'race-detected',
+        'post-open identity revalidation failed (rename/swap detected)',
+      );
+    }
+    const intendedSize = checkedSizeNumber(fdStat.size);
+    if (intendedSize === undefined) {
+      return refuse(
+        'unreadable',
+        `chapter source size not exactly convertible/allocatable (corrupt or absurd stat witness: ${fdStat.size}B)`,
+      );
+    }
+    const buffer = Buffer.alloc(Math.max(intendedSize, 1));
+    let total = 0;
+    for (;;) {
+      signal?.throwIfAborted();
+      const { bytesRead } = await fh.read(
+        buffer,
+        total,
+        Math.min(64 * 1024, buffer.length - total),
+        total,
+      );
+      signal?.throwIfAborted();
+      if (bytesRead === 0) break;
+      total += bytesRead;
+      if (total === buffer.length) break;
+    }
+    const postStat = await fh.stat({ bigint: true });
+    const postIdentity = provenStatIdentity(postStat);
+    const timestampWitnessChanged =
+      postStat.mtimeNs !== fdStat.mtimeNs || postStat.ctimeNs !== fdStat.ctimeNs;
+    if (
+      postIdentity !== fdIdentity ||
+      postStat.size !== fdStat.size ||
+      timestampWitnessChanged ||
+      total !== intendedSize
+    ) {
+      return refuse(
+        'race-detected',
+        `chapter source changed while being read from the pinned FD (intended ${intendedSize}B, consumed ${total}B, fd now ${postStat.size}B${timestampWitnessChanged ? ', same-FD mtimeNs/ctimeNs witness changed (in-place rewrite detected)' : ''}) - unstable snapshot refused before any raw consumption`,
+      );
+    }
+    signal?.throwIfAborted();
+    const bytes = buffer.subarray(0, total);
+    try {
+      observeRaw?.(
+        bytes,
+        {
+          sha256: createHash('sha256').update(bytes).digest('hex'),
+          fingerprint: {
+            dev: String(postStat.dev),
+            ino: String(postStat.ino),
+            size: String(postStat.size),
+            mtimeNs: String(postStat.mtimeNs),
+            ctimeNs: String(postStat.ctimeNs),
+          },
+        },
+        target,
+      );
+    } catch (err) {
+      observerThrew = true;
+      throw err;
+    }
+    signal?.throwIfAborted();
+    const raw = bytes.toString('utf-8');
+    const stripped = raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw;
+    const textOutcome: { kind: 'text'; text: string; closeWarning?: string } = {
+      kind: 'text',
+      text: stripped.replace(/\r\n/g, '\n'),
+    };
+    mutableOutcome = textOutcome;
+    return textOutcome;
+  } catch (err) {
+    if (observerThrew) throw err;
+    signal?.throwIfAborted();
+    const code = err instanceof Error ? (err as NodeJS.ErrnoException).code : undefined;
+    if (code === 'ENOENT')
+      return refuse('race-detected', 'chapter source vanished mid-read (absence not proven)');
+    return refuse(
+      'unreadable',
+      `chapter source read failed (${code ?? 'unknown'}): ${err instanceof Error ? err.message : String(err)}`,
+    );
+  } finally {
+    if (fh !== undefined) {
+      try {
+        await fh.close();
+      } catch (err) {
+        closeFailure = `fd close failed: ${err instanceof Error ? err.message : String(err)}`;
+        getLogger().warn(
+          `chapterSourceReadAsync close failure (${projectDir} chapters/${chapterId}.md): ${closeFailure}`,
+        );
+      }
+      if (closeFailure !== undefined && mutableOutcome !== undefined) {
+        if (mutableOutcome.kind === 'text') {
+          mutableOutcome.closeWarning = closeFailure;
+        } else {
+          mutableOutcome.detail = `${mutableOutcome.detail}; ${closeFailure}`;
+        }
+      }
+    }
+  }
+}
+
 export function readChapterSourceChecked(
   projectDir: string,
   chapterId: string,
@@ -744,12 +1045,7 @@ export function readChapterSynopsis(
  * reindex 会按新组料走全路径，无自动重跑（不产生未预算的付费重嵌）。
  */
 export type ChapterReindexOutcome =
-  | 'written'
-  | 'hash-skip'
-  | 'missing'
-  | 'empty'
-  | 'superseded'
-  | 'unavailable';
+  'written' | 'hash-skip' | 'missing' | 'empty' | 'superseded' | 'unavailable';
 
 export interface ChapterReindexResult {
   outcome: ChapterReindexOutcome;
@@ -857,8 +1153,9 @@ function deleteChapterChunkRows(
     if (premise === 'empty') {
       if (
         source.kind !== 'text' ||
-        chunkChapter(resolveChapterIndexContent(projectDir, chapterId, source.text).indexableText)
-          .length !== 0
+        chunkChapterNative(
+          resolveChapterIndexContent(projectDir, chapterId, source.text).indexableText,
+        ).length !== 0
       )
         return 'superseded';
     } else {
@@ -927,7 +1224,7 @@ async function reindexAdmittedChapter(
   // 1. 读源文件（归一后全文——分块/hash 基准一致；围界+FD 校验见 readChapterSourceChecked）。
   //    gate-v3 E4：确认 ENOENT（absent）→ orphan 清行；围界拒/越界/不可读/竞态检出
   //    （unavailable）→ **不清行**（读失败 ≠ 已证缺席），outcome 'unavailable' 如实上报。
-  const source = readChapterSourceChecked(projectDir, chapterId, undefined, deps.signal);
+  const source = await readChapterSourceCheckedAsync(projectDir, chapterId, undefined, deps.signal);
   if (source.kind === 'unavailable') {
     getLogger().warn(
       { projectId, chapterId, reason: source.reason, detail: source.detail },
@@ -993,7 +1290,7 @@ async function reindexAdmittedChapter(
   if (afterMetadata !== undefined) return { outcome: afterMetadata, chunkCount: 0 };
 
   // 3. 分块（S2 纯函数）+ schema 校验。
-  const chunks = chunkChapter(indexableText, { synopsis }).map((c, i) => {
+  const chunks = chunkChapterNative(indexableText).map((c, i) => {
     const parsed = chapterChunkSchema.safeParse(c);
     if (!parsed.success) {
       throw new Error(
@@ -1010,13 +1307,7 @@ async function reindexAdmittedChapter(
     return { outcome: refused ?? 'empty', chunkCount: 0 };
   }
 
-  // 4. 章级组料 hash（正文 + synopsis + 章序）。B3E3（CR 2026-08-20）：**chapterIndex 进 hash**——
-  //    大纲重排/插章后 chapter_index 列与 name（`第N章·段M`）会 stale，rebuild 的 hash-skip 修不了
-  //    （组料未变即跳过）——章序维度入 hash 让重排触发重嵌（mirror 摘要行 hashPayload 的 index
-  //    维度，chapterSummaryIndexer）。hash 只在整章向量落齐时写，pending_embed NULL 语义 = 章级
-  //    重试粒度。
-  // task2 S5 review（AA#8）：公式单源化——资格层（chapterIndexQualification）复用本 helper，
-  //    两处各写公式会漂移，漂移 = 假 current。
+  // 4. 章级组料 hash（正文 + synopsis + 章序），与 chapterIndexQualification 单源对齐。
   const existing = db
     .prepare(
       "SELECT content_hash, rating_scope FROM closure_entry WHERE project_id=? AND source_kind='chapter' AND chapter_id=? LIMIT 1",
@@ -1077,14 +1368,7 @@ async function reindexAdmittedChapter(
   try {
     const vectors = prepared.vectors;
     const modelId = prepared.modelId;
-    // ── 5b. 发布边界复验（task2 2026-10-22 channel fix，auditor6）──
-    // embed 是真实异步窗口（网络付费调用）：期间章文件可能被编辑/删除、synopsis/章序变更、或
-    // 另一轮 reindex 已把更新组料发布落库。迟到结果无条件发布会把旧组料冒充当前事实、或覆写
-    // 更新一代（A→B→A 交错）。发布事务前绑定真实消费源复核：
-    //  - 文件已删 → 按 missing 清行（诚实缺源）；
-    //  - 边界组料 hash ≠ 步骤 4 消费 hash → superseded（本次作废，触发方后续 reindex 走全路径）；
-    //  - 章行基线变了（另一轮已发布：行内容 hash 或行存在性翻转）→ superseded（不覆写更新一代）。
-    //  无自动重跑（不产生未预算的付费重嵌）；source receipts/pending_embed 语义不变。
+    // 5b. 发布边界复验：异步 embed 窗口内源若变更/删除或另一轮已发布，弃本次迟到结果（superseded）防覆写更新一代。
     {
       const boundaryAdmission = admission();
       if (boundaryAdmission !== undefined) return { outcome: boundaryAdmission, chunkCount: 0 };
@@ -1148,16 +1432,32 @@ async function reindexAdmittedChapter(
         return { outcome: 'superseded', chunkCount: 0 };
       }
     }
+    if (!vectors && isVectorSourceChangedError(prepared.reason)) {
+      getLogger().debug(
+        { projectId, chapterId, reason: prepared.reason },
+        'chapter chunk reindex: vector source changed concurrently - superseded',
+      );
+      return { outcome: 'superseded', chunkCount: 0 };
+    }
 
-    // 6. 单 WAL 事务：DELETE 旧章行（entry + vec）+ INSERT 新行。⚠️ S10 教训：INSERT 多列逐列点数
-    //    ——closure_entry 现 20 列（本 INSERT 显式列 19 + updated_at），entry_vec 9 列，用显式列名
-    //    清单常量核对。
+    // 6. 单 WAL 事务：DELETE 旧章行 + INSERT 新行。
     const namePrefix = episodeIndex !== null ? `第${episodeIndex + 1}章` : chapterId;
     const summaryZoom = truncateSynopsisForSummary(synopsis);
     const publicationRefusal = db.transaction(() => {
       const refused = admission() ?? assemblyCurrent();
       if (refused !== undefined) return refused;
-      prepared.assertCurrent();
+      try {
+        prepared.assertCurrent();
+      } catch (err) {
+        if (isVectorSourceChangedError(err)) {
+          getLogger().debug(
+            { projectId, chapterId, err: err instanceof Error ? err.message : String(err) },
+            'chapter chunk reindex: vector source changed before publish - superseded',
+          );
+          return 'superseded' as const;
+        }
+        throw err;
+      }
       invalidateSdkNwmProject(db, projectId, Date.now());
       if (!deps.force && !vectors && existing?.content_hash === hash) {
         const refresh =
@@ -1184,16 +1484,10 @@ async function reindexAdmittedChapter(
         prepared.publish(hash);
         return;
       }
-      // E5：vec 清理走 vector_id 前缀删（同 deleteChapterChunkRows——孤儿 vec 行也清，防 PK 冲突
-      // 死循环）。
-
+      // 清理旧章行（含孤儿行防 PK 冲突）。
       db.prepare(
         "DELETE FROM closure_entry WHERE project_id=? AND source_kind='chapter' AND chapter_id=?",
       ).run(projectId, chapterId);
-
-      // 列序：entry_id, project_id, entry_type, source_kind, name, body_text, visibility, status,
-      // summary_text, content_hash, model, dim, chapter_id, chapter_index, char_start, char_end,
-      // para_start, para_end, index_text, rating_scope, updated_at（= 20 绑定 + datetime('now')）。
       const insertEntry = db.prepare(
         `INSERT INTO closure_entry
            (entry_id, project_id, entry_type, source_kind, name, body_text, visibility, status,
@@ -1201,14 +1495,7 @@ async function reindexAdmittedChapter(
             chapter_id, chapter_index, char_start, char_end, para_start, para_end, index_text, rating_scope, updated_at)
          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,datetime('now'))`,
       );
-      // 列序：vector_id, project_id, entry_id, entry_type, source_kind, vector_kind, status,
-      // visibility, embedding（= 9 绑定）。CR-005：status/visibility 物化 metadata——chunk 行
-      // closure_entry 侧 status 为 NULL（正文无卡状态），vec0 TEXT 列拒 NULL → '' sentinel（S1
-      // 探针定论：'' 在 `= '具体值'` 下与 SQL NULL 同为不匹配，belt 语义对齐）。
       for (const [i, chunk] of chunks.entries()) {
-        // B5：数组位 i 是唯一寻址键（chunks[i] → indexTexts[i] → vectors[i] 按位 zip；entry_id 也
-        // 用位序）——上游 fail-loud schema 门保证 chunks 数组与组料/向量逐位对齐，不再消费
-        // chunk.index 字段（错位面清零）。
         const entryId = chapterEntryId(projectId, chapterId, i);
         insertEntry.run(
           entryId,
@@ -1243,11 +1530,17 @@ async function reindexAdmittedChapter(
   }
 }
 
+function isVectorSourceChangedError(value: unknown): boolean {
+  const msg = value instanceof Error ? value.message : typeof value === 'string' ? value : '';
+  return (
+    msg.includes('vector-integration/source-changed') ||
+    msg.includes('vector-generation/source-changed')
+  );
+}
+
 /**
  * 全量重建一章索引底座（项目打开 backfill / 手动 rebuild / 测试）：扫 chapters/*.md 逐章
- * reindexChapter + orphan 清理（db 有章行但文件不在）。hash skip 让未变章零成本——全量重扫的
- * 取舍：免 db 行 ↔ 文件 mtime/hash 预对照的复杂度（分块 + 哈希本身是纯内存快操作，贵的是 embed
- * 而 skip 已挡住）。
+ * reindexChapter + orphan 清理（db 有章行但文件不在）。hash skip 让未变章零成本。
  */
 function readChapterStems(projectDir: string): string[] {
   const dir = path.join(projectDir, 'chapters');
@@ -1335,28 +1628,25 @@ async function runRebuildChapterChunks(
       deps.onProgress?.(i + 1, total);
     } catch (err) {
       if (deps.signal?.aborted) throw err;
-      getLogger().warn(
-        { err: err instanceof Error ? err.message : String(err), projectId, chapterId },
-        'chapter chunk rebuild: per-chapter reindex failed - continuing',
-      );
+      const errMsg = err instanceof Error ? err.message : String(err);
+      if (isVectorSourceChangedError(err)) {
+        getLogger().debug(
+          { err: errMsg, projectId, chapterId },
+          'chapter chunk rebuild: per-chapter reindex superseded by concurrent write',
+        );
+      } else {
+        getLogger().warn(
+          { err: errMsg, projectId, chapterId },
+          'chapter chunk rebuild: per-chapter reindex failed - continuing',
+        );
+      }
       deps.onProgress?.(i + 1, total);
     }
   }
   return { reindexed, orphaned };
 }
 
-/**
- * Per-project 串行化包装（mirror reindexAllSettingMd F5/EDGE-2）：并发 **rebuild** 经 in-flight
- * Map 链到前一个 promise 后（settle 后重扫最新盘面），防 stale 复活（同 project 双 rebuild 并发
- * 时后者看到前者的落行）。
- *
- * 串行化范围如实声明（B2E2，2026-08-20 用户裁决重定性）：**仅 rebuild↔rebuild** 经本链串行。
- * watcher flush / 摘要物化 synopsis 联动的 reindexChapter 与 rebuild 可并行——产品不预设用户
- * API 并发限制（「串行化守 API 并发」的原声明撤回：那是开发过程的 subagent 纪律，非产品约束）。
- * 并发写同章的 stale 复活窗口（A 读旧 → B 读新 → B 写 → A 写旧）由 watcher 下轮文件事件收敛
- * （hash skip 幂等，同内容重写零成本）；Linux fs.watch 降级场景存活到下次项目打开 backfill
- * ——deferred 观察点（dogfood 数据驱动，真出问题再修）。
- */
+/** Per-project 串行化包装：并发 rebuild 经 in-flight Map 链到前一个 promise 后防 stale 复活。 */
 const inflightRebuilds = new Map<string, Promise<{ reindexed: number; orphaned: number }>>();
 
 export async function rebuildChapterChunks(

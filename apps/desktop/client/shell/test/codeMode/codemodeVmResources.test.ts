@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, it } from 'vitest';
-import { runCodeModeScript } from '../../main/runtime/codeMode';
-import type { CodeModeRunResult } from '../../main/runtime/codeMode';
+import { runCodeModeScript } from '@closure/pi-runtime-host/runtime/codeMode';
+import type { CodeModeRunResult } from '@closure/pi-runtime-host/runtime/codeMode';
 import {
   CODEMODE_TEST_ACTOR,
   CODEMODE_TEST_PROJECT,

@@ -14,20 +14,27 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
-import { resolveClosureDataDir } from '../main/bootstrap/closureUserDirs';
-import { closeDb, getDb } from '../main/db/index';
+import { resolveClosureDataDir } from '@closure/shell-core/bootstrap/closureUserDirs';
+import { closeDb, getDb } from '@closure/storage-engine/db';
 import * as vectors from '../main/db/vectorIntegration';
-import { SqliteVecVectorStore } from '../main/db/sqliteVecVectorStore';
-import { vectorPayloadKey, type VectorBinding, type VectorPayload } from '../main/db/vectorStore';
-import { createRecipe, describeEmbeddingRecipe } from '../main/model/localEmbedding/recipe';
-import { createLocalResources } from '../main/runtime/localResources';
+import { SqliteVecVectorStore } from '@closure/storage-engine/db/sqliteVecVectorStore';
+import {
+  vectorPayloadKey,
+  type VectorBinding,
+  type VectorPayload,
+} from '@closure/storage-engine/db/vectorStore';
+import { createRecipe, describeEmbeddingRecipe } from '@closure/pi-runtime-host/model/localEmbedding/recipe';
+import { createLocalResources } from '@closure/shell-core/core/localResources';
 import { rebuildRegisteredVectorSources, vectorRebuildDiagnostics } from '../main/db/vectorRebuild';
 import { reconcileEmbeddingIndexOnStartup } from '../main/db/embeddingIndexReconcile';
-import { isEmbeddingSweepInflight, waitForEmbeddingSweepIdle } from '../main/db/embeddingSweepGate';
+import {
+  isEmbeddingSweepInflight,
+  waitForEmbeddingSweepIdle,
+} from '@closure/storage-engine/db/embeddingSweepGate';
 import { registerClosureCraftIpc } from '../main/ipc/closureCraftIpc';
 import { testIpcHandler } from './vectorIntegration.electron';
 import { rmBestEffort } from './rmBestEffort';
-import { buildIdentityText } from '../main/db/docSummary';
+import { buildIdentityText } from '@closure/storage-engine/db/docSummary';
 
 const fixture = vi.hoisted(() => ({
   home: (process.env.CRAFT_RECONCILE_EVIDENCE ?? process.env.TEMP!) + '/collection',
@@ -240,12 +247,14 @@ async function seedChapterEntry(entryId = 'project:chapter:cancel') {
     story_decisions: [],
   };
   saveProject(projectPath, document);
-  const registration = (await import('../main/db/projectRepository')).ensureProject({
-    name: 'Cancellation source',
-    type: 'novel',
-    localFingerprint: projectPath,
-    path: projectPath,
-  });
+  const registration = (await import('@closure/storage-engine/db/projectRepository')).ensureProject(
+    {
+      name: 'Cancellation source',
+      type: 'novel',
+      localFingerprint: projectPath,
+      path: projectPath,
+    },
+  );
   const source = await vectors.captureVectorSource(registration.projectId, [
     { domain: 'chapter-file', sourceId: chapterId },
   ]);

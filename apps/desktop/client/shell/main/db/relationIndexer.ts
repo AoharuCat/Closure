@@ -16,7 +16,7 @@
  * query_relations BFS 读全边零改动（seed 可为 setting entry，closure_entry JOIN 已覆盖）。
  */
 import type Database from 'better-sqlite3';
-import { readNativeChapterProjectDocumentWithSha } from '../runtime/nativeChapterSourceReceipt';
+import { readNativeChapterProjectDocumentWithSha } from '@closure/storage-engine/fs/nativeProjectDocument';
 import {
   assetCardsSchema,
   detectConservativeRatingScope,
@@ -25,11 +25,11 @@ import {
   type RatingScope,
   type RelationshipGraph,
 } from '@closure/shared-contracts';
-import { getDb } from './index';
-import { getLogger } from '../logger';
+import { getDb } from '@closure/storage-engine/db';
+import { getLogger } from '@closure/shell-core/logger';
 import { assertRelationIndexBasisCurrent, captureRelationIndexBasis } from './relationIndexBasis';
-import { getProjectById } from './projectRepository';
-import { registeredAssetEntryId } from './registeredAssetIdentity';
+import { getProjectById } from '@closure/storage-engine/db/projectRepository';
+import { registeredAssetEntryId } from '@closure/storage-engine/db/registeredAssetIdentity';
 
 /** Existing card IDs win; only actual registered-file IDs enter the asset domain. */
 export function registeredRelationAssets(

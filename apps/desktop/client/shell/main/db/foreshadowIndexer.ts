@@ -1,13 +1,6 @@
 /**
- * Story 6.4 D3 foreshadow lifecycle 派生索引（mirror relationIndexer 物化模式）。
- *
- * 物化 project.yaml promise_registry → closure_foreshadow。promise 的 plant/resolve 在 beats
- * （promiseBeat kind=plant/payoff + sceneRef），物化时派生成 plant_ref/resolve_ref。
- *
- * status 存储态（open/fulfilled/abandoned，mirror 6.5）；派生阶段（planted/echoed/paid_off）不存
- * （消费时算，mirror 6.5 derivePromiseStage 哲学）。可 drop 重建（派生索引）。
- *
- * 范式判据（ADR-3）：物化 = 纯代码汇编（yaml → 派生索引），无 LLM/无语义裁判。
+ * Single-source bridge projecting `project.yaml:promise_registry` (with unified milestones)
+ * into `project.sqlite:project_foreshadow_items` and read-only in-memory projections.
  */
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
@@ -15,36 +8,40 @@ import path from 'node:path';
 import {
   detectConservativeRatingScope,
   doesEffectiveRatingTrackAllowAdult,
+  hasAdultPromiseMetaInText,
   hasExplicitR18Tag,
   isAdultOnlyAssetCard,
   promiseRegistrySchema,
-  shouldExcludeChapterFromTrack,
-  type EffectiveRatingTrack,
+  resolveEffectivePromiseRatingScope,
+  resolvePromiseLockedFields,
+  resolvePromiseMilestones,
+  resolvePromiseVolumeId,
   type ForeshadowFooterReminderDto,
   type ForeshadowFooterReminderIpcInput,
   type ForeshadowGanttIpcInput,
   type ForeshadowGanttProjectionDto,
   type PromiseBeat,
   type PromiseEntry,
+  type PromiseMilestone,
   type PromiseRegistry,
   type RatingScope,
   type UpsertForeshadowIpcInput,
   type UpsertForeshadowIpcResult,
 } from '@closure/shared-contracts';
-import { getDb } from './index';
-import { getLogger } from '../logger';
 import {
   isProjectSqliteDatabaseOpen,
   migrateLegacyProjectIdInProjectDb,
   openProjectSqliteDatabase,
   resolveAuthoritativeProjectId,
   resolveProjectSqlitePath,
-} from './projectDatabase';
-import { appendLedgerEvent, type LedgerActor } from './projectLedgerEvents';
+} from '@closure/storage-engine/db/projectDatabase';
+import {
+  appendLedgerEvent,
+  type LedgerActor,
+} from '@closure/storage-engine/db/projectLedgerEvents';
 import {
   FORESHADOW_KINDS,
   FORESHADOW_LOCKABLE_FIELDS,
-  listForeshadowItems,
   projectFooterForeshadowReminderFromRecords,
   projectForeshadowGanttRowsFromRecords,
   syncForeshadowProjectionFromRecords,
@@ -52,75 +49,28 @@ import {
   type ForeshadowKind,
   type ForeshadowLockableField,
   type ForeshadowStatus,
-} from '../foreshadow/foreshadowLedgerService';
-import { withProjectLock } from '../fs/projectWriteLock';
+} from '@closure/storage-engine/foreshadow/foreshadowLedgerService';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import {
   assertNotShowcaseSandboxWrite,
-  buildProjectChapterTrackMap,
   isShowcaseSandboxTarget,
-  resolveProjectEffectiveRatingTrack,
-} from '../ipc/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   hasAdultRestrictedTextContent,
   isRestrictedJsonRecord,
-} from '../ipc/toolHandlers/restrictedBlockSanitizer';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
+import { collectProjectAdultIsolationScopeCore } from './projectAdultIsolationScope';
 import { createEmptyProjectDocument, loadProject, onFieldEdited } from '../sync';
-import type { ResolvedSecurityScope } from '../security/securityAndScopeMiddleware';
+import type { ResolvedSecurityScope } from '@closure/shell-core/security/securityAndScopeMiddleware';
 
 const ADULT_ONLY_RECORD_OPTS = { stripAdultOnly: true, stripAuthorOnly: false } as const;
-
-export interface ForeshadowHit {
-  foreshadowId: string;
-  title: string;
-  summary: string;
-  status: string;
-  category: string | null;
-  importance: number;
-  entryId: string | null;
-  plantRef: string | null;
-  resolveRef: string | null;
-  deadlineEpisodeId: string | null;
-  ratingScope?: RatingScope;
-}
-
-export interface FindOpenForeshadowsOptions {
-  readonly allowAdult?: boolean;
-  readonly targetTrack?: EffectiveRatingTrack;
-  readonly projectDir?: string;
-}
-
-type ForeshadowRow = {
-  foreshadow_id: string;
-  title: string;
-  summary: string;
-  status: string;
-  category: string | null;
-  importance: number;
-  entry_id: string | null;
-  plant_ref: string | null;
-  resolve_ref: string | null;
-  deadline_episode_id: string | null;
-  rating_scope?: string | null;
-};
 
 interface AdultReferenceContext {
   readonly cardTokens: ReadonlySet<string>;
   readonly episodeOrChapterIds: ReadonlySet<string>;
   readonly sceneIds: ReadonlySet<string>;
   readonly chapterOrders: ReadonlySet<number>;
-}
-
-function ensureClosureForeshadowRatingScopeColumn(db: ReturnType<typeof getDb>): void {
-  try {
-    const cols = db.pragma('table_info(closure_foreshadow)') as { name: string }[];
-    if (cols.length > 0 && !cols.some((c) => c.name === 'rating_scope')) {
-      db.exec(
-        "ALTER TABLE closure_foreshadow ADD COLUMN rating_scope TEXT NOT NULL DEFAULT 'general'",
-      );
-    }
-  } catch {
-    // Table may not exist yet in isolated mock DBs.
-  }
+  readonly adultPromiseIds: ReadonlySet<string>;
 }
 
 function addNonEmptyLower(set: Set<string>, value: unknown): void {
@@ -133,30 +83,26 @@ function buildAdultReferenceContext(
   doc: Record<string, unknown> | null | undefined,
   projectDir?: string,
 ): AdultReferenceContext {
+  const scope = collectProjectAdultIsolationScopeCore(projectDir ?? '', doc);
   const cardTokens = new Set<string>();
-  const episodeOrChapterIds = new Set<string>();
-  const sceneIds = new Set<string>();
+  const episodeOrChapterIds = new Set<string>([...scope.adultEpisodeIds, ...scope.adultChapterIds]);
+  const sceneIds = new Set<string>(scope.adultSceneIds);
   const chapterOrders = new Set<number>();
-
-  if (projectDir && projectDir.trim()) {
-    try {
-      for (const [chId, meta] of buildProjectChapterTrackMap(path.resolve(projectDir)).entries()) {
-        if (shouldExcludeChapterFromTrack(meta, 'all_ages')) {
-          episodeOrChapterIds.add(chId);
-        }
-      }
-    } catch {
-      // ignore unreadable chapter track map
-    }
-  }
+  for (const id of scope.adultCardIds) addNonEmptyLower(cardTokens, id);
 
   if (doc && typeof doc === 'object') {
     const cards = Array.isArray(doc.asset_cards) ? doc.asset_cards : [];
     for (const rawCard of cards) {
       if (!rawCard || typeof rawCard !== 'object') continue;
       const card = rawCard as Record<string, unknown>;
-      if (!isAdultOnlyAssetCard(card) && !isRestrictedJsonRecord(card, ADULT_ONLY_RECORD_OPTS))
+      const cardId = typeof card.id === 'string' ? card.id.trim() : '';
+      if (
+        !(cardId && scope.adultCardIds.has(cardId)) &&
+        !isAdultOnlyAssetCard(card) &&
+        !isRestrictedJsonRecord(card, ADULT_ONLY_RECORD_OPTS)
+      ) {
         continue;
+      }
       addNonEmptyLower(cardTokens, card.id);
       addNonEmptyLower(cardTokens, card.name);
       const basics =
@@ -195,7 +141,10 @@ function buildAdultReferenceContext(
         epIndexById.set(id, order);
         if (typeof ep.index === 'number') epIdByIndex.set(ep.index, id);
       }
-      if (isRestrictedJsonRecord(ep, ADULT_ONLY_RECORD_OPTS)) {
+      if (
+        (id && episodeOrChapterIds.has(id)) ||
+        isRestrictedJsonRecord(ep, ADULT_ONLY_RECORD_OPTS)
+      ) {
         if (id) episodeOrChapterIds.add(id);
         chapterOrders.add(order);
       }
@@ -211,7 +160,11 @@ function buildAdultReferenceContext(
       const ch = rawCh as Record<string, unknown>;
       const chId = typeof ch.id === 'string' ? ch.id.trim() : '';
       const order =
-        typeof ch.sort_order === 'number' && ch.sort_order >= 0 ? ch.sort_order + 1 : idx + 1;
+        typeof ch.sort_order === 'number' && ch.sort_order >= 0
+          ? ch.sort_order + 1
+          : typeof ch.index === 'number' && ch.index >= 0
+            ? ch.index + 1
+            : idx + 1;
       const epRefs: string[] = [];
       if (Array.isArray(ch.episodeRefs)) {
         for (const ref of ch.episodeRefs) {
@@ -239,28 +192,15 @@ function buildAdultReferenceContext(
         }
       }
     });
-
-    const sceneGraph =
-      doc.scene_graph && typeof doc.scene_graph === 'object'
-        ? (doc.scene_graph as Record<string, unknown>)
-        : undefined;
-    const nodes = Array.isArray(sceneGraph?.nodes) ? sceneGraph.nodes : [];
-    for (const rawNode of nodes) {
-      if (!rawNode || typeof rawNode !== 'object') continue;
-      const node = rawNode as Record<string, unknown>;
-      const nodeId = typeof node.id === 'string' ? node.id.trim() : '';
-      const nodeEpId = typeof node.episodeId === 'string' ? node.episodeId.trim() : '';
-      if (
-        nodeId &&
-        ((nodeEpId && episodeOrChapterIds.has(nodeEpId)) ||
-          isRestrictedJsonRecord(node, ADULT_ONLY_RECORD_OPTS))
-      ) {
-        sceneIds.add(nodeId);
-      }
-    }
   }
 
-  return { cardTokens, episodeOrChapterIds, sceneIds, chapterOrders };
+  return {
+    cardTokens,
+    episodeOrChapterIds,
+    sceneIds,
+    chapterOrders,
+    adultPromiseIds: scope.adultPromiseIds,
+  };
 }
 
 function matchesAdultRef(
@@ -287,11 +227,13 @@ function matchesAdultCardToken(
 
 function resolvePromiseRatingScope(
   p: PromiseEntry,
+  milestones: readonly PromiseMilestone[],
   ownBeats: readonly PromiseBeat[],
   adultCtx: AdultReferenceContext,
 ): RatingScope {
+  if (adultCtx.adultPromiseIds.has(p.id)) return 'adult_only';
+  if (resolveEffectivePromiseRatingScope(p) === 'adult_only') return 'adult_only';
   const { userNotes, meta } = parseLedgerMeta(p.notes);
-  if (meta.ratingScope === 'adult_only') return 'adult_only';
   if (hasExplicitR18Tag(p.tags)) return 'adult_only';
   if (isRestrictedJsonRecord(p as unknown as Record<string, unknown>, ADULT_ONLY_RECORD_OPTS)) {
     return 'adult_only';
@@ -299,10 +241,12 @@ function resolvePromiseRatingScope(
   const combinedText = [p.title, p.summary, p.payoffExpectation, userNotes]
     .filter(Boolean)
     .join('\n');
-  if (hasAdultRestrictedTextContent(combinedText)) return 'adult_only';
+  if (hasAdultPromiseMetaInText(combinedText) || hasAdultRestrictedTextContent(combinedText)) {
+    return 'adult_only';
+  }
   if (
     detectConservativeRatingScope({
-      explicitScope: meta.ratingScope,
+      explicitScope: p.ratingScope ?? meta.ratingScope,
       title: p.title,
       tags: p.tags,
       text: [p.summary, p.payoffExpectation, userNotes].filter(Boolean).join('\n'),
@@ -331,6 +275,25 @@ function resolvePromiseRatingScope(
   ) {
     return 'adult_only';
   }
+  for (const ms of milestones) {
+    if (
+      matchesAdultRef(ms.episodeId, adultCtx) ||
+      matchesAdultRef(ms.sceneId, adultCtx) ||
+      matchesAdultRef(ms.sourceRef, adultCtx) ||
+      (typeof ms.chapterIndex === 'number' && adultCtx.chapterOrders.has(ms.chapterIndex + 1))
+    ) {
+      return 'adult_only';
+    }
+    const msText = [ms.summary, ms.sourceRef].filter(Boolean).join('\n');
+    if (
+      msText &&
+      (hasAdultPromiseMetaInText(msText) ||
+        hasAdultRestrictedTextContent(msText) ||
+        detectConservativeRatingScope({ text: msText }) === 'adult_only')
+    ) {
+      return 'adult_only';
+    }
+  }
   for (const beat of ownBeats) {
     if (matchesAdultRef(beat.episodeId, adultCtx) || matchesAdultRef(beat.sceneRef, adultCtx)) {
       return 'adult_only';
@@ -338,7 +301,8 @@ function resolvePromiseRatingScope(
     const beatText = [beat.note, beat.grounding].filter(Boolean).join('\n');
     if (
       beatText &&
-      (hasAdultRestrictedTextContent(beatText) ||
+      (hasAdultPromiseMetaInText(beatText) ||
+        hasAdultRestrictedTextContent(beatText) ||
         detectConservativeRatingScope({ text: beatText }) === 'adult_only')
     ) {
       return 'adult_only';
@@ -348,11 +312,8 @@ function resolvePromiseRatingScope(
 }
 
 /**
- * 物化 promise_registry → closure_foreshadow（全量替换 per project：删旧+插新，幂等）。
- *
- * @param registry   promise_registry creative field（promises + beats）。undefined/空 → 清空索引。
- * @param projectId  项目 scope。
- * @returns          写入的 promise 数。
+ * Sync `project.yaml:promise_registry` into `project.sqlite:project_foreshadow_items`
+ * on explicit write/save/delete/rollback paths (never writes for `00000` showcase sandbox).
  */
 export function reindexForeshadowRegistry(
   registry: PromiseRegistry | undefined,
@@ -363,156 +324,33 @@ export function reindexForeshadowRegistry(
     readonly skipProjectSqliteSync?: boolean;
   },
 ): number {
-  const db = getDb();
-  ensureClosureForeshadowRatingScopeColumn(db);
   const isShowcase = isShowcaseSandboxTarget(options?.projectDir ?? projectId);
-  const adultCtx = buildAdultReferenceContext(options?.projectDoc, options?.projectDir);
-  let written = 0;
-  if (!registry || !Array.isArray(registry.promises) || registry.promises.length === 0) {
-    db.prepare('DELETE FROM closure_foreshadow WHERE project_id = ?').run(projectId);
-  } else {
-    const beats = registry.beats ?? [];
-    const beatsByPromise = new Map<string, PromiseBeat[]>();
-    for (const b of beats) {
-      const list = beatsByPromise.get(b.promiseId) ?? [];
-      list.push(b);
-      beatsByPromise.set(b.promiseId, list);
-    }
-    db.transaction(() => {
-      db.prepare('DELETE FROM closure_foreshadow WHERE project_id = ?').run(projectId);
-      const stmt = db.prepare(`
-        INSERT INTO closure_foreshadow
-          (foreshadow_id, project_id, title, summary, status, category, importance,
-           entry_id, plant_ref, resolve_ref, deadline_episode_id, rating_scope, updated_at)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,datetime('now'))
-      `);
-      for (const p of registry.promises) {
-        const ownBeats = beatsByPromise.get(p.id) ?? [];
-        const ratingScope = resolvePromiseRatingScope(p, ownBeats, adultCtx);
-        if (isShowcase && ratingScope === 'adult_only') {
-          continue;
-        }
-        const plantRef = ownBeats.find((b) => b.kind === 'plant')?.sceneRef ?? null;
-        const resolveRef = ownBeats.find((b) => b.kind === 'payoff')?.sceneRef ?? null;
-        stmt.run(
-          p.id,
-          projectId,
-          p.title,
-          p.summary,
-          p.status,
-          p.category ?? null,
-          p.importance,
-          p.related_asset_ids[0] ?? null,
-          plantRef,
-          resolveRef,
-          p.deadlineEpisodeId ?? null,
-          ratingScope,
-        );
-        written += 1;
-      }
-    })();
+  if (!options?.projectDir || isShowcase || options.skipProjectSqliteSync) {
+    return 0;
   }
-  if (options?.projectDir && !isShowcase && !options.skipProjectSqliteSync) {
-    try {
-      const doc = options.projectDoc ?? {
-        promise_registry: registry ?? { promises: [], beats: [] },
-      };
-      const authId = resolveAuthoritativeProjectId(options.projectDir, projectId);
-      const records = projectPromiseRegistryToForeshadowRecords(
-        doc,
-        authId,
-        Date.now(),
-        options.projectDir,
-      );
-      if (
-        records.length > 0 ||
-        isProjectSqliteDatabaseOpen(options.projectDir) ||
-        existsSync(resolveProjectSqlitePath(options.projectDir))
-      ) {
-        const pDb = openProjectSqliteDatabase(options.projectDir);
-        migrateLegacyProjectIdInProjectDb(pDb, options.projectDir, authId);
-        syncForeshadowProjectionFromRecords(pDb, authId, records);
-      }
-    } catch {
-      /* Best-effort project.sqlite projection sync */
-    }
-  }
-  return written;
-}
-
-/**
- * 查 open（未回收）伏笔——供召回作种子/过滤（AC6）。
- *
- * Fail-Closed 双轨与 `00000` 沙盒守卫：默认 `allowAdult = false`，未显式授权成人轨或处于
- * `00000` 示范书沙盒时严禁返回 `adult_only` 伏笔。
- *
- * @param projectId   项目 scope。
- * @param atEpisodeId 可选：只返该 episode 相关的 open 伏笔（deadline_episode_id IS NULL OR = atEpisodeId）。
- * @param options     双轨/沙盒控制参数（省略则默认 Fail-Closed 全龄过滤）。
- * @returns           ForeshadowHit[]（importance 降序；空 = 无 open 伏笔）。
- */
-export function findOpenForeshadows(
-  projectId: string,
-  atEpisodeId?: string,
-  options?: FindOpenForeshadowsOptions,
-): ForeshadowHit[] {
-  const db = getDb();
-  ensureClosureForeshadowRatingScopeColumn(db);
-  const isShowcase = isShowcaseSandboxTarget(options?.projectDir ?? projectId);
-  const allowAdult = isShowcase
-    ? false
-    : options?.targetTrack !== undefined
-      ? doesEffectiveRatingTrackAllowAdult(options.targetTrack)
-      : options?.allowAdult !== undefined
-        ? options.allowAdult === true
-        : options?.projectDir
-          ? resolveProjectEffectiveRatingTrack(options.projectDir).allowAdult
-          : false;
   try {
-    const scopeClause = allowAdult ? '' : " AND COALESCE(rating_scope, 'general') != 'adult_only'";
-    const rows = atEpisodeId
-      ? (db
-          .prepare(
-            `SELECT * FROM closure_foreshadow WHERE project_id = ? AND status = 'open'
-             AND (deadline_episode_id IS NULL OR deadline_episode_id = ?)${scopeClause}
-             ORDER BY importance DESC`,
-          )
-          .all(projectId, atEpisodeId) as ForeshadowRow[])
-      : (db
-          .prepare(
-            `SELECT * FROM closure_foreshadow WHERE project_id = ? AND status = 'open'${scopeClause}
-             ORDER BY importance DESC`,
-          )
-          .all(projectId) as ForeshadowRow[]);
-    const filtered = allowAdult
-      ? rows
-      : rows.filter((r) => {
-          if (r.rating_scope === 'adult_only') return false;
-          if (hasAdultRestrictedTextContent(r.title) || hasAdultRestrictedTextContent(r.summary))
-            return false;
-          return (
-            detectConservativeRatingScope({ title: r.title, text: r.summary }) !== 'adult_only'
-          );
-        });
-    return filtered.map((r) => ({
-      foreshadowId: r.foreshadow_id,
-      title: r.title,
-      summary: r.summary,
-      status: r.status,
-      category: r.category,
-      importance: r.importance,
-      entryId: r.entry_id,
-      plantRef: r.plant_ref,
-      resolveRef: r.resolve_ref,
-      deadlineEpisodeId: r.deadline_episode_id,
-      ratingScope: r.rating_scope === 'adult_only' ? 'adult_only' : 'general',
-    }));
-  } catch (err) {
-    getLogger().warn(
-      { err: err instanceof Error ? err.message : String(err), projectId },
-      'findOpenForeshadows failed → empty',
+    const doc = options.projectDoc ?? {
+      promise_registry: registry ?? { promises: [], beats: [] },
+    };
+    const authId = resolveAuthoritativeProjectId(options.projectDir, projectId);
+    const records = projectPromiseRegistryToForeshadowRecords(
+      doc,
+      authId,
+      Date.now(),
+      options.projectDir,
     );
-    return [];
+    if (
+      records.length > 0 ||
+      isProjectSqliteDatabaseOpen(options.projectDir) ||
+      existsSync(resolveProjectSqlitePath(options.projectDir))
+    ) {
+      const pDb = openProjectSqliteDatabase(options.projectDir);
+      migrateLegacyProjectIdInProjectDb(pDb, options.projectDir, authId);
+      syncForeshadowProjectionFromRecords(pDb, authId, records);
+    }
+    return records.length;
+  } catch {
+    return 0;
   }
 }
 
@@ -745,9 +583,39 @@ function mapCategoryToKind(
   return 'promise';
 }
 
+function pickPreferredMilestone(
+  milestones: readonly PromiseMilestone[],
+  beat: 'plant' | 'payoff',
+): PromiseMilestone | undefined {
+  return (
+    milestones.find((m) => m.track === 'manuscript_verified' && m.beat === beat) ??
+    milestones.find((m) => m.track === 'manuscript_claimed' && m.beat === beat) ??
+    milestones.find((m) => m.track === 'planned' && m.beat === beat)
+  );
+}
+
+function resolveMilestoneChapterRef(
+  ms: PromiseMilestone | undefined,
+  maps: NarrativeOrderMaps,
+): { ref: string | null; episodeId?: string; order?: number } {
+  if (!ms) return { ref: null };
+  const ref = ms.episodeId ?? ms.sceneId ?? ms.sourceRef ?? null;
+  const episodeId =
+    ms.episodeId ?? (ms.sceneId ? maps.sceneIdToEpisodeId.get(ms.sceneId) : undefined);
+  const orderFromDoc = ref ? maps.idToOrder.get(ref) : undefined;
+  const orderFromEp = episodeId ? maps.idToOrder.get(episodeId) : undefined;
+  const order =
+    orderFromDoc ??
+    orderFromEp ??
+    (typeof ms.chapterIndex === 'number' && Number.isFinite(ms.chapterIndex)
+      ? Math.max(0, Math.floor(ms.chapterIndex)) + 1
+      : undefined);
+  return { ref, episodeId, order };
+}
+
 /**
- * Unidirectionally projects `project.yaml:promise_registry` into `ForeshadowItemRecord[]`.
- * Native `PromiseEntry` fields ALWAYS take precedence over cached metadata comments.
+ * Unidirectionally projects `project.yaml:promise_registry` (reading unified `milestones`
+ * distinguishing `planned` / `manuscript_claimed` / `manuscript_verified`) into `ForeshadowItemRecord[]`.
  */
 export function projectPromiseRegistryToForeshadowRecords(
   doc: Record<string, unknown> | null | undefined,
@@ -773,47 +641,50 @@ export function projectPromiseRegistryToForeshadowRecords(
   return registry.promises.map((p) => {
     const { meta } = parseLedgerMeta(p.notes);
     const ownBeats = beatsByPromise.get(p.id) ?? [];
-    const plantBeat = ownBeats.find((b) => b.kind === 'plant');
-    const payoffBeat = ownBeats.find((b) => b.kind === 'payoff');
-    const hasEchoBeat = ownBeats.some((b) => b.kind === 'advance' || b.kind === 'setback');
+    const milestones = resolvePromiseMilestones(registry, p.id);
+    const plantMs = pickPreferredMilestone(milestones, 'plant');
+    const payoffMs = pickPreferredMilestone(milestones, 'payoff');
+    const hasEchoMilestone = milestones.some(
+      (m) => m.beat === 'advance' || m.beat === 'twist' || m.beat === 'hint',
+    );
 
     const kind = mapCategoryToKind(p.category, meta.kind);
     let status: ForeshadowStatus;
     if (p.status === 'fulfilled') status = 'resolved';
     else if (p.status === 'abandoned') status = 'abandoned';
     else if (meta.status === 'overdue') status = 'overdue';
-    else if (hasEchoBeat || meta.status === 'echoed') status = 'echoed';
+    else if (hasEchoMilestone || meta.status === 'echoed') status = 'echoed';
     else status = 'planted';
 
     const metaPlantedEp = meta.plantedChapter
       ? resolveRefToEpisodeAndScene(maps, meta.plantedChapter).episodeId
       : undefined;
-    const plantBeatEp =
-      plantBeat?.episodeId ??
-      (plantBeat?.sceneRef ? maps.sceneIdToEpisodeId.get(plantBeat.sceneRef) : undefined);
+    const plantInfo = resolveMilestoneChapterRef(plantMs, maps);
     const plantedChapter =
-      meta.plantedChapter && plantBeatEp && metaPlantedEp === plantBeatEp
+      meta.plantedChapter && plantInfo.episodeId && metaPlantedEp === plantInfo.episodeId
         ? meta.plantedChapter
-        : (plantBeat?.episodeId ?? plantBeat?.sceneRef ?? meta.plantedChapter ?? null);
+        : (plantInfo.ref ?? meta.plantedChapter ?? null);
+
     const plantedOrderFromDoc = plantedChapter ? idToOrder.get(plantedChapter) : undefined;
     const plantedChapterOrder =
-      plantedOrderFromDoc !== undefined
-        ? plantedOrderFromDoc
-        : typeof meta.plantedChapterOrder === 'number' && Number.isFinite(meta.plantedChapterOrder)
-          ? Math.max(0, Math.floor(meta.plantedChapterOrder))
-          : 1;
+      plantedOrderFromDoc ??
+      plantInfo.order ??
+      (typeof meta.plantedChapterOrder === 'number' && Number.isFinite(meta.plantedChapterOrder)
+        ? Math.max(0, Math.floor(meta.plantedChapterOrder))
+        : 1);
 
+    const payoffInfo = resolveMilestoneChapterRef(payoffMs, maps);
     const resolvedChapter =
       status === 'resolved' || p.resolvedChapter
-        ? (p.resolvedChapter ?? payoffBeat?.episodeId ?? payoffBeat?.sceneRef ?? null)
+        ? (p.resolvedChapter ?? payoffInfo.ref ?? null)
         : null;
     const resolvedOrderFromDoc = resolvedChapter ? idToOrder.get(resolvedChapter) : undefined;
     const resolvedChapterOrder =
-      resolvedOrderFromDoc !== undefined
-        ? resolvedOrderFromDoc
-        : status === 'resolved' && typeof meta.resolvedChapterOrder === 'number'
-          ? Math.max(0, Math.floor(meta.resolvedChapterOrder))
-          : null;
+      resolvedOrderFromDoc ??
+      (status === 'resolved' || p.resolvedChapter ? (payoffInfo.order ?? null) : null) ??
+      (status === 'resolved' && typeof meta.resolvedChapterOrder === 'number'
+        ? Math.max(0, Math.floor(meta.resolvedChapterOrder))
+        : null);
 
     const deadlineOrderFromDoc = p.deadlineEpisodeId
       ? idToOrder.get(p.deadlineEpisodeId)
@@ -833,19 +704,16 @@ export function projectPromiseRegistryToForeshadowRecords(
         ? rawImp
         : Math.round(p.importance * 100);
 
-    const ratingScope: RatingScope = resolvePromiseRatingScope(p, ownBeats, adultCtx);
-    const lockedFields = Array.isArray(meta.lockedFields)
-      ? [
-          ...new Set(
-            meta.lockedFields.filter((f): f is ForeshadowLockableField => VALID_LOCKABLE.has(f)),
-          ),
-        ].sort()
-      : [];
+    const ratingScope: RatingScope = resolvePromiseRatingScope(p, milestones, ownBeats, adultCtx);
+    const lockedFields = resolvePromiseLockedFields(p)
+      .filter((f): f is ForeshadowLockableField => VALID_LOCKABLE.has(f))
+      .sort();
     const secretFromCharacters = Array.isArray(meta.secretFromCharacters)
       ? meta.secretFromCharacters.filter((s): s is string => typeof s === 'string')
       : [];
     const parsedUpdated = p.updated_at ? Date.parse(p.updated_at) : Number.NaN;
     const updatedAtMs = Number.isFinite(parsedUpdated) ? parsedUpdated : nowMs;
+    const volumeId = resolvePromiseVolumeId(p) ?? null;
 
     return {
       itemId: p.id,
@@ -862,7 +730,7 @@ export function projectPromiseRegistryToForeshadowRecords(
       secretFromCharacters,
       status,
       importance,
-      volumeId: typeof meta.volumeId === 'string' ? meta.volumeId : null,
+      volumeId,
       lockedFields,
       ratingScope,
       updatedAtMs,
@@ -870,36 +738,10 @@ export function projectPromiseRegistryToForeshadowRecords(
   });
 }
 
-function projectionSignature(records: readonly ForeshadowItemRecord[]): string {
-  return [...records]
-    .sort((a, b) => a.itemId.localeCompare(b.itemId))
-    .map((r) =>
-      [
-        r.itemId,
-        r.kind,
-        r.title,
-        r.summary,
-        r.plantedChapter ?? '',
-        r.plantedChapterOrder,
-        r.resolvedChapter ?? '',
-        r.resolvedChapterOrder ?? '',
-        r.deadlineChapterOrder ?? '',
-        r.holderCharacter ?? '',
-        r.secretFromCharacters.join(','),
-        r.status,
-        r.importance,
-        r.volumeId ?? '',
-        r.lockedFields.join(','),
-        r.ratingScope,
-      ].join('\u001f'),
-    )
-    .join('\u001e');
-}
-
 /**
- * Ensures `project.sqlite:project_foreshadow_items` matches authoritative `project.yaml:promise_registry`.
- * Returns `null` only when `project.yaml` has no `promise_registry` (legacy/isolated SQLite test fallback).
- * Never writes disk for `00000` showcase sandbox.
+ * Pure read-only in-memory projection from authoritative `project.yaml:promise_registry`.
+ * Never opens or writes SQLite; SQLite synchronization occurs exclusively in locked write/sync paths.
+ * Returns `null` only when `project.yaml` has no `promise_registry`.
  */
 export function ensureForeshadowProjectionFromProjectYaml(
   projectPath: string,
@@ -919,50 +761,12 @@ export function ensureForeshadowProjectionFromProjectYaml(
     Date.now(),
     projectPath,
   );
-  if (isShowcaseSandboxTarget(projectPath)) {
-    return { projectId, records };
-  }
-
-  try {
-    let existingRows: ForeshadowItemRecord[] = [];
-    const dbOpen = isProjectSqliteDatabaseOpen(projectPath);
-    const dbPath = resolveProjectSqlitePath(projectPath);
-    const dbExists = dbOpen || existsSync(dbPath);
-    if (dbExists) {
-      const readDb = dbOpen
-        ? openProjectSqliteDatabase(projectPath)
-        : openProjectSqliteDatabase(projectPath, { readonly: true });
-      try {
-        existingRows = listForeshadowItems(readDb, { projectId, targetTrack: 'adult_only' });
-      } catch {
-        existingRows = [];
-      } finally {
-        if (!dbOpen) {
-          try {
-            readDb.close();
-          } catch {
-            /* noop */
-          }
-        }
-      }
-    }
-    const needsSync =
-      (records.length > 0 && !dbExists) ||
-      projectionSignature(existingRows) !== projectionSignature(records);
-    if (needsSync && (records.length > 0 || dbExists)) {
-      const rwDb = openProjectSqliteDatabase(projectPath);
-      migrateLegacyProjectIdInProjectDb(rwDb, projectPath, projectId);
-      syncForeshadowProjectionFromRecords(rwDb, projectId, records);
-    }
-  } catch {
-    // Best-effort SQLite projection refresh; authoritative in-memory records still returned.
-  }
   return { projectId, records };
 }
 
 /**
  * Authoritative single-source upsert: writes `project.yaml:promise_registry` under `withProjectLock`,
- * then unidirectionally projects to `project.sqlite:project_foreshadow_items` (+ `closure_foreshadow`).
+ * then unidirectionally projects to `project.sqlite:project_foreshadow_items`.
  */
 export async function upsertForeshadowViaPromiseRegistry(
   input: UpsertForeshadowIpcInput,
@@ -1023,7 +827,8 @@ export async function upsertForeshadowViaPromiseRegistry(
         .join('\n');
       if (
         incomingText &&
-        (hasAdultRestrictedTextContent(incomingText) ||
+        (hasAdultPromiseMetaInText(incomingText) ||
+          hasAdultRestrictedTextContent(incomingText) ||
           detectConservativeRatingScope({ title: input.title, text: input.summary }) ===
             'adult_only')
       ) {
@@ -1185,6 +990,11 @@ export async function upsertForeshadowViaPromiseRegistry(
       source_type: prevEntry?.source_type ?? (actor === 'ai' ? 'agent' : 'manual'),
       related_asset_ids: prevEntry?.related_asset_ids ?? [],
       related_promise_ids: prevEntry?.related_promise_ids ?? [],
+      ratingScope: nextRecord.ratingScope,
+      ...(nextRecord.lockedFields.length > 0 ? { lockedFields: [...nextRecord.lockedFields] } : {}),
+      ...(nextRecord.volumeId ? { volumeId: nextRecord.volumeId } : {}),
+      ...(prevEntry?.customTag ? { customTag: prevEntry.customTag } : {}),
+      ...(prevEntry?.milestones ? { milestones: [...prevEntry.milestones] } : {}),
       notes: attachLedgerMeta(userNotes, {
         kind: nextRecord.kind,
         status: nextRecord.status,
@@ -1230,15 +1040,6 @@ export async function upsertForeshadowViaPromiseRegistry(
       nowIso,
     });
 
-    if (!allowAdult) {
-      const ownNextBeats = nextBeats.filter((b) => b.promiseId === itemId);
-      if (resolvePromiseRatingScope(nextEntry, ownNextBeats, adultCtx) === 'adult_only') {
-        throw new Error(
-          `cocreation-kernel: rating-track-blocked (cannot persist adult_only foreshadow on track "${scope.ratingTrack.track}")`,
-        );
-      }
-    }
-
     const nextRegistry: PromiseRegistry = {
       ...registry,
       promises: nextPromises,
@@ -1246,6 +1047,19 @@ export async function upsertForeshadowViaPromiseRegistry(
       version: (registry.version ?? 0) + 1,
       updatedBy: actor === 'ai' ? 'agent' : 'user',
     };
+
+    if (!allowAdult) {
+      const ownNextBeats = nextBeats.filter((b) => b.promiseId === itemId);
+      const nextMilestones = resolvePromiseMilestones(nextRegistry, itemId);
+      if (
+        resolvePromiseRatingScope(nextEntry, nextMilestones, ownNextBeats, adultCtx) ===
+        'adult_only'
+      ) {
+        throw new Error(
+          `cocreation-kernel: rating-track-blocked (cannot persist adult_only foreshadow on track "${scope.ratingTrack.track}")`,
+        );
+      }
+    }
 
     onFieldEdited(input.projectPath, 'promise_registry', nextRegistry, {
       source: actor === 'ai' ? 'agent' : 'user',
@@ -1283,15 +1097,6 @@ export async function upsertForeshadowViaPromiseRegistry(
       },
       createdAtMs: nowMs,
     });
-    try {
-      reindexForeshadowRegistry(nextRegistry, projectId, {
-        projectDir: input.projectPath,
-        projectDoc: savedDoc as Record<string, unknown>,
-        skipProjectSqliteSync: true,
-      });
-    } catch {
-      /* projects.db may be uninitialized in isolated tests */
-    }
 
     return {
       record: persisted as unknown as Record<string, unknown>,

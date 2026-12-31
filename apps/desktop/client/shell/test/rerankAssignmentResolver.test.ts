@@ -9,9 +9,11 @@ vi.mock('electron', () => ({
     getSelectedStorageBackend: () => 'gnome_libsecret',
   },
 }));
-vi.mock('../main/db/index', () => ({ closeDb: vi.fn() }));
-vi.mock('../main/logger', () => ({ getLogger: () => ({ warn: vi.fn(), info: vi.fn() }) }));
-import { _setModelConfigDirForTest } from '../main/ipc/configIpc';
+vi.mock('@closure/storage-engine/db', () => ({ closeDb: vi.fn() }));
+vi.mock('@closure/shell-core/logger', () => ({
+  getLogger: () => ({ warn: vi.fn(), info: vi.fn() }),
+}));
+import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
 import { createRerankAssignmentResolver } from '../main/ipc/rerankAssignmentResolver';
 
 let directory: string;

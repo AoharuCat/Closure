@@ -3,8 +3,12 @@ import { existsSync, readdirSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import type Database from 'better-sqlite3';
+import { scanAndHashDirectoryAsync, splitDerivedChunksNative } from '@closure/native-core';
 import { foldPathForDenyOrKey, isMacosSystemJunkName } from '@closure/shared-contracts';
-import type { EmbeddingRatingScope, SharedEmbeddingCache } from './sharedEmbeddingCache';
+import type {
+  EmbeddingRatingScope,
+  SharedEmbeddingCache,
+} from '@closure/storage-engine/db/sharedEmbeddingCache';
 import { materializeStoryGraphFromProjectDb } from '../graphRag/threeWayProductionBridge';
 
 export type DerivedIndexScope = 'chapters' | 'settings' | 'project' | 'all';
@@ -184,25 +188,7 @@ function sleepAbortable(ms: number, signal: AbortSignal): Promise<void> {
 }
 
 export function defaultSplitDerivedChunks(content: string): DerivedChunkInput[] {
-  const normalized = content.replace(/\r\n?/g, '\n');
-  if (!normalized.trim()) return [];
-  const chunks: DerivedChunkInput[] = [];
-  const paraRegex = /[^\n]+(?:\n(?!\n)[^\n]+)*/g;
-  let match: RegExpExecArray | null;
-  let chunkIndex = 0;
-  while ((match = paraRegex.exec(normalized)) !== null) {
-    const raw = match[0];
-    const trimmed = raw.trim();
-    if (!trimmed) continue;
-    chunks.push({
-      chunkIndex,
-      charStart: match.index,
-      charEnd: match.index + raw.length,
-      text: trimmed,
-    });
-    chunkIndex += 1;
-  }
-  return chunks;
+  return splitDerivedChunksNative(content);
 }
 
 export async function readFileTearProof(
@@ -235,6 +221,24 @@ export async function readFileTearProof(
     }
   }
   return { status: 'torn', attempts: maxAttempts };
+}
+
+export async function discoverProjectSourceFilesAsync(
+  projectDir: string,
+  scopes: ReadonlySet<DerivedIndexScope>,
+): Promise<string[]> {
+  const includeAll = scopes.has('all') || scopes.has('project');
+  const includeDirs: string[] = [];
+  if (includeAll || scopes.has('chapters')) includeDirs.push('chapters');
+  if (includeAll || scopes.has('settings')) includeDirs.push('settings');
+  if (includeDirs.length === 0) return [];
+  const scanned = await scanAndHashDirectoryAsync({
+    rootDir: projectDir,
+    includeDirs,
+    extensions: ['.md'],
+    computeSha256: false,
+  });
+  return scanned.map((entry) => toPosixRel(entry.relPath));
 }
 
 export function discoverProjectSourceFiles(

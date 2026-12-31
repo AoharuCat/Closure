@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AgentPanel } from '../src/features/agent-panel/AgentPanel';
 import { AgentHistory } from '../src/features/agent-panel/AgentHistory';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useChapterReviewStore } from '../src/shared/store/chapterReviewStore';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 全屏历史细栏（dogfood 2026-08-21）：历史钮双模行为 + 双渲染回归。
@@ -51,7 +52,7 @@ describe('AgentPanel fullscreen history rail', () => {
     // 整面历史（无细栏容器）；AgentHistory 头部自带关闭钮（F4 fluent2 迁移后
     // aria-label = agent.closePanel，en 值 "Close"——图标钮可访问名不再来自字形连字）。
     // U-501（task 09-25 W3）：头部增「显示派生子会话」开关钮后按钮非唯一——按名取 close。
-    expect(document.querySelectorAll('.agent-history').length).toBe(1);
+    await waitFor(() => expect(document.querySelectorAll('.agent-history').length).toBe(1));
     expect(document.querySelector('.agent-history-rail')).toBeNull();
     const historyHeader = document.querySelector('.agent-history-header') as HTMLElement;
     expect(within(historyHeader).getByRole('button', { name: 'Close' })).toBeInTheDocument();
@@ -61,8 +62,9 @@ describe('AgentPanel fullscreen history rail', () => {
     useAppStore.setState({ agentExpanded: true } as any);
     render(<AgentPanel />);
     await userEvent.click(panelHistoryButton());
-    const rail = document.querySelector('.agent-history-rail');
-    expect(rail).not.toBeNull();
+    await waitFor(() =>
+      expect(document.querySelector('.agent-history-rail .agent-history')).not.toBeNull(),
+    );
     // 聊天输入仍在（细栏不顶掉聊天）。
     expect(screen.getByPlaceholderText(/Ask Closure/)).toBeInTheDocument();
   });
@@ -71,14 +73,16 @@ describe('AgentPanel fullscreen history rail', () => {
     render(<AgentPanel />);
     // ① docked 点历史 → 整面视图。
     await userEvent.click(panelHistoryButton());
-    expect(document.querySelectorAll('.agent-history').length).toBe(1);
+    await waitFor(() => expect(document.querySelectorAll('.agent-history').length).toBe(1));
     // ② 展开（store 直改，绕过 toggle mock）。
     actSetExpanded(true);
     // effect 兜底：整面历史回落聊天。
     await waitForChatRestored();
     // ③ 再点历史 → 细栏开启，仍只有一个 .agent-history。
     await userEvent.click(panelHistoryButton());
-    expect(document.querySelector('.agent-history-rail')).not.toBeNull();
+    await waitFor(() =>
+      expect(document.querySelector('.agent-history-rail .agent-history')).not.toBeNull(),
+    );
     expect(document.querySelectorAll('.agent-history').length).toBe(1);
   });
 
@@ -159,7 +163,7 @@ describe('session-leave 弹窗退役（dogfood T1 Stage 3 D3）', () => {
     render(<AgentPanel />);
     await userEvent.click(panelHistoryButton());
 
-    await userEvent.click(screen.getByRole('button', { name: /Second/ }));
+    await userEvent.click(await screen.findByRole('button', { name: /Second/ }));
     // 弹窗退役负断言：无 alertdialog；切换已发生；abortAgentRun 未被调（run 留在后台）。
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(switchAgentSession).toHaveBeenCalledWith('session-2');
@@ -183,7 +187,7 @@ describe('session-leave 弹窗退役（dogfood T1 Stage 3 D3）', () => {
     render(<AgentPanel />);
     await userEvent.click(panelHistoryButton());
 
-    await userEvent.click(screen.getByRole('button', { name: /Second/ }));
+    await userEvent.click(await screen.findByRole('button', { name: /Second/ }));
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(switchAgentSession).toHaveBeenCalledWith('session-2');
   });
@@ -203,8 +207,9 @@ describe('session-leave 弹窗退役（dogfood T1 Stage 3 D3）', () => {
     render(<AgentPanel />);
     await userEvent.click(panelHistoryButton());
 
-    const badge = document.querySelector('.agent-history-badge--running');
-    expect(badge).not.toBeNull();
+    await waitFor(() =>
+      expect(document.querySelector('.agent-history-badge--running')).not.toBeNull(),
+    );
     const stopBtn = document.querySelector('.agent-history-item-stop') as HTMLButtonElement;
     expect(stopBtn).toBeTruthy();
     await userEvent.click(stopBtn);
@@ -251,8 +256,8 @@ describe('AgentHistory awaiting_answer 徽标接线（CR-09-27-fluent2-workbench
       pendingToolConfirmBySession: {},
       pendingDiffsBySession: {},
       pendingPatchBySession: {},
-      pausedReviewBySession: {},
     } as any);
+    useChapterReviewStore.setState({ pausedReviewBySession: {} });
   });
 
   afterEach(() => {
@@ -347,8 +352,10 @@ describe('R2 #14：新会话草稿行 + 列表实时刷新', () => {
     useAppStore.setState({ draftSession: true } as any);
     render(<AgentPanel />);
     await userEvent.click(panelHistoryButton());
+    await waitFor(() =>
+      expect(document.querySelector('.agent-history-item-btn--draft')).not.toBeNull(),
+    );
     const draft = document.querySelector('.agent-history-item-btn--draft') as HTMLElement;
-    expect(draft).not.toBeNull();
     expect(draft.textContent).toContain('New chat');
     // 草稿行即当前视图，不再叠加「暂无历史」空态。
     expect(document.querySelector('.agent-history-empty')).toBeNull();
@@ -357,8 +364,8 @@ describe('R2 #14：新会话草稿行 + 列表实时刷新', () => {
   it('未点过（挂载空白视图）：无草稿行，空列表显空态', async () => {
     render(<AgentPanel />);
     await userEvent.click(panelHistoryButton());
+    await waitFor(() => expect(document.querySelector('.agent-history-empty')).not.toBeNull());
     expect(document.querySelector('.agent-history-item-btn--draft')).toBeNull();
-    expect(document.querySelector('.agent-history-empty')).not.toBeNull();
   });
 
   it('run 结束（running 集合收缩）→ 刷新列表一次（实时重排/计数）', async () => {
@@ -366,6 +373,7 @@ describe('R2 #14：新会话草稿行 + 列表实时刷新', () => {
     useAppStore.setState({ agentRunStates: { 's-run': { phase: 'running' } } } as any);
     render(<AgentPanel />);
     await userEvent.click(panelHistoryButton());
+    await waitFor(() => expect(document.querySelector('.agent-history')).not.toBeNull());
     const loadAgentSessions = useAppStore.getState().loadAgentSessions as ReturnType<typeof vi.fn>;
     loadAgentSessions.mockClear(); // 面板挂载期的首次拉取不计入。
     useAppStore.setState({ agentRunStates: {} } as any);

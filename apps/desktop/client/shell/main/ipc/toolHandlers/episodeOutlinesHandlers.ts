@@ -4,21 +4,26 @@
  * select no authority; post-write failures remain possible partial effects.
  */
 import type { ToolHandler } from './types';
+import { preWriteRefusal } from './preWriteNoEffect';
 import {
   applyEpisodeActions,
   buildCascadeCleanupForEpisode,
   episodeActionSchema,
   episodeOutlinesSchema,
+  findLockedEpisodesTouchedByActions,
   projectDocumentSchema,
   readGrowthCurves,
+  resolveSceneEpisodeIds,
   scanDeleteImpactForEpisode,
   type CreativeFieldKey,
   type DeleteImpactProjectSnapshot,
   type DeleteImpactScanSummary,
+  type EpisodeAccessorInput,
   type EpisodeAction,
   type EpisodeOutline,
+  type SceneNodeAccessorInput,
 } from '@closure/shared-contracts';
-import { isProjectLockHeld, withProjectLock } from '../../fs/projectWriteLock';
+import { isProjectLockHeld, withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import {
   assertNativeChapterSourceCurrent,
   nativeChapterCreativeMutations,
@@ -30,7 +35,7 @@ import {
   applyNativeCreativeField,
   preflightAndApplyFieldPatches,
 } from './nativeCreativeFieldApply';
-import { getLogger } from '../../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import { checkCreativeFieldWriteAllowedForTrack } from './creativeFieldDualTrackGuard';
 
 type EpisodeOutlinesReadResult =
@@ -44,11 +49,7 @@ async function loadProjectDoc(projectDir: string): Promise<Record<string, unknow
   return loadProject(projectDir) as Record<string, unknown> | null;
 }
 
-/**
- * 读 episode_outlines（absent/ok/corrupt 三态，mirror readAssetCards）：`absent` = project 加载成功但
- * 无该字段（8.5 前零生产工具，字段常缺——fresh [] 是增量编辑正确基底）；`corrupt` = 字段存在但
- * schema-invalid 或整文档不可读 → 拒增量编辑（防 action:'set' overwrite）。
- */
+// 读 episode_outlines（absent/ok/corrupt 三态）。
 function parseEpisodeOutlinesField(
   projectDir: string,
   doc: Record<string, unknown> | null,
@@ -108,38 +109,30 @@ function foldIdsTop5(ids: readonly string[]): string {
   return ids.slice(0, 5).join('、') + (ids.length > 5 ? ` 等 ${ids.length} 个` : '');
 }
 
-/**
- * 扫描集 id 的入站下游引用（CR-Edge-F1，纯代码 id 集合比对零语义）：
- * scene_graph（nodes[].episodeId + presentationSpans[].episodeId）/ promise_registry（beats[].episodeId）/
- * growth_curve（turning_points[].linked_episode_ids，经 readGrowthCurves 归一——Record key 补缺形态也认）。
- * 防御性 raw 抽取（字段缺/形态坏 = 该源零引用，不牵连编辑本体）。
- */
+// 扫描被删集 id 的入站下游引用（scene_graph / promise_registry / growth_curve）。
 function collectEpisodeRemovalReferences(
   doc: Record<string, unknown> | null,
   episodeId: string,
 ): string[] {
   if (!doc) return [];
   const sources: string[] = [];
-
-  // scene_graph：场→集挂载（episodeId）+ 场↔章交汇（presentationSpans[].episodeId）。同场双引用只记一次。
   const sceneGraph = doc.scene_graph;
   if (sceneGraph && typeof sceneGraph === 'object') {
     const nodes = (sceneGraph as { nodes?: unknown }).nodes;
+    const rawEps = Array.isArray(doc.episode_outlines) ? doc.episode_outlines : [];
+    const eps: EpisodeAccessorInput[] = rawEps.flatMap((e) => {
+      const r = e as { id?: unknown; index?: unknown } | null;
+      return r && typeof r.id === 'string' && typeof r.index === 'number'
+        ? [{ id: r.id, index: r.index }]
+        : [];
+    });
     if (Array.isArray(nodes)) {
-      const sceneIds: string[] = [];
-      for (const node of nodes) {
-        if (!node || typeof node !== 'object') continue;
-        const n = node as { id?: unknown; episodeId?: unknown; presentationSpans?: unknown };
-        const nodeId = typeof n.id === 'string' ? n.id : undefined;
-        if (nodeId === undefined) continue;
-        const byEpisode = n.episodeId === episodeId;
-        const bySpan = Array.isArray(n.presentationSpans)
-          ? n.presentationSpans.some(
-              (s) => (s as { episodeId?: unknown } | null)?.episodeId === episodeId,
-            )
-          : false;
-        if (byEpisode || bySpan) sceneIds.push(nodeId);
-      }
+      const sceneIds = nodes.flatMap((node) => {
+        const n = node && typeof node === 'object' ? (node as SceneNodeAccessorInput) : null;
+        return n && typeof n.id === 'string' && resolveSceneEpisodeIds(n, eps).includes(episodeId)
+          ? [n.id]
+          : [];
+      });
       if (sceneIds.length > 0)
         sources.push(`scene_graph ${sceneIds.length} 场（${foldIdsTop5(sceneIds)}）`);
     }
@@ -189,16 +182,7 @@ function collectEpisodeRemovalReferences(
 }
 
 /**
- * 投影 Episode actions → schema-validated full array + phase_ref 存在性警告 + remove 引用警告
- * （trust-boundary 单源 helper，双路径共用；单次 loadProject 读盘三源共用）。
- *
- * - corrupt on-disk episodes（或整文档 corrupt）→ 拒。
- * - add_episode 重复 id（撞磁盘既有 / 同批重复）→ 友好报错（projector 有跳过 backstop，但 LLM 应显式
- *   得知冲突而非静默无效果）。
- * - projected schema-invalid → 拒（belt-and-suspenders，mirror assetCardsHandlers）。
- * - phase 校验：projected 全量 episode 的 phase_ref 不在 phases[].id 集合 → PhaseRefWarning（透传不拒）。
- * - remove 校验：被删集 id 的入站下游引用（scene_graph / promise_registry / growth_curve）→
- *   EpisodeRemovalWarning（透传不拒，CR-Edge-F1）。
+ * 投影 Episode actions → schema-validated full array + phase_ref/remove 警告。
  */
 async function computeProjectedEpisodes(
   projectDir: string,
@@ -247,11 +231,17 @@ async function computeProjectedEpisodes(
     };
   }
   const current = readResult.episodes; // 'absent' -> fresh []; 'ok' -> loaded episodes
+  const lockedEps = findLockedEpisodesTouchedByActions(current, actions);
+  if (lockedEps.length > 0) {
+    const names = lockedEps.map((e) => `「${e.title}」（${e.id}）`).join('、');
+    return {
+      ok: false,
+      reason: 'project-edit/episode-locked',
+      message: `集纲更新被拒 [project-edit/episode-locked]：单集 ${names} 已设为锁定（status: 'locked'），禁止 AI 修改、解锁或删除，整批操作未做任何改动。`,
+    };
+  }
 
-  // add_episode 重复 id 友好报错（mirror assetCardsHandlers add_card——projector 的跳过是不可达防御）。
-  // CR-005：判定基准 = **本批 remove 投影后的状态**（先应用同批 remove_episode 再判撞）——同批
-  // [remove e1, add e1'] 是合法原子替换序列（update_episode 恰不能改 id，替换 id 必须走 remove+add），
-  // 不应被误拒。仅当 id 在投影后仍存在（磁盘既有且本批未删）才拒。
+  // 判定基准 = 本批 remove 投影后的状态，允许同批 [remove_episode, add_episode] 替换 id。
   const removedInBatch = new Set(
     actions.filter((a) => a.op === 'remove_episode').map((a) => a.episodeId),
   );
@@ -269,8 +259,7 @@ async function computeProjectedEpisodes(
     }
   }
 
-  // 同批 add_episode id 重复 → 整批拒（CR-Blind-F3/Edge-F2，batch-atomic：第二条落 projector 会静默跳过，
-  // LLM 应显式得知冲突——truthful reason 指向 update_episode）。
+  // 同批 add_episode id 重复 → 整批拒。
   const addCounts = new Map<string, number>();
   for (const action of actions) {
     if (action.op === 'add_episode')
@@ -293,12 +282,11 @@ async function computeProjectedEpisodes(
   if (!validated.success) {
     return {
       ok: false,
-      message: `集纲更新被拒：投影后的集纲数据校验失败（${validated.error.message}）。add 须携带完整集（id + index + title 必填），update 的 patch 须合法。`,
+      message: `集纲更新被拒：投影后的集纲数据校验失败（${validated.error.message}）。add 须携带完整集（id + index + title 必填，index 从 0 开始、第 1 集为 0），update 的 patch 须合法。`,
     };
   }
 
-  // phase_ref 存在性校验（warn 透传不拒，design §3.1）。projected 全量检查——预存悬空锚每次 surfaced
-  // 直到补挂/修 typo（warn 稳定幂等，leader 可见可行动）。
+  // phase_ref 存在性校验（warn 透传不拒）。
   const phaseIds = readPhaseIdsFromDoc(doc);
   const phaseWarnings: PhaseRefWarning[] = [];
   for (const episode of validated.data) {
@@ -373,7 +361,7 @@ function summarizeEpisodeActions(actions: readonly EpisodeAction[]): string {
   return actions
     .map((a) => {
       if (a.op === 'add_episode')
-        return `+ 集 ${a.episode.id}（#${a.episode.index} ${a.episode.title}）`;
+        return `+ 集 ${a.episode.id}（第 ${a.episode.index + 1} 集，index=${a.episode.index}：${a.episode.title}）`;
       if (a.op === 'update_episode') {
         const fields = Object.keys(a.patch).join(', ') || '无字段';
         return `~ 集 ${a.episodeId}（${fields}）`;
@@ -482,12 +470,12 @@ export const episodeOutlinesUpdateHandler: ToolHandler = async (ctx) => {
 
   // P16 mirror：空 action list 友好 no-op 不产零变更 patch。
   if (actionList.length === 0) {
-    return {
-      title: 'episode_outlines_update',
-      output:
-        '集纲更新已跳过：操作列表为空。请至少提供一条操作——add_episode（episode：id + index + title 必填）/ update_episode（episodeId + patch）/ remove_episode（episodeId）。',
-      ...(autoApply ? { isError: true } : {}),
-    };
+    return preWriteRefusal(
+      'episode_outlines_update',
+      '集纲更新已跳过：操作列表为空。请至少提供一条操作——add_episode（episode：id + index + title 必填，index 从 0 开始、第 1 集为 0）/ update_episode（episodeId + patch）/ remove_episode（episodeId）。',
+      autoApply,
+      'empty-actions',
+    );
   }
 
   // Trust-boundary：逐 action parse（非法 op / 缺 id 在此拒，surfaced 给 LLM）。
@@ -496,27 +484,29 @@ export const episodeOutlinesUpdateHandler: ToolHandler = async (ctx) => {
     actions = actionList.map((a) => episodeActionSchema.parse(a));
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err);
-    return {
-      title: 'episode_outlines_update',
-      output:
-        `集纲更新被拒：操作格式无效（${reason}）。` +
-        '可用操作为 add_episode（episode：完整集，id + index + title 必填）/ update_episode（episodeId + patch）/ remove_episode（episodeId）。',
-      ...(autoApply ? { isError: true } : {}),
-    };
+    return preWriteRefusal(
+      'episode_outlines_update',
+      `集纲更新被拒：操作格式无效（${reason}）。` +
+        '可用操作为 add_episode（episode：完整集，id + index + title 必填，index 从 0 开始、第 1 集为 0）/ update_episode（episodeId + patch）/ remove_episode（episodeId）。',
+      autoApply,
+      'invalid-action-schema',
+    );
   }
 
   // P0-08: delete impact preview mode — zero writes, returns full downstream reference inventory.
   if (previewDeleteImpact) {
     const preview = await computeProjectedEpisodes(projectDir, actions, readContext);
     if (!preview.ok) {
-      return {
-        title: 'episode_outlines_update',
-        output: preview.message,
-        isError: true,
-        ...(preview.reason
-          ? { metadata: { ok: false, applied: false, reason: preview.reason } }
-          : {}),
-      };
+      return preWriteRefusal(
+        'episode_outlines_update',
+        preview.message,
+        autoApply,
+        preview.reason,
+        {
+          isError: true,
+          ...(preview.reason ? { extraMetadata: {} } : {}),
+        },
+      );
     }
     const impactText = formatEpisodeDeleteImpacts(preview.deleteImpacts);
     return {
@@ -556,30 +546,21 @@ export const episodeOutlinesUpdateHandler: ToolHandler = async (ctx) => {
               { locked?: boolean; version?: number } | undefined
             >;
             if (fieldMeta.episode_outlines?.locked) {
-              return {
-                title: 'episode_outlines_update',
-                output: '集纲自动生效被拒：episode_outlines 字段已被锁定，未写入任何字段。',
-                isError: true,
-                metadata: {
-                  ok: false,
-                  applied: false,
-                  reason: 'field-locked:episode_outlines',
-                  nativeLeafDisposition: { status: 'failed-no-effect' },
-                },
-              };
+              return preWriteRefusal(
+                'episode_outlines_update',
+                '集纲自动生效被拒：episode_outlines 字段已被锁定，未写入任何字段。',
+                true,
+                'field-locked:episode_outlines',
+              );
             }
             const result = await computeProjectedEpisodes(projectDir, actions, readContext);
             if (!result.ok) {
-              return {
-                title: 'episode_outlines_update',
-                output: result.message,
-                isError: true,
-                metadata: {
-                  ok: false,
-                  applied: false,
-                  nativeLeafDisposition: { status: 'failed-no-effect' },
-                },
-              };
+              return preWriteRefusal(
+                'episode_outlines_update',
+                result.message,
+                true,
+                result.reason,
+              );
             }
             const cascade = buildEpisodeCascadeCleanupResult(
               before,
@@ -733,7 +714,13 @@ export const episodeOutlinesUpdateHandler: ToolHandler = async (ctx) => {
     }
     return applyNativeCreativeField(ctx, 'episode_outlines_update', async () => {
       const result = await computeProjectedEpisodes(projectDir, actions, readContext);
-      if (!result.ok) return { ok: false, output: result.message };
+      if (!result.ok) {
+        return {
+          ok: false,
+          output: result.message,
+          ...(result.reason ? { reason: result.reason } : {}),
+        };
+      }
       const data =
         cascadeCleanup && result.removedEpisodeIds.length > 0
           ? buildEpisodeCascadeCleanupResult(result.doc, result.episodes, result.removedEpisodeIds)

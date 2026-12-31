@@ -1,23 +1,18 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import './source-updates.css';
-import {
-  WORKBENCH_SOURCE_UPDATE_STAGES,
-  type SourceUpdateCatalogRow,
-} from '@closure/shared-contracts';
+import { WORKBENCH_SOURCE_UPDATE_STAGES } from '@closure/shared-contracts';
 import { useAppStore } from '../../shared/store/appStore';
 import {
   canUpdateSourceRow,
-  getCatalogStageState,
   isNotApplicableStageState,
-  isStageSettled,
-} from '../../shared/store/sourceUpdatesSlice';
+  useSourceUpdatesStore,
+} from '../../shared/store/sourceUpdatesStore';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { DetailPane } from '../../shared/components/detail-pane';
 import {
   PanelBody,
   PanelEmpty,
-  PanelError,
   PanelFooter,
   PanelHeader,
   PanelLoading,
@@ -30,8 +25,6 @@ import {
   Checkbox,
   FluentIcon,
   Input,
-  MessageBar,
-  MessageBarBody,
   Select,
   Table,
   TableBody,
@@ -42,10 +35,10 @@ import {
   TableSelectionCell,
 } from '../../shared/components/fluent';
 import { CollapseMotion } from '../../shared/components/motion';
-import { Collapsible } from '../../shared/components/Collapsible';
 import { sameProjectPath } from '../../shared/store/projectRunBusy';
 import {
   ContentRatingBadge,
+  deriveEnhancedGoalState,
   EnhancedGoalStatusStrip,
   EnhancedRuntimeErrorBanner,
   findChapterSourceRating,
@@ -54,35 +47,41 @@ import {
 } from '../../shared/components/enhanced';
 import { useEnhancedGenerationRuntime } from '../../shared/hooks/useEnhancedGenerationRuntime';
 import { isSandboxShowcaseMeta } from '../tour/sandboxGuard';
+import { shouldAutoPollSourceUpdates, useSourceUpdateAutoPoll } from './useSourceUpdateAutoPoll';
 import { SourceUpdateAxisUsageSection } from './SourceUpdateAxisUsageSection';
+import {
+  getSourceUpdateRowStatus as rowStatus,
+  getUnsettledSourceUpdateStages,
+  isSourceUpdateActivelyRunning,
+  isSourceUpdateResumePending,
+} from './sourceUpdateDisplay';
+import {
+  SourceUpdateErrorNotice,
+  SourceUpdateRefLine,
+  SourceUpdateStageDetails,
+  SourceUpdateStageList,
+  SourceUpdateTaskHistorySection,
+} from './SourceUpdateDetailParts';
+import { AlertBanner, InlineNotice } from '../../shared/components/feedback';
 
 const LazyFocusedRepairSection = lazy(() =>
   import('./FocusedRepairSection').then((m) => ({ default: m.FocusedRepairSection })),
 );
 
 const stageKeys = WORKBENCH_SOURCE_UPDATE_STAGES;
-type RowStatus = 'current' | 'needs' | 'blocked';
-function rowStatus(row: SourceUpdateCatalogRow | undefined): RowStatus {
-  if (!row || row.sourceState.status !== 'current') return 'blocked';
-  const presentStates = stageKeys
-    .map((stage) => getCatalogStageState(row, stage))
-    .filter((st): st is NonNullable<typeof st> => st !== undefined);
-  if (
-    presentStates.length === 0 ||
-    presentStates.some((st) => st.status === 'unavailable' && !isNotApplicableStageState(st))
-  )
-    return 'blocked';
-  return presentStates.every((st) => isStageSettled(st)) ? 'current' : 'needs';
-}
 
 /** Both entry points reuse this projection of the same native action and source readers. */
 export function SourceUpdatesWorkspace() {
-  const state = useAppStore(
+  const appState = useAppStore(
     useShallow((s) => ({
       locale: s.resolvedLocale,
-      mode: s.sourceUpdatesMode,
       project: s.currentProject,
       chapters: s.novelChapters,
+    })),
+  );
+  const suState = useSourceUpdatesStore(
+    useShallow((s) => ({
+      mode: s.sourceUpdatesMode,
       focused: s.sourceUpdatesChapterId,
       detailOpen: s.sourceUpdatesDetailOpen,
       rows: s.sourceUpdatesRows,
@@ -102,6 +101,7 @@ export function SourceUpdatesWorkspace() {
       checked: s.sourceUpdatesCheckedAt,
     })),
   );
+  const state = { ...appState, ...suState };
   const { t } = useI18n(state.locale);
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('all');
@@ -149,13 +149,7 @@ export function SourceUpdatesWorkspace() {
     }
     return out;
   }, [state.view?.packet.selections, state.focused, persistedChapterRatings]);
-  const viewResumePending =
-    state.resume &&
-    state.view &&
-    state.resume.packetHash === state.view.packetHash &&
-    sameProjectPath(state.resume.operation.projectPath, state.view.operation.projectPath) &&
-    state.resume.operation.sessionId === state.view.operation.sessionId &&
-    state.resume.operation.originalRequestId === state.view.operation.originalRequestId;
+  const viewResumePending = isSourceUpdateResumePending(state.resume, state.view);
   const batch = state.mode === 'batch';
   const chapters = useMemo(
     () => [...state.chapters].sort((a, b) => a.sortOrder - b.sortOrder),
@@ -189,11 +183,8 @@ export function SourceUpdatesWorkspace() {
   const mixed = !checked && eligible.some((id) => state.selected.includes(id));
   const canBegin =
     state.selected.length > 0 &&
-    !state.busy &&
-    !state.pending &&
-    !state.resume &&
+    !(state.busy || state.pending || state.resume) &&
     state.selected.every((id) => canUpdateSourceRow(state.rows[id], state.stages));
-
   useEffect(() => {
     const element = document.activeElement;
     if (element instanceof HTMLElement) returnFocus.current = element;
@@ -212,7 +203,7 @@ export function SourceUpdatesWorkspace() {
     if (!projectPath) return;
     const ids: string[] = JSON.parse(visibleKey);
     if (batch && status === 'all' && ids.length)
-      void useAppStore.getState().loadSourceUpdatesRows(ids);
+      void useSourceUpdatesStore.getState().loadSourceUpdatesRows(ids);
   }, [batch, status, projectPath, projectId, visibleKey]);
   useEffect(() => {
     if (!batch || status === 'all' || !projectPath) {
@@ -224,8 +215,8 @@ export function SourceUpdatesWorkspace() {
     setScanning(true);
     void (async () => {
       for (let i = 0; i < ids.length && current; i += 32) {
-        await useAppStore.getState().loadSourceUpdatesRows(ids.slice(i, i + 32));
-        if (useAppStore.getState().sourceUpdatesError === 'readFailed') break;
+        await useSourceUpdatesStore.getState().loadSourceUpdatesRows(ids.slice(i, i + 32));
+        if (useSourceUpdatesStore.getState().sourceUpdatesError === 'readFailed') break;
       }
       if (current) setScanning(false);
     })();
@@ -235,10 +226,10 @@ export function SourceUpdatesWorkspace() {
   }, [batch, status, candidatesKey, projectPath, projectId, scanRefresh]);
   useEffect(() => {
     if (!projectPath || !state.focused || batch) return;
-    void useAppStore.getState().loadSourceUpdatesRows([state.focused]);
+    void useSourceUpdatesStore.getState().loadSourceUpdatesRows([state.focused]);
   }, [batch, projectPath, projectId, state.focused]);
   useEffect(() => {
-    if (projectPath) void useAppStore.getState().loadSourceUpdatesTasks();
+    if (projectPath) void useSourceUpdatesStore.getState().loadSourceUpdatesTasks();
   }, [projectPath, projectId]);
   useEffect(() => {
     if (operationId) setTab('task');
@@ -263,441 +254,414 @@ export function SourceUpdatesWorkspace() {
       return;
     }
     const ids: string[] = batch ? JSON.parse(visibleKey) : state.focused ? [state.focused] : [];
-    if (ids.length) void useAppStore.getState().loadSourceUpdatesRows(ids);
+    if (ids.length) void useSourceUpdatesStore.getState().loadSourceUpdatesRows(ids);
   }, [state.view, batch, status, state.focused, projectPath, projectId, visibleKey]);
   const filterChanged = (change: () => void) => {
     if (state.selected.length) setSelectionCleared(true);
-    useAppStore.getState().clearSourceUpdatesSelection();
+    useSourceUpdatesStore.getState().clearSourceUpdatesSelection();
     change();
     setPage(0);
   };
-  const refresh = () => {
-    const ids = batch ? visible.map((chapter) => chapter.id) : state.focused ? [state.focused] : [];
+  const su = useSourceUpdatesStore.getState();
+  const refresh = (alsoView: unknown = true) => {
+    const ids = batch ? visible.map((c) => c.id) : state.focused ? [state.focused] : [];
     if (batch && status !== 'all') setScanRefresh((value) => value + 1);
-    else if (ids.length) void useAppStore.getState().loadSourceUpdatesRows(ids);
-    void useAppStore.getState().loadSourceUpdatesTasks();
-    if (state.view) void useAppStore.getState().refreshSourceUpdate();
+    else if (ids.length) void su.loadSourceUpdatesRows(ids);
+    void su.loadSourceUpdatesTasks();
+    if (alsoView !== false && state.view) void su.refreshSourceUpdate();
   };
+  const reconcile = () =>
+    void su
+      .reconcileSourceUpdate()
+      .then(() => useSourceUpdatesStore.getState().sourceUpdatesError === null && refresh(false));
   const begin = (ids?: string[]) => {
     setTab('task');
-    void useAppStore.getState().beginSourceUpdate(ids);
+    void su.beginSourceUpdate(ids);
   };
-  const stageList = (item: SourceUpdateCatalogRow | undefined) => (
-    <dl className="source-updates-stages">
-      {stageKeys.map((stage) => {
-        const stageState = getCatalogStageState(item, stage);
-        const statusValue = !item
-          ? 'unavailable'
-          : isNotApplicableStageState(stageState)
-            ? 'not-applicable'
-            : (stageState?.status ?? 'unverified');
-        return (
-          <div key={stage} data-source-stage={stage}>
-            <dt>{t(`sourceUpdates.stages.${stage}`)}</dt>
-            <dd>
-              <Badge appearance="tint" color={statusValue === 'current' ? 'success' : 'subtle'}>
-                {t(`sourceUpdates.states.${statusValue}`)}
-              </Badge>
-            </dd>
-          </div>
-        );
-      })}
-    </dl>
+  const hasRunningGoal = enhancedRuntime.goals.some(
+    (entry) => deriveEnhancedGoalState(entry.goal, entry.busy).isRunning,
   );
-  const error = state.error && (
-    <PanelError
-      message={t(`sourceUpdates.errors.${state.error}`)}
-      onRetry={
-        state.pending || state.resume
-          ? () => {
-              void useAppStore.getState().checkPendingSourceUpdate();
-            }
-          : refresh
-      }
-      retryLabel={t(
-        state.pending || state.resume ? 'sourceUpdates.check' : 'sourceUpdates.refresh',
-      )}
-      retryDisabled={state.controlBusy}
+  useSourceUpdateAutoPoll({
+    active: shouldAutoPollSourceUpdates({
+      projectPath,
+      viewState: state.view?.state,
+      latestResumeState: state.view?.latestResume?.state,
+      hasRunningGoal,
+      hasRunningTask: state.tasks.some((task) => task.state === 'running'),
+      busy: state.busy,
+      error: state.error,
+    }),
+    onTick: () =>
+      Promise.allSettled([
+        su.loadSourceUpdatesTasks(),
+        state.view ? su.refreshSourceUpdate() : Promise.resolve(),
+        hasRunningGoal ? enhancedRuntime.refresh() : Promise.resolve(),
+      ]),
+  });
+  const error = (
+    <SourceUpdateErrorNotice
+      error={state.error}
+      hasPending={Boolean(state.pending || state.resume)}
+      controlBusy={state.controlBusy}
+      onRetryPending={() => void su.checkPendingSourceUpdate()}
+      onRefresh={refresh}
+      t={t}
     />
   );
+  const terminalStopped =
+    state.view?.state === 'stopped' && !state.pending && !state.resume && !hasRunningGoal;
+  const isActivelyRunning = isSourceUpdateActivelyRunning({
+    viewState: state.view?.state,
+    busy: state.busy,
+    hasRunningGoal,
+    error: state.error,
+  });
+  const viewTaskState = state.view && isActivelyRunning ? 'running' : state.view?.state;
   const detail = state.detailOpen && (
-    <DetailPane
-      open
-      onClose={() => useAppStore.getState().closeSourceUpdatesDetail()}
-      label={t('sourceUpdates.details')}
-      closeLabel={t('sourceUpdates.close')}
-      resizeLabel={t('sourceUpdates.resize')}
-      width={width}
-      onResize={(delta) => setWidth((value) => Math.max(320, Math.min(560, value + delta)))}
-      className="source-updates-detail"
-      title={
-        tab === 'task' ? t('sourceUpdates.task') : (focused?.title ?? t('sourceUpdates.details'))
-      }
-      tabs={[
-        { value: 'source', label: t('sourceUpdates.source') },
-        { value: 'task', label: t('sourceUpdates.task') },
-      ]}
-      selectedTab={tab}
-      onTabSelect={setTab}
-      tabsLabel={t('sourceUpdates.detailTabs')}
-      actions={
-        <Button appearance="subtle" size="small" onClick={refresh}>
-          {t('sourceUpdates.refresh')}
-        </Button>
-      }
-    >
-      {tab === 'source' ? (
-        <>
-          {focused ? (
-            <>
-              <p className="source-updates-identity">
-                {t('sourceUpdates.chapter', { n: focused.sortOrder + 1 })}
-              </p>
-              {(chapterRatingByChapterId.get(focused.id) ||
-                persistedChapterRatings[focused.id]) && (
-                <ContentRatingBadge
-                  rating={chapterRatingByChapterId.get(focused.id)}
-                  persistedTag={persistedChapterRatings[focused.id] ?? null}
-                  density="header"
-                  locale={state.locale}
-                />
-              )}
-              {state.loading && !row ? (
-                <PanelLoading label={t('sourceUpdates.loading')} rows={3} />
-              ) : (
-                stageList(row)
-              )}
-              {row && row.sourceState.status !== 'current' && (
-                <MessageBar intent="warning">
-                  <MessageBarBody>{t('sourceUpdates.sourceUnavailable')}</MessageBarBody>
-                </MessageBar>
-              )}
-              <p className="source-updates-note">{t('sourceUpdates.diagnosticsReadOnly')}</p>
-              <Button
-                appearance="primary"
-                disabled={
-                  !canUpdateSourceRow(row, state.stages) ||
-                  state.busy ||
-                  !!state.pending ||
-                  !!state.resume
-                }
-                onClick={() => begin([focused.id])}
-              >
-                {t('sourceUpdates.updateOne')}
-              </Button>
-              <Button
-                appearance="subtle"
-                onClick={() => useAppStore.getState().showSourceUpdates('batch', focused.id)}
-              >
-                {t('sourceUpdates.viewAll')}
-              </Button>
-              {projectPath && (
-                <Suspense fallback={null}>
-                  <LazyFocusedRepairSection
-                    projectPath={projectPath}
-                    projectId={projectId}
-                    chapterId={focused.id}
-                    isSandbox={isSandboxShowcaseMeta(state.project) || projectId === '00000'}
+    <>
+      <div
+        className="source-updates-detail-backdrop"
+        aria-hidden="true"
+        onClick={() => useSourceUpdatesStore.getState().closeSourceUpdatesDetail()}
+      />
+      <DetailPane
+        open
+        onClose={() => useSourceUpdatesStore.getState().closeSourceUpdatesDetail()}
+        label={t('sourceUpdates.details')}
+        closeLabel={t('sourceUpdates.close')}
+        resizeLabel={t('sourceUpdates.resize')}
+        width={width}
+        onResize={(delta) => setWidth((value) => Math.max(320, Math.min(560, value + delta)))}
+        className="source-updates-detail"
+        title={
+          tab === 'task' ? t('sourceUpdates.task') : (focused?.title ?? t('sourceUpdates.details'))
+        }
+        tabs={[
+          { value: 'source', label: t('sourceUpdates.source') },
+          { value: 'task', label: t('sourceUpdates.task') },
+        ]}
+        selectedTab={tab}
+        onTabSelect={setTab}
+        tabsLabel={t('sourceUpdates.detailTabs')}
+        actions={
+          <Button appearance="subtle" size="small" onClick={refresh}>
+            {t('sourceUpdates.refresh')}
+          </Button>
+        }
+      >
+        {tab === 'source' ? (
+          <>
+            {focused ? (
+              <>
+                <p className="source-updates-identity">
+                  {t('sourceUpdates.chapter', { n: focused.sortOrder + 1 })}
+                </p>
+                {(chapterRatingByChapterId.get(focused.id) ||
+                  persistedChapterRatings[focused.id]) && (
+                  <ContentRatingBadge
+                    rating={chapterRatingByChapterId.get(focused.id)}
+                    persistedTag={persistedChapterRatings[focused.id] ?? null}
+                    density="header"
                     locale={state.locale}
-                    onWorldMutated={() => {
-                      void useAppStore.getState().loadSourceUpdatesRows([focused.id]);
+                  />
+                )}
+                {state.loading && !row ? (
+                  <PanelLoading label={t('sourceUpdates.loading')} rows={3} />
+                ) : (
+                  <SourceUpdateStageList item={row} t={t} />
+                )}
+                {row && row.sourceState.status !== 'current' && (
+                  <AlertBanner intent="warning">{t('sourceUpdates.sourceUnavailable')}</AlertBanner>
+                )}
+                <p className="source-updates-note">{t('sourceUpdates.diagnosticsReadOnly')}</p>
+                <Button
+                  appearance="primary"
+                  disabled={
+                    !canUpdateSourceRow(row, state.stages) ||
+                    state.busy ||
+                    !!state.pending ||
+                    !!state.resume
+                  }
+                  onClick={() => begin([focused.id])}
+                >
+                  {t('sourceUpdates.updateOne')}
+                </Button>
+                <Button
+                  appearance="subtle"
+                  onClick={() => su.showSourceUpdates('batch', focused.id)}
+                >
+                  {t('sourceUpdates.viewAll')}
+                </Button>
+                {projectPath && (
+                  <Suspense fallback={null}>
+                    <LazyFocusedRepairSection
+                      projectPath={projectPath}
+                      projectId={projectId}
+                      chapterId={focused.id}
+                      isSandbox={isSandboxShowcaseMeta(state.project) || projectId === '00000'}
+                      locale={state.locale}
+                      onWorldMutated={() => {
+                        void useSourceUpdatesStore.getState().loadSourceUpdatesRows([focused.id]);
+                      }}
+                    />
+                  </Suspense>
+                )}
+              </>
+            ) : (
+              <PanelEmpty
+                title={t('sourceUpdates.selectSource')}
+                decorated={false}
+                iconName="document"
+              />
+            )}
+          </>
+        ) : (
+          <>
+            {state.view ? (
+              <>
+                {state.busy && (
+                  <InlineNotice
+                    intent="neutral"
+                    compact
+                    animated={false}
+                    role="status"
+                    className="source-updates-note"
+                  >
+                    {t('sourceUpdates.awaitingReceipt')}
+                  </InlineNotice>
+                )}
+                <Badge appearance="tint">{t(`sourceUpdates.taskStates.${viewTaskState}`)}</Badge>
+                <SourceUpdateRefLine
+                  labelKey="sourceUpdates.actionIdentity"
+                  rawId={state.view.operation.originalRequestId}
+                  t={t}
+                />
+                <p>{t('sourceUpdates.scopeCount', { n: state.view.packet.selections.length })}</p>
+                <ul className="source-updates-scope">
+                  {state.view.packet.selections.map((selection) => {
+                    const chapter = chapters.find((item) => item.id === selection.chapterId);
+                    return (
+                      <li key={selection.chapterId}>
+                        {chapter
+                          ? t('sourceUpdates.chapter', { n: chapter.sortOrder + 1 })
+                          : t('sourceUpdates.unmappedChapter')}
+                        <span>{chapter?.title ?? selection.chapterId}</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+                <p className="source-updates-note">{t('sourceUpdates.scopeLabelsNote')}</p>
+                {!terminalStopped && (
+                  <p className="source-updates-note">{t('sourceUpdates.actualStatus')}</p>
+                )}
+                {enhancedRuntime.status === 'error' && (
+                  <EnhancedRuntimeErrorBanner
+                    locale={state.locale}
+                    onRetry={() => {
+                      void enhancedRuntime.refresh();
                     }}
                   />
-                </Suspense>
-              )}
-            </>
-          ) : (
-            <PanelEmpty
-              title={t('sourceUpdates.selectSource')}
-              decorated={false}
-              iconName="document"
-            />
-          )}
-        </>
-      ) : (
-        <>
-          {state.view ? (
-            <>
-              {state.busy && (
-                <p role="status" className="source-updates-note">
-                  {t('sourceUpdates.awaitingReceipt')}
-                </p>
-              )}
-              <Badge appearance="tint">{t(`sourceUpdates.taskStates.${state.view.state}`)}</Badge>
-              <p className="source-updates-identity">
-                {t('sourceUpdates.actionIdentity', { id: state.view.operation.originalRequestId })}
-              </p>
-              <p>{t('sourceUpdates.scopeCount', { n: state.view.packet.selections.length })}</p>
-              <ul className="source-updates-scope">
-                {state.view.packet.selections.map((selection) => {
-                  const chapter = chapters.find((item) => item.id === selection.chapterId);
-                  return (
-                    <li key={selection.chapterId}>
-                      {chapter
-                        ? t('sourceUpdates.chapter', { n: chapter.sortOrder + 1 })
-                        : t('sourceUpdates.unmappedChapter')}
-                      <span>{chapter?.title ?? selection.chapterId}</span>
-                    </li>
-                  );
-                })}
-              </ul>
-              <p className="source-updates-note">{t('sourceUpdates.scopeLabelsNote')}</p>
-              <p className="source-updates-note">{t('sourceUpdates.actualStatus')}</p>
-              {enhancedRuntime.status === 'error' && (
-                <EnhancedRuntimeErrorBanner
-                  locale={state.locale}
-                  onRetry={() => {
-                    void enhancedRuntime.refresh();
-                  }}
-                />
-              )}
-              {enhancedRuntime.goals.length > 0 && (
-                <div className="enhanced-goal-strip-stack">
-                  {enhancedRuntime.goals.map((entry) => (
-                    <EnhancedGoalStatusStrip
-                      key={`${entry.goal.ref.operation.originalRequestId}:${entry.goal.ref.goalKey}`}
-                      entry={entry}
-                      fallbackPersistedRatings={fallbackTaskPersistedRatings}
-                      locale={state.locale}
-                    />
-                  ))}
-                </div>
-              )}
-              <div className="source-updates-actions">
-                <Button
-                  onClick={() => {
-                    void useAppStore.getState().refreshSourceUpdate();
-                  }}
-                >
-                  {t('sourceUpdates.refresh')}
-                </Button>
-                {state.view.state === 'prepared' && state.pending?.operation && (
-                  <Button
-                    appearance="primary"
-                    disabled={state.busy}
-                    onClick={() => {
-                      void useAppStore.getState().continueSourceUpdate();
-                    }}
-                  >
-                    {t('sourceUpdates.continue')}
-                  </Button>
                 )}
-                {['prepared', 'running'].includes(state.view.state) && (
-                  <Button
-                    disabled={state.controlBusy}
-                    onClick={() => {
-                      void useAppStore.getState().stopSourceUpdate();
-                    }}
-                  >
-                    {t('sourceUpdates.stop')}
-                  </Button>
+                {enhancedRuntime.goals.length > 0 && (
+                  <div className="enhanced-goal-strip-stack">
+                    {enhancedRuntime.goals.map((entry) => (
+                      <EnhancedGoalStatusStrip
+                        key={`${entry.goal.ref.operation.originalRequestId}:${entry.goal.ref.goalKey}`}
+                        entry={entry}
+                        fallbackPersistedRatings={fallbackTaskPersistedRatings}
+                        locale={state.locale}
+                      />
+                    ))}
+                  </div>
                 )}
-                {['recovery', 'blocked', 'stopped'].includes(state.view.state) && (
-                  <Button
-                    disabled={state.controlBusy}
-                    onClick={() => {
-                      void useAppStore.getState().reconcileSourceUpdate();
-                    }}
-                  >
-                    {t('sourceUpdates.check')}
+                <div className="source-updates-actions">
+                  <Button onClick={() => void su.refreshSourceUpdate()}>
+                    {t('sourceUpdates.refresh')}
                   </Button>
-                )}
-                {['recovery', 'blocked'].includes(state.view.state) &&
-                  !state.pending &&
-                  !state.resume &&
-                  state.view.latestResume?.state !== 'unfinished' && (
+                  {state.view.state === 'prepared' && state.pending?.operation && (
                     <Button
-                      disabled={state.busy || state.controlBusy}
-                      onClick={() => {
-                        void useAppStore.getState().resumeSourceUpdate();
-                      }}
+                      appearance="primary"
+                      disabled={state.busy}
+                      onClick={() => void su.continueSourceUpdate()}
                     >
-                      {t('sourceUpdates.resume')}
+                      {t('sourceUpdates.continue')}
                     </Button>
                   )}
-              </div>
-              <section
-                className="source-updates-result"
-                aria-label={t('sourceUpdates.axisUsage.title')}
-              >
-                <h3 className="source-updates-subtitle">{t('sourceUpdates.axisUsage.title')}</h3>
-                <p className="source-updates-note">{t('sourceUpdates.axisUsage.readOnly')}</p>
-                {axisUsage ? (
-                  <SourceUpdateAxisUsageSection axisUsage={axisUsage} t={t} />
-                ) : (
-                  <p role="status" className="source-updates-note">
-                    {t('sourceUpdates.axisUsage.unavailable')}
-                  </p>
-                )}
-              </section>
-              <section
-                className="source-updates-result"
-                aria-label={t('sourceUpdates.lastReceipt')}
-              >
-                <h3 className="source-updates-subtitle">{t('sourceUpdates.lastReceipt')}</h3>
-                {state.view.lastResult ? (
-                  <>
-                    {(viewResumePending || state.view.latestResume?.state === 'unfinished') && (
-                      <p role="status" className="source-updates-note">
-                        {t('sourceUpdates.previousReceipt')}
+                  {['prepared', 'running'].includes(state.view.state) && (
+                    <Button disabled={state.controlBusy} onClick={() => void su.stopSourceUpdate()}>
+                      {t('sourceUpdates.stop')}
+                    </Button>
+                  )}
+                  {!isActivelyRunning &&
+                    (['recovery', 'blocked'].includes(state.view.state) ||
+                      (state.view.state === 'stopped' && !terminalStopped)) && (
+                      <Button disabled={state.controlBusy} onClick={reconcile}>
+                        {t('sourceUpdates.check')}
+                      </Button>
+                    )}
+                  {['recovery', 'blocked'].includes(state.view.state) &&
+                    !state.pending &&
+                    !state.resume &&
+                    state.view.latestResume?.state !== 'unfinished' && (
+                      <Button
+                        disabled={state.busy || state.controlBusy}
+                        onClick={() => void su.resumeSourceUpdate()}
+                      >
+                        {t('sourceUpdates.resume')}
+                      </Button>
+                    )}
+                </div>
+                <section
+                  className="source-updates-result"
+                  aria-label={t('sourceUpdates.axisUsage.title')}
+                >
+                  <h3 className="source-updates-subtitle">{t('sourceUpdates.axisUsage.title')}</h3>
+                  <p className="source-updates-note">{t('sourceUpdates.axisUsage.readOnly')}</p>
+                  {axisUsage ? (
+                    <SourceUpdateAxisUsageSection
+                      axisUsage={axisUsage}
+                      inProgress={isActivelyRunning}
+                      t={t}
+                    />
+                  ) : (
+                    <InlineNotice
+                      intent="neutral"
+                      compact
+                      animated={false}
+                      role="status"
+                      className="source-updates-note"
+                    >
+                      {t('sourceUpdates.axisUsage.unavailable')}
+                    </InlineNotice>
+                  )}
+                </section>
+                <section
+                  className="source-updates-result"
+                  aria-label={t('sourceUpdates.lastReceipt')}
+                >
+                  <h3 className="source-updates-subtitle">{t('sourceUpdates.lastReceipt')}</h3>
+                  {state.view.lastResult ? (
+                    <>
+                      {(viewResumePending || state.view.latestResume?.state === 'unfinished') && (
+                        <InlineNotice
+                          intent="neutral"
+                          compact
+                          animated={false}
+                          role="status"
+                          className="source-updates-note"
+                        >
+                          {t('sourceUpdates.previousReceipt')}
+                        </InlineNotice>
+                      )}
+                      <SourceUpdateRefLine
+                        labelKey="sourceUpdates.receiptIdentity"
+                        rawId={state.view.lastResult.actionId}
+                        t={t}
+                      />
+                      <p className="source-updates-note">
+                        {t('sourceUpdates.historicalQualification')}
                       </p>
-                    )}
-                    <p className="source-updates-identity">
-                      {t('sourceUpdates.receiptIdentity', { id: state.view.lastResult.actionId })}
-                    </p>
-                    <p className="source-updates-note">
-                      {t('sourceUpdates.historicalQualification')}
-                    </p>
-                    <ul className="source-updates-results">
-                      {state.view.lastResult.stages.map((result) => {
-                        const chapter = chapters.find((item) => item.id === result.chapterId);
-                        return (
-                          <li key={`${result.chapterId}:${result.stage}`}>
-                            <strong>
-                              {chapter
-                                ? `${t('sourceUpdates.chapter', { n: chapter.sortOrder + 1 })} · ${chapter.title}`
-                                : `${t('sourceUpdates.unmappedChapter')} · ${result.chapterId}`}
-                            </strong>
-                            <span>{t(`sourceUpdates.stages.${result.stage}`)}</span>
-                            <div className="source-updates-actions">
-                              <Badge appearance="tint">
-                                {t(`sourceUpdates.outcomes.${result.outcome}`)}
-                              </Badge>
-                              {result.qualification && (
-                                <Badge
-                                  appearance="tint"
-                                  color={
-                                    result.qualification.status === 'current' ? 'success' : 'subtle'
-                                  }
-                                >
-                                  {t(
-                                    `sourceUpdates.states.${isNotApplicableStageState(result.qualification) ? 'not-applicable' : result.qualification.status}`,
-                                  )}
+                      <ul className="source-updates-results">
+                        {state.view.lastResult.stages.map((result) => {
+                          const chapter = chapters.find((item) => item.id === result.chapterId);
+                          return (
+                            <li key={`${result.chapterId}:${result.stage}`}>
+                              <strong>
+                                {chapter
+                                  ? `${t('sourceUpdates.chapter', { n: chapter.sortOrder + 1 })} · ${chapter.title}`
+                                  : `${t('sourceUpdates.unmappedChapter')} · ${result.chapterId}`}
+                              </strong>
+                              <span>{t(`sourceUpdates.stages.${result.stage}`)}</span>
+                              <div className="source-updates-actions">
+                                <Badge appearance="tint">
+                                  {t(`sourceUpdates.outcomes.${result.outcome}`)}
                                 </Badge>
-                              )}
-                            </div>
-                            {(result.detail || result.qualification?.detail) && (
-                              <Collapsible
-                                className="closure-disclosure"
-                                headerClassName="closure-disclosure__trigger"
-                                bodyClassName="closure-disclosure__body"
-                                chevron="start"
-                                chevronIcons={{ closed: 'chevron_right', open: 'expand_more' }}
-                                header={t('sourceUpdates.resultDetail')}
-                              >
-                                {result.detail && <p>{result.detail}</p>}
-                                {result.qualification?.detail && (
-                                  <p>{result.qualification.detail}</p>
+                                {result.qualification && (
+                                  <Badge
+                                    appearance="tint"
+                                    color={
+                                      result.qualification.status === 'current'
+                                        ? 'success'
+                                        : 'subtle'
+                                    }
+                                  >
+                                    {t(
+                                      `sourceUpdates.states.${isNotApplicableStageState(result.qualification) ? 'not-applicable' : result.qualification.status}`,
+                                    )}
+                                  </Badge>
                                 )}
-                              </Collapsible>
-                            )}
-                          </li>
-                        );
-                      })}
-                    </ul>
-                    {state.view.lastResult.stages.length === 0 && (
-                      <p>{t('sourceUpdates.noStageReceipt')}</p>
-                    )}
-                    <p className="source-updates-note">{t('sourceUpdates.absentReceipt')}</p>
-                  </>
-                ) : (
-                  <p className="source-updates-note">{t('sourceUpdates.noStageReceipt')}</p>
-                )}
-              </section>
-            </>
-          ) : state.busy ? (
-            <PanelLoading label={t('sourceUpdates.preparing')} rows={3} />
-          ) : (
-            <PanelEmpty
-              title={t('sourceUpdates.noSelectedTask')}
-              decorated={false}
-              iconName="history"
-            />
-          )}
-          {(state.pending || state.resume) && (
-            <MessageBar intent="warning">
-              <MessageBarBody>
+                              </div>
+                              <SourceUpdateStageDetails
+                                details={[result.detail, result.qualification?.detail]}
+                                t={t}
+                              />
+                            </li>
+                          );
+                        })}
+                      </ul>
+                      {state.view.lastResult.stages.length === 0 && (
+                        <p>{t('sourceUpdates.noStageReceipt')}</p>
+                      )}
+                      <p className="source-updates-note">{t('sourceUpdates.absentReceipt')}</p>
+                    </>
+                  ) : (
+                    <p className="source-updates-note">
+                      {t(
+                        isActivelyRunning
+                          ? 'sourceUpdates.awaitingReceipt'
+                          : 'sourceUpdates.noStageReceipt',
+                      )}
+                    </p>
+                  )}
+                </section>
+              </>
+            ) : state.busy ? (
+              <PanelLoading label={t('sourceUpdates.preparing')} rows={3} />
+            ) : (
+              <PanelEmpty
+                title={t('sourceUpdates.noSelectedTask')}
+                decorated={false}
+                iconName="history"
+              />
+            )}
+            {!isActivelyRunning && (state.pending || state.resume) && (
+              <AlertBanner intent="warning">
                 {t('sourceUpdates.pendingNotice')}
                 <Button
                   disabled={state.busy || state.controlBusy}
-                  onClick={() => {
-                    void useAppStore.getState().checkPendingSourceUpdate();
-                  }}
+                  onClick={() => void su.checkPendingSourceUpdate()}
                 >
                   {t('sourceUpdates.check')}
                 </Button>
                 {(!state.pending?.operation || state.resume) && (
                   <Button
                     disabled={state.busy || state.controlBusy}
-                    onClick={() => {
-                      void useAppStore.getState().resendSourceUpdate();
-                    }}
+                    onClick={() => void su.resendSourceUpdate()}
                   >
                     {t('sourceUpdates.resend')}
                   </Button>
                 )}
-              </MessageBarBody>
-            </MessageBar>
-          )}
-          <h3 className="source-updates-subtitle">{t('sourceUpdates.recent')}</h3>
-          {state.historyReadFailed && (
-            <MessageBar intent="error">
-              <MessageBarBody>
-                {t('sourceUpdates.errors.historyReadFailed')}
-                <Button
-                  appearance="subtle"
-                  size="small"
-                  onClick={() => {
-                    void useAppStore.getState().loadSourceUpdatesTasks();
-                  }}
-                >
-                  {t('sourceUpdates.refresh')}
-                </Button>
-              </MessageBarBody>
-            </MessageBar>
-          )}
-          {state.tasks.map((task) => (
-            <Button
-              key={JSON.stringify(task.operation)}
-              appearance="subtle"
-              className="source-updates-task-row"
-              onClick={() => {
+              </AlertBanner>
+            )}
+            <SourceUpdateTaskHistorySection
+              tasks={state.tasks}
+              historyReadFailed={state.historyReadFailed}
+              cursor={state.cursor}
+              previousTasks={state.previousTasks}
+              onSelectTask={(task) => {
                 setTab('task');
-                void useAppStore.getState().viewSourceUpdate(task);
+                void su.viewSourceUpdate(task);
               }}
-            >
-              <span>{t('sourceUpdates.scopeCount', { n: task.packet.selections.length })}</span>
-              <span>{t(`sourceUpdates.taskStates.${task.state}`)}</span>
-            </Button>
-          ))}
-          {(state.cursor || state.previousTasks) && (
-            <div className="source-updates-actions">
-              <Button
-                appearance="subtle"
-                size="small"
-                disabled={!state.previousTasks}
-                onClick={() => {
-                  void useAppStore.getState().loadPreviousSourceUpdatesTasks();
-                }}
-              >
-                {t('sourceUpdates.previousTasks')}
-              </Button>
-              <Button
-                appearance="subtle"
-                size="small"
-                disabled={!state.cursor}
-                onClick={() => {
-                  void useAppStore.getState().loadSourceUpdatesTasks(true);
-                }}
-              >
-                {t('sourceUpdates.moreTasks')}
-              </Button>
-            </div>
-          )}
-        </>
-      )}
-      {!batch && error}
-    </DetailPane>
+              onRefresh={() => void su.loadSourceUpdatesTasks()}
+              onPrevious={() => void su.loadPreviousSourceUpdatesTasks()}
+              onNext={() => void su.loadSourceUpdatesTasks(true)}
+              t={t}
+            />
+          </>
+        )}
+        {!batch && error}
+      </DetailPane>
+    </>
   );
   if (!batch) return detail;
   return (
@@ -711,16 +675,16 @@ export function SourceUpdatesWorkspace() {
               key: 'back',
               icon: <FluentIcon name="chevronLeft" />,
               label: t('sourceUpdates.back'),
-              onClick: () => useAppStore.getState().closeSourceUpdates(),
+              onClick: () => useSourceUpdatesStore.getState().closeSourceUpdates(),
             },
             {
               key: 'history',
               icon: <FluentIcon name="history" />,
               label: t('sourceUpdates.recent'),
               onClick: () => {
-                useAppStore.setState({ sourceUpdatesDetailOpen: true });
+                useSourceUpdatesStore.setState({ sourceUpdatesDetailOpen: true });
                 setTab('task');
-                void useAppStore.getState().loadSourceUpdatesTasks();
+                void useSourceUpdatesStore.getState().loadSourceUpdatesTasks();
               },
             },
             {
@@ -774,7 +738,7 @@ export function SourceUpdatesWorkspace() {
             appearance="subtle"
             size="small"
             disabled={!state.selected.length}
-            onClick={() => useAppStore.getState().clearSourceUpdatesSelection()}
+            onClick={() => useSourceUpdatesStore.getState().clearSourceUpdatesSelection()}
           >
             {t('sourceUpdates.clear')}
           </Button>
@@ -795,7 +759,7 @@ export function SourceUpdatesWorkspace() {
                 checked={state.stages.includes(stage)}
                 onChange={(_, data) =>
                   filterChanged(() =>
-                    useAppStore
+                    useSourceUpdatesStore
                       .getState()
                       .setSourceUpdatesStages(
                         data.checked
@@ -814,14 +778,26 @@ export function SourceUpdatesWorkspace() {
         <PanelBody className="source-updates-table-body">
           {error}
           {selectionCleared && (
-            <p className="source-updates-note" role="status">
+            <InlineNotice
+              intent="neutral"
+              compact
+              animated={false}
+              className="source-updates-note"
+              role="status"
+            >
               {t('sourceUpdates.selectionCleared')}
-            </p>
+            </InlineNotice>
           )}
           {scanning && (
-            <p className="source-updates-note" role="status">
+            <InlineNotice
+              intent="neutral"
+              compact
+              animated={false}
+              className="source-updates-note"
+              role="status"
+            >
               {t('sourceUpdates.scanning')}
-            </p>
+            </InlineNotice>
           )}
           <CollapseMotion visible={rangeOpen}>
             <div className="closure-collapsible__motion">
@@ -863,10 +839,14 @@ export function SourceUpdatesWorkspace() {
                       'aria-label': t('sourceUpdates.selectPage'),
                       disabled: eligible.length === 0,
                     }}
-                    onClick={() => useAppStore.getState().selectSourceUpdates(eligible, !checked)}
+                    onClick={() =>
+                      useSourceUpdatesStore.getState().selectSourceUpdates(eligible, !checked)
+                    }
                   />
                   <TableHeaderCell>{t('sourceUpdates.source')}</TableHeaderCell>
-                  <TableHeaderCell>{t('sourceUpdates.statusFilter')}</TableHeaderCell>
+                  <TableHeaderCell className="source-updates-status-col">
+                    {t('sourceUpdates.statusFilter')}
+                  </TableHeaderCell>
                   <TableHeaderCell>{t('sourceUpdates.remaining')}</TableHeaderCell>
                 </TableRow>
               </TableHeader>
@@ -890,7 +870,7 @@ export function SourceUpdatesWorkspace() {
                         }}
                         onClick={() => {
                           if (allowed)
-                            useAppStore
+                            useSourceUpdatesStore
                               .getState()
                               .selectSourceUpdates(
                                 [chapter.id],
@@ -904,7 +884,7 @@ export function SourceUpdatesWorkspace() {
                           className="source-updates-source-name"
                           onClick={() => {
                             setTab('source');
-                            useAppStore.getState().showSourceUpdates('batch', chapter.id);
+                            useSourceUpdatesStore.getState().showSourceUpdates('batch', chapter.id);
                           }}
                         >
                           <span>{t('sourceUpdates.chapter', { n: chapter.sortOrder + 1 })}</span>
@@ -920,18 +900,14 @@ export function SourceUpdatesWorkspace() {
                           />
                         )}
                       </TableCell>
-                      <TableCell>
+                      <TableCell className="source-updates-status-col">
                         {!item && state.loading
                           ? t('sourceUpdates.loading')
                           : t(`sourceUpdates.filters.${rowStatus(item)}`)}
                       </TableCell>
                       <TableCell>
                         {item
-                          ? stageKeys
-                              .filter((stage) => {
-                                const st = getCatalogStageState(item, stage);
-                                return st !== undefined && !isStageSettled(st);
-                              })
+                          ? getUnsettledSourceUpdateStages(item)
                               .map((stage) => t(`sourceUpdates.stages.${stage}`))
                               .join(' · ') || t('sourceUpdates.none')
                           : t('sourceUpdates.states.unverified')}

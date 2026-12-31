@@ -39,7 +39,7 @@ import {
 import {
   prepareSessionContextWithCompaction,
   preserveActiveMethodologyAcrossCompaction,
-} from '../src/runtime/workflow/skillAndCompactionRuntime';
+} from '../src/runtime/workflow/skillCompactionHelpers';
 import { buildSkillCatalog } from '../src/skill/catalog';
 import { parseSkillFile } from '../src/skill/loader';
 import { loadManifestSkill } from '../src/skill/runtime/manifestAdapter';

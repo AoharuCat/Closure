@@ -20,11 +20,11 @@ vi.mock('electron', () => ({
   },
   app: { getPath: () => `${process.cwd()}/test-tmp-user-data-local-only-wave2` },
 }));
-vi.mock('../main/ipc/configIpc', async (importOriginal) => ({
-  ...(await importOriginal<Record<string, unknown>>()),
+vi.mock('@closure/shell-core/config/modelConfigReaders', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@closure/shell-core/config/modelConfigReaders')>()),
   readModelConfigFromDisk: () => state.config,
 }));
-vi.mock('../main/sync/projectLocalOnlyPolicy', () => ({
+vi.mock('@closure/storage-engine/sync/projectLocalOnlyPolicy', () => ({
   isProjectLocalOnly: (path: string | undefined) => !!path && state.localOnlyPaths.has(path),
   isProjectIdLocalOnly: (id: string | undefined) => !!id && state.localOnlyPaths.has(id),
 }));
@@ -42,17 +42,17 @@ import {
   assertEmbeddingLoadAllowed,
   embeddingAllowedForProject,
   localOnlyVectorIds,
-} from '../main/model/embeddingLocalOnlyGuard';
-import { resolveConfiguredImageTargetStrict } from '../main/imageStudio/visualPipelineExecutionHelpers';
+} from '@closure/pi-runtime-host/model/embeddingLocalOnlyGuard';
+import { resolveConfiguredImageTargetStrict } from '@closure/media-research/imageStudio/visualPipelineExecutionHelpers';
 import {
   LocalOnlyModelBlockedError,
   ModelResolutionError,
-} from '../main/runtime/modelGateway/localOnlyPolicy';
+} from '@closure/pi-runtime-host/runtime/modelGateway/localOnlyPolicy';
 import {
   createDefaultTavernDecisionRunner,
   selectTavernNovelizeModelRef,
-} from '../main/runtime/tavernCompat/store/novelizerModelBridge';
-import { isAsrCapableApiKey } from '../main/research/media/asrTranscribe';
+} from '@closure/creative-domains/runtime/tavernCompat/store/novelizerModelBridge';
+import { isAsrCapableApiKey } from '@closure/media-research/research/media/asrTranscribe';
 import { rerankCandidates } from '../main/db/closureRerank';
 
 const LOCAL_PROJECT = 'C:/projects/local-only';

@@ -16,7 +16,7 @@ import {
   updateDeconJobStatus,
   upsertDeconJob,
   upsertDeconPassState,
-} from '../db/closure-decon';
+} from '@closure/storage-engine/db/closure-decon';
 import {
   DECON_CHARS_PER_TOKEN,
   accumulateDeconCost,
@@ -24,7 +24,7 @@ import {
   wouldExceedDeconBudget,
   type DeconCallCostDelta,
   type DeconCostUpdatePayload,
-} from './deconBudget';
+} from '@closure/creative-domains/decon/deconBudget';
 export { applyDeconCostUpdate, type DeconCallCostDelta, type DeconCostUpdatePayload };
 import { transitionDeconJob, extractMaterialId } from './deconJob';
 import {
@@ -32,15 +32,15 @@ import {
   getGlobalMaterialsRoot,
   getMaterialRow,
 } from '../db/materialIndexer';
-import { getProjectById } from '../db/projectRepository';
-import type { DeconGenerateSlot, DeconGenerateText } from './deconLlmCore';
+import { getProjectById } from '@closure/storage-engine/db/projectRepository';
+import type { DeconGenerateSlot, DeconGenerateText } from '@closure/creative-domains/decon/deconLlmCore';
 
 export {
   cancelInflightDeconPipeline,
   isDeconPipelineInflight,
   registerInflightDeconPipeline,
   type DeconPipelineHandle,
-} from './deconInflight';
+} from '@closure/creative-domains/decon/deconInflight';
 
 export function deconErrMsg(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -165,8 +165,7 @@ export function enrichDeconRunningProgressEvent(
 export type DeconRunGateStop = 'paused' | 'cancelled' | 'stale' | 'not-found' | 'invalid-status';
 
 export type DeconRunGate =
-  | { ok: true; job: DeconJob }
-  | { ok: false; stop: DeconRunGateStop; message: string };
+  { ok: true; job: DeconJob } | { ok: false; stop: DeconRunGateStop; message: string };
 
 export function loadRunningDeconJob(jobId: string): DeconRunGate {
   const job = getDeconJob(jobId);

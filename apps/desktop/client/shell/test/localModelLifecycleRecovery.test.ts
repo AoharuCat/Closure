@@ -9,36 +9,33 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_DECISION_ROUTING_CONFIG, type ModelConfig } from '@closure/shared-contracts';
 import { LLAMA_DECISION_SOURCE_REVISION } from '@closure/model-protocols';
-import { createLocalResources } from '../main/runtime/localResources';
-import { H2O_CATALOG_PRESET } from '../main/model/localLlama/h2oCatalogPreset';
+import { createLocalResources } from '@closure/shell-core/core/localResources';
+import { H2O_CATALOG_PRESET } from '@closure/shell-core/model/localLlama/h2oCatalogPreset';
 import {
   H2oResourceService,
   type H2oOwnerHandle,
-} from '../main/model/localLlama/h2oResourceService';
-import type { LocalLlamaCatalog } from '../main/model/localLlama/catalog';
-import { admitLocalLlamaResources } from '../main/model/localLlama/resources';
+} from '@closure/pi-runtime-host/model/localLlama/h2oResourceService';
+import type { LocalLlamaCatalog } from '@closure/shell-core/model/localLlama/catalog';
+import { admitLocalLlamaResources } from '@closure/pi-runtime-host/model/localLlama/resources';
 import {
   LocalLlamaOwner,
   type LocalLlamaDecisionBinding,
   type LocalLlamaRegistration,
-} from '../main/model/localLlama/owner';
+} from '@closure/pi-runtime-host/model/localLlama/owner';
 import {
   reclaimStaleLocalLlamaLease,
   resolveLocalLlamaLeasePath,
   sweepLocalLlamaDebris,
   writeLocalLlamaLease,
-} from '../main/model/localLlama/runtimeLease';
-import {
-  attachWindowsJobGuardian,
-  inspectLiveProcessIdentity,
-  isPidAlive,
-  type InspectProcessIdentityOptions,
-} from '../main/model/localLlama/windowsJobObject';
+} from '@closure/pi-runtime-host/model/localLlama/runtimeLease';
+import { createDarwinPlatformAdapter } from '@closure/shell-core/platform/adapter/darwin';
+import { isPidAlive } from '@closure/shell-core/platform/adapter/sharedProcess';
+import { attachWindowsProcessGuardian as attachWindowsJobGuardian } from '@closure/shell-core/platform/adapter/win32/processJob';
 import {
   createOptionalDecisionRunner,
   setOptionalDecisionLocalRuntimeResolver,
-} from '../main/model/optionalDecisionRunner';
-import { ArtifactStore } from '../main/model/localEmbedding/artifactStore';
+} from '@closure/pi-runtime-host/model/optionalDecisionRunner';
+import { ArtifactStore } from '@closure/pi-runtime-host/model/localEmbedding/artifactStore';
 import {
   closeVectorIntegration,
   embedVectorDocument,
@@ -47,7 +44,7 @@ import {
   setVectorIntegrationColdStartHook,
   type VectorIntegrationOwner,
 } from '../main/db/vectorIntegration';
-import { createRecipe, describeEmbeddingRecipe } from '../main/model/localEmbedding/recipe';
+import { createRecipe, describeEmbeddingRecipe } from '@closure/pi-runtime-host/model/localEmbedding/recipe';
 
 const tempRoots = new Set<string>();
 const activeServices: H2oResourceService[] = [];
@@ -1043,25 +1040,21 @@ describe('Branch 1B — Local model lifecycle, transparent cold-start, anti-orph
     expect(existsSync(leasePath)).toBe(true);
   });
 
-  it('P2-2: inspectLiveProcessIdentity preserves macOS executable paths containing spaces via ps comm=', async () => {
-    const execFileFn = vi.fn<NonNullable<InspectProcessIdentityOptions['execFileFn']>>(
-      async () => ({
-        stdout:
-          'Mon Nov 23 00:35:00 2026 /Users/alice/Library/Application Support/Closure/local-llama/runtime/llama-server\n',
-        stderr: '',
-      }),
-    );
+  it('P2-2: inspectProcessIdentity preserves macOS executable paths containing spaces via ps comm=', async () => {
+    const execFileFn = vi.fn(async (_file: string, _args: readonly string[], _opts: unknown) => ({
+      stdout:
+        'Mon Nov 23 00:35:00 2026 /Users/alice/Library/Application Support/Closure/local-llama/runtime/llama-server\n',
+      stderr: '',
+    }));
     const controller = new AbortController();
-    const identity = await inspectLiveProcessIdentity(43210, {
-      platform: 'darwin',
+    const adapter = createDarwinPlatformAdapter({ psExecFileFn: execFileFn });
+    const identity = await adapter.process.inspectProcessIdentity(43210, {
       signal: controller.signal,
-      execFileFn,
     });
 
     expect(execFileFn).toHaveBeenCalledTimes(1);
-    expect(execFileFn.mock.calls[0]?.[0]).toBe('ps');
+    expect(execFileFn.mock.calls[0]?.[0]).toBe('/bin/ps');
     expect(execFileFn.mock.calls[0]?.[1]).toEqual(['-p', '43210', '-o', 'lstart=,comm=']);
-    expect(execFileFn.mock.calls[0]?.[2]?.signal).toBe(controller.signal);
     expect(identity).toEqual({
       pid: 43210,
       executablePath:

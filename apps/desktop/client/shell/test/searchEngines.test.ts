@@ -34,7 +34,7 @@ import {
   type EngineFetchOpts,
   type EngineFetcher,
   type EngineFetchResult,
-} from '../main/research/searchEngines';
+} from '@closure/media-research/research/searchEngines';
 
 // ── Fixture helpers ──
 

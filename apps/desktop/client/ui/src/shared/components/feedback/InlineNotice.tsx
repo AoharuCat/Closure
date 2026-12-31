@@ -14,6 +14,8 @@ export interface InlineNoticeProps extends Omit<HTMLAttributes<HTMLDivElement>, 
   intent?: InlineNoticeIntent;
   /** Optional custom icon override; defaults to the semantic Fluent icon for `intent`. */
   iconName?: FluentIconName;
+  /** Optional custom leading icon element; pass `null` or `false` to omit the leading icon completely. */
+  icon?: ReactNode | null;
   /** Optional short title rendered inline before the body. */
   title?: ReactNode;
   /** Notice message body (rendered at 12px `--on-surface-variant`, never `--outline`). */
@@ -54,6 +56,7 @@ const NOTICE_SPRING: Transition = {
 export function InlineNotice({
   intent = 'info',
   iconName,
+  icon,
   title,
   children,
   action,
@@ -89,9 +92,11 @@ export function InlineNotice({
 
   const content = (
     <>
-      <span className="closure-inline-notice__icon" aria-hidden="true">
-        <FluentIcon name={iconName ?? INTENT_ICON[intent]} />
-      </span>
+      {icon === null || icon === false ? null : (
+        <span className="closure-inline-notice__icon" aria-hidden="true">
+          {icon !== undefined ? icon : <FluentIcon name={iconName ?? INTENT_ICON[intent]} />}
+        </span>
+      )}
       <div className="closure-inline-notice__body">
         {title ? <span className="closure-inline-notice__title">{title}</span> : null}
         <span className="closure-inline-notice__text">{children}</span>

@@ -488,3 +488,94 @@ describe('sceneGraphUpdateHandler autoApply (Story 7.4 — Director atomic-edit 
     expect(res.output).toContain('locked');
   });
 });
+
+describe('sceneGraphReadHandler episodeId filtering', () => {
+  const mkNode = (id: string, episodeId: string, storyTime: number, chapter: number) => ({
+    id,
+    episodeId,
+    title: id,
+    lineTags: ['main'],
+    storyTime,
+    presentationOrder: { chapter, pos: 0 },
+    role: 'normal' as const,
+  });
+  const MULTI_EP_GRAPH = {
+    version: 1,
+    updatedBy: 'user',
+    art_overrides: [],
+    lines: [{ id: 'main', name: '主线' }],
+    nodes: [
+      mkNode('sc-1', 'ep-1', 1, 0),
+      mkNode('sc-2', 'ep-2', 2, 1),
+      mkNode('sc-3', 'ep-3', 3, 2),
+    ],
+    edges: [
+      { id: 'e12', from: 'sc-1', to: 'sc-2', type: 'CAUSAL' },
+      { id: 'e23', from: 'sc-2', to: 'sc-3', type: 'SUSPENSE' },
+    ],
+  };
+
+  const wholeBookReadContext = {
+    version: 1 as const,
+    workId: 'work-1',
+    h: { kind: 'whole-book-author-plan' as const },
+    t: { kind: 'unknown' as const },
+    pov: { kind: 'author' as const },
+    presentationOrder: { orderedEpisodeIds: ['ep-1', 'ep-2', 'ep-3'] },
+  };
+
+  it('filters scenes and touching edges with summary counts when episodeId is provided', async () => {
+    vi.mocked(loadProject).mockReturnValue({ ...ABSENT_DOC, scene_graph: MULTI_EP_GRAPH } as any);
+    const res = await sceneGraphReadHandler({
+      params: { episodeId: 'ep-1' },
+      projectDir: '/proj',
+      sessionId: 's1',
+      abort: new AbortController().signal,
+      readContext: wholeBookReadContext as any,
+    });
+    const parsed = JSON.parse(res.output);
+    expect(parsed.nodes.map((n: { id: string }) => n.id)).toEqual(['sc-1']);
+    expect(parsed.edges.map((e: { id: string }) => e.id)).toEqual(['e12']);
+    expect(parsed.episodeFilter).toEqual({
+      episodeId: 'ep-1',
+      matchedScenes: 1,
+      totalScenes: 3,
+      matchedEdges: 1,
+      totalEdges: 2,
+    });
+    expect(res.metadata).toMatchObject({
+      episodeId: 'ep-1',
+      matchedSceneCount: 1,
+      totalSceneCount: 3,
+    });
+  });
+
+  it('preserves full unfiltered graph output when episodeId is omitted', async () => {
+    vi.mocked(loadProject).mockReturnValue({ ...ABSENT_DOC, scene_graph: MULTI_EP_GRAPH } as any);
+    const res = await sceneGraphReadHandler({
+      params: {},
+      projectDir: '/proj',
+      sessionId: 's1',
+      abort: new AbortController().signal,
+      readContext: wholeBookReadContext as any,
+    });
+    const parsed = JSON.parse(res.output);
+    expect(parsed.nodes).toHaveLength(3);
+    expect(parsed.edges).toHaveLength(2);
+    expect(parsed.episodeFilter).toBeUndefined();
+  });
+
+  it('filters authorPlans read by episodeId via sceneGraphEpisodeFilter helper', async () => {
+    const { buildAuthorPlanSceneRows, filterBoundedGraphByEpisode } = await import(
+      '../main/ipc/toolHandlers/sceneGraphEpisodeFilter'
+    );
+    const { graph, episodeFilter } = filterBoundedGraphByEpisode(
+      MULTI_EP_GRAPH as any,
+      'ep-2',
+      () => {},
+    );
+    const rows = buildAuthorPlanSceneRows(graph);
+    expect(rows.map((r) => r.sceneId)).toEqual(['sc-2']);
+    expect(episodeFilter).toMatchObject({ episodeId: 'ep-2', matchedScenes: 1, totalScenes: 3 });
+  });
+});

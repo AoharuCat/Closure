@@ -14,12 +14,20 @@ import {
   assertNotShowcaseSandboxWrite,
   isShowcaseSandboxReadonlyError,
   isShowcaseSandboxTarget,
-} from '../ipc/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import type { SdkNwmGenerations } from './generation';
-import { SdkNwmConfiguration, SdkNwmApplicationError } from './configuration';
-import type { SdkNwmOperationAuthority, SdkNwmRuntime, SdkNwmRuntimeOptions } from './runtime';
+import {
+  SdkNwmConfiguration,
+  SdkNwmApplicationError,
+} from '@closure/storage-engine/graphRag/configuration';
+import type {
+  EmbeddedSqliteGraphRuntime as SdkNwmRuntime,
+  EmbeddedSqliteGraphRuntimeOptions as SdkNwmRuntimeOptions,
+  SdkNwmOperationAuthority,
+} from '@closure/storage-engine/graphRag/embeddedSqliteRuntime';
 
-type Runtime = Pick<SdkNwmRuntime, 'start' | 'execute' | 'close' | 'status'>;
+type Runtime = Pick<SdkNwmRuntime, 'start' | 'execute' | 'close' | 'status'> &
+  Partial<Pick<SdkNwmRuntime, 'pruneGraphs'>>;
 
 export interface SdkNwmProject {
   readonly projectId: string;
@@ -44,7 +52,7 @@ export interface SdkNwmApplicationOptions {
   createGenerations(input: {
     projectId: string;
     leaseOwnerId: string;
-    runtime: Pick<SdkNwmRuntime, 'execute'>;
+    runtime: Pick<SdkNwmRuntime, 'execute'> & Partial<Pick<SdkNwmRuntime, 'pruneGraphs'>>;
   }): SdkNwmGenerations;
   readActiveGeneration?: (projectId: string) => SdkNwmActiveGenerationSummary | null;
   onProjectReady?: (projectId: string) => void;
@@ -149,39 +157,35 @@ export class SdkNwmApplication {
     if (this.closing) throw new SdkNwmApplicationError('closing');
   }
 
-  /** Automatically enters 'ready' when a project is open and an embedding model is available,
-   * unless disabled or explicitly stopped by the user. Never calls the embedding model. */
+  private notifyProjectReady(projectId: string): void {
+    try {
+      this.options.onProjectReady?.(projectId);
+    } catch (err) {
+      void err;
+    }
+  }
+
   async ensureProjectReady(projectId: string): Promise<void> {
     if (this.closing || isShowcaseSandboxTarget({ projectId })) return;
     try {
       await this.serial(async () => {
-        if (this.closing) return;
-        const cfg = this.options.configuration.read();
-        if (!cfg.enabled) return;
+        if (this.closing || !this.options.configuration.read().enabled) return;
         const existing = this.projects.get(projectId);
         if (existing?.explicitlyStopped) return;
-        if (existing && existing.phase === 'ready' && existing.runtime.status.state === 'ready') {
+        if (existing?.phase === 'ready' && existing.runtime.status.state === 'ready') {
           try {
             existing.project.assertCurrent();
-            try {
-              this.options.onProjectReady?.(projectId);
-            } catch {
-              // Best-effort non-blocking cold-start notification.
-            }
+            this.notifyProjectReady(projectId);
             return;
           } catch {
             await this.retire(existing, false);
           }
         }
         await this.startProject(projectId, true);
-        try {
-          this.options.onProjectReady?.(projectId);
-        } catch {
-          // Best-effort non-blocking cold-start notification.
-        }
+        this.notifyProjectReady(projectId);
       });
-    } catch {
-      // Best-effort auto-ready (e.g. embedding not yet loaded); explicit commands report errors.
+    } catch (err) {
+      void err;
     }
   }
 
@@ -275,15 +279,22 @@ export class SdkNwmApplication {
     if (!configuration.enabled) throw new SdkNwmApplicationError('disabled');
 
     const previous = this.projects.get(projectId);
-    if (previous?.phase === 'stopped' && !explicit) {
+    if (previous?.phase === 'stopped' && previous.explicitlyStopped && !explicit)
       throw new SdkNwmApplicationError('runtime-not-started');
-    }
     if (previous && previous.phase !== 'stopped') {
-      if (previous.phase === 'failed' || previous.runtime.status.state === 'failed') {
+      if (previous.phase === 'failed' || previous.runtime.status.state === 'failed')
         throw new SdkNwmApplicationError('runtime-failed');
+      const liveOwner = this.options.publishedEmbeddingOwner();
+      if (
+        !previous.explicitlyStopped &&
+        liveOwner &&
+        (previous.embeddingOwner !== liveOwner || previous.stopping.signal.aborted)
+      ) {
+        await this.retire(previous, false);
+      } else {
+        previous.project.assertCurrent();
+        return previous;
       }
-      previous.project.assertCurrent();
-      return previous;
     }
 
     const embeddingOwner = this.options.publishedEmbeddingOwner();
@@ -312,17 +323,15 @@ export class SdkNwmApplication {
       if (
         this.projects.get(projectId) !== owner ||
         this.options.configuration.read().revision !== configuration.revision
-      ) {
+      )
         throw new SdkNwmApplicationError('configuration-changed');
-      }
       if (
         this.options.publishedEmbeddingOwner() !== embeddingOwner ||
         embeddingOwner.provider !== provider ||
         embeddingOwner.selectionRevision !== embedding.selectionRevision ||
         provider.descriptor.recipeId !== embedding.recipeId
-      ) {
+      )
         throw new SdkNwmApplicationError('embedding-changed');
-      }
       try {
         embeddingOwner.assertCurrent();
       } catch {
@@ -366,15 +375,19 @@ export class SdkNwmApplication {
         },
       });
       assertCurrent();
+      const wasConnected = owner.connected;
       owner.connected = true;
-      this.publish();
+      if (!wasConnected || command.method === 'build' || command.method === 'drop') this.publish();
       return result;
     };
 
     const generations = this.options.createGenerations({
       projectId,
       leaseOwnerId: randomUUID(),
-      runtime: { execute },
+      runtime: {
+        execute,
+        ...(runtime.pruneGraphs ? { pruneGraphs: (names) => runtime.pruneGraphs!(names) } : {}),
+      },
     });
 
     const owner: ProjectOwner = {
@@ -447,19 +460,12 @@ export class SdkNwmApplication {
     owner.phase = 'stopping';
     this.publish();
     owner.retirement = (async () => {
-      const errors: unknown[] = [];
-      try {
-        await owner.project.generations.close();
-      } catch (error) {
-        errors.push(error);
-      }
-      try {
-        await owner.runtime.close();
-      } catch (error) {
-        errors.push(error);
-      }
+      const ok = () => false,
+        fail = () => true;
+      const gFailed = await owner.project.generations.close().then(ok, fail);
+      const rFailed = await owner.runtime.close().then(ok, fail);
       await Promise.allSettled([...owner.work]);
-      if (errors.length) {
+      if (gFailed || rFailed) {
         owner.phase = 'failed';
         owner.errorCode = 'shutdown-failed';
         this.publish();
@@ -483,11 +489,9 @@ export class SdkNwmApplication {
 
   stopAdmission(): void {
     this.closing = true;
-    for (const owner of this.projects.values()) {
+    for (const owner of this.projects.values())
       owner.stopping.abort(new SdkNwmApplicationError('closing'));
-    }
   }
-
   close(): Promise<void> {
     if (this.shutdown) return this.shutdown;
     this.stopAdmission();

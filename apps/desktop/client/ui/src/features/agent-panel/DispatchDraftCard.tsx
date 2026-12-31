@@ -1,4 +1,5 @@
-import { useMemo } from 'react';
+import './agent-chain-review.css';
+import { useMemo, useState } from 'react';
 import { useAppStore } from '../../shared/store/appStore';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { Collapsible } from '../../shared/components/Collapsible';
@@ -6,6 +7,7 @@ import { toolPresentation, toolLabel } from './toolMeta';
 import { renderMarkdown } from './markdown';
 // F4（fluent2 §5）：Material 字形 → Fluent SVG 的域内翻译层（图标单源）。
 import { AgentFluentIcon } from './fluentAgentIcons';
+import { Button } from '../../shared/components/fluent';
 
 type ToolResultLike = { toolId?: string; toolName?: string; output?: string; metadata?: unknown };
 
@@ -32,12 +34,52 @@ export function dispatchDraftBadgeKey(result: ToolResultLike): string | null {
   return (result.metadata as { ok?: unknown }).ok === true ? badgeKey : null;
 }
 
+const DRAFT_AUTO_COLLAPSE_CHARS = 4_000;
+const DRAFT_RAW_STRUCTURED_BLOCK_CHARS = 1_200;
+const DRAFT_PREVIEW_CHARS = 4_000;
+const STRUCTURED_FENCE_OPEN_RE = /```(?:ya?ml|json)\b[^\r\n]*/gi;
+
+function hasLargeRawStructuredBlock(text: string): boolean {
+  STRUCTURED_FENCE_OPEN_RE.lastIndex = 0;
+  let match = STRUCTURED_FENCE_OPEN_RE.exec(text);
+  while (match !== null) {
+    const bodyStart = match.index + match[0].length;
+    const closeIdx = text.indexOf('```', bodyStart);
+    const bodyEnd = closeIdx >= 0 ? closeIdx : text.length;
+    if (bodyEnd - bodyStart >= DRAFT_RAW_STRUCTURED_BLOCK_CHARS) return true;
+    if (closeIdx < 0) break;
+    STRUCTURED_FENCE_OPEN_RE.lastIndex = closeIdx + 3;
+    match = STRUCTURED_FENCE_OPEN_RE.exec(text);
+  }
+  return false;
+}
+
+function isOversizedOrRawStructuredDraft(text: string): boolean {
+  return text.length > DRAFT_AUTO_COLLAPSE_CHARS || hasLargeRawStructuredBlock(text);
+}
+
+function buildDraftPreview(text: string, maxChars: number): string {
+  const sliced = text.slice(0, maxChars);
+  let fenceCount = 0;
+  let searchFrom = 0;
+  while (true) {
+    const idx = sliced.indexOf('```', searchFrom);
+    if (idx < 0) break;
+    fenceCount += 1;
+    searchFrom = idx + 3;
+  }
+  return fenceCount % 2 === 1 ? `${sliced}\n\`\`\`` : sliced;
+}
+
+function formatDraftSizeLabel(charCount: number): string {
+  if (charCount < 1_000) return `${charCount}`;
+  const kb = charCount / 1_024;
+  return `${kb >= 10 ? Math.round(kb) : kb.toFixed(1)} KB`;
+}
+
 /**
- * 子代理产出卡：**默认展开**（Collapsible defaultOpen，用户可收起）+ header = toolMeta
- * icon + 既有 toolLabel + 产出类型徽标；body = renderMarkdown(output)（DOMPurify 安全
- * 先例同 renderMarkdown）+ max-height 内滚。视觉上比工具卡更「产出物」——accent 左缘条
- * （mirror .agent-reasoning::before 的做法，但语义是交付物，取实色 accent 同
- * .agent-batch-group 先例）。
+ * 子代理产出卡：常规草案默认展开；超长内容（>4,000 字符）或大段原始 YAML/JSON 结构块
+ * 默认折叠且不在折叠态同步执行 Markdown 解析，展开后也先渲染安全预览并提供“展开全文”。
  */
 export function DispatchDraftCard({
   result,
@@ -54,11 +96,24 @@ export function DispatchDraftCard({
   const { icon } = toolPresentation(toolId);
   const label = toolLabel(toolId, t);
   const badgeKey = dispatchDraftBadgeKey(result) ?? 'agent.draftBadgeOutline';
-  const html = useMemo(() => renderMarkdown(result.output ?? ''), [result.output]);
+  const rawOutput = result.output ?? '';
+  const isLargeDraft = useMemo(() => isOversizedOrRawStructuredDraft(rawOutput), [rawOutput]);
+  const [open, setOpen] = useState(defaultOpen && !isLargeDraft);
+  const [showFull, setShowFull] = useState(false);
+  const isTruncatable = rawOutput.length > DRAFT_PREVIEW_CHARS;
+  const renderedSource = useMemo(
+    () =>
+      isTruncatable && !showFull ? buildDraftPreview(rawOutput, DRAFT_PREVIEW_CHARS) : rawOutput,
+    [isTruncatable, rawOutput, showFull],
+  );
+  // Only run synchronous Markdown + DOMPurify when the card is actually expanded.
+  const html = useMemo(() => (open ? renderMarkdown(renderedSource) : ''), [open, renderedSource]);
 
   return (
     <Collapsible
-      defaultOpen={defaultOpen}
+      open={open}
+      onToggle={setOpen}
+      motion={!isLargeDraft}
       className="agent-card agent-dispatch-draft"
       headerClassName="agent-dispatch-draft-header"
       bodyClassName="agent-dispatch-draft-body"
@@ -71,6 +126,14 @@ export function DispatchDraftCard({
           <AgentFluentIcon name={icon} className="agent-dispatch-draft-icon" />
           <span className="agent-dispatch-draft-name">{label}</span>
           <span className="agent-dispatch-draft-badge">{t(badgeKey)}</span>
+          {isLargeDraft && (
+            <span
+              className="agent-dispatch-draft-badge"
+              style={{ opacity: 0.72, fontVariantNumeric: 'tabular-nums' }}
+            >
+              {formatDraftSizeLabel(rawOutput.length)}
+            </span>
+          )}
         </>
       }
     >
@@ -78,18 +141,33 @@ export function DispatchDraftCard({
         className="agent-dispatch-draft-md agent-msg-md"
         dangerouslySetInnerHTML={{ __html: html }}
       />
-      {/* ── D1（批次 D）：dispatch_story_planner 类草案卡 footer 跳转。**不带
-          outlineFocusTarget 焦点**——草案期结构可能还没落（落盘位在 patch 审查，
-          草案只是可读文档），带焦点会跳到一个不存在的新增卷锚点。── */}
-      {toolId === 'dispatch_story_planner' && (
+      {(isTruncatable || toolId === 'dispatch_story_planner') && (
         <div className="agent-dispatch-draft-footer">
-          <button
-            type="button"
-            className="agent-dispatch-draft-jump"
-            onClick={() => setActivePage('outline')}
-          >
-            {t('agent.patchGoToOutline')}
-          </button>
+          {isTruncatable && (
+            <Button
+              appearance="transparent"
+              size="small"
+              type="button"
+              className="agent-dispatch-draft-expand"
+              onClick={() => setShowFull((prev) => !prev)}
+            >
+              {t(showFull ? 'agent.batchReportCollapse' : 'agent.batchReportExpandFull')}
+            </Button>
+          )}
+          {/* ── D1（批次 D）：dispatch_story_planner 类草案卡 footer 跳转。**不带
+              outlineFocusTarget 焦点**——草案期结构可能还没落（落盘位在 patch 审查，
+              草案只是可读文档），带焦点会跳到一个不存在的新增卷锚点。── */}
+          {toolId === 'dispatch_story_planner' && (
+            <Button
+              appearance="transparent"
+              size="small"
+              type="button"
+              className="agent-dispatch-draft-jump"
+              onClick={() => setActivePage('outline')}
+            >
+              {t('agent.patchGoToOutline')}
+            </Button>
+          )}
         </div>
       )}
     </Collapsible>

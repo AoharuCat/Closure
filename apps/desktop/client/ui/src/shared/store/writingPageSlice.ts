@@ -27,8 +27,10 @@ import type { StateCreator } from 'zustand';
 import { registerProjectReset } from './resetRegistry';
 import type { ActivePage } from './types';
 import type { MainView } from './panelsSlice';
-import type { SourceRef } from '@closure/shared-contracts';
+import type { ChapterCheckpointProfile, SourceRef } from '@closure/shared-contracts';
 import type { IncompleteChapterOutput } from '@closure/shared-contracts/contracts/chapter-review-presentation';
+
+export type { ChapterCheckpointProfile };
 
 /** Detached renderer selection, never a source witness or execution grant. */
 export type ManuscriptInspectionTarget = {
@@ -79,6 +81,9 @@ export type WritingPagePhase = 'run' | 'review';
 /** W11a：主区分段视图（manuscript=页内稿件编辑 / run=写作运行——相位区）。 */
 export type WritingPageView = 'manuscript' | 'run';
 
+/** Wave #28-B：右导演工作台三叶签（纯内存态，不写 localStorage）。 */
+export type DirectorWorkbenchTab = 'live' | 'reference' | 'postwrite';
+
 export type WritingPageSlice = {
   manuscriptInspection: ManuscriptInspectionSelection | null;
   savedManuscriptReturn: SavedManuscriptReturn | null;
@@ -102,6 +107,39 @@ export type WritingPageSlice = {
   setWritingView: (view: WritingPageView) => void;
   /** W11a：选中章并切到稿件视图（稿件加载由 openWriting 负责）。 */
   selectWritingChapter: (chapterId: string) => void;
+  /** Single-source launcher dialog for native `start_batch` flow. */
+  batchWritingDialogOpen: boolean;
+  setBatchWritingDialogOpen: (open: boolean) => void;
+  /** Wave #28-B：无损专注模式（A）——仅作用于派生态，永不改写持久化面板偏好。 */
+  writingFocusMode: boolean;
+  setWritingFocusMode: (enabled: boolean) => void;
+  toggleWritingFocusMode: () => void;
+  /** 专注期内按 Ctrl+Shift+A 或点 WorkbenchRail 临时展开工作台（null = 跟随专注模式收起）。 */
+  focusModeWorkbenchOverride: boolean | null;
+  setFocusModeWorkbenchOverride: (override: boolean | null) => void;
+  /** 导演工作台当前叶签。 */
+  directorTab: DirectorWorkbenchTab;
+  setDirectorTab: (tab: DirectorWorkbenchTab) => void;
+  /** 用户显式开关偏好（与容器宽度 autoParked 正交）。 */
+  directorUserOpen: boolean;
+  setDirectorUserOpen: (open: boolean) => void;
+  chaptersUserOpen: boolean;
+  setChaptersUserOpen: (open: boolean) => void;
+  /** Tier 1 / Tier 2 浮层导演台显隐态。 */
+  directorOverlayOpen: boolean;
+  setDirectorOverlayOpen: (open: boolean) => void;
+  /** Tier 1 / 自动泊停时的左侧章节栏浮层显隐态（与 chaptersUserOpen 正交）。 */
+  chaptersOverlayOpen: boolean;
+  setChaptersOverlayOpen: (open: boolean) => void;
+  /** Tier 1 互斥：展开导演台浮层时临时折叠全局工作台至 WorkbenchRail（不写持久化偏好）。 */
+  tier1WorkbenchYielded: boolean;
+  setTier1WorkbenchYielded: (yielded: boolean) => void;
+  /** 导演台 36px 聚焦条触发全局工作台输入框聚焦的单调序号。 */
+  workbenchFocusSeq: number;
+  requestWorkbenchInputFocus: () => void;
+  /** 单章写章默认检查点档位（全自动 / 终稿确认 / 简报+终稿双确认）。 */
+  chapterCheckpointProfile: ChapterCheckpointProfile;
+  setChapterCheckpointProfile: (profile: ChapterCheckpointProfile) => void;
 };
 
 export const createWritingPageSlice: StateCreator<WritingPageSlice, [], [], WritingPageSlice> = (
@@ -119,6 +157,17 @@ export const createWritingPageSlice: StateCreator<WritingPageSlice, [], [], Writ
       writingPhase: 'run',
       writingChapterId: null,
       writingView: 'run',
+      batchWritingDialogOpen: false,
+      writingFocusMode: false,
+      focusModeWorkbenchOverride: null,
+      directorTab: 'reference',
+      directorUserOpen: true,
+      chaptersUserOpen: true,
+      directorOverlayOpen: false,
+      chaptersOverlayOpen: false,
+      tier1WorkbenchYielded: false,
+      workbenchFocusSeq: 0,
+      chapterCheckpointProfile: 'autonomous',
       manuscriptInspection: null,
       savedManuscriptReturn: null,
       manuscriptInspectionEpoch: state.manuscriptInspectionEpoch + 1,
@@ -184,5 +233,42 @@ export const createWritingPageSlice: StateCreator<WritingPageSlice, [], [], Writ
         manuscriptInspectionRequest: state.manuscriptInspectionRequest + 1,
       }));
     },
+    batchWritingDialogOpen: false,
+    setBatchWritingDialogOpen: (open) => set({ batchWritingDialogOpen: open }),
+    writingFocusMode: false,
+    setWritingFocusMode: (enabled) =>
+      set({
+        writingFocusMode: enabled,
+        focusModeWorkbenchOverride: null,
+        ...(enabled ? { directorOverlayOpen: false, chaptersOverlayOpen: false } : {}),
+      }),
+    toggleWritingFocusMode: () =>
+      set((state) => {
+        const next = !state.writingFocusMode;
+        return {
+          writingFocusMode: next,
+          focusModeWorkbenchOverride: null,
+          ...(next ? { directorOverlayOpen: false, chaptersOverlayOpen: false } : {}),
+        };
+      }),
+    focusModeWorkbenchOverride: null,
+    setFocusModeWorkbenchOverride: (override) => set({ focusModeWorkbenchOverride: override }),
+    directorTab: 'reference',
+    setDirectorTab: (tab) => set({ directorTab: tab }),
+    directorUserOpen: true,
+    setDirectorUserOpen: (open) => set({ directorUserOpen: open }),
+    chaptersUserOpen: true,
+    setChaptersUserOpen: (open) => set({ chaptersUserOpen: open }),
+    directorOverlayOpen: false,
+    setDirectorOverlayOpen: (open) => set({ directorOverlayOpen: open }),
+    chaptersOverlayOpen: false,
+    setChaptersOverlayOpen: (open) => set({ chaptersOverlayOpen: open }),
+    tier1WorkbenchYielded: false,
+    setTier1WorkbenchYielded: (yielded) => set({ tier1WorkbenchYielded: yielded }),
+    workbenchFocusSeq: 0,
+    requestWorkbenchInputFocus: () =>
+      set((state) => ({ workbenchFocusSeq: state.workbenchFocusSeq + 1 })),
+    chapterCheckpointProfile: 'autonomous',
+    setChapterCheckpointProfile: (profile) => set({ chapterCheckpointProfile: profile }),
   };
 };

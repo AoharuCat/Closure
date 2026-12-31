@@ -11,7 +11,7 @@ import type {
   CharacterPipelineRadarEntry,
   CharacterPipelineRadarResult,
 } from './character-pipeline-radar';
-import type { AssetCard } from './creative-fields';
+import type { AssetCard } from './creativeFields/assetCardUnionSchema';
 import type { NarrativePov } from './read-context';
 
 export type ScenePhaseKind = 'daily_setup' | 'pressure_climax' | 'balanced';

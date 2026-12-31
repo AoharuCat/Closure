@@ -18,8 +18,12 @@ import {
   type DeconFindings,
   type DeconSpan,
 } from '@closure/shared-contracts';
-import { getDb } from '../db/index';
-import { getDeconPassState, listDeconProducts, upsertDeconPassState } from '../db/closure-decon';
+import { getDb } from '@closure/storage-engine/db';
+import {
+  getDeconPassState,
+  listDeconProducts,
+  upsertDeconPassState,
+} from '@closure/storage-engine/db/closure-decon';
 import {
   appendCraftTeaching,
   embedClaimCondensed,
@@ -40,7 +44,7 @@ import {
 import {
   insertCraftMergeReview,
   listCraftMergeReviews,
-} from '../db/closureCraftMergeReviewRepository';
+} from '@closure/storage-engine/db/closureCraftMergeReviewRepository';
 import { getMaterialRow } from '../db/materialIndexer';
 import {
   captureVectorSource,
@@ -48,7 +52,7 @@ import {
   vectorIntegrationAvailable,
 } from '../db/vectorIntegration';
 import { getActiveDeconNativeOperation } from './deconNativeOperation';
-import { getLogger } from '../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import {
   splitParagraphBlocks,
   type MaterialParagraphBlock,
@@ -75,7 +79,7 @@ import {
   writeDeconPassState,
   type DeconBoundaryStop,
 } from './deconRun';
-import { getDeconLlmCore, parseJsonObjectSlice, type DeconGenerateText } from './deconLlmCore';
+import { getDeconLlmCore, parseJsonObjectSlice, type DeconGenerateText } from '@closure/creative-domains/decon/deconLlmCore';
 import { decideDeconPassReentry, extractMaterialId, transitionDeconJob } from './deconJob';
 import { isQuoteInSpan, type DeconParaRange } from './p1Extract';
 import { hashDeconProductOutput } from './p3Label';
@@ -83,7 +87,7 @@ import {
   enrichRensheCraftCardTags,
   loadDeconEntityRefsForAnonymization,
   sanitizeRensheCraftTextWithEntityGuard,
-} from './deconCharacterDesignBridge';
+} from '@closure/creative-domains/decon/deconCharacterDesignBridge';
 
 // ── P6 craft 落卡：p4:<dim>（排除 style）craftHint 候选 → LLM 归类浓缩 → dedup 三档 → 分批事务落库 ──
 // 锚点终验后状态恒 pending_review；teachingId 幂等键防重；p6 人设卡落库前去专名并清洗受控标签。

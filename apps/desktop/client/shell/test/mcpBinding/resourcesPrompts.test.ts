@@ -5,7 +5,7 @@
 // 未连接 server 的 typed 拒绝；tools/list 分页不收敛 → 连接失败（E04 服务面）。
 import { describe, expect, test, beforeAll, afterAll } from 'vitest';
 import path from 'node:path';
-import { McpServiceError } from '../../main/mcp/service';
+import { McpServiceError } from '@closure/pi-runtime-host/mcp/service';
 import {
   dbPathIn,
   makeService,
@@ -17,7 +17,7 @@ import {
 } from './bindingFixture';
 import { startFakeHttpServer } from './httpFixtureServer';
 import type { ClosurePiDurableRuntime } from '../../main/runtime/piDurable';
-import type { McpProjectService } from '../../main/mcp/service';
+import type { McpProjectService } from '@closure/pi-runtime-host/mcp/service';
 
 const SERVER_ID = 'res-srv';
 

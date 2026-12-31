@@ -1,9 +1,9 @@
 import { createEmptyProjectDocument } from '../main/sync';
-import { allowPath } from '../main/ipc/pathGuard';
-import { readReadContextProjectFacts } from '../main/runtime/piDurable/readContextProjectFacts';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
+import { readReadContextProjectFacts } from '@closure/storage-engine/fs/readContextProjectFacts';
 import { resolveProjectWorkIdentity } from '../main/fs/sourceObserver';
 import { readNativeChapterWorldSource } from '../main/runtime/nativeChapterSourceReceipt';
-import { ensureProject } from '../main/db/projectRepository';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
 import { queryArcHandler } from '../main/ipc/toolHandlers/arcLedgerHandlers';
 import { fetchAmmoViaTools } from '../../../agent/src/nodes/research-verifier';
 import { registry } from '../../../agent/src/tool/registry';
@@ -28,12 +28,12 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
   resolveEmbeddingModel: () => null,
   resolveRerankModel: () => null,
 }));
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
 }));
 
 import { materialSchema } from '@closure/shared-contracts';
-import { closeDb, getDb } from '../main/db/index';
+import { closeDb, getDb } from '@closure/storage-engine/db';
 import {
   bindGlobalMaterialOwner,
   getMaterialRow,

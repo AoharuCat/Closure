@@ -21,24 +21,24 @@ import {
   LOCAL_VIDEO_FORMATS,
   LOCAL_VIDEO_MAX_FILE_BYTES,
 } from '@closure/shared-contracts/contracts/media-evidence';
-import { listDeconJobs } from '../db/closure-decon';
+import { listDeconJobs } from '@closure/storage-engine/db/closure-decon';
 import {
   registerMaterial,
   type MaterialIndexerDeps,
   type MaterialLane,
 } from '../db/materialIndexer';
-import { isDeconPipelineInflight } from '../decon/deconInflight';
+import { isDeconPipelineInflight } from '@closure/creative-domains/decon/deconInflight';
 import { extractMaterialId } from '../decon/deconJob';
-import { getLogger } from '../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import type { CapturedGlobalMaterialAuthorization } from '../runtime/piDurable/globalMaterialOwner';
 import {
   assertSafePath,
   assertWithinProject,
   assertWritableSafePath,
   consumeTransientFileGrant,
-} from './pathGuard';
+} from '@closure/shell-core/core/pathGuard';
 import { hasValidBufferMagicForExtension, isBinaryExecutableMagic } from './projectFileIpc';
-import { MATERIAL_MAX_FILE_BYTES } from './toolHandlers/materialIngest';
+import { MATERIAL_MAX_FILE_BYTES } from '@closure/shell-core/core/materialPaths';
 
 export interface MaterialSourceReplacementInput {
   grantToken?: string;

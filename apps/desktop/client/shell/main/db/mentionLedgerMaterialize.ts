@@ -7,14 +7,17 @@ import {
   type MentionSignal,
   type NativeMentionByteAssemblyReceipt,
 } from '@closure/shared-contracts';
-import { getLogger } from '../logger';
-import { getDb } from './index';
-import { readMentionBasisJson, upsertEpisodeMentions } from './mentionLedgerRepository';
+import { getLogger } from '@closure/shell-core/logger';
+import { getDb } from '@closure/storage-engine/db';
+import {
+  readMentionBasisJson,
+  upsertEpisodeMentions,
+} from '@closure/storage-engine/db/mentionLedgerRepository';
 import {
   buildBoundedMentionCoarseScan,
   recordNativeMentionScan,
 } from './mentionSourceQualification';
-import { assertNativeChapterSourceCurrent } from '../runtime/nativeChapterSourceReceipt';
+import { assertNativeChapterSourceCurrentViaPort } from '@closure/shell-core/core/dbRuntimePorts';
 import { listWorldSlices, listWorldSubjects } from './worldStateRepository';
 import { worldSliceEpisodeId } from './worldStateMaterialize';
 
@@ -134,7 +137,7 @@ export async function recordEpisodeMentionsCore(
   // Historical caller-artifact assembly below remains explicitly unverified.
   if (signal !== undefined) {
     signal.throwIfAborted();
-    if (await assertNativeChapterSourceCurrent(projectDir))
+    if (await assertNativeChapterSourceCurrentViaPort(projectDir))
       return recordNativeMentionScan(projectId, projectDir, episodeId, signal);
     throw new Error('mention-native-producer-unavailable');
   }

@@ -26,8 +26,9 @@ import {
 } from '../../main/db/materialIndexer';
 import { deleteMaterialRows, withMaterialResourceAdmission } from '../../main/db/materialIndexer';
 import { createMaterialIpcHandlers } from '../../main/ipc/materialIpc';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
-import { closeDb, getDb } from '../../main/db';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { resolveClosureDataDir } from '@closure/shell-core/bootstrap/closureUserDirs';
 import { boot, fixture, mainFrame, readDb, mutateDb } from './globalMaterialOwnerFixture';
 import type { GlobalMaterialOwnerRuntime } from '../../main/runtime/piDurable/globalMaterialOwner';
 import { openGlobalMaterialOwner } from '../../main/runtime/piDurable/globalMaterialOwner';
@@ -330,7 +331,11 @@ it('production material row deletion and registry schema rebuild preserve the co
     getDb().prepare("SELECT count(*) AS count FROM closure_material WHERE scope='global'").get(),
   ).toEqual({ count: 0 });
   closeDb();
-  const projection = path.join(state.home, '.closure', 'data', 'projects.db');
+  const projection = path.join(
+    resolveClosureDataDir({ homedir: state.home }),
+    'data',
+    'projects.db',
+  );
   renameSync(projection, `${projection}-retained-pre-rebuild`);
   expect(
     getDb().prepare("SELECT count(*) AS count FROM closure_material WHERE scope='global'").get(),

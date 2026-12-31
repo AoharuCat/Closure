@@ -260,6 +260,8 @@ nav:
   setting: "設定集"
   character_graph: "人物關係"
   world_map: "世界圖冊"
+  worldSandbox: 世界沙盤
+  world_sandbox: 世界沙盤
   materials: "素材"
   craft: "技法"
   decon: "拆書"
@@ -504,7 +506,7 @@ safeDelete:
     archive_instead_of_delete: 目標設定已在正文／分鏡中受參照或處於鎖定狀態，建議歸檔為棄用以保留歷史一致性，避免直接實體刪除破壞敘事連貫性。
     rollback_latest_keep_episode: 目前章節為末章，建議「回滾末章並保留集綱槽位」以便重新生成；若不再需要該集規劃，可選擇連同集綱一起回滾。
     intermediate_clear_keep_numbering: 刪除中間章節會影響後續章節序號與正文參照，建議清空本章正文並保留編號槽位以便重寫。
-    reassign_episodes_before_remove_volume: 此分卷下已有落盤正文章節，建議先將對應集綱重新分配至保留卷，再移除空卷。
+    reassign_episodes_before_remove_volume: 此分卷下已有已儲存正文章節，建議先將對應集綱重新分配至保留卷，再移除空卷。
     abandon_or_pause_promise: 該伏筆已在已寫正文中埋設，建議改為「已放棄」或「暫緩」以保留追溯紀錄。
     supersede_story_decision: 建議將已確認的創作決策標記為「已被取代」，而非直接實體刪除。
   trashSummary:

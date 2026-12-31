@@ -95,13 +95,21 @@ type BottomPanelTab = 'output' | 'tasks' | 'lint';
 - **写作页审校抢救抽屉（`AuditRescueDrawer`）**：
   - **全年龄双轨守卫**：非 R18 / 全年龄项目**隐藏 `1.5 解限番外` 入口**，仅保留合规改写选项；
   - **离线套话拦截与正常语境保护**：拦截 13 套历史离线言情模板（`STATIC_OFFLINE_TEMPLATE_SIGNATURES`，含 4–9 字截断词干），并在 `isBenignBreathContext` 中保护运动 / 奔跑 / 战斗类「喘息」不误报（后端 `auditRescue.ts` 已同步下沉清理）。
+- **写作页融合三栏导演工作台：4 档侧边工作台避让、无损专注模式与单源防双输入框契约（`features/writing/{writingLayoutPolicy,DirectorWorkbenchShell,WritingTopStageBar}.ts(x)` / `widgets/layout/workspaceLayoutModel.ts`）**：
+  - **4 档侧边工作台避让协议**：`useWritingLayoutCoordination` 经 `ResizeObserver` 观测 `WritingPage` 实际宿主宽（`writingHostWidth`）配合 `16px` 对称迟滞带（`WRITING_LAYOUT_HYSTERESIS_PX`）并与 `resolveWritingSidebarLayout` 联动派生四档布局，严守正文硬底线 `CENTER_PROSE_FLOOR_PX = 520px`：
+    1. **Tier 3（宽屏三栏，宿主 `>= 1120px`，退出 `< 1104px`）**：左章节栏（`196px`）+ 中央正文 + 右导演台停靠（宽度按剩余空间动态钳位 `[300, 420]px`）；
+    2. **中宽屏全局工作台伴随避让（`1440–1599px` 弹出全局工作台且 `navigationExpanded === null`）**：`resolveWritingSidebarLayout` 仅在派生态将左导航缩为 `48px`（绝不写回持久化 `navigationExpanded`），使写作宿主保持 Tier 2（`~946–1006px`）并自动泊停右导演台，避免挤压正文；
+    3. **Tier 2（宿主 `920..1119px`，退出 `< 904px` 或 `>= 1136px`）**：左章节栏维持停靠，右导演台自动泊停为顶栏按钮，点击后以 `360px` 亚克力 Slide-Over 浮层（`data-director-mode="overlay"`）滑出；
+    4. **Tier 1（窄容器，宿主 `< 920px`，退出 `>= 936px`，如 `1280×800` 打开全局工作台）**：左右双泊停将全部宽度让渡正文；点开导演台浮层时经 `tier1WorkbenchYielded` 互斥折叠全局工作台至 `WorkbenchRail`（不改持久化 `agentPanelOpen`），并由 `resolveWritingBaselineWidth` 扣减让渡宽度计算基准分级，彻底阻断浮层展开后宿主变宽反跳升档的自关闭振荡；重新打开全局工作台则自动收起导演浮层并复位 `tier1WorkbenchYielded`。
+  - **无损专注模式（`writingFocusMode` / `focusModeWorkbenchOverride`）**：专注态仅驱动 `resolveEffectiveAgentPanelOpen` 与 `deriveWritingLayoutSnapshot` 派生态，**永不覆写**持久化 `navigationExpanded`、`agentPanelOpen`、`chaptersUserOpen`、`directorUserOpen`；进入时收窄左导航、无损挂起左右侧栏与全局工作台并居中稿纸（`max-width: 820px`），专注期内按 `Ctrl/Cmd+Shift+A` 或点 `WorkbenchRail` 可经 `focusModeWorkbenchOverride` 临时呼出工作台，退出专注即原样恢复。
+  - **单源防双输入框契约**：`resolveWorkbenchDockedBeside` 判定全局工作台处于并排停靠态（`effectiveWorkbenchOpen && !agentExpanded && .workspace-body >= 1180px`）时，`DirectorWorkbenchShell` 底部**自动隐藏独立插话输入框**并收敛为 36px 聚焦条（`data-testid="director-workbench-focus-strip"`），点击递增 `workbenchFocusSeq` 将光标聚焦至全局工作台主输入框（并透传待注入插话数徽标），杜绝同屏双输入框并存；仅当全局工作台未并排停靠时展示导演台单源插话输入框（运行中写入 `useWorkbenchMessages` 持久插话队列，空闲直发 `sendAgentMessage`，`00000` 沙盒只读禁用）。
 - **写作页工作区工具栏与 2A 写后同步入口**：
   - 非已完成写章链展示真实解析模型芯片（零「模型未知」），`ChainTimeline` 节点折叠块带明确展开/收起文本标签（零孤立 `▶`）；
   - 2A 写后改稿三层防遗忘交互（按钮 + 离页提示 + 冷重启 Toast）见 [state-management](state-management.md) 与 [agent-panel](agent-panel.md)。
 - **协创内核 `#1/#2/#3/#4/#6/#7` 可见 UI 模块与懒加载挂载点（`apps/desktop/client/ui/src/features/cocreation/**`，W4B/W4C 已完整落地；`#5` 明确延后至 0.5.0 之后）**：
   - 全部 6 项已落地协创能力（`#1` 文风学习、`#2` 召回预览与最终上下文检查器、`#3` 运行态插话与提案叠层、`#4` 伏笔甘特/页脚提醒与卷末复盘、`#6` 2–4 候选抽卡、`#7` 跨全书安全实体重命名与整轮逆序哈希安全撤销；`#5` 明确延后至 0.5.0 之后）统一基于 `shared/api/cocreationKernel.ts`（封装 26 条受守卫 IPC）与 `shared/components/shells/`（`<AppDialog>`/`<AppDrawer>`/`<EmptyState>`/`<LoadingState>`）实现，全部以 **`React.lazy` + `<Suspense fallback={null}>`** 懒加载挂载，零首屏 JS/CSS 污染，并在切项/离项时自动收口：
     - **写作页（`features/writing/WritingPage.tsx`）**：
-      - 工具栏挂载 `WritingCocreationToolbarSlot`（`WritingCocreationSlot.tsx`）：懒加载 **`StyleLearningDrawer`**（`#1` 文风学习与双轨样本审阅）、**`RecallPreviewDrawer`**（`#2` 0-LLM 召回预览）、**`ForeshadowGanttChart` / `ForeshadowGanttDrawer`**（`#4` 伏笔与 `info_gap` 甘特图）、**`VolumeRetrospectivePanel` / `VolumeRetrospectiveDrawer`**（`#4` 卷末复盘与下卷开篇回写）、**`DrawVariantsModal`**（`#6` 2–4 候选抽卡）；
+      - 工具栏挂载 `WritingCocreationToolbarSlot`（`WritingCocreationSlot.tsx`）：懒加载 **`StyleLearningDrawer`**（`#1` 文风学习与双轨样本审阅）、**`RecallPreviewDrawer`**（`#2` 0-LLM 召回预览）、**`ForeshadowGanttChart` / `ForeshadowGanttDrawer`**（`#4` 伏笔与 `info_gap` 甘特图）、**`MacroReviewCenter` / `MacroReviewDrawer`**（`#4` 宏观复盘中心与下卷开篇回写）、**`DrawVariantsModal`**（`#6` 2–4 候选抽卡）；
       - 页脚挂载 `WritingCocreationFooterSlot`（`WritingCocreationSlot.tsx`）：懒加载 **`ForeshadowFooterBar`**（`#4` 当前章到期/超期伏笔页脚提醒条，点击直达甘特图）。
     - **Agent 工作台（`features/agent-panel/{AgentPanel,AgentInput,AgentMessageItem}.tsx`）**：
       - `AgentPanel` 菜单、底栏右区与浮层挂载 `AgentCocreationMenuItems` / `AgentCocreationOverlays`（`AgentCocreationSlot.tsx`）：懒加载 **`FinalContextInspectorModal`**（`#2` 5 槽脱敏真 4 层上下文检查器，同时可由左下上下文环 Popover 直达）、**`DrawVariantsModal`**（`#6` 抽卡弹窗，匹配已开章节自动补传 `baselineText` 且省略 `sessionId` 保作者直操语义）；**6A 已彻底下线前端冗余 `AgentSteeringBar` 与死挂载 `ProposalOverlayCard`**（插话统一走主输入框持久插话，撤销走后端 Git 与回合撤销）；
@@ -142,7 +150,7 @@ sticky 失效全部是**静默退化**（不报错、直接跟着内容滚走）
 
 ### 停靠详情栏（页面右侧）
 
-选中对象后编辑多字段 → 页面 flex 行末列的停靠栏（`shared/components/detail-pane` 外壳：调宽、标签页、✕ / Esc / 空白处关闭、退场保留内容），不做跟随指针的可拖动浮窗；宿主加 `closure-detail-host`，< 900px 改覆盖层。详情栏、辅助抽屉与通知中心（`DetailPane` / `WritingAuxDrawerHeader` / `SceneDetailPane` / `NotificationCenter`）以及 `TiptapEditor` / `AtlasFilesPanel` / `TimelineContextMenu`（Round 10，含 `TiptapEditor` 非模态地点悬停浮层使用 `role="region"` 禁误挂 `role="dialog"` 污染 `hasActiveBlockingModal()`）的全局 `Escape` 监听均须前置检查 `defaultPrevented` / `modalStackStore.hasAnyModal()` / `confirmStore.confirmOpen` / `hasActiveBlockingModal(...)` 防弹窗焦点在 `document.body` 时穿透关闭（行为与样式细则见 [design-system](design-system.md) §14.3、§15.2、§19.3）。
+选中对象后编辑多字段 → 页面 flex 行末列的停靠栏（`shared/components/detail-pane` 外壳：调宽、标签页、✕ / Esc / 空白处关闭、退场保留内容），不做跟随指针的可拖动浮窗；宿主加 `closure-detail-host`，< 900px 改覆盖层。详情栏、辅助抽屉与通知中心（`DetailPane` / `writingLayoutPolicy` `useAuxDrawerEscapeClose` / `SceneDetailPane` / `NotificationCenter`）以及 `TiptapEditor` / `AtlasFilesPanel` / `TimelineContextMenu`（Round 10，含 `TiptapEditor` 非模态地点悬停浮层使用 `role="region"` 禁误挂 `role="dialog"` 污染 `hasActiveBlockingModal()`）的全局 `Escape` 监听均须前置检查 `defaultPrevented` / `modalStackStore.hasAnyModal()` / `confirmStore.confirmOpen` / `hasActiveBlockingModal(...)` 防弹窗焦点在 `document.body` 时穿透关闭（行为与样式细则见 [design-system](design-system.md) §14.3、§15.2、§19.3）。
 
 ### 滚动容器内禁 unsafe-center
 

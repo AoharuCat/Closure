@@ -5,6 +5,7 @@ import { sameProjectPath } from '../../shared/store/projectRunBusy';
 import { resolveProjectCoverUrl } from '../../shared/utils/projectCoverUrl';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { Collapsible } from '../../shared/components/Collapsible';
+import { renderAgentErrorMessage } from '../../shared/utils/agentErrorDisplay';
 import { toolPresentation, toolLabel, toolSummary, isToolErrorOutput } from './toolMeta';
 // F4（fluent2 §5）：Material 字形 → Fluent SVG 的域内翻译层（toolMeta 图标名单源翻译）。
 import { AgentFluentIcon } from './fluentAgentIcons';
@@ -32,6 +33,10 @@ import {
   PreWriteReadinessToolCard,
   isPreWriteReadinessToolResult,
 } from './PreWriteReadinessToolCard';
+import {
+  BrokenCheckpointResetAction,
+  isBrokenCheckpointToolResult,
+} from './BrokenCheckpointResetAction';
 
 type Props = {
   result: { toolId?: string; toolName?: string; output?: string; metadata?: unknown };
@@ -42,6 +47,7 @@ type Props = {
    */
   bridge?: boolean;
   manuscriptContext?: ManuscriptCardContext;
+  sessionId?: string;
 };
 
 export type RetrievalChannelDiagnostics = {
@@ -126,6 +132,7 @@ export function hasAgentToolCardDetail(result: {
     hasAuxMultimodal ||
     hasDiscoverToolsDetail ||
     hasPreWriteGateDetail ||
+    isBrokenCheckpointToolResult(result) ||
     retrievalDiag !== null ||
     Boolean(result.output) ||
     chapterResultState(result) === 'history'
@@ -134,14 +141,17 @@ export function hasAgentToolCardDetail(result: {
 
 export function AgentToolCardBody({
   result,
+  sessionId,
 }: {
   result: { toolId?: string; toolName?: string; output?: string; metadata?: unknown };
+  sessionId?: string;
 }) {
   const resolvedLocale = useAppStore((s) => s.resolvedLocale);
   const projectPath = useAppStore((s) => s.currentProject?.path);
   const { t } = useI18n(resolvedLocale);
   const isError = isToolErrorOutput(result.output);
   const isMetaFailed = isToolMetadataFailure(result.metadata);
+  const isBrokenCheckpoint = isBrokenCheckpointToolResult(result);
   const metadata =
     result.metadata && typeof result.metadata === 'object' && !Array.isArray(result.metadata)
       ? (result.metadata as Record<string, unknown>)
@@ -187,6 +197,9 @@ export function AgentToolCardBody({
       /* Keep the original native record unchanged. */
     }
   }
+  const isFailedOutput = isError || isMetaFailed || metadata?.type === 'workbench-chapter-recovery';
+  const displayOutput =
+    result.output && isFailedOutput ? renderAgentErrorMessage(result.output, t) : result.output;
   return (
     <>
       {imagePaths.map((p) => {
@@ -238,8 +251,21 @@ export function AgentToolCardBody({
             <pre className="agent-tool-card-output">{result.output}</pre>
           </Collapsible>
         ) : (
-          <pre className="agent-tool-card-output">{result.output}</pre>
+          <pre className="agent-tool-card-output">{displayOutput}</pre>
         ))}
+      {isBrokenCheckpoint && !result.output && (
+        <pre className="agent-tool-card-output">
+          {t('agent.errorNativeCheckpointCurrentUnavailable')}
+        </pre>
+      )}
+      {isBrokenCheckpoint && (
+        <div className="agent-tool-card-actions">
+          <BrokenCheckpointResetAction
+            sessionId={sessionId}
+            testId="agent-tool-card-reset-checkpoint-btn"
+          />
+        </div>
+      )}
       {historicalPayload && (
         <Collapsible
           className="wb-collapsible"
@@ -257,12 +283,14 @@ export function AgentToolCardBody({
   );
 }
 
-export function AgentToolCard({ result, bridge, manuscriptContext }: Props) {
+export function AgentToolCard({ result, bridge, manuscriptContext, sessionId }: Props) {
   const resolvedLocale = useAppStore((s) => s.resolvedLocale);
   const projectPath = useAppStore((s) => s.currentProject?.path);
   const { t } = useI18n(resolvedLocale);
   const isError = isToolErrorOutput(result.output);
   const isMetaFailed = isToolMetadataFailure(result.metadata);
+  const isBrokenCheckpoint = isBrokenCheckpointToolResult(result);
+  const isFailed = isError || isBrokenCheckpoint;
   const toolId = result.toolName ?? result.toolId ?? '';
   const mmExtract = useMemo(
     () => extractMultimodalToolEvidence(result),
@@ -298,7 +326,7 @@ export function AgentToolCard({ result, bridge, manuscriptContext }: Props) {
         : mmExtract.session?.state
       : undefined;
   const isBrowserWaitingUser =
-    !isError && !isMetaFailed && effectiveBrowserState === 'waiting_user';
+    !isFailed && !isMetaFailed && effectiveBrowserState === 'waiting_user';
   const isPreWriteGate = isPreWriteReadinessToolResult(result.metadata);
   const { icon: baseIcon } = toolPresentation(toolId);
   const icon = mmHeader?.icon ?? baseIcon;
@@ -306,7 +334,7 @@ export function AgentToolCard({ result, bridge, manuscriptContext }: Props) {
   const summary =
     mmHeader?.summary ?? summarizeMultimodalAuxTool(mmAux, t) ?? toolSummary(result, t);
   const presentation = deriveToolNarrativePresentation(result, {
-    isError,
+    isError: isFailed,
     isWaitingUser: isBrowserWaitingUser,
   });
 
@@ -315,7 +343,7 @@ export function AgentToolCard({ result, bridge, manuscriptContext }: Props) {
       className={`agent-card agent-tool-card${presentation.cardToneClass}`}
       headerClassName="agent-tool-card-header"
       bodyClassName="agent-tool-card-body"
-      defaultOpen={isBrowserWaitingUser || isPreWriteGate}
+      defaultOpen={isBrowserWaitingUser || isPreWriteGate || isBrokenCheckpoint}
       chevron="end"
       chevronIcons={{ open: 'expand_less', closed: 'expand_more' }}
       chevronClassName="agent-tool-card-chevron"
@@ -338,14 +366,14 @@ export function AgentToolCard({ result, bridge, manuscriptContext }: Props) {
             presentation={presentation}
             mmExtract={mmExtract}
             mmAux={mmAux}
-            isError={isError}
+            isError={isFailed}
             isWaitingUser={isBrowserWaitingUser}
             t={t}
           />
         </>
       }
     >
-      <AgentToolCardBody result={result} />
+      <AgentToolCardBody result={result} sessionId={sessionId ?? manuscriptContext?.sessionId} />
     </Collapsible>
   );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { FluentIcon } from '../../../shared/components/fluent';
 import { AnimatedMetric, SpringCollapse } from '../../../shared/components/motion';
 import { countMarkup, type TextStats } from '../../../shared/utils/wordCount';
@@ -41,21 +41,36 @@ export function EditorStatusBar({ content, fileType, scopeKey }: Props) {
   const wordCountGoal = useAppStore((s) => s.wordCountGoal);
   const { t } = useI18n(resolvedLocale);
   const isLargeForWorker = content.length >= WORKER_OFFLOAD_MIN_CHARS;
-  // Normal-sized docs compute synchronously (<1ms); large docs (>32k chars) offload to documentWorker.
-  const syncStats = useMemo<TextStats | null>(
-    () => (isLargeForWorker ? null : countMarkup(content)),
-    [content, isLargeForWorker],
+  const [stats, setStats] = useState<TextStats>(() =>
+    countMarkup(isLargeForWorker ? content.slice(0, 4096) : content),
   );
-  const [workerStats, setWorkerStats] = useState<TextStats>(() =>
-    isLargeForWorker ? countMarkup(content.slice(0, 4096)) : (syncStats ?? countMarkup(content)),
-  );
+  const statsScopeRef = useRef(scopeKey);
   useEffect(() => {
-    if (!isLargeForWorker) return;
+    const scopeChanged = statsScopeRef.current !== scopeKey;
+    statsScopeRef.current = scopeKey;
+    if (!isLargeForWorker) {
+      if (scopeChanged) {
+        setStats(countMarkup(content));
+        return;
+      }
+      let raf: number | null = null;
+      const timer = setTimeout(() => {
+        if (typeof requestAnimationFrame === 'function') {
+          raf = requestAnimationFrame(() => setStats(countMarkup(content)));
+        } else {
+          setStats(countMarkup(content));
+        }
+      }, 160);
+      return () => {
+        clearTimeout(timer);
+        if (raf !== null && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(raf);
+      };
+    }
     let cancelled = false;
     const timer = setTimeout(() => {
       void computeDocumentStatsAsync(content).then((res) => {
         if (!cancelled) {
-          setWorkerStats({
+          setStats({
             chars: res.totalChars,
             words: res.words,
             totalChars: res.totalChars,
@@ -70,8 +85,7 @@ export function EditorStatusBar({ content, fileType, scopeKey }: Props) {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [content, isLargeForWorker]);
-  const stats = syncStats ?? workerStats;
+  }, [content, isLargeForWorker, scopeKey]);
   const readingMin = Math.max(1, Math.ceil(stats.words / 250));
   const goalPct =
     wordCountGoal > 0 ? Math.min(100, Math.round((stats.words / wordCountGoal) * 100)) : 0;

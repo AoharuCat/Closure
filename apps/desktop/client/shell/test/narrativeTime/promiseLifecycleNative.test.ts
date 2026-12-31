@@ -26,16 +26,16 @@ import {
   type PromiseLifecycleAction,
   type PiNativeToolSpec,
 } from '@closure/shared-contracts';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import { openClosureDialogueHost } from '../../main/runtime/piDurable/dialogueHost';
 import { resolveProjectWorkIdentity, sourceLifecycleReadPort } from '../../main/fs/sourceObserver';
-import { captureNativeAuthorOperation } from '../../main/runtime/piDurable/nativeOperation';
+import { captureNativeAuthorOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import {
   createNativeChapterSourceValidator,
   readNativeChapterProjectDocument,
   readNativeChapterWorldSource,
 } from '../../main/runtime/nativeChapterSourceReceipt';
-import { getProject } from '../../main/db/projectRepository';
+import { getProject } from '@closure/storage-engine/db/projectRepository';
 import { handleToolExecute } from '../../main/ipc/toolExecution';
 import {
   executeGrantedTool,

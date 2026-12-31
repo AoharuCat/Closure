@@ -1,8 +1,6 @@
 /**
  * Story 10.1 Wave B：摄取编排（design §4.2）——任何原料进系统先变「材料」。
- *
  * `ingestMaterial(scope, sourceRelPath)` 管线：
- *
  *   白名单/上限校验（50MB/件 + 批量 250 独立常量，三档拒收语义）
  *     → parseDocumentToMarkdown（共享内核，epub 含 Wave B 新增路径）
  *     → 〔E10.2a〕format ∈ {srt,ass,vtt} 字幕分支：readFile →（utf8 替换率超阈时 GB18030
@@ -70,7 +68,6 @@ import type {
   MaterialFormat,
 } from '@closure/shared-contracts';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
-import { sanitizeDiskName } from '@closure/shared-contracts/fs/naming';
 import {
   type HeadingCandidate,
   type ParsedChapterMarker,
@@ -88,9 +85,8 @@ import {
   ATTACHMENT_SAMPLE_MAX_CHARS,
   ATTACHMENT_SIMILARITY_THRESHOLD,
   shingleSimilarity,
-} from '../../research/attachmentMeta';
-import { NON_UTF8_SUSPECT_RATIO, decodeTextDocumentWithMeta } from '../../research/docParsing';
-import { mapChaptersToBlockRanges } from './materialParagraphMap';
+} from '@closure/media-research/research/attachmentMeta';
+import { NON_UTF8_SUSPECT_RATIO, decodeTextDocumentWithMeta } from '@closure/media-research/research/docParsing';
 import {
   FIXED_LENGTH_TARGET_CHARS,
   rescanOutlierSegments,
@@ -99,8 +95,8 @@ import {
   type ChapterBoundary,
 } from './materialChapterFallback';
 import { runLlmChapterRegexSynthesis } from './materialChapterRegexLlm';
-import { getLogger } from '../../logger';
-import { assertWithinProject } from '../pathGuard';
+import { getLogger } from '@closure/shell-core/logger';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
 import { parseDocumentToMarkdown } from './parseDocumentHandlers';
 import type {
   MaterialTranscriptEvidence,
@@ -112,42 +108,52 @@ import {
   saveRawTranscript,
   saveTranscriptMapping,
   type PersistTranscriptEvidence,
-} from '../../research/media/transcriptEvidence';
+} from '@closure/shell-core/research/media/transcriptEvidence';
 
 // ── 常量（独立不 import——projectFileIpc.ts:56-58 先例；批量 250 ≠ import-files 100〔F-06〕）──
 
-/** 单件上限（50 MiB，mirror MAX_IMPORT_FILE_BYTES 量级但独立声明——材料车道自己的门）。 */
-export const MATERIAL_MAX_FILE_BYTES = 50 * 1024 * 1024;
-
-/** 批量导入上限（AC7：materials:import 独立 250，不沿用 import-files 的 100/批〔F-06〕）。 */
-export const MATERIAL_IMPORT_MAX_BATCH = 250;
-
-/** 扩展名白名单（shell 侧强制，不信 renderer 过滤——mirror inbox 先例；E10.2a += 字幕三扩展）。 */
-export const MATERIAL_ALLOWED_EXTENSIONS = [
-  '.txt',
-  '.md',
-  '.markdown',
-  '.docx',
-  '.pdf',
-  '.epub',
-  '.pptx',
-  '.xlsx',
-  '.csv',
-  '.tsv',
-  '.html',
-  '.htm',
-  '.srt',
-  '.ass',
-  '.vtt',
-] as const;
-
-/** 批量导入三档拒收分类（AC7：格式 / 超 50MB / 超批量——前两档与 per-file reason 同值，batch-overflow 由批量入口拼装）。 */
-export const MATERIAL_REJECTION_KINDS = [
-  'unsupported-format',
-  'too-large',
-  'batch-overflow',
-] as const;
-export type MaterialRejectionKind = (typeof MATERIAL_REJECTION_KINDS)[number];
+import {
+  derivedRelPathFor,
+  isSubtitleFormat,
+  mapParagraphRanges,
+  MATERIAL_ALLOWED_EXTENSIONS,
+  MATERIAL_IMPORT_MAX_BATCH,
+  MATERIAL_MAX_FILE_BYTES,
+  MATERIAL_REJECTION_KINDS,
+  materialIdFor,
+  materialSourcePath,
+  normalizeMaterialRelPath,
+  normalizeMaterialText,
+  rebuildChaptersFromMarkers,
+  splitParagraphBlocks,
+  stripChapterMarkerLines,
+  type ComposedChapterSpan,
+  type MarkerRebuild,
+  type MaterialParagraphBlock,
+  type MaterialRejectionKind,
+  type RebuiltChapter,
+} from '@closure/shell-core/core/materialPaths';
+export {
+  derivedRelPathFor,
+  isSubtitleFormat,
+  mapParagraphRanges,
+  MATERIAL_ALLOWED_EXTENSIONS,
+  MATERIAL_IMPORT_MAX_BATCH,
+  MATERIAL_MAX_FILE_BYTES,
+  MATERIAL_REJECTION_KINDS,
+  materialIdFor,
+  materialSourcePath,
+  normalizeMaterialRelPath,
+  normalizeMaterialText,
+  rebuildChaptersFromMarkers,
+  splitParagraphBlocks,
+  stripChapterMarkerLines,
+  type ComposedChapterSpan,
+  type MarkerRebuild,
+  type MaterialParagraphBlock,
+  type MaterialRejectionKind,
+  type RebuiltChapter,
+};
 
 /** LLM 兜底触发阈：低置信且 ≥2 万字（小说体量）才烧一次调用（design §4.2〔F-07/F-09〕）。 */
 export const MATERIAL_LLM_FALLBACK_MIN_CHARS = 20_000;
@@ -190,8 +196,8 @@ export type MaterialGenerateText = (input: {
 
 export interface MaterialLLMCore {
   createOperation?: (
-    options: import('./nativePipelineOperation').NativePipelineOperationOptions,
-  ) => import('./nativePipelineOperation').NativePipelineOperation;
+    options: import('@closure/pi-runtime-host/ipc/toolHandlers/nativePipelineOperation').NativePipelineOperationOptions,
+  ) => import('@closure/pi-runtime-host/ipc/toolHandlers/nativePipelineOperation').NativePipelineOperation;
   /**
    * 便宜档单次生成。**生产装配（Wave C 接线）**：extraction 任务档（C3.2 六档中与「机械分析」
    * 语义对齐的档位——「提取·汇编」；分章候选行判别 = 结构提取任务）→ `resolveTaskModel('extraction')`
@@ -212,8 +218,8 @@ export function installMaterialLLMCore(next: MaterialLLMCore): void {
 
 /** Main author intake only; the normal watcher never calls this grant-capture seam. */
 export function createMaterialNativeOperation(
-  options: import('./nativePipelineOperation').NativePipelineOperationOptions,
-): import('./nativePipelineOperation').NativePipelineOperation | undefined {
+  options: import('@closure/pi-runtime-host/ipc/toolHandlers/nativePipelineOperation').NativePipelineOperationOptions,
+): import('@closure/pi-runtime-host/ipc/toolHandlers/nativePipelineOperation').NativePipelineOperation | undefined {
   return llmCore?.createOperation?.(options);
 }
 
@@ -357,58 +363,6 @@ export type IngestMaterialResult =
  * **逐字节不变**（`global\0sourcePath`——机器级车道无项目维度，存量 ID 稳定，零迁移）。
  * 存量 project 车道行迁移见 db/materialIdentityMigration.ts。
  */
-export function materialIdFor(scope: 'global', sourcePath: string): string;
-// union 形态给「运行时才知道 scope」的调用面（materialIndexer/materialIpc 等 scope 入参变量）；
-// global 车道第三参忽略，project 车道缺/空 projectId 仍是运行时 throw belt（静态不挡 ''——belt 见实现）。
-export function materialIdFor(
-  scope: 'project' | 'global',
-  sourcePath: string,
-  projectId: string,
-): string;
-export function materialIdFor(
-  scope: 'project' | 'global',
-  sourcePath: string,
-  projectId?: string,
-): string {
-  if (scope === 'project') {
-    if (projectId === undefined || projectId === null || projectId === '') {
-      throw new Error(
-        'materialIdFor: project lane requires registry projectId (S1/S2 cross-project material collision fix)',
-      );
-    }
-    return `mat-${createHash('sha256')
-      .update(`project\0${projectId}\0${sourcePath}`, 'utf-8')
-      .digest('hex')
-      .slice(0, 12)}`;
-  }
-  return `mat-${createHash('sha256').update(`global\0${sourcePath}`, 'utf-8').digest('hex').slice(0, 12)}`;
-}
-
-/**
- * sourcePath 归一（schema 约定：project 车道相对 `<project>/`〔即带 `materials/` 前缀〕，
- * global 车道相对 `~/.orison/materials/`）。
- */
-export function materialSourcePath(scope: 'project' | 'global', relInMaterials: string): string {
-  return scope === 'project' ? `materials/${relInMaterials}` : relInMaterials;
-}
-
-/**
- * 材料相对路径守卫：剥前导斜杠/反斜杠归一 → 拒逃逸（../、绝对）、拒 dot 段（`.derived/`/
- * `.git`/`.DS_Store` 等隐藏面——**.derived 是本管线自派生面，不得作为进件源**）。返回
- * posix 归一相对路径；非法返回 null。
- */
-export function normalizeMaterialRelPath(input: string): string | null {
-  // Windows 相对形态（前导反斜杠）容忍剥除（mirror normalizeInboxFilePath 先例）；正斜杠
-  // 根/盘符 = 绝对路径拒收。
-  const rel = input.replace(/^[\\]+/, '').replace(/\\/g, '/');
-  if (rel.startsWith('/') || /^[a-zA-Z]:/.test(rel)) return null;
-  if (!rel) return null;
-  const normalized = path.posix.normalize(rel);
-  if (normalized === '.' || normalized === '' || normalized.startsWith('../')) return null;
-  if (normalized.split('/').some((seg) => seg.startsWith('.'))) return null;
-  return normalized;
-}
-
 const FORMAT_BY_EXTENSION: Readonly<Record<string, MaterialFormat>> = {
   '.txt': 'txt',
   '.md': 'md',
@@ -426,113 +380,6 @@ const FORMAT_BY_EXTENSION: Readonly<Record<string, MaterialFormat>> = {
   '.ass': 'ass',
   '.vtt': 'vtt',
 };
-
-/** 派生 .md 相对路径（F-08 relPath 镜像：materials/sub/foo.txt → .derived/sub/foo.md）。 */
-export function derivedRelPathFor(relInMaterials: string): string {
-  const dir = path.posix.dirname(relInMaterials);
-  const rawStem = path.posix.basename(relInMaterials, path.posix.extname(relInMaterials));
-  // stem 过命名单源（W2 R1 / FS#14）：POSIX 源文件名可含 Windows 非法字符/保留名（源已在
-  // 盘上合法），镜像派生名不加防护会在 Windows 落盘失败——非法/控制字符 → '-'、保留名
-  // '-doc' 后缀、80 帽。清成空串（纯点/空格 stem）退 'untitled'。帽内既有 Windows 合法
-  // stem 输出逐字节不变；超 80 帽的存量 stem 截断后派生路径变位——派生 .md 是可重建缓存，
-  // 读写两侧一律经本函数重算（无持久化派生路径），变位一致、缺失侧按 re-derive 自愈。
-  const stem = sanitizeDiskName(rawStem) || 'untitled';
-  // ⚠ 已知边界：同目录同 stem 异扩展（foo.txt + foo.md）镜像到同一派生路径——批量导入面
-  // （Wave D）按需拒收同名冲突；本模块维持 design 钉死的镜像形态。
-  return dir === '.' ? `.derived/${stem}.md` : `.derived/${dir}/${stem}.md`;
-}
-
-// ── 文本归一 / 段落基面（mirror chapter-chunking 段落约定）──
-
-/** BOM strip + CRLF/CR→LF（mirror decodeText/chapterChunk 读取侧归一惯例）。 */
-export function normalizeMaterialText(content: string): string {
-  const bomStripped = content.charCodeAt(0) === 0xfeff ? content.slice(1) : content;
-  return bomStripped.replace(/\r\n?/g, '\n');
-}
-
-/** 转场标记（mirror chapter-chunking THEMATIC_BREAK_RE）。 */
-const THEMATIC_BREAK_RE = /^([-_*])(?:[ \t]*\1){2,}$/;
-
-/**
- * mat-chapter 标记整行形态（mirror chapter-splitting MARKER_LINE_RE——一致性由两侧测试 +
- * 往返用例钉住；shared-contracts 侧未导出该 RE，此处本地镜像并注释锚定）。
- */
-const MARKER_LINE_RE = /^<!--\s*mat-chapter\s+(.*?)\s*-->$/;
-
-function isWsCode(code: number): boolean {
-  return code === 0x20 || code === 0x09 || code === 0x0b || code === 0x0c || code === 0x0d;
-}
-
-/** 派生文本段落块（半开区间，两端收到首个/末个非空白字符——mirror splitBlocks）。 */
-export interface MaterialParagraphBlock {
-  start: number;
-  end: number;
-}
-
-/**
- * 按空行切块的段落序（**chunkChapter 段落基面的全文本投影**）：段落 = 连续非空行块；
- * 整段单行且为转场标记或 mat-chapter 标记行的块**不占号**（前者 mirror chunkChapter「转场
- * 标记不占号」，后者保证章 span 与章内 chunk 的段落号跨层对齐——chunkChapter 消费的章切片
- * 不含标记行，其局部 para 0 ↔ 全文计数中该章首个内容块）。
- */
-export function splitParagraphBlocks(text: string): MaterialParagraphBlock[] {
-  const blocks: MaterialParagraphBlock[] = [];
-  const len = text.length;
-  let runStart = -1;
-  let runEnd = -1;
-  let runLines = 0;
-
-  const flush = () => {
-    if (runStart >= 0) {
-      const body = text.slice(runStart, runEnd);
-      const noNumber =
-        runLines === 1 && (THEMATIC_BREAK_RE.test(body) || MARKER_LINE_RE.test(body));
-      if (!noNumber) blocks.push({ start: runStart, end: runEnd });
-      runStart = -1;
-      runEnd = -1;
-      runLines = 0;
-    }
-  };
-
-  let lineStart = 0;
-  while (lineStart <= len) {
-    const nl = text.indexOf('\n', lineStart);
-    const lineEnd = nl === -1 ? len : nl;
-    let s = lineStart;
-    while (s < lineEnd && isWsCode(text.charCodeAt(s))) s++;
-    if (s >= lineEnd) {
-      flush(); // 空白行 = 段落分界
-    } else {
-      let e = lineEnd;
-      while (e > s && isWsCode(text.charCodeAt(e - 1))) e--;
-      if (runStart < 0) runStart = s;
-      runEnd = e;
-      runLines += 1;
-    }
-    if (nl === -1) break;
-    lineStart = nl + 1;
-  }
-  flush();
-  return blocks;
-}
-
-/**
- * 剥离派生 .md 中的章标记行（composeDerivedText 的逆）：删标记行 + 紧随的一行组合空行
- * （组合形态 = 标记 + 空行 + 章正文，该空行是组合自带的——原章尾空行在标记**之前**，保留）。
- * 用户手写标记无空行纪律时只删标记行；多余/缺失空行由 canonicalBlank 宽容比较吸收。
- */
-export function stripChapterMarkerLines(derived: string): string {
-  const lines = derived.split('\n');
-  const kept: string[] = [];
-  for (let i = 0; i < lines.length; i++) {
-    if (MARKER_LINE_RE.test(lines[i].trim())) {
-      if (lines[i + 1] !== undefined && lines[i + 1].trim() === '') i += 1;
-      continue;
-    }
-    kept.push(lines[i]);
-  }
-  return kept.join('\n');
-}
 
 /** 空行纪律宽容比较基（手改标记引入的多余/缺失空行不算内容变更）。 */
 function canonicalBlank(text: string): string {
@@ -552,11 +399,6 @@ export const POLISH_MAX_TOKENS = 8000;
 
 /** 截断防御阈：某段响应字数低于该段输入字数此比例 → 判截断 → 整体降级（不落半截整理稿——保义红线）。 */
 const POLISH_TRUNCATION_RATIO = 0.7;
-
-/** 字幕格式判定（MATERIAL_FORMATS 的 srt/ass/vtt 子集——文本获取分支与 medium 默认共用）。 */
-export function isSubtitleFormat(format: MaterialFormat): format is SubtitleFormat {
-  return format === 'srt' || format === 'ass' || format === 'vtt';
-}
 
 /** 字幕降级 note 单源（fresh 降级与 CR-3 REUSE 路径 note 重建共用同一文案形状）。 */
 function subtitleDegradeNote(reason: string): string {
@@ -812,17 +654,6 @@ export function parseChapterFallbackResponse(
   return out.sort((a, b) => a - b);
 }
 
-/** 行首偏移表（物理行 0 起——与 extractHeadingCandidates.lineIndex 同约定）。 */
-function lineStartOffsets(text: string): number[] {
-  const starts: number[] = [0];
-  let i = text.indexOf('\n');
-  while (i !== -1) {
-    starts.push(i + 1);
-    i = text.indexOf('\n', i + 1);
-  }
-  return starts;
-}
-
 /** 把边界序列补成无缝覆盖 [0, textLength]（空白缺口并入前章尾/前导空白并入首章头）。 */
 function tileBoundaries(boundaries: ChapterBoundary[], textLength: number): ChapterBoundary[] {
   if (boundaries.length === 0) return [];
@@ -935,13 +766,6 @@ async function decideChapters(
 
 // ── 派生文本组合与 span 装配 ──
 
-export interface ComposedChapterSpan {
-  charStart: number;
-  charEnd: number;
-  paraStart: number;
-  paraEnd: number;
-}
-
 /**
  * 组合派生 .md 文本（标记 + 空行 + 章正文）并计算最终 char span（基面 = 派生文本）：
  * 章正文起于其标记之后；章 charEnd = 下一章标记行行首（标记行不属于任何章 span）。
@@ -967,127 +791,6 @@ export function composeDerivedText(
     offset = textStart + (boundary.end - boundary.start);
   });
   return { derived: parts.join(''), spans };
-}
-
-/**
- * 章段落区间装配（para 基面 = 派生文本段落序，splitParagraphBlocks）：委托单源线性
- * `mapChaptersToBlockRanges`（O(B + C)），保持半开相交与纯空白防御兜底语义。
- */
-export function mapParagraphRanges(
-  derived: string,
-  spans: ReadonlyArray<{ charStart: number; charEnd: number }>,
-): ComposedChapterSpan[] {
-  const blocks = splitParagraphBlocks(derived);
-  const ranges = mapChaptersToBlockRanges(blocks, spans);
-  return spans.map(({ charStart, charEnd }, i) => {
-    const hit = ranges[i];
-    if (hit !== null) {
-      return { charStart, charEnd, paraStart: hit.first, paraEnd: hit.last + 1 };
-    }
-    // 纯空白章（防御——tile 后不应出现）：空段区间落在其后首段位。
-    const next = blocks.findIndex((b) => b.start >= charStart);
-    const pos = next === -1 ? blocks.length : next;
-    return { charStart, charEnd, paraStart: pos, paraEnd: pos };
-  });
-}
-
-// ── 既有派生 .md 重建（manual 保留 / 自动存档 reuse）──
-
-export interface RebuiltChapter {
-  charStart: number;
-  charEnd: number;
-  paraStart: number;
-  paraEnd: number;
-  title: string | null;
-  method: MaterialChapterMethod;
-  confidence: MaterialChapterConfidence;
-}
-
-export interface MarkerRebuild {
-  derived: string;
-  chapters: RebuiltChapter[];
-  docMethod: MaterialChapterMethod;
-  docConfidence: MaterialChapterConfidence;
-}
-
-/**
- * 从既有派生 .md 的标记行重建章界（**行位置是权威边界**——index 属性仅元数据）：章起点 =
- * 标记行之后首个非空且非标记行；章终点 = 下一标记行行首（末章到文末）。空章（相邻标记无
- * 正文）跳过；首标记前的正文合成前置章（method='manual'——用户删首标记 = 人工策展态）。
- * matchedFormats 不随标记存档，重建时置 []（信息性字段，原件变更重跑自动路径时恢复）。
- */
-export function rebuildChaptersFromMarkers(
-  derived: string,
-  markers: readonly ParsedChapterMarker[],
-): MarkerRebuild {
-  const lines = derived.split('\n');
-  const lineStarts = lineStartOffsets(derived);
-  const isSkippable = (lineIndex: number) =>
-    lineIndex >= lines.length ||
-    lines[lineIndex].trim() === '' ||
-    MARKER_LINE_RE.test(lines[lineIndex].trim());
-
-  // 内容起点（首个非空非标记行）。
-  let contentStartLine = 0;
-  while (contentStartLine < lines.length && isSkippable(contentStartLine)) contentStartLine++;
-
-  const raw: Array<{
-    charStart: number;
-    charEnd: number;
-    title: string | null;
-    method: MaterialChapterMethod;
-    confidence: MaterialChapterConfidence;
-  }> = [];
-
-  // 首标记前正文 → 前置章（人工策展态）。
-  if (markers.length > 0 && contentStartLine < lines.length) {
-    const firstMarkerStart = lineStarts[markers[0].lineIndex] ?? derived.length;
-    const leadingStart = lineStarts[contentStartLine];
-    if (
-      leadingStart < firstMarkerStart &&
-      derived.slice(leadingStart, firstMarkerStart).trim() !== ''
-    ) {
-      raw.push({
-        charStart: leadingStart,
-        charEnd: firstMarkerStart,
-        title: null,
-        method: 'manual',
-        confidence: 'manual',
-      });
-    }
-  }
-
-  markers.forEach((marker, i) => {
-    let startLine = marker.lineIndex + 1;
-    while (startLine < lines.length && isSkippable(startLine)) startLine++;
-    const endOffset =
-      i + 1 < markers.length ? lineStarts[markers[i + 1].lineIndex] : derived.length;
-    if (startLine >= lines.length || (lineStarts[startLine] ?? derived.length) >= endOffset) return; // 空章跳过
-    raw.push({
-      charStart: lineStarts[startLine],
-      charEnd: endOffset,
-      title: marker.title,
-      method: marker.method,
-      confidence: marker.confidence ?? (marker.method === 'manual' ? 'manual' : 'low'),
-    });
-  });
-
-  const paras = mapParagraphRanges(
-    derived,
-    raw.map(({ charStart, charEnd }) => ({ charStart, charEnd })),
-  );
-  const chapters: RebuiltChapter[] = raw.map((c, i) => ({
-    ...c,
-    paraStart: paras[i].paraStart,
-    paraEnd: paras[i].paraEnd,
-  }));
-  const anyManual = chapters.some((c) => c.method === 'manual');
-  return {
-    derived,
-    chapters,
-    docMethod: anyManual ? 'manual' : (markers[0]?.method ?? 'manual'),
-    docConfidence: anyManual ? 'manual' : (markers[0]?.confidence ?? 'low'),
-  };
 }
 
 // ── 主入口 ──
@@ -1854,3 +1557,10 @@ function assembleMaterial(input: AssembleInput): Material {
         : 'ready',
   };
 }
+import { registerDbRuntimePorts } from '@closure/shell-core/core/dbRuntimePorts';
+registerDbRuntimePorts({
+  materialIngest: {
+    ingestMaterial: ingestMaterial as never,
+    createMaterialNativeOperation: createMaterialNativeOperation as never,
+  },
+});

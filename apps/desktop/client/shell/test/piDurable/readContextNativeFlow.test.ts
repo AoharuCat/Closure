@@ -21,43 +21,46 @@ vi.mock('electron', () => ({
     },
   },
 }));
-vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({ keys: [] }) }));
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveEmbeddingModel: () => null,
-  resolveRerankModel: () => null,
-  resolveSummaryModel: () => null,
-  resolveModel: (ref: ModelRef) => ({
-    ...ref,
-    protocol: 'openai-compatible',
-    baseUrl: 'http://owned.invalid',
-    apiKey: 'offline',
-    capability: 'text',
-  }),
-  handleGenerateText: () => {
-    throw new Error('unexpected provider');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('unexpected provider');
-  },
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: () => ({ keys: [] }),
 }));
-import { captureNativeAuthorOperation } from '../../main/runtime/piDurable/nativeOperation';
+const noProv = vi.hoisted(() => () => {
+  throw new Error('unexpected provider');
+});
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveEmbeddingModel: () => null,
+    resolveRerankModel: () => null,
+    resolveSummaryModel: () => null,
+    resolveModel: (ref: ModelRef) => ({
+      ...ref,
+      protocol: 'openai-compatible',
+      baseUrl: 'http://owned.invalid',
+      apiKey: 'offline',
+      capability: 'text',
+    }),
+    handleGenerateText: noProv,
+    handleGenerateTextStream: noProv,
+  })),
+);
+import { captureNativeAuthorOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
-import { allowPath } from '../../main/ipc/pathGuard';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
 import {
   episodeOutlinesSchema,
   recoveredAuthorQuestionRequestId,
   type PiNativeRecoveredAuthorQuestion,
 } from '@closure/shared-contracts';
 import Database from 'better-sqlite3';
-import { closeDb } from '../../main/db';
-import { ensureProject, getProject } from '../../main/db/projectRepository';
+import { closeDb } from '@closure/storage-engine/db';
+import { ensureProject, getProject } from '@closure/storage-engine/db/projectRepository';
 import { reindexChapter } from '../../main/db/chapterChunkIndexer';
 import { queryStoryHandler } from '../../main/ipc/toolHandlers/closureHandlers';
-import { revokePath } from '../../main/ipc/pathGuard';
+import { revokePath } from '@closure/shell-core/core/pathGuard';
 import { rmBestEffort } from '../rmBestEffort';
 import { readPackageBOrdinalDomainRegistrations } from '../../main/narrativeTime/packageBOrdinalDomains';
 import { askAuthorTool } from '../../../../agent/src/tool/ask-author';
@@ -893,7 +896,6 @@ it.each([
   },
   30000,
 );
-
 const ordinalScenarios = [
   'accepted',
   'unanswered',

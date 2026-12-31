@@ -1,4 +1,4 @@
-import { withProjectLock, isProjectLockHeld } from '../fs/projectWriteLock';
+import { withProjectLock, isProjectLockHeld } from '@closure/storage-engine/fs/projectWriteLock';
 
 /** Explicit user/project editing boundary. Upgrade precedes native action
  * capture; native single-field commands never normalize unrelated fields. */

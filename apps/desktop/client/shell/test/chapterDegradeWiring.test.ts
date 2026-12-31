@@ -24,12 +24,12 @@ vi.mock('../main/db/mentionLedgerDegrade', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../main/db/mentionLedgerDegrade')>()),
   degradeMentionLedgerForChapterFile,
 }));
-vi.mock('../main/ipc/toolNotify', () => ({
+vi.mock('@closure/shell-core/core/toolNotify', () => ({
   notifyUI,
   registerShadowWorkspaceNotifyChecker: vi.fn(),
 }));
 
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { chapterWriteHandler } from '../main/ipc/toolHandlers/chapterHandlers';
 import { writeFileHandler } from '../main/ipc/toolHandlers/fileHandlers';
 

@@ -26,20 +26,20 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
   },
 }));
 import { setTaskSlotResolver } from '@closure/desktop-agent';
-import { createNativePipelineOperation } from '../main/ipc/toolHandlers/nativePipelineOperation';
-import { __setNativeRoutingPortsForTest } from '../main/runtime/piDurable/nativeOneShotRouting';
+import { createNativePipelineOperation } from '@closure/pi-runtime-host/ipc/toolHandlers/nativePipelineOperation';
+import { __setNativeRoutingPortsForTest } from '@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting';
 import { openClosureDialogueHost } from '../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../main/runtime/piDurable/modelsGateway';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import {
   createFileRunBudgetPlanStore,
   prepareNativeAuthorRunPlan,
-} from '../main/runtime/piDurable/runPlanStore';
-import { registerCliProviderAdapter } from '../main/runtime/cliBridge/providerRegistry';
-import { createClaudeCodeCliAdapter } from '../main/runtime/cliBridge/claudeCode/adapter';
-import { createClaudeProfile } from '../main/runtime/cliBridge/claudeCode/environment';
-import { abortable, bounded } from '../main/runtime/cliBridge/claudeCode/process';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
-import { _setModelConfigDirForTest } from '../main/ipc/configIpc';
+} from '@closure/pi-runtime-host/runtime/piDurable/runPlanStore';
+import { registerCliProviderAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry';
+import { createClaudeCodeCliAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/adapter';
+import { createClaudeProfile } from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/environment';
+import { abortable, bounded } from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/process';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
+import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
 import { parseDeconFactsSegmentResponse } from '../main/decon/p1Extract';
 import { cleanup, setup, type FixtureMode } from './claudeCodeCliQualificationFixture';
 

@@ -1,5 +1,9 @@
 import { z } from 'zod';
-import { UNIFIED_RETRIEVAL_TOOL_IDS, isLegacyScatteredReadTool } from '@closure/shared-contracts';
+import {
+  DEEP_READING_TOOL_IDS,
+  UNIFIED_RETRIEVAL_TOOL_IDS,
+  isLegacyScatteredReadTool,
+} from '@closure/shared-contracts';
 import type { SessionMessage, SessionState, ToolDefinition } from '../types';
 import {
   getSession,
@@ -8,27 +12,16 @@ import {
 } from '../agent/session';
 import { persistSession } from '../agent/persistence';
 import { defineTool } from './define';
+import { formatBudgetedLoadedToolsSection } from './discoverToolsBudgetHelper';
 import { toolInputJsonSchema } from './jsonSchema';
 import { registry } from './registry';
 
 /**
- * Two-Stage Progressive Tool Disclosure (generous 64 KiB resident MCP schema ceiling).
- *
- * Level 1 (threshold = 0, permanently resident — 29 tools):
- *   - All 6 unified readonly retrieval facades (`recall_story`, `read_chapters`,
- *     `inspect_world`, `inspect_plot`, `inspect_atlas`, `search_craft`)
- *   - `discover_tools` (lightweight domain catalog & on-demand Level-2 schema expander)
- *   - Essential core interaction/writing tools (`ask_author`, `present_result`,
- *     `workbench_request_execution`, `write_chapter`)
- *   - 18 high-frequency research, paired readonly, document, vision, world-table,
- *     schema, draft, skill (+ `skill_resource_list` / `skill_resource_read`), deep-inquiry,
- *     and card-board tools so readonly workflows and ACP parallel `[skill, skill_resource_read]`
- *     batches never stall behind Level-2 indirection.
- *
- * Level 2 (threshold > 0, deferred until discovered via `discover_tools` or pinned):
- *   - All remaining non-retired write, planning, atlas, research, visual, git, and
- *     co-creation tools (including `draw_variants` and `safe_entity_rename`).
- *   - Zero of the 38 retired legacy read tools are ever exposed at either level.
+ * Two-Stage Progressive Tool Disclosure (64 KiB resident MCP schema ceiling).
+ * Level 1 (threshold = 0, 30 resident tools): 6 unified facades, discover_tools,
+ * core interaction/write_chapter, and 19 high-frequency readonly/draft/skill/inquiry/board tools.
+ * Level 2 (threshold = 1, deferred): remaining write/planning/atlas/research/visual/git/cocreation tools;
+ * zero of the 38 retired legacy read tools are ever exposed.
  */
 
 export const RESIDENT_MCP_SCHEMA_BUDGET_BYTES = 65_536; // 64 KiB generous ceiling for full Level-1 readonly tools & parameter guidance
@@ -245,7 +238,7 @@ const TOOL_DOMAIN_RULES: ReadonlyArray<{ domain: ToolDisclosureDomain; match: Re
   {
     domain: 'research',
     match:
-      /^(web_|wiki_|browser_|render_page|parse_document|dispatch_researcher|request_deep_research|research_|promote_research_cache)/,
+      /^(web_|wiki_|browser_|render_page|parse_document|deep_reading_|dispatch_researcher|request_deep_research|research_|promote_research_cache)/,
   },
   {
     domain: 'writing',
@@ -255,12 +248,12 @@ const TOOL_DOMAIN_RULES: ReadonlyArray<{ domain: ToolDisclosureDomain; match: Re
   {
     domain: 'plot_structure',
     match:
-      /^(outline_|overview_|episode_outlines_|scene_graph_|promise_ledger_|arc_ledger_|record_arc_audit|growth_curve_|pacing_curve_|emotion_curve_|story_decisions_|genre_contract_|creative_brief_|creative_preferences_|review_episode_batch|dispatch_story_planner|dispatch_episode_planner|feedback_ledger_|screenwriting_blueprint_commit)/,
+      /^(outline_|overview_|episode_outlines_|scene_graph_|promise_ledger_|arc_ledger_|growth_curve_|pacing_curve_|emotion_curve_|story_decisions_|genre_contract_|creative_brief_|creative_preferences_|review_episode_batch|dispatch_story_planner|dispatch_episode_planner|feedback_ledger_|screenwriting_blueprint_commit)/,
   },
   {
     domain: 'world_settings',
     match:
-      /^(asset_cards_|setting_md_|card_schema_|relationship_graph_|world_table_|write_world_events|amend_world_state|request_world_amendment|info_release_map_|story_sync_apply|memory_update|list_stale_fields|dismiss_stale_fields|author_profile_update|query_world_tables|card_schema_read)/,
+      /^(asset_cards_|setting_md_|card_schema_|relationship_graph_|world_table_|write_world_events|amend_world_state|request_world_amendment|info_release_map_|story_sync_apply|memory_update|list_stale_fields|dismiss_stale_fields|author_profile_update|query_world_tables|card_schema_read|dispatch_asset_architect)/,
   },
   {
     domain: 'workflow_git',
@@ -367,13 +360,9 @@ function compactUnionBranch(branch: unknown): Record<string, unknown> {
 }
 
 /**
- * Compact a Draft-7 JSON Schema for Level-1 resident MCP delivery while strictly honoring:
- * 1. Preserves top-level `type: 'object'` and ALL top-level routing/mode properties + enums + defaults;
- * 2. Preserves `anyOf` / `oneOf` unions and multi-type arrays (e.g. `['string', 'null']`) without
- *    corrupting nullable or union shapes into `{ type: 'object' }`;
- * 3. Preserves concise guidance descriptions on required and core routing parameters;
- * 4. NEVER emits `additionalProperties: false` when any nested schema is compacted;
- * 5. NEVER collapses a non-empty `properties` object to empty `{}`.
+ * Compact a Draft-7 JSON Schema for Level-1 resident MCP delivery: preserves top-level routing
+ * properties/enums/defaults/unions and guided descriptions; never emits additionalProperties:false
+ * or collapses non-empty properties.
  */
 export function compactResidentJsonSchema(
   rawSchema: Record<string, unknown>,
@@ -644,12 +633,9 @@ export function resolveProgressiveSessionToolDefinitions(
 }
 
 /**
- * Build the Level-1 resident (plus any Level-2 expanded) MCP tool surface.
- *
- * Guarantees:
- * - Zero of the 38 retired legacy scattered read tools ever enter the surface;
- * - All 6 unified readonly retrieval facades are ALWAYS present at `threshold = 0`;
- * - `withinBudget` measures `residentBytes < RESIDENT_MCP_SCHEMA_BUDGET_BYTES` (64 KiB) even after Level-2 expansion.
+ * Build the Level-1 resident (plus any Level-2 expanded) MCP tool surface:
+ * zero retired legacy scattered read tools, all 6 unified facades at threshold=0,
+ * and `withinBudget` measures `residentBytes < RESIDENT_MCP_SCHEMA_BUDGET_BYTES` (64 KiB).
  */
 export function buildProgressiveMcpToolSurface(
   tools: readonly ToolDefinition[],
@@ -727,15 +713,12 @@ export function buildProgressiveMcpToolSurface(
   };
 }
 
-/** Level-2 visual/media tool family auto-expanded on visual user intent. */
 export const VISUAL_MEDIA_AUTO_EXPAND_TOOL_IDS = [
   'studio_prompt_edit',
   'assess_visual_opportunities',
   'propose_visual_generation',
   'analyze_image',
 ] as const;
-
-/** Unified Closure web/wiki/research tool family auto-expanded on research user intent. */
 export const WEB_RESEARCH_AUTO_EXPAND_TOOL_IDS = [
   'web_search',
   'wiki_search',
@@ -747,8 +730,6 @@ export const WEB_RESEARCH_AUTO_EXPAND_TOOL_IDS = [
   'dispatch_researcher',
   'request_deep_research',
 ] as const;
-
-/** Level-2 deep-inquiry & card-board follow-up & live command tools auto-expanded when inspecting, steering, deciding, or applying runs. */
 export const DEEP_INQUIRY_FOLLOWUP_AUTO_EXPAND_TOOL_IDS = [
   'deep_inquiry_read',
   'deep_inquiry_apply',
@@ -760,16 +741,18 @@ export const DEEP_INQUIRY_FOLLOWUP_AUTO_EXPAND_TOOL_IDS = [
   'deep_inquiry_control',
   'card_board_consult',
 ] as const;
-
-/** World-table & card-schema readonly tools auto-expanded on table/schema user intent. */
 export const WORLD_TABLES_SCHEMA_AUTO_EXPAND_TOOL_IDS = [
   'query_world_tables',
   'card_schema_read',
 ] as const;
-
-/** Screenwriting blueprint atomic commit tool auto-expanded on drama/cast/outline/scene planning intent (stays L2). */
 export const SCREENWRITING_BLUEPRINT_AUTO_EXPAND_TOOL_IDS = [
   'screenwriting_blueprint_commit',
+] as const;
+export const DEEP_READING_AUTO_EXPAND_TOOL_IDS = DEEP_READING_TOOL_IDS;
+export const PLANNER_DISPATCH_AUTO_EXPAND_TOOL_IDS = [
+  'dispatch_story_planner',
+  'dispatch_episode_planner',
+  'dispatch_asset_architect',
 ] as const;
 
 const VISUAL_MEDIA_INTENT_RE =
@@ -786,6 +769,11 @@ const WORLD_TABLES_SCHEMA_INTENT_RE =
 
 const SCREENWRITING_BLUEPRINT_INTENT_RE =
   /(?:戏剧|角色班底|人物骨相|反派动机|大纲|卷纲|分场|场结构|箱书|同题三景|单场极性|编剧蓝图|创作观|冲突引擎|\b(?:screenwriting[-_\s]?blueprint|dramaturgy|box[-_\s]?script|scene[-_\s]?polarity)\b)/iu;
+
+const DEEP_READING_INTENT_RE =
+  /(?:精读|共读|深度共读|拆解文档|拆解资料|拆书|细读|读一下这份|附件|\/read\b|inbox\/|\b(?:deep[-_\s]?read(?:ing)?|pdf|docx|pptx|xlsx)\b)/iu;
+const PLANNER_DISPATCH_INTENT_RE =
+  /(?:大纲|总纲|卷纲|分卷|分场|场结构|编剧蓝图|集纲|分集|细纲|黄金三章|前三章|人物卡|角色卡|角色班底|人物骨相|人设卡|设定卡|世界观|世界设定|势力|关系网|成长弧|箱书|创作观|反派动机|冲突引擎|\b(?:story[-_\s]?planner|episode[-_\s]?planner|asset[-_\s]?architect|outline|world[-_\s]?building|character[-_\s]?card|screenwriting[-_\s]?blueprint|box[-_\s]?script)\b)/iu;
 
 /**
  * Rich bilingual search aliases so Chinese/English `discover_tools(query=...)`
@@ -821,6 +809,10 @@ export const TOOL_DISCOVERY_ALIASES: Readonly<Record<string, string>> = Object.f
   request_deep_research: '链内深度研究 静默考据 写前查证 chain deep research verify',
   deep_inquiry_read:
     '深度推演报告 推演结果 矛盾分析 方案报告 摸排报告 deep inquiry read report conclusions',
+  deep_reading_start:
+    '深度共读 精读 共读 拆解文档 读PDF 读DOCX inbox 附件 /read deep reading start overview',
+  deep_reading_read:
+    '共读记录 共读笔记 共读会话 回读笔记 精读结论 deep reading read notes sessions',
   deep_inquiry_apply: '应用推演 落地推演 批量落盘 推演方案 deep inquiry apply',
   deep_inquiry_merge:
     '合并推演分支 分支合并 合入主线 解决冲突 影子分支 覆盖锁定字段 deep inquiry merge branch shadow workspace conflict resolution',
@@ -838,11 +830,27 @@ export const TOOL_DISCOVERY_ALIASES: Readonly<Record<string, string>> = Object.f
   safe_entity_rename: '改名 换名 重名 撞名 实体重命名 角色改名 批量改名 rename entity collision',
   asset_cards_update:
     '起名 命名 人物命名 考据档案 命名档案 设定卡 角色卡 更新卡片 character naming profile etymology asset card update',
+  dispatch_story_planner:
+    '故事规划 总纲 大纲 卷纲 分卷 场结构 多线场景 架构师 story planner outline volume phase scene graph',
+  dispatch_episode_planner:
+    '集纲规划 分集 细纲 黄金三章 前三章 章节规划 episode planner golden opening chapters',
+  dispatch_asset_architect:
+    '设定架构师 人物卡 角色卡 角色班底 人物骨相 世界观 世界设定 势力 关系网 成长弧 系统表 asset architect character card worldbuilding faction relationship growth curve',
   screenwriting_blueprint_commit:
     '编剧蓝图 原子提交 共识落盘 箱书 场次蓝图 极性 人物骨相 表达光源 认知标尺 创作观 screenwriting blueprint commit box script polarity dramatic bone',
   record_author_opinion:
     '作者意见 写作偏好 文风规则 红线 记忆沉淀 撤回偏好 升格偏好 手艺 craft writing_rules hindsight author opinion preference directive prose style',
 });
+
+const AUTO_EXPAND_INTENT_RULES: ReadonlyArray<readonly [RegExp, readonly string[]]> = [
+  [VISUAL_MEDIA_INTENT_RE, VISUAL_MEDIA_AUTO_EXPAND_TOOL_IDS],
+  [WEB_RESEARCH_INTENT_RE, WEB_RESEARCH_AUTO_EXPAND_TOOL_IDS],
+  [DEEP_INQUIRY_FOLLOWUP_INTENT_RE, DEEP_INQUIRY_FOLLOWUP_AUTO_EXPAND_TOOL_IDS],
+  [WORLD_TABLES_SCHEMA_INTENT_RE, WORLD_TABLES_SCHEMA_AUTO_EXPAND_TOOL_IDS],
+  [SCREENWRITING_BLUEPRINT_INTENT_RE, SCREENWRITING_BLUEPRINT_AUTO_EXPAND_TOOL_IDS],
+  [DEEP_READING_INTENT_RE, DEEP_READING_AUTO_EXPAND_TOOL_IDS],
+  [PLANNER_DISPATCH_INTENT_RE, PLANNER_DISPATCH_AUTO_EXPAND_TOOL_IDS],
+];
 
 /** Deterministic turn-entry auto-expansion for Level-2 tools (filtered by toolPolicy). */
 export function inferAutoExpandedDisclosureTools(input: {
@@ -852,25 +860,13 @@ export function inferAutoExpandedDisclosureTools(input: {
   const expanded = new Set<string>();
   const text = input.userText?.trim() ?? '';
   if (text.length > 0) {
-    if (VISUAL_MEDIA_INTENT_RE.test(text)) {
-      for (const id of VISUAL_MEDIA_AUTO_EXPAND_TOOL_IDS) expanded.add(id);
-    }
-    if (WEB_RESEARCH_INTENT_RE.test(text)) {
-      for (const id of WEB_RESEARCH_AUTO_EXPAND_TOOL_IDS) expanded.add(id);
-    }
-    if (DEEP_INQUIRY_FOLLOWUP_INTENT_RE.test(text)) {
-      for (const id of DEEP_INQUIRY_FOLLOWUP_AUTO_EXPAND_TOOL_IDS) expanded.add(id);
-    }
-    if (WORLD_TABLES_SCHEMA_INTENT_RE.test(text)) {
-      for (const id of WORLD_TABLES_SCHEMA_AUTO_EXPAND_TOOL_IDS) expanded.add(id);
-    }
-    if (SCREENWRITING_BLUEPRINT_INTENT_RE.test(text)) {
-      for (const id of SCREENWRITING_BLUEPRINT_AUTO_EXPAND_TOOL_IDS) expanded.add(id);
+    for (const [pattern, toolIds] of AUTO_EXPAND_INTENT_RULES) {
+      if (pattern.test(text)) {
+        for (const id of toolIds) expanded.add(id);
+      }
     }
   }
-  if (input.hasLiveStudioDraft) {
-    expanded.add('studio_prompt_edit');
-  }
+  if (input.hasLiveStudioDraft) expanded.add('studio_prompt_edit');
   return Array.from(expanded);
 }
 
@@ -952,25 +948,16 @@ export const discoverToolsTool = defineTool<DiscoverToolsInput>({
     );
 
     const includeSchema = params.includeSchema ?? validIds.length > 0;
-    const expandedSchemas: Array<{
-      id: string;
-      domain: ToolDisclosureDomain;
-      description: string;
-      inputSchema: Record<string, unknown>;
-    }> = [];
-
-    if (validIds.length > 0) {
-      expandDeferredToolsForSession(ctx.sessionId, validIds);
-      for (const id of validIds) {
-        const tool = registry.getPublic(id)!;
-        expandedSchemas.push({
-          id: tool.id,
-          domain: classifyDisclosureDomain(tool.id),
-          description: tool.description,
-          inputSchema: toolInputJsonSchema(tool.parameters),
-        });
-      }
-    }
+    if (validIds.length > 0) expandDeferredToolsForSession(ctx.sessionId, validIds);
+    const expandedSchemas = validIds.map((id) => {
+      const tool = registry.getPublic(id)!;
+      return {
+        id: tool.id,
+        domain: classifyDisclosureDomain(tool.id),
+        description: tool.description,
+        inputSchema: toolInputJsonSchema(tool.parameters),
+      };
+    });
 
     const effectiveDomain = params.domain ?? 'all';
     const catalog =
@@ -991,17 +978,15 @@ export const discoverToolsTool = defineTool<DiscoverToolsInput>({
       }
     }
 
-    if (expandedSchemas.length > 0) {
-      lines.push('', `## Loaded Tools (${expandedSchemas.length})`);
-      for (const entry of expandedSchemas) {
-        lines.push(
-          '',
-          `### ${entry.id} (${entry.domain})`,
-          entry.description,
-          ...(includeSchema ? ['```json', JSON.stringify(entry.inputSchema), '```'] : []),
-        );
-      }
-    }
+    const budgetedResult =
+      expandedSchemas.length > 0
+        ? formatBudgetedLoadedToolsSection({
+            entries: expandedSchemas,
+            includeSchema,
+            existingBytes: Buffer.byteLength(lines.join('\n'), 'utf8'),
+          })
+        : undefined;
+    if (budgetedResult) lines.push(...budgetedResult.lines);
 
     if (rejectedLegacyIds.length > 0) {
       lines.push(
@@ -1009,34 +994,33 @@ export const discoverToolsTool = defineTool<DiscoverToolsInput>({
         `> Unavailable tools: ${rejectedLegacyIds.join(', ')}. Use the 6 unified read tools instead: recall_story, read_chapters, inspect_world, inspect_plot, inspect_atlas, search_craft.`,
       );
     }
-    if (unknownIds.length > 0) {
-      lines.push('', `> Unknown tool IDs: ${unknownIds.join(', ')}.`);
-    }
-
+    if (unknownIds.length > 0) lines.push('', `> Unknown tool IDs: ${unknownIds.join(', ')}.`);
     if (lines.length === 0) {
       lines.push('No matching tools found. Pass domain="all" to browse all available tools.');
     }
 
-    const cleanQuery = params.query?.trim() ?? '';
-    const title = `discover_tools(${validIds.length > 0 ? validIds.join(', ') : (params.domain ?? 'all')})`;
-
+    const title = `discover_tools(${validIds.length > 0 ? validIds.join(', ') : effectiveDomain})`;
     return {
       title,
       output: lines.join('\n').trim(),
       metadata: {
         ok: true,
-        domain: params.domain ?? 'all',
-        query: cleanQuery,
+        domain: effectiveDomain,
+        query: params.query?.trim() ?? '',
         catalogCount: catalog.length,
-        catalogItems: catalog.map((item) => ({
-          id: item.id,
-          domain: item.domain,
-          summary: item.summary,
-        })),
+        catalogItems: catalog.map(({ id, domain, summary }) => ({ id, domain, summary })),
         expandedToolIds: validIds,
         rejectedLegacyIds,
         unknownIds,
-        ...(includeSchema ? { expandedSchemas } : {}),
+        ...(includeSchema
+          ? {
+              expandedSchemas: budgetedResult?.expandedSchemas ?? expandedSchemas,
+              ...(budgetedResult?.budgetTrimmed ? { budgetTrimmed: true } : {}),
+              ...(budgetedResult?.deferredSchemaToolIds.length
+                ? { deferredSchemaToolIds: budgetedResult.deferredSchemaToolIds }
+                : {}),
+            }
+          : {}),
       },
     };
   },

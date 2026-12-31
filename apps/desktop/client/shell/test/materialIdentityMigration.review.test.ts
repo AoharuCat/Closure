@@ -16,7 +16,7 @@ vi.mock('electron', () => ({
   app: { getPath: () => fixture.home, isPackaged: false },
   ipcMain: { handle() {} },
 }));
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: fixture.warnings, info() {}, error() {}, debug() {} }),
 }));
 vi.mock('../main/ipc/modelGatewayIpc', () => ({
@@ -27,22 +27,22 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
     throw new Error('provider forbidden');
   },
 }));
-vi.mock('../main/db/sqliteVecLoader', async (original) => {
-  const actual = await original<typeof import('../main/db/sqliteVecLoader')>();
+vi.mock('@closure/storage-engine/db/sqliteVecLoader', async (original) => {
+  const actual = await original<typeof import('@closure/storage-engine/db/sqliteVecLoader')>();
   return {
     ...actual,
     loadSqliteVec: (connection: Database.Database) =>
       fixture.denyVec ? false : actual.loadSqliteVec(connection),
   };
 });
-import { closeDb, getDb } from '../main/db';
-import { migrateMaterialProjectIdentity } from '../main/db/materialIdentityMigration';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { migrateMaterialProjectIdentity } from '@closure/storage-engine/db/materialIdentityMigration';
 import { materialIdFor } from '../main/ipc/toolHandlers/materialIngest';
 import {
   isSqliteVecAvailable,
   loadSqliteVec,
   resetSqliteVecState,
-} from '../main/db/sqliteVecLoader';
+} from '@closure/storage-engine/db/sqliteVecLoader';
 import { EMBED_DIM, floatArrayToBuffer } from '../main/db/closureIndexer';
 import { ensureLegacyVecTables } from './helpers/syntheticRetrievalVectorMock';
 let db: Database.Database;
@@ -123,9 +123,9 @@ function refs(materialRef: string, id = materialRef) {
   db.prepare(
     `INSERT INTO closure_decon_job (job_id,material_ref,tier,dimensions_json,status,budget_json,cost_json,material_content_hash,derived_hash) VALUES (?,?,'coarse','[]','done','{}','{}','content','derived')`,
   ).run(id, materialRef);
-  db.prepare(`INSERT INTO closure_decon_facts VALUES (?,'derived',0,'{"curated":"facts"}')`).run(
-    materialRef,
-  );
+  db.prepare(
+    `INSERT INTO closure_decon_facts (material_ref,derived_hash,chapter_index,facts_json) VALUES (?,'derived',0,'{"curated":"facts"}')`,
+  ).run(materialRef);
   db.prepare(
     `INSERT INTO closure_decon_entity (material_ref,derived_hash,canonical_name,type) VALUES (?,'derived','character','person')`,
   ).run(materialRef);

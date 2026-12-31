@@ -18,6 +18,7 @@ const ROOT = path.resolve(path.dirname(__filename), '..');
 
 const INDEX_MAX_BYTES = 16 * 1024;
 const ARCH_MAP_MAX_LINES = 180;
+const CAPABILITY_INVENTORY_MAX_LINES = 260;
 const MODULE_SPEC_MAX_LINES = 130;
 const CODE_STANDARDS_MAX_LINES = 110;
 const COMMON_SPEC_MAX_LINES = 110;
@@ -176,6 +177,9 @@ function checkSpecBudgets(root, includePrivate) {
 
   // Public architecture budgets (always enforced)
   checkLines('docs/architecture/architecture-map.md', ARCH_MAP_MAX_LINES, { skipSymlink: true });
+  checkLines('docs/architecture/capability-inventory.md', CAPABILITY_INVENTORY_MAX_LINES, {
+    skipSymlink: true,
+  });
   for (const rel of listMarkdownFiles(root, 'docs/architecture/modules', {
     recursive: false,
     skipRootSymlink: true,

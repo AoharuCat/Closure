@@ -26,11 +26,8 @@ import {
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  MATERIAL_CHUNK_STRATEGIES,
-  materialSchema,
-  type SubtitleParagraph,
-} from '@closure/shared-contracts';
+import { materialSchema, type SubtitleParagraph } from '@closure/shared-contracts';
+import { MATERIAL_CHUNK_STRATEGIES } from '@closure/storage-engine/db/materialChunkStrategies';
 import {
   extractHeadingCandidates,
   parseChapterMarkers,
@@ -1561,7 +1558,7 @@ describe('ingestMaterial — 字幕摄取（E10.2a）', () => {
   });
 
   it('登记读取异常日志纪律：未初始化 DB 静默降级，真实查询异常记录结构化 warn 且外层降级返回值不变', async () => {
-    const { getLogger } = await import('../main/logger');
+    const { getLogger } = await import('@closure/shell-core/logger');
     const warnSpy = vi.spyOn(getLogger(), 'warn');
     const rel = writeSource(
       'sql-warn.txt',

@@ -1,5 +1,3 @@
-# W4B Co-Creation Suite (#1 Style Learning, #2 0-LLM Recall & FinalContext, #3 Steering & Overlay, #4 Foreshadow Gantt & Volume Retro/POV, #6 Draw Mode, #7 Safe Rename & Turn Undo)
-
 cocreation:
   common:
     actionFailed: Операция не удалась. Повторите попытку позже.
@@ -31,10 +29,10 @@ cocreation:
     safeRename: Безопасное переименование
     safeRenameTooltip: Безопасное переименование сущности по главам и карточкам с защитой от конфликтов и отменой в один клик
     styleLearning: Обучение стилю по правкам
-    volumeRetrospective: Итоги тома и аудит POV
     writingMenu: Соавторство
     writingMenuTooltip: Открыть Обучение стилю, Локальную память, Гант саспенса, Итоги тома и Сравнение вариантов
-    contextDelivery: "Передача контекста"
+    contextDelivery: Передача контекста
+    macroReview: Центр проверки этапов
   style:
     afterTextLabel: Авторская редакция
     afterTextPlaceholder: Вставьте или введите отредактированный вами фрагмент…
@@ -150,7 +148,7 @@ cocreation:
     payloadTitle: Очищенная итоговая нагрузка, отправленная в модель
     prunedTitle: Отсечённые элементы хода ({count})
     sanitizedBadge: Секреты скрыты
-    savedTokens: "Сэкономлено {tokens} квоты"
+    savedTokens: Сэкономлено {tokens} квоты
     slotLabel: "Слот #{seq} · {percent}%"
     slotsAria: Недавние слоты снимков контекста
     subtitle: Кольцевой буфер в памяти для последних {maxSlots} итоговых контекстов и долей бюджета
@@ -161,13 +159,13 @@ cocreation:
       cleared: Слоты снимков контекста текущей сессии очищены
     turnMeta: Ход {turnId} · SHA {sha}
     exemplars:
-      title: "Сводка передачи стилевых эталонов"
+      title: Сводка передачи стилевых эталонов
       densityBadge: "Плотность: {tier}"
-      abstractMutedBadge: "Абстрактные указания приглушены"
+      abstractMutedBadge: Абстрактные указания приглушены
       pinnedStat: "Закреплено: {count} ({chars} симв.)"
       dynamicStat: "Динамически: {count} ({chars} симв.)"
-      slotPinned: "Закреплён"
-      slotDynamic: "Динамический"
+      slotPinned: Закреплён
+      slotDynamic: Динамический
   foreshadow:
     addButton: Добавить линию
     badge:
@@ -224,58 +222,12 @@ cocreation:
     threadColumn: Линия саспенса
     toast:
       saved: Линия саспенса сохранена
-  retro:
-    buildButton: Сформировать итоги тома
-    carryOverCount: "Переносится линий: {count}"
-    field:
-      endChapter: Конечная глава
-      startChapter: Начальная глава
-      volumeIndex: Том №
-      volumeTitle: Название тома (необязательно)
-      volumeTitlePlaceholder: "Напр.: Том 1. Сгущающиеся тени"
-    growthTitle: Переходы состояний персонажей за том
-    handoffTitle: Предпросмотр стартового пакета следующего тома
-    kpi:
-      fulfillment: Выполнение обещаний
-      growthCount: Сдвиги персонажей
-      infoGaps: Открытые разрывы
-      unresolved: Незакрытые линии
-    loadNextOpening: Пакет открытия след. тома
-    nextOpeningTitle: Стартовый контекст тома {volume}
-    pacing:
-      empty: В этом диапазоне глав пока нет архивной статистики по объёму.
-      summary: "Глав: {chapterCount}, в среднем {avgWordCountPerChapter} сл. ({minWordCount}–{maxWordCount}), открытых линий: {unresolvedThreadCount}."
-    pacingTitle: Структурированная сводка темпа
-    subtitle: Сводит незакрытые ружья, эволюцию персонажей, выполнение обещаний и передачу в следующий том
-    title: Итоги тома и аудит связности
-    toast:
-      built: Итоги тома сформированы и сохранены
-      noOpeningContext: Не найден пакет передачи из предыдущего тома
-    unresolvedListTitle: Открытые линии, переносимые далее
-  pov:
-    chapterTextLabel: Текст главы для аудита
-    chapterTextPlaceholder: Вставьте фрагмент главы для проверки утечек всезнания…
-    characterLabel: Имя персонажа
-    characterPlaceholder: "Напр.: Линь Мо"
-    checkedSummary: "Проверено утверждений: {checked}; пропущено ненайденных цитат: {skipped}."
-    knowledgeKeyLabel: Скрытая улика или тайна
-    knowledgeKeyPlaceholder: "Напр.: скрытый механизм колокольни"
-    leakTitle: "Обнаружено утечек всезнания POV: {count}"
-    leakType:
-      mistaken-belief-violation: Противоречие ложному убеждению
-      unacquired-knowledge: Утечка неполученного знания
-    passTitle: Утечек всезнания POV не обнаружено
-    quoteLabel: Точная цитата (необязательно)
-    quotePlaceholder: Оставьте пустым для автоматической выборки из текста главы
-    runButton: Запустить антиспойлер-аудит ракурса
-    subtitle: Проверяет границы знания персонажа (известно/неизвестно/заблуждение) на горизонте главы против спойлеров POV.
-    title: Антиспойлер-аудит ракурса
   draw:
     addDirection: Добавить направление
-    adoptAction: Принять и записать
+    adoptAction: Выбрать этот вариант
     adoptConfirmMessage: Принять вариант «{label}» и записать в целевую главу? Остальные варианты будут отброшены.
     adoptConfirmTitle: Принять этот вариант?
-    adoptedLabel: Принят
+    adoptedLabel: Выбрано и сохранено
     avgSentence: Ср. {value} симв./предл.
     basePromptLabel: Базовая задача сцены
     basePromptPlaceholder: Опишите основной конфликт, участников и ключевые повороты сцены…
@@ -306,20 +258,20 @@ cocreation:
     removeDirection: Удалить направление
     resultsTitle: Сравнение вариантов ({count})
     runButton: Сгенерировать {count} вар.
-    subtitle: Создавайте 2–10 вариантов текста, запускайте слепой рейтинг «Арены завязок» или «3 ракурса сцены», затем принимайте, смешивайте или перегенерируйте
+    subtitle: Создайте 2–10 вариантов, сравните зачины или попробуйте несколько ракурсов, затем сохраните или объедините
     textOnlyBadge: Только текст · Без генерации изображений
     title: Сравнение вариантов черновика
     toast:
-      adopted: Вариант «{label}» принят и записан ({chars} симв.)
+      adopted: «{label}» сохранён ({chars} симв.)
     winnerBadge: Выбран
     targetChapterLabel: Целевая глава
     targetChapterPlaceholder: Выберите целевую главу
-    noTargetChapterHint: В этом проекте ещё нет файлов глав. Создайте главу, прежде чем принимать вариант.
+    noTargetChapterHint: В проекте пока нет файла главы. Сначала создайте главу.
     arena:
       modeAria: Переключатель режима вариантов
       modeStandard: Обычный Draw
       modeOpening: Арена завязок
-      modeScenarioPivot: 3 ракурса сцены
+      modeScenarioPivot: Несколько ракурсов
       variantCountLabel: Варианты
       variantCountOption: "{count} вар."
       openingModeHint: По умолчанию запускает 5 ортогональных стратегий старта с фильтром штампов, контекстом книги, слепым рейтингом и оценкой первых 1–3 глав.
@@ -333,7 +285,7 @@ cocreation:
         foil_noise_buffer: Фоновый шум второстепенных лиц
         moving_stage: Подвижная сцена
       optionalConstraintsToggle: Якоря сцены (время/место, напряжение, предмет, сенсорика)
-      optionalConstraintsHeader: Якоря для «3 ракурсов сцены»
+      optionalConstraintsHeader: Якоря сцены для нескольких ракурсов
       optTimeSpace: Время и место
       optTimeSpacePlaceholder: "напр.: Дождливый зал ожидания вокзала, за десять минут до последнего поезда"
       optRelationshipPressure: Напряжение отношений
@@ -359,9 +311,9 @@ cocreation:
       hybridSelectedBadge: Выбрано {count} (нужно от 2)
       hybridInstructionsLabel: Указания по слиянию и ритму (по желанию)
       hybridInstructionsPlaceholder: "напр.: Взять завязку из Варианта 1 и перейти к сухому темпу диалогов Варианта 3…"
-      hybridHint: Отметьте минимум 2 варианта, чтобы объединить их лучшие части в один черновик и записать атомарно.
+      hybridHint: Выберите минимум 2 черновика, чтобы объединить их в одну версию и сразу сохранить.
       hybridSubmit: Синтезировать и записать
-      hybridSuccessToast: Гибридный черновик синтезирован и записан ({chars} симв.)
+      hybridSuccessToast: Объединённый вариант сохранён ({chars} симв.)
       critiqueAction: Критика и повтор
       critiqueTitle: Критика → Сохранить предпочтение и перегенерировать
       critiqueLabel: Что исправить в следующем раунде
@@ -439,7 +391,7 @@ cocreation:
     showcaseWriteDenied: Демо-песочница (00000) защищена от записи. Операция записи заблокирована.
     showcaseBillingDenied: Демо-песочница (00000) запрещает платные вызовы моделей.
     ratingTrackBlocked: Операция заблокирована правилами безопасности активного возрастного трека.
-    drawTargetRequired: Выберите действительный файл целевой главы, прежде чем принимать черновик.
+    drawTargetRequired: Выберите корректный файл главы перед сохранением этого черновика.
     bridgeUnavailable: Мост локального ядра соавторства недоступен. Убедитесь, что проект открыт.
   enums:
     entityKind:
@@ -468,35 +420,149 @@ cocreation:
       compacted: Сжато и объединено
       other: Исключено по политике
   delivery:
-    title: "Передача контекста"
-    subtitle: "Просмотр блоков материалов и лимита, реально переданных в этом проходе черновика"
-    refreshBtn: "Обновить"
-    readOnlyNotice: "Только для чтения. Редактировать или сохранять инструкции здесь нельзя."
-    loading: "Загрузка отчёта передачи…"
-    emptyTitle: "Отчётов передачи пока нет"
-    emptyDesc: "Завершите черновик главы, чтобы увидеть, какие блоки вошли или были обрезаны."
-    slotSelectAria: "Выбрать снимок"
+    title: Передача контекста
+    subtitle: Просмотр блоков материалов и лимита, реально переданных в этом проходе черновика
+    refreshBtn: Обновить
+    readOnlyNotice: Только для чтения. Редактировать или сохранять инструкции здесь нельзя.
+    loading: Загрузка отчёта передачи…
+    emptyTitle: Отчётов передачи пока нет
+    emptyDesc: Завершите черновик главы, чтобы увидеть, какие блоки вошли или были обрезаны.
+    slotSelectAria: Выбрать снимок
     slotOption: "Снимок #{seq} ({tokens} Token)"
     episodeBadge: "Раздел главы: {episode}"
-    episodeFallback: "Текущая глава"
-    budgetBadge: "Оценка {tokens} / {window} Token"
+    episodeFallback: Текущая глава
+    budgetBadge: Оценка {tokens} / {window} Token
     statusCount:
-      selected: "Выбрано {count}"
-      compressed: "Сжато {count}"
-      dropped: "Обрезано {count}"
-      missing_required: "Нет обязательных {count}"
+      selected: Выбрано {count}
+      compressed: Сжато {count}
+      dropped: Обрезано {count}
+      missing_required: Нет обязательных {count}
     mutedSlotsNotice: "Отключённые доп. слоты: {slots}"
-    blockMetrics: "Оценка {tokens} Token · {chars} симв."
-    requiredTag: "Обязательно"
-    reasonToggle: "Показать пояснение"
+    blockMetrics: Оценка {tokens} Token · {chars} симв.
+    requiredTag: Обязательно
+    reasonToggle: Показать пояснение
     status:
-      selected: "Выбрано"
-      compressed: "Сжато"
-      dropped: "Обрезано"
-      missing_required: "Нет обязательного"
+      selected: Выбрано
+      compressed: Сжато
+      dropped: Обрезано
+      missing_required: Нет обязательного
     block:
-      chapterNodes: "Узлы и план главы"
-      spatialWorldSim: "Пространство и состояние мира"
-      writingRulesContract: "Правила и ограничения письма"
-      climaxDirective: "Ориентир темпа кульминации"
-      activeDecisions: "Действующие решения"
+      chapterNodes: Узлы и план главы
+      spatialWorldSim: Пространство и состояние мира
+      writingRulesContract: Правила и ограничения письма
+      climaxDirective: Ориентир темпа кульминации
+      activeDecisions: Действующие решения
+  macroReview:
+    title: Центр проверки этапов
+    subtitle: Сначала бесплатная локальная проверка, затем глубокое чтение по желанию для правок, передачи контекста и лучших фрагментов
+    scope:
+      unit: Проверка блока
+      volume: Проверка тома
+      milestone: Общая веха
+    action:
+      runUnit: Проверить блок
+      runVolume: Проверить том
+      runMilestone: Проверка вехи книги
+      cancelKeepChunks: Остановить (сохранить готовые части)
+      historyLabel: Сохранённые отчёты
+      chapterRange: "Гл. {start}–{end}"
+      volumeNumber: "Том {index}"
+    status:
+      backfillProgress: Обновление истории {done}/{total}
+      runningPulse: Идёт бесплатная локальная проверка…
+      runningLayer2: Идёт глубокое чтение…
+      staleNotice: Главы или настройки изменились. Лучше повторить бесплатную проверку.
+    empty:
+      title: Отчётов пока нет
+      desc: Нажмите выше, чтобы запустить бесплатную локальную проверку.
+    pulse:
+      title: Бесплатная проверка и оценка стоимости
+      subtitle: Локальный проход завершён. Запускайте глубокое чтение вручную для читательского отзыва и лучших цитат.
+      freeBadge: Бесплатная проверка
+      cachedBadge: Из кэша
+      kpiChapters: Глав
+      kpiFindings: Находок
+      kpiMainRatio: Основной сюжет
+      kpiBreathingRatio: Личные паузы
+      coldStreakNotice: "{count} глав подряд идут только на сюжете. Добавьте немного личного оттенка."
+      sandboxReadonlyNotice: "Демо-книга только для чтения: доступна бесплатная проверка без списаний."
+      costEstimate: Оценка {chunks} частей · ~{tokens} токенов · {usd}
+      resumableChunks: "Готово к продолжению: {count}"
+      startLayer2Btn: Запустить глубокое чтение
+      resumeLayer2Btn: Продолжить чтение
+    severity:
+      info: Заметка
+      warning: Внимание
+      blocker: Исправить
+    issue:
+      homogenizedPlotSolution: Несколько сцен решаются слишком похоже.
+      powerCostInflation: Сила или угроза растёт быстрее цены.
+      resourceScarcityEvaporation: Редкие ресурсы теряют напряжение.
+      characterGrowthStagnation: Развитие ключевых героев замерло.
+      characterToolization: Некоторые герои выглядят слишком служебными.
+      characterVoiceDrift: Манера речи героев сместилась.
+      worldAmnesiaZeroAftermath: Крупные события почти не оставляют последствий.
+      zombieSettingAsset: Важные детали давно не влияют на сюжет.
+      suspenseShelfLifeExpired: Загадки слишком долго без движения.
+      epistemicGapStall: Разница знаний читателя и героев не двигается.
+      timelineDensityDistortion: Время в сюжете расходится с плотностью событий.
+      proseStyleDrift: Тональность текста постепенно сместилась.
+      crossChapterAiClicheNgram: Повторяются штампы между главами.
+      depictionRepetitionFatigue: Привычные детали внешности повторяются слишком часто.
+      depictionLongForgetGap: Важные герои или черты давно не упоминались.
+      volumeSettlementWeak: Финал тома ощущается немного слабым.
+      postVolumeSagRisk: Мотивация к следующему тому слабая.
+      authorFlowColdStreak: Несколько глав подряд без живого тепла.
+      inkAllocationInverted: Фон заслоняет главное достоинство книги.
+    col1:
+      title: Правки и связки вперёд
+      empty: Объективных ошибок не найдено.
+      retconBridge: Есть следующие главы · лучше связать вперёд
+      jumpToFix: Перейти к главе
+    col2:
+      title: Передача этапа и правки плана
+      autoFactsTitle: Автоматические факты (только чтение)
+      autoFactsEmpty: Автоматических заметок нет.
+      handoffHeader: Сводка передачи тома {index} «{volume}» (гл. {chapters})
+      handoffHeaderNoTitle: "Сводка передачи тома {index} (гл. {chapters})"
+      handoffHeaderWithPrefixedTitle: "{volume} (гл. {chapters}) сводка передачи"
+      handoffMetrics: "Выполнение {fulfillment}, просрочено {overdue}, ~{avgWords} слов/гл., открытых линий: {unresolvedThreads}"
+      handoffForeshadows: Переходящие намёки
+      handoffInfoGaps: Открытые информационные разрывы
+      handoffGrowth: Развитие персонажей
+      fieldGrowthTurningPoint: "Поворот развития"
+      fieldGrowthArc: "Дуга развития"
+      handoffHighlights: Сохранённые яркие сцены
+      handoffMandates: Напоминания к следующему этапу
+      mandatesTitle: Предложения по плану (отметьте для применения)
+      mandatesEmpty: Ожидающих предложений нет.
+      notesLabel: Заметки и любимые фрагменты
+      notesPlaceholder: По одной строке…
+    col3:
+      title: Зацепка, вкус и лучшие сцены
+      refusalDegraded: Часть блоков ослаблена из-за ограничений безопасности.
+      pullTitle: Желание читать дальше
+      tasteTitle: Соответствие главному вкусу
+      livingTitle: Живость против рутины
+      emotionFlowTitle: Баланс эмоций
+      layer2Pending: Глубокое чтение ещё не запускалось.
+      conflictsTitle: Разные сигналы — решать вам
+      layer1Label: Объективный сигнал
+      layer2Label: Впечатление читателя
+      pickLayer1: Взять объективный
+      pickLayer2: Взять читательский
+      highlightsTitle: Лучшие фрагменты
+      promoteBtn: Сохранить в примеры
+      promoted: Сохранено
+    telemetry:
+      title: Расширенная диагностика · системный журнал
+      empty: Записей журнала пока нет.
+    toast:
+      layer2Done: Глубокое чтение завершено
+      cancelled: Остановлено; готовые части сохранены
+      jumped: Переход к главе {order}
+      notesSaved: Заметки сохранены
+      highlightPromoted: Фрагмент добавлен в примеры
+    exposureStrip:
+      summary: "На паузе: {cooled} · предупреждений о сдвиге: {warnings}"
+      openBtn: Открыть панель проверки

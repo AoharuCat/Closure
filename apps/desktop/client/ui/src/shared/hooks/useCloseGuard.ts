@@ -4,6 +4,7 @@ import {
 } from './closeSaveParticipants';
 import { useEffect } from 'react';
 import { useAppStore } from '../store/appStore';
+import { hasActiveDeconJob } from '../store/domainActiveRunRegistry';
 import {
   discardUnresolvedPendingEditFailures,
   flushAllPendingEdits,
@@ -12,6 +13,7 @@ import {
 import { useToastStore } from '../store/toastStore';
 import { requestConfirm } from '../components/shells/requestConfirm';
 import { translate, translateOr } from '../i18n/useI18n';
+import { getDesktopBridge } from '../api/callDesktop';
 
 export const FLUSH_PENDING_EDITS_EVENT = 'closure:flush-pending-edits';
 
@@ -70,7 +72,7 @@ export async function flushAllBeforeSaveOrCommit(options?: { restoreFocus?: bool
  */
 export function useCloseGuard() {
   useEffect(() => {
-    const api = window.closureDesktop;
+    const api = getDesktopBridge();
     if (!api?.system?.onBeforeClose) return;
 
     let preparing = false;
@@ -101,8 +103,7 @@ export function useCloseGuard() {
         const hasRunningDecon =
           typeof payload?.hasActiveDecon === 'boolean'
             ? payload.hasActiveDecon
-            : (latest.deconJobs ?? []).some((j) => j.status === 'running') ||
-              Object.values(latest.deconProgress ?? {}).some((e) => e.status === 'running');
+            : hasActiveDeconJob();
         const confirmDeconIfNeeded = async (): Promise<boolean> => {
           if (!hasRunningDecon || payload?.activeWorkQuitConfirmed) return true;
           return requestConfirm({

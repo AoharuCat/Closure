@@ -6,15 +6,16 @@ import {
   type ObservabilityCommandResult,
   type ObservabilitySnapshot,
 } from '@closure/shared-contracts';
-import { getDb } from '../db';
-import { isPackagedRuntime } from '../bootstrap/runtimePackaging';
+import { getDb } from '@closure/storage-engine/db';
+import { isPackagedRuntime } from '@closure/shell-core/bootstrap/runtimePackaging';
 import { getAppVersion } from '../appVersion';
 import {
   getLogger,
   getDesktopLogStatus,
   flushDesktopLogs,
   readRecentSafeLogRecords,
-} from '../logger';
+  subscribeDesktopLogErrors,
+} from '@closure/shell-core/logger';
 import {
   allowReadableStaticRoot,
   assertExternalSaveDialogPath,
@@ -24,18 +25,18 @@ import {
   revokeReadableStaticRoot,
   revokeRevealableRoot,
   revokeTransientFileGrant,
-} from '../ipc/pathGuard';
+} from '@closure/shell-core/core/pathGuard';
 import {
   ensureSaveDialogExtension,
   expandLinuxCaseInsensitiveFilters,
-} from '../ipc/linuxDialogFilters';
-import { subscribeToolEventsInternal } from '../ipc/toolNotify';
+} from '@closure/shell-core/ipc/linuxDialogFilters';
+import { subscribeToolEventsInternal } from '@closure/shell-core/core/toolNotify';
 import { defineGuardedIpcDomain } from '../security/guardedIpc';
 import { ObservationService } from './service';
 import { ObservationFault } from './files';
 import { resolveObservationConfiguration } from './configuration';
 import { installObservationEvents } from './events';
-import { classifyUnknownErrorFailureKind } from './incidentSink';
+import { classifyUnknownErrorFailureKind } from '@closure/shell-core/observability/incidentSink';
 import { consumeStartupSummary } from './startup';
 
 declare const __CLOSURE_OBSERVABILITY_BUILD_ORIGIN__: string | undefined;
@@ -124,13 +125,17 @@ export function startObservability(
   }
   const broadcast = (snapshot: ObservabilitySnapshot) => {
     const window = getMainWindow();
+    const wc = window?.webContents;
     if (
       window &&
       !window.isDestroyed() &&
-      !window.webContents.isDestroyed() &&
-      documentUrl(window.webContents.getURL()) === trusted
+      wc &&
+      !wc.isDestroyed() &&
+      wc.mainFrame &&
+      !wc.mainFrame.isDestroyed?.() &&
+      documentUrl(wc.getURL()) === trusted
     ) {
-      window.webContents.send('observability:changed', snapshot);
+      wc.send('observability:changed', snapshot);
     }
   };
   const offChanged = service.subscribe(broadcast);
@@ -268,7 +273,12 @@ export function startObservability(
     });
   process.on('uncaughtException', onUncaught);
   process.on('unhandledRejection', onRejected);
-  const rendererGone = (_event: Electron.Event, contents: Electron.WebContents) => {
+  const rendererGone = (
+    _event: Electron.Event,
+    contents: Electron.WebContents,
+    details?: Electron.RenderProcessGoneDetails,
+  ) => {
+    if (details?.reason === 'clean-exit') return;
     if (getMainWindow()?.webContents === contents)
       service.capture({
         code: 'renderer_crash',
@@ -306,26 +316,26 @@ export function startObservability(
     }
   });
   let logFailure: string | undefined;
-  const timer = setInterval(() => {
-    const status = getDesktopLogStatus();
-    if (status?.lastError && status.lastError.at !== logFailure) {
-      logFailure = status.lastError.at;
-      service.capture({
-        code: 'log_write_failed',
-        source: 'storage',
-        severity: 'warning',
-        outcome: 'unknown',
-        failureKind: 'storage',
-      });
-    }
+  const captureLogFailure = (at: string) => {
+    if (at === logFailure) return;
+    logFailure = at;
+    service.capture({
+      code: 'log_write_failed',
+      source: 'storage',
+      severity: 'warning',
+      outcome: 'unknown',
+      failureKind: 'storage',
+    });
     void flushDesktopLogs();
     void service
       .pump()
       .catch(() =>
         getLogger().warn({ code: 'observability-pump-failed' }, 'diagnostic sender unavailable'),
       );
-  }, 30_000);
-  timer.unref();
+  };
+  const initialLogError = getDesktopLogStatus()?.lastError;
+  if (initialLogError) captureLogFailure(initialLogError.at);
+  const offLogErrors = subscribeDesktopLogErrors((err) => captureLogFailure(err.at));
   void service
     .pump()
     .catch(() =>
@@ -335,7 +345,7 @@ export function startObservability(
       ),
     );
   stop = () => {
-    clearInterval(timer);
+    offLogErrors();
     service.dispose();
     offChanged();
     offBusiness();

@@ -56,7 +56,7 @@ vi.mock('electron-updater', () => ({ default: {} }));
 
 // 注册库初始化失败注入点（vi.mock 整模块替换 db/index——真实 getDb 需 better-sqlite3 ABI 匹配，
 // 本套不依赖真 db）。
-vi.mock('../main/db', () => ({
+vi.mock('@closure/storage-engine/db', () => ({
   getDb: getDbMock,
   closeDb: vi.fn(),
   closeAllDbs: vi.fn(),
@@ -65,7 +65,7 @@ vi.mock('../main/db', () => ({
 }));
 
 import { initProjectRegistryOrExit } from '../main/index';
-import { getLogsDirPath } from '../main/logger';
+import { getLogsDirPath } from '@closure/shell-core/logger';
 import { existsSync, readFileSync } from 'node:fs';
 import { startupSummaryPath } from '../main/observability/startup';
 

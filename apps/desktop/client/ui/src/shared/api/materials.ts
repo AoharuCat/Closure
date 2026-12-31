@@ -9,6 +9,8 @@ import {
   type MaterialReingestResult,
   type MaterialsImportInput,
   type MaterialsImportResult,
+  type TranscribeMediaIpcInput,
+  type TranscribeMediaIpcResult,
 } from '@closure/shared-contracts';
 import type { ImportFileBufferEntry, PickedImportFile } from '../preload';
 import { bindDesktop, callDesktop, callDesktopOptional, getDesktopNamespace } from './callDesktop';
@@ -105,6 +107,9 @@ export const promoteMaterialToGlobal = (
   input: MaterialPromoteToGlobalInput,
 ): Promise<MaterialPromoteToGlobalResult> =>
   callDesktop('assets', 'promoteMaterialToGlobal', input);
+export const transcribeMedia = (
+  input: TranscribeMediaIpcInput,
+): Promise<TranscribeMediaIpcResult> => callDesktop('assets', 'transcribeMedia', input);
 export const importMaterials = bindDesktop('assets', 'importMaterials', UNAVAILABLE) as unknown as (
   input: MaterialsImportRequestInput,
 ) => Promise<MaterialsImportResult>;

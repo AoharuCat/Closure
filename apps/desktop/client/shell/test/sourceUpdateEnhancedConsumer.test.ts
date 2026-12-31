@@ -7,7 +7,7 @@ import {
   createSourceUpdateEnhancedConsumer,
   SOURCE_UPDATE_ENHANCED_FIELDS,
   type SourceUpdateEnhancedConsumerDeps,
-} from '../main/runtime/sourceUpdates/sourceUpdateEnhancedConsumer';
+} from '@closure/pi-runtime-host/runtime/sourceUpdates/sourceUpdateEnhancedConsumer';
 
 type Data = Parameters<PiNativeEnhancedGoalConsumer['publish']>[0]['data'];
 const data = (): Data =>

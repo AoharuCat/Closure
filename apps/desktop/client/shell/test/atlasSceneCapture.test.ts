@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 // Pure external-authority contract fixture; this file opens no native database
 // and makes no native publisher/source qualification claim.
-vi.mock('../main/db/index', () => ({ closeDb: vi.fn() }));
+vi.mock('@closure/storage-engine/db', () => ({ closeDb: vi.fn() }));
 import {
   AtlasService,
   applyAtlasCommand,
@@ -11,7 +11,7 @@ import {
   type AuthorityRef,
   type QualificationPort,
 } from '@closure/shared-contracts/atlas';
-import { projectAtlasStory } from '../main/atlas/storyProjection';
+import { projectAtlasStory } from '@closure/creative-domains/atlas/storyProjection';
 
 const scope = {
   projectId: '12345',

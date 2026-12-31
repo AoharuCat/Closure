@@ -7,6 +7,7 @@ import type {
   ModelConfig,
   OnboardingModalMode,
   OnboardingProgress,
+  PostWriteModePreference,
   PreferencesPresence,
   StreamTextEffect,
   ThemePaletteId,
@@ -18,6 +19,7 @@ import {
   AGY_ACP_QUOTA_SAVER_DEFAULT,
   ANIMATION_EFFECTS_DEFAULT,
   CLOSE_BEHAVIOR_DEFAULT,
+  DEFAULT_POST_WRITE_MODE,
   DEFAULT_USER_PREFERENCES,
   ONBOARDING_V3_VERSION,
   SHOW_PORTRAITS_DEFAULT,
@@ -33,6 +35,7 @@ import {
   clampUsageRetentionDays,
   normalizeBooleanPreference,
   normalizeCloseBehavior,
+  normalizePostWriteMode,
   normalizeStreamTextEffect,
   normalizeThemePalette,
   normalizeWindowMaterialPreference,
@@ -77,8 +80,10 @@ import {
   isOnboardingModalMode,
   isRealUserProject,
   notifyGuideOpened,
+  readInitialBoolDataAttr,
   registerGuideOpenListener,
   resolveLocale,
+  writeBoolDataAttr,
   type WallpaperLoadStatus,
 } from './settingsPreferencesHelpers';
 
@@ -161,6 +166,9 @@ export type SettingsSlice = {
   /** Target character count for the active document. 0 = no goal. */
   wordCountGoal: number;
   setWordCountGoal: (value: number) => void;
+  /** Global default post-write extraction depth for chapter chains. */
+  defaultPostWriteMode: PostWriteModePreference;
+  setDefaultPostWriteMode: (value: PostWriteModePreference) => void;
 
   // ── Appearance settings ──
   editorLineHeight: number;
@@ -261,6 +269,7 @@ function buildPrefs(
     autoSaveInterval: s.autoSaveInterval,
     spellCheck: s.spellCheck,
     wordCountGoal: s.wordCountGoal,
+    defaultPostWriteMode: s.defaultPostWriteMode,
     editorLineHeight: s.editorLineHeight,
     // thinking adapters task：红线进 base 快照——**任何**偏好 setter 触发的整文件
     // 覆盖写都必须携带它，漏了会把他处保存把红线静默抹掉（sidecar 四处同步面同款坑）。
@@ -462,6 +471,7 @@ export const createSettingsSlice: StateCreator<SettingsSlice, [], [], SettingsSl
           autoSaveInterval: config.autoSaveInterval ?? DEFAULT_USER_PREFERENCES.autoSaveInterval,
           spellCheck: config.spellCheck ?? false,
           wordCountGoal: config.wordCountGoal ?? 0,
+          defaultPostWriteMode: normalizePostWriteMode(config.defaultPostWriteMode),
           editorLineHeight,
           // shell 读路径已钳 50–100；渲染层防御性再钳（盘文件可被手改）。
           contextRedlinePercent: clampRedlinePercent(
@@ -713,6 +723,12 @@ export const createSettingsSlice: StateCreator<SettingsSlice, [], [], SettingsSl
       set({ wordCountGoal: value });
       saveUserPreferencesSnapshot(buildPrefs(get, { wordCountGoal: value }));
     },
+    defaultPostWriteMode: DEFAULT_POST_WRITE_MODE,
+    setDefaultPostWriteMode(value) {
+      const next = normalizePostWriteMode(value);
+      set({ defaultPostWriteMode: next });
+      saveUserPreferencesSnapshot(buildPrefs(get, { defaultPostWriteMode: next }));
+    },
 
     // ── Appearance settings ──
     editorLineHeight: 1.75,
@@ -800,52 +816,31 @@ export const createSettingsSlice: StateCreator<SettingsSlice, [], [], SettingsSl
       set({ streamTextEffect: next });
       saveUserPreferencesSnapshot(buildPrefs(get, { streamTextEffect: next }));
     },
-    streamCursorBlink: (() => {
-      let initial = true;
-      try {
-        const raw = readTypedStorage(STORAGE_KEYS.streamCursorBlink);
-        if (raw === 'false' || raw === '0') initial = false;
-        if (typeof document !== 'undefined')
-          document.documentElement.dataset.streamCaret = initial ? 'on' : 'off';
-      } catch {
-        /* Ignore storage access errors */
-      }
-      return initial;
-    })(),
+    streamCursorBlink: readInitialBoolDataAttr(
+      () => readTypedStorage(STORAGE_KEYS.streamCursorBlink),
+      'streamCaret',
+    ),
     setStreamCursorBlink(value) {
       const next = Boolean(value);
-      try {
-        if (typeof document !== 'undefined')
-          document.documentElement.dataset.streamCaret = next ? 'on' : 'off';
-        writeTypedStorage(STORAGE_KEYS.streamCursorBlink, String(next));
-      } catch {
-        /* Ignore storage write errors */
-      }
+      writeBoolDataAttr(
+        (v) => writeTypedStorage(STORAGE_KEYS.streamCursorBlink, v),
+        'streamCaret',
+        next,
+      );
       set({ streamCursorBlink: next });
     },
-    typingRevealEffect: (() => {
-      let initial = true;
-      try {
-        const raw = readTypedStorage('closure.typingRevealEffect');
-        if (raw === 'false' || raw === '0') initial = false;
-        if (typeof document !== 'undefined')
-          document.documentElement.dataset.typingReveal = initial ? 'on' : 'off';
-      } catch {
-        /* Ignore storage access errors */
-      }
-      return initial;
-    })(),
+    typingRevealEffect: readInitialBoolDataAttr(
+      () => readTypedStorage('closure.typingRevealEffect'),
+      'typingReveal',
+    ),
     setTypingRevealEffect(value) {
       const next = Boolean(value);
-      try {
-        if (typeof document !== 'undefined') {
-          const effective = next && get().animationEffects !== false;
-          document.documentElement.dataset.typingReveal = effective ? 'on' : 'off';
-        }
-        writeTypedStorage('closure.typingRevealEffect', String(next));
-      } catch {
-        /* Ignore storage write errors */
-      }
+      writeBoolDataAttr(
+        (v) => writeTypedStorage('closure.typingRevealEffect', v),
+        'typingReveal',
+        next,
+        next && get().animationEffects !== false,
+      );
       set({ typingRevealEffect: next });
     },
     showPortraits: SHOW_PORTRAITS_DEFAULT,

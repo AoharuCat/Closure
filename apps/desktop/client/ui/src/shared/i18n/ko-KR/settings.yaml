@@ -324,9 +324,9 @@ settings:
   studioUsageOverviewLabel: "로컬 이미지 생성 통계"
   studioUsageOverviewMetrics: "오늘 생성: {today}장 · 최근 7일: {week}장 · 누적 예상 소모: {anlas} Anlas"
   studioUsageResetBtn: "통계 초기화"
-  studioPreferences: "생성 기본 설정 및 Agent"
+  studioPreferences: "생성 설정 및 이미지 어시스턴트"
   studioPreferencesSubtitle: "이미지 작업대 기본 생성 파라미터, Closure Agent 협업 가드레일, 작업대 내장 AI 보조 모델 라우팅을 설정합니다."
-  studioPreferencesSavedNotice: "생성 기본 설정 및 Agent 가드레일을 저장했습니다."
+  studioPreferencesSavedNotice: "생성 설정 및 이미지 어시스턴트 가드레일을 저장했습니다."
   studioDefaultParamsGroup: "작업대 기본 생성 파라미터"
   studioDefaultParamsGroupDesc: "새 빈 작품을 만들 때의 기본 모델과 연속 생성 동작을 제어합니다."
   studioBlankModelLabel: "새 빈 작품 기본 모델"
@@ -505,7 +505,7 @@ settings:
   contextRedline: "압축 임계선"
   contextRedlineHint: "임계선 미만에서는 압축하지 않고 사고 과정 등 기록을 온전히 보존합니다. 임계선에 닿으면 자동 압축되며, 창에 요청이 들어가지 않으면 임계선과 무관하게 강제 압축으로 보완합니다."
   defaultWorkbenchModeGroup: "새 대화 실행 모드"
-  defaultWorkbenchModeGroupDesc: "새 빈 대화에서 기본으로 사용할 권한 모드를 설정합니다(읽기 전용 예제 프로젝트는 항상 토론 모드로 고정됩니다)."
+  defaultWorkbenchModeGroupDesc: "새 빈 대화에서 기본으로 사용할 권한 모드를 설정합니다."
   defaultWorkbenchMode: "기본 작업 모드"
   defaultWorkbenchModeDesc: "새 대화를 시작할 때의 기본 권한 모드를 선택하세요. 실행 모드 또는 이전 선택 기억(이전이 실행일 때)을 선택하면 설정·개요·본문 작성 시 시작 전 확인 창이 반복해서 뜨지 않습니다(예제 읽기 전용 프로젝트는 항상 토론 모드이며 삭제·되돌리기 등 되돌릴 수 없는 작업은 계속 확인이 필요합니다)."
   defaultWorkbenchModeRemember: "이전 선택 기억"
@@ -681,6 +681,14 @@ settings:
   clientIdentityPi: "Pi 기본 식별자"
   clientIdentityClosure: "Closure 식별자"
   keyTimeoutSeconds: "시간 초과 (초)"
+  keyTimeoutSecondsDesc: "첫 토큰 / 연결 대기 시간 초과를 제어합니다. 비워 두면 현재 전역 정책의 기본값({seconds}초)이 적용됩니다."
+  keyTimeoutSecondsOverriddenHint: "전역 시간 초과 제한이 해제되어 공급자별 시간 초과는 일시적으로 적용되지 않습니다(저장된 값은 유지됩니다)."
+  requestTimeoutPolicyTitle: "요청 시간 초과 정책"
+  requestTimeoutPolicyDesc: "모든 모델 요청의 첫 토큰 대기, 스트림 유휴, 백그라운드 작업 제한 시간을 제어합니다. 변경 즉시 적용됩니다."
+  requestTimeoutPolicyStandard: "표준 완화 (권장 · 첫 토큰 180s / 백그라운드 360s)"
+  requestTimeoutPolicyExtended: "광범위 허용 (첫 토큰 300s / 백그라운드 600s)"
+  requestTimeoutPolicyUnlimited: "시간 초과 제한 강제 해제 (무제한)"
+  requestTimeoutPolicyUnlimitedHint: "HTTP, Google, ChatGPT 플랜 및 CLI를 포함한 모든 모델 요청과 스트림의 자동 시간 초과 중단이 비활성화되며 공급자별 시간 초과 설정을 덮어씁니다. 원격 응답이 없으면 수동으로 중지를 누르세요."
   keyStreamingDisabled: "스트리밍 출력 끄기"
   keyStreamingDisabledHint: "스트리밍을 끄면 실시간으로 글자가 나오지 않고 전체 결과를 한 번에 받습니다 (스트리밍이 불안정한 게이트웨이에 유용)."
   keyVerifySsl: "인증서 검증 건너뛰기"
@@ -906,6 +914,14 @@ settings:
   decisionAddModelAction: "판정 모델 추가"
   decisionDuplicateModel: "이미 같은 ID의 모델이 존재합니다: {id}"
   decisionNoModelsHint: "아직 전용 판정 모델이 없습니다 — 저장하기 전에 위에서 모델 ID를 입력해 최소 1개 이상 추가하세요."
+  manualAddModelAction: "모델 수동 추가"
+  manualModelTitle: "사용자 지정 모델 추가"
+  manualModelDesc: "엔드포인트가 모델 목록 조회를 지원하지 않거나 사용자 지정 요청 ID가 필요한 경우 직접 추가할 수 있습니다. 추가된 모델은 기본적으로 활성화됩니다."
+  manualModelIdPlaceholder: "예: deepseek-chat / qwen-max"
+  manualModelCapabilityLabel: "기능 유형"
+  manualModelSubmitAction: "모델 추가"
+  manualModelCloseAction: "접기"
+  refreshFailedManualHint: "이 엔드포인트가 모델 목록 조회를 지원하지 않는다면 사용자 지정 모델 ID를 수동으로 추가할 수 있습니다."
   decisionVisionHint: "이 판정 모델이 정적 이미지 입력을 받는지 선언합니다. 미지원 시 판정기에 텍스트만 전달됩니다 (대화 이미지 인식 중계를 거치지 않음)."
   decisionConfigInvalid: "전용 판정 연결 설정이 불완전하거나 형식이 잘못되었습니다: 엔드포인트 URL(원격은 https://, 로컬은 localhost / 127.0.0.1 / [::1], 쿼리 문자열 없음) 또는 실행 파일 경로를 확인하세요."
   decisionModelInvalid: "전용 판정 모델은 전용 판정 연결 아래에만 존재할 수 있으며 추가 요청 본문(extraBody)이나 이미지 생성 API 형식을 가질 수 없습니다."
@@ -986,6 +1002,12 @@ settings:
     modelsCount: 모델 {count}개 발견
     latencyMs: "{ms} ms"
     prefillAction: 공급자 자동 입력
+  postWriteMode:
+    groupTitle: 작성 후 동기화
+    label: 기본 작성 후 동기화 모드
+    hint: 각 장 확정 후 기록 정리와 상태 갱신 깊이를 정합니다. 개별 집필 실행 화면에서 일시적으로 바꿀 수 있습니다.
+    full5Axis: 전체 5축 동기화 (14단계)
+    compactBudgeted: 간편 절약 모드 (2단계, 비용·시간 절감)
 welcome:
   brand: "Closure"
 update:

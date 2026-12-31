@@ -8,7 +8,7 @@ import {
   type GraphEvidence,
   type QualifiedGraphResult,
 } from '@closure/shared-contracts';
-import { Button, FluentIcon } from '../../../shared/components/fluent';
+import { Button } from '../../../shared/components/fluent';
 import { randomUUID } from '../../../shared/util/id';
 import { characterGraphNavigationRoute } from '../../characterGraph/characterGraphNavigation';
 import {
@@ -26,6 +26,8 @@ import {
   type TimelineChapterMeta,
   type TimelineEpisodeMeta,
 } from './buildCardEvolutionTimelineModel';
+import { getDesktopBridge } from '../../../shared/api/callDesktop';
+import { InlineNotice } from '../../../shared/components/feedback';
 
 const DEFAULT_GRAPH_BUDGET = Object.freeze({
   maxNodes: 24,
@@ -36,7 +38,7 @@ const DEFAULT_GRAPH_BUDGET = Object.freeze({
 
 function readDesktop() {
   if (typeof window === 'undefined') return undefined;
-  return window.closureDesktop;
+  return getDesktopBridge();
 }
 
 export interface CardEvolutionTimelineProps {
@@ -339,10 +341,16 @@ export function CardEvolutionTimeline({
         </header>
 
         {jumpFeedback && (
-          <div className="card-timeline-feedback" role="status" data-timeline-jump-feedback>
-            <FluentIcon name="info" />
+          <InlineNotice
+            intent="neutral"
+            compact
+            animated={false}
+            className="card-timeline-feedback"
+            role="status"
+            data-timeline-jump-feedback
+          >
             <span>{jumpFeedback}</span>
-          </div>
+          </InlineNotice>
         )}
 
         {loading ? (

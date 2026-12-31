@@ -23,13 +23,13 @@
  * timeout（10s）：vi.waitFor 默认 1s 顶与包 testTimeout 无关——负载画像下事件循环可停滞多秒。
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { create } from 'zustand';
 import type { CraftCard, CraftCardSummary, CraftTerm } from '@closure/shared-contracts';
 import {
   CRAFT_EVENT_DEBOUNCE_MS,
-  createCraftSlice,
-  type CraftSlice,
-} from '../src/shared/store/craftSlice';
+  useCraftStore,
+  type CraftState as CraftSlice,
+} from '../src/shared/store/craftStore';
+import { createDomainStoreProxy } from './helpers/domainStoreProxy';
 import { runProjectResets } from '../src/shared/store/resetRegistry';
 
 type TestState = CraftSlice & {
@@ -37,11 +37,11 @@ type TestState = CraftSlice & {
   activePage: string;
 };
 
-const useTestStore = create<TestState>()((...args) => ({
-  currentProject: null,
-  activePage: 'craft',
-  ...createCraftSlice(...args),
-}));
+const useTestStore = createDomainStoreProxy<TestState>(
+  useCraftStore,
+  ['currentProject', 'activePage'],
+  { currentProject: null, activePage: 'craft' },
+);
 
 // ── 文件级单 mock（spec/ui/testing.md 纪律：hand-made vi.fn 挂桥，beforeEach 清计数）──
 

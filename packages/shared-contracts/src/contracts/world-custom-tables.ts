@@ -81,60 +81,50 @@ export type CustomColumnDefInput = z.input<typeof customColumnDefSchema>;
 
 // ── 表级不变量约束 ──
 
+const optNonEmpty = z.string().min(1).optional();
+const optStr = z.string().optional();
+const invBase = { id: optNonEmpty, message: optStr };
+const opBase = { rowKey: optNonEmpty, reason: optStr };
+const reqStr = z.string().min(1);
+
 export const tableInvariantSchema = z.discriminatedUnion('kind', [
   z.object({
-    id: z.string().min(1).optional(),
+    ...invBase,
     kind: z.literal('min'),
-    column: z.string().min(1),
+    column: reqStr,
     min: z.number().finite(),
     allowDebt: z.boolean().optional(),
-    message: z.string().optional(),
   }),
+  z.object({ ...invBase, kind: z.literal('max'), column: reqStr, max: z.number().finite() }),
   z.object({
-    id: z.string().min(1).optional(),
-    kind: z.literal('max'),
-    column: z.string().min(1),
-    max: z.number().finite(),
-    message: z.string().optional(),
-  }),
-  z.object({
-    id: z.string().min(1).optional(),
+    ...invBase,
     kind: z.literal('maxColRef'),
-    column: z.string().min(1),
-    maxColRef: z.string().min(1),
+    column: reqStr,
+    maxColRef: reqStr,
     min: z.number().finite().optional(),
-    message: z.string().optional(),
   }),
   z.object({
-    id: z.string().min(1).optional(),
+    ...invBase,
     kind: z.literal('monotonic'),
-    column: z.string().min(1),
+    column: reqStr,
     direction: z
       .enum(['non_decreasing', 'non_increasing', 'strict_increasing', 'strict_decreasing'])
       .default('non_decreasing'),
-    message: z.string().optional(),
   }),
   z.object({
-    id: z.string().min(1).optional(),
+    ...invBase,
     kind: z.literal('requireUnlockedCol'),
-    column: z.string().min(1),
-    unlockedCol: z.string().min(1),
+    column: reqStr,
+    unlockedCol: reqStr,
     expectedValue: z.unknown().default(true),
-    message: z.string().optional(),
   }),
   z.object({
-    id: z.string().min(1).optional(),
+    ...invBase,
     kind: z.literal('cooldown_ready'),
-    column: z.string().min(1),
-    watchedColumns: z.array(z.string().min(1)).optional(),
-    message: z.string().optional(),
+    column: reqStr,
+    watchedColumns: z.array(reqStr).optional(),
   }),
-  z.object({
-    id: z.string().min(1).optional(),
-    kind: z.literal('assertion'),
-    expr: z.string().min(1).max(512),
-    message: z.string().optional(),
-  }),
+  z.object({ ...invBase, kind: z.literal('assertion'), expr: z.string().min(1).max(512) }),
 ]);
 export type TableInvariant = z.infer<typeof tableInvariantSchema>;
 export type TableInvariantInput = z.input<typeof tableInvariantSchema>;
@@ -197,81 +187,64 @@ export const customTableQuestRewardSchema = z.object({
   targetRowKey: z.string().min(1).optional(),
 });
 
+const opNumBase = {
+  ...opBase,
+  column: reqStr,
+  amount: z.number().finite(),
+  allowDebt: z.boolean().optional(),
+};
 export const customTableOpSchema = z.discriminatedUnion('op', [
+  z.object({ ...opNumBase, op: z.literal('add') }),
+  z.object({ ...opNumBase, op: z.literal('subtract') }),
   z.object({
-    op: z.literal('add'),
-    rowKey: z.string().min(1).optional(),
-    column: z.string().min(1),
-    amount: z.number().finite(),
-    allowDebt: z.boolean().optional(),
-    reason: z.string().optional(),
-  }),
-  z.object({
-    op: z.literal('subtract'),
-    rowKey: z.string().min(1).optional(),
-    column: z.string().min(1),
-    amount: z.number().finite(),
-    allowDebt: z.boolean().optional(),
-    reason: z.string().optional(),
-  }),
-  z.object({
+    ...opBase,
     op: z.literal('set'),
-    rowKey: z.string().min(1).optional(),
-    column: z.string().min(1),
+    column: reqStr,
     value: z.unknown(),
     allowDebt: z.boolean().optional(),
     forceCooldownOverride: z.boolean().optional(),
-    reason: z.string().optional(),
   }),
   z.object({
+    ...opBase,
     op: z.literal('unlock'),
-    rowKey: z.string().min(1).optional(),
-    column: z.string().min(1).default('unlocked'),
+    column: reqStr.default('unlocked'),
     value: z.unknown().default(true),
-    reason: z.string().optional(),
   }),
   z.object({
+    ...opBase,
     op: z.literal('lock'),
-    rowKey: z.string().min(1).optional(),
-    column: z.string().min(1).default('unlocked'),
+    column: reqStr.default('unlocked'),
     value: z.unknown().default(false),
-    reason: z.string().optional(),
   }),
   z.object({
     op: z.literal('complete_quest'),
-    rowKey: z.string().min(1),
-    statusColumn: z.string().min(1).default('status'),
-    completedValue: z.string().min(1).default('completed'),
+    rowKey: reqStr,
+    statusColumn: reqStr.default('status'),
+    completedValue: reqStr.default('completed'),
     rewards: z.array(customTableQuestRewardSchema).optional(),
-    reason: z.string().optional(),
+    reason: optStr,
   }),
   z.object({
+    ...opBase,
     op: z.literal('advance_exp'),
-    rowKey: z.string().min(1).optional(),
-    expColumn: z.string().min(1),
-    levelColumn: z.string().min(1).optional(),
+    expColumn: reqStr,
+    levelColumn: optNonEmpty,
     expDelta: z.number().finite().nonnegative(),
     overflowCarry: z.boolean().optional(),
-    reason: z.string().optional(),
   }),
   z.object({
+    ...opBase,
     op: z.literal('tick_cooldown'),
-    rowKey: z.string().min(1).optional(),
-    column: z.string().min(1).optional(),
+    column: optNonEmpty,
     steps: z.number().finite().positive().default(1),
-    reason: z.string().optional(),
   }),
   z.object({
     op: z.literal('upsert_row'),
-    rowKey: z.string().min(1),
+    rowKey: reqStr,
     values: z.record(z.string(), z.unknown()),
-    reason: z.string().optional(),
+    reason: optStr,
   }),
-  z.object({
-    op: z.literal('remove_row'),
-    rowKey: z.string().min(1),
-    reason: z.string().optional(),
-  }),
+  z.object({ op: z.literal('remove_row'), rowKey: reqStr, reason: optStr }),
   z.object({
     op: z.literal('upgrade_schema'),
     nextSchemaVersion: z.number().int().positive(),
@@ -2035,11 +2008,47 @@ export function recommendCustomTableRenderMode(
   return trigger === 'routine_delta' ? 'compact' : 'full';
 }
 
-function isEmptyOrZeroValue(val: unknown): boolean {
-  if (val === undefined || val === null || val === '') return true;
-  if (typeof val === 'number' && val === 0) return true;
-  if (Array.isArray(val) && val.length === 0) return true;
-  return false;
+const isEmptyValue = (val: unknown): boolean =>
+  val === undefined || val === null || val === '' || (Array.isArray(val) && val.length === 0);
+const isEmptyOrZeroValue = (val: unknown): boolean => isEmptyValue(val) || val === 0;
+
+const ASCENDING_RISK_KEY_RE =
+  /(?:^|_)(?:risk|damage|corruption|contamination|heat|stress|fatigue|infection|load|danger|alert|erosion|distortion|madness|sanity_loss|ash|attrition|loss|wear|decay|toxicity|pollution)(?:$|_)/i;
+const ASCENDING_RISK_LABEL_RE =
+  /(?:灰化|损耗|污染|腐蚀|黑化|压力|疲劳|负荷|危险|警报|畸变|侵蚀|狂化|磨损|感染|毒性|过热|损伤|负担)/;
+const HUMAN_ROW_LABEL_COL_RE =
+  /(name|title|label|subject|entity|project|character|unit|姓名|名称|名字|项目|标题|人物|角色|单位|条目|地标|地点|对象)/i;
+const TECH_ID_COL_KEY_RE = /(?:^|_)id$/i;
+
+/** 判断有界仪表/数值列是否为「高值危险 / 递增风险」指标（0 为安全，逼近上限为告警/危急）。 */
+export function isAscendingRiskColumn(col: Pick<CustomColumnDef, 'key' | 'label'>): boolean {
+  const key = col.key.replace(/([a-z0-9])([A-Z])/g, '$1_$2');
+  return ASCENDING_RISK_KEY_RE.test(key) || ASCENDING_RISK_LABEL_RE.test(col.label);
+}
+
+/** 解析自定义系统表行的可读显示名称：优先标准名列，再匹配名称/项目类文本列，再回退主键列与 rowKey。 */
+export function resolveCustomTableRowDisplayLabel(
+  def: Pick<CustomWorldTableDef, 'columns' | 'primaryKeyColumn'>,
+  row: CustomTableRow,
+): string {
+  const read = (k: string): string | undefined => {
+    const v = row.values[k];
+    return typeof v === 'string' && v.trim() && v.trim() !== row.rowKey ? v.trim() : undefined;
+  };
+  for (const key of ['title', 'name', 'label']) {
+    const hit = read(key);
+    if (hit) return hit;
+  }
+  const semanticCol = def.columns.find(
+    (c) =>
+      c.type === 'text' &&
+      !TECH_ID_COL_KEY_RE.test(c.key) &&
+      HUMAN_ROW_LABEL_COL_RE.test(`${c.key} ${c.label}`) &&
+      read(c.key),
+  );
+  if (semanticCol) return read(semanticCol.key)!;
+  const pkVal = row.values[def.primaryKeyColumn];
+  return typeof pkVal === 'string' && pkVal.trim() ? pkVal.trim() : row.rowKey;
 }
 
 function formatCellValue(val: unknown, unit?: string): string {
@@ -2060,9 +2069,37 @@ function interpolateTemplate(template: string, tokens: Readonly<Record<string, s
   );
 }
 
-/**
- * 确定性渲染自定义系统表正文内联文本（Full HUD vs 1~2 行 Compact Toast）。
- */
+const renderTemplateLines = (tpl: string, tokens: Readonly<Record<string, string>>): string =>
+  interpolateTemplate(tpl, tokens)
+    .split('\n')
+    .map((l) => l.trimEnd())
+    .filter((l) => l.trim().length > 0)
+    .join('\n');
+
+function buildTemplateTokens(
+  def: CustomWorldTableDef,
+  row: CustomTableRow | undefined,
+  extra: Record<string, string>,
+  omitZero: boolean,
+  honorHiddenZero: boolean,
+): Record<string, string> {
+  const tokens: Record<string, string> = {
+    tableName: def.name,
+    rowKey: row?.rowKey ?? '',
+    ...extra,
+  };
+  if (row) {
+    for (const col of def.columns) {
+      const val = row.values[col.key];
+      const omit =
+        honorHiddenZero && (isEmptyValue(val) || (omitZero && col.hiddenWhenZero && val === 0));
+      tokens[col.key] = omit ? '' : formatCellValue(val, col.unit);
+    }
+  }
+  return tokens;
+}
+
+/** 确定性渲染自定义系统表正文内联文本（Full HUD vs 1~2 行 Compact Toast）。 */
 export function renderCustomTableInline(
   defInput: CustomWorldTableDefInput,
   rows: readonly CustomTableRow[],
@@ -2082,7 +2119,6 @@ export function renderCustomTableInline(
         const before = prev?.values[col.key];
         if (prev && JSON.stringify(before) === JSON.stringify(after)) continue;
         if (!prev && omitZero && isEmptyOrZeroValue(after)) continue;
-
         if (typeof before === 'number' && typeof after === 'number') {
           const diff = after - before;
           if (diff === 0 && omitZero) continue;
@@ -2091,8 +2127,7 @@ export function renderCustomTableInline(
             `${col.label}${sign}${col.unit ?? ''}（当前：${formatCellValue(after, col.unit)}）`,
           );
         } else if (isLevelProgressObject(before) && isLevelProgressObject(after)) {
-          const lvlDelta = after.level - before.level;
-          const lvlNote = lvlDelta > 0 ? ` ↑Lv.${after.level}` : '';
+          const lvlNote = after.level > before.level ? ` ↑Lv.${after.level}` : '';
           deltaParts.push(`${col.label}${lvlNote}（${formatCellValue(after)}）`);
         } else {
           deltaParts.push(`${col.label} → ${formatCellValue(after, col.unit)}`);
@@ -2100,20 +2135,9 @@ export function renderCustomTableInline(
       }
     }
     if (deltaParts.length === 0) return '';
-
     const summaryText = deltaParts.join('，');
     if (def.inlineRender?.compactDeltaTemplate) {
-      const firstRow = rows[0];
-      const tokens: Record<string, string> = {
-        tableName: def.name,
-        delta: summaryText,
-        rowKey: firstRow?.rowKey ?? '',
-      };
-      if (firstRow) {
-        for (const col of def.columns) {
-          tokens[col.key] = formatCellValue(firstRow.values[col.key], col.unit);
-        }
-      }
+      const tokens = buildTemplateTokens(def, rows[0], { delta: summaryText }, omitZero, false);
       const rendered = interpolateTemplate(def.inlineRender.compactDeltaTemplate, tokens).trim();
       if (rendered.length > 0) return rendered;
     }
@@ -2121,72 +2145,44 @@ export function renderCustomTableInline(
   }
 
   // Full HUD 模式
-  const maxRows = def.inlineRender?.maxRowsInFull ?? rows.length;
-  const visibleRows = rows.slice(0, maxRows);
+  const visibleRows = rows.slice(0, def.inlineRender?.maxRowsInFull ?? rows.length);
   const formattedRows = visibleRows
     .map((row) => {
       const rowParts: string[] = [];
+      let hasPrimaryLabelInParts = false;
+      const displayLabel = resolveCustomTableRowDisplayLabel(def, row);
+      const hasHumanLabel = displayLabel !== row.rowKey;
       for (const col of def.columns) {
         const val = row.values[col.key];
         if (omitZero && (col.hiddenWhenZero || isEmptyOrZeroValue(val))) continue;
+        if (hasHumanLabel && typeof val === 'string' && val.trim() === displayLabel) {
+          hasPrimaryLabelInParts = true;
+        }
         rowParts.push(`${col.label}：${formatCellValue(val, col.unit)}`);
       }
       if (rowParts.length === 0) return '';
-      const prefix = def.mode === 'singleton_kv' ? '' : `${row.rowKey} — `;
+      const prefix =
+        def.mode === 'singleton_kv' || hasPrimaryLabelInParts ? '' : `${displayLabel} — `;
       return `${prefix}${rowParts.join(' | ')}`;
     })
     .filter((line) => line.length > 0);
 
-  if (def.inlineRender?.fullTemplate?.includes('{{rows}}')) {
-    const firstRow = visibleRows[0];
-    const tokens: Record<string, string> = {
-      tableName: def.name,
-      rowKey: firstRow?.rowKey ?? '',
-      rows: formattedRows.join('\n'),
-    };
-    if (firstRow) {
-      for (const col of def.columns) {
-        const val = firstRow.values[col.key];
-        tokens[col.key] =
-          omitZero && (col.hiddenWhenZero || isEmptyOrZeroValue(val))
-            ? ''
-            : formatCellValue(val, col.unit);
-      }
-    }
-    return interpolateTemplate(def.inlineRender.fullTemplate, tokens)
-      .split('\n')
-      .map((l) => l.trimEnd())
-      .filter((l) => l.trim().length > 0)
-      .join('\n');
+  const fullTpl = def.inlineRender?.fullTemplate;
+  if (fullTpl?.includes('{{rows}}')) {
+    const tokens = buildTemplateTokens(
+      def,
+      visibleRows[0],
+      { rows: formattedRows.join('\n') },
+      omitZero,
+      true,
+    );
+    return renderTemplateLines(fullTpl, tokens);
   }
-
-  const lines: string[] = [`【${def.name}】`];
-
-  if (def.inlineRender?.fullTemplate) {
-    for (const row of visibleRows) {
-      const tokens: Record<string, string> = {
-        tableName: def.name,
-        rowKey: row.rowKey,
-      };
-      for (const col of def.columns) {
-        const val = row.values[col.key];
-        tokens[col.key] =
-          omitZero && (col.hiddenWhenZero || isEmptyOrZeroValue(val))
-            ? ''
-            : formatCellValue(val, col.unit);
-      }
-      const rendered = interpolateTemplate(def.inlineRender.fullTemplate, tokens)
-        .split('\n')
-        .map((l) => l.trimEnd())
-        .filter((l) => l.trim().length > 0)
-        .join('\n');
-      if (rendered) lines.push(rendered);
-    }
-  } else {
-    lines.push(...formattedRows);
-  }
-
-  return lines.join('\n');
+  if (!fullTpl) return [`【${def.name}】`, ...formattedRows].join('\n');
+  const renderedRows = visibleRows
+    .map((row) => renderTemplateLines(fullTpl, buildTemplateTokens(def, row, {}, omitZero, true)))
+    .filter(Boolean);
+  return [`【${def.name}】`, ...renderedRows].join('\n');
 }
 
 // ── Wave 10.1A：内置 4 大流派 6 张结构化自定义系统表蓝图（BUILTIN_CUSTOM_TABLE_PRESETS）──

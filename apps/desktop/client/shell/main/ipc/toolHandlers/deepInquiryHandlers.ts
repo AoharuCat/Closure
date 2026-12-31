@@ -1,5 +1,13 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, unlinkSync } from 'node:fs';
+import { promises as fsPromises } from 'node:fs';
+import {
+  atomicWriteFileAsync,
+  ensureDirAsync,
+  existsAsync,
+  readBufferOrNullAsync,
+  readTextOrNullAsync,
+  removeIfExistsAsync,
+} from '@closure/storage-engine/fs/asyncAtomicFs';
 import path from 'node:path';
 import { z } from 'zod';
 import { formatDeepInquiryReadOutput } from './deepInquiryReadFormatter';
@@ -30,7 +38,7 @@ import {
   markStaleFields,
   normalizeSettingMdContent,
   outlineV2Schema,
-  projectDocumentSchema,
+  requireProjectDocumentLenient,
   promiseActionSchema,
   promiseRegistrySchema,
   relationshipEdgeSchema,
@@ -79,13 +87,13 @@ import { currentChainNodeScope, getAgentSession } from '@closure/desktop-agent';
 import { invalidateParsedProjectDocumentCache, loadProject, saveProject } from '../../sync';
 import { reindexAssetCards } from '../../db/assetCardsIndexer';
 import { reindexForeshadowRegistry } from '../../db/foreshadowIndexer';
-import { resolveAuthoritativeProjectId } from '../../db/projectDatabase';
+import { resolveAuthoritativeProjectId } from '@closure/storage-engine/db/projectDatabase';
 import { reindexSettingMd } from '../../db/settingMdIndexer';
-import { snapshotToLocalHistory } from '../../fs/localHistory';
+import { snapshotToLocalHistory } from '@closure/storage-engine/fs/localHistory';
 import { registerSelfWrite } from '../../fs/projectWatcher';
-import { isProjectLockHeld, withProjectLock } from '../../fs/projectWriteLock';
+import { isProjectLockHeld, withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import { scheduleBestEffortSdkNwmPostWriteRefresh } from '../../graphRag/applicationProduction';
-import { getLogger } from '../../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import {
   applyInquiryPlanChange,
   collectDeepInquiryAdultScope,
@@ -107,13 +115,13 @@ import {
 import {
   formatLandingExecutionReportMarkdown,
   projectLandingExecutionReportArtifacts,
-} from '../../runtime/deepInquiry/markdownProjector';
+} from '@closure/creative-domains/runtime/deepInquiry/markdownProjector';
 import {
   getDeepInquiryStore,
   hasInquiryDbOnDisk,
   isDeepInquiryStoreOpen,
   type StoredApplyPlanCandidate,
-} from '../../runtime/deepInquiry/sqliteStore';
+} from '@closure/creative-domains/runtime/deepInquiry/sqliteStore';
 import {
   discardDeepInquiryBranch,
   dryRunDeepInquiryBranchMergeForTrack,
@@ -122,9 +130,9 @@ import {
   hasBranchAdultRestrictedValue,
   redactBranchReportForDualTrack,
 } from '../../runtime/deepInquiry/branchMergeCoordinator';
-import { formatConflictLineWithWindow } from '../../runtime/deepInquiry/branchTextMergeAdapter';
-import { emitDeepInquiryEvent } from '../../runtime/deepInquiry/eventBus';
-import { assertWithinProject, assertWritableSafePath } from '../pathGuard';
+import { formatConflictLineWithWindow } from '@closure/creative-domains/runtime/deepInquiry/branchTextMergeAdapter';
+import { emitDeepInquiryEvent } from '@closure/creative-domains/runtime/deepInquiry/eventBus';
+import { assertWithinProject, assertWritableSafePath } from '@closure/shell-core/core/pathGuard';
 import { publishDerivedSourceFileBestEffort } from '../projectFileIpc';
 import {
   assertNotShowcaseSandboxBilling,
@@ -132,9 +140,9 @@ import {
   isShowcaseSandboxReadonlyError,
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { createMilestoneCheckpoint } from '../milestoneCheckpointService';
-import { notifyUI } from '../toolNotify';
+import { notifyUI } from '@closure/shell-core/core/toolNotify';
 import {
   checkCreativeFieldWriteAllowedForTrack,
   collectProjectAdultIsolationScope,
@@ -144,12 +152,16 @@ import {
 import { mergeWorldGuardrails } from './genreContractHandlers';
 import {
   hasAdultRestrictedTextContent,
-  hasRestrictedFrontmatterFileSync,
+  hasRestrictedFrontmatterDocument,
   isRestrictedAdultRelativePath,
   stripRestrictedTextBlocks,
-} from './restrictedBlockSanitizer';
-import { slugifySettingDoc } from './settingMdHandlers';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
+import { slugifySettingDoc } from '@closure/shell-core/core/settingSlug';
 import { effectApplied } from './effectEvidence';
+import {
+  buildDeepInquiryApplyToolResponse,
+  captureNativeProjectDocumentWrite,
+} from './nativeProjectDocumentReceipt';
 import type { ToolHandler } from './types';
 
 let beforeProjectSaveFaultHookForTest: (() => void) | null = null;
@@ -165,13 +177,13 @@ function assertNotInChapterChain(): void {
   }
 }
 
-function resolveSnapshotId(projectRoot: string, runSlice: string): string {
+async function resolveSnapshotIdAsync(projectRoot: string, runSlice: string): Promise<string> {
   const histDir = path.join(projectRoot, WORKSPACE_DIRECTORY_NAME, 'history', 'project.yaml');
-  if (existsSync(histDir)) {
-    try {
-      const files = readdirSync(histDir).sort();
-      if (files.length > 0) return `snap-${files[files.length - 1]!.replace(/\.(yaml|yml)$/i, '')}`;
-    } catch {}
+  try {
+    const files = (await fsPromises.readdir(histDir)).sort();
+    if (files.length > 0) return `snap-${files[files.length - 1]!.replace(/\.(yaml|yml)$/i, '')}`;
+  } catch {
+    /* No history directory yet. */
   }
   return `snap-${new Date().toISOString().replace(/[:.]/g, '-')}-${runSlice}`;
 }
@@ -850,6 +862,8 @@ export async function executeDeepInquiryDirectApply(input: {
   params: Record<string, unknown>;
   actor?: 'agent_tool' | 'author_ui';
   readContext?: unknown;
+  onNativeWriteStarted?: () => void;
+  onNativeMutation?: (mutation: unknown) => void;
 }): Promise<DeepInquiryApplyResult> {
   assertNotInChapterChain();
   assertNotShowcaseSandboxWrite({ projectDir: input.projectDir });
@@ -896,7 +910,8 @@ export async function executeDeepInquiryDirectApply(input: {
     }
 
     const projectYamlPath = path.join(projectRoot, 'project.yaml');
-    if (!existsSync(projectYamlPath)) {
+    const originalProjectBytes = await readBufferOrNullAsync(projectYamlPath);
+    if (originalProjectBytes === null) {
       return { ok: false, runId, error: `缺少项目主档案：${projectYamlPath}` };
     }
 
@@ -938,13 +953,12 @@ export async function executeDeepInquiryDirectApply(input: {
       }
     }
 
-    // Snapshot raw bytes of project.yaml and create pre-write .orison/history entry
-    const originalProjectBytes = readFileSync(projectYamlPath);
+    // Snapshot pre-write .closure/history entry
     snapshotToLocalHistory(projectRoot, projectYamlPath);
     const appliedAtMs = Date.now();
     const nowIso = new Date(appliedAtMs).toISOString();
     const runSlice = sanitizeDiskName(runId.slice(0, 8)) || 'run';
-    const snapshotId = resolveSnapshotId(projectRoot, runSlice);
+    const snapshotId = await resolveSnapshotIdAsync(projectRoot, runSlice);
 
     const nextDoc = structuredClone(currentProject) as Record<string, any>;
     const skippedLockedItems: LandingSkippedLockedItem[] = [];
@@ -958,15 +972,14 @@ export async function executeDeepInquiryDirectApply(input: {
     let staleFields: CreativeFieldKey[] = [];
 
     // Helper: capture raw bytes of an existing setting markdown file before mutating
-    const captureSettingOriginal = (absPath: string): string | null => {
+    const captureSettingOriginal = async (absPath: string): Promise<string | null> => {
       if (!preWriteSettingBytes.has(absPath)) {
-        if (existsSync(absPath)) {
-          const buf = readFileSync(absPath);
-          preWriteSettingBytes.set(absPath, buf);
+        const buf = await readBufferOrNullAsync(absPath);
+        preWriteSettingBytes.set(absPath, buf);
+        if (buf !== null) {
           snapshotToLocalHistory(projectRoot, absPath);
           return decodeFileToUtf8(buf);
         }
-        preWriteSettingBytes.set(absPath, null);
         return null;
       }
       const cached = preWriteSettingBytes.get(absPath);
@@ -1651,14 +1664,9 @@ export async function executeDeepInquiryDirectApply(input: {
                           ...(prevLocked !== undefined ? { locked: prevLocked } : {}),
                           ...(prevLockScope !== undefined ? { lockScope: prevLockScope } : {}),
                           status: restoredStatus,
-                          details: {
-                            ...(c.details && typeof c.details === 'object' ? c.details : {}),
-                            lastAuditOverride: {
-                              runId,
-                              reason: auditOverrideReason || 'leader-audit-override',
-                              appliedAt: nowIso,
-                            },
-                          },
+                          sourceRefs: [
+                            ...new Set([...(c.sourceRefs ?? []), `deep-inquiry-override:${runId}`]),
+                          ],
                         };
                       })
                     : guardRes.cards;
@@ -1905,15 +1913,17 @@ export async function executeDeepInquiryDirectApply(input: {
         const rawTarget = item.filePath || item.settingId || item.title || `inquiry-${runSlice}`;
         const { absPath, relPath } = safeSettingRelativePath(projectRoot, rawTarget);
         if (!allowAdult) {
+          const isRestrictedRel =
+            isRestrictedAdultRelativePath(rawTarget) || isRestrictedAdultRelativePath(relPath);
+          const existingText = isRestrictedRel ? null : await readTextOrNullAsync(absPath);
           if (
-            isRestrictedAdultRelativePath(rawTarget) ||
-            isRestrictedAdultRelativePath(relPath) ||
-            (existsSync(absPath) && hasRestrictedFrontmatterFileSync(absPath))
+            isRestrictedRel ||
+            (existingText !== null && hasRestrictedFrontmatterDocument(existingText))
           ) {
             throw new Error('dual-track-isolated: 全龄/公开轨禁止写入或修改成人受限设定文档');
           }
         }
-        const currentMd = captureSettingOriginal(absPath);
+        const currentMd = await captureSettingOriginal(absPath);
         let nextMd: string;
         if (item.actions && item.actions.length > 0) {
           const acts: SettingMdAction[] = item.actions.map((a) => settingMdActionSchema.parse(a));
@@ -1955,7 +1965,7 @@ export async function executeDeepInquiryDirectApply(input: {
       const reportFileRelPath = buildInquiryReportSettingRelPath(summary.title, runId, appliedAtMs);
       const reportFileAbsPath = path.resolve(projectRoot, reportFileRelPath);
       assertWithinProject(projectRoot, reportFileAbsPath);
-      captureSettingOriginal(reportFileAbsPath);
+      await captureSettingOriginal(reportFileAbsPath);
 
       // 8. story_decisions (+ Archival Place 3 ADR entry)
       if (!nextDoc.novel || typeof nextDoc.novel !== 'object') {
@@ -2083,7 +2093,7 @@ export async function executeDeepInquiryDirectApply(input: {
         version: typeof nextDoc.meta?.version === 'number' ? nextDoc.meta.version + 1 : 1,
         updated_at: nowIso,
       };
-      const validatedDoc = projectDocumentSchema.parse(nextDoc);
+      const validatedDoc = requireProjectDocumentLenient(nextDoc, 'deepInquiryApply');
 
       const executionReport: LandingExecutionReport = {
         runId,
@@ -2120,11 +2130,17 @@ export async function executeDeepInquiryDirectApply(input: {
       let landingReportPriorBytes: Buffer | null = null;
       let sqliteUpdated = false;
 
+      const nativeWrite = await captureNativeProjectDocumentWrite(
+        projectRoot,
+        [...pendingSettingWrites.values()].map((i) => i.relPath),
+      );
       try {
+        nativeWrite?.markEffectStarted();
+        if (nativeWrite?.started) input.onNativeWriteStarted?.();
         for (const item of pendingSettingWrites.values()) {
-          mkdirSync(path.dirname(item.absPath), { recursive: true });
+          await ensureDirAsync(path.dirname(item.absPath));
           registerSelfWrite(item.absPath);
-          atomicWriteFileSync(item.absPath, item.content);
+          await atomicWriteFileAsync(item.absPath, item.content);
         }
 
         if (beforeProjectSaveFaultHookForTest) {
@@ -2140,17 +2156,19 @@ export async function executeDeepInquiryDirectApply(input: {
           'LANDING_REPORT.md',
         );
         landingReportArtifactAbsPath = existingLandingArtifact;
-        if (existsSync(existingLandingArtifact)) {
+        const priorBuf = await readBufferOrNullAsync(existingLandingArtifact);
+        if (priorBuf !== null) {
           landingReportHadPriorBytes = true;
-          landingReportPriorBytes = readFileSync(existingLandingArtifact);
+          landingReportPriorBytes = priorBuf;
         }
         store.updateRun(runId, { landingExecutionReport: executionReport });
         sqliteUpdated = true;
         projectLandingExecutionReportArtifacts(summary, executionReport);
+        if (nativeWrite) input.onNativeMutation?.(await nativeWrite.recordMutation());
       } catch (commitErr) {
         // Restore project.yaml exact original bytes
         try {
-          atomicWriteFileSync(projectYamlPath, originalProjectBytes);
+          await atomicWriteFileAsync(projectYamlPath, originalProjectBytes);
           invalidateParsedProjectDocumentCache(projectRoot);
         } catch {
           // Best-effort secondary guard during rollback.
@@ -2159,9 +2177,9 @@ export async function executeDeepInquiryDirectApply(input: {
         for (const [absPath, origBytes] of preWriteSettingBytes.entries()) {
           try {
             if (origBytes === null) {
-              if (existsSync(absPath)) unlinkSync(absPath);
+              await removeIfExistsAsync(absPath);
             } else {
-              atomicWriteFileSync(absPath, origBytes);
+              await atomicWriteFileAsync(absPath, origBytes);
             }
           } catch {
             // Continue restoring remaining files.
@@ -2171,9 +2189,9 @@ export async function executeDeepInquiryDirectApply(input: {
         if (landingReportArtifactAbsPath) {
           try {
             if (landingReportHadPriorBytes && landingReportPriorBytes !== null) {
-              atomicWriteFileSync(landingReportArtifactAbsPath, landingReportPriorBytes);
-            } else if (existsSync(landingReportArtifactAbsPath)) {
-              unlinkSync(landingReportArtifactAbsPath);
+              await atomicWriteFileAsync(landingReportArtifactAbsPath, landingReportPriorBytes);
+            } else if (await existsAsync(landingReportArtifactAbsPath)) {
+              await removeIfExistsAsync(landingReportArtifactAbsPath);
             }
           } catch {
             // Ignore cleanup race.
@@ -2268,44 +2286,23 @@ export const deepInquiryApplyHandler: ToolHandler = async ({
   sessionId,
   readContext,
 }) => {
+  let writerStarted = false;
+  let nativeChapterSourceMutation: unknown;
   const result = await executeDeepInquiryDirectApply({
     projectDir,
     params,
     actor: 'agent_tool',
     ...(readContext !== undefined ? { readContext } : {}),
-  });
-  if (!result.ok || !result.report) {
-    return {
-      title: `deep_inquiry_apply: ${result.runId} (failed)`,
-      output: `原子批落盘失败（已保证未留半写入脏状态）：${result.error ?? 'unknown error'}`,
-      metadata: { ok: false, runId: result.runId, error: result.error },
-    };
-  }
-  rebindRunOwnerIfCrossSession(projectDir, result.report.runId, sessionId);
-  const r = result.report;
-  return {
-    title: `deep_inquiry_apply: ${r.runId} (${r.appliedDomains.length} domains)`,
-    output: [
-      `已完成 DeepInquiry v2 高权限单一原子批落盘（runId=${r.runId}）：`,
-      `- 快照 ID：${r.snapshotId}`,
-      `- 设定档案留档：${r.reportFilePath}`,
-      `- 创作决议 ID：${r.storyDecisionId ?? '(none)'}`,
-      `- 已落盘域（${r.appliedDomains.length}）：${r.appliedDomains.map((d) => d.domain).join('、')}`,
-      ...(r.skippedLockedItems.length > 0
-        ? [
-            `- 已跳过锁定项（${r.skippedLockedItems.length}）：${r.skippedLockedItems.map((s) => `${s.domain}:${s.itemId}`).join('、')}`,
-          ]
-        : []),
-      '',
-      r.diffSummaryMarkdown,
-    ].join('\n'),
-    metadata: {
-      ok: true,
-      runId: r.runId,
-      report: r,
+    onNativeWriteStarted: () => {
+      writerStarted = true;
     },
-    ...effectApplied('deep_inquiry_apply'),
-  };
+    onNativeMutation: (m) => {
+      nativeChapterSourceMutation = m;
+    },
+  });
+  if (result.ok && result.report)
+    rebindRunOwnerIfCrossSession(projectDir, result.report.runId, sessionId);
+  return buildDeepInquiryApplyToolResponse(result, writerStarted, nativeChapterSourceMutation);
 };
 
 // ── Wave 18B: Leader 4 Real-Time Bidirectional Command Tool Handlers ──

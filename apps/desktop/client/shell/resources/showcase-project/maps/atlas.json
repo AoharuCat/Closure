@@ -410,7 +410,26 @@
       "version": 1
     }
   },
-  "floors": {},
+  "floors": {
+    "floor-belltower-1f": {
+      "buildingObjectId": "obj-belltower",
+      "domainId": "dom-st-trecent",
+      "floorId": "floor-belltower-1f",
+      "frameId": "frame-campus-plane",
+      "order": 0,
+      "title": "旧钟楼 1F · 入口石厅与回音水道竖井",
+      "version": 1
+    },
+    "floor-belltower-3f": {
+      "buildingObjectId": "obj-belltower",
+      "domainId": "dom-st-trecent",
+      "floorId": "floor-belltower-3f",
+      "frameId": "frame-campus-plane",
+      "order": 2,
+      "title": "旧钟楼 3F · 备用青铜音叉观测层",
+      "version": 1
+    }
+  },
   "frames": {
     "frame-campus-plane": {
       "domainId": "dom-st-trecent",
@@ -421,7 +440,158 @@
       "version": 1
     }
   },
-  "history": [],
+  "history": [
+    {
+      "actor": { "id": "author-showcase", "kind": "author" },
+      "deltas": [
+        {
+          "after": {
+            "adoption": "adopted",
+            "authored": true,
+            "domainId": "dom-st-trecent",
+            "frameId": "frame-campus-plane",
+            "geometry": { "point": { "x": 175, "y": 235 }, "type": "point" },
+            "kind": "building",
+            "locationId": "loc-greenhouse",
+            "objectId": "obj-greenhouse",
+            "parentObjectId": "obj-campus-ring",
+            "placement": {
+              "components": ["175", "235", "0"],
+              "domainId": "dom-st-trecent",
+              "frameId": "frame-campus-plane",
+              "precision": "1",
+              "unit": "m"
+            },
+            "sourceRefs": [{ "authority": "closure:asset-card", "id": "loc-greenhouse" }],
+            "title": "第三中央玻璃温室",
+            "version": 1
+          },
+          "before": null,
+          "collection": "objects",
+          "id": "obj-greenhouse"
+        }
+      ],
+      "eventRef": { "authority": "closure:chapter", "id": "ch01" },
+      "historyId": "op-showcase-ch01-baseline",
+      "intent": "design_revision",
+      "operationId": "op-showcase-ch01-baseline",
+      "revision": 1
+    },
+    {
+      "actor": { "id": "author-showcase", "kind": "author" },
+      "deltas": [
+        {
+          "after": {
+            "adoption": "adopted",
+            "authored": true,
+            "connectionId": "conn-greenhouse-belltower",
+            "destination": { "kind": "object", "objectId": "obj-belltower" },
+            "direction": "bidirectional",
+            "distance": { "unit": "m", "value": 260 },
+            "duration": { "unit": "min", "value": 5 },
+            "from": { "objectId": "obj-greenhouse" },
+            "passageKind": "path",
+            "sourceRefs": [{ "authority": "closure:project-doc", "id": "work-showcase-rice-shower" }],
+            "version": 1
+          },
+          "before": null,
+          "collection": "connections",
+          "id": "conn-greenhouse-belltower"
+        }
+      ],
+      "eventRef": { "authority": "closure:chapter", "id": "ch02" },
+      "historyId": "op-showcase-ch02-echo-canal",
+      "intent": "design_revision",
+      "operationId": "op-showcase-ch02-echo-canal",
+      "revision": 2
+    },
+    {
+      "actor": { "id": "author-showcase", "kind": "author" },
+      "deltas": [
+        {
+          "after": {
+            "adoption": "adopted",
+            "authored": true,
+            "domainId": "dom-st-trecent",
+            "extensions": [
+              {
+                "namespace": "closure:narrative-spatial",
+                "payload": {
+                  "controlStatus": "besieged",
+                  "controllingFactionId": "char-stardust-remnant",
+                  "mapTierRank": 2,
+                  "powerCeilingLabel": "双层时隙震中（单人强斩必触发短剑过载）",
+                  "tacticalTraits": [
+                    "十一点五十七分停摆场",
+                    "三层备用青铜音叉共振台",
+                    "正下方连通封存回音水道竖井"
+                  ]
+                },
+                "schemaVersion": 1
+              }
+            ],
+            "frameId": "frame-campus-plane",
+            "geometry": { "point": { "x": 540, "y": 295 }, "type": "point" },
+            "kind": "landmark",
+            "locationId": "loc-belltower",
+            "objectId": "obj-belltower",
+            "parentObjectId": "obj-campus-ring",
+            "placement": {
+              "components": ["540", "295", "0"],
+              "domainId": "dom-st-trecent",
+              "frameId": "frame-campus-plane",
+              "precision": "1",
+              "unit": "m"
+            },
+            "sourceRefs": [{ "authority": "closure:asset-card", "id": "loc-belltower" }],
+            "title": "旧钟楼（停摆时隙震中）",
+            "version": 1
+          },
+          "before": {
+            "adoption": "adopted",
+            "authored": true,
+            "domainId": "dom-st-trecent",
+            "extensions": [
+              {
+                "namespace": "closure:narrative-spatial",
+                "payload": {
+                  "controlStatus": "contested",
+                  "controllingFactionId": "org-night-watch",
+                  "mapTierRank": 1,
+                  "powerCeilingLabel": "外围渗漏预警区",
+                  "tacticalTraits": ["三层备用青铜音叉共振台"]
+                },
+                "schemaVersion": 1
+              }
+            ],
+            "frameId": "frame-campus-plane",
+            "geometry": { "point": { "x": 540, "y": 295 }, "type": "point" },
+            "kind": "landmark",
+            "locationId": "loc-belltower",
+            "objectId": "obj-belltower",
+            "parentObjectId": "obj-campus-ring",
+            "placement": {
+              "components": ["540", "295", "0"],
+              "domainId": "dom-st-trecent",
+              "frameId": "frame-campus-plane",
+              "precision": "1",
+              "unit": "m"
+            },
+            "sourceRefs": [{ "authority": "closure:asset-card", "id": "loc-belltower" }],
+            "title": "旧钟楼（停摆时隙震中）",
+            "version": 0
+          },
+          "collection": "objects",
+          "id": "obj-belltower"
+        }
+      ],
+      "eventRef": { "authority": "closure:chapter", "id": "ch03" },
+      "historyId": "op-showcase-ch03-belltower-besieged",
+      "intent": "design_revision",
+      "operationId": "op-showcase-ch03-belltower-besieged",
+      "revision": 3
+    }
+  ],
   "layers": {
     "layer-districts": {
       "layerId": "layer-districts",
@@ -733,6 +903,6 @@
   },
   "projectId": "00000",
   "receipts": {},
-  "revision": 1,
+  "revision": 3,
   "schemaVersion": 1
 }

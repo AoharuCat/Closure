@@ -31,10 +31,11 @@ import {
 import { AnimatedMetric, ContentTransition } from '../../shared/components/motion';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
+import { useCraftStore } from '../../shared/store/craftStore';
 import { useToastStore } from '../../shared/store/toastStore';
 import { listMaterials } from '../../shared/api/materials';
 import { presetHubApi } from '../../shared/api/presetHubApi';
-import type { CraftTab } from '../../shared/store/craftSlice';
+import type { CraftTab } from '../../shared/store/craftStore';
 import { craftPhaseLabelKey, craftStats, filterCraftCards, formatElapsedMs } from './craftView';
 import {
   consumeCraftHubTab,
@@ -62,6 +63,7 @@ import { CraftPackDetail } from './CraftPackDetail';
 import { NewCraftCardDialog } from './NewCraftCardDialog';
 import { LearnSkillDialog } from './LearnSkillDialog';
 import { isSandboxShowcaseMeta, notifySandboxReadonly } from '../tour/sandboxGuard';
+import { getDesktopNamespace } from '../../shared/api/callDesktop';
 
 type AnyCraftPageTab = CraftTab | CraftHubExtraTab;
 const CRAFT_ALL_TABS: ReadonlyArray<{ id: AnyCraftPageTab; labelKey: string }> = [
@@ -86,34 +88,34 @@ export const craftDetailPaneStore = createDetailPaneStore({
 export function CraftPage() {
   const resolvedLocale = useAppStore((s) => s.resolvedLocale);
   const { t } = useI18n(resolvedLocale);
-  const craftTab = useAppStore((s) => s.craftTab);
-  const setCraftTab = useAppStore((s) => s.setCraftTab);
-  const toggleCraftTagFilter = useAppStore((s) => s.toggleCraftTagFilter);
-  const clearCraftFilters = useAppStore((s) => s.clearCraftFilters);
-  const tagFilter = useAppStore((s) => s.craftTagFilter);
-  const materialFilter = useAppStore((s) => s.craftMaterialFilter);
-  const cards = useAppStore((s) => s.craftCards);
-  const cardsLoading = useAppStore((s) => s.craftCardsLoading);
-  const cardsError = useAppStore((s) => s.craftCardsError);
-  const cardsLoaded = useAppStore((s) => s.craftCardsLoaded);
-  const terms = useAppStore((s) => s.craftTerms);
-  const mergeReviews = useAppStore((s) => s.craftMergeReviews);
-  const materialNames = useAppStore((s) => s.craftMaterialNames);
-  const progress = useAppStore((s) => s.craftDistillProgress);
-  const ledgers = useAppStore((s) => s.craftDistillLedgers);
-  const ledgersLoaded = useAppStore((s) => s.craftDistillLedgersLoaded);
-  const cardDetailId = useAppStore((s) => s.craftCardDetailId);
-  const activeReviewId = useAppStore((s) => s.craftActiveReviewId);
-  const loadCraftCard = useAppStore((s) => s.loadCraftCard);
-  const clearCraftCard = useAppStore((s) => s.clearCraftCard);
-  const openCraftMergeReview = useAppStore((s) => s.openCraftMergeReview);
-  const closeCraftMergeReview = useAppStore((s) => s.closeCraftMergeReview);
-  const loadCraftCards = useAppStore((s) => s.loadCraftCards);
-  const loadCraftTerms = useAppStore((s) => s.loadCraftTerms);
-  const loadCraftMergeReviews = useAppStore((s) => s.loadCraftMergeReviews);
-  const loadCraftDistillLedgers = useAppStore((s) => s.loadCraftDistillLedgers);
-  const loadCraftMaterialNames = useAppStore((s) => s.loadCraftMaterialNames);
-  const runCraftDistill = useAppStore((s) => s.runCraftDistill);
+  const craftTab = useCraftStore((s) => s.craftTab);
+  const setCraftTab = useCraftStore((s) => s.setCraftTab);
+  const toggleCraftTagFilter = useCraftStore((s) => s.toggleCraftTagFilter);
+  const clearCraftFilters = useCraftStore((s) => s.clearCraftFilters);
+  const tagFilter = useCraftStore((s) => s.craftTagFilter);
+  const materialFilter = useCraftStore((s) => s.craftMaterialFilter);
+  const cards = useCraftStore((s) => s.craftCards);
+  const cardsLoading = useCraftStore((s) => s.craftCardsLoading);
+  const cardsError = useCraftStore((s) => s.craftCardsError);
+  const cardsLoaded = useCraftStore((s) => s.craftCardsLoaded);
+  const terms = useCraftStore((s) => s.craftTerms);
+  const mergeReviews = useCraftStore((s) => s.craftMergeReviews);
+  const materialNames = useCraftStore((s) => s.craftMaterialNames);
+  const progress = useCraftStore((s) => s.craftDistillProgress);
+  const ledgers = useCraftStore((s) => s.craftDistillLedgers);
+  const ledgersLoaded = useCraftStore((s) => s.craftDistillLedgersLoaded);
+  const cardDetailId = useCraftStore((s) => s.craftCardDetailId);
+  const activeReviewId = useCraftStore((s) => s.craftActiveReviewId);
+  const loadCraftCard = useCraftStore((s) => s.loadCraftCard);
+  const clearCraftCard = useCraftStore((s) => s.clearCraftCard);
+  const openCraftMergeReview = useCraftStore((s) => s.openCraftMergeReview);
+  const closeCraftMergeReview = useCraftStore((s) => s.closeCraftMergeReview);
+  const loadCraftCards = useCraftStore((s) => s.loadCraftCards);
+  const loadCraftTerms = useCraftStore((s) => s.loadCraftTerms);
+  const loadCraftMergeReviews = useCraftStore((s) => s.loadCraftMergeReviews);
+  const loadCraftDistillLedgers = useCraftStore((s) => s.loadCraftDistillLedgers);
+  const loadCraftMaterialNames = useCraftStore((s) => s.loadCraftMaterialNames);
+  const runCraftDistill = useCraftStore((s) => s.runCraftDistill);
   const currentProject = useAppStore((s) => s.currentProject);
   const creativeFields = useAppStore((s) => s.creativeFields);
   const updateField = useAppStore((s) => s.updateField);
@@ -175,8 +177,7 @@ export function CraftPage() {
     void pinRevision;
     if (!projectPath) return [];
     const persisted = extractPinnedCraftGuideIds(creativeFields);
-    if (persisted !== undefined) return persisted;
-    return readLegacyPinnedCraftGuides(projectPath);
+    return persisted ?? readLegacyPinnedCraftGuides(projectPath);
   }, [creativeFields, pinRevision, projectPath]);
   useEffect(() => {
     if (projectPath && typeof loadProjectWritingRulesConfig === 'function') {
@@ -193,9 +194,7 @@ export function CraftPage() {
       creativeFields,
       updateField,
     });
-    if (migrated !== null) {
-      setPinRevision((n) => n + 1);
-    }
+    if (migrated !== null) setPinRevision((n) => n + 1);
   }, [creativeFields, isSandboxShowcase, projectDocumentHydrated, projectPath, updateField]);
   const allowAdult = useMemo(
     () => resolveUiAllowAdult(currentProject, projectWritingRulesByPath),
@@ -212,7 +211,9 @@ export function CraftPage() {
     if (projectGenreTags.length === 0) return new Set<string>();
     try {
       const bundle = resolveGenrePresetBundle(projectGenreTags, allowAdult);
-      return new Set<string>(bundle.playbookIds);
+      return bundle.isFallback || bundle.matchedTaxonomyValues.length === 0
+        ? new Set<string>()
+        : new Set<string>(bundle.playbookIds);
     } catch {
       return new Set<string>();
     }
@@ -274,7 +275,7 @@ export function CraftPage() {
   }, []);
   const loadExpertProfiles = useCallback(async () => {
     const reqSeq = ++expertsReqSeqRef.current;
-    const listFn = window.closureDesktop?.deepInquiry?.listExpertProfiles;
+    const listFn = getDesktopNamespace('deepInquiry')?.listExpertProfiles;
     if (typeof listFn !== 'function') {
       setExpertProfiles([]);
       setExpertsError(null);
@@ -325,6 +326,15 @@ export function CraftPage() {
     }
   }, [allowAdult]);
   // 初装装载 E10.2b 清单与全局知识库资产（切项目时按 projectId 刷新项目材料名缓存）。
+  useEffect(() => {
+    const craft = useCraftStore.getState();
+    craft.subscribeCraftEvents();
+    craft.onCraftSurfacesVisibility(true);
+    return () => {
+      useCraftStore.getState().onCraftSurfacesVisibility(false);
+    };
+  }, []);
+
   useEffect(() => {
     void loadCraftCards(false);
     void loadCraftTerms(false);

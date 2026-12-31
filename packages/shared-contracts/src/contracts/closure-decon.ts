@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { craftCardCategorySchema, craftTeachingAnchorSchema } from './closure-craft-card';
-import { plotRulerProfileSchema } from './creative-fields';
+import { plotRulerProfileSchema } from './creativeFields/fieldMetadata';
 import { deconStyleExemplarPackSchema } from './style-exemplars';
 export * from './deconQueryAndOverrideSchemas';
 export {

@@ -1,5 +1,12 @@
 import { z } from 'zod';
 import { isForbiddenProtoKey, isPlainRecord } from '../utils/pureHelpers';
+import {
+  addEpistemicSetEntry as addSet,
+  collectRumorCandidateKeysBySubject,
+  detectInferenceCycles,
+  type EpistemicGateCandidate as Cand,
+  type EpistemicStrSetMap as StrSetMap,
+} from './epistemic-gating-helpers';
 import type { ReducedState, WorldPatch, WorldPatchInput } from './world-state';
 
 const s1 = z.string().min(1);
@@ -25,7 +32,6 @@ export const EPISTEMIC_TIERS_STATE_KEY = '__epistemicTiers';
 export const CONFLICT_RUMORS_STATE_KEY = '__conflictRumors';
 export const MAX_CONFLICT_RUMORS_PER_PATH = 8;
 type Tier = EpistemicAcquisitionTier;
-type StrSetMap = Map<string, Set<string>>;
 const TK = EPISTEMIC_TIERS_STATE_KEY;
 const RK = CONFLICT_RUMORS_STATE_KEY;
 const BUCKETS = ['knows', 'believes', 'suspects', 'misunderstands'] as const;
@@ -91,6 +97,8 @@ export interface CharacterAbilityProfile {
   subjectId: string;
   abilityTokens: readonly string[];
   presentSceneIds?: readonly string[];
+  /** False when card has no explicit structured abilities catalog (soft/unverified). */
+  hasStructuredAbilities?: boolean;
 }
 export interface EvaluateEpistemicGateInput {
   writes: readonly { sliceId: string; storyTime: number; patches: readonly WorldPatchInput[] }[];
@@ -98,6 +106,8 @@ export interface EvaluateEpistemicGateInput {
   priorRumorOrBeliefBySubject?: ReadonlyMap<string, ReadonlySet<string>>;
   abilityProfilesBySubject: ReadonlyMap<string, CharacterAbilityProfile>;
   concealedFactKeys?: ReadonlySet<string>;
+  verifiedGroundingPatchKeys?: ReadonlySet<string>;
+  sameChapterActiveSubjects?: ReadonlySet<string>;
 }
 export interface EvaluateEpistemicGateResult {
   acceptedPatchesBySlice: ReadonlyMap<string, WorldPatchInput[]>;
@@ -293,46 +303,21 @@ export function prepareCognitivePatchArbitration(
     },
   };
 }
-type Cand = readonly [string, WorldPatchInput, Meta, string, string];
-const addSet = (m: StrSetMap, k: string, v: string): string => {
-  if (v) (m.get(k) ?? m.set(k, new Set()).get(k)!).add(v);
-  return v;
-};
 const normBasis = (m: Meta) => (m.basisFactIds ?? []).map(norm).filter(Boolean);
-function detectCycles(cands: readonly Cand[]): StrSetMap {
-  const bySubj = new Map<string, StrSetMap>();
-  for (const [, p, m, fk] of cands) {
-    if (m.acquisitionTier !== 'INFERRED') continue;
-    const adj = bySubj.get(p.subjectId) ?? bySubj.set(p.subjectId, new Map()).get(p.subjectId)!;
-    for (const b of normBasis(m)) addSet(adj, fk, b);
-  }
-  const res: StrSetMap = new Map();
-  for (const [subj, adj] of bySubj) {
-    const col = new Map<string, number>();
-    const stk: string[] = [];
-    const cyc = new Set<string>();
-    const dfs = (u: string) => {
-      col.set(u, 1);
-      stk.push(u);
-      for (const v of adj.get(u) ?? []) {
-        if (col.get(v) === 1) stk.slice(Math.max(0, stk.indexOf(v))).forEach((n) => cyc.add(n));
-        else if (!col.get(v) && adj.has(v)) dfs(v);
-      }
-      stk.pop();
-      col.set(u, 2);
-    };
-    for (const n of adj.keys()) if (!col.get(n)) dfs(n);
-    if (cyc.size) res.set(subj, cyc);
-  }
-  return res;
-}
 /** 入库前纯代码固定点 DAG 闭包校验（零 LLM、O(N²) 有界迭代、绝不静默丢弃）。 */
 export function evaluateEpistemicAdmissionGate(
   input: EvaluateEpistemicGateInput,
 ): EvaluateEpistemicGateResult {
   const cands: Cand[] = [];
-  const [known, belief, present]: StrSetMap[] = [new Map(), new Map(), new Map()];
+  const known: StrSetMap = new Map();
+  const belief: StrSetMap = new Map();
+  const present: StrSetMap = new Map();
+  const scenePhys: StrSetMap = new Map();
   const concealed = new Set([...(input.concealedFactKeys ?? [])].map(norm).filter(Boolean));
+  const verifiedGrounding = input.verifiedGroundingPatchKeys ?? new Set<string>();
+  const activeSubj = new Set(
+    [...(input.sameChapterActiveSubjects ?? [])].map((s) => s.trim()).filter(Boolean),
+  );
   for (const [s, set] of input.priorKnownBySubject)
     for (const k of set) addSet(belief, s, addSet(known, s, norm(k)));
   for (const [s, set] of input.priorRumorOrBeliefBySubject ?? [])
@@ -341,24 +326,36 @@ export function evaluateEpistemicAdmissionGate(
     for (const sid of p.presentSceneIds ?? []) addSet(present, s, sid.trim());
   for (const w of input.writes)
     w.patches.forEach((p, idx) => {
-      if (p.axis === 'physical' && PRESENCE_PATHS.has(p.path)) {
-        for (const v of Array.isArray(p.value) ? p.value : [p.value])
-          if (typeof v === 'string') addSet(present, p.subjectId, v.trim());
+      if (p.axis !== 'cognitive') {
+        if (p.op === 'remove') return;
+        activeSubj.add(p.subjectId);
+        if (p.axis !== 'physical') return;
+        if (PRESENCE_PATHS.has(p.path)) {
+          for (const v of Array.isArray(p.value) ? p.value : [p.value])
+            if (typeof v === 'string') addSet(present, p.subjectId, v.trim());
+        } else {
+          const pfk = norm(p.path);
+          addSet(belief, p.subjectId, addSet(known, p.subjectId, pfk));
+          if (p.evidenceSceneId?.trim() && !concealed.has(pfk))
+            addSet(scenePhys, p.evidenceSceneId.trim(), pfk);
+        }
+        return;
       }
-      if (p.axis !== 'cognitive') return;
       const fk = norm(p.path);
       const m = p.epistemicMeta;
       if (!m) {
+        activeSubj.add(p.subjectId);
         const b = parsePtr(p.path)?.[0];
-        return void addSet(
-          belief,
-          p.subjectId,
-          b === 'knows' || b === 'believes' ? addSet(known, p.subjectId, fk) : fk,
-        );
+        const k = b === 'knows' || b === 'believes' ? addSet(known, p.subjectId, fk) : fk;
+        return void addSet(belief, p.subjectId, k);
       }
       cands.push([`${w.sliceId}#${idx}`, p, m, fk, m.targetFactKey ? norm(m.targetFactKey) : '']);
     });
-  const cycles = detectCycles(cands);
+  for (const [s, scenes] of present)
+    for (const sid of scenes)
+      for (const pfk of scenePhys.get(sid) ?? []) addSet(belief, s, addSet(known, s, pfk));
+  const cycles = detectInferenceCycles(cands, normBasis);
+  const rumorCandKeysBySubj = collectRumorCandidateKeysBySubject(cands);
   const pending = new Set(cands);
   const rejected = new Map<string, Rej>();
   let acceptedCount = 0;
@@ -377,29 +374,36 @@ export function evaluateEpistemicAdmissionGate(
       addSet(belief, c[1].subjectId, beliefOnly ? k : addSet(known, c[1].subjectId, k));
     return true;
   };
+  const isHid = (fk: string, tk: string) => concealed.has(fk) || Boolean(tk && concealed.has(tk));
   const hasSrc = (src: string | undefined, c: Cand) =>
     Boolean(src && (belief.get(src)?.has(c[3]) || (c[4] && belief.get(src)?.has(c[4]))));
+  const isPresentAt = (subj: string, sid: string | undefined) =>
+    Boolean(!sid || !present.get(subj)?.size || present.get(subj)!.has(sid));
+  const isOnstage = (subj: string, sid: string | undefined) =>
+    Boolean(((present.get(subj)?.size ?? 0) > 0 || activeSubj.has(subj)) && isPresentAt(subj, sid));
   for (const c of cands) {
     const [, p, m, fk, tk] = c;
     const t = m.acquisitionTier;
-    const toks = (input.abilityProfilesBySubject.get(p.subjectId)?.abilityTokens ?? []).map((x) =>
-      x.trim().toLowerCase(),
+    const prof = input.abilityProfilesBySubject.get(p.subjectId);
+    const toks = (prof?.abilityTokens ?? []).map((x) => x.trim().toLowerCase());
+    const missAb =
+      !prof || prof.hasStructuredAbilities !== false
+        ? (m.requiresAbilities ?? []).filter((r) => {
+            const q = r.trim().toLowerCase();
+            return q && !toks.some((k) => k && (k.includes(q) || q.includes(k)));
+          })
+        : [];
+    const cueReq = Boolean(
+      m.requiresNoticedCue || ((t === 'WITNESS' || t === 'INFERRED') && isHid(fk, tk)),
     );
-    const missAb = (m.requiresAbilities ?? []).filter((r) => {
-      const q = r.trim().toLowerCase();
-      return q && !toks.some((k) => k && (k.includes(q) || q.includes(k)));
-    });
-    const hid = concealed.has(fk) || Boolean(tk && concealed.has(tk));
-    const cueReq = Boolean(m.requiresNoticedCue || ((t === 'WITNESS' || t === 'INFERRED') && hid));
     const blankCue = m.noticedCue !== undefined && !m.noticedCue.trim();
     const sid = p.evidenceSceneId?.trim();
-    const ps = present.get(p.subjectId);
     if (t === 'INFERRED' && cycles.get(p.subjectId)?.has(fk))
       reject(c, 'inference_cycle', `推理循环: ${(m.basisFactIds ?? []).join(' -> ')}`);
     else if (missAb.length) reject(c, 'missing_ability', `缺专长: ${missAb.join('、')}`, missAb);
     else if ((cueReq || blankCue) && !m.noticedCue?.trim())
       reject(c, 'missing_noticed_cue', `缺观察契机: ${fk}`);
-    else if ((t === 'ACTOR' || t === 'WITNESS') && sid && ps?.size && !ps.has(sid))
+    else if ((t === 'ACTOR' || t === 'WITNESS') && !isPresentAt(p.subjectId, sid))
       reject(c, 'not_present_at_scene', `未在场次 ${sid}`);
   }
   let iters = 0;
@@ -407,15 +411,41 @@ export function evaluateEpistemicAdmissionGate(
     iters += 1;
     let moved = false;
     for (const c of [...pending]) {
-      const [, p, m] = c;
+      const [key, p, m, fk, tk] = c;
       const t = m.acquisitionTier;
       const src = m.sourceSubjectId?.trim();
+      const sid = p.evidenceSceneId?.trim();
       const b = t === 'INFERRED' ? normBasis(m) : [];
+      const kSubj = known.get(p.subjectId);
+      const bSubj = belief.get(p.subjectId);
+      const rSubj = rumorCandKeysBySubj.get(p.subjectId);
+      const rumorOnly = b.some((x) => (bSubj?.has(x) || rSubj?.has(x)) && !kSubj?.has(x));
       const okInf =
-        t === 'INFERRED' && b.length > 0 && b.every((x) => known.get(p.subjectId)?.has(x));
+        t === 'INFERRED' &&
+        ((b.length > 0 && b.every((x) => kSubj?.has(x))) ||
+          (!rumorOnly &&
+            !isHid(fk, tk) &&
+            !b.some((x) => concealed.has(x)) &&
+            Boolean(m.noticedCue?.trim()) &&
+            verifiedGrounding.has(key) &&
+            isOnstage(p.subjectId, sid)));
       const okHs = t === 'HEARSAY' && Boolean(src && src !== p.subjectId && hasSrc(src, c));
-      if (t === 'ACTOR' || t === 'WITNESS' || okInf || okHs) moved = admit(c);
-      else if (t === 'RUMOR_FALSE' && (m.fabricatedBySource || hasSrc(src, c)))
+      const listenerCanHearOnstage = input.abilityProfilesBySubject.has(p.subjectId)
+        ? isOnstage(p.subjectId, sid)
+        : Boolean(sid && isPresentAt(p.subjectId, sid));
+      const okOnstageHs =
+        t === 'HEARSAY' &&
+        Boolean(src && src !== p.subjectId && !isHid(fk, tk) && verifiedGrounding.has(key)) &&
+        isOnstage(src!, sid) &&
+        listenerCanHearOnstage;
+      if (t === 'ACTOR' || t === 'WITNESS') {
+        activeSubj.add(p.subjectId);
+        moved = admit(c);
+      } else if (okInf || okHs) moved = admit(c);
+      else if (okOnstageHs) {
+        for (const k of [fk, tk]) addSet(belief, src!, addSet(known, src!, k));
+        moved = admit(c);
+      } else if (t === 'RUMOR_FALSE' && (m.fabricatedBySource || hasSrc(src, c)))
         moved = admit(c, true);
     }
     if (!moved) break;
@@ -438,12 +468,14 @@ export function evaluateEpistemicAdmissionGate(
     ]),
   );
   const rejections = cands.flatMap(([k]) => (rejected.has(k) ? [rejected.get(k)!] : []));
-  const audit: EpistemicGateAudit = {
-    evaluatedCount: cands.length,
-    acceptedCount,
-    rejectedCount: rejections.length,
-    fixedPointIterations: iters,
-    rejections,
+  return {
+    acceptedPatchesBySlice,
+    audit: {
+      evaluatedCount: cands.length,
+      acceptedCount,
+      rejectedCount: rejections.length,
+      fixedPointIterations: iters,
+      rejections,
+    },
   };
-  return { acceptedPatchesBySlice, audit };
 }

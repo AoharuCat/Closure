@@ -6,23 +6,17 @@
  * （审阅面板跳转先于页面挂载）以 storage 基线叠加；项目隔离（reset 清内存，他项目键不复活）。
  */
 import { beforeEach, describe, expect, it } from 'vitest';
-import { create } from 'zustand';
 import {
   coerceSavedOutlineViewState,
-  createOutlineViewSlice,
-  type OutlineViewSlice,
+  useOutlineViewStore,
   type OutlineViewState,
-} from '../src/shared/store/outlineViewSlice';
+} from '../src/shared/store/outlineViewStore';
+import { useAppStore } from '../src/shared/store/appStore';
 import { runProjectResets } from '../src/shared/store/resetRegistry';
 import { storage } from '../src/shared/store/storage';
 import { normalizeProjectPathForCompare } from '../src/shared/store/projectRunBusy';
 
-type TestState = OutlineViewSlice & { currentProject: { path: string } | null };
-
-const useTestStore = create<TestState>()((...args) => ({
-  currentProject: null,
-  ...createOutlineViewSlice(...args),
-}));
+const useTestStore = useOutlineViewStore;
 
 const DEFAULT_VIEW: OutlineViewState = {
   selectedPhaseId: null,
@@ -35,8 +29,8 @@ const PROJECT_A = { path: 'C:\\proj\\alpha' };
 const PROJECT_B = { path: '/proj/beta' };
 
 function seedProject(project: { path: string } | null) {
+  useAppStore.setState({ currentProject: project as never });
   useTestStore.setState({
-    currentProject: project,
     outlineView: DEFAULT_VIEW,
     outlineViewHydratedPath: null,
     viewMode: 'sandbox',
@@ -173,14 +167,14 @@ describe('outlineViewSlice actions + persistence', () => {
     expect(s().inspectorTarget).toBeNull();
     expect(s().outlineJumpTarget).toBeNull();
     expect(s().outlineViewHydratedPath).toBeNull();
-    useTestStore.setState({ currentProject: PROJECT_B });
+    useAppStore.setState({ currentProject: PROJECT_B as never });
     s().hydrateOutlineViewState();
     expect(s().outlineView).toEqual(DEFAULT_VIEW);
     expect(s().viewMode).toBe('sandbox');
     expect(s().inspectorTarget).toBeNull();
     // 切回 A：A 的快照仍在
     runProjectResets();
-    useTestStore.setState({ currentProject: PROJECT_A });
+    useAppStore.setState({ currentProject: PROJECT_A as never });
     s().hydrateOutlineViewState();
     expect(s().outlineView).toMatchObject({
       selectedPhaseId: 'p-alpha',

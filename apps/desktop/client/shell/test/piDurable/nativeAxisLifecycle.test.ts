@@ -6,6 +6,7 @@ import {
   nativeAxisFixtureState,
   type NativeAxisCompletionFixture,
 } from '../fixtures/nativeAxisCompletionFixture';
+import '../../main/ipc/modelGatewayIpc';
 import { createHash } from 'node:crypto';
 import {
   copyFileSync,
@@ -24,16 +25,15 @@ import {
   readDerivedAxisUsage,
   type DerivedAxisUsageNativeCompletions,
 } from '../../main/db/derivedAxisUsage';
-import { readNativeConsumedFile } from '../../main/runtime/nativeConsumedFiles';
+import { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
 import {
   closeDialogueHostsForProject,
   nativeDialoguePorts,
 } from '../../main/runtime/piDurable/dialogueHostRegistry';
 import * as nativeHost from '../../main/runtime/piDurable/dialogueHost';
-import * as nativeRuntime from '../../main/runtime/piDurable/factory';
-import { PiAdmissionAuthorityError } from '../../main/runtime/piDurable/authority';
-import { withNativeReadonlySnapshot } from '../../main/runtime/piDurable/nativeReadonlySnapshot';
-
+import * as nativeRuntime from '@closure/pi-runtime-host/runtime/piDurable/factory';
+import { PiAdmissionAuthorityError } from '@closure/pi-runtime-host/runtime/piDurable/authority';
+import { withNativeReadonlySnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlySnapshot';
 function withoutBudgetUnits<
   T extends {
     budgetUnits?: unknown;

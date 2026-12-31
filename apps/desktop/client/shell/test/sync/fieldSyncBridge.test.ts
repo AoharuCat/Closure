@@ -9,7 +9,7 @@ import {
   upgradeNarrativeDomainProject,
   applyFieldPatchesWithSkipped,
 } from '../../main/sync';
-import { quarantineProjectDir } from '../../main/sync/corruptRecovery';
+import { quarantineProjectDir } from '@closure/storage-engine/sync/corruptRecovery';
 import { projectDocumentSchema } from '@closure/shared-contracts';
 import { createHash } from 'node:crypto';
 import {
@@ -17,12 +17,16 @@ import {
   prepareOnFieldEdited,
   prepareSceneGraphStructureEdit,
   toggleFieldLock,
-} from '../../main/sync/fieldSyncBridge';
+} from '@closure/storage-engine/sync/fieldSyncBridge';
 import {
   formatModelAdmissionErrorCode,
   isAllowedModelAdmissionReason,
   isSafeModelAdmissionErrorCode,
-} from '../../main/runtime/piDurable/modelAdmissionCodes';
+} from '@closure/shell-core/core/modelAdmissionCodes';
+import {
+  makeDeleteAssetCardsPatch,
+  seedSingleLockedPropProject,
+} from '../helpers/lockMatrixFixtures';
 
 const TEST_PROJECT_DIR = path.join(process.cwd(), 'test-tmp-field-sync');
 
@@ -558,40 +562,30 @@ describe('fieldSyncBridge', () => {
     });
   });
 
-  it.each(['locked', 'status'] as const)('单卡 %s 锁阻止普通保存与批补删除', (lock) => {
-    const project = projectDocumentSchema.parse({
-      ...createEmptyProjectDocument('Locked synthetic'),
-      asset_cards: [
-        {
-          id: 'card',
-          type: 'prop',
-          name: '合成物件',
-          ...(lock === 'locked' ? { locked: true } : { status: 'locked' }),
-        },
-      ],
-    });
-    saveProject(TEST_PROJECT_DIR, project);
-    const original = readFileSync(path.join(TEST_PROJECT_DIR, 'project.yaml'), 'utf8');
-    expect(() =>
-      onFieldEdited(TEST_PROJECT_DIR, 'asset_cards', [{ id: 'card', type: 'prop', name: '改名' }]),
-    ).toThrow('card-locked');
-    expect(() =>
-      applyFieldPatchesWithSkipped(TEST_PROJECT_DIR, {
-        runId: 'synthetic',
-        createdAt: new Date().toISOString(),
-        patches: [
-          {
-            field: 'asset_cards',
-            action: 'delete',
-            data: null,
-            fieldVersion: 1,
-            generatedBy: 'synthetic',
-          },
-        ],
-      }),
-    ).toThrow('card-locked');
-    expect(readFileSync(path.join(TEST_PROJECT_DIR, 'project.yaml'), 'utf8')).toBe(original);
-  });
+  it.each(['locked', 'status'] as const)(
+    '单卡 %s 锁阻止 AI 改写与删除，允许作者继续编辑与解锁',
+    (lock) => {
+      seedSingleLockedPropProject(TEST_PROJECT_DIR, lock);
+      const original = readFileSync(path.join(TEST_PROJECT_DIR, 'project.yaml'), 'utf8');
+      const aiEdit = [{ id: 'card', type: 'prop', name: 'AI 篡改名' }];
+      expect(() =>
+        onFieldEdited(TEST_PROJECT_DIR, 'asset_cards', aiEdit, { source: 'agent' }),
+      ).toThrow('project-edit/card-locked');
+      expect(() =>
+        applyFieldPatchesWithSkipped(TEST_PROJECT_DIR, makeDeleteAssetCardsPatch()),
+      ).toThrow('project-edit/card-locked');
+      expect(readFileSync(path.join(TEST_PROJECT_DIR, 'project.yaml'), 'utf8')).toBe(original);
+      onFieldEdited(TEST_PROJECT_DIR, 'asset_cards', [
+        { id: 'card', type: 'prop', name: '作者改名', locked: false, status: 'active' },
+      ]);
+      expect(loadProject(TEST_PROJECT_DIR)!.asset_cards?.[0]).toMatchObject({
+        id: 'card',
+        name: '作者改名',
+        locked: false,
+        status: 'active',
+      });
+    },
+  );
 
   it('迁移失败经编辑入口传播，原件重复打开不隔离也不 bootstrap', () => {
     mkdirSync(TEST_PROJECT_DIR, { recursive: true });

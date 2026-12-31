@@ -12,8 +12,8 @@ import {
 } from '@closure/shared-contracts/contracts/media-evidence';
 import { getMaterialRow } from '../db/materialIndexer';
 import { resolveProjectWorkIdentity } from '../fs/sourceObserver';
-import { assertWithinProject } from '../ipc/pathGuard';
-import { readTranscriptEvidence } from './media/transcriptEvidence';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
+import { readTranscriptEvidence } from '@closure/shell-core/research/media/transcriptEvidence';
 import { readRegisteredBrowserSnapshot } from './browserSnapshotRegistry';
 
 async function assertSourceBytes(

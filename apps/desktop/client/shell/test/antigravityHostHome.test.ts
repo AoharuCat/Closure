@@ -14,14 +14,14 @@ vi.mock('node:os', async (original) => {
   };
 });
 
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() }),
 }));
 
 import {
   resolveDefaultAgyRealHome,
   resolvePrivateProfileHostHome,
-} from '../main/runtime/cliBridge/antigravityHostHome';
+} from '@closure/pi-runtime-host/runtime/cliBridge/antigravityHostHome';
 
 let root: string;
 

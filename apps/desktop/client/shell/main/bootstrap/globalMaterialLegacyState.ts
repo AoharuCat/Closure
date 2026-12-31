@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { lstatSync, readdirSync, realpathSync } from 'node:fs';
 import path from 'node:path';
-import { openManagedSqliteDatabase } from '../db';
+import { openManagedSqliteDatabase } from '@closure/storage-engine/db';
 import { materialSchema } from '@closure/shared-contracts';
 import { materialIdFor } from '../ipc/toolHandlers/materialIngest';
 import type { GlobalMaterialRoots } from '../runtime/piDurable/globalMaterialOwner';

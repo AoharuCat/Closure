@@ -12,6 +12,7 @@ import {
   type EnhancedRuntimeGoalResult,
   type EnhancedRuntimeListResult,
 } from '@closure/shared-contracts';
+import { getDesktopNamespace } from './callDesktop';
 
 export type EnhancedGoalExecutionMode = 'tvd' | 'tagged-direct';
 
@@ -47,16 +48,14 @@ export const ENHANCED_RUNTIME_WHITELISTED_CONTROL_ERRORS = [
   'explicit-multi-unit-required',
   'model-changed',
   'writer-busy',
+  'source-drifted',
 ] as const;
 
 export type EnhancedRuntimeWhitelistedErrorCode =
   (typeof ENHANCED_RUNTIME_WHITELISTED_CONTROL_ERRORS)[number];
 
 export type EnhancedRuntimeEntryError =
-  | 'control-failed'
-  | 'control-refused'
-  | 'ratings-failed'
-  | EnhancedRuntimeWhitelistedErrorCode;
+  'control-failed' | 'control-refused' | 'ratings-failed' | EnhancedRuntimeWhitelistedErrorCode;
 
 const SANITIZED_PROCESS_KEYS = new Set<string>([
   'executionMode',
@@ -80,7 +79,7 @@ const VALID_TRIGGER_REASONS = new Set<string>([
 const SAFE_MODEL_LABEL_RE = /^[A-Za-z0-9._:/@-]{1,128}$/;
 
 const WHITELISTED_ERROR_RE =
-  /enhanced-generation:(budget-addition-required|control-stale|restorer-unavailable|explicit-multi-unit-required|model-changed|writer-busy)\b/;
+  /enhanced-generation:(budget-addition-required|control-stale|restorer-unavailable|explicit-multi-unit-required|model-changed|writer-busy|source-drifted)\b/;
 
 export function extractEnhancedRuntimeControlErrorCode(
   cause: unknown,
@@ -238,9 +237,19 @@ export function getEnhancedGoalProcessMeta(
 }
 
 function bridge(): EnhancedGenerationRuntimeApi {
-  const api = window.closureDesktop?.chapter;
-  if (!api) throw new Error('enhanced-generation:bridge-unavailable');
-  return api;
+  const api = getDesktopNamespace('chapter');
+  if (
+    !api ||
+    typeof api.resolveGoals !== 'function' ||
+    typeof api.listGoals !== 'function' ||
+    typeof api.readGoal !== 'function' ||
+    typeof api.readContentRatings !== 'function' ||
+    typeof api.continueGoal !== 'function' ||
+    typeof api.cancelGoal !== 'function'
+  ) {
+    throw new Error('enhanced-generation:bridge-unavailable');
+  }
+  return api as EnhancedGenerationRuntimeApi;
 }
 
 export const enhancedGenerationRuntimeApi: EnhancedGenerationRuntimeApi = {

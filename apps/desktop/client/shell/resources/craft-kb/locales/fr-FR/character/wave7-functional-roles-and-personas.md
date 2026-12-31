@@ -62,9 +62,9 @@ Une même fiche doit servir comédie quotidienne, tragédie mythique et drame ps
 
 ---
 
-## 5. Quatre questions d'autopsie, Flaw vs Handicap et six pièges majeurs
+## 5. Quatre questions de fond sur le personnage, Flaw vs Handicap et six pièges majeurs
 
-### 1. Quatre questions d'autopsie (avec version allégée)
+### 1. Quatre questions de fond (avec version allégée)
 1. **Accroche (`readerHook`)** : quel contraste, signe ou équilibre rend le personnage mémorable en 30 secondes ?
 2. **Mensonge et cage (`beliefLieAndCage`)** : quelle croyance fausse le protège et comment sa force devient-elle sa prison ?
 3. **Bruit humain (`humanNoise`)** : hors de sa fonction, quelles manies, petites faiblesses ou biais le rendent vivant ?

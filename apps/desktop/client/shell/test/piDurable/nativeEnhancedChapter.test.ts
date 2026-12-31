@@ -24,31 +24,40 @@ vi.mock('electron', () => ({
 vi.mock('../../main/runtime/piDurable/dialogueHostRegistry', () => ({
   nativeDialoguePorts: state.ports,
 }));
-vi.mock('../../main/runtime/piDurable/nativeOperation', () => ({
+vi.mock('@closure/pi-runtime-host/runtime/piDurable/nativeOperation', () => ({
   parseNativeOperationSnapshot: () => ({
     roles: { 'chain-mutation': { permissionMode: 'execution' } },
     parentOperation: state.original,
   }),
 }));
 vi.mock('../../main/runtime/piDurable/nativeOperationTool', async () => {
-  const { canonicalJsonHash } = await import('../../main/runtime/storeRuntimeCore');
+  const { canonicalJsonHash } = await import('@closure/shell-core/core/storeRuntimeCore');
   return {
     currentNativeToolOccurrence: () => state.occurrence,
     nativeSourceHash: (value: unknown) => canonicalJsonHash(JSON.parse(JSON.stringify(value))),
   };
 });
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveEmbeddingModel: () => null,
-  resolveRerankModel: () => null,
-  resolveSummaryModel: () => null,
-  resolveModel: () => {
-    throw new Error('paid model forbidden');
-  },
-}));
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveEmbeddingModel: () => null,
+    resolveRerankModel: () => null,
+    resolveSummaryModel: () => null,
+    resolveModel: () => {
+      throw new Error('paid model forbidden');
+    },
+  })),
+);
 
-import { closeDb } from '../../main/db/index';
-import { ensureProject } from '../../main/db/projectRepository';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { registerNativeDialoguePorts } from '@closure/shell-core/core/nativeDialoguePorts';
+registerNativeDialoguePorts({
+  readNativeChapterCheckpoint: (...args: unknown[]) =>
+    state.ports.readNativeChapterCheckpoint?.(...args),
+  readNativeOperationSourceRevisions: (...args: unknown[]) =>
+    state.ports.readNativeOperationSourceRevisions?.(...args),
+});
+import { closeDb } from '@closure/storage-engine/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { nativeSourceHash } from '../../main/runtime/piDurable/nativeOperationTool';
 import { acceptNativeChapterCandidateHandler } from '../../main/ipc/nativeChapterCandidateApply';
 import {

@@ -232,9 +232,12 @@ describe('WorkbenchTaskCapsule enhanced runtime integration', () => {
       expect(entries[0]?.goal.stage).toBe('resource-paused');
     });
 
-    // Excluded from waiting group ("0 项需要你", no "去回答" / "已暂停 · 等待继续"); surfaced only in recent failures drawer.
+    // Excluded from waiting group ("0 项需要你", no "去回答" / "已暂停 · 等待继续"); surfaced calmly without alert blinking.
     const capsuleBtn = container.querySelector('.wb-task-capsule');
     expect(capsuleBtn?.getAttribute('aria-label')).toContain('0 项需要你');
+    expect(capsuleBtn?.getAttribute('aria-label')).toContain('1 项历史异常记录');
+    expect(capsuleBtn?.classList.contains('has-interrupted')).toBe(false);
+    expect(container.querySelector('.wb-task-capsule-wait')).toBeNull();
     expect(screen.queryByText(/需要你|已暂停 · 等待继续|去回答/)).toBeNull();
 
     // Dynamic false -> true on canContinue immediately restores waiting controls without latching.
@@ -538,5 +541,49 @@ describe('WorkbenchTaskCapsule enhanced runtime integration', () => {
     await user.click(screen.getAllByRole('button', { name: '去回答', exact: true })[2]!);
     expect(useAppStore.getState().activePage).toBe('overview');
     expect(useAppStore.getState().agentPanelOpen).toBe(true);
+  });
+
+  it('avoids duplicate chain kind/name and strips raw model IDs from subagent capsule rows', async () => {
+    const user = userEvent.setup();
+    api.resolveGoals.mockResolvedValue({ status: 'available', goals: [] });
+    useAppStore.setState({
+      agentSessionId: SESSION_ID,
+      chainRunBySession: {
+        [SESSION_ID]: {
+          sessionId: SESSION_ID,
+          runId: 'chain-run-nodeless',
+          status: 'paused',
+          completedNodes: [],
+          currentNodeId: null,
+          streamNodeId: null,
+          errorNodeId: null,
+          streamText: '',
+          streaming: false,
+          updatedAt: Date.now(),
+        } as never,
+      },
+      bgTasksByChildSession: {
+        'child-council-1': {
+          childSessionId: 'child-council-1',
+          taskId: 'bg-council-1',
+          parentSessionId: SESSION_ID,
+          projectPath: PROJECT_PATH,
+          role: 'council-member-agent·gemini-4-neon-high·冲突张力',
+          status: 'running',
+          notify: 'silent',
+          startedAt: Date.now() - 5_000,
+          updatedAt: Date.now(),
+        },
+      },
+    });
+    renderCapsule();
+    const trigger = await screen.findByRole('button', { name: /后台任务/ });
+    await user.click(trigger);
+
+    const chainRowName = document.body.textContent ?? '';
+    expect(chainRowName).not.toContain('写作链写作链');
+    expect(chainRowName).not.toContain('写作链 写作链');
+    expect(screen.getByText('冲突张力')).toBeTruthy();
+    expect(chainRowName).not.toContain('gemini-4-neon-high');
   });
 });

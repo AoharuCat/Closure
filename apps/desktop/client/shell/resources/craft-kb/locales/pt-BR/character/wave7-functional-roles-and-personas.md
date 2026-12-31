@@ -62,9 +62,9 @@ Uma única ficha precisa atender comédia cotidiana, tragédia épica e drama ps
 
 ---
 
-## 5. Quatro perguntas de autópsia, Flaw vs. Handicap e seis armadilhas
+## 5. Quatro perguntas de aprofundamento, Flaw vs. Handicap e seis armadilhas
 
-### 1. Quatro perguntas de autópsia (com versão leve)
+### 1. Quatro perguntas de aprofundamento (com versão leve)
 1. **Gancho inicial (`readerHook`)**: qual contraste, sinal ou equilíbrio fixa o personagem em 30 segundos?
 2. **Mentira e jaula (`beliefLieAndCage`)**: qual crença falsa o protege e como sua virtude vira prisão?
 3. **Ruído humano (`humanNoise`)**: fora da função de enredo, quais manias, pequenos egoísmos ou vieses o tornam real?

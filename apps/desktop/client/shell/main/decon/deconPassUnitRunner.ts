@@ -4,7 +4,7 @@ import type {
   DeconProgressEvent,
   DeconUnitErrorKind,
 } from '@closure/shared-contracts';
-import { getDb, isDbOpen } from '../db';
+import { getDb, isDbOpen } from '@closure/storage-engine/db';
 import {
   DeconBudgetReservationGate,
   resolveEffectiveDeconConcurrency,
@@ -20,7 +20,7 @@ import {
   type DeconClassifiedError,
   type DeconErrorClassifyContext,
 } from './deconErrorClassifier';
-import type { DeconGenerateSlot } from './deconLlmCore';
+import type { DeconGenerateSlot } from '@closure/creative-domains/decon/deconLlmCore';
 import {
   checkDeconRunBoundary,
   pauseDeconJobOnAvalanche,

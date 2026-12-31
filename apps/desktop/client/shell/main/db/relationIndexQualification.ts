@@ -4,13 +4,16 @@ import {
   type RelationshipGraph,
 } from '@closure/shared-contracts';
 import { observeSourceLive, qualifySource } from '../fs/sourceObserver';
-import { readNativeChapterProjectDocumentWithSha } from '../runtime/nativeChapterSourceReceipt';
-import { getDb } from './index';
+import { readNativeChapterProjectDocumentWithShaReadonly } from '@closure/storage-engine/fs/nativeProjectDocument';
+import { getDb } from '@closure/storage-engine/db';
 import type { NarrativeReadScope, NarrativeReadWork } from './narrativeReadQualification';
 import { assertRelationIndexBasisCurrent, relationIndexBasisSchema } from './relationIndexBasis';
 import { relationGraphRows, registeredRelationAssets } from './relationIndexer';
 import { qualifySettingLinkIndex } from './settingLinkQualification';
-import { settingLinkProofBytes, MAX_SETTING_LINK_PROOF_BYTES } from './settingLinkSource';
+import {
+  settingLinkProofBytes,
+  MAX_SETTING_LINK_PROOF_BYTES,
+} from '@closure/storage-engine/db/settingLinkSource';
 
 /** Character selection is structural: exact persisted node/card identities and
  * types. Names, aliases and author prose never determine membership. */
@@ -176,7 +179,7 @@ export async function qualifyRelationGraphIndex(scope: NarrativeReadScope) {
   }
   let materialization: RelationDerivationQualification;
   try {
-    const snapshot = readNativeChapterProjectDocumentWithSha(host.projectDir);
+    const snapshot = readNativeChapterProjectDocumentWithShaReadonly(host.projectDir);
     const graph =
       snapshot.doc.relationship_graph === undefined
         ? undefined
@@ -266,7 +269,7 @@ export async function qualifySelectedRelationGraphIndex(
   if (!scope.planning || scope.work !== work) throw new Error('relation-graph-scope-mismatch');
   const { projectId, host } = scope;
   work.charge('sourceReads');
-  const snapshot = readNativeChapterProjectDocumentWithSha(host.projectDir);
+  const snapshot = readNativeChapterProjectDocumentWithShaReadonly(host.projectDir);
   const graph = relationshipGraphSchema.parse(snapshot.doc.relationship_graph);
   const cards = assetCardsSchema.parse(snapshot.doc.asset_cards ?? []);
   const selection = authoredCharacterSelection(graph, cards);
@@ -354,7 +357,7 @@ export async function qualifySelectedRelationGraphIndex(
     }
     work.charge('sourceReads');
     if (
-      JSON.stringify(readNativeChapterProjectDocumentWithSha(host.projectDir).source) !==
+      JSON.stringify(readNativeChapterProjectDocumentWithShaReadonly(host.projectDir).source) !==
       JSON.stringify(snapshot.source)
     )
       throw new Error('relation-source-file-changed');

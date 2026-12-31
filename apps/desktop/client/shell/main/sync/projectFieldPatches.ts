@@ -5,13 +5,17 @@ import {
   assertScenePlanStateUnchanged,
   markStaleFields,
   projectDocumentSchema,
+  requireProjectDocumentLenient,
   storyDecisionActionSchema,
+  type CardSchemaSpec,
   type ChapterIntegrationProject,
   type CreativeFieldKey,
+  type DomainMutationActor,
   type ProjectFieldPatch,
   type StoryDecision,
 } from '@closure/shared-contracts';
-import { snapshotToLocalHistory } from '../fs/localHistory';
+import { readCardSchemaOptionalSync } from '@closure/storage-engine/db/cardSchemaReader';
+import { snapshotToLocalHistory } from '@closure/storage-engine/fs/localHistory';
 import {
   assertChapterWritableOnTrack,
   commitChapterDiskWriteSync,
@@ -19,9 +23,13 @@ import {
   registerSelfWriteBestEffort,
   registerSelfWriteSyncBestEffort,
 } from '../fs/chapterCommitKernel';
-import { prepareAuthorDomainField } from './authorDomainField';
-import { loadProjectReadonly, prepareProjectSave, saveProject } from './localProjectRepository';
-import { FIELD_TO_KEY, type ProjectDocument } from './projectMigrations';
+import { prepareAuthorDomainField } from '@closure/storage-engine/sync/authorDomainField';
+import {
+  loadProjectReadonly,
+  prepareProjectSave,
+  saveProject,
+} from '@closure/storage-engine/sync/localProjectRepository';
+import { FIELD_TO_KEY, type ProjectDocument } from '@closure/storage-engine/sync/projectMigrations';
 
 export type FieldSkip = { field: string; reason: string };
 
@@ -77,6 +85,7 @@ function assertSceneGraphPatchesPlanUnchanged(
 function applyNonChapterPatchesInMemory(
   next: Record<string, any>,
   patches: ProjectFieldPatch['patches'],
+  options: { readonly projectPath: string; readonly defaultActor: DomainMutationActor },
 ): {
   skipped: FieldSkip[];
   appliedCreativeFields: CreativeFieldKey[];
@@ -85,6 +94,16 @@ function applyNonChapterPatchesInMemory(
   const storyDecisionErrors: string[] = [];
   const skipped: FieldSkip[] = [];
   const appliedCreativeFields: CreativeFieldKey[] = [];
+  let cachedCardSchema: CardSchemaSpec | null | undefined;
+  const resolveCardSchema = (): CardSchemaSpec | null => {
+    if (cachedCardSchema !== undefined) return cachedCardSchema;
+    try {
+      cachedCardSchema = readCardSchemaOptionalSync(options.projectPath);
+    } catch {
+      cachedCardSchema = null;
+    }
+    return cachedCardSchema;
+  };
 
   for (const patch of patches) {
     if ((patch.field as string) === 'overview' || (patch.field as string) === 'chapter_candidate')
@@ -137,6 +156,7 @@ function applyNonChapterPatchesInMemory(
     const domainBefore = {
       asset_cards: next.asset_cards,
       relationship_graph: next.relationship_graph,
+      episode_outlines: next.episode_outlines,
       field_metadata: next.field_metadata,
     };
     switch (patch.action) {
@@ -157,8 +177,17 @@ function applyNonChapterPatchesInMemory(
         break;
     }
 
-    if (patch.field === 'asset_cards' || patch.field === 'relationship_graph') {
-      const normalized = prepareAuthorDomainField(domainBefore, patch.field, next[docKey]);
+    if (
+      patch.field === 'asset_cards' ||
+      patch.field === 'relationship_graph' ||
+      patch.field === 'episode_outlines'
+    ) {
+      const actor: DomainMutationActor =
+        patch.generatedBy === 'story_sync' ? 'story_sync' : options.defaultActor;
+      const normalized = prepareAuthorDomainField(domainBefore, patch.field, next[docKey], {
+        actor,
+        ...(patch.field === 'asset_cards' ? { cardSchema: resolveCardSchema() } : {}),
+      });
       if (normalized === undefined) delete next[docKey];
       else next[docKey] = normalized;
     }
@@ -230,9 +259,13 @@ export function prepareFieldPatchesWithSkipped(
   assertSceneGraphPatchesPlanUnchanged(project, fieldPatch);
 
   const next = structuredClone(project) as Record<string, any>;
+  const defaultActor: DomainMutationActor = fieldPatch.runId?.startsWith('story-sync')
+    ? 'story_sync'
+    : 'agent_tool';
   const { skipped, appliedCreativeFields, storyDecisionErrors } = applyNonChapterPatchesInMemory(
     next,
     fieldPatch.patches,
+    { projectPath, defaultActor },
   );
   if (storyDecisionErrors.length > 0) {
     throw new Error(storyDecisionErrors.join('; '));
@@ -315,12 +348,16 @@ export function applyFieldPatchesWithSkipped(
     }
   }
 
+  const defaultActor: DomainMutationActor = fieldPatch.runId?.startsWith('story-sync')
+    ? 'story_sync'
+    : 'agent_tool';
   const { skipped, appliedCreativeFields, storyDecisionErrors } = applyNonChapterPatchesInMemory(
     next,
     fieldPatch.patches,
+    { projectPath, defaultActor },
   );
   finalizePatchedDocumentMetadata(next, appliedCreativeFields);
-  const validated = projectDocumentSchema.parse(next);
+  const validated = requireProjectDocumentLenient(next, 'applyFieldPatchesWithSkipped');
   if (committedChapters.length > 0 && !options?.collectCommittedChapters) {
     registerSelfWriteSyncBestEffort(path.join(projectPath, 'project.yaml'));
   }

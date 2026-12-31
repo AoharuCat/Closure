@@ -1,32 +1,38 @@
 import { showOpenDialogForEvent } from '../platform/macosDialog';
-import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
-import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
+import {
+  atomicWriteFileAsync,
+  ensureDirAsync,
+  existsAsync,
+  readBufferOrNullAsync,
+  readTextOrNullAsync,
+  removeIfExistsAsync,
+} from '@closure/storage-engine/fs/asyncAtomicFs';
 import { sanitizeDiskName } from '@closure/shared-contracts/fs/naming';
 import {
   assertNotInternalProjectMetadataPath,
   assertSafePath,
   assertWithinProject,
   assertWritableSafePath,
-} from './pathGuard';
+} from '@closure/shell-core/core/pathGuard';
 import { createDomainActionRegistrar } from '../security/domainAction';
 import {
   assertSenderBoundToProject,
   isShowcaseSandboxTarget,
   resolveSenderActiveProjectScope,
-} from './showcaseExecutionPolicy';
-import { findProjectRootFor } from '../fs/localHistory';
-import { withProjectLock } from '../fs/projectWriteLock';
-import { getLogger } from '../logger';
-import { notifyUI, notifyProjectQuarantined } from './toolNotify';
-import { readDirectoryRecursive } from './projectIpcHelpers';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { findProjectRootFor } from '@closure/storage-engine/fs/localHistory';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
+import { getLogger } from '@closure/shell-core/logger';
+import { notifyUI, notifyProjectQuarantined } from '@closure/shell-core/core/toolNotify';
+import { readDirectoryRecursive } from '@closure/shell-core/ipc/projectIpcHelpers';
 import { commitProjectCreateNode } from './gitIpc';
 import {
   isPlaceholderChapterTitle,
   readChapterH1TitleFromDisk,
   resolveEffectiveChapterTitle,
 } from './chapterTitleSync';
-import { expandLinuxCaseInsensitiveFilters } from './linuxDialogFilters';
+import { expandLinuxCaseInsensitiveFilters } from '@closure/shell-core/ipc/linuxDialogFilters';
 import {
   clearDeferredChaptersMetaSync,
   flushDeferredChaptersMetaSync,
@@ -232,15 +238,10 @@ function reportQuarantine(
  * null 时再裸 load 一次），两段的判腐隔离事实都上报。project.yaml 均不可得时返回 null。
  */
 async function loadExistingDocument(projectDir: string): Promise<{ document: unknown | null }> {
-  const { migrateLegacyProjectJsonWithQuarantine, loadProjectWithQuarantine } = await import(
-    '../sync'
-  );
-  const migrated = migrateLegacyProjectJsonWithQuarantine(projectDir);
-  reportQuarantine(projectDir, migrated.quarantined);
-  if (migrated.document) return { document: migrated.document };
-  const reloaded = loadProjectWithQuarantine(projectDir);
-  reportQuarantine(projectDir, reloaded.quarantined);
-  return { document: reloaded.document };
+  const { loadProjectWithQuarantine } = await import('../sync');
+  const loaded = loadProjectWithQuarantine(projectDir);
+  reportQuarantine(projectDir, loaded.quarantined);
+  return { document: loaded.document };
 }
 
 /**
@@ -292,9 +293,11 @@ export async function markImportedChapterStaleNoLlm(
   try {
     const { resolveEpisodeIdForChapter } = await import('@closure/shared-contracts');
     const { loadProject } = await import('../sync');
-    const { getProject } = await import('../db/projectRepository');
-    const { getDb } = await import('../db/index');
-    const { MENTION_SYNOPSIS_STALE_NOTE } = await import('../db/mentionLedgerRepository');
+    const { getProject } = await import('@closure/storage-engine/db/projectRepository');
+    const { getDb } = await import('@closure/storage-engine/db');
+    const { MENTION_SYNOPSIS_STALE_NOTE } = await import(
+      '@closure/storage-engine/db/mentionLedgerRepository'
+    );
     const projectId = getProject(path.resolve(projectDir))?.projectId;
     const doc = projectId ? (loadProject(projectDir) as Record<string, any> | null) : null;
     if (
@@ -363,13 +366,15 @@ export async function markImportedChapterStaleNoLlm(
             : `chapters/${chapterId}.md`;
         const absFile = path.resolve(projectDir, relFile);
         assertWithinProject(projectDir, absFile);
-        if (existsSync(absFile)) {
-          const raw = readFileSync(absFile, 'utf-8');
+        const raw = await readTextOrNullAsync(absFile);
+        if (raw !== null) {
           const body = raw
             .replace(/^\uFEFF?---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/, '')
             .trim();
           if (body.length > 0) {
-            const { markChapterDerivationStale } = await import('../db/chapterDerivationState');
+            const { markChapterDerivationStale } = await import(
+              '@closure/storage-engine/db/chapterDerivationState'
+            );
             markChapterDerivationStale(projectDir, chapterId, { reason: 'manual-edit' });
           }
         }
@@ -546,7 +551,7 @@ export async function registerImportedChapterUnderLock(
 
   if (!registered) {
     try {
-      if (existsSync(destFilePath)) rmSync(destFilePath, { force: true });
+      await removeIfExistsAsync(destFilePath);
     } catch {
       // Best-effort cleanup of orphan imported markdown file.
     }
@@ -620,7 +625,7 @@ export function registerProjectMetaIpc(): void {
       assertWithinProject(projectDir, chaptersDir);
 
       const imported = await withProjectLock(projectDir, async () => {
-        if (!existsSync(chaptersDir)) mkdirSync(chaptersDir, { recursive: true });
+        await ensureDirAsync(chaptersDir);
         const targetPath = uniqueMarkdownPath(chaptersDir, safeStem);
         assertWithinProject(projectDir, targetPath);
         try {
@@ -628,7 +633,7 @@ export function registerProjectMetaIpc(): void {
         } catch {
           /* headless tests */
         }
-        atomicWriteFileSync(targetPath, markdown, 'utf-8');
+        await atomicWriteFileAsync(targetPath, markdown, 'utf-8');
         const reg = await registerImportedChapterUnderLock(
           projectDir,
           targetPath,
@@ -664,13 +669,16 @@ export function registerProjectMetaIpc(): void {
     handler: async ({ event }, fullPath) => {
       const boundRoot = assertSenderBoundToPath(event, fullPath, 'project:docx-to-html');
       assertNotInternalProjectMetadataPath(fullPath, boundRoot ?? undefined);
-      if (!existsSync(fullPath) || path.extname(fullPath).toLowerCase() !== '.docx') return null;
+      if (!(await existsAsync(fullPath)) || path.extname(fullPath).toLowerCase() !== '.docx')
+        return null;
       try {
+        const buf = await readBufferOrNullAsync(fullPath);
+        if (!buf) return null;
         const mammothMod = await import('mammoth');
         const mammoth = (mammothMod as { default?: unknown }).default ?? mammothMod;
         const { value } = await (
           mammoth as { convertToHtml: (i: { buffer: Buffer }) => Promise<{ value: string }> }
-        ).convertToHtml({ buffer: readFileSync(fullPath) });
+        ).convertToHtml({ buffer: buf });
         return value;
       } catch {
         return null;
@@ -687,16 +695,17 @@ export function registerProjectMetaIpc(): void {
       assertSafePath(fullPath);
       assertWithinProject(projectDir, fullPath);
       assertNotInternalProjectMetadataPath(fullPath, projectDir);
-      if (!existsSync(fullPath) || path.extname(fullPath).toLowerCase() !== '.docx') return null;
+      if (!(await existsAsync(fullPath)) || path.extname(fullPath).toLowerCase() !== '.docx')
+        return null;
       const markdown = await convertDocxToMarkdown(fullPath);
       const dir = path.dirname(fullPath),
         baseName = path.basename(fullPath, path.extname(fullPath));
-      const dest = await withProjectLock(projectDir, () => {
+      const dest = await withProjectLock(projectDir, async () => {
         const target = uniqueMarkdownPath(dir, baseName);
         assertWithinProject(projectDir, target);
         assertNotInternalProjectMetadataPath(target, projectDir);
         assertWritableSafePath(target);
-        atomicWriteFileSync(target, markdown, 'utf-8');
+        await atomicWriteFileAsync(target, markdown, 'utf-8');
         return target;
       });
       notifyUI({ type: 'file:changed', projectPath: projectDir, path: dest });
@@ -813,42 +822,13 @@ export function registerProjectMetaIpc(): void {
     resolveProjectTarget: pathArgTarget,
     handler: async (_ctx, projectDir) => {
       try {
-        const { readProjectDocumentReadOnly, bootstrapProjectFromMeta } = await import('../sync');
+        const { readProjectDocumentReadOnly } = await import('../sync');
         const readResult = readProjectDocumentReadOnly(projectDir);
-        if (!readResult.ok) return null;
-        const legacyPath = path.join(projectDir, 'project.json');
-        let hasValidLegacy = false;
-        if (existsSync(legacyPath)) {
-          try {
-            const raw = JSON.parse(readFileSync(legacyPath, 'utf-8'));
-            hasValidLegacy = Boolean(raw && typeof raw === 'object' && !Array.isArray(raw));
-          } catch {
-            /* ignore */
-          }
-        }
-        if (!readResult.document)
-          return hasValidLegacy
-            ? projectMetaToLegacyShape(bootstrapProjectFromMeta(projectDir).meta, projectDir)
-            : null;
-        const meta = structuredClone(readResult.document.meta) as Record<string, any>;
-        if (hasValidLegacy) {
-          const legacyMeta = bootstrapProjectFromMeta(projectDir).meta as Record<string, unknown>;
-          for (const k of [
-            'name',
-            'logline',
-            'synopsis',
-            'genre',
-            'theme',
-            'writing_style',
-            'tone',
-            'cover_image',
-            'project_id',
-          ]) {
-            if (!meta[k] && typeof legacyMeta[k] === 'string' && legacyMeta[k])
-              meta[k] = legacyMeta[k];
-          }
-        }
-        return projectMetaToLegacyShape(meta, projectDir);
+        if (!readResult.ok || !readResult.document) return null;
+        return projectMetaToLegacyShape(
+          structuredClone(readResult.document.meta) as Record<string, any>,
+          projectDir,
+        );
       } catch {
         return null;
       }
@@ -887,9 +867,9 @@ export function registerProjectMetaIpc(): void {
     auth: 'frame-only',
     pathScope: 'read',
     resolveProjectTarget: pathArgTarget,
-    handler: ({ event }, projectDir, maxDepth = 5) => {
+    handler: async ({ event }, projectDir, maxDepth = 5) => {
       assertSenderBoundToPath(event, projectDir, 'project:read-directory');
-      if (!existsSync(projectDir)) return [];
+      if (!(await existsAsync(projectDir))) return [];
       return readDirectoryRecursive(projectDir, projectDir, Math.min(Math.max(maxDepth, 1), 8));
     },
   });

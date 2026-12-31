@@ -9,9 +9,6 @@ import {
   resolveEffectiveCharacterTier,
   type DualTrackCharacterGraphSnapshot,
   type DualTrackGraphViewMode,
-  type ReadContextH,
-  type ReadContextPov,
-  type ReadContextT,
   type WorldSimV2OverrideAction,
 } from '@closure/shared-contracts';
 import {
@@ -25,8 +22,6 @@ import {
   Checkbox,
   Field,
   FluentIcon,
-  MessageBar,
-  MessageBarBody,
   Popover,
   PopoverSurface,
   PopoverTrigger,
@@ -48,6 +43,9 @@ import {
 import { SegmentedControl } from '../../shared/components/SegmentedControl';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
+import { registerProjectReset } from '../../shared/store/resetRegistry';
+import { useWorldStateStore } from '../../shared/store/worldStateStore';
+import { useSettingStore } from '../../shared/store/settingStore';
 import { normalizeProjectPathForCompare, sameProjectPath } from '../../shared/store/projectRunBusy';
 import type { CharacterGraphTarget } from '../../shared/store/panelsSlice';
 import { coerceAssetCards } from '../setting/cardList';
@@ -61,8 +59,11 @@ import {
 } from './CharacterGraphPanel';
 import { characterGraphHost, type CharacterGraphHost } from './characterGraphHost';
 import { characterGraphExportPort } from './characterGraphExport';
-import { sanitizeCharacterGraphError } from './characterGraphErrors';
-import { buildCharacterChoiceLabelMap } from './characterDisplayLabels';
+import {
+  isAuthorPlanEpisodeUnavailableError,
+  sanitizeCharacterGraphError,
+} from './characterGraphErrors';
+import { buildCharacterChoiceLabelMap, buildQualifiedGraphLabels } from './characterDisplayLabels';
 import type {
   GraphCommandController,
   GraphCommandSnapshot,
@@ -70,7 +71,9 @@ import type {
   GraphLayout,
   GraphProducerPort,
 } from './domain/types';
-import type { GraphContextOptions, GraphTranslator } from './uiTypes';
+import type { GraphTranslator } from './uiTypes';
+import { RelationshipGraphLockBanner } from './RelationshipGraphLockBanner';
+import { AlertBanner, InlineNotice } from '../../shared/components/feedback';
 
 const DUAL_BOARD_MODES: readonly DualTrackGraphViewMode[] = [
   'authored',
@@ -100,26 +103,46 @@ interface View {
   queryAbort: AbortController;
 }
 type Phase =
-  | { status: 'loading' | 'choosing' | 'ready' }
-  | { status: 'unavailable'; reason: unknown };
-const errorText = (error: unknown, t: GraphTranslator) => sanitizeCharacterGraphError(error, t);
+  { status: 'loading' | 'choosing' | 'ready' } | { status: 'unavailable'; reason: unknown };
+type RootT = (key: string, vars?: Record<string, string | number>) => string;
+const errorText = (error: unknown, t: GraphTranslator, rootT?: RootT) =>
+  sanitizeCharacterGraphError(error, t, rootT);
 const newId = () => crypto.randomUUID();
 const EMPTY_COMMANDS: GraphCommandSnapshot = { operations: [], layouts: [] };
 const emptyCommands = () => EMPTY_COMMANDS;
 const emptySubscribe = () => () => {};
+const readTheme = () =>
+  `${document.documentElement.dataset.theme}:${document.documentElement.dataset.palette}`;
 function subscribeTheme(listener: () => void) {
-  const observer = new MutationObserver(listener);
-  observer.observe(document.documentElement, {
+  const obs = new MutationObserver(listener);
+  obs.observe(document.documentElement, {
     attributes: true,
     attributeFilter: ['data-theme', 'data-palette'],
   });
-  return () => observer.disconnect();
+  return () => obs.disconnect();
 }
-const readTheme = () =>
-  `${document.documentElement.dataset.theme}:${document.documentElement.dataset.palette}`;
+interface WarmGraphEntry {
+  api: CharacterGraphHost['api'];
+  bootstrap: Available;
+  characters: CharacterGraphCharacterChoices;
+  layout?: GraphLayout;
+}
+const warmGraphCache = new Map<string, WarmGraphEntry>();
+registerProjectReset(() => warmGraphCache.clear());
+const warmGraphKey = (h: CharacterGraphHost, rev: number) =>
+  `${h.projectId}::${normalizeProjectPathForCompare(h.projectPath)}::${rev}`;
+function setWarmGraphEntry(key: string, entry: WarmGraphEntry) {
+  warmGraphCache.delete(key);
+  warmGraphCache.set(key, entry);
+  if (warmGraphCache.size > 5) {
+    const oldest = warmGraphCache.keys().next().value;
+    if (oldest !== undefined) warmGraphCache.delete(oldest);
+  }
+}
 
-export function CharacterGraphWorkspace() {
+export function CharacterGraphWorkspace({ isActive = true }: { isActive?: boolean } = {}) {
   const project = useAppStore((state) => state.currentProject);
+  const worktreeRevision = useAppStore((state) => state.projectWorktreeRevision);
   const target = useAppStore((state) => state.characterGraphTarget);
   const locale = useAppStore((state) => state.resolvedLocale);
   const { t: translate } = useI18n(locale);
@@ -128,103 +151,76 @@ export function CharacterGraphWorkspace() {
     [translate],
   );
   const [api, setApi] = useState(bindCharacterGraphApi);
-  if (!project?.projectId)
+  if (!project?.projectId || !api)
     return (
       <PanelShell data-tour-target="tour-character-graph">
         <PanelHeader title={t('title')} titleAs="h1" />
-        <PanelEmpty title={t('registeredWorkRequired')} decorated={false} />
-      </PanelShell>
-    );
-  if (!api)
-    return (
-      <PanelShell data-tour-target="tour-character-graph">
-        <PanelHeader title={t('title')} titleAs="h1" />
-        <PanelBody>
-          <p className="closure-character-graph__status" role="status">
-            {t('bridgeUnavailable')}
-          </p>
-          <Button size="small" onClick={() => setApi(bindCharacterGraphApi())}>
-            {t('retry')}
-          </Button>
-        </PanelBody>
+        {!project?.projectId ? (
+          <PanelEmpty title={t('registeredWorkRequired')} decorated={false} />
+        ) : (
+          <PanelBody>
+            <InlineNotice
+              intent="neutral"
+              compact
+              animated={false}
+              className="closure-character-graph__status"
+              role="status"
+            >
+              {t('bridgeUnavailable')}
+            </InlineNotice>
+            <Button size="small" onClick={() => setApi(bindCharacterGraphApi())}>
+              {t('retry')}
+            </Button>
+          </PanelBody>
+        )}
       </PanelShell>
     );
   return (
     <GraphWorkScope
-      key={`${project.projectId}:${normalizeProjectPathForCompare(project.path)}`}
+      key={`${project.projectId}:${normalizeProjectPathForCompare(project.path)}:${worktreeRevision}`}
       host={characterGraphHost(project.projectId, project.path, api)}
+      worktreeRevision={worktreeRevision}
+      isActive={isActive}
       target={target}
       t={t}
+      rootT={translate}
       demoReadOnly={isSandboxShowcaseMeta(project)}
+      openOutlineLabel={translate('structure.emptyOpenOutline')}
     />
   );
 }
 
-function qualifiedLabels(
-  bootstrap: Available,
-  characters: CharacterGraphCharacterChoices,
-  t: GraphTranslator,
-  selection?: ReadSelection,
-): GraphContextOptions {
-  const horizon = (value: ReadContextH) =>
-    value.kind === 'chapter-bounded'
-      ? t(value.includeTargetPreEdit ? 'hChapterPreEdit' : 'hChapter', {
-          ordinal: value.targetOrdinal,
-        })
-      : value.kind === 'whole-book-author-plan'
-        ? t('hAuthorPlan')
-        : t('nativeUnavailableReason', { reason: value.reason });
-  const time = (value: ReadContextT) =>
-    value.kind === 'ordinal-bound'
-      ? t(selection ? 'recordOrderBound' : 'tOrdinal', { point: value.ceiling })
-      : value.kind === 'actual-ordinal-bound'
-        ? t('tActualOrdinal', { point: value.point })
-        : value.reason === 'author-story-time-unspecified'
-          ? t('tAuthorStoryTimeUnspecified')
-          : t('tUnknown', { reason: value.reason });
-  const pov = (value: ReadContextPov) =>
-    value.kind === 'character'
-      ? t('povCharacter', {
-          name:
-            characters.characters.find((item) => item.card.id === value.cardId)?.card.name ??
-            value.subjectId,
-        })
-      : value.kind === 'unavailable'
-        ? t('nativeUnavailableReason', { reason: value.reason })
-        : t(`pov.${value.kind}`);
-  return {
-    horizons: bootstrap.options.horizons.map((item) => ({
-      value: item.ref,
-      label: horizon(item.value),
-    })),
-    times: bootstrap.options.times.map((item) => ({ value: item.ref, label: time(item.value) })),
-    viewpoints: bootstrap.options.viewpoints.map((item) => ({
-      value: item.ref,
-      label: pov(item.value),
-    })),
-  };
-}
-
 function GraphWorkScope({
   host,
+  worktreeRevision,
+  isActive,
   target,
   t,
+  rootT,
   demoReadOnly = false,
+  openOutlineLabel,
 }: {
   host: CharacterGraphHost;
+  worktreeRevision: number;
+  isActive: boolean;
   target: CharacterGraphTarget | null;
   t: GraphTranslator;
+  rootT?: RootT;
   demoReadOnly?: boolean;
+  openOutlineLabel: string;
 }) {
   const dualTrackSupported = hasDualTrackCharacterGraphApi();
   const assetCards = useAppStore((s) => s.creativeFields.asset_cards);
   const episodeOutlines = useAppStore((s) => s.creativeFields.episode_outlines);
+  const relationshipGraphLocked = useAppStore((s) =>
+    Boolean(s.fieldMetadata.relationship_graph?.locked),
+  );
   const novelChapters = useAppStore((s) => s.novelChapters);
-  const worldSimDashboard = useAppStore((s) => s.worldSimDashboard);
-  const loadWorldSimDashboard = useAppStore((s) => s.loadWorldSimDashboard);
-  const overrideUndercurrentItem = useAppStore((s) => s.overrideUndercurrentItem);
-  const selectSettingCard = useAppStore((s) => s.selectSettingCard);
-  const requestSettingDetailOpen = useAppStore((s) => s.requestSettingDetailOpen);
+  const worldSimDashboard = useWorldStateStore((s) => s.worldSimDashboard);
+  const loadWorldSimDashboard = useWorldStateStore((s) => s.loadWorldSimDashboard);
+  const overrideUndercurrentItem = useWorldStateStore((s) => s.overrideUndercurrentItem);
+  const selectSettingCard = useSettingStore((s) => s.selectSettingCard);
+  const requestSettingDetailOpen = useSettingStore((s) => s.requestSettingDetailOpen);
   const setActivePage = useAppStore((s) => s.setActivePage);
 
   const [mode, setMode] = useState<Mode>('authored');
@@ -239,21 +235,39 @@ function GraphWorkScope({
   const [dualReload, setDualReload] = useState(0);
   const [admitPopoverOpen, setAdmitPopoverOpen] = useState(false);
   const dualReqSeq = useRef(0);
-
-  const [phase, setPhase] = useState<Phase>({ status: 'loading' });
-  const [view, setView] = useState<View>();
+  const targetMatches = Boolean(target && sameProjectPath(target.projectPath, host.projectPath));
+  const cacheKey = warmGraphKey(host, worktreeRevision);
+  const cached = targetMatches ? undefined : warmGraphCache.get(cacheKey);
+  const initialWarm =
+    cached &&
+    cached.api === host.api &&
+    cached.bootstrap.context.projectId === host.projectId &&
+    cached.bootstrap.context.mode === 'authored'
+      ? cached
+      : undefined;
+  const [phase, setPhase] = useState<Phase>(() => ({ status: initialWarm ? 'ready' : 'loading' }));
+  const [view, setView] = useState<View | undefined>(() => {
+    if (!initialWarm) return undefined;
+    const queryAbort = new AbortController();
+    return {
+      bootstrap: initialWarm.bootstrap,
+      characters: initialWarm.characters,
+      layout: initialWarm.layout,
+      queryAbort,
+      producer: host.producer(queryAbort.signal),
+    };
+  });
   const [selection, setSelection] = useState<ReadSelection>();
   const selectionRef = useRef<ReadSelection | undefined>(undefined);
   const updateSelection = useCallback((next: ReadSelection | undefined) => {
     selectionRef.current = next;
     setSelection(next);
   }, []);
-  const viewRef = useRef<View | undefined>(undefined);
+  const viewRef = useRef<View | undefined>(view);
   const loadAbort = useRef<AbortController | undefined>(undefined);
   const generation = useRef(0);
   const [focusState, setFocusState] = useState<{ cardId: string; nodeId?: string }>(() => ({
-    cardId:
-      target && sameProjectPath(target.projectPath, host.projectPath) ? target.assetCardId : '',
+    cardId: targetMatches && target ? target.assetCardId : '',
   }));
   const handleFocusChange = useCallback((next: GraphFocusSelection) => {
     setFocusState({ cardId: next.cardId, nodeId: next.nodeId || undefined });
@@ -267,15 +281,15 @@ function GraphWorkScope({
   const themeKey = useSyncExternalStore(subscribeTheme, readTheme, () => '');
   const exportPort = useMemo(characterGraphExportPort, []);
 
-  const beginRead = useCallback((nextMode: Mode) => {
+  const beginRead = useCallback((nextMode: Mode, silent = false) => {
     loadAbort.current?.abort();
-    viewRef.current?.queryAbort.abort();
+    if (!silent) viewRef.current?.queryAbort.abort();
     const abort = new AbortController();
     loadAbort.current = abort;
     const token = ++generation.current;
     modeRef.current = nextMode;
     setMode(nextMode);
-    setPhase({ status: 'loading' });
+    if (!silent) setPhase({ status: 'loading' });
     return { abort, token };
   }, []);
   const hydrate = useCallback(
@@ -298,14 +312,14 @@ function GraphWorkScope({
           .then((value) => ({ value, error: undefined }))
           .catch((error) => {
             abort.signal.throwIfAborted();
-            return { value: undefined, error: errorText(error, tRef.current) };
+            return { value: undefined, error: errorText(error, tRef.current, rootTRef.current) };
           }),
         host
           .commands(abort.signal)
           .then((value) => ({ value, error: undefined }))
           .catch((error) => {
             abort.signal.throwIfAborted();
-            return { value: undefined, error: errorText(error, tRef.current) };
+            return { value: undefined, error: errorText(error, tRef.current, rootTRef.current) };
           }),
       ]);
       abort.signal.throwIfAborted();
@@ -327,8 +341,10 @@ function GraphWorkScope({
       viewRef.current = next;
       setView(next);
       setPhase({ status: 'ready' });
+      if (bootstrap.context.mode === 'authored' && !selected)
+        setWarmGraphEntry(cacheKey, { api: host.api, bootstrap, characters, layout: layout.value });
     },
-    [host],
+    [host, cacheKey],
   );
   const readOptions = useCallback(
     async (nextMode: ReadMode, horizonId?: string) => {
@@ -363,8 +379,14 @@ function GraphWorkScope({
     },
     [host, beginRead, updateSelection],
   );
+  const episodeCount = Array.isArray(episodeOutlines) ? episodeOutlines.length : 0;
+  const chapterCount = Array.isArray(novelChapters) ? novelChapters.length : 0;
+  const sourceReadyKey = `${episodeCount}:${episodeCount > 0 ? String((episodeOutlines as Array<Record<string, unknown>>)[0]?.id ?? '') : ''}:${episodeCount > 0 ? String((episodeOutlines as Array<Record<string, unknown>>)[episodeCount - 1]?.id ?? '') : ''}:${chapterCount}`;
+  const sourceReadyKeyRef = useRef(sourceReadyKey);
+  sourceReadyKeyRef.current = sourceReadyKey;
+  const lastAuthoredAttemptKeyRef = useRef<string | null>(null);
   const load = useCallback(
-    async (nextMode = modeRef.current) => {
+    async (nextMode = modeRef.current, opts?: { silent?: boolean }) => {
       const retained = viewRef.current;
       // A retained selection is only a locator. readCharacters requalifies that
       // exact native original; mode alone never substitutes another historical scope.
@@ -375,7 +397,9 @@ function GraphWorkScope({
         await readOptions(nextMode);
         return;
       }
-      const { abort, token } = beginRead(nextMode);
+      if (nextMode === 'authored') lastAuthoredAttemptKeyRef.current = sourceReadyKeyRef.current;
+      const silent = Boolean(opts?.silent && nextMode === 'authored' && retained);
+      const { abort, token } = beginRead(nextMode, silent);
       const selected = nextMode === 'authored' ? undefined : retained?.selection;
       updateSelection(selected);
       try {
@@ -392,17 +416,20 @@ function GraphWorkScope({
         if (bootstrap.projectId !== host.projectId)
           throw new Error('character-graph:project-mismatch');
         if (bootstrap.status === 'unavailable') {
+          warmGraphCache.delete(cacheKey);
           if (generation.current === token)
             setPhase({ status: 'unavailable', reason: bootstrap.reason });
           return;
         }
         await hydrate(bootstrap, selected, abort, token);
       } catch (error) {
-        if (!abort.signal.aborted && generation.current === token)
+        if (!abort.signal.aborted && generation.current === token) {
+          warmGraphCache.delete(cacheKey);
           setPhase({ status: 'unavailable', reason: error });
+        }
       }
     },
-    [host, beginRead, hydrate, readOptions, updateSelection],
+    [host, cacheKey, beginRead, hydrate, readOptions, updateSelection],
   );
   const chooseMember = (axis: 'timeId' | 'viewpointId', value: string) => {
     const selected = selectionRef.current;
@@ -448,8 +475,11 @@ function GraphWorkScope({
         setPhase({ status: 'unavailable', reason: error });
     }
   };
+  const hasInitialWarmRef = useRef(Boolean(initialWarm));
   useEffect(() => {
-    void load();
+    const silent = hasInitialWarmRef.current;
+    hasInitialWarmRef.current = false;
+    void load(modeRef.current, silent ? { silent: true } : undefined);
     return () => {
       loadAbort.current?.abort();
       viewRef.current?.queryAbort.abort();
@@ -465,19 +495,6 @@ function GraphWorkScope({
     });
     if (target) void load();
   }, [target, host, load]);
-  const demoFocusSeeded = useRef(false);
-  useEffect(() => {
-    if (!demoReadOnly || demoFocusSeeded.current || !view || focusState.cardId || focusState.nodeId)
-      return;
-    if (view.characters.characters.length === 0) return;
-    const preferred =
-      view.characters.characters.find((item) => item.card.id === 'char-rice-shower') ??
-      view.characters.characters[0];
-    if (preferred) {
-      demoFocusSeeded.current = true;
-      setFocusState({ cardId: preferred.card.id, nodeId: preferred.nodeId });
-    }
-  }, [demoReadOnly, view, focusState.cardId, focusState.nodeId]);
   const activeContextIdentity = view
     ? `${view.bootstrap.context.mode}:${view.bootstrap.context.horizonRef}:${view.bootstrap.context.storyTimeRef}:${view.bootstrap.context.povRef}`
     : '';
@@ -490,6 +507,23 @@ function GraphWorkScope({
     prevContextIdentity.current = activeContextIdentity;
   }, [activeContextIdentity]);
   const appliedAdmission = useRef<string | undefined>(undefined);
+  const pendingActiveReloadRef = useRef(false);
+  const wasActiveRef = useRef(isActive);
+  useEffect(() => {
+    const reactivated = isActive && !wasActiveRef.current;
+    wasActiveRef.current = isActive;
+    if (!isActive) return;
+    if (pendingActiveReloadRef.current) {
+      pendingActiveReloadRef.current = false;
+      void load();
+      return;
+    }
+    if (phase.status !== 'unavailable' || modeRef.current !== 'authored') return;
+    const hasNewSource =
+      (episodeCount > 0 || chapterCount > 0) &&
+      lastAuthoredAttemptKeyRef.current !== sourceReadyKey;
+    if (reactivated || hasNewSource) void load('authored');
+  }, [isActive, phase.status, episodeCount, chapterCount, sourceReadyKey, load]);
   useEffect(() => {
     if (
       admission?.status !== 'applied' ||
@@ -498,181 +532,168 @@ function GraphWorkScope({
       return;
     appliedAdmission.current = admission.request.operationId;
     host.forgetAppliedAdmission();
+    warmGraphCache.delete(cacheKey);
     setSelectedAdmissions([]);
     setAdmitPopoverOpen(false);
-    void load();
-  }, [admission, host, load]);
+    if (isActive) void load();
+    else pendingActiveReloadRef.current = true;
+  }, [admission, host, cacheKey, isActive, load]);
 
-  // 按需加载暗流仪表盘（延后至切出作者蓝图或首屏图谱就绪后，避免争抢主进程读 IPC）
   const worldSimDashboardLoadedForRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!dualTrackSupported || !hasWorldSimV2Bridge()) return;
+    if (!isActive || !dualTrackSupported || !hasWorldSimV2Bridge()) return;
     if (boardMode === 'authored' && phase.status !== 'ready') return;
     if (worldSimDashboardLoadedForRef.current === host.projectPath) return;
     worldSimDashboardLoadedForRef.current = host.projectPath;
     void loadWorldSimDashboard();
-  }, [dualTrackSupported, boardMode, phase.status, host.projectPath, loadWorldSimDashboard]);
-
-  const coercedAssetCards = useMemo(() => coerceAssetCards(assetCards), [assetCards]);
-  // Wave 9A：提取角色档位、锁定态与 npcAutonomy 蓝图元数据
+  }, [
+    isActive,
+    dualTrackSupported,
+    boardMode,
+    phase.status,
+    host.projectPath,
+    loadWorldSimDashboard,
+  ]);
+  const activeDataRef = useRef({ assetCards, episodeOutlines, novelChapters });
+  if (isActive) activeDataRef.current = { assetCards, episodeOutlines, novelChapters };
+  const coercedAssetCards = useMemo(
+    () => coerceAssetCards(activeDataRef.current.assetCards),
+    [activeDataRef.current.assetCards],
+  );
   const actorMetaById = useMemo(() => {
     const map = new Map<string, GraphActorCardMeta>();
+    const s = (v: unknown) => (typeof v === 'string' ? v : undefined);
+    const asObj = (v: unknown) =>
+      v && typeof v === 'object' ? (v as Record<string, unknown>) : undefined;
     for (const row of coercedAssetCards) {
       if (row.type !== 'character') continue;
-      const rawCard = row.raw;
+      const r = row.raw;
+      const ct = r.characterTier;
+      const cTier = ct === 'S' || ct === 'A' || ct === 'B' || ct === 'C' ? ct : undefined;
       const tier = resolveEffectiveCharacterTier({
         type: 'character',
-        characterTier:
-          rawCard.characterTier === 'S' ||
-          rawCard.characterTier === 'A' ||
-          rawCard.characterTier === 'B' ||
-          rawCard.characterTier === 'C'
-            ? rawCard.characterTier
-            : undefined,
-        basics:
-          rawCard.basics && typeof rawCard.basics === 'object'
-            ? (rawCard.basics as Record<string, unknown>)
-            : undefined,
-        tier: rawCard.tier === 'core' || rawCard.tier === 'micro' ? rawCard.tier : undefined,
+        characterTier: cTier,
+        basics: asObj(r.basics),
+        tier: r.tier === 'core' || r.tier === 'micro' ? r.tier : undefined,
       } as Parameters<typeof resolveEffectiveCharacterTier>[0]);
       const locked = isAssetCardLocked({
-        locked: rawCard.locked === true,
+        locked: r.locked === true,
         lockScope:
-          rawCard.lockScope === 'full_card' || rawCard.lockScope === 'core_identity'
-            ? rawCard.lockScope
-            : undefined,
-        status: typeof rawCard.status === 'string' ? rawCard.status : 'draft',
+          r.lockScope === 'full_card' || r.lockScope === 'core_identity' ? r.lockScope : undefined,
+        status: s(r.status) ?? 'draft',
       } as Parameters<typeof isAssetCardLocked>[0]);
-      const subtitle = buildCharacterGraphSubtitle(rawCard);
-      const str = (v: unknown) => (typeof v === 'string' ? v : undefined);
-      const npc =
-        rawCard.npcAutonomy && typeof rawCard.npcAutonomy === 'object'
-          ? (rawCard.npcAutonomy as Record<string, unknown>)
-          : undefined;
+      const subtitle = buildCharacterGraphSubtitle(r);
+      const npc = asObj(r.npcAutonomy);
+      const blueprint = npc
+        ? {
+            independentAgenda: s(npc.independentAgenda),
+            localSuperiority: s(npc.localSuperiority),
+            resourceCeiling: s(npc.resourceCeiling),
+            flipPrerequisites: s(npc.flipPrerequisites),
+          }
+        : undefined;
       map.set(row.id, {
         tier,
         locked,
         ...(subtitle ? { subtitle } : {}),
-        ...(npc
-          ? {
-              blueprint: {
-                independentAgenda: str(npc.independentAgenda),
-                localSuperiority: str(npc.localSuperiority),
-                resourceCeiling: str(npc.resourceCeiling),
-                flipPrerequisites: str(npc.flipPrerequisites),
-              },
-            }
-          : {}),
+        ...(blueprint ? { blueprint } : {}),
       });
     }
     return map;
   }, [coercedAssetCards]);
-
-  // Wave 9A：按章时刻序列与创作者母语展示名映射（禁止原始 episodeId 裸露）
+  const autoFocusSeeded = useRef(false);
+  useEffect(() => {
+    if (autoFocusSeeded.current) return;
+    if (focusState.cardId || focusState.nodeId) {
+      autoFocusSeeded.current = true;
+      return;
+    }
+    const list = view?.characters.characters;
+    if (!list?.length) return;
+    const hit =
+      (demoReadOnly ? list.find((i) => i.card.id === 'char-rice-shower') : undefined) ??
+      list.find((i) => actorMetaById.get(i.card.id)?.tier === 'S') ??
+      list.find((i) => actorMetaById.get(i.card.id)?.tier === 'A') ??
+      list[0];
+    autoFocusSeeded.current = true;
+    setFocusState({ cardId: hit.card.id, nodeId: hit.nodeId });
+  }, [demoReadOnly, view, actorMetaById, focusState.cardId, focusState.nodeId]);
   const { episodeLabelById, projectEpisodes, orderedEpisodeIds } = useMemo(() => {
+    const eps = activeDataRef.current.episodeOutlines;
     const map = new Map<string, string>();
     const list: Array<{ id: string; label: string }> = [];
     const outlineIds: string[] = [];
     const seen = new Set<string>();
-    if (Array.isArray(episodeOutlines)) {
-      episodeOutlines.forEach((ep, idx) => {
+    const fmt = (ord: string | number, rawTitle: unknown) => {
+      const title = typeof rawTitle === 'string' ? rawTitle.trim() : '';
+      const base = t('timelineSlider.chapterAt', { ordinal: ord });
+      return title ? `${base} · ${title}` : base;
+    };
+    const push = (id: string, label: string) => {
+      if (!id || seen.has(id)) return;
+      seen.add(id);
+      map.set(id, label);
+      list.push({ id, label });
+    };
+    if (Array.isArray(eps)) {
+      eps.forEach((ep, idx) => {
         if (!ep || typeof ep !== 'object') return;
-        const rec = ep as Record<string, unknown>;
-        if (typeof rec.id === 'string' && rec.id.length > 0) outlineIds.push(rec.id);
-        const id =
-          typeof rec.id === 'string'
-            ? rec.id
-            : typeof rec.episodeId === 'string'
-              ? rec.episodeId
-              : '';
-        if (!id || seen.has(id)) return;
-        seen.add(id);
-        const rawIdx =
-          typeof rec.index === 'number' && Number.isFinite(rec.index)
-            ? rec.index
-            : typeof rec.sort_order === 'number' && Number.isFinite(rec.sort_order)
-              ? rec.sort_order
+        const r = ep as Record<string, unknown>;
+        if (typeof r.id === 'string' && r.id) outlineIds.push(r.id);
+        const ord =
+          typeof r.index === 'number' && Number.isFinite(r.index)
+            ? r.index
+            : typeof r.sort_order === 'number' && Number.isFinite(r.sort_order)
+              ? r.sort_order
               : idx;
-        const ord = rawIdx + 1;
-        const title = typeof rec.title === 'string' ? rec.title.trim() : '';
-        const label = title
-          ? `${t('timelineSlider.chapterAt', { ordinal: ord })} · ${title}`
-          : t('timelineSlider.chapterAt', { ordinal: ord });
-        map.set(id, label);
-        list.push({ id, label });
+        push(
+          typeof r.id === 'string' ? r.id : typeof r.episodeId === 'string' ? r.episodeId : '',
+          fmt(ord + 1, r.title),
+        );
       });
     }
-    for (const ch of novelChapters) {
-      if (!ch?.id || seen.has(ch.id)) continue;
-      seen.add(ch.id);
+    for (const ch of activeDataRef.current.novelChapters) {
+      if (!ch?.id) continue;
       const ord =
         (ch.displayNumber != null ? String(ch.displayNumber).trim() : '') ||
         String(ch.sortOrder + 1);
-      const label = ch.title?.trim()
-        ? `${t('timelineSlider.chapterAt', { ordinal: ord })} · ${ch.title.trim()}`
-        : t('timelineSlider.chapterAt', { ordinal: ord });
-      map.set(ch.id, label);
-      list.push({ id: ch.id, label });
+      push(ch.id, fmt(ord, ch.title));
     }
     return {
       episodeLabelById: map,
       projectEpisodes: list,
-      orderedEpisodeIds: Array.isArray(episodeOutlines) ? outlineIds : undefined,
+      orderedEpisodeIds: Array.isArray(eps) ? outlineIds : undefined,
     };
-  }, [episodeOutlines, novelChapters, t]);
-
+  }, [activeDataRef.current.episodeOutlines, activeDataRef.current.novelChapters, t]);
   const timelineEpisodes = useMemo(() => {
     const snapIds = dualSnapshot?.availableEpisodeIds ?? [];
-    if (snapIds.length > 0) {
-      return snapIds.map((id, idx) => ({
-        id,
-        label: episodeLabelById.get(id) ?? t('timelineSlider.chapterAt', { ordinal: idx + 1 }),
-      }));
-    }
-    return projectEpisodes;
+    if (snapIds.length === 0) return projectEpisodes;
+    return snapIds.map((id, idx) => ({
+      id,
+      label: episodeLabelById.get(id) ?? t('timelineSlider.chapterAt', { ordinal: idx + 1 }),
+    }));
   }, [dualSnapshot?.availableEpisodeIds, episodeLabelById, projectEpisodes, t]);
-
   const resolveEpisodeLabel = useCallback(
-    (episodeId?: string): string | null => {
-      if (!episodeId) return null;
-      return episodeLabelById.get(episodeId) ?? null;
-    },
+    (id?: string) => (id ? (episodeLabelById.get(id) ?? null) : null),
     [episodeLabelById],
   );
-
-  // S/A 棋手置顶的视野角色选项
   const observerChoices = useMemo(() => {
     const rank = (tier?: string) => (tier === 'S' ? 0 : tier === 'A' ? 1 : tier === 'B' ? 2 : 3);
     const items = new Map<string, { id: string; name: string; tier?: 'S' | 'A' | 'B' | 'C' }>();
-    for (const ch of view?.characters.characters ?? []) {
-      items.set(ch.card.id, {
-        id: ch.card.id,
-        name: ch.card.name,
-        tier: actorMetaById.get(ch.card.id)?.tier,
-      });
-    }
-    for (const node of dualSnapshot?.nodes ?? []) {
-      if (!items.has(node.actorId)) {
-        items.set(node.actorId, {
-          id: node.actorId,
-          name: node.name,
-          tier: node.tier ?? actorMetaById.get(node.actorId)?.tier,
-        });
-      }
-    }
+    const add = (id: string, name: string, tier?: 'S' | 'A' | 'B' | 'C') => {
+      if (!items.has(id)) items.set(id, { id, name, tier: tier ?? actorMetaById.get(id)?.tier });
+    };
+    for (const ch of view?.characters.characters ?? []) add(ch.card.id, ch.card.name);
+    for (const n of dualSnapshot?.nodes ?? []) add(n.actorId, n.name, n.tier);
     return [...items.values()].sort(
       (a, b) => rank(a.tier) - rank(b.tier) || a.name.localeCompare(b.name),
     );
   }, [view?.characters.characters, dualSnapshot?.nodes, actorMetaById]);
-
   const defaultProtagonistId = observerChoices[0]?.id ?? '';
-  const effectiveObserverId =
-    boardMode === 'observer_belief_diff'
-      ? observerId || defaultProtagonistId
-      : boardMode === 'actual_with_undercurrent' && compareProtagonist
-        ? observerId || defaultProtagonistId
-        : undefined;
-
+  const wantObserver =
+    boardMode === 'observer_belief_diff' ||
+    (boardMode === 'actual_with_undercurrent' && compareProtagonist);
+  const effectiveObserverId = wantObserver ? observerId || defaultProtagonistId : undefined;
   const activeSliderIndex =
     timelineEpisodes.length === 0
       ? 0
@@ -680,16 +701,15 @@ function GraphWorkScope({
         ? timelineEpisodes.length - 1
         : Math.max(0, Math.min(timelineEpisodes.length - 1, sliderIndex));
   const selectedEpisodeId =
-    sliderIndex !== null && timelineEpisodes[activeSliderIndex]
-      ? timelineEpisodes[activeSliderIndex].id
-      : undefined;
+    sliderIndex !== null ? timelineEpisodes[activeSliderIndex]?.id : undefined;
 
   const tRef = useRef(t);
   tRef.current = t;
-
+  const rootTRef = useRef(rootT);
+  rootTRef.current = rootT;
   // Wave 9A：双局快照防抖拉取（150ms）+ 过期响应丢弃（零 phase: 'choosing' 白屏！）
   useEffect(() => {
-    if (!dualTrackSupported || boardMode === 'authored') return;
+    if (!isActive || !dualTrackSupported || boardMode === 'authored') return;
     const seq = ++dualReqSeq.current;
     let cancelled = false;
     setDualLoading(true);
@@ -708,11 +728,12 @@ function GraphWorkScope({
           if (res.ok && res.snapshot) {
             setDualSnapshot(res.snapshot);
             setDualError(null);
-          } else {
+          } else
             setDualError(
-              res.error ? errorText(res.error, tRef.current) : tRef.current('loadFailed'),
+              res.error
+                ? errorText(res.error, tRef.current, rootTRef.current)
+                : tRef.current('loadFailed'),
             );
-          }
         });
       },
       sliderIndex !== null ? SLIDER_DEBOUNCE_MS : 0,
@@ -722,6 +743,7 @@ function GraphWorkScope({
       clearTimeout(timer);
     };
   }, [
+    isActive,
     dualTrackSupported,
     boardMode,
     host.projectPath,
@@ -739,29 +761,50 @@ function GraphWorkScope({
     },
     [selectSettingCard, requestSettingDetailOpen, setActivePage],
   );
-
   const handleOverrideActorClock = useCallback(
-    (clockId: string, action: WorldSimV2OverrideAction) => {
-      void overrideUndercurrentItem({ itemKind: 'actor_agenda', itemId: clockId, action });
-    },
+    (clockId: string, action: WorldSimV2OverrideAction) =>
+      void overrideUndercurrentItem({ itemKind: 'actor_agenda', itemId: clockId, action }),
     [overrideUndercurrentItem],
   );
-
   const handleSelectDualBoardMode = useCallback(
     (nextMode: DualTrackGraphViewMode) => {
       setBoardMode(nextMode);
-      if (nextMode === 'observer_belief_diff' && !observerId && defaultProtagonistId) {
+      if (nextMode === 'observer_belief_diff' && !observerId && defaultProtagonistId)
         setObserverId(defaultProtagonistId);
-      }
-      if (nextMode === 'authored' && modeRef.current !== 'authored') {
-        void load('authored');
-      }
+      if (nextMode === 'authored' && modeRef.current !== 'authored') void load('authored');
     },
     [observerId, defaultProtagonistId, load],
   );
-
   const dualActive = dualTrackSupported && boardMode !== 'authored';
-  const available = (phase.status === 'ready' || dualActive) && Boolean(view);
+  const hasAuthoredView = Boolean(view);
+  const dualOnlyFallbackView = useMemo<View | undefined>(() => {
+    if (!dualActive || hasAuthoredView) return undefined;
+    const ref = 'dual-track';
+    const ctx: GraphContext = {
+      projectId: host.projectId,
+      mode: 'authored',
+      horizonRef: ref,
+      storyTimeRef: ref,
+      povRef: ref,
+      sourceRevision: ref,
+      projectionRevision: ref,
+      semanticRevision: 0,
+    };
+    return {
+      bootstrap: {
+        status: 'available',
+        projectId: host.projectId,
+        context: ctx,
+        options: { horizons: [], times: [], viewpoints: [] },
+      },
+      characters: { projectId: host.projectId, characters: [], unmappedCharacters: [] },
+      queryAbort: new AbortController(),
+      producer: { query: () => Promise.reject(new Error('dual-track-only-view')) },
+    };
+  }, [dualActive, hasAuthoredView, host.projectId]);
+  const panelView = view ?? dualOnlyFallbackView;
+  const available =
+    (phase.status === 'ready' && hasAuthoredView) || (dualActive && Boolean(panelView));
   const focusCharacter = focusState.cardId
     ? view?.characters.characters.find((item) => item.card.id === focusState.cardId)
     : undefined;
@@ -778,10 +821,20 @@ function GraphWorkScope({
   const semanticUnresolved = commandSnapshot.operations.some((item) =>
     ['pending', 'unknown', 'not-found'].includes(item.status),
   );
-  const writesReady = Boolean(available && view?.commands && view?.layout && !admissionUnresolved);
+  const writesReady = Boolean(
+    phase.status === 'ready' && view?.commands && view?.layout && !admissionUnresolved,
+  );
   const options = useMemo(
-    () => (view ? qualifiedLabels(view.bootstrap, view.characters, t, view.selection) : undefined),
-    [view, t],
+    () =>
+      panelView
+        ? buildQualifiedGraphLabels(
+            panelView.bootstrap,
+            panelView.characters,
+            t,
+            Boolean(panelView.selection),
+          )
+        : undefined,
+    [panelView, t],
   );
   const changeContext = async (nextSelection: GraphSelection) => {
     const current = viewRef.current?.bootstrap.context;
@@ -795,173 +848,161 @@ function GraphWorkScope({
     }
     await load(nextSelection.mode);
   };
-
   // Wave 9A：双局一体控制带（[ 作者蓝图 | 客观真实局势 | 按角色视野 ] + 视野选框 + 原生 Fluent Slider 按章时刻）
-  const dualBoardModeLabel = (m: DualTrackGraphViewMode) =>
-    m === 'authored'
-      ? t('boardModes.authored')
-      : m === 'actual_with_undercurrent'
-        ? t('boardModes.objective')
-        : t('boardModes.pov');
+  const DUAL_MODE_KEYS: Record<DualTrackGraphViewMode, string> = {
+    authored: 'boardModes.authored',
+    actual_with_undercurrent: 'boardModes.objective',
+    observer_belief_diff: 'boardModes.pov',
+  };
   const currentTimelineLabel =
     timelineEpisodes.length === 0 || sliderIndex === null
       ? t('timelineSlider.latest')
       : (timelineEpisodes[activeSliderIndex]?.label ?? t('timelineSlider.latest'));
+  const dualBoardModeControl = dualTrackSupported && (
+    <SegmentedControl<DualTrackGraphViewMode>
+      variant="compact"
+      className="closure-character-graph__board-modes"
+      aria-label={t('boardModes.label')}
+      value={boardMode}
+      onChange={handleSelectDualBoardMode}
+      options={DUAL_BOARD_MODES.map((m) => ({
+        value: m,
+        label: t(DUAL_MODE_KEYS[m]),
+        buttonProps: { 'data-dual-board-mode': m },
+      }))}
+    />
+  );
+  const dualBoardExtras =
+    dualTrackSupported && boardMode === 'actual_with_undercurrent' ? (
+      <ToggleButton
+        size="small"
+        appearance="subtle"
+        checked={compareProtagonist}
+        className="closure-character-graph__compare-toggle"
+        data-dual-compare-toggle="true"
+        onClick={() => setCompareProtagonist((v) => !v)}
+      >
+        {t('boardModes.compareProtagonist')}
+      </ToggleButton>
+    ) : dualTrackSupported && boardMode === 'observer_belief_diff' ? (
+      <Select
+        size="small"
+        className="char-graph-observer-select"
+        value={effectiveObserverId ?? ''}
+        aria-label={t('boardModes.povField')}
+        data-dual-observer-select="true"
+        onChange={(_, data) => setObserverId(data.value)}
+      >
+        {observerChoices.map((ch) => (
+          <option key={ch.id} value={ch.id}>
+            {t('boardModes.povChoice', { name: ch.name })}
+          </option>
+        ))}
+      </Select>
+    ) : undefined;
 
   const dualBoardControls = dualTrackSupported ? (
     <div className="closure-character-graph__dual-controls" data-dual-board-controls="true">
-      <SegmentedControl<DualTrackGraphViewMode>
-        variant="unstyled"
-        className="closure-character-graph__board-modes"
-        optionClassName="closure-character-graph__board-mode-btn"
-        activeOptionClassName="is-active"
-        aria-label={t('boardModes.label')}
-        value={boardMode}
-        onChange={handleSelectDualBoardMode}
-        options={DUAL_BOARD_MODES.map((m) => ({
-          value: m,
-          label: dualBoardModeLabel(m),
-          buttonProps: { 'data-dual-board-mode': m },
-        }))}
-      />
-
-      {boardMode === 'actual_with_undercurrent' && (
-        <ToggleButton
-          size="small"
-          appearance="subtle"
-          checked={compareProtagonist}
-          className="closure-character-graph__compare-toggle"
-          data-dual-compare-toggle="true"
-          onClick={() => setCompareProtagonist((v) => !v)}
-        >
-          {t('boardModes.compareProtagonist')}
-        </ToggleButton>
-      )}
-
-      {boardMode === 'observer_belief_diff' && (
-        <Field
-          className="closure-character-graph__field"
-          size="small"
-          label={t('boardModes.povField')}
-        >
-          <Select
-            size="small"
-            value={effectiveObserverId ?? ''}
-            aria-label={t('boardModes.povField')}
-            data-dual-observer-select="true"
-            onChange={(_, data) => setObserverId(data.value)}
-          >
-            {observerChoices.map((ch) => (
-              <option key={ch.id} value={ch.id}>
-                {t('boardModes.povChoice', { name: ch.name })}
-              </option>
-            ))}
-          </Select>
-        </Field>
-      )}
-
-      {boardMode !== 'authored' && (
-        <div className="closure-character-graph__timeline-bar" data-dual-timeline-bar="true">
-          <span className="closure-character-graph__timeline-label">
-            {t('timelineSlider.label')}
-          </span>
-          <Tooltip label={t('timelineSlider.prev')}>
-            <Button
-              type="button"
-              size="small"
-              appearance="subtle"
-              icon={<FluentIcon name="chevronLeft" />}
-              aria-label={t('timelineSlider.prev')}
-              disabled={timelineEpisodes.length === 0 || activeSliderIndex <= 0}
-              onClick={() => setSliderIndex(Math.max(0, activeSliderIndex - 1))}
-            />
-          </Tooltip>
-          <Tooltip
-            label={
-              timelineEpisodes.length === 0
-                ? t('timelineSlider.emptyDisabled')
-                : currentTimelineLabel
-            }
-          >
-            <span className="closure-character-graph__slider-wrap">
-              <Slider
-                size="small"
-                className="world-sim-slider"
-                min={0}
-                max={Math.max(1, timelineEpisodes.length - 1)}
-                step={1}
-                value={activeSliderIndex}
-                disabled={timelineEpisodes.length === 0}
-                aria-label={t('timelineSlider.label')}
-                data-world-sim-timeline-slider="true"
-                onChange={(_, data) => setSliderIndex(data.value)}
-              />
-            </span>
-          </Tooltip>
-          <Tooltip label={t('timelineSlider.next')}>
-            <Button
-              type="button"
-              size="small"
-              appearance="subtle"
-              icon={<FluentIcon name="chevronRight" />}
-              aria-label={t('timelineSlider.next')}
-              disabled={
-                timelineEpisodes.length === 0 || activeSliderIndex >= timelineEpisodes.length - 1
-              }
-              onClick={() => {
-                const nextIdx = Math.min(timelineEpisodes.length - 1, activeSliderIndex + 1);
-                setSliderIndex(nextIdx >= timelineEpisodes.length - 1 ? null : nextIdx);
-              }}
-            />
-          </Tooltip>
-          <span
-            className="closure-character-graph__timeline-readout"
-            data-dual-timeline-readout="true"
-          >
-            {currentTimelineLabel}
-          </span>
-          {sliderIndex !== null && (
-            <Button
-              type="button"
-              size="small"
-              appearance="subtle"
-              onClick={() => setSliderIndex(null)}
-            >
-              {t('timelineSlider.backToLatest')}
-            </Button>
-          )}
-        </div>
-      )}
+      {dualBoardModeControl}
+      {dualBoardExtras}
     </div>
   ) : undefined;
 
-  // Wave 9A：头部「待入局 (N)」Popover（收敛原常驻 8 卡勾选区）+ 只读底层诊断 Popover
-  const unmappedCoreIds = useMemo(() => {
-    if (!view) return [];
-    return view.characters.unmappedCharacters
-      .filter((c) => {
-        const tier = actorMetaById.get(c.id)?.tier;
-        return tier === 'S' || tier === 'A';
-      })
-      .map((c) => c.id)
-      .slice(0, 8);
-  }, [view, actorMetaById]);
+  const stepTimelineBtn = (
+    labelKey: string,
+    icon: 'chevronLeft' | 'chevronRight',
+    disabled: boolean,
+    onClick: () => void,
+  ) => (
+    <Tooltip label={t(labelKey)}>
+      <Button
+        type="button"
+        size="small"
+        appearance="subtle"
+        icon={<FluentIcon name={icon} />}
+        aria-label={t(labelKey)}
+        disabled={disabled}
+        onClick={onClick}
+      />
+    </Tooltip>
+  );
+  const dualTimelineBar =
+    dualTrackSupported && boardMode !== 'authored' ? (
+      <div className="closure-character-graph__timeline-bar" data-dual-timeline-bar="true">
+        <span className="closure-character-graph__timeline-label">{t('timelineSlider.label')}</span>
+        {stepTimelineBtn(
+          'timelineSlider.prev',
+          'chevronLeft',
+          timelineEpisodes.length === 0 || activeSliderIndex <= 0,
+          () => setSliderIndex(Math.max(0, activeSliderIndex - 1)),
+        )}
+        <Tooltip
+          label={
+            timelineEpisodes.length === 0 ? t('timelineSlider.emptyDisabled') : currentTimelineLabel
+          }
+        >
+          <span className="closure-character-graph__slider-wrap">
+            <Slider
+              size="small"
+              className="world-sim-slider"
+              min={0}
+              max={Math.max(1, timelineEpisodes.length - 1)}
+              step={1}
+              value={activeSliderIndex}
+              disabled={timelineEpisodes.length === 0}
+              aria-label={t('timelineSlider.label')}
+              data-world-sim-timeline-slider="true"
+              onChange={(_, data) => setSliderIndex(data.value)}
+            />
+          </span>
+        </Tooltip>
+        {stepTimelineBtn(
+          'timelineSlider.next',
+          'chevronRight',
+          timelineEpisodes.length === 0 || activeSliderIndex >= timelineEpisodes.length - 1,
+          () => {
+            const nextIdx = Math.min(timelineEpisodes.length - 1, activeSliderIndex + 1);
+            setSliderIndex(nextIdx >= timelineEpisodes.length - 1 ? null : nextIdx);
+          },
+        )}
+        <span
+          className="closure-character-graph__timeline-readout"
+          data-dual-timeline-readout="true"
+        >
+          {currentTimelineLabel}
+        </span>
+        {sliderIndex !== null && (
+          <Button
+            type="button"
+            size="small"
+            appearance="subtle"
+            onClick={() => setSliderIndex(null)}
+          >
+            {t('timelineSlider.backToLatest')}
+          </Button>
+        )}
+      </div>
+    ) : undefined;
 
+  const unmappedCoreIds = useMemo(
+    () =>
+      (view?.characters.unmappedCharacters ?? [])
+        .filter((c) => {
+          const tier = actorMetaById.get(c.id)?.tier;
+          return tier === 'S' || tier === 'A';
+        })
+        .map((c) => c.id)
+        .slice(0, 8),
+    [view, actorMetaById],
+  );
   const characterChoiceLabels = useMemo(() => {
     if (!view) return new Map<string, string>();
+    const raw = [
+      ...view.characters.characters.map(({ card }) => card),
+      ...view.characters.unmappedCharacters,
+    ];
     return buildCharacterChoiceLabelMap(
-      [
-        ...view.characters.characters.map((item) => ({
-          id: item.card.id,
-          name: item.card.name,
-          subtitle: actorMetaById.get(item.card.id)?.subtitle,
-        })),
-        ...view.characters.unmappedCharacters.map((card) => ({
-          id: card.id,
-          name: card.name,
-          subtitle: actorMetaById.get(card.id)?.subtitle,
-        })),
-      ],
+      raw.map(({ id, name }) => ({ id, name, subtitle: actorMetaById.get(id)?.subtitle })),
       t,
     );
   }, [view, actorMetaById, t]);
@@ -982,134 +1023,119 @@ function GraphWorkScope({
     [view, writesReady, semanticUnresolved, host],
   );
 
-  const dualHeaderExtraEnd =
-    dualTrackSupported && view ? (
+  const admitBlocked = !writesReady || semanticUnresolved;
+  const renderAdmissionChecklist = (appearance?: 'primary') =>
+    view && (
       <>
-        {!demoReadOnly &&
-          boardMode === 'authored' &&
-          view.characters.unmappedCharacters.length > 0 && (
-            <Popover
-              open={admitPopoverOpen}
-              onOpenChange={(_, data) => setAdmitPopoverOpen(data.open)}
-              positioning="below-end"
-            >
-              <PopoverTrigger disableButtonEnhancement>
-                <Button
-                  type="button"
-                  size="small"
-                  appearance="subtle"
-                  className="closure-character-graph__pending-admit-btn"
-                  data-pending-admit-trigger="true"
-                >
-                  {t('boardModes.pendingAdmit', {
-                    count: view.characters.unmappedCharacters.length,
-                  })}
-                </Button>
-              </PopoverTrigger>
-              <PopoverSurface className="closure-character-graph__pending-admit-popover">
-                <div className="closure-character-graph__pending-admit-body">
-                  <div className="closure-character-graph__pending-admit-title">
-                    {t('admitCharacters')}
-                  </div>
-                  <p className="closure-character-graph__hint">{t('admitExplanation')}</p>
-                  {unmappedCoreIds.length > 0 && (
-                    <Button
-                      type="button"
-                      size="small"
-                      appearance="secondary"
-                      disabled={!writesReady || semanticUnresolved}
-                      data-admit-all-core="true"
-                      onClick={() => submitAdmissionIds(unmappedCoreIds)}
-                    >
-                      {t('boardModes.admitAllCore')}
-                    </Button>
-                  )}
-                  <div className="closure-character-graph__admissions">
-                    {view.characters.unmappedCharacters.map((card) => (
-                      <Checkbox
-                        key={card.id}
-                        label={characterChoiceLabels.get(card.id) ?? card.name}
-                        checked={selectedAdmissions.includes(card.id)}
-                        disabled={
-                          !writesReady ||
-                          semanticUnresolved ||
-                          (!selectedAdmissions.includes(card.id) && selectedAdmissions.length >= 8)
-                        }
-                        onChange={(_, data) =>
-                          setSelectedAdmissions((current) =>
-                            data.checked
-                              ? [...current, card.id]
-                              : current.filter((id) => id !== card.id),
-                          )
-                        }
-                      />
-                    ))}
-                  </div>
-                  <Button
-                    type="button"
-                    size="small"
-                    appearance="primary"
-                    disabled={
-                      !writesReady ||
-                      semanticUnresolved ||
-                      !selectedAdmissions.length ||
-                      selectedAdmissions.length > 8
-                    }
-                    onClick={() => submitAdmissionIds(selectedAdmissions)}
-                  >
-                    {t('admitSelectedCharacters')}
-                  </Button>
-                </div>
-              </PopoverSurface>
-            </Popover>
-          )}
+        <div className="closure-character-graph__admissions">
+          {view.characters.unmappedCharacters.map((card) => {
+            const checked = selectedAdmissions.includes(card.id);
+            return (
+              <Checkbox
+                key={card.id}
+                label={characterChoiceLabels.get(card.id) ?? card.name}
+                checked={checked}
+                disabled={admitBlocked || (!checked && selectedAdmissions.length >= 8)}
+                onChange={(_, d) =>
+                  setSelectedAdmissions((cur) =>
+                    d.checked ? [...cur, card.id] : cur.filter((id) => id !== card.id),
+                  )
+                }
+              />
+            );
+          })}
+        </div>
+        <Button
+          type="button"
+          size="small"
+          appearance={appearance}
+          disabled={admitBlocked || !selectedAdmissions.length || selectedAdmissions.length > 8}
+          onClick={() => submitAdmissionIds(selectedAdmissions)}
+        >
+          {t('admitSelectedCharacters')}
+        </Button>
+      </>
+    );
 
-        <Popover positioning="below-end">
-          <PopoverTrigger disableButtonEnhancement>
-            <Tooltip label={t('boardModes.diagnosticsBtn')}>
+  const dualHeaderExtraEnd =
+    dualTrackSupported &&
+    view &&
+    !demoReadOnly &&
+    boardMode === 'authored' &&
+    view.characters.unmappedCharacters.length > 0 ? (
+      <Popover
+        open={admitPopoverOpen}
+        onOpenChange={(_, data) => setAdmitPopoverOpen(data.open)}
+        positioning="below-end"
+      >
+        <PopoverTrigger disableButtonEnhancement>
+          <Button
+            type="button"
+            size="small"
+            appearance="subtle"
+            className="closure-character-graph__pending-admit-btn"
+            data-pending-admit-trigger="true"
+          >
+            {t('boardModes.pendingAdmit', { count: view.characters.unmappedCharacters.length })}
+          </Button>
+        </PopoverTrigger>
+        <PopoverSurface className="closure-character-graph__pending-admit-popover">
+          <div className="closure-character-graph__pending-admit-body">
+            <div className="closure-character-graph__pending-admit-title">
+              {t('admitCharacters')}
+            </div>
+            <p className="closure-character-graph__hint">{t('admitExplanation')}</p>
+            {unmappedCoreIds.length > 0 && (
               <Button
                 type="button"
                 size="small"
-                appearance="subtle"
-                icon={<FluentIcon name="info" />}
-                aria-label={t('boardModes.diagnosticsBtn')}
-              />
-            </Tooltip>
-          </PopoverTrigger>
-          <PopoverSurface className="closure-character-graph__diag-popover">
-            <div className="closure-character-graph__diag-title">
-              {t('boardModes.diagnosticsTitle')}
-            </div>
-            <dl className="closure-character-graph__facts">
-              <dt>{t('mode')}</dt>
-              <dd>{dualBoardModeLabel(boardMode)}</dd>
-              <dt>{t('timelineSlider.label')}</dt>
-              <dd>{currentTimelineLabel}</dd>
-              <dt>{t('viewState')}</dt>
-              <dd>{dualSnapshot?.latestSimTickId ?? view.bootstrap.context.sourceRevision}</dd>
-            </dl>
-          </PopoverSurface>
-        </Popover>
-      </>
+                appearance="secondary"
+                disabled={!writesReady || semanticUnresolved}
+                data-admit-all-core="true"
+                onClick={() => submitAdmissionIds(unmappedCoreIds)}
+              >
+                {t('boardModes.admitAllCore')}
+              </Button>
+            )}
+            {renderAdmissionChecklist('primary')}
+          </div>
+        </PopoverSurface>
+      </Popover>
     ) : undefined;
-  const modeControl = (
-    <Field className="closure-character-graph__field" size="small" label={t('mode')}>
+  const axisField = (
+    label: string,
+    value: string,
+    disabled: boolean,
+    placeholder: string,
+    items: Array<{ value: string; label: string }>,
+    onChange: (val: string) => void,
+  ) => (
+    <Field className="closure-character-graph__field" size="small" label={label}>
       <Select
         size="small"
-        value={mode}
-        onChange={(_, data) => {
-          if (data.value === 'authored') void load('authored');
-          else if (data.value === 'history' || data.value === 'belief')
-            void readOptions(data.value);
-        }}
+        value={value}
+        disabled={disabled}
+        onChange={(_, data) => onChange(data.value)}
       >
-        {(['authored', 'history', 'belief'] as const).map((value) => (
-          <option key={value} value={value}>
-            {t(`modes.${value}`)}
+        {placeholder && <option value="">{placeholder}</option>}
+        {items.map((item) => (
+          <option key={item.value} value={item.value}>
+            {item.label}
           </option>
         ))}
       </Select>
     </Field>
+  );
+  const modeControl = axisField(
+    t('mode'),
+    mode,
+    false,
+    '',
+    (['authored', 'history', 'belief'] as const).map((v) => ({ value: v, label: t(`modes.${v}`) })),
+    (val) => {
+      if (val === 'authored') void load('authored');
+      else if (val === 'history' || val === 'belief') void readOptions(val);
+    },
   );
   const selectionReady = Boolean(
     selection &&
@@ -1122,106 +1148,79 @@ function GraphWorkScope({
   );
   const actualStoryTimeAvailable = selection?.options.actualStoryTime.status === 'available';
   const timeAxis = actualStoryTimeAvailable ? 'time' : 'recordOrder';
+  const axisBlocked =
+    !selection?.horizonId || phase.status === 'loading' || phase.status === 'unavailable';
   const nativeControls =
     mode !== 'authored' ? (
       <>
         {modeControl}
-        <Field className="closure-character-graph__field" size="small" label={t('horizon')}>
-          <Select
-            size="small"
-            value={selection?.horizonId ?? ''}
-            disabled={!selection || phase.status === 'loading' || phase.status === 'unavailable'}
-            onChange={(_, data) => {
-              void readOptions(mode, data.value || undefined);
-            }}
-          >
-            <option value="">{t('chooseHorizon')}</option>
-            {selection?.options.horizons.map((item) => (
-              <option key={item.id} value={item.id}>
-                {t(
-                  item.boundary === 'before-episode'
-                    ? 'selectionBeforeChapter'
-                    : 'selectionThroughChapter',
-                  { ordinal: item.ordinal, chapter: item.chapterId },
-                )}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field className="closure-character-graph__field" size="small" label={t(timeAxis)}>
-          <Select
-            size="small"
-            value={selection?.timeId ?? ''}
-            disabled={
-              !selection?.horizonId || phase.status === 'loading' || phase.status === 'unavailable'
-            }
-            onChange={(_, data) => chooseMember('timeId', data.value)}
-          >
-            <option value="">
-              {t(actualStoryTimeAvailable ? 'chooseStoryTime' : 'chooseRecordOrder')}
-            </option>
-            {selection?.options.times.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.kind === 'actual-ordinal'
-                  ? t('tActualOrdinal', { point: item.point })
-                  : t(actualStoryTimeAvailable ? 'legacyRecordOrderBound' : 'recordOrderBound', {
-                      point: item.ceiling,
-                    })}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field className="closure-character-graph__field" size="small" label={t('viewpoint')}>
-          <Select
-            size="small"
-            value={selection?.viewpointId ?? ''}
-            disabled={
-              !selection?.horizonId || phase.status === 'loading' || phase.status === 'unavailable'
-            }
-            onChange={(_, data) => chooseMember('viewpointId', data.value)}
-          >
-            <option value="">{t('chooseViewpoint')}</option>
-            {selection?.options.viewpoints.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.kind === 'reader'
-                  ? t('pov.reader')
-                  : t('povCharacter', {
-                      name:
-                        view?.characters.characters.find(
-                          (character) => character.card.id === item.cardId,
-                        )?.card.name ?? item.cardId,
-                    })}
-              </option>
-            ))}
-          </Select>
-        </Field>
+        {axisField(
+          t('horizon'),
+          selection?.horizonId ?? '',
+          !selection || phase.status === 'loading' || phase.status === 'unavailable',
+          t('chooseHorizon'),
+          (selection?.options.horizons ?? []).map((item) => ({
+            value: item.id,
+            label: t(
+              item.boundary === 'before-episode'
+                ? 'selectionBeforeChapter'
+                : 'selectionThroughChapter',
+              { ordinal: item.ordinal, chapter: item.chapterId },
+            ),
+          })),
+          (val) => void readOptions(mode, val || undefined),
+        )}
+        {axisField(
+          t(timeAxis),
+          selection?.timeId ?? '',
+          axisBlocked,
+          t(actualStoryTimeAvailable ? 'chooseStoryTime' : 'chooseRecordOrder'),
+          (selection?.options.times ?? []).map((item) => ({
+            value: item.id,
+            label:
+              item.kind === 'actual-ordinal'
+                ? t('tActualOrdinal', { point: item.point })
+                : t(actualStoryTimeAvailable ? 'legacyRecordOrderBound' : 'recordOrderBound', {
+                    point: item.ceiling,
+                  }),
+          })),
+          (val) => chooseMember('timeId', val),
+        )}
+        {axisField(
+          t('viewpoint'),
+          selection?.viewpointId ?? '',
+          axisBlocked,
+          t('chooseViewpoint'),
+          (selection?.options.viewpoints ?? []).map((item) => ({
+            value: item.id,
+            label:
+              item.kind === 'reader'
+                ? t('pov.reader')
+                : t('povCharacter', {
+                    name:
+                      view?.characters.characters.find((c) => c.card.id === item.cardId)?.card
+                        .name ?? item.cardId,
+                  }),
+          })),
+          (val) => chooseMember('viewpointId', val),
+        )}
         <Button
           size="small"
           appearance="primary"
           disabled={!selectionReady}
-          onClick={() => {
-            void applySelection();
-          }}
+          onClick={() => void applySelection()}
         >
           {t('applyNativeSelection')}
         </Button>
         <Button
           size="small"
           disabled={phase.status === 'loading'}
-          onClick={() => {
-            void readOptions(mode);
-          }}
+          onClick={() => void readOptions(mode)}
         >
           {t('refreshSelectionOptions')}
         </Button>
         {view?.selection && view.bootstrap.context.mode === mode && !available && (
-          <Button
-            size="small"
-            disabled={phase.status === 'loading'}
-            onClick={() => {
-              void load();
-            }}
-          >
+          <Button size="small" disabled={phase.status === 'loading'} onClick={() => void load()}>
             {t('restoreSelectedView')}
           </Button>
         )}
@@ -1234,133 +1233,112 @@ function GraphWorkScope({
     mode !== 'authored' &&
       (selection?.options.actualStoryTime.status === 'unavailable' || unavailableAxes.length > 0),
   );
+  const statusNotice = (text: string, key?: string) => (
+    <InlineNotice
+      key={key}
+      intent="neutral"
+      compact
+      animated={false}
+      className="closure-character-graph__status"
+      role="status"
+    >
+      {text}
+    </InlineNotice>
+  );
   const nativeStatusNotes = hasNativeNotes ? (
     <>
-      {selection?.options.actualStoryTime.status === 'unavailable' && (
-        <p className="closure-character-graph__status" role="status">
-          {t('actualStoryTimeUnavailable')}
-        </p>
-      )}
-      {unavailableAxes.map((item) => (
-        <p className="closure-character-graph__status" role="status" key={item.axis}>
-          {t('selectionAxisUnavailable', {
+      {selection?.options.actualStoryTime.status === 'unavailable' &&
+        statusNotice(t('actualStoryTimeUnavailable'))}
+      {unavailableAxes.map((item) =>
+        statusNotice(
+          t('selectionAxisUnavailable', {
             axis: t(item.axis === 'time' ? timeAxis : item.axis),
             reason: item.reason,
-          })}
-        </p>
-      ))}
+          }),
+          item.axis,
+        ),
+      )}
     </>
   ) : null;
-  const unavailableReason = phase.status === 'unavailable' ? errorText(phase.reason, t) : '';
+  const isEpisodeUnavailable =
+    mode === 'authored' &&
+    phase.status === 'unavailable' &&
+    isAuthorPlanEpisodeUnavailableError(phase.reason);
+  const unavailableReason = phase.status === 'unavailable' ? errorText(phase.reason, t, rootT) : '';
+  const relationshipGraphLockBanner =
+    relationshipGraphLocked && !demoReadOnly ? (
+      <RelationshipGraphLockBanner demoReadOnly={demoReadOnly} t={t} rootT={rootT} />
+    ) : null;
+  const admissionStatusKeys: Record<string, string> = {
+    pending: 'saving',
+    unknown: 'unknownResult',
+    'not-found': 'notApplied',
+  };
+  const admissionStatusKey = admission
+    ? (admissionStatusKeys[admission.status] ?? admission.status)
+    : '';
   const admissionNotice = admission ? (
     <div className="closure-character-graph__admission-status">
-      <p className="closure-character-graph__status" role="status">
-        {t(
-          admission.status === 'pending'
-            ? 'saving'
-            : admission.status === 'unknown'
-              ? 'unknownResult'
-              : admission.status === 'not-found'
-                ? 'notApplied'
-                : admission.status,
-        )}
-      </p>
+      {statusNotice(t(admissionStatusKey))}
       {admission.status === 'unknown' && (
-        <Button
-          size="small"
-          disabled={!available}
-          onClick={() => {
-            void host.reconcileAdmission();
-          }}
-        >
+        <Button size="small" disabled={!available} onClick={() => void host.reconcileAdmission()}>
           {t('reconcile')}
         </Button>
       )}
       {admission.status === 'not-found' && (
-        <Button
-          size="small"
-          disabled={!available}
-          onClick={() => {
-            void host.retryAdmission();
-          }}
-        >
+        <Button size="small" disabled={!available} onClick={() => void host.retryAdmission()}>
           {t('retrySameOperation')}
         </Button>
       )}
     </div>
   ) : null;
-  const hasWorkspaceNotices = Boolean(
-    available &&
-      view &&
-      (nativeStatusNotes ||
-        view.layoutError ||
-        view.recoveryError ||
-        !exportPort ||
-        admissionNotice ||
-        (!dualTrackSupported &&
-          !demoReadOnly &&
-          mode === 'authored' &&
-          view.characters.unmappedCharacters.length > 0)),
+  const showLegacyAdmit = Boolean(
+    !dualTrackSupported &&
+      !demoReadOnly &&
+      mode === 'authored' &&
+      view?.characters.unmappedCharacters.length,
   );
   const workspaceNotices =
-    hasWorkspaceNotices && available && view ? (
+    available &&
+    view &&
+    (relationshipGraphLockBanner ||
+      nativeStatusNotes ||
+      view.layoutError ||
+      view.recoveryError ||
+      !exportPort ||
+      admissionNotice ||
+      showLegacyAdmit) ? (
       <div className="closure-character-graph__host-notices">
+        {relationshipGraphLockBanner}
         {nativeStatusNotes}
-        {view.layoutError && (
-          <MessageBar intent="warning">
-            <MessageBarBody>{t('layoutReadFailed')}</MessageBarBody>
-          </MessageBar>
-        )}
+        {view.layoutError && <AlertBanner intent="warning">{t('layoutReadFailed')}</AlertBanner>}
         {view.recoveryError && (
-          <MessageBar intent="warning">
-            <MessageBarBody>{t('recoveryUnavailable')}</MessageBarBody>
-          </MessageBar>
+          <AlertBanner intent="warning">{t('recoveryUnavailable')}</AlertBanner>
         )}
         {!exportPort && <p className="closure-character-graph__status">{t('exportUnavailable')}</p>}
         {admissionNotice}
-        {!dualTrackSupported &&
-          !demoReadOnly &&
-          mode === 'authored' &&
-          view.characters.unmappedCharacters.length > 0 && (
-            <PanelSection title={t('admitCharacters')} defaultOpen>
-              <p className="closure-character-graph__hint">{t('admitExplanation')}</p>
-              <div className="closure-character-graph__admissions">
-                {view.characters.unmappedCharacters.map((card) => (
-                  <Checkbox
-                    key={card.id}
-                    label={characterChoiceLabels.get(card.id) ?? card.name}
-                    checked={selectedAdmissions.includes(card.id)}
-                    disabled={
-                      !writesReady ||
-                      semanticUnresolved ||
-                      (!selectedAdmissions.includes(card.id) && selectedAdmissions.length >= 8)
-                    }
-                    onChange={(_, data) =>
-                      setSelectedAdmissions((current) =>
-                        data.checked
-                          ? [...current, card.id]
-                          : current.filter((id) => id !== card.id),
-                      )
-                    }
-                  />
-                ))}
-              </div>
-              <Button
-                size="small"
-                disabled={
-                  !writesReady ||
-                  semanticUnresolved ||
-                  !selectedAdmissions.length ||
-                  selectedAdmissions.length > 8
-                }
-                onClick={() => submitAdmissionIds(selectedAdmissions)}
-              >
-                {t('admitSelectedCharacters')}
-              </Button>
-            </PanelSection>
-          )}
+        {showLegacyAdmit && (
+          <PanelSection title={t('admitCharacters')} defaultOpen>
+            <p className="closure-character-graph__hint">{t('admitExplanation')}</p>
+            {renderAdmissionChecklist()}
+          </PanelSection>
+        )}
       </div>
     ) : undefined;
+  const emptyGuide = isEpisodeUnavailable ? (
+    <PanelEmpty
+      title={t('needOutlineEpisode')}
+      decorated={false}
+      primaryAction={{ label: openOutlineLabel, onClick: () => setActivePage('outline') }}
+    />
+  ) : (
+    <PanelError
+      title={t('title')}
+      message={<span>{unavailableReason}</span>}
+      onRetry={mode === 'authored' ? () => void load() : undefined}
+      retryLabel={t('retry')}
+    />
+  );
   return (
     <div className="closure-character-graph-host" data-tour-target="tour-character-graph">
       {!available && (
@@ -1374,9 +1352,7 @@ function GraphWorkScope({
                 label: t('refresh'),
                 icon: <FluentIcon name="refresh" />,
                 disabled: phase.status === 'loading',
-                onClick: () => {
-                  void load();
-                },
+                onClick: () => void load(),
               },
             ]}
           />
@@ -1384,37 +1360,37 @@ function GraphWorkScope({
             {dualBoardControls ?? nativeControls ?? modeControl}
           </PanelToolbar>
           <PanelBody stateKey={phase.status}>
+            {relationshipGraphLockBanner}
             {nativeStatusNotes}
             {admissionNotice}
             {phase.status === 'loading' ? (
               <PanelLoading label={t('loading')} />
             ) : phase.status === 'choosing' ? (
-              <p className="closure-character-graph__status" role="status">
-                {t(
+              statusNotice(
+                t(
                   actualStoryTimeAvailable
                     ? 'nativeActualSelectionRequired'
                     : 'nativeSelectionRequired',
-                )}
-              </p>
+                ),
+              )
             ) : (
-              <PanelError
-                title={t('title')}
-                message={<span>{unavailableReason}</span>}
-                onRetry={mode === 'authored' ? () => void load() : undefined}
-                retryLabel={t('retry')}
-              />
+              emptyGuide
             )}
           </PanelBody>
         </PanelShell>
       )}
-      {view && options && (
+      {panelView && options && (
         <CharacterGraphPanel
           suspended={!available}
+          isActive={isActive}
           demoReadOnly={demoReadOnly}
           mediaProjectPath={host.projectPath}
-          context={view.bootstrap.context}
+          context={panelView.bootstrap.context}
           options={options}
-          contextControls={dualBoardControls ?? nativeControls}
+          lensControl={dualBoardModeControl}
+          contextControls={dualBoardExtras ?? nativeControls}
+          timelineBar={dualTimelineBar}
+          hasTimelineControl={Boolean(dualTimelineBar)}
           headerExtraEnd={dualHeaderExtraEnd}
           workspaceNotices={workspaceNotices}
           dualTrackActive={dualActive}
@@ -1431,27 +1407,21 @@ function GraphWorkScope({
           resolveEpisodeLabel={resolveEpisodeLabel}
           onOverrideActorClock={handleOverrideActorClock}
           onOpenActorCardDirect={handleOpenActorCardDirect}
-          characterChoices={view.characters}
+          characterChoices={panelView.characters}
           initialFocusNodeId={resolvedFocusNodeId}
           focusNodeId={resolvedFocusNodeId}
           focusCardId={focusState.cardId}
           onFocusChange={handleFocusChange}
-          producer={view.producer}
-          commands={writesReady && !demoReadOnly ? view.commands : undefined}
+          producer={panelView.producer}
+          commands={writesReady && !demoReadOnly ? view?.commands : undefined}
           navigation={host.navigation}
           exportPort={exportPort}
-          layout={view.layout}
+          layout={view?.layout}
           themeKey={themeKey}
           t={t}
           newOperationId={newId}
           onContextChange={changeContext}
-          onRefreshContext={async () => {
-            if (dualActive) {
-              setDualReload((n) => n + 1);
-            } else {
-              await load();
-            }
-          }}
+          onRefreshContext={async () => (dualActive ? setDualReload((n) => n + 1) : await load())}
           onRefreshLayout={() =>
             host.read(loadAbort.current!.signal, (requestId) =>
               host.api.readCharacterGraphLayout({ projectId: host.projectId, requestId }),

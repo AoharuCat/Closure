@@ -10,6 +10,7 @@ import {
 } from '../../shared/components/settings/SettingsCard';
 import { refValue, staleOption, type RolesT } from './rolesModel';
 import type { RolesSave } from './useRolesSave';
+import { FieldError } from '../../shared/components/feedback';
 
 /**
  * 「多模型讨论（模型池）」组（W9 design §14.3；9.8 创作模式 W1 的新外观）。池 = 议会多模型
@@ -218,12 +219,12 @@ export function RolesPoolGroup({
               isRenaming && renameError ? (
                 <>
                   <span>{t('modelRoles.poolMemberCount', { n: members.length })}</span>
-                  <span
+                  <FieldError
                     className="model-roles-pool-rename-error model-task-slot-meta is-invalid"
                     role="alert"
                   >
                     {renameError}
-                  </span>
+                  </FieldError>
                 </>
               ) : (
                 t('modelRoles.poolMemberCount', { n: members.length })
@@ -386,9 +387,9 @@ export function RolesPoolGroup({
         }
       >
         {nameError ? (
-          <p className="model-task-slot-meta is-invalid" role="alert">
+          <FieldError className="model-task-slot-meta is-invalid" role="alert">
             {nameError}
-          </p>
+          </FieldError>
         ) : null}
       </SettingsCard>
     </SettingsGroup>

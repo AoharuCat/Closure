@@ -34,22 +34,22 @@ import type {
   StyleSamplesListResult,
   UndoEntityRenameIpcResult,
   UpsertForeshadowIpcResult,
-  VolumeRetrospectiveRecordDto,
   ZeroLlmRecallPreviewIpcResult,
 } from '@closure/shared-contracts';
-import { openManagedSqliteDatabase } from '../main/db/index';
+import { openManagedSqliteDatabase } from '@closure/storage-engine/db';
 import {
   closeProjectSqliteDatabase,
   openProjectSqliteDatabase,
   PROJECT_SQLITE_TABLE_NAMES,
   resolveProjectSqlitePath,
-} from '../main/db/projectDatabase';
+} from '@closure/storage-engine/db/projectDatabase';
 import {
   KNOWN_GLOBAL_SQLITE_TABLES,
   PROJECT_SCOPED_SQLITE_TABLES,
-} from '../main/db/projectScopedTables';
-import { upsertChapterArchiveByAuthor } from '../main/db/projectLedgerEvents';
-import { recordPovKnowledgeEvent } from '../main/db/projectLedgerPovAudit';
+} from '@closure/storage-engine/db/projectScopedTables';
+import { upsertChapterArchiveByAuthor } from '@closure/storage-engine/db/projectLedgerEvents';
+import { recordPovKnowledgeEvent } from '@closure/storage-engine/db/projectLedgerPovAudit';
+import { buildVolumeRetrospective as buildVolumeRetrospectiveDb } from '../main/foreshadow/volumeRetrospectiveEngine';
 import {
   COCREATION_WRITE_CHANNEL_POLICIES,
   registerCocreationKernelIpc,
@@ -76,9 +76,9 @@ import { GUARDED_IPC_SANDBOX_READONLY_ERROR } from '../main/security/guardedIpc'
 import {
   SecurityMiddlewareError,
   type SessionPermissionMode,
-} from '../main/security/securityAndScopeMiddleware';
-import { assertNoSecretLeakInDto } from '../main/security/strictSecretVault';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+} from '@closure/shell-core/security/securityAndScopeMiddleware';
+import { assertNoSecretLeakInDto } from '@closure/shell-core/security/strictSecretVault';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 
 type IpcHandler = (event: IpcMainInvokeEvent, ...args: unknown[]) => Promise<unknown> | unknown;
 
@@ -248,9 +248,9 @@ describe('W3B Co-Creation Kernel Guarded IPC End-to-End & R1 Security Hardening'
     }
   });
 
-  it('registers all 22 W3B/P1M2 channels and accounts for all 17 project.sqlite v2 tables in PROJECT_SCOPED_SQLITE_TABLES', () => {
+  it('registers all 19 W3B/P1M2 channels and accounts for all 17 project.sqlite v2 tables in PROJECT_SCOPED_SQLITE_TABLES', () => {
     const { fakeIpc } = setupHarness();
-    expect(fakeIpc.handlers.size).toBe(22);
+    expect(fakeIpc.handlers.size).toBe(19);
 
     const scoped = new Set<string>(PROJECT_SCOPED_SQLITE_TABLES.map((t) => t.table));
     const globalSet = new Set<string>(KNOWN_GLOBAL_SQLITE_TABLES);
@@ -643,20 +643,16 @@ describe('W3B Co-Creation Kernel Guarded IPC End-to-End & R1 Security Hardening'
       status: 'confirmed',
     });
 
-    const retro = await fakeIpc.invoke<VolumeRetrospectiveRecordDto>(
-      'cocreation:volume-retrospective-build',
-      ev,
-      {
-        projectPath,
-        projectId,
-        volumeId: 'vol-1',
-        volumeIndex: 1,
-        volumeTitle: '第一卷·雾都序幕',
-        startChapterOrder: 1,
-        endChapterOrder: 5,
-        chapterOrder: ['ch01'],
-      },
-    );
+    const retro = buildVolumeRetrospectiveDb(db, {
+      projectId,
+      volumeId: 'vol-1',
+      volumeIndex: 1,
+      volumeTitle: '第一卷·雾都序幕',
+      startChapterOrder: 1,
+      endChapterOrder: 5,
+      chapterOrder: ['ch01'],
+      ratingScope: 'general',
+    });
     expect(retro.handoffPrompt).toContain('第一卷·雾都序幕');
 
     const opening = await fakeIpc.invoke<NextVolumeOpeningContextDto | null>(
@@ -1069,11 +1065,11 @@ describe('W3B Co-Creation Kernel Guarded IPC End-to-End & R1 Security Hardening'
     });
     const ev = makeMainFrameEvent();
 
-    // Policy map covers all 11 non-read channels (9 A author-direct-gui + 1 B turn-reverse-undo + 1 D diagnostic-cache-clear).
-    expect(Object.keys(COCREATION_WRITE_CHANNEL_POLICIES)).toHaveLength(11);
+    // Policy map covers all 9 non-read channels (7 A author-direct-gui + 1 B turn-reverse-undo + 1 D diagnostic-cache-clear).
+    expect(Object.keys(COCREATION_WRITE_CHANNEL_POLICIES)).toHaveLength(9);
     expect(
       Object.values(COCREATION_WRITE_CHANNEL_POLICIES).filter((k) => k === 'author-direct-gui'),
-    ).toHaveLength(9);
+    ).toHaveLength(7);
     expect(COCREATION_WRITE_CHANNEL_POLICIES['cocreation:final-context-snapshots-clear']).toBe(
       'diagnostic-cache-clear',
     );
@@ -1120,22 +1116,6 @@ describe('W3B Co-Creation Kernel Guarded IPC End-to-End & R1 Security Hardening'
       },
     );
     expect(foreshadow.record.title).toBe('钟表匠遗嘱');
-    expect(auditLog.at(-1)?.auditSource).toBe('author-direct-gui');
-
-    const retro = await fakeIpc.invoke<VolumeRetrospectiveRecordDto>(
-      'cocreation:volume-retrospective-build',
-      ev,
-      {
-        projectPath: projectA,
-        volumeId: 'vol-w4',
-        volumeIndex: 1,
-        volumeTitle: '第一卷',
-        startChapterOrder: 1,
-        endChapterOrder: 3,
-        chapterOrder: ['ch01'],
-      },
-    );
-    expect(retro.volumeId).toBe('vol-w4');
     expect(auditLog.at(-1)?.auditSource).toBe('author-direct-gui');
 
     const drawSession = await fakeIpc.invoke<DrawVariantsSessionDto>(
@@ -1393,21 +1373,17 @@ describe('W3B Co-Creation Kernel Guarded IPC End-to-End & R1 Security Hardening'
 
     // #2 P0: on adult_native_r18, explicit ratingScope='general' persists as 'general' (visible after switching to all_ages!).
     writeBookProfile(projectPath, 'adult_native_r18');
-    const generalRetro = await fakeIpc.invoke<VolumeRetrospectiveRecordDto>(
-      'cocreation:volume-retrospective-build',
-      ev,
-      {
-        projectPath,
-        projectId,
-        volumeId: 'vol-gen-1',
-        volumeIndex: 1,
-        volumeTitle: '全龄可继承第一卷',
-        startChapterOrder: 1,
-        endChapterOrder: 3,
-        chapterOrder: ['ch01'],
-        ratingScope: 'general',
-      },
-    );
+    const retroDb = openProjectSqliteDatabase(projectPath);
+    const generalRetro = buildVolumeRetrospectiveDb(retroDb, {
+      projectId,
+      volumeId: 'vol-gen-1',
+      volumeIndex: 1,
+      volumeTitle: '全龄可继承第一卷',
+      startChapterOrder: 1,
+      endChapterOrder: 3,
+      chapterOrder: ['ch01'],
+      ratingScope: 'general',
+    });
     expect(generalRetro.ratingScope).toBe('general');
     writeBookProfile(projectPath, 'public_serialized');
     const publicOpening = await fakeIpc.invoke<NextVolumeOpeningContextDto | null>(
@@ -1679,7 +1655,7 @@ describe('W3B Co-Creation Kernel Guarded IPC End-to-End & R1 Security Hardening'
 
   it('P1R1-#9: entity rename execute/undo and turn reverse undo invalidate parsed project cache and emit notifyUI events', async () => {
     const projectPath = createTempProject('closure-p1r1-notify-');
-    const { subscribeToolEventsInternal } = await import('../main/ipc/toolNotify');
+    const { subscribeToolEventsInternal } = await import('@closure/shell-core/core/toolNotify');
     const { createEmptyProjectDocument, loadProject, saveProject } = await import('../main/sync');
 
     const doc = createEmptyProjectDocument('测试作品', 'novel') as any;

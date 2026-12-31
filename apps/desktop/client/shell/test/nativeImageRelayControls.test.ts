@@ -35,21 +35,21 @@ vi.mock('electron', () => ({
     decryptString: vi.fn(),
   },
 }));
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() }),
 }));
 vi.mock('../main/ipc/toolExecution', () => ({ handleToolExecute: vi.fn() }));
-vi.mock('../main/ipc/configIpc', async (original) => ({
-  ...(await original<typeof import('../main/ipc/configIpc')>()),
+vi.mock('@closure/shell-core/config/modelConfigReaders', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@closure/shell-core/config/modelConfigReaders')>()),
   readModelConfigFromDisk: readConfig,
 }));
-vi.mock('../main/research/visionAnalysis', async (original) => ({
-  ...(await original<typeof import('../main/research/visionAnalysis')>()),
+vi.mock('@closure/media-research/research/visionAnalysis', async (original) => ({
+  ...(await original<typeof import('@closure/media-research/research/visionAnalysis')>()),
   prepareVisionImage: prepareImage,
 }));
 // Inject the current Pi physical carrier; the retired protocol facade is not the HTTP executor.
-vi.mock('../main/runtime/piDurable/piTextCarrier', async (original) => ({
-  ...(await original<typeof import('../main/runtime/piDurable/piTextCarrier')>()),
+vi.mock('@closure/pi-runtime-host/runtime/piDurable/piTextCarrier', async (original) => ({
+  ...(await original<typeof import('@closure/pi-runtime-host/runtime/piDurable/piTextCarrier')>()),
   generatePiTextAttempt: physical,
 }));
 // The registered attachment, real gateway fallback loop, host and SQLite admission remain installed.
@@ -59,15 +59,16 @@ vi.mock('@closure/model-protocols', async (original) => ({
   generateTextStream: physical,
 }));
 
-import { getAgentRuntime, registerAgentIpc } from '../main/ipc/agentIpc';
+import { getAgentRuntime } from '../main/ipc/agentIpc/runLeaseRegistry';
+import { registerAgentIpc } from '../main/ipc/agentIpc';
 import {
   __clearImageRelayCacheForTest,
   __getAgentImagePartsCoreForTest,
   installAgentImagePartsCore,
 } from '../main/ipc/agentImageParts';
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
-import { ensureProject } from '../main/db/projectRepository';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
 import {
   closeDialogueHostsForProject,
   nativeDialoguePorts,

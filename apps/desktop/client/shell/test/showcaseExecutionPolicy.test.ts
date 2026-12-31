@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   SHOWCASE_SANDBOX_SUBDIR,
   isShowcaseSandboxTarget,
-} from '../main/ipc/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 
 describe('showcaseExecutionPolicy platform case-sensitivity', () => {
   const origPlatform = Object.getOwnPropertyDescriptor(process, 'platform');

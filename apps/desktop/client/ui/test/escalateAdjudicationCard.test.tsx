@@ -15,7 +15,13 @@ import { act, cleanup, screen, render } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EscalateAdjudicationCard } from '../src/features/writing/EscalateAdjudicationCard';
+import { ArtifactCard, isInternalJsonPathQuote } from '../src/features/writing/ChainArtifactCard';
 import { useAppStore } from '../src/shared/store/appStore';
+import {
+  applyChainNodeDone,
+  CHAIN_RUN_SENTINEL_NODE_ID,
+} from '../src/shared/store/chainStreamBuffer';
+import { useChapterReviewStore } from '../src/shared/store/chapterReviewStore';
 import type { EscalateFindingsEntry } from '../src/shared/store/chainTimeline';
 
 const ENTRY: EscalateFindingsEntry = {
@@ -44,18 +50,24 @@ const ENTRY: EscalateFindingsEntry = {
 
 /** null = 无条目（键缺席形态）；缺省 = ENTRY。显式传 null 勿传 undefined（默认参陷阱）。 */
 function seed(entry: EscalateFindingsEntry | null = ENTRY) {
+  const reviewAcceptFinal = vi.fn().mockResolvedValue(undefined);
+  const reviewRedo = vi.fn().mockResolvedValue(undefined);
+  const reviewAbort = vi.fn().mockResolvedValue(undefined);
   useAppStore.setState({
     resolvedLocale: 'en-US',
     escalateFindingsBySession: entry ? { 'sess-esc': entry } : {},
+    chainRunBySession: {},
+  } as any);
+  useChapterReviewStore.setState({
     reviewResumingBySession: {},
-    reviewAcceptFinal: vi.fn().mockResolvedValue(undefined),
-    reviewRedo: vi.fn().mockResolvedValue(undefined),
-    reviewAbort: vi.fn().mockResolvedValue(undefined),
+    reviewAcceptFinal,
+    reviewRedo,
+    reviewAbort,
   } as any);
 }
 
 const getActions = () =>
-  useAppStore.getState() as unknown as {
+  useChapterReviewStore.getState() as unknown as {
     reviewAcceptFinal: ReturnType<typeof vi.fn>;
     reviewRedo: ReturnType<typeof vi.fn>;
     reviewAbort: ReturnType<typeof vi.fn>;
@@ -174,10 +186,200 @@ describe('EscalateAdjudicationCard — 渲染 + 路由（D-d）', () => {
 
     // 在途：勾选钮 + 提交 + 放弃全禁用。
     act(() => {
-      useAppStore.setState({ reviewResumingBySession: { 'sess-esc': true } } as any);
+      useChapterReviewStore.setState({ reviewResumingBySession: { 'sess-esc': true } } as any);
     });
     expect(pickBtn(0, 'accept')).toBeDisabled();
     expect(screen.getByRole('button', { name: /Submit picks/ })).toBeDisabled();
     expect(screen.getByRole('button', { name: /Abort chapter/ })).toBeDisabled();
+  });
+
+  it('plan-review 本地化徽标/路由/维度并将 grounding 收入折叠明细，且终态 run 不渲染僵尸卡片', () => {
+    const planEntry: EscalateFindingsEntry = {
+      source: 'plan-review',
+      runId: 'run-plan-1',
+      route: 'escalate',
+      chapterId: 'ch_001',
+      items: [
+        {
+          dimension: 'info-gap-control',
+          severity: 'soft',
+          grounding: 'chapterBrief.manipulationDirectives[0..1]',
+          note: '线索揭示过早',
+        },
+      ],
+      at: 2,
+    };
+    useAppStore.setState({
+      resolvedLocale: 'zh-CN',
+      escalateFindingsBySession: { 'sess-esc': planEntry },
+      chainRunBySession: {
+        'sess-esc': { sessionId: 'sess-esc', runId: 'run-plan-1', status: 'paused' },
+      },
+    } as any);
+    const { container, rerender } = render(<EscalateAdjudicationCard sessionId="sess-esc" />);
+    expect(container.querySelector('.writing-escalate-tag')?.textContent).toBe('需作者拍板');
+    expect(screen.getByText('信息差控制')).toBeTruthy();
+    expect(screen.getByText(/审阅升级/)).toBeTruthy();
+    expect(container.querySelector('.writing-escalate-grounding')).toBeTruthy();
+    expect(container.querySelector('.writing-escalate-grounding-summary')?.textContent).toContain(
+      '查看参考定位',
+    );
+    expect(container.querySelector('.writing-escalate-loc')).toBeNull();
+
+    act(() => {
+      useAppStore.setState({
+        chainRunBySession: {
+          'sess-esc': { sessionId: 'sess-esc', runId: 'run-plan-1', status: 'completed' },
+        },
+      } as any);
+    });
+    rerender(<EscalateAdjudicationCard sessionId="sess-esc" />);
+    expect(container.querySelector('.writing-escalate')).toBeNull();
+  });
+
+  it('plan-review 全部 6 个 canonical 维度均正常本地化，不泄露原始英文键', () => {
+    const canonicalDimensions = [
+      'drama-quality',
+      'book-fit',
+      'pacing',
+      'info-gap-control',
+      'writability',
+      'red-line',
+    ] as const;
+    const planEntry: EscalateFindingsEntry = {
+      source: 'plan-review',
+      runId: 'run-plan-all-dims',
+      route: 'escalate',
+      chapterId: 'ch_001',
+      items: canonicalDimensions.map((dimension, i) => ({
+        dimension,
+        severity: dimension === 'red-line' || dimension === 'writability' ? 'hard' : 'soft',
+        grounding: `brief.ref[${i}]`,
+        note: `note-${i}`,
+      })),
+      at: 3,
+    };
+
+    for (const locale of ['zh-CN', 'en-US'] as const) {
+      useAppStore.setState({
+        resolvedLocale: locale,
+        escalateFindingsBySession: { 'sess-esc': planEntry },
+        chainRunBySession: {
+          'sess-esc': { sessionId: 'sess-esc', runId: 'run-plan-all-dims', status: 'paused' },
+        },
+      } as any);
+      const { container, unmount } = render(<EscalateAdjudicationCard sessionId="sess-esc" />);
+      const renderedDims = [...container.querySelectorAll('.writing-escalate-note b')].map(
+        (el) => el.textContent?.trim() ?? '',
+      );
+      expect(renderedDims).toHaveLength(canonicalDimensions.length);
+      canonicalDimensions.forEach((rawDim, idx) => {
+        expect(renderedDims[idx]).toBeTruthy();
+        expect(renderedDims[idx]).not.toBe(rawDim);
+        expect(renderedDims[idx]).not.toContain('writing.review.planEscalate.dimensions');
+      });
+      unmount();
+    }
+  });
+
+  it('哨兵 aborted 终帧清除 escalateFindingsBySession[sid]，防止其他消费者读到过期裁决', () => {
+    useAppStore.setState({
+      escalateFindingsBySession: { 'sess-esc': ENTRY },
+      chainRunBySession: {
+        'sess-esc': {
+          sessionId: 'sess-esc',
+          runId: 'run-reader-shown',
+          status: 'paused',
+          completedNodes: [],
+          nodeOutputs: {},
+          streaming: false,
+          updatedAt: 1,
+        },
+      },
+    } as any);
+
+    applyChainNodeDone(useAppStore, 'sess-esc', {
+      runId: 'run-reader-shown',
+      nodeId: CHAIN_RUN_SENTINEL_NODE_ID,
+      status: 'aborted',
+    });
+
+    expect(useAppStore.getState().escalateFindingsBySession['sess-esc']).toBeUndefined();
+    expect(useAppStore.getState().chainRunBySession['sess-esc']?.status).toBe('aborted');
+  });
+
+  it('ArtifactCard localizes verdict/dimension tokens and folds internal JSON path quotes', () => {
+    expect(isInternalJsonPathQuote('chapterBrief.characterProgressions[1]')).toBe(true);
+    expect(isInternalJsonPathQuote('episodes[2].beats[0]')).toBe(true);
+    expect(isInternalJsonPathQuote('林晚秋的手指搭在铜钥匙上，停了半秒。')).toBe(false);
+    expect(isInternalJsonPathQuote('She paused. Then she turned the key.')).toBe(false);
+
+    useAppStore.setState({ resolvedLocale: 'zh-CN' } as any);
+    const { container } = render(
+      <ArtifactCard
+        summary={{
+          kind: 'findings',
+          verdict: 'escalate',
+          summary: '规划审核发现冲突',
+          findings: [
+            {
+              label: 'red-line',
+              severity: 'hard',
+              quote: 'chapterBrief.characterProgressions[1]',
+              note: '越界提前揭晓身份',
+            },
+            {
+              label: 'info-gap-control',
+              severity: 'soft',
+              quote: '林晚秋的手指搭在铜钥匙上，停了半秒。',
+              note: '线索揭示过早',
+            },
+          ],
+          total: 2,
+        }}
+      />,
+    );
+    const text = container.textContent ?? '';
+    expect(container.querySelector('.writing-artifact-verdict')?.textContent).toBe('审阅升级');
+    expect(text).toContain('红线约束');
+    expect(text).toContain('信息差控制');
+    expect(text).not.toMatch(/\bescalate\b|\bred-line\b|\binfo-gap-control\b/);
+    expect(text).not.toContain('「chapterBrief.characterProgressions[1]」');
+    expect(text).not.toContain('chapterBrief.characterProgressions[1]');
+    expect(text).toContain('查看参考定位');
+    expect(text).toContain('「林晚秋的手指搭在铜钥匙上，停了半秒。」');
+  });
+
+  it('ArtifactCard sanitizes summary and finding notes from internal field names, entity IDs, and tool calls', () => {
+    useAppStore.setState({ resolvedLocale: 'zh-CN' } as any);
+    const { container } = render(
+      <ArtifactCard
+        summary={{
+          kind: 'findings',
+          verdict: 'escalate',
+          summary: '【作者已放行冲突】plotPoints[0] 与 timeHorizon 冲突，请核查 rule-ash-index',
+          findings: [
+            {
+              label: 'info-gap-control',
+              severity: 'hard',
+              quote: 'chapterBrief.mustHide',
+              note: 'mustHide 与 readerKnows 在 manipulationDirectives[0] 矛盾，涉 assetRefs（调用 recall_story(mode="entries")），详见 read_chapters',
+            },
+          ],
+          total: 1,
+        }}
+      />,
+    );
+    const text = container.textContent ?? '';
+    expect(text).toContain('第1个情节点');
+    expect(text).toContain('时间范围');
+    expect(text).toContain('相关规则设定');
+    expect(text).toContain('本章暂不揭露项');
+    expect(text).toContain('读者已知信息');
+    expect(text).toContain('第1条人物手法提示');
+    expect(text).toContain('关联设定');
+    expect(text).not.toMatch(
+      /【作者已放行冲突】|plotPoints\[0\]|timeHorizon|rule-ash-index|mustHide|readerKnows|manipulationDirectives\[0\]|assetRefs|recall_story|read_chapters/,
+    );
   });
 });

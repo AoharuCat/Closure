@@ -1,4 +1,4 @@
-import { Button, MessageBar, MessageBarBody } from '../../shared/components/fluent';
+import { Button } from '../../shared/components/fluent';
 import type {
   RerankerResourceAction,
   RerankerResourceSnapshot,
@@ -7,6 +7,7 @@ import type {
 import { LocalModelCard, type LocalModelStatusTone } from './LocalModelCard';
 import { LocalModelProgressBox, formatTransferBytes } from './LocalModelProgressBox';
 import { formatRerankerErrorCode } from './localModelErrorFormat';
+import { AlertBanner } from '../../shared/components/feedback';
 
 export { formatRerankerErrorCode };
 
@@ -202,14 +203,13 @@ export function RerankerResourceCard({
   const alertSlot = hasAlerts ? (
     <>
       {showTopError ? (
-        <MessageBar intent="error" layout="multiline">
-          <MessageBarBody>{formatRerankerErrorCode(t, topError)}</MessageBarBody>
-        </MessageBar>
+        <AlertBanner intent="error">
+{formatRerankerErrorCode(t, topError)}
+</AlertBanner>
       ) : null}
       {showRuntimeAlert ? (
-        <MessageBar intent="warning" layout="multiline">
-          <MessageBarBody>
-            {t(
+        <AlertBanner intent="warning">
+{t(
               snapshot.runtimeAvailable === false
                 ? 'rerankerResource.runtimeUnavailable'
                 : 'rerankerResource.runtimeUnknown',
@@ -219,13 +219,12 @@ export function RerankerResourceCard({
                 {formatRerankerErrorCode(t, snapshot.runtimeReason)}
               </p>
             ) : null}
-          </MessageBarBody>
-        </MessageBar>
+</AlertBanner>
       ) : null}
       {showStateError ? (
-        <MessageBar intent="error" layout="multiline">
-          <MessageBarBody>{formatRerankerErrorCode(t, snapshot.error)}</MessageBarBody>
-        </MessageBar>
+        <AlertBanner intent="error">
+{formatRerankerErrorCode(t, snapshot.error)}
+</AlertBanner>
       ) : null}
     </>
   ) : null;

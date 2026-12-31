@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Message } from '@earendil-works/pi-ai';
 import type { EntryRecord } from '@earendil-works/pi-durable';
-import { estimatePreparedContextUsage } from '../../main/runtime/piDurable/preparedContextUsage';
-import { classifyNativeToolErrorSuffix } from '../../main/runtime/piDurable/toolErrorRounds';
+import { estimatePreparedContextUsage } from '@closure/pi-runtime-host/runtime/piDurable/preparedContextUsage';
+import { classifyNativeToolErrorSuffix } from '@closure/pi-runtime-host/runtime/piDurable/toolErrorRounds';
 
 describe('prepared native request estimate', () => {
   it('estimates actual request content without treating past or partial usage as a measurement', () => {
@@ -69,7 +69,10 @@ describe('prepared native request estimate', () => {
   });
 });
 
-function suffix(errors: boolean[][]) {
+function suffix(
+  errors: boolean[][],
+  callIdFor?: (roundIndex: number, callIndex: number) => string,
+) {
   const inputId = 10;
   const entries: Array<Record<string, unknown>> = [
     {
@@ -103,7 +106,7 @@ function suffix(errors: boolean[][]) {
     });
     const calls = round.map((_, callIndex) => ({
       type: 'toolCall',
-      id: `call-${roundIndex}-${callIndex}`,
+      id: callIdFor?.(roundIndex, callIndex) ?? `call-${roundIndex}-${callIndex}`,
       name: 'lookup',
       arguments: {},
     }));
@@ -313,5 +316,47 @@ describe('exact committed native all-error suffix', () => {
       model: [{ role: 'assistant', content: [], stopReason: 'error', timestamp: 3 }],
     } as unknown as EntryRecord);
     expect(classifyNativeToolErrorSuffix(input)).toEqual({ kind: 'stop', consecutive: 3 });
+  });
+
+  it('BUG-P1-35: groups same-epoch parallel ACP tool calls into one logical round and still stops on 3 separate failing epochs', () => {
+    // 5 parallel calls in epoch:0 (2 ok + 3 failed) must NOT trip consecutive >= 3
+    const mixedEpoch = suffix(
+      [[false], [false], [true], [true], [true]],
+      (r) => `request-A:epoch:0:acp:tool:${r + 1}`,
+    );
+    expect(classifyNativeToolErrorSuffix(mixedEpoch)).toEqual({
+      kind: 'continue',
+      consecutive: 0,
+    });
+
+    // 5 parallel calls in epoch:0 ALL failed count as 1 failed round, not 5
+    const allFailedSingleEpoch = suffix(
+      [[true], [true], [true], [true], [true]],
+      (r) => `request-A:epoch:0:acp:tool:${r + 1}`,
+    );
+    expect(classifyNativeToolErrorSuffix(allFailedSingleEpoch)).toEqual({
+      kind: 'continue',
+      consecutive: 1,
+    });
+
+    // 3 genuinely separate epochs (epoch:0, epoch:1, epoch:2) all failing MUST trip stop fail-closed
+    const threeSeparateEpochs = suffix(
+      [[true], [true], [true], [true], [true]],
+      (r) => `request-A:epoch:${r < 2 ? 0 : r < 4 ? 1 : 2}:acp:tool:${r + 1}`,
+    );
+    expect(classifyNativeToolErrorSuffix(threeSeparateEpochs)).toEqual({
+      kind: 'stop',
+      consecutive: 3,
+    });
+
+    // Mixed epoch:1 (1 ok + 1 err) resets suffix before failing epoch:2
+    const resetAcrossEpochs = suffix(
+      [[true], [false], [true], [true]],
+      (r) => `request-A:epoch:${r === 0 ? 0 : r <= 2 ? 1 : 2}:acp:tool:${r + 1}`,
+    );
+    expect(classifyNativeToolErrorSuffix(resetAcrossEpochs)).toEqual({
+      kind: 'continue',
+      consecutive: 1,
+    });
   });
 });

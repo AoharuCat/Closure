@@ -61,21 +61,21 @@ vi.mock('../main/db/closureIndexer', () => ({ reindexAll }));
 vi.mock('../main/db/closureCraftIndexer', () => ({ reindexAllCraft }));
 vi.mock('../main/db/assetCardsIndexer', () => ({ reindexAssetCards }));
 vi.mock('../main/db/settingMdIndexer', () => ({ reindexAllSettingMd }));
-vi.mock('../main/db/projectRepository', () => ({ getProjectById, getProject }));
-vi.mock('../main/db/index', () => ({ getDb }));
-vi.mock('../main/logger', () => ({ getLogger: () => ({ warn, info }) }));
+vi.mock('@closure/storage-engine/db/projectRepository', () => ({ getProjectById, getProject }));
+vi.mock('@closure/storage-engine/db', () => ({ getDb }));
+vi.mock('@closure/shell-core/logger', () => ({ getLogger: () => ({ warn, info }) }));
 
 import type { SearchConfig } from '@closure/shared-contracts';
-import { SsrfBlockedError } from '../main/research/netGuard';
-import { ResearchNetworkError } from '../main/research/netFetch';
+import { SsrfBlockedError } from '@closure/shell-core/research/netGuard';
+import { ResearchNetworkError } from '@closure/media-research/research/netFetch';
 import {
   SearchBoostPageError,
   createSearchBoostPageCache,
-} from '../main/research/searchBoostPageService';
+} from '@closure/media-research/research/searchBoostPageService';
 import type {
   CaptureRenderedPageOptions,
   RenderCaptureOutcome,
-} from '../main/research/renderCapture';
+} from '@closure/media-research/research/renderCapture';
 import {
   WEB_FETCH_DEFAULT_MAX_CHARS,
   WEB_FETCH_MAX_CHARS_LIMIT,

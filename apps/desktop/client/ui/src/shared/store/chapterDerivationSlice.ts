@@ -19,6 +19,7 @@ import {
 } from './projectRunBusy';
 import { translate } from '../i18n/useI18n';
 import type { ActivePage } from './types';
+import { getDesktopBridge, getDesktopNamespace, hasDesktopMethod } from '../api/callDesktop';
 
 /** 2A Layer 2: per-chapter leave-prompt cooldown window (10 minutes). */
 export const STALE_LEAVE_PROMPT_COOLDOWN_MS = 10 * 60 * 1000;
@@ -32,15 +33,7 @@ export type StaleLeavePromptRequest = {
   syncError?: string | null;
 };
 
-// ─────────────────────────────────────────────────────────────────────────────
-// 09-13 子3 W6（design §6.3 / 子1 交接项 O1）：章卡衍生状态 slice。
-// 2026-11-23 2A 三层防遗忘闭环扩展：
-// - 层 1：staleChapters + chapterDerivationByChapter 驱动写作页工具栏显式一键同步；
-// - 层 2：guardStaleChapterLeave + staleLeavePromptCooldownByChapter（10 分钟冷却）+
-//   pendingStaleLeavePrompt（由 StaleChapterLeaveDialog 经 modalStackStore 渲染）；
-// - 层 3：refreshStaleChapters(projectPath, { notifyColdStart: true }) 冷重启右下角显著 Toast
-//   （每项目运行期至多弹一次，排除 00000 示范书沙盒，支持一键同步 / 前往查看）。
-// ─────────────────────────────────────────────────────────────────────────────
+/** Chapter derivation status slice: stale-chapter banner, leave guard (10m cooldown), cold-start toast. */
 
 export type ChapterDerivationSlice = {
   /** chapterId → 衍生状态行（最新一次全量查询结果；章卡 stale 徽标 / 按钮态数据源）。 */
@@ -206,7 +199,7 @@ export const createChapterDerivationSlice: StateCreator<Deps, [], [], ChapterDer
       return [];
     }
     const listFn =
-      typeof window !== 'undefined' ? window.closureDesktop?.chapter?.listStaleChapters : undefined;
+      typeof window !== 'undefined' ? getDesktopNamespace('chapter')?.listStaleChapters : undefined;
     if (typeof listFn !== 'function') {
       return get().staleChapters;
     }
@@ -295,10 +288,9 @@ export const createChapterDerivationSlice: StateCreator<Deps, [], [], ChapterDer
       reqSeq === statusReqSeq && isCurrentProjectScope(capturedEpoch, projectPath);
     try {
       const fetchStatus =
-        typeof window !== 'undefined' &&
-        typeof window.closureDesktop?.chapter?.chapterDerivationStatus === 'function'
+        typeof window !== 'undefined' && hasDesktopMethod('chapter', 'chapterDerivationStatus')
           ? (input: Parameters<typeof chapterDerivationStatus>[0]) =>
-              window.closureDesktop!.chapter.chapterDerivationStatus(input)
+              getDesktopBridge()!.chapter.chapterDerivationStatus(input)
           : chapterDerivationStatus;
       const result = await fetchStatus({ projectPath });
       if (!isCurrentStatusReq()) return; // stale resolve 丢弃
@@ -371,10 +363,9 @@ export const createChapterDerivationSlice: StateCreator<Deps, [], [], ChapterDer
         }
       }
       const invokeReExtract =
-        typeof window !== 'undefined' &&
-        typeof window.closureDesktop?.chapter?.reExtractChapter === 'function'
+        typeof window !== 'undefined' && hasDesktopMethod('chapter', 'reExtractChapter')
           ? (input: Parameters<typeof reExtractChapter>[0]) =>
-              window.closureDesktop!.chapter.reExtractChapter(input)
+              getDesktopBridge()!.chapter.reExtractChapter(input)
           : reExtractChapter;
       const result = await invokeReExtract({ projectPath, chapterId });
       // Legacy producers have no archive ingress. Retain their complete reply even
@@ -424,22 +415,32 @@ export const createChapterDerivationSlice: StateCreator<Deps, [], [], ChapterDer
       }
       const locale = localeOf(get);
       const nativeDraft = result.storySyncDraft;
+      const incompleteAxes = (result as { incompleteAxes?: readonly string[] }).incompleteAxes;
+      const incompleteCount =
+        Array.isArray(incompleteAxes) && incompleteAxes.length > 0
+          ? incompleteAxes.length
+          : (result.stats?.worldWriteErrors ?? 0) +
+            (result.storySync?.failedSettingMdPatches?.length ?? 0) +
+            (result.errors?.length ?? 0);
+      const showToast = useToastStore.getState().showToast;
       if (nativeDraft) {
-        set((state) => ({
+        set((s) => ({
           chapterStorySyncDraftByChapter: {
-            ...state.chapterStorySyncDraftByChapter,
+            ...s.chapterStorySyncDraftByChapter,
             [chapterId]: nativeDraft,
           },
         }));
-        useToastStore
-          .getState()
-          .showToast(translate(locale, 'workbench.storySyncDraftSaved'), 'info', 7000);
+        showToast(translate(locale, 'workbench.storySyncDraftSaved'), 'info', 7000);
       } else if (unarchived) {
-        useToastStore
-          .getState()
-          .showToast(translate(locale, 'workbench.storySyncDraftUnavailable'), 'warning', 7000);
-      } else if (result.storySyncLanded && result.storySyncLanded.fields.length > 0) {
-        useToastStore.getState().showToast(
+        showToast(translate(locale, 'workbench.storySyncDraftUnavailable'), 'warning', 7000);
+      } else if (incompleteCount > 0) {
+        showToast(
+          translate(locale, 'writing.derivation.partial', { count: incompleteCount }),
+          'warning',
+          7000,
+        );
+      } else if (result.storySyncLanded?.fields.length) {
+        showToast(
           translate(locale, 'writing.derivation.landed', {
             fields: result.storySyncLanded.fields.join('、'),
           }),
@@ -447,33 +448,31 @@ export const createChapterDerivationSlice: StateCreator<Deps, [], [], ChapterDer
           6000,
         );
       } else {
-        useToastStore
-          .getState()
-          .showToast(translate(locale, 'writing.derivation.done'), 'success', 5000);
+        showToast(translate(locale, 'writing.derivation.done'), 'success', 5000);
       }
-      // 同步成功后立刻清除该章待同步标记、冷却与列表条目，再向后端重拉权威状态。
-      set((s) => {
-        const nextCooldown = { ...s.staleLeavePromptCooldownByChapter };
-        delete nextCooldown[chapterId];
-        const prevEntry = s.chapterDerivationByChapter[chapterId];
-        const nextByChapter = prevEntry
-          ? {
-              ...s.chapterDerivationByChapter,
-              [chapterId]: {
-                ...prevEntry,
-                synopsisStale: false,
-                stale: !prevEntry.summaryPresent,
-              },
-            }
-          : s.chapterDerivationByChapter;
-        return {
-          chapterDerivationByChapter: nextByChapter,
-          staleLeavePromptCooldownByChapter: nextCooldown,
-          staleChapters: s.staleChapters.filter((item) => item.chapterId !== chapterId),
-        };
-      });
+      if (incompleteCount === 0)
+        set((s) => {
+          const nextCooldown = { ...s.staleLeavePromptCooldownByChapter };
+          delete nextCooldown[chapterId];
+          const prevEntry = s.chapterDerivationByChapter[chapterId];
+          const nextByChapter = prevEntry
+            ? {
+                ...s.chapterDerivationByChapter,
+                [chapterId]: {
+                  ...prevEntry,
+                  synopsisStale: false,
+                  stale: !prevEntry.summaryPresent,
+                },
+              }
+            : s.chapterDerivationByChapter;
+          return {
+            chapterDerivationByChapter: nextByChapter,
+            staleLeavePromptCooldownByChapter: nextCooldown,
+            staleChapters: s.staleChapters.filter((item) => item.chapterId !== chapterId),
+          };
+        });
       await queryStatus();
-      return { ok: true };
+      return { ok: incompleteCount === 0 };
     } catch (err) {
       if (!isCurrentRun()) return { ok: false };
       const msg = err instanceof Error ? err.message : String(err);

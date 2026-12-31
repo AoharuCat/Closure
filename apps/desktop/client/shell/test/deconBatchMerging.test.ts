@@ -45,8 +45,8 @@ vi.mock('@closure/model-protocols', async (importOriginal) => ({
   generateEmbeddings: vi.fn(),
 }));
 
-import { closeDb, getDb } from '../main/db/index';
-import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { resetSqliteVecState } from '@closure/storage-engine/db/sqliteVecLoader';
 import {
   deleteDeconProductsByMaterial,
   getDeconJob,
@@ -56,14 +56,14 @@ import {
   listDeconProducts,
   upsertDeconDictionary,
   upsertDeconJob,
-} from '../main/db/closure-decon';
+} from '@closure/storage-engine/db/closure-decon';
 import { upsertMaterialRow } from '../main/db/materialIndexer';
 import {
   buildDeconChapterBatches,
   formatDeconChapterRangeUnit,
   resolveDeconBatchPolicy,
-} from '../main/decon/deconBatchPlan';
-import { DECON_P1B_P3A_BATCH_MAX_TOKENS } from '../main/decon/deconBatchPlan';
+} from '@closure/creative-domains/decon/deconBatchPlan';
+import { DECON_P1B_P3A_BATCH_MAX_TOKENS } from '@closure/creative-domains/decon/deconBatchPlan';
 import { createDeconJob, startDeconJob } from '../main/decon/deconJob';
 import { DeconJobGoneError } from '../main/decon/deconRun';
 import {
@@ -83,7 +83,7 @@ import {
 } from '../main/decon/p1bP3aBatchExtractor';
 import { runDeconP3a } from '../main/decon/p3Label';
 import { composeDerivedText, splitParagraphBlocks } from '../main/ipc/toolHandlers/materialIngest';
-import { mapChaptersToBlockRanges } from '../main/ipc/toolHandlers/materialParagraphMap';
+import { mapChaptersToBlockRanges } from '@closure/shell-core/core/materialParagraphMap';
 
 let sqliteUsable = true;
 try {

@@ -1,6 +1,7 @@
-import { useCallback, useRef, useEffect, useMemo, type RefObject } from 'react';
+import { memo, useCallback, useRef, useEffect, useMemo, type RefObject } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../../shared/store/appStore';
+import { useChapterReviewStore } from '../../shared/store/chapterReviewStore';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useConfirmStore } from '../../shared/store/confirmStore';
 import { useToastStore } from '../../shared/store/toastStore';
@@ -15,6 +16,7 @@ import {
 } from '../../shared/store/projectRunBusy';
 import { Button, FluentIcon } from '../../shared/components/fluent';
 import { InlineNotice } from '../../shared/components/feedback';
+import { Collapsible } from '../../shared/components/Collapsible';
 import { VirtualList, type VirtualListHandle } from '../../shared/components/VirtualList';
 import { useSessionRunPhaseSummary } from '../../shared/store/agentRunPhaseTracker';
 import { AgentRunPhaseIndicator, resolveRunPhaseLabel } from './AgentRunPhaseIndicator';
@@ -22,8 +24,12 @@ import { AgentMessageItem, ManuscriptOriginContext } from './AgentMessageItem';
 import { NarrativeTurnReadSummaryView } from './NarrativeReadUsageView';
 import { recallNativeEntryId } from './useWorkbenchRecall';
 import { AssistantTurnTrace } from './TurnTrace';
+import { mergeCouncilTurnBlocks } from './councilGroupMerge';
 import { ChainRunCard } from './ChainRunCard';
 import { WritingPausedRun } from '../writing/WritingPausedRun';
+import { isViewingWritingRunForSession } from '../writing/writingRunNavigation';
+import { isSuppressedOwnChainRun } from '../writing/writingDirectorTypes';
+import { isBrokenCurrentCheckpointErrorLine } from '../writing/chainOutcomeProjection';
 import {
   deriveEnhancedGoalState,
   isChapterEnhancedGoalFamily,
@@ -31,8 +37,12 @@ import {
 } from '../../shared/components/enhanced';
 import { getEnhancedGoalProcessMeta } from '../../shared/api/enhancedGenerationRuntime';
 import { isEnhancedDialoguePendingError } from '../../shared/store/enhancedGenerationRuntimeStore';
+import {
+  BridgeNoticeStrip,
+  ModelFallbackNoticeStrip,
+  ModelSelectionNoticeStrip,
+} from './AgentMessageNoticeStrips';
 import { useEnhancedGenerationRuntime } from '../../shared/hooks/useEnhancedGenerationRuntime';
-import { fallbackKindLabelKey, modelDisplayName } from '../../shared/model/modelDisplay';
 import { extractPresentResultFallbackSummary, roleLabel, toolLabel } from './toolMeta';
 import {
   useCouncilMemberStates,
@@ -72,6 +82,11 @@ import {
   useSessionOpinionReceipts,
 } from './AuthorOpinionReceiptPill';
 import { canContinueAbortedTurn } from './turnResumeState';
+import {
+  hasOutlineContent,
+  isTurnSettledProseBlock,
+  outlineFieldsOf,
+} from './workbenchMessageHelpers';
 import { AgentAttentionRail } from './AgentAttentionRail';
 import { useAgentMessageScroll, type AgentMessagesScrollHandle } from './useAgentMessageScroll';
 
@@ -87,46 +102,11 @@ type Props = {
   onInspectChild?: (childSessionId: string) => void;
 };
 
-// Module-level empty arrays keep useShallow selector snapshots stable.
 const EMPTY_NOTICES: ModelFallbackNotice[] = [];
 const EMPTY_SELECTION_NOTICES: ModelSelectionNotice[] = [];
 const EMPTY_BRIDGE_NOTICES: BridgeNotice[] = [];
 
-function outlineFieldsOf(fields: unknown): Record<string, unknown> | undefined {
-  if (typeof fields !== 'object' || fields === null || Array.isArray(fields)) return undefined;
-  const outline = (fields as Record<string, unknown>).outline;
-  if (typeof outline !== 'object' || outline === null || Array.isArray(outline)) return undefined;
-  return outline as Record<string, unknown>;
-}
-
-function hasOutlineContent(outline: Record<string, unknown>): boolean {
-  return Object.values(outline).some((value) => {
-    if (Array.isArray(value)) return value.length > 0;
-    if (typeof value === 'string') return value.trim().length > 0;
-    if (typeof value === 'number') return Number.isFinite(value) && value !== 0;
-    if (typeof value === 'boolean') return value;
-    if (typeof value === 'object' && value !== null) return Object.keys(value).length > 0;
-    return false;
-  });
-}
-
-function isTurnSettledProseBlock(block: AssistantTurnBlock): boolean {
-  return (
-    block.prose.length > 0 &&
-    !block.prose.some((m) => m.streaming === true) &&
-    !block.steps.some(
-      (step) =>
-        step.type === 'tool-call' ||
-        step.type === 'tool-calling' ||
-        (step.type === 'reasoning' && step.message.streaming === true) ||
-        (step.type === 'children' &&
-          step.groups.some((g) => g.messages.some((m) => m.streaming === true))) ||
-        (step.type === 'batch' && step.group.messages.some((m) => m.streaming === true)),
-    )
-  );
-}
-
-export function AgentMessages({
+export const AgentMessages = memo(function AgentMessages({
   messages,
   loading,
   error,
@@ -156,7 +136,6 @@ export function AgentMessages({
   const virtualListRef = useRef<VirtualListHandle>(null);
   const containerRef = scrollContainerRef ?? ownContainerRef;
 
-  // Project phase projection for empty-session welcome state (strictly verified facts).
   const emptyPhase = useAppStore((s): 'loading' | 'manuscript' | 'outline' | 'brief' => {
     if (!s.projectDocumentHydrated) return 'loading';
     if (s.novelChapters.length > 0) return 'manuscript';
@@ -197,30 +176,126 @@ export function AgentMessages({
     [loading, t, truncateAgentMessages, requestConfirm, showToast],
   );
 
-  const toolResultsByCallId = useMemo(() => {
-    const map = new Map<string, NonNullable<AgentMessage['toolResults']>[number]>();
+  const prevToolCacheRef = useRef<{
+    resultRefs: readonly (NonNullable<AgentMessage['toolResults']>[number] | undefined)[];
+    byCallId: Map<string, NonNullable<AgentMessage['toolResults']>[number]>;
+    resolvedIds: Set<string>;
+  }>({ resultRefs: [], byCallId: new Map(), resolvedIds: new Set() });
+
+  const { toolResultsByCallId, resolvedToolCallIds } = useMemo(() => {
+    const refs: NonNullable<AgentMessage['toolResults']>[number][] = [];
     for (const m of messages) {
-      for (const tr of m.toolResults ?? []) {
-        if (tr.toolCallId) map.set(tr.toolCallId, tr);
+      const list = m.toolResults;
+      if (!list) continue;
+      for (const tr of list) {
+        if (tr.toolCallId) refs.push(tr);
       }
     }
-    return map;
+    const prev = prevToolCacheRef.current;
+    let same = refs.length === prev.resultRefs.length;
+    if (same) {
+      for (let i = 0; i < refs.length; i += 1) {
+        if (refs[i] !== prev.resultRefs[i]) {
+          same = false;
+          break;
+        }
+      }
+    }
+    if (same) {
+      return { toolResultsByCallId: prev.byCallId, resolvedToolCallIds: prev.resolvedIds };
+    }
+    const map = new Map<string, NonNullable<AgentMessage['toolResults']>[number]>();
+    for (const tr of refs) map.set(tr.toolCallId!, tr);
+    const ids = new Set<string>(map.keys());
+    prevToolCacheRef.current = { resultRefs: refs, byCallId: map, resolvedIds: ids };
+    return { toolResultsByCallId: map, resolvedToolCallIds: ids };
   }, [messages]);
-  const renderableMessages = useMemo(
-    () =>
-      messages
-        .filter((m) => !isHiddenSystemUserMessage(m))
-        .map((m) => {
-          const fallbackSummary = extractPresentResultFallbackSummary(m, toolResultsByCallId);
-          return fallbackSummary ? { ...m, content: fallbackSummary } : m;
-        }),
-    [messages, toolResultsByCallId],
-  );
-  const resolvedToolCallIds = useMemo(
-    () => new Set<string>(toolResultsByCallId.keys()),
-    [toolResultsByCallId],
-  );
-  const turns = useMemo(() => groupTurns(renderableMessages), [renderableMessages]);
+  const prevRenderableRef = useRef<AgentMessage[]>([]);
+  const renderableMessages = useMemo(() => {
+    const next: AgentMessage[] = [];
+    const prev = prevRenderableRef.current;
+    let unchanged = true;
+    for (const m of messages) {
+      if (isHiddenSystemUserMessage(m)) continue;
+      const fallbackSummary = extractPresentResultFallbackSummary(m, toolResultsByCallId);
+      const item = fallbackSummary ? { ...m, content: fallbackSummary } : m;
+      const idx = next.length;
+      const prevItem = prev[idx];
+      if (prevItem === item) {
+        next.push(prevItem);
+      } else if (
+        prevItem &&
+        fallbackSummary &&
+        prevItem.id === m.id &&
+        prevItem.content === item.content &&
+        prevItem.reasoning === item.reasoning &&
+        prevItem.streaming === item.streaming
+      ) {
+        next.push(prevItem);
+      } else {
+        unchanged = false;
+        next.push(item);
+      }
+    }
+    if (unchanged && next.length === prev.length) return prev;
+    prevRenderableRef.current = next;
+    return next;
+  }, [messages, toolResultsByCallId]);
+  const prevTurnsRef = useRef<ReturnType<typeof groupTurns>>([]);
+  const turns = useMemo(() => {
+    const next = mergeCouncilTurnBlocks(groupTurns(renderableMessages));
+    const prev = prevTurnsRef.current;
+    const stabilized = next.map((block, i) => {
+      const oldBlock = prev[i];
+      if (!oldBlock || oldBlock.type !== block.type) return block;
+      if (oldBlock.type === 'user' && block.type === 'user') {
+        return oldBlock.message === block.message ? oldBlock : block;
+      }
+      if (oldBlock.type === 'turn' && block.type === 'turn') {
+        if (
+          oldBlock.key !== block.key ||
+          oldBlock.steps.length !== block.steps.length ||
+          oldBlock.prose.length !== block.prose.length ||
+          oldBlock.messageIds.length !== block.messageIds.length
+        ) {
+          return block;
+        }
+        const sameProse = oldBlock.prose.every((pm, j) => pm === block.prose[j]);
+        const sameIds = oldBlock.messageIds.every((id, j) => id === block.messageIds[j]);
+        if (!sameProse || !sameIds) return block;
+        const allSame = oldBlock.steps.every((s, j) => {
+          const ns = block.steps[j]!;
+          if (s.type !== ns.type || s.key !== ns.key) return false;
+          if (s.type === 'children' && ns.type === 'children') {
+            return (
+              s.groups.length === ns.groups.length &&
+              s.groups.every(
+                (g, k) =>
+                  g.messages.length === ns.groups[k]!.messages.length &&
+                  g.messages.every((gm, l) => gm === ns.groups[k]!.messages[l]),
+              )
+            );
+          }
+          if (s.type === 'batch' && ns.type === 'batch') {
+            return (
+              s.group.batchId === ns.group.batchId &&
+              s.group.messages.length === ns.group.messages.length &&
+              s.group.messages.every((gm, l) => gm === ns.group.messages[l])
+            );
+          }
+          if (s.type === 'batch-report' && ns.type === 'batch-report') {
+            return s.batchId === ns.batchId;
+          }
+          if ('message' in s && 'message' in ns) return s.message === ns.message;
+          return false;
+        });
+        return allSame ? oldBlock : block;
+      }
+      return block;
+    });
+    prevTurnsRef.current = stabilized;
+    return stabilized;
+  }, [renderableMessages]);
   const foremostLiveChildGroup = useMemo((): ChildGroupModel | null => {
     for (const block of turns) {
       if (block.type !== 'turn') continue;
@@ -279,6 +354,7 @@ export function AgentMessages({
       sessionId: s.agentSessionId,
       projectPath: s.currentProject?.path,
       disabled: s.activeSessionRunning || s.sessionSwitching || s.agentViewReadonly,
+      preTurn: s.agentSessionId ? s.preTurnStaleChainBySession?.[s.agentSessionId] : undefined,
     })),
   );
 
@@ -289,23 +365,27 @@ export function AgentMessages({
       if (s.draftSession || s.sessionSwitching) return { run: null, ownerSid: null };
       const own = sid !== null ? s.chainRunBySession[sid] : undefined;
       if (own && own.status !== 'completed') return { run: own, ownerSid: sid as string };
-      // New/switch is a display boundary. Late background frames may refresh the
-      // project anchor for Writing/history, but cannot attach that owner to this conversation.
+      // New/switch boundary: late background frames cannot attach a prior owner to this session.
       if (s.agentChainFallbackHidden) return { run: null, ownerSid: null };
-      const projectKey =
-        s.currentProject?.path !== undefined
-          ? normalizeProjectPathForCompare(s.currentProject.path)
-          : null;
-      const anchorSid = projectKey !== null ? s.chainRunAnchorByProject?.[projectKey] : undefined;
-      const anchored =
-        anchorSid !== undefined && anchorSid !== sid ? s.chainRunBySession[anchorSid] : undefined;
-      if (anchored && anchored.status !== 'completed')
-        return { run: anchored, ownerSid: anchorSid };
-      return { run: null, ownerSid: null };
+      const aSid = s.currentProject?.path
+        ? s.chainRunAnchorByProject?.[normalizeProjectPathForCompare(s.currentProject.path)]
+        : undefined;
+      const anc = aSid && aSid !== sid ? s.chainRunBySession[aSid] : undefined;
+      const run = anc && anc.status !== 'completed' ? anc : null;
+      return { run, ownerSid: run ? (aSid ?? null) : null };
     }),
   );
   const chainStreamLength = chainRun.run?.streamText.length ?? 0;
   const chainCardMounted = chainRun.run ? 1 : 0;
+  const viewingTargetRun = useAppStore((s) => isViewingWritingRunForSession(s, chainRun.ownerSid));
+  const ownerHasPendingQuestion = useAppStore((s) =>
+    Boolean(
+      chainRun.ownerSid && (s.pendingQuestionsBySession?.[chainRun.ownerSid]?.length ?? 0) > 0,
+    ),
+  );
+  const ownerPausedReview = useChapterReviewStore((s) =>
+    chainRun.ownerSid ? s.pausedReviewBySession[chainRun.ownerSid] : undefined,
+  );
 
   const enhancedSessionScope = useAppStore(
     useShallow((s) =>
@@ -422,7 +502,6 @@ export function AgentMessages({
   );
   const bridgeNoticesSettledOk = runOutcome === 'ok' && !generating;
 
-  // Session & status selectors for scroll state and turn rendering.
   const agentSessionId = useAppStore((s) => s.agentSessionId);
   const runPhaseSummary = useSessionRunPhaseSummary(agentSessionId);
   const currentProjectPath = useAppStore((s) => s.currentProject?.path);
@@ -474,6 +553,12 @@ export function AgentMessages({
         chainRun.run?.status !== 'running' &&
         runOutcome !== 'aborted' &&
         runOutcome !== 'error'));
+  const shownRun =
+    chainRun.run &&
+    chainRun.ownerSid === retryScope.sessionId &&
+    isSuppressedOwnChainRun(chainRun.run, retryScope.preTurn, sessionActive, messages)
+      ? null
+      : chainRun.run;
   const turnNarrativeReadMap = useMemo(
     () => deriveTurnNarrativeReadSummaries(renderableMessages, resolvedToolCallIds, sessionActive),
     [renderableMessages, resolvedToolCallIds, sessionActive],
@@ -523,8 +608,8 @@ export function AgentMessages({
     subtleRevision,
   });
 
-  const pausedReviewForView = useAppStore((s) =>
-    s.agentSessionId !== null ? s.pausedReviewBySession[s.agentSessionId] : undefined,
+  const pausedReviewForView = useChapterReviewStore((s) =>
+    agentSessionId !== null ? s.pausedReviewBySession[agentSessionId] : undefined,
   );
   const chainResumeAvailable =
     chainRun.run?.status === 'paused' &&
@@ -569,17 +654,27 @@ export function AgentMessages({
       });
   };
 
+  const sid = chainRun.ownerSid ?? null;
+  const rid = chainRun.run?.runId;
+  const prevChainRunRef = useRef<{ sid: string | null; runId?: string }>({ sid: null });
+  useEffect(() => {
+    const prev = prevChainRunRef.current;
+    if (sid && prev.sid === sid && prev.runId && rid && prev.runId !== rid)
+      useChapterReviewStore.getState().clearReviewResumeError(sid);
+    prevChainRunRef.current = { sid, runId: rid };
+  }, [sid, rid]);
   const handleContinueFromCheckpoint = useCallback(async () => {
     const ownerSid = chainRun.ownerSid;
     if (!ownerSid) return;
-    const state = useAppStore.getState();
     const canFallbackToChat =
       !retryScope.disabled && retryScope.sessionId === ownerSid && Boolean(retryScope.projectPath);
-    await state.reviewContinue(ownerSid, undefined, {
+    await useChapterReviewStore.getState().reviewContinue(ownerSid, undefined, {
       suppressAuthorityRevokedToast: canFallbackToChat,
     });
     const latest = useAppStore.getState();
-    const resumeErr = latest.reviewResumeErrorBySession?.[ownerSid];
+    const rawErr = useChapterReviewStore.getState().reviewResumeErrorBySession?.[ownerSid];
+    const errRid = (rawErr as (typeof rawErr & { runId?: string }) | undefined)?.runId;
+    const resumeErr = rawErr && (!errRid || errRid === chainRun.run?.runId) ? rawErr : undefined;
     const stillCanFallbackToChat =
       canFallbackToChat &&
       !latest.activeSessionRunning &&
@@ -597,7 +692,7 @@ export function AgentMessages({
           : t('agent.chainCard.continueChapter');
       const sent = await sendAgentMessage(continuePrompt);
       if (sent) {
-        useAppStore.getState().clearReviewResumeError(ownerSid);
+        useChapterReviewStore.getState().clearReviewResumeError(ownerSid);
       } else {
         useToastStore.getState().showToast(resumeErr.message, 'warning', 6000);
       }
@@ -606,6 +701,7 @@ export function AgentMessages({
     chainRun.ownerSid,
     chainRun.run?.completedNodeCount,
     chainRun.run?.completedNodes?.length,
+    chainRun.run?.runId,
     retryScope.disabled,
     retryScope.projectPath,
     retryScope.sessionId,
@@ -617,6 +713,12 @@ export function AgentMessages({
     (error && !isDialoguePendingError) ||
       (!loading && agentSessionStatus === 'interrupted' && !hasLiveChatEnhancedGoal),
   );
+  const tailNativeOutcomeError =
+    lastMessage?.nativeOutcome && lastMessage.nativeOutcome.status !== 'unavailable'
+      ? lastMessage.nativeOutcome.errorMessage
+      : undefined;
+  const keepBrokenTailNativeOutcome =
+    !error && isBrokenCurrentCheckpointErrorLine(tailNativeOutcomeError ?? '');
   const lastTurnBlock = turns[turns.length - 1];
   const lastTurnSettledProse =
     lastTurnBlock?.type === 'turn' && isTurnSettledProseBlock(lastTurnBlock);
@@ -627,29 +729,21 @@ export function AgentMessages({
     if (runPhaseSummary.stalled) {
       return resolveRunPhaseLabel(runPhaseSummary.phase, t, { stalled: true, silentSeconds: 60 });
     }
-    if (runPhaseSummary.phase) {
-      return resolveRunPhaseLabel(runPhaseSummary.phase, t);
-    }
+    if (runPhaseSummary.phase) return resolveRunPhaseLabel(runPhaseSummary.phase, t);
     for (let i = block.steps.length - 1; i >= 0; i -= 1) {
       const step = block.steps[i]!;
-      if (step.type === 'tool-calling') {
+      if (step.type === 'tool-calling')
         return t('agent.toolCalling', { name: toolLabel(step.toolName, t) });
-      }
-      if (step.type === 'tool-call') {
-        return toolLabel(step.call.name, t);
-      }
+      if (step.type === 'tool-call') return toolLabel(step.call.name, t);
       if (step.type === 'children') {
         const liveGroup = [...step.groups].reverse().find((g) => hasLivePlaceholder(g.messages));
-        if (liveGroup) {
-          return roleLabel(liveGroup.role, t);
-        }
+        if (liveGroup) return roleLabel(liveGroup.role, t);
       }
     }
     if (toolPhaseLabel) return toolPhaseLabel;
-    if (block.steps.some((s) => s.type === 'reasoning' && s.message.streaming === true)) {
-      return t('agent.statusThinking');
-    }
-    return undefined;
+    return block.steps.some((s) => s.type === 'reasoning' && s.message.streaming === true)
+      ? t('agent.statusThinking')
+      : undefined;
   };
 
   return (
@@ -801,15 +895,12 @@ export function AgentMessages({
             <ManuscriptOriginContext.Provider key={block.key} value={manuscriptSessionId}>
               <div className="agent-turn" data-index={bi} ref={measureRef}>
                 {turnActive && block.steps.length === 0 ? (
-                  <div
-                    className="agent-turn-thinking-row closure-agent-thinking"
-                    role="status"
-                    aria-label={t('agent.generating')}
-                  >
+                  <div className="agent-turn-thinking-row closure-agent-thinking">
                     <AgentRunPhaseIndicator
                       sessionId={agentSessionId}
                       active={sessionActive}
                       t={t}
+                      ariaLabel={t('agent.generating')}
                     />
                   </div>
                 ) : null}
@@ -817,7 +908,7 @@ export function AgentMessages({
                   steps={block.steps}
                   allMessages={messages}
                   lastMessage={lastMessage}
-                  agentLoading={sessionActive}
+                  agentLoading={isLastTurn && sessionActive}
                   resolvedToolCallIds={resolvedToolCallIds}
                   foremostChildGroup={foremostLiveChildGroup}
                   onInspectChild={onInspectChild}
@@ -863,7 +954,10 @@ export function AgentMessages({
                       turnNarrativeRead={turnNarrativeReadMap.get(msg.id)}
                       suppressDeepInquiryProposal={suppressedProposalMessageIds.has(msg.id)}
                       suppressNativeOutcome={
-                        hasSessionTailError && isLastTurn && msg === lastMessage
+                        hasSessionTailError &&
+                        isLastTurn &&
+                        msg === lastMessage &&
+                        !keepBrokenTailNativeOutcome
                       }
                       opinionReceipt={extractMessageOpinionReceipt(msg, opinionReceiptsByMessageId)}
                     />
@@ -874,51 +968,57 @@ export function AgentMessages({
           );
         }}
       />
-      {showPendingTurnThinkingRow && (
-        <div
-          className="agent-turn-thinking-row closure-agent-thinking"
-          role="status"
-          aria-label={t('agent.generating')}
-        >
-          <AgentRunPhaseIndicator sessionId={agentSessionId} active={sessionActive} t={t} />
-        </div>
-      )}
-      {chainRun.run && (
+      {shownRun && (
         <ChainRunCard
-          run={chainRun.run}
+          run={shownRun}
           sessionId={chainRun.ownerSid ?? undefined}
           onResume={chainResumeAvailable ? handleChainResume : undefined}
-          onContinueFromCheckpoint={() => {
-            void handleContinueFromCheckpoint();
-          }}
+          onContinueFromCheckpoint={() => void handleContinueFromCheckpoint()}
           onRetry={
             retryMessage && !retryScope.disabled
               ? () => {
-                  if (chainRun.ownerSid) {
-                    useAppStore.getState().clearReviewResumeError(chainRun.ownerSid);
-                  }
-                  if (retryScope.sessionId && retryScope.projectPath) {
-                    void sendAgentMessage(retryMessage.content, {
-                      projectPath: retryScope.projectPath,
-                      sessionId: retryScope.sessionId,
-                      messageId: retryMessage.id,
-                    });
-                  } else {
-                    void sendAgentMessage(retryMessage.content);
-                  }
+                  if (chainRun.ownerSid)
+                    useChapterReviewStore.getState().clearReviewResumeError(chainRun.ownerSid);
+                  const src =
+                    retryScope.sessionId && retryScope.projectPath
+                      ? {
+                          projectPath: retryScope.projectPath,
+                          sessionId: retryScope.sessionId,
+                          messageId: retryMessage.id,
+                        }
+                      : undefined;
+                  void sendAgentMessage(retryMessage.content, src);
                 }
               : undefined
           }
         />
       )}
-      {chainRun.run && Boolean(chainRun.run.runId) && chainRun.ownerSid && !retryScope.disabled && (
-        <WritingPausedRun
-          sessionId={chainRun.ownerSid}
-          run={chainRun.run}
-          hideTerminalContinue
-          suppressedByEnhancedGoal={hasPausedChapterEnhancedGoal}
-        />
-      )}
+      {shownRun &&
+        Boolean(shownRun.runId) &&
+        chainRun.ownerSid &&
+        !retryScope.disabled &&
+        (viewingTargetRun &&
+        shownRun.status === 'paused' &&
+        !hasPausedChapterEnhancedGoal &&
+        !ownerHasPendingQuestion &&
+        !ownerPausedReview?.researchSuspension ? (
+          <InlineNotice
+            intent="neutral"
+            compact
+            animated={false}
+            role="status"
+            data-testid="agent-paused-in-writing-run-notice"
+          >
+            {t('workbench.continuation.pausedShownInWritingRun')}
+          </InlineNotice>
+        ) : (
+          <WritingPausedRun
+            sessionId={chainRun.ownerSid}
+            run={shownRun}
+            hideTerminalContinue
+            suppressedByEnhancedGoal={hasPausedChapterEnhancedGoal}
+          />
+        ))}
       {fallbackNotices.length > 0 && (
         <div className="agent-fallback-notices">
           {fallbackNotices.map((notice) => (
@@ -931,11 +1031,9 @@ export function AgentMessages({
           ))}
         </div>
       )}
-      {/* 9.8 W3（design D9/§3）：模型选中通知条——本次 run 派发的成员各自用哪个模型发言
-          （运行阶段可见性 + 议会候选署名的呈现面）。mirror 回退通知条形态。 */}
-      {selectionNotices.length > 0 && (
-        <div className="agent-fallback-notices">
-          {selectionNotices.map((notice) => {
+      {selectionNotices.length > 0 &&
+        (() => {
+          const items = selectionNotices.map((notice) => {
             const noticeChildSid = (notice as ModelSelectionNotice & { childSessionId?: string })
               .childSessionId;
             const councilState = findCouncilMemberState(councilStates, {
@@ -943,18 +1041,45 @@ export function AgentMessages({
               childSessionId: noticeChildSid,
               role: notice.scopeLabel,
             });
-            return (
-              <ModelSelectionNoticeStrip
-                key={notice.id}
-                notice={notice}
-                councilState={councilState}
-                t={t}
-                modelConfig={modelConfigForChip}
-              />
-            );
-          })}
-        </div>
-      )}
+            return { notice, councilState };
+          });
+          const isSettled = (cs: CouncilMemberState | undefined) =>
+            cs?.status !== 'running' && cs?.status !== 'queued';
+          const settledItems = items.filter(({ councilState }) => isSettled(councilState));
+          const activeItems = items.filter(({ councilState }) => !isSettled(councilState));
+          const collapseSettled =
+            settledItems.length > 2 || (activeItems.length > 0 && settledItems.length > 0);
+          const renderNotice = ({ notice, councilState }: (typeof items)[number]) => (
+            <ModelSelectionNoticeStrip
+              key={notice.id}
+              notice={notice}
+              councilState={councilState}
+              t={t}
+              modelConfig={modelConfigForChip}
+            />
+          );
+          return (
+            <div className="agent-fallback-notices">
+              {collapseSettled ? (
+                <Collapsible
+                  className="closure-disclosure"
+                  headerClassName="closure-disclosure__trigger"
+                  bodyClassName="closure-disclosure__body"
+                  chevron="start"
+                  chevronIcons={{ closed: 'chevron_right', open: 'expand_more' }}
+                  header={t('agent.modelSelectionNoticeGroupSummary', {
+                    count: settledItems.length,
+                  })}
+                >
+                  {settledItems.map(renderNotice)}
+                </Collapsible>
+              ) : (
+                settledItems.map(renderNotice)
+              )}
+              {activeItems.map(renderNotice)}
+            </div>
+          );
+        })()}
       {bridgeNotices.length > 0 && (
         <div
           className={`agent-bridge-notices${bridgeNoticesSettledOk ? ' agent-bridge-notices--settled-ok' : ''}`}
@@ -965,22 +1090,29 @@ export function AgentMessages({
         </div>
       )}
       {Boolean(activeEnhancedModelName) && (
-        <div className="agent-current-model-chip" role="status">
-          <AgentFluentIcon name="neurology" />
+        <InlineNotice
+          intent="neutral"
+          compact
+          animated={false}
+          icon={<AgentFluentIcon name="neurology" />}
+          className="agent-current-model-chip"
+          role="status"
+        >
           <span className="agent-current-model-label">{t('agent.currentModel')}</span>
           <span className="agent-current-model-value">{activeEnhancedModelName}</span>
-        </div>
+        </InlineNotice>
       )}
       {activeModelRetry && !error && <ModelRetryNoticeStrip retry={activeModelRetry} t={t} />}
       <AgentAttentionRail
         resolvedLocale={resolvedLocale}
-        projectPath={enhancedSessionScope?.projectPath}
+        projectPath={enhancedSessionScope?.projectPath ?? retryScope.projectPath ?? undefined}
         sessionId={enhancedSessionScope?.sessionId ?? retryScope.sessionId}
+        inlineChainRun={
+          shownRun && { ...shownRun, sessionId: chainRun.ownerSid ?? shownRun.sessionId }
+        }
         enhancedStatus={enhancedRuntime.status}
         enhancedGoals={enhancedRuntime.goals}
-        onRetryEnhanced={() => {
-          void enhancedRuntime.refresh();
-        }}
+        onRetryEnhanced={() => void enhancedRuntime.refresh()}
         hasLiveChatEnhancedGoal={hasLiveChatEnhancedGoal}
         isDialoguePendingError={isDialoguePendingError}
         showNativeResponseUnavailable={Boolean(
@@ -1005,6 +1137,7 @@ export function AgentMessages({
         })}
         hasSessionTailError={hasSessionTailError}
         error={error}
+        tailNativeOutcomeError={tailNativeOutcomeError}
         generating={generating}
         retryScope={retryScope}
         retryMessage={retryMessage}
@@ -1017,30 +1150,23 @@ export function AgentMessages({
               sessionId: retryScope.sessionId,
               messageId: retryMessage.id,
             });
-          } else {
-            void sendAgentMessage(retryMessage.content);
-          }
+          } else void sendAgentMessage(retryMessage.content);
         }}
-        onResumeContinue={() => {
+        onResumeContinue={() =>
           void resumeAgentTurn({
             mode: 'continue',
             ...(retryMessage ? { targetUserMessageId: retryMessage.id } : {}),
-          });
-        }}
-        onResumeRerun={() => {
-          if (!retryMessage) return;
-          void resumeAgentTurn({
-            mode: 'rerun',
-            targetUserMessageId: retryMessage.id,
-          });
-        }}
+          })
+        }
+        onResumeRerun={() =>
+          retryMessage &&
+          void resumeAgentTurn({ mode: 'rerun', targetUserMessageId: retryMessage.id })
+        }
         onClearAgentError={clearAgentError}
         onResumeChapterChain={
           chainRun.ownerSid
-            ? () => {
-                if (chainResumeAvailable) handleChainResume();
-                else void handleContinueFromCheckpoint();
-              }
+            ? () =>
+                chainResumeAvailable ? handleChainResume() : void handleContinueFromCheckpoint()
             : undefined
         }
         onRetryIncidentManual={
@@ -1061,225 +1187,37 @@ export function AgentMessages({
                     sessionId: retryScope.sessionId,
                     messageId: retryMessage.id,
                   });
-                } else {
-                  void sendAgentMessage(retryMessage.content);
-                }
+                } else void sendAgentMessage(retryMessage.content);
               }
             : undefined
         }
         t={t}
       />
+      {showPendingTurnThinkingRow && (
+        <div className="agent-turn-thinking-row closure-agent-thinking">
+          <AgentRunPhaseIndicator
+            sessionId={agentSessionId}
+            active={sessionActive}
+            t={t}
+            ariaLabel={t('agent.generating')}
+          />
+        </div>
+      )}
       {showNewContentHint && (
-        <button
-          type="button"
-          className="agent-new-content-pill"
-          onClick={handleNewContentHintClick}
-        >
-          <AgentFluentIcon name="expand_more" />
-          <span>{t('agent.newContentHint')}</span>
-        </button>
+        <div className="agent-new-content-pill-anchor">
+          <Button
+            appearance="transparent"
+            size="small"
+            type="button"
+            className="agent-new-content-pill"
+            onClick={handleNewContentHintClick}
+          >
+            <AgentFluentIcon name="expand_more" />
+            <span>{t('agent.newContentHint')}</span>
+          </Button>
+        </div>
       )}
       <div ref={bottomRef} />
     </div>
   );
-}
-
-/**
- * 09-12 子2：单条回退通知（「A 失败（配额或限流）→ 已切换 B」+ 链节点/子代理范围标注）。
- * 失败原因取 classifyGenerationFailure 的 kind 前缀映射短标签（未知 kind 回显原文前缀）。
- */
-function ModelFallbackNoticeStrip({
-  notice,
-  t,
-  modelConfig,
-}: {
-  notice: ModelFallbackNotice;
-  t: (key: string, vars?: Record<string, string | number>) => string;
-  modelConfig: ModelConfig | undefined;
-}) {
-  const kindKey = fallbackKindLabelKey(notice.reason);
-  const reasonLabel = kindKey ? t(kindKey) : notice.reason.split(':')[0]?.trim() || notice.reason;
-  return (
-    <InlineNotice
-      intent="info"
-      iconName="refresh"
-      compact
-      role="status"
-      className="agent-fallback-notice"
-    >
-      {t('agent.modelFallbackNotice', {
-        from: modelDisplayName(modelConfig, notice.from),
-        to: modelDisplayName(modelConfig, notice.to),
-        reason: reasonLabel,
-      })}
-      {notice.scopeLabel ? (
-        <span className="agent-fallback-notice-scope"> · {notice.scopeLabel}</span>
-      ) : null}
-    </InlineNotice>
-  );
-}
-
-/**
- * 9.8 创作模式 W3（design D9/§3）：单条模型选中通知（「成员将以模型 M 发言」+ 角色标注）
- * —— mirror ModelFallbackNoticeStrip 形态（细条 role=status，非弹窗打扰；复用同一 CSS
- * 形态类）。scopeLabel 经 roleLabel 人类可读化（`·` 后模型后缀原样保留——并组判别信息）。
- * CR-09-23-e9-8-11：模型单显——override 实收成员的 role 后缀（`·<modelId>`）与正文
- * display name 是同一模型的后缘重复；后缀与本次选中 modelId 一致时从 scope 剥掉，
- * 模型只由正文 friendly 名呈现一次（role base 保留为 scope 标注，归属信息不丢）。
- */
-function modelSelectionNoticeKey(status: CouncilMemberState['status'] | undefined): string {
-  switch (status) {
-    case 'queued':
-      return 'agent.modelSelectionNotice';
-    case 'running':
-      return 'agent.modelSelectionNoticeRunning';
-    case 'completed':
-      return 'agent.modelSelectionNoticeCompleted';
-    case 'partial':
-      return 'agent.modelSelectionNoticePartial';
-    case 'failed':
-      return 'agent.modelSelectionNoticeFailed';
-    case 'aborted':
-      return 'agent.modelSelectionNoticeAborted';
-    case 'unknown':
-    default:
-      return 'agent.modelSelectionNoticeHistorical';
-  }
-}
-
-function ModelSelectionNoticeStrip({
-  notice,
-  councilState,
-  t,
-  modelConfig,
-}: {
-  notice: ModelSelectionNotice & { childSessionId?: string };
-  councilState?: CouncilMemberState;
-  t: (key: string, vars?: Record<string, string | number>) => string;
-  modelConfig: ModelConfig | undefined;
-}) {
-  const translateRole = (k: string) => t(k);
-  let scopeText: string | undefined;
-  const rawRole = notice.scopeLabel ?? councilState?.role;
-  if (rawRole) {
-    const parts = rawRole.split('·');
-    if (parts.length >= 2 && parts[1] === notice.modelId) {
-      const stripped = [parts[0], ...parts.slice(2)].join('·');
-      scopeText = roleLabel(stripped, translateRole);
-    } else {
-      scopeText = roleLabel(rawRole, translateRole);
-    }
-  }
-  const perspective = councilState?.perspective?.trim();
-  if (perspective && (!scopeText || !scopeText.includes(perspective))) {
-    scopeText = scopeText ? `${scopeText} · ${perspective}` : perspective;
-  }
-  const status = councilState?.status;
-  const modelText = modelDisplayName(modelConfig, { keyId: notice.keyId, modelId: notice.modelId });
-  const mainCopy = t(modelSelectionNoticeKey(status), { model: modelText });
-  const reason = councilState?.reason?.trim();
-  const reasonText = reason ? t('agent.councilStatusReason', { reason }) : undefined;
-
-  const noticeIntent =
-    status === 'failed' || status === 'aborted' || status === 'partial'
-      ? 'warning'
-      : status === 'completed'
-        ? 'success'
-        : 'neutral';
-
-  return (
-    <div
-      className={`agent-fallback-notice-host${status ? ` agent-fallback-notice--${status}` : ''}`}
-      data-council-status={status ?? 'historical'}
-      title={reasonText ? `${mainCopy} — ${reasonText}` : mainCopy}
-    >
-      <InlineNotice
-        intent={noticeIntent}
-        iconName="people"
-        compact
-        role="status"
-        className={`agent-fallback-notice${status ? ` agent-fallback-notice--${status}` : ''}`}
-      >
-        {mainCopy}
-        {scopeText ? <span className="agent-fallback-notice-scope"> · {scopeText}</span> : null}
-        {reasonText ? <span className="agent-fallback-notice-reason"> · {reasonText}</span> : null}
-      </InlineNotice>
-    </div>
-  );
-}
-
-/** Single bridge runtime notice strip (adjacent identical kind+toolName collapsed in dispatcher). */
-function BridgeNoticeStrip({
-  notice,
-  t,
-}: {
-  notice: BridgeNotice;
-  t: (key: string, vars?: Record<string, string | number>) => string;
-}) {
-  const meta = bridgeNoticePresentationOf(notice.notice);
-  return (
-    <InlineNotice
-      intent={meta.tone === 'warn' ? 'warning' : 'neutral'}
-      iconName={meta.tone === 'warn' ? 'warning' : 'info'}
-      compact
-      role="status"
-      className={`agent-bridge-notice agent-bridge-notice--${meta.tone}`}
-    >
-      {t(meta.key)}
-      {notice.toolName ? (
-        <span className="agent-bridge-notice-scope"> · {notice.toolName}</span>
-      ) : null}
-      {notice.count !== undefined && notice.count > 1 ? (
-        <span className="agent-bridge-notice-scope">
-          {' '}
-          {t('agent.bridgeNoticeRepeatSuffix', { n: notice.count })}
-        </span>
-      ) : null}
-    </InlineNotice>
-  );
-}
-
-type BridgeNoticePresentation = { icon: string; key: string; tone: 'neutral' | 'warn' };
-
-const BRIDGE_NOTICE_PRESENTATION: Record<BridgeNotice['notice'], BridgeNoticePresentation> = {
-  sendback: { icon: 'replay', key: 'agent.bridgeNoticeSendback', tone: 'neutral' },
-  'sendback-missed': { icon: 'warning', key: 'agent.bridgeNoticeSendbackMissed', tone: 'warn' },
-  'soft-denied': { icon: 'gpp_maybe', key: 'agent.bridgeNoticeSoftDenied', tone: 'warn' },
-  'builtin-tool-started': {
-    icon: 'open_in_new',
-    key: 'agent.bridgeNoticeBuiltinTool',
-    tone: 'warn',
-  },
-  'builtin-tool-denied': {
-    icon: 'block',
-    key: 'agent.bridgeNoticeBuiltinToolDenied',
-    tone: 'warn',
-  },
-  'skill-narrow-denied': {
-    icon: 'filter_alt',
-    key: 'agent.bridgeNoticeSkillNarrowDenied',
-    tone: 'warn',
-  },
-  'stall-nudged': { icon: 'fast_forward', key: 'agent.bridgeNoticeStallNudged', tone: 'neutral' },
-};
-
-/**
- * 未知 kind 兜底条目：wire 事件（IPC 载荷）不经 schema 校验，kind 可以是本版本不认识的
- * 字符串（主进程更新 / 事件形态漂移）——旧行为是 `BRIDGE_NOTICE_PRESENTATION[kind]` 取到
- * undefined 后 `meta.tone` 直接 TypeError，整个 agent 面板渲染崩溃（白屏）。
- * 兜底取中性条目 + 说人话文案（不泄露原始 kind 这类实现词）；仍渲染 = 不静默（运行阶段
- * 可见性纪律），但不谎报语义。
- */
-const UNKNOWN_BRIDGE_NOTICE_PRESENTATION: BridgeNoticePresentation = {
-  icon: 'info',
-  key: 'agent.bridgeNoticeUnknown',
-  tone: 'neutral',
-};
-
-/** kind → 呈现条目；未登记 kind 落兜底（`kind` 按 wire 字符串处理，非封闭枚举假设）。 */
-function bridgeNoticePresentationOf(kind: string): BridgeNoticePresentation {
-  return (
-    (BRIDGE_NOTICE_PRESENTATION as Record<string, BridgeNoticePresentation | undefined>)[kind] ??
-    UNKNOWN_BRIDGE_NOTICE_PRESENTATION
-  );
-}
+});

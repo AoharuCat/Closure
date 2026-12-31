@@ -40,18 +40,21 @@ import {
   reindexAssetCards,
 } from '../main/db/assetCardsIndexer';
 import { EMBED_DIM, getCurrentVecDim } from '../main/db/closureIndexer';
-import { closeDb, getDb } from '../main/db/index';
-import { ensureProject } from '../main/db/projectRepository';
-import { isSqliteVecAvailable, resetSqliteVecState } from '../main/db/sqliteVecLoader';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import {
+  isSqliteVecAvailable,
+  resetSqliteVecState,
+} from '@closure/storage-engine/db/sqliteVecLoader';
 import {
   closeVectorIntegration,
   installVectorIntegration,
   hasCurrentVectorProjection,
   VECTOR_POLICIES,
 } from '../main/db/vectorIntegration';
-import { createRecipe, describeEmbeddingRecipe } from '../main/model/localEmbedding/recipe';
-import { createLocalResources } from '../main/runtime/localResources';
-import { allowPath } from '../main/ipc/pathGuard';
+import { createRecipe, describeEmbeddingRecipe } from '@closure/pi-runtime-host/model/localEmbedding/recipe';
+import { createLocalResources } from '@closure/shell-core/core/localResources';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
 
 // better-sqlite3 is a native addon rebuilt against Electron's ABI; under plain-Node
 // vitest its ABI may not match, so the SQL integration suite skips (same gate as

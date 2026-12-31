@@ -11,8 +11,11 @@ import {
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../ipc/showcaseExecutionPolicy';
-import { classifyProviderFailureCategory, registerRuntimeIncidentListener } from './incidentSink';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
+import {
+  classifyProviderFailureCategory,
+  registerRuntimeIncidentListener,
+} from '@closure/shell-core/observability/incidentSink';
 import {
   RuntimeIncidentInbox,
   assertSafeIncidentPayload,
@@ -22,11 +25,7 @@ import {
 } from './runtimeIncidentInbox';
 
 export type RuntimeIncidentPermissionMode =
-  | 'readonly'
-  | 'discussion'
-  | 'suggest'
-  | 'execution'
-  | 'auto';
+  'readonly' | 'discussion' | 'suggest' | 'execution' | 'auto';
 export type RuntimeIncidentActionTaken =
   | 'suppressed'
   | 'auto-resumed'

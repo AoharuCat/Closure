@@ -2,12 +2,12 @@ import path from 'node:path';
 import { mkdtemp, readFile, writeFile, open } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { createOrtComponentService } from '../../../main/model/localEmbedding/owner/services';
+import { createOrtComponentService } from '@closure/pi-runtime-host/model/localEmbedding/owner/services';
 import {
   PROTOCOL,
   type ObservationPayload,
   type WorkMessage,
-} from '../../../main/model/localEmbedding/owner/protocol';
+} from '@closure/pi-runtime-host/model/localEmbedding/owner/protocol';
 
 const controls = vi.hoisted(() => ({
   fixture: '',
@@ -41,7 +41,7 @@ vi.mock('node:fs/promises', async (original) => {
     }),
   };
 });
-vi.mock('../../../main/model/localEmbedding/owner/admission', () => ({
+vi.mock('@closure/pi-runtime-host/model/localEmbedding/owner/admission', () => ({
   async admitOrtComponent() {
     return { nativePayloadSha256: 'controlled-only' };
   },

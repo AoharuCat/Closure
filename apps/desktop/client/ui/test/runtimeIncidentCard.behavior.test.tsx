@@ -13,6 +13,7 @@ import {
   tryFormatModelTerminalError,
 } from '../src/shared/utils/modelRetryDisplay';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useDeepInquiryStore } from '../src/shared/store/deepInquiryStore';
 import { useToastStore } from '../src/shared/store/toastStore';
 import {
   __clearAgentEventTracks,
@@ -28,6 +29,7 @@ const PROJECT_PATH = '/proj/runtime-incident-ui';
 const OTHER_PROJECT_PATH = '/proj/other-book';
 const SESSION_ID = 'sess-main-1';
 const initialState = useAppStore.getState();
+const initialDiLoadRuns = useDeepInquiryStore.getState().diLoadRuns;
 
 function seedI18n() {
   _seedI18nMessagesForTest('zh-CN', loadYamlDocument(zhAgentRaw) as Record<string, unknown>);
@@ -55,18 +57,15 @@ function makeCard(overrides: Partial<RuntimeIncidentCardPayload> = {}): RuntimeI
   };
 }
 
+type AppProject = ReturnType<typeof useAppStore.getState>['currentProject'];
+
 function wireActiveSession(overrides: Partial<ReturnType<typeof useAppStore.getState>> = {}) {
-  // Set currentProject + projectOpenEpoch together first so projectSubscription's
-  // resetAgentForProjectSwitch settles before binding the active session.
+  // Set currentProject + projectOpenEpoch first so projectSubscription settles before binding session.
   useAppStore.setState({
     ...initialState,
     resolvedLocale: 'zh-CN',
     projectOpenEpoch: 1,
-    currentProject: {
-      id: 'proj-1',
-      name: 'Test Book',
-      path: PROJECT_PATH,
-    } as ReturnType<typeof useAppStore.getState>['currentProject'],
+    currentProject: { id: 'proj-1', name: 'Test Book', path: PROJECT_PATH } as AppProject,
   });
   useAppStore.setState({
     agentSessionId: SESSION_ID,
@@ -94,15 +93,14 @@ describe('RuntimeIncidentCard behavior & agentEvents state isolation', () => {
       deepInquiry: {
         controlRun: vi.fn(async () => ({ ok: true, runId: 'run-di-1', status: 'running' })),
       },
-      decon: {
-        deconStart: vi.fn(async () => ({ ok: true, noop: false })),
-      },
+      decon: { deconStart: vi.fn(async () => ({ ok: true, noop: false })) },
     };
   });
 
   afterEach(() => {
     cleanup();
     __clearAgentEventTracks();
+    useDeepInquiryStore.setState({ diLoadRuns: initialDiLoadRuns });
     useAppStore.setState(initialState, true);
     (window as unknown as { closureDesktop?: unknown }).closureDesktop = prevDesktop;
   });
@@ -438,8 +436,8 @@ describe('RuntimeIncidentCard behavior & agentEvents state isolation', () => {
       ...(window as unknown as { closureDesktop?: Record<string, unknown> }).closureDesktop,
       deepInquiry: { controlRun: controlRunMock },
     };
+    useDeepInquiryStore.setState({ diLoadRuns: diLoadRunsMock });
     useAppStore.setState({
-      diLoadRuns: diLoadRunsMock,
       runtimeIncidentCards: [
         makeCard({
           incidentId: 'inc-di',

@@ -42,6 +42,11 @@ const bundledWorkspaceDeps = [
   '@closure/novelai-core',
   '@closure/story-sync',
   '@closure/desktop-agent',
+  '@closure/shell-core',
+  '@closure/storage-engine',
+  '@closure/pi-runtime-host',
+  '@closure/media-research',
+  '@closure/creative-domains',
 ];
 // Pure-JS runtime packages bundled into dist/main (tree-shaken & minified) so electron-builder
 // can prune their raw copies from app.asar/node_modules. Native/WASM/dynamic worker packages
@@ -52,6 +57,9 @@ const bundledMainDeps = [
   ...bundledWorkspaceDeps,
   '@earendil-works/chord',
   '@earendil-works/pi-ai',
+  // Pi 1.11.0 pi-durable imports ESM-only subpaths @earendil-works/pi-codemode/{names,declarations,discovery,source};
+  // bundle them into dist/main while keeping asarUnpack intact for dynamic worker.js loading.
+  '@earendil-works/pi-codemode',
   '@earendil-works/pi-durable',
   '@earendil-works/pi-schema',
   '@agentclientprotocol/sdk',
@@ -146,6 +154,11 @@ const rendererCodeSplittingGroups = [
     name: 'shared-contracts-atlas',
     priority: 10,
     test: /[\\/]packages[\\/]shared-contracts[\\/](?:src|dist)[\\/]atlas[\\/]/,
+  },
+  {
+    name: 'shared-contracts-creative',
+    priority: 10,
+    test: /[\\/]packages[\\/]shared-contracts[\\/](?:src|dist)[\\/]contracts[\\/](?:creativeFields[\\/]|scene-graph-analytics\.)/,
   },
 ];
 
@@ -268,7 +281,13 @@ function mediaWorkerCopyPlugin() {
     buildStart() {
       const destination = path.resolve(shellDir, 'dist', 'research-media', 'mediaWorker.mjs');
       fs.mkdirSync(path.dirname(destination), { recursive: true });
-      fs.copyFileSync(path.resolve(shellDir, 'main/research/media/mediaWorker.mjs'), destination);
+      fs.copyFileSync(
+        path.resolve(
+          shellDir,
+          '../../../../packages/media-research/src/research/media/mediaWorker.mjs',
+        ),
+        destination,
+      );
     },
   };
 }
@@ -409,7 +428,10 @@ export default defineConfig(
               ),
               // Stub node:sqlite so undici's optional SqliteCacheStore probe degrades to memory cache
               // instead of crashing Electron's Node runtime on eager top-level require.
-              'node:sqlite': path.resolve(shellDir, 'main/stubs/nodeSqlite.ts'),
+              'node:sqlite': path.resolve(
+                shellDir,
+                '../../../../packages/shell-core/src/stubs/nodeSqlite.ts',
+              ),
             },
           },
           build: {
@@ -420,11 +442,7 @@ export default defineConfig(
                 index: path.resolve(shellDir, 'main/bootstrapEntry.ts'),
                 embeddingUtilityEntry: path.resolve(
                   shellDir,
-                  'main/model/localEmbedding/owner/embeddingUtilityEntry.ts',
-                ),
-                closureComputeWorker: path.resolve(
-                  shellDir,
-                  'main/workers/closureComputeWorker.ts',
+                  '../../../../packages/pi-runtime-host/src/model/localEmbedding/owner/embeddingUtilityEntry.ts',
                 ),
               },
               formats: ['cjs'],

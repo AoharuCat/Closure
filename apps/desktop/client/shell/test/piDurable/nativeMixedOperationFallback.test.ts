@@ -16,8 +16,10 @@ const selected = vi.hoisted(() => ({
   explicitTemperature: false,
   capturedRounds: undefined as number | undefined,
 }));
-vi.mock('../../main/ipc/configIpc', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
+}));
+vi.mock('@closure/shell-core/config/configPathsAndSecrets', () => ({
   encrypt: () => {
     throw new Error('credentials forbidden');
   },
@@ -25,23 +27,27 @@ vi.mock('../../main/ipc/configIpc', () => ({
     throw new Error('credentials forbidden');
   },
 }));
-vi.mock('../../main/ipc/projectIpc', () => ({ getSenderWatchedProjectDir: () => undefined }));
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: (ref: ModelRef) => ({
-    ...ref,
-    protocol: ref.keyId === 'http' ? 'openai-compatible' : 'claude-code-cli',
-    ...(selected.configuredCap === undefined
-      ? {}
-      : { configuredMaxOutputTokens: selected.configuredCap }),
-    cliExecutable: 'owned-no-process-fixture',
-  }),
-  handleGenerateText: () => {
-    throw new Error('real provider forbidden');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('real provider forbidden');
-  },
+vi.mock('@closure/shell-core/core/watchedProjectRegistry', () => ({
+  getSenderWatchedProjectDir: () => undefined,
 }));
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: (ref: ModelRef) => ({
+      ...ref,
+      protocol: ref.keyId === 'http' ? 'openai-compatible' : 'claude-code-cli',
+      ...(selected.configuredCap === undefined
+        ? {}
+        : { configuredMaxOutputTokens: selected.configuredCap }),
+      cliExecutable: 'owned-no-process-fixture',
+    }),
+    handleGenerateText: () => {
+      throw new Error('real provider forbidden');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('real provider forbidden');
+    },
+  })),
+);
 
 import { setTaskSlotResolver } from '@closure/desktop-agent';
 import {
@@ -51,10 +57,10 @@ import {
 import {
   createGatewayModels,
   type GatewayDispatchCall,
-} from '../../main/runtime/piDurable/modelsGateway';
-import { captureNativeOperation } from '../../main/runtime/piDurable/nativeOperation';
-import { currentNativePreparationContext } from '../../main/runtime/piDurable/nativePreparationWitness';
-import { registerCliProviderAdapter } from '../../main/runtime/cliBridge/providerRegistry';
+} from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { captureNativeOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
+import { currentNativePreparationContext } from '@closure/pi-runtime-host/runtime/piDurable/nativePreparationWitness';
+import { registerCliProviderAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry';
 import { rmBestEffort } from './piDurableFixture';
 const roots: string[] = [];
 const hosts: ClosureDialogueHost[] = [];

@@ -49,8 +49,12 @@ vi.mock('electron', () => ({
   },
 }));
 
-import { closeDb, getDb } from '../main/db';
-import { ensureProject, purgeProject, purgeProjectDerivedRows } from '../main/db/projectRepository';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import {
+  ensureProject,
+  purgeProject,
+  purgeProjectDerivedRows,
+} from '@closure/storage-engine/db/projectRepository';
 import {
   bindVisualAssetUse,
   getVisualAsset,
@@ -60,14 +64,12 @@ import {
   listVisualAssets,
   migrateLegacyProjectVisualAssets,
   upsertVisualAsset,
-} from '../main/db/visualRegistryRepository';
-import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
-import {
-  executeSafeDelete,
-  previewDeleteImpact,
-  restoreTrashEntry,
-} from '../main/ipc/safeDeleteCoordinator';
+} from '@closure/storage-engine/db/visualRegistryRepository';
+import { resetSqliteVecState } from '@closure/storage-engine/db/sqliteVecLoader';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
+import { previewDeleteImpact } from '../main/ipc/safeDelete/analysisSignals';
+import { executeSafeDelete } from '../main/ipc/safeDelete/executeEntityAndAssetDelete';
+import { restoreTrashEntry } from '../main/ipc/safeDelete/trashListAndRestore';
 import {
   OptionalLocalVisualToolManager,
   VisualPipelineError,
@@ -75,7 +77,7 @@ import {
   createControlledVisualPipelineExecutor,
   readAutoMosaicsExternalHookConfig,
   saveAutoMosaicsExternalHookConfig,
-} from '../main/imageStudio/visualPipelineService';
+} from '@closure/media-research/imageStudio/visualPipelineService';
 import {
   buildVisualPosterPackMetadata,
   detachBeforeWrite,
@@ -84,8 +86,8 @@ import {
   runVisualPublishPipeline,
   stageAssetForPublish,
   stripPngMetadataChunks,
-} from '../main/imageStudio/visualPublishService';
-import { STUDIO_STATE_RELATIVE } from '../main/imageStudio/store';
+} from '@closure/media-research/imageStudio/visualPublishService';
+import { STUDIO_STATE_RELATIVE } from '@closure/media-research/imageStudio/store';
 import { ipcMain } from 'electron';
 import {
   buildCharacterGraphPosterMetadata,
@@ -100,7 +102,7 @@ import {
   proposeVisualGenerationHandler,
 } from '../main/ipc/toolHandlers/imageHandlers';
 import { registerVisualDirectorIpc } from '../main/ipc/visualDirectorIpc';
-import { resetSharedVisualPipelineService } from '../main/imageStudio/visualPipelineService';
+import { resetSharedVisualPipelineService } from '@closure/media-research/imageStudio/visualPipelineService';
 import { rmBestEffort } from './rmBestEffort';
 
 let projectDir: string;

@@ -5,7 +5,7 @@ import {
   LEGACY_WORKSPACE_DIRECTORY_NAME,
   WORKSPACE_DIRECTORY_NAME,
 } from '@closure/shared-contracts';
-import { openManagedSqliteDatabase } from '../../db';
+import { openManagedSqliteDatabase } from '@closure/storage-engine/db';
 import { loadProject } from '../../sync';
 
 function resolvePiDurableSqlitePath(projectPath: string): string | undefined {

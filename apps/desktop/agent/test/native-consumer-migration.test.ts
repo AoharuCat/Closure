@@ -13,11 +13,13 @@ import type {
 } from '@closure/shared-contracts';
 import {
   createWriterNode,
+  WRITER_PHASE1_COMPLETE_BRIEF_MAX_ROUNDS,
   WRITER_READONLY_TOOL_IDS,
   type WriterNodeDeps,
 } from '../src/nodes/writer-node';
 import {
   createResearchVerifier,
+  VERIFIER_COMPLETE_BRIEF_MAX_ROUNDS,
   VERIFIER_TOOL_IDS,
   type VerifierAmmo,
 } from '../src/nodes/research-verifier';
@@ -33,17 +35,14 @@ import type { NodeRunInput, RunSnapshot } from '../src/contracts/run';
 import type { SessionMessage, ToolDefinition } from '../src/types';
 
 // ─────────────────────────────────────────────────────────────────────────────
-// MR-3 D3 consumer migration：native-Pi 条件分支的消费侧回归锚（全分支条件——
-// nativeDialogue / createNativeLoop 未注入或 supportsNativeModel=false → legacy
-// 路径字节级不变）。本文件只做 TEST 消费侧驱动，不测 shell 宿主实现：
+// MR-3 D3 consumer migration：native-Pi 条件分支消费侧回归锚（只做 TEST 消费侧驱动，不测 shell 宿主实现）。
 //   A. runAgentWithExplicitSystem 的 native child 车道（workflow.ts 装配投影）
 //   B. writer 节点 createNativeLoop 会话（两阶段 + 申报同 conversation 续航）
 //   C. research-verifier 的 native 循环（verify 车道 + reasoning-only 流滤镜）
 //   D. runPhaseWithParse 会话契约经 native 消费面（retry prompt / priorMessages /
 //      stopped-vs-turn_end 等价——parse 是唯一权威）
 //   E. skill 指令节点 native gating（skill:<sid>:<name>:<uuid> 独立 conversation）
-// fixture 模式 mirror test/writer-node.test.ts + test/research-verifier.test.ts
-// + test/runAgentWithExplicitSystem.test.ts + test/skill.workflowExecutor.test.ts。
+// fixture 模式 mirror writer-node / research-verifier / runAgentWithExplicitSystem / skill.workflowExecutor.
 // ─────────────────────────────────────────────────────────────────────────────
 
 vi.mock('../src/skill/discovery', () => ({
@@ -423,7 +422,7 @@ describe('B. writer createNativeLoop — 两阶段 + 申报同 conversation 续�
     expect(loopArgs[0].systemPrompt).toContain('故事写作者');
     expect(loopArgs[0].tools.map((t) => t.id)).toEqual([...WRITER_READONLY_TOOL_IDS]);
     expect(loopArgs[0].modelRef).toEqual({ keyId: 'key-self', modelId: 'model-self' });
-    expect(loopArgs[0].budget).toBe(50);
+    expect(loopArgs[0].budget).toBe(WRITER_PHASE1_COMPLETE_BRIEF_MAX_ROUNDS); // Wave 19 (07ff0b76)
     expect(loopArgs[0].stablePrefix.length).toBeGreaterThan(0);
     expect(loopArgs[0].stablePrefix[0].role).toBe('user');
     expect(loopArgs[0].stablePrefix[0].content).toContain('抵达 B 城');
@@ -578,7 +577,7 @@ describe('C. research-verifier createNativeLoop — verify 车道', () => {
     expect(loopArgs[0].systemPrompt).toContain('出发核查员');
     expect(loopArgs[0].tools.map((t) => t.id)).toEqual([...VERIFIER_TOOL_IDS]);
     expect(loopArgs[0].modelRef).toEqual({ keyId: 'key-verify', modelId: 'model-verify' });
-    expect(loopArgs[0].budget).toBe(20);
+    expect(loopArgs[0].budget).toBe(VERIFIER_COMPLETE_BRIEF_MAX_ROUNDS); // Wave 19 (07ff0b76)
     // stablePrefix：任务卡 + 简报 + 弹药三件渲染。
     expect(loopArgs[0].stablePrefix[0].content).toContain('抵达 B 城');
     expect(loopArgs[0].stablePrefix[0].content).toContain('林昭左臂旧伤');
@@ -658,9 +657,8 @@ describe('D. runPhaseWithParse 契约 — native 消费侧', () => {
     // 重发轮 priorMessages = 首试全部消息（user + assistant 原文）。
     expect(loopInputs[1].priorMessages?.some((m) => m.id === 'w-u1')).toBe(true);
     expect(loopInputs[1].priorMessages?.some((m) => m.id === 'w-a1')).toBe(true);
-    // 同相位重试仍携同 stopMarker；预算扣首试 rounds（50-2=48）。
     expect(loopArgs[1].stopMarker).toBe('<RESEARCH_BRIEF_READY>');
-    expect(loopArgs[1].budget).toBe(50);
+    expect(loopArgs[1].budget).toBe(Math.min(WRITER_PHASE1_COMPLETE_BRIEF_MAX_ROUNDS, 4)); // 07ff0b76
     // 相位二续会话：priorMessages 含重试产出的简报回合。
     expect(loopInputs[2].priorMessages?.some((m) => m.id === 'w-a2')).toBe(true);
     expect(result.stateKey).toBe('draft.initial');

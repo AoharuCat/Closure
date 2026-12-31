@@ -42,12 +42,12 @@ Never open a crime novel with 2,000 words praising how genius your detective is�
 - **Finite-Rationality Culprit**: Real masterminds aren't omniscient; they slip up precisely inside blind spots—panicking to cover a trail because they don't realize the detective already pocketed one obscure receipt.
 - **Escalation Chain**: Cracking surface alibis → clashing testimonies & silencing murders → overturning victim's secret double life → culprit framing the investigator → cornered puzzle lockup and showdown.
 
-## Fatal Pitfalls & Anti-Collapse Iron Rules
+## Common Pitfalls & Practical Fixes
 
-- **Trap 1: Hiding crucial evidence from readers until the detective pulls an unforeshadowed rabbit out of a hat**. No secret passageway or surprise twin revealed on the last page! **Iron Rule**: Every load-bearing fact behind a twist must appear fairly onstage beforehand with clear callback hooks.
-- **Trap 2: Stripping all humanity so characters read like soulless logic puzzles**. **Iron Rule**: Great mysteries cut open human fractures through crime—ground motives in greed, buried shame, or twisted protection so investigation naturally reveals heartbreak.
-- **Trap 3: Catching the killer, then letting them stand still delivering a 5,000-word confession essay**. **Iron Rule**: Let the investigator dismantle the defense ring by ring with ironclad exhibits until the culprit cracks—offering at most one chilling closing line.
-- **Trap 4: Timeline math, handedness, or physical continuity blunders**. **Iron Rule**: Track every major clue across `"First Plant → Misread Interpretation → Cross-Check → Final Payoff"` and audit every minute of the crime window.
+- **Trap 1: Hiding crucial evidence from readers until the detective pulls an unforeshadowed rabbit out of a hat**. No secret passageway or surprise twin revealed on the last page! **Recommended Fix**: Every load-bearing fact behind a twist must appear fairly onstage beforehand with clear callback hooks.
+- **Trap 2: Stripping all humanity so characters read like soulless logic puzzles**. **Recommended Fix**: Great mysteries cut open human fractures through crime—ground motives in greed, buried shame, or twisted protection so investigation naturally reveals heartbreak.
+- **Trap 3: Catching the killer, then letting them stand still delivering a 5,000-word confession essay**. **Recommended Fix**: Let the investigator dismantle the defense ring by ring with ironclad exhibits until the culprit cracks—offering at most one chilling closing line.
+- **Trap 4: Timeline math, handedness, or physical continuity blunders**. **Recommended Fix**: Track every major clue across `"First Plant → Misread Interpretation → Cross-Check → Final Payoff"` and audit every minute of the crime window.
 
 ## Anti-Trope & Innovation Angles
 
@@ -74,12 +74,3 @@ Recommended world-rule seeds:
   3. **Deadlock Collision (Crisis)**: Fresh evidence or a second strike shatters old assumptions as an escape/silencing countdown slams shut.
   4. **Ironclad Lock (Reveal)**: Cross-link two overlooked ordinary traces from early chapters to shatter the alibi or facade—uncovering one charred thread linking straight into the overarching cold case.
 - **Prose Craft Tip**: Skip hollow horror adjectives (*"terrifying," "chilling," "eerie"*)—render cold precision: **the exact slant of halogen light, wet rust smell, ticking water drops, and a witness swallowing half a beat slow before answering.**
-
-## Wave 7–9B Engineering Integration Notes
-
-- **S/A/B/C Character Tiers & Context Budget**: Lead detective/investigator and overarching true culprit (if appearing early undercover) at **Tier S** (configure `masqueradeIdentities` and strict secrecy lists on any hidden culprit so leaks never slip); arc suspects, key witnesses, and obstructing officials at **Tier A** (assign distinct `false_belief` gaps via **`CognitionGraph`** so interrogations stay authentic); medical examiners, tech officers, and informants at **Tier B**; witnesses/security at 3-line **Tier C**.
-- **`CustomSystemTables` Recommended Ledgers**: Maintain `case_evidence_ledger` (`mode: "multi_row"`, `category: "rule_tracker"`) tracking clue states (`enum`: Undiscovered / Pending Lab / Verified Link / Tampered), discovery chapter, and implied leads, alongside `timeline_countdown` (`mode: "singleton_kv"`) for serial-crime or evidence-destruction deadlines.
-- **`StoryUnit` & `PATTERN_SEEDS` Skeleton**: Built natively for **`webnovel-mystery-foreshadow-web`** (fog main line + `hidden-until` info clues + rule threads + ticking deadlines). Run **5–10 chapter** case units backed by **`info_release_map` + `promise_ledger`**, emphasizing **Tangible Loot** (locked proof) and **Foreshadowing Hooks** (shadow network surfacing).
-- **`Atlas` Spatial Topology & Transit Costs**: Model rooms, one-way door locks, sightline cones, and urban `modern_transit` bottlenecks cleanly so code checks verify whether a suspect could physically make a 12-minute round trip.
-- **`WorldSim V2` Faction Clocks & Undercurrent Hooks**: Default to **`undercurrent_auto`**. Wire **`FactionWorldClock`** timers to next-strike windows, evidence-burn deadlines, and missing-witness clocks while culprits and lying witnesses run **`ActorAgendaClock`** cleanup moves that leave catchable `detectableSlipCue` breadcrumbs.
-- **`BookStyleKit` Visual Mood Anchors**: Cold hardboiled Noir framing and documentary realism—rain-slick sodium streetlamp reflections, harsh overhead interrogation shadows, cool cyan morgues, and dust motes in archive shafts, freezing chapter endings on sharp evidence close-ups.

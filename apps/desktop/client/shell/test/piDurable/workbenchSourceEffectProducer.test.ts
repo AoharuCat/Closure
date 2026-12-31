@@ -29,28 +29,32 @@ vi.mock('electron', () => ({
     },
   },
 }));
-vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({ keys: [] }) }));
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveEmbeddingModel: () => null,
-  resolveRerankModel: () => null,
-  resolveSummaryModel: () => null,
-  resolveModel: (ref: ModelRef) => ({
-    ...ref,
-    protocol: 'openai-compatible',
-    baseUrl: 'http://owned.invalid',
-    apiKey: 'offline',
-    capability: 'text',
-  }),
-  handleGenerateText: () => {
-    throw new Error('no real provider');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('no real provider');
-  },
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: () => ({ keys: [] }),
 }));
-import { allowPath } from '../../main/ipc/pathGuard';
-import { ensureProject, getProject } from '../../main/db/projectRepository';
-import { closeDb } from '../../main/db';
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveEmbeddingModel: () => null,
+    resolveRerankModel: () => null,
+    resolveSummaryModel: () => null,
+    resolveModel: (ref: ModelRef) => ({
+      ...ref,
+      protocol: 'openai-compatible',
+      baseUrl: 'http://owned.invalid',
+      apiKey: 'offline',
+      capability: 'text',
+    }),
+    handleGenerateText: () => {
+      throw new Error('no real provider');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('no real provider');
+    },
+  })),
+);
+import { allowPath } from '@closure/shell-core/core/pathGuard';
+import { ensureProject, getProject } from '@closure/storage-engine/db/projectRepository';
+import { closeDb } from '@closure/storage-engine/db';
 import { resolveProjectWorkIdentity, sourceLifecycleReadPort } from '../../main/fs/sourceObserver';
 import {
   createNativeChapterSourceValidator,
@@ -58,13 +62,13 @@ import {
   readNativeChapterWorldSource,
 } from '../../main/runtime/nativeChapterSourceReceipt';
 import { chapterWriteHandler } from '../../main/ipc/toolHandlers/chapterHandlers';
-import { withWorkbenchWriteGuard } from '../../main/runtime/piDurable/workbenchWriteGuard';
-import { captureNativeAuthorOperation } from '../../main/runtime/piDurable/nativeOperation';
+import { withWorkbenchWriteGuard } from '@closure/shell-core/core/workbenchWriteGuard';
+import { captureNativeAuthorOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 const hosts: ClosureDialogueHost[] = [],
   cleanup: Array<() => void> = [];
 afterEach(async () => {

@@ -5,7 +5,7 @@ import {
   type PipelineStageInput,
 } from '../src/contracts/pipeline-stage';
 import { findArcCoverageGaps } from '../src/contracts/arc-coverage';
-import { episodeOutlineSchema, type EpisodeOutline } from '../src/contracts/creative-fields';
+import { episodeOutlineSchema, type EpisodeOutline } from '../src';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Story 8.6 R5：computePipelineStage（流程雷达阶段事实单源，design §3.2/D8/D9）。

@@ -10,6 +10,9 @@ import {
   conditionalFeedbackRulesListSchema,
   ephemeralRevisionNoteSchema,
 } from './conditional-feedback';
+import { DEFAULT_BANNED_TITLE_PATTERNS } from './writing-rules-title-presets';
+
+export { DEFAULT_BANNED_TITLE_PATTERNS };
 export const sexualRatingTierSchema = sexContentLevelSchema;
 export type SexualRatingTier = SexContentLevel;
 export const violenceRatingTierSchema = violenceContentLevelSchema;
@@ -72,33 +75,15 @@ export const TITLE_ANTI_CLONE_MODES = [
 export const titleAntiCloneModeSchema = z.enum(TITLE_ANTI_CLONE_MODES);
 export type TitleAntiCloneMode = z.infer<typeof titleAntiCloneModeSchema>;
 
-export const DEFAULT_BANNED_TITLE_PATTERNS = [
-  '暗流涌动',
-  '命运的齿轮',
-  '暴风雨前',
-  '新的开始',
-  '新的征程',
-  '未知的挑战',
-  '宿命的对决',
-  '悄然改变',
-  '山雨欲来',
-  '迷雾重重',
-  '余波未平',
-  '初露锋芒',
-  '一触即发',
-  '风暴前夕',
-  '觉醒之时',
-] as const;
-
 export const chapterTitleGeneralChecksSchema = z.object({
   enforceLengthRange: z.boolean().default(true),
-  minChars: z.number().int().min(1).max(40).default(6),
-  maxChars: z.number().int().min(2).max(60).default(14),
+  minChars: z.number().int().min(1).max(40).default(2),
+  maxChars: z.number().int().min(2).max(60).default(24),
   banEmDashAndColonSubtitles: z.boolean().default(true),
   banEmDash: z.boolean().default(true),
   banColon: z.boolean().default(true),
   antiSpoilerLock: z.boolean().default(true),
-  requireConcreteAnchor: z.boolean().default(true),
+  requireConcreteAnchor: z.boolean().default(false),
   useBannedTitlePatterns: z.boolean().default(true),
 });
 export type ChapterTitleGeneralChecks = z.infer<typeof chapterTitleGeneralChecksSchema>;
@@ -134,13 +119,13 @@ export const chapterTitlePolicySchema = z.object({
   enabled: z.boolean().default(true),
   generalChecks: chapterTitleGeneralChecksSchema.default({
     enforceLengthRange: true,
-    minChars: 6,
-    maxChars: 14,
+    minChars: 2,
+    maxChars: 24,
     banEmDashAndColonSubtitles: true,
     banEmDash: true,
     banColon: true,
     antiSpoilerLock: true,
-    requireConcreteAnchor: true,
+    requireConcreteAnchor: false,
     useBannedTitlePatterns: true,
   }),
   recentTitlesAntiCloneWindow: z.number().int().min(0).max(10).default(5),
@@ -1045,9 +1030,9 @@ export const auditRescueRequestSchema = z.object({
   preferredStrategy: auditRescueStrategySchema.default('imagery_metaphor'),
   strictnessLevel: auditRescueStrictnessSchema.default('standard_platform'),
   preserveWordCount: z.boolean().default(true),
+  revisionScope: z.enum(['surgical', 'local_patch', 'whole_chapter_reshape']).optional(),
 });
 export type AuditRescueRequest = z.infer<typeof auditRescueRequestSchema>;
-
 export const auditRescueAnchorSpanSchema = z
   .object({
     spanId: z.string().min(1),

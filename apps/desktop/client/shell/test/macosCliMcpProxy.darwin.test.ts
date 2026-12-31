@@ -14,58 +14,64 @@ import path from 'node:path';
 import { PassThrough } from 'node:stream';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  buildDarwinCommonToolchainPaths,
-  getHydratedPosixPath,
-  hydrateMacosProcessPathSync,
+  buildDarwinStaticToolchainPaths as buildDarwinCommonToolchainPaths,
+  getCachedDarwinHydratedPath,
+  hydrateDarwinProcessPath,
   parsePathHelperOutput,
-  resetMacosShellPathCacheForTest,
-} from '../main/platform/macosShellPath';
+  resetDarwinShellPathCacheForTest as resetMacosShellPathCacheForTest,
+} from '@closure/shell-core/platform/adapter/darwin/shellPath';
 import {
-  probeClaudeCodeKeychainCredentials,
-  probeCodexKeychainCredentials,
-  readMacosKeychainGenericPassword,
-} from '../main/platform/macosKeychainReader';
+  parseScutilProxyOutput,
+  resetDarwinShellAndProxyCacheForTest as resetSystemProxyCacheForTest,
+  resolveDarwinSystemProxy as resolveMacosSystemProxy,
+} from '@closure/shell-core/platform/adapter/darwin/shellAndProxy';
 import {
-  buildCliProxyEnv,
-  hasActiveSystemProxyForUrl,
+  buildCliProxyEnvOverlay as buildCliProxyEnv,
   matchesNoProxyHost,
   parseElectronResolveProxyResult,
-  parseScutilProxyOutput,
-  resetSystemProxyCacheForTest,
-  resolveMacosSystemProxy,
-} from '../main/platform/systemProxyResolver';
+} from '@closure/shell-core/platform/adapter/sharedProxy';
+import {
+  hasActiveSystemProxyForUrl,
+  probeClaudeCodeKeychainCredentials,
+  probeCodexKeychainCredentials,
+} from './platform/adapterTestShims';
+const getHydratedPosixPath = (env?: NodeJS.ProcessEnv, _opts?: unknown) =>
+  getCachedDarwinHydratedPath(env, env?.HOME);
 import {
   discoverExternalMcpConfigs,
   redactExternalMcpEnvKeys,
   sanitizeExternalMcpUrl,
-} from '../main/mcp/externalConfigDiscovery';
-import { isLocalLoopbackProviderUrl, probeLocalRuntimes } from '../main/model/localRuntimeProbe';
-import { _setProcTreeDepsForTest, snapshotProcesses } from '../main/mcp/procTree';
-import { createScopedMcpFetch } from '../main/mcp/scopedFetch';
-import { systemFetch } from '../main/net/systemFetch';
+} from '@closure/pi-runtime-host/mcp/externalConfigDiscovery';
+import {
+  isLocalLoopbackProviderUrl,
+  probeLocalRuntimes,
+} from '@closure/pi-runtime-host/model/localRuntimeProbe';
+import { _setProcTreeDepsForTest, snapshotProcesses } from '@closure/pi-runtime-host/mcp/procTree';
+import { createScopedMcpFetch } from '@closure/pi-runtime-host/mcp/scopedFetch';
+import { systemFetch } from '@closure/shell-core/net/systemFetch';
 import {
   claudeEnvironment,
   createClaudeProfile,
   resolveClaudeExecutable,
-} from '../main/runtime/cliBridge/claudeCode/environment';
-import { resolveCodexCommand } from '../main/runtime/cliBridge/codex/process';
+} from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/environment';
+import { resolveCodexCommand } from '@closure/pi-runtime-host/runtime/cliBridge/codex/process';
 import {
   createCodexProfile,
   resolveCodexAuthenticationReference,
-} from '../main/runtime/cliBridge/codex/profile';
+} from '@closure/pi-runtime-host/runtime/cliBridge/codex/profile';
 import {
   defaultAgyExecutableCandidates,
   knownLocations,
-} from '../main/runtime/cliBridge/antigravityCatalog';
+} from '@closure/pi-runtime-host/runtime/cliBridge/antigravityCatalog';
 import {
   resolveAntigravityOutboundProxy,
   resolveAntigravityProxyEnvironment,
-} from '../main/runtime/cliBridge/antigravityProxy';
-import { startAgyPosixSandboxProcess } from '../main/runtime/cliBridge/antigravityPosixSandbox';
-import { activeChildGroups } from '../main/platform/activeChildGroups';
-import { probeAntigravityAcpCli } from '../main/runtime/cliBridge/antigravityAcpBinaryContract';
+} from '@closure/pi-runtime-host/runtime/cliBridge/antigravityProxy';
+import { startAgyPosixSandboxProcess } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityPosixSandbox';
+import { activeChildGroups } from '@closure/shell-core/platform/activeChildGroups';
+import { probeAntigravityAcpCli } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpBinaryContract';
 import { bridgePipeName } from '../main/ipc/agyBridge';
-import { generatePiTextAttempt } from '../main/runtime/piDurable/piTextCarrier';
+import { generatePiTextAttempt } from '@closure/pi-runtime-host/runtime/piDurable/piTextCarrier';
 import {
   generateEmbeddings,
   getInsecureDispatcher,
@@ -75,15 +81,12 @@ import {
   setProtocolFetch,
 } from '@closure/model-protocols';
 import type { ResolvedModel } from '@closure/shared-contracts';
-
 const tempDirs: string[] = [];
-
 async function makeTempDir(prefix: string): Promise<string> {
   const dir = await mkdtemp(path.join(os.tmpdir(), prefix));
   tempDirs.push(dir);
   return dir;
 }
-
 function withMockedPlatform<T>(platform: NodeJS.Platform, fn: () => T): T {
   const desc = Object.getOwnPropertyDescriptor(process, 'platform');
   Object.defineProperty(process, 'platform', { value: platform, configurable: true });
@@ -93,7 +96,6 @@ function withMockedPlatform<T>(platform: NodeJS.Platform, fn: () => T): T {
     if (desc) Object.defineProperty(process, 'platform', desc);
   }
 }
-
 async function withMockedPlatformAsync<T>(
   platform: NodeJS.Platform,
   fn: () => Promise<T>,
@@ -265,7 +267,7 @@ describe('Wave A1 macOS CLI / MCP / Proxy / Local Runtime adaptation (mocked dar
   });
 
   describe('1. macOS GUI PATH hydration (macosShellPath)', () => {
-    it('probes login shell PATH, strips banner noise, prioritizes Homebrew/user toolchains over bare GUI PATH, and resolves latest nvm bin', () => {
+    it('probes login shell PATH, strips banner noise, and resolves static toolchains', async () => {
       const execCalls: Array<{ file: string; args: readonly string[] }> = [];
       const env: NodeJS.ProcessEnv = {
         PATH: '/usr/bin:/bin:/usr/sbin:/sbin',
@@ -273,26 +275,29 @@ describe('Wave A1 macOS CLI / MCP / Proxy / Local Runtime adaptation (mocked dar
         HOME: '/Users/alice',
       };
 
-      const hydrated = hydrateMacosProcessPathSync({
-        platform: 'darwin',
-        homeDir: '/Users/alice',
-        env,
-        bypassCache: true,
-        existsSyncFn: (p) => p === '/bin/zsh' || p === '/Users/alice/.nvm/versions/node',
-        readdirSyncFn: () => ['v20.11.0', 'v22.14.0', 'v18.19.1'],
-        isDirectorySyncFn: (p) => p.endsWith('/bin'),
-        execFileSyncFn: (file, args) => {
-          execCalls.push({ file, args });
-          return 'Last login: noisy motd\n__CLOSURE_PATH_START__/opt/homebrew/bin:/Users/alice/custom/bin:/usr/bin__CLOSURE_PATH_END__\n';
+      const res = await hydrateDarwinProcessPath(
+        { timeoutMs: 2_000 },
+        {
+          homeDir: '/Users/alice',
+          env,
+          isFileFn: async (p) => p === '/bin/zsh',
+          readFileFn: async () => '/bin/zsh\n/bin/bash\n',
+          execFileFn: async (file, args) => {
+            execCalls.push({ file, args });
+            return {
+              stdout:
+                'Last login: noisy motd\n__CLOSURE_PATH_START__/opt/homebrew/bin:/Users/alice/custom/bin:/usr/bin__CLOSURE_PATH_END__\n',
+              stderr: '',
+            };
+          },
         },
-      });
+      );
 
       expect(execCalls[0]?.file).toBe('/bin/zsh');
       expect(execCalls[0]?.args[0]).toBe('-lc');
-      const parts = hydrated.split(':');
+      const parts = res.path.split(':');
       expect(parts[0]).toBe('/opt/homebrew/bin');
       expect(parts).toContain('/Users/alice/custom/bin');
-      expect(parts).toContain('/Users/alice/.nvm/versions/node/v22.14.0/bin');
       expect(parts).toContain('/Users/alice/.local/bin');
       expect(parts).toContain('/Users/alice/.volta/bin');
       expect(parts).toContain('/Users/alice/.cargo/bin');
@@ -302,39 +307,40 @@ describe('Wave A1 macOS CLI / MCP / Proxy / Local Runtime adaptation (mocked dar
       expect(parts.indexOf('/opt/homebrew/bin')).toBeLessThan(parts.indexOf('/usr/bin'));
       // Deduplicated
       expect(new Set(parts).size).toBe(parts.length);
-      expect(env.PATH).toBe(hydrated);
+      expect(env.PATH).toBe(res.path);
     });
 
-    it('falls back to /usr/libexec/path_helper when login shell fails and rejects injected SHELL paths', () => {
+    it('falls back to /usr/libexec/path_helper when login shell fails and rejects injected SHELL paths', async () => {
       const filesCalled: string[] = [];
-      const result = getHydratedPosixPath(
+      const res = await hydrateDarwinProcessPath(
+        { timeoutMs: 2_000 },
         {
-          PATH: '/usr/bin:/bin',
-          SHELL: '/bin/zsh; touch /tmp/pwned',
-          HOME: '/Users/bob',
-        },
-        {
-          platform: 'darwin',
           homeDir: '/Users/bob',
-          bypassCache: true,
-          existsSyncFn: () => false,
-          execFileSyncFn: (file) => {
+          env: {
+            PATH: '/usr/bin:/bin',
+            SHELL: '/bin/zsh; touch /tmp/pwned',
+            HOME: '/Users/bob',
+          },
+          isFileFn: async () => false,
+          readFileFn: async () => '/bin/zsh\n',
+          execFileFn: async (file) => {
             filesCalled.push(file);
             if (file === '/bin/zsh') throw new Error('ETIMEDOUT');
-            return 'PATH="/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"; export PATH;\n';
+            return {
+              stdout: 'PATH="/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"; export PATH;\n',
+              stderr: '',
+            };
           },
         },
       );
 
       expect(filesCalled).toEqual(['/bin/zsh', '/usr/libexec/path_helper']);
-      expect(result.split(':')).toContain('/usr/local/bin');
-      expect(result.split(':')).toContain('/opt/homebrew/bin');
+      expect(res.path.split(':')).toContain('/usr/local/bin');
+      expect(res.path.split(':')).toContain('/opt/homebrew/bin');
       expect(parsePathHelperOutput('PATH="/opt/local/bin:/usr/bin"; export PATH;')).toBe(
         '/opt/local/bin:/usr/bin',
       );
-      expect(
-        buildDarwinCommonToolchainPaths('/Users/bob', { existsSyncFn: () => false }),
-      ).toContain('/opt/homebrew/sbin');
+      expect(buildDarwinCommonToolchainPaths('/Users/bob')).toContain('/opt/homebrew/sbin');
     });
   });
 
@@ -415,19 +421,16 @@ describe('Wave A1 macOS CLI / MCP / Proxy / Local Runtime adaptation (mocked dar
       expect(kc.expired).toBe(false);
 
       // Failure classification never leaks raw stderr or secret
-      const denied = await readMacosKeychainGenericPassword(
-        { service: 'Claude Code-credentials' },
-        {
-          platform: 'darwin',
-          execFileAsync: async () => {
-            throw Object.assign(new Error(`failed with ${secretToken}`), {
-              code: 36,
-              stderr: `User interaction is not allowed (${secretToken})`,
-            });
-          },
+      const denied = await probeClaudeCodeKeychainCredentials({
+        platform: 'darwin',
+        execFileAsync: async () => {
+          throw Object.assign(new Error(`failed with ${secretToken}`), {
+            code: 36,
+            stderr: `User interaction is not allowed (${secretToken})`,
+          });
         },
-      );
-      expect(denied).toEqual({ found: false, reason: 'locked' });
+      });
+      expect(denied).toEqual({ tool: 'claude-code', found: false, reason: 'locked' });
       expect(JSON.stringify(denied)).not.toContain(secretToken);
 
       const codexKc = await probeCodexKeychainCredentials({
@@ -455,6 +458,7 @@ describe('Wave A1 macOS CLI / MCP / Proxy / Local Runtime adaptation (mocked dar
         home,
         env: { HTTP_PROXY: 'http://untrusted-ambient:9999' },
         probeKeychain: async () => ({
+          tool: 'claude-code' as const,
           found: true,
           expired: false,
           rawJson: JSON.stringify({
@@ -541,6 +545,7 @@ describe('Wave A1 macOS CLI / MCP / Proxy / Local Runtime adaptation (mocked dar
           homeDir: emptyHome,
           env: {},
           probeKeychain: async () => ({
+            tool: 'codex' as const,
             found: true,
             hasTokens: true,
             hasApiKey: false,
@@ -556,6 +561,7 @@ describe('Wave A1 macOS CLI / MCP / Proxy / Local Runtime adaptation (mocked dar
         homeDir: emptyHome,
         env: {},
         probeKeychain: async () => ({
+          tool: 'codex' as const,
           found: true,
           hasApiKey: true,
           hasTokens: false,
@@ -603,20 +609,7 @@ describe('Wave A1 macOS CLI / MCP / Proxy / Local Runtime adaptation (mocked dar
       });
       expect(parseElectronResolveProxyResult('DIRECT')).toBeUndefined();
 
-      const scutilStdout = `
-<dictionary> {
-  ExceptionsList : <array> {
-    0 : *.local
-    1 : 169.254/16
-    2 : internal.corp.example
-  }
-  HTTPEnable : 0
-  HTTPSEnable : 0
-  SOCKSEnable : 1
-  SOCKSProxy : 127.0.0.1
-  SOCKSPort : 7891
-}
-`;
+      const scutilStdout = `<dictionary> { ExceptionsList : <array> { 0 : *.local\n1 : 169.254/16\n2 : internal.corp.example }\nHTTPEnable : 0\nHTTPSEnable : 0\nSOCKSEnable : 1\nSOCKSProxy : 127.0.0.1\nSOCKSPort : 7891 }`;
       const parsedScutil = parseScutilProxyOutput(scutilStdout);
       expect(parsedScutil.socksProxy).toBe('socks5://127.0.0.1:7891');
       expect(parsedScutil.exceptionsList).toEqual([
@@ -627,13 +620,17 @@ describe('Wave A1 macOS CLI / MCP / Proxy / Local Runtime adaptation (mocked dar
       expect(matchesNoProxyHost('printer.local', parsedScutil.exceptionsList)).toBe(true);
       expect(matchesNoProxyHost('api.openai.com', parsedScutil.exceptionsList)).toBe(false);
 
-      const resolved = await resolveMacosSystemProxy('https://api.openai.com/v1/models', {
-        platform: 'darwin',
-        env: {},
-        bypassCache: true,
-        resolveElectronProxy: async () => undefined,
-        execFileAsync: async () => ({ stdout: scutilStdout, stderr: '' }),
-      });
+      const resolved = await resolveMacosSystemProxy(
+        'https://api.openai.com/v1/models',
+        {
+          env: {},
+          bypassCache: true,
+          resolveSessionProxy: async () => undefined,
+        },
+        {
+          execFileFn: async () => ({ stdout: scutilStdout, stderr: '' }),
+        },
+      );
       expect(resolved).toMatchObject({
         url: 'socks5://127.0.0.1:7891',
         protocol: 'socks5:',
@@ -1167,10 +1164,12 @@ describe('Wave A1 macOS CLI / MCP / Proxy / Local Runtime adaptation (mocked dar
   });
 
   describe('8. Review hardening regressions (P1-1, P1-4, P2-1, P2-2, P2-4, NIT-3)', () => {
-    it('P1-1: wires setProtocolFetch(systemFetch) in main/index.ts and prioritizes custom undici dispatcher over protocolFetch/explicitFetch', async () => {
+    it('P1-1: wires setProtocolFetch(createPolicyProtocolFetch(...)) in main/index.ts and prioritizes custom undici dispatcher over protocolFetch/explicitFetch', async () => {
       const mainIndexSrc = await readFile(path.resolve(__dirname, '../main/index.ts'), 'utf8');
       expect(mainIndexSrc).toContain('setProtocolFetch');
-      expect(mainIndexSrc).toContain('setProtocolFetch(systemFetch)');
+      expect(mainIndexSrc).toMatch(
+        /setProtocolFetch\(\s*createPolicyProtocolFetch\(\(\) => readModelConfigFromDisk\(\)\.requestTimeoutPolicy\),\s*\)/,
+      );
 
       const globalSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
         new Response(JSON.stringify({ data: [{ id: 'via-global-dispatcher' }] }), {
@@ -1274,41 +1273,48 @@ describe('Wave A1 macOS CLI / MCP / Proxy / Local Runtime adaptation (mocked dar
         'utf8',
       );
       const agyLaunchSrc = await readFile(
-        path.resolve(__dirname, '../main/runtime/cliBridge/antigravityLaunch.ts'),
+        path.resolve(
+          __dirname,
+          '../../../../../packages/pi-runtime-host/src/runtime/cliBridge/antigravityLaunch.ts',
+        ),
         'utf8',
       );
       expect(agyBridgeSrc).toContain('chmodSync(record.pipeName, 0o600)');
       expect(agyLaunchSrc).toContain('chmodSync(name, 0o600)');
 
       const calledShells: string[] = [];
-      getHydratedPosixPath(
-        { PATH: '/usr/bin:/bin', SHELL: '/tmp/zsh', HOME: '/Users/alice' },
+      await hydrateDarwinProcessPath(
+        { timeoutMs: 2_000 },
         {
-          platform: 'darwin',
           homeDir: '/Users/alice',
-          bypassCache: true,
-          existsSyncFn: () => true,
-          readEtcShellsSyncFn: () => '/bin/zsh\n/bin/bash\n',
-          execFileSyncFn: (file) => {
+          env: { PATH: '/usr/bin:/bin', SHELL: '/tmp/zsh', HOME: '/Users/alice' },
+          isFileFn: async () => true,
+          readFileFn: async () => '/bin/zsh\n/bin/bash\n',
+          execFileFn: async (file) => {
             calledShells.push(file);
-            return '__CLOSURE_PATH_START__/opt/homebrew/bin:/usr/bin__CLOSURE_PATH_END__';
+            return {
+              stdout: '__CLOSURE_PATH_START__/opt/homebrew/bin:/usr/bin__CLOSURE_PATH_END__',
+              stderr: '',
+            };
           },
         },
       );
       expect(calledShells).toEqual(['/bin/zsh']);
 
       const allowedShells: string[] = [];
-      getHydratedPosixPath(
-        { PATH: '/usr/bin:/bin', SHELL: '/opt/homebrew/bin/fish', HOME: '/Users/alice' },
+      await hydrateDarwinProcessPath(
+        { timeoutMs: 2_000 },
         {
-          platform: 'darwin',
           homeDir: '/Users/alice',
-          bypassCache: true,
-          existsSyncFn: () => true,
-          readEtcShellsSyncFn: () => '/bin/zsh\n',
-          execFileSyncFn: (file) => {
+          env: { PATH: '/usr/bin:/bin', SHELL: '/opt/homebrew/bin/fish', HOME: '/Users/alice' },
+          isFileFn: async () => true,
+          readFileFn: async () => '/bin/zsh\n',
+          execFileFn: async (file) => {
             allowedShells.push(file);
-            return '__CLOSURE_PATH_START__/opt/homebrew/bin:/usr/bin__CLOSURE_PATH_END__';
+            return {
+              stdout: '__CLOSURE_PATH_START__/opt/homebrew/bin:/usr/bin__CLOSURE_PATH_END__',
+              stderr: '',
+            };
           },
         },
       );

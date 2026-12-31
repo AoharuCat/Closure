@@ -9,7 +9,7 @@ import {
   resolveCodeModePackageResources,
   resolveCodeModeWasmPath,
   resolveCodeModeWorkerUrl,
-} from '../../main/runtime/codeMode/resources';
+} from '@closure/pi-runtime-host/runtime/codeMode/resources';
 
 const testRoot = path.resolve(
   process.env.CLOSURE_RESOURCE_TEST_ROOT ?? path.join(tmpdir(), 'closure-resource-paths'),
@@ -36,21 +36,22 @@ function supplier(modules: string, workerExport = './dist/runtime/worker.js') {
   write(
     path.join(piRoot, 'package.json'),
     JSON.stringify({
-      // Mirror the admitted Pi 1.8.0 / QuickJS 3.7.1 resource lane.
+      // Mirror the admitted Pi 1.11.0 / QuickJS 3.10.0 resource lane.
       name: '@earendil-works/pi-codemode',
-      version: '1.8.0',
+      version: '1.11.0',
       type: 'module',
       exports: { './worker': { source: './src/runtime/worker.ts', import: workerExport } },
     }),
   );
   write(workerUrl, '// Scripted fixture; never executed.');
+  write(path.join(path.dirname(workerUrl), 'vm.js'), '');
   write(path.join(path.dirname(workerUrl), 'prelude-source.js'), '');
   write(path.join(path.dirname(workerUrl), 'protocol.js'), '');
   write(
     path.join(quickjsRoot, 'package.json'),
     JSON.stringify({
       name: 'quickjs-wasi',
-      version: '3.7.1',
+      version: '3.10.0',
       type: 'module',
       exports: { '.': { default: './dist/index.js' }, './quickjs.wasm': './quickjs.wasm' },
     }),
@@ -70,7 +71,7 @@ afterEach(() => {
 });
 
 describe('CodeMode resource injection', () => {
-  it('selects the real admitted Pi 1.8.0 and QuickJS 3.7.1 installed resources', () => {
+  it('selects the real admitted Pi 1.11.0 and QuickJS 3.10.0 installed resources', () => {
     const modules = path.resolve(import.meta.dirname, '../../node_modules');
     const piRoot = path.join(modules, '@earendil-works', 'pi-codemode');
     const quickjsRoot = path.join(modules, 'quickjs-wasi');
@@ -78,12 +79,12 @@ describe('CodeMode resource injection', () => {
     const quickjs = JSON.parse(readFileSync(path.join(quickjsRoot, 'package.json'), 'utf8'));
     expect({ name: pi.name, version: pi.version, type: pi.type }).toEqual({
       name: '@earendil-works/pi-codemode',
-      version: '1.8.0',
+      version: '1.11.0',
       type: 'module',
     });
     expect({ name: quickjs.name, version: quickjs.version, type: quickjs.type }).toEqual({
       name: 'quickjs-wasi',
-      version: '3.7.1',
+      version: '3.10.0',
       type: 'module',
     });
     expect(resolveCodeModePackageResources(modules)).toEqual({
@@ -99,7 +100,7 @@ describe('CodeMode resource injection', () => {
     const metadata = JSON.parse(readFileSync(metadataPath, 'utf8'));
     metadata.version = '1.3.0';
     write(metadataPath, JSON.stringify(metadata));
-    expect(() => resolveCodeModePackageResources(modules)).toThrow('expected 1.8.0, ESM');
+    expect(() => resolveCodeModePackageResources(modules)).toThrow('expected 1.11.0, ESM');
   });
 
   it('uses the complete unpacked ESM packages in packaged mode', () => {
@@ -158,10 +159,10 @@ describe('CodeMode resource injection', () => {
     const metadata = JSON.parse(readFileSync(metadataPath, 'utf8'));
     metadata.version = '9.0.0';
     write(metadataPath, JSON.stringify(metadata));
-    expect(() => resolveCodeModePackageResources(modules)).toThrow('expected 3.7.1, ESM');
+    expect(() => resolveCodeModePackageResources(modules)).toThrow('expected 3.10.0, ESM');
   });
 
-  it.each(['prelude-source.js', 'protocol.js'])(
+  it.each(['vm.js', 'prelude-source.js', 'protocol.js'])(
     'diagnoses the missing worker sibling %s',
     (file) => {
       const modules = path.join(fixture(), 'node_modules');

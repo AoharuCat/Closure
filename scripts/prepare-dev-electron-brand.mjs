@@ -17,7 +17,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
-  readlinkSync,
+  realpathSync,
   renameSync,
   rmdirSync,
   rmSync,
@@ -35,7 +35,7 @@ const __dirname = path.dirname(__filename);
 const DEFAULT_REPO_ROOT = path.resolve(__dirname, '..');
 
 export const DEV_BRAND_FINGERPRINT_FILE = '.brand-fingerprint.json';
-export const DEV_BRAND_SCHEMA_VERSION = 1;
+export const DEV_BRAND_SCHEMA_VERSION = 2;
 export const DEV_BRAND_METADATA = Object.freeze({
   productName: 'Closure',
   fileDescription: 'Closure',
@@ -112,31 +112,23 @@ function findPnpmPackageDir(repoRoot, prefix) {
 
 function patchExecutableWithRcedit(rceditPath, targetExe, iconPath, versionTuple) {
   const verStr = versionTuple.join('.');
+  const m = DEV_BRAND_METADATA;
+  const pairs = [
+    ['FileDescription', m.fileDescription],
+    ['ProductName', m.productName],
+    ['InternalName', m.internalName],
+    ['OriginalFilename', m.originalFilename],
+    ['CompanyName', m.companyName],
+  ];
   const args = [
     targetExe,
-    '--set-version-string',
-    'FileDescription',
-    DEV_BRAND_METADATA.fileDescription,
-    '--set-version-string',
-    'ProductName',
-    DEV_BRAND_METADATA.productName,
-    '--set-version-string',
-    'InternalName',
-    DEV_BRAND_METADATA.internalName,
-    '--set-version-string',
-    'OriginalFilename',
-    DEV_BRAND_METADATA.originalFilename,
-    '--set-version-string',
-    'CompanyName',
-    DEV_BRAND_METADATA.companyName,
+    ...pairs.flatMap(([k, v]) => ['--set-version-string', k, v]),
     '--set-file-version',
     verStr,
     '--set-product-version',
     verStr,
   ];
-  if (iconPath && existsSync(iconPath)) {
-    args.push('--set-icon', iconPath);
-  }
+  if (iconPath && existsSync(iconPath)) args.push('--set-icon', iconPath);
   execFileSync(rceditPath, args, { stdio: 'pipe', windowsHide: true });
 }
 
@@ -190,117 +182,122 @@ function stripWinLongPathPrefix(p) {
 }
 
 function samePathLoose(a, b) {
-  return (
-    path.resolve(stripWinLongPathPrefix(a)).toLowerCase() ===
-    path.resolve(stripWinLongPathPrefix(b)).toLowerCase()
-  );
+  const norm = (p) => path.resolve(stripWinLongPathPrefix(p)).toLowerCase();
+  return norm(a) === norm(b);
+}
+
+function trySafe(fn, fallback = null) {
+  try {
+    return fn();
+  } catch {
+    return fallback;
+  }
+}
+
+const tryLstat = (p) => trySafe(() => lstatSync(p));
+const tryRealpath = (p) => trySafe(() => realpathSync(p));
+const readElectronVersion = (dir) =>
+  trySafe(() => readFileSync(path.join(dir, 'version'), 'utf8').trim() || null);
+
+function isSameTargetRealpath(srcPath, dstPath) {
+  const srcReal = tryRealpath(srcPath);
+  const dstReal = tryRealpath(dstPath);
+  return Boolean(srcReal && dstReal && samePathLoose(dstReal, srcReal));
 }
 
 function removeExistingEntry(dstPath, isJunctionOrDir) {
-  if (isJunctionOrDir) {
-    try {
-      rmdirSync(dstPath);
-      return;
-    } catch {
-      // Fall through to unlinkSync/rmSync.
-    }
-  }
-  try {
-    unlinkSync(dstPath);
-  } catch {
-    rmSync(dstPath, { recursive: true, force: true });
-  }
+  if (isJunctionOrDir && trySafe(() => (rmdirSync(dstPath), true), false)) return;
+  if (trySafe(() => (unlinkSync(dstPath), true), false)) return;
+  rmSync(dstPath, { recursive: true, force: true });
 }
 
-function tryLstat(targetPath) {
-  try {
-    return lstatSync(targetPath);
-  } catch {
-    return null;
-  }
-}
-
-function ensureSiblingLinked(srcPath, dstPath, isDirectory) {
+function ensureSiblingLinked(srcPath, dstPath, isDirectory, forceReplace = false) {
   const dstLstat = tryLstat(dstPath);
   if (dstLstat) {
     try {
       if (isDirectory) {
         if (dstLstat.isSymbolicLink()) {
-          const target = stripWinLongPathPrefix(readlinkSync(dstPath));
-          if (
-            existsSync(dstPath) &&
-            samePathLoose(path.resolve(path.dirname(dstPath), target), srcPath)
-          ) {
-            return;
-          }
+          if (existsSync(dstPath) && isSameTargetRealpath(srcPath, dstPath)) return;
           removeExistingEntry(dstPath, true);
         } else if (dstLstat.isDirectory()) {
-          return;
-        } else {
-          removeExistingEntry(dstPath, false);
-        }
+          if (!forceReplace) return;
+          removeExistingEntry(dstPath, true);
+        } else removeExistingEntry(dstPath, false);
       } else if (dstLstat.isSymbolicLink() || dstLstat.isDirectory()) {
         removeExistingEntry(dstPath, true);
       } else {
-        const srcStat = statSync(srcPath);
-        const dstStat = statSync(dstPath);
-        if (dstStat.size === srcStat.size && Math.abs(dstStat.mtimeMs - srcStat.mtimeMs) < 2) {
-          return;
-        }
+        const s = statSync(srcPath, { bigint: true });
+        const d = statSync(dstPath, { bigint: true });
+        if (d.ino !== 0n && d.dev === s.dev && d.ino === s.ino && d.size === s.size) return;
         removeExistingEntry(dstPath, false);
       }
     } catch {
-      try {
-        rmSync(dstPath, { recursive: true, force: true });
-      } catch {
-        // Ignore if file is held open by a running dev instance.
-        return;
-      }
+      trySafe(() => rmSync(dstPath, { recursive: true, force: true }));
+      return; // Leave intact if held open by a running dev instance.
     }
   }
-
   if (isDirectory) {
-    try {
-      symlinkSync(srcPath, dstPath, process.platform === 'win32' ? 'junction' : 'dir');
-      return;
-    } catch {
+    const type = process.platform === 'win32' ? 'junction' : 'dir';
+    if (!trySafe(() => (symlinkSync(srcPath, dstPath, type), true), false)) {
       cpSync(srcPath, dstPath, { recursive: true, force: true });
-      return;
     }
+    return;
   }
-
-  try {
-    linkSync(srcPath, dstPath);
-  } catch {
-    copyFileSync(srcPath, dstPath);
-  }
+  if (!trySafe(() => (linkSync(srcPath, dstPath), true), false)) copyFileSync(srcPath, dstPath);
 }
 
-function syncRuntimeSiblings(electronDistDir, outDir) {
-  const entries = readdirSync(electronDistDir, { withFileTypes: true });
-  for (const entry of entries) {
+function syncRuntimeSiblings(electronDistDir, outDir, forceReplace = false) {
+  const keepNames = new Set([
+    DEV_BRAND_METADATA.originalFilename.toLowerCase(),
+    DEV_BRAND_FINGERPRINT_FILE.toLowerCase(),
+  ]);
+  for (const entry of readdirSync(electronDistDir, { withFileTypes: true })) {
     if (entry.name.toLowerCase() === 'electron.exe') continue;
-    const srcPath = path.join(electronDistDir, entry.name);
-    const dstPath = path.join(outDir, entry.name);
-    ensureSiblingLinked(srcPath, dstPath, entry.isDirectory());
+    keepNames.add(entry.name.toLowerCase());
+    ensureSiblingLinked(
+      path.join(electronDistDir, entry.name),
+      path.join(outDir, entry.name),
+      entry.isDirectory(),
+      forceReplace,
+    );
+  }
+  for (const existing of readdirSync(outDir, { withFileTypes: true })) {
+    const lower = existing.name.toLowerCase();
+    if (keepNames.has(lower) || (lower.startsWith('.closure.exe.') && lower.endsWith('.tmp'))) {
+      continue;
+    }
+    const stalePath = path.join(outDir, existing.name);
+    trySafe(() =>
+      existing.isSymbolicLink() || existing.isDirectory()
+        ? removeExistingEntry(stalePath, true)
+        : unlinkSync(stalePath),
+    );
   }
 }
 
 function allRuntimeSiblingsPresent(electronDistDir, outDir) {
-  const entries = readdirSync(electronDistDir, { withFileTypes: true });
-  for (const entry of entries) {
+  for (const entry of readdirSync(electronDistDir, { withFileTypes: true })) {
     if (entry.name.toLowerCase() === 'electron.exe') continue;
-    if (!existsSync(path.join(outDir, entry.name))) return false;
+    const dstPath = path.join(outDir, entry.name);
+    if (!existsSync(dstPath)) return false;
+    if (entry.isDirectory()) {
+      const dstLstat = tryLstat(dstPath);
+      if (!dstLstat || (!dstLstat.isDirectory() && !dstLstat.isSymbolicLink())) return false;
+      const srcPath = path.join(electronDistDir, entry.name);
+      if (dstLstat.isSymbolicLink() && !isSameTargetRealpath(srcPath, dstPath)) return false;
+    }
   }
   return true;
 }
 
-function buildFingerprint(electronExePath, iconPath, appVersion) {
+function buildFingerprint(electronExePath, iconPath, appVersion, electronDistDir) {
   const exeStat = statSync(electronExePath);
   const iconStat = iconPath && existsSync(iconPath) ? statSync(iconPath) : null;
   return {
     schemaVersion: DEV_BRAND_SCHEMA_VERSION,
     sourceElectronPath: path.resolve(electronExePath),
+    sourceElectronRealPath: tryRealpath(electronExePath),
+    electronVersion: electronDistDir ? readElectronVersion(electronDistDir) : null,
     sourceElectronSize: exeStat.size,
     sourceElectronMtimeMs: Math.trunc(exeStat.mtimeMs),
     sourceIconPath: iconPath ? path.resolve(iconPath) : null,
@@ -362,7 +359,12 @@ export function prepareDevElectronBrand(options = {}) {
   }
 
   const appVersion = options.appVersion ?? readShellAppVersion(repoRoot);
-  const expectedFingerprint = buildFingerprint(sourceElectronExe, iconPath, appVersion);
+  const expectedFingerprint = buildFingerprint(
+    sourceElectronExe,
+    iconPath,
+    appVersion,
+    electronDistDir,
+  );
 
   if (!force && existsSync(targetExe) && existsSync(fingerprintPath)) {
     try {
@@ -386,7 +388,7 @@ export function prepareDevElectronBrand(options = {}) {
   }
 
   mkdirSync(outDir, { recursive: true });
-  syncRuntimeSiblings(electronDistDir, outDir);
+  syncRuntimeSiblings(electronDistDir, outDir, true);
 
   const versionTuple = normalizeVersionTuple(appVersion);
   const tempExe = path.join(outDir, `.Closure.exe.${process.pid}.${Date.now()}.tmp`);
