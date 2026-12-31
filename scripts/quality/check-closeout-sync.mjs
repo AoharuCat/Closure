@@ -385,7 +385,6 @@ function formatFailure(result) {
   lines.push(
     '  若确属无需同步文档的内部调整，请在提交说明末尾添加（勿使用 --no-verify）：',
     `    Docs-Sync: n/a (<>=${MIN_TRAILER_REASON_CHARS}字具体理由>)`,
-    `    或 Closeout-Sync: n/a (<>=${MIN_TRAILER_REASON_CHARS}字具体理由>)`,
   );
   return lines.join('\n');
 }

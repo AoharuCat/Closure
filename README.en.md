@@ -31,7 +31,7 @@
 > Closure as a whole is released under **[AGPL-3.0-or-later](LICENSE)**; code derived from OrisonSpace retains [Apache-2.0](LICENSES/Apache-2.0.txt). For full attribution and provenance, see [NOTICE](NOTICE) and [OPEN-SOURCE-CREDITS.md](LICENSES/OPEN-SOURCE-CREDITS.md).
 
 > [!WARNING]
-> **v0.5.x Experimental Notice (Current: `v0.5.4`)**: Closure is iterating rapidly, and many capabilities have not yet endured large-scale, real-world long-serial testing — you may encounter unexpected bugs. Please feel free to open a **[GitHub Issue](https://github.com/AoharuCat/Closure/issues)** with reproduction steps, and focused **Pull Requests** against the `dev` branch are warmly welcome (see [CONTRIBUTING.md](CONTRIBUTING.md) for single-repo collaboration notes).
+> **Experimental Release Notice**: Closure is iterating rapidly, and many capabilities have not yet endured large-scale, real-world long-serial testing — you may encounter unexpected bugs. Please feel free to open a **[GitHub Issue](https://github.com/AoharuCat/Closure/issues)** with reproduction steps, and focused **Pull Requests** against the `dev` branch are warmly welcome (see [CONTRIBUTING.md](CONTRIBUTING.md) for single-repo collaboration notes).
 
 ---
 

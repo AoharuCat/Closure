@@ -31,7 +31,7 @@
 > Closure 整体以 **[AGPL-3.0-or-later](LICENSE)** 发布；源自 OrisonSpace 的代码保留 [Apache-2.0](LICENSES/Apache-2.0.txt)。归属与溯源详见 [NOTICE](NOTICE) 与 [OPEN-SOURCE-CREDITS.md](LICENSES/OPEN-SOURCE-CREDITS.md)。
 
 > [!WARNING]
-> **v0.5.x 实验性版本提示（当前 `v0.5.4`）**：Closure 仍处于高速迭代期，相当一部分能力尚未经过超大规模真实长篇连载的长期实测，使用中可能遇到意想不到的 Bug。非常欢迎通过 **[GitHub Issues](https://github.com/AoharuCat/Closure/issues)** 提交复现步骤反馈问题，也欢迎基于 `dev` 分支提交聚焦的 **Pull Request** 一起把它打磨得更稳（单仓协作规范见 [CONTRIBUTING.md](CONTRIBUTING.md)）。
+> **试验性版本提示**：Closure 仍处于高速迭代期，相当一部分能力尚未经过超大规模真实长篇连载的长期实测，使用中可能遇到意想不到的 Bug。非常欢迎通过 **[GitHub Issues](https://github.com/AoharuCat/Closure/issues)** 提交复现步骤反馈问题，也欢迎基于 `dev` 分支提交聚焦的 **Pull Request** 一起把它打磨得更稳（单仓协作规范见 [CONTRIBUTING.md](CONTRIBUTING.md)）。
 
 ---
 
