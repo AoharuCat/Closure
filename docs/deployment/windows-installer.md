@@ -17,11 +17,11 @@ pnpm package:desktop:portable       # Portable Full unpacked directory (use 7z s
 Installers are written to the root-level `release/` directory:
 
 ```text
-release/Closure-Setup-0.5.0.exe        # Lite NSIS installer
-release/Closure-Full-Setup-0.5.0.exe   # Full Offline NSIS installer (if within 2 GiB NSIS / GitHub limit)
+release/Closure-Setup-0.5.4.exe        # Lite NSIS installer
+release/Closure-Full-Setup-0.5.4.exe   # Full Offline NSIS installer (if within 2 GiB NSIS / GitHub limit)
 ```
 
-> **2 GiB single-file limit note (Full edition):** If bundled local weights (`local-embedding/` + `local-llama/runtime/`) push the Full build above the 32-bit NSIS / GitHub Releases 2 GiB single-file limit, package via `pnpm package:desktop:portable` and distribute as split 7-Zip archives (e.g., `Closure-Full-Portable-v0.5.0-win-x64.7z.001/.002`, ≤ 1.8 GiB per volume) or ship a standalone offline model pack alongside `Closure-Setup-0.5.0.exe` (Lite).
+> **2 GiB single-file limit note (Full edition):** If bundled local weights (`local-embedding/` + `local-llama/runtime/`) push the Full build above the 32-bit NSIS / GitHub Releases 2 GiB single-file limit, package via `pnpm package:desktop:portable` and distribute as split 7-Zip archives (e.g., `Closure-Full-Portable-v0.5.4-win-x64.7z.001/.002`, ≤ 1.8 GiB per volume) or ship a standalone offline model pack alongside `Closure-Setup-0.5.4.exe` (Lite).
 
 Portable builds are written to separate output directories so Lite and Full builds never overwrite each other:
 
@@ -76,7 +76,7 @@ The portable (`target: dir`) build ships **without** `app-update.yml`, so `elect
 The git tag is the single source of truth. CI strips the leading `v` and writes the version into the root and shell `package.json` before building:
 
 ```powershell
-node scripts/set-version.mjs 0.5.0   # or: pnpm set-version 0.5.0
+node scripts/set-version.mjs 0.5.4   # or: pnpm set-version 0.5.4
 ```
 
 This keeps `app.getVersion()`, the installer filename, and `latest.yml` all in sync with the tag.
@@ -84,7 +84,7 @@ This keeps `app.getVersion()`, the installer filename, and `latest.yml` all in s
 ### Cutting a release
 
 1. Commit your changes.
-2. Tag and push: `git tag v0.5.0 && git push origin v0.5.0`.
+2. Tag and push: `git tag v0.5.4 && git push origin v0.5.4`.
 3. The `Release` workflow (`.github/workflows/release.yml`) builds with `--publish never` and atomically publishes the NSIS installer and portable zip via `publish-release`.
 
 > The GitHub Release must **not** be a draft, or `latest.yml` is invisible to the updater and clients will never see the update.

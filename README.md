@@ -10,11 +10,11 @@
 
 [English](README.en.md)
 
-[![Version](https://img.shields.io/badge/version-v0.5.2-2ea44f.svg)](https://github.com/AoharuCat/Closure/releases/latest)
+[![Version](https://img.shields.io/badge/version-v0.5.4-2ea44f.svg)](https://github.com/AoharuCat/Closure/releases/latest)
 [![License](https://img.shields.io/badge/license-AGPL--3.0--or--later-blue.svg)](LICENSE)
 [![Fork](https://img.shields.io/badge/forked%20from-OrisonSpace-orange.svg)](https://github.com/LumenStorm/OrisonSpace)
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20(Exp)%20%7C%20Linux%20(Exp)-lightgrey.svg)
-![Electron](https://img.shields.io/badge/Electron-45.6.1-47848F.svg)
+![Electron](https://img.shields.io/badge/Electron-45.8.2-47848F.svg)
 
 [**🌐 官方网站**](https://aoharucat.github.io/Closure/) · [**📖 在线文档**](https://aoharucat.github.io/Closure/guide/) · [**⬇ 下载指南**](https://aoharucat.github.io/Closure/guide/install/) · [**❓ 常见问题**](https://aoharucat.github.io/Closure/guide/faq/) · [📦 GitHub Releases](https://github.com/AoharuCat/Closure/releases/latest) · [📋 更新日志](CHANGELOG.md)
 
@@ -31,7 +31,7 @@
 > Closure 整体以 **[AGPL-3.0-or-later](LICENSE)** 发布；源自 OrisonSpace 的代码保留 [Apache-2.0](LICENSES/Apache-2.0.txt)。归属与溯源详见 [NOTICE](NOTICE) 与 [OPEN-SOURCE-CREDITS.md](LICENSES/OPEN-SOURCE-CREDITS.md)。
 
 > [!WARNING]
-> **v0.5.x 实验性版本提示（当前 `v0.5.2`）**：Closure 仍处于高速迭代期，相当一部分能力尚未经过超大规模真实长篇连载的长期实测，使用中可能遇到意想不到的 Bug。非常欢迎通过 **[GitHub Issues](https://github.com/AoharuCat/Closure/issues)** 提交复现步骤反馈问题，也欢迎基于 `dev` 分支提交聚焦的 **Pull Request** 一起把它打磨得更稳（单仓协作规范见 [CONTRIBUTING.md](CONTRIBUTING.md)）。
+> **v0.5.x 实验性版本提示（当前 `v0.5.4`）**：Closure 仍处于高速迭代期，相当一部分能力尚未经过超大规模真实长篇连载的长期实测，使用中可能遇到意想不到的 Bug。非常欢迎通过 **[GitHub Issues](https://github.com/AoharuCat/Closure/issues)** 提交复现步骤反馈问题，也欢迎基于 `dev` 分支提交聚焦的 **Pull Request** 一起把它打磨得更稳（单仓协作规范见 [CONTRIBUTING.md](CONTRIBUTING.md)）。
 
 ---
 
@@ -95,7 +95,7 @@
 
 - **两套账本防吃书，写本章防剧透** — 系统把「客观发生了什么」和「读者此刻知道什么」分开记录（两者差值就是你的伏笔库存）；写第 `k` 章时默认只给前文基线（`k-1` + `H/T/POV` 门控），配合多马甲知情白名单和能力封禁低谷弧，堵死掉马与提前漏底。
 - **改一条前文设定，自动追踪连锁影响** — 基于内置故事世界图谱与依赖追查（`world-amender`），只要修改前文设定或人物命运，后面哪几章会被牵连、哪些伏笔需要同步修改，一眼标清。
-- **0 费用护台词去味 + 断电续跑 + 密钥保险箱** — 内置本地去 AI 味扫描（`llmlint` 三层引号掩码护住台词与专名）、`<30ms` 跨章复读雷达、公开过审微创润色（`Audit-Rescue`）、断电/重启断点续跑（`Pi Durable 1.8.0`）、长对话无损记忆（`LCM`），以及故障默认拒写的系统级密钥保险箱（`StrictSecretVault`）。
+- **0 费用护台词去味 + 作者灵魂引擎 + 断电续跑** — 内置 `@closure/native-core`（Rust napi-rs）加速的去 AI 味扫描（`llmlint` 三层引号掩码护住台词与专名）与 `<30ms` 跨章复读雷达；配合三轨情绪时间轴与作者情绪流、新鲜度与描绘曝光台账、作者底味与反口味学习及独立 L1–L4 / L5 宏观审阅中心；底层采用 `canon/*.yaml` v2 分片、统一 `workspace.sqlite`、两阶段异步切页、断电/重启断点续跑（`Pi Durable 1.11.0`）、长对话无损记忆（`LCM`）与故障默认拒写的系统级密钥保险箱（`StrictSecretVault`）。
 
 > 🔗 [写作与审校全链路](https://aoharucat.github.io/Closure/guide/writing-workflow/) · [架构文档](docs/architecture/README.md)
 
@@ -104,7 +104,7 @@
 成年创作者的正常戏剧冲突与 R18 表达，不该被一刀切拦截，也不必在“酒馆好文风”和“长篇不吃书”之间二选一：
 
 - **全年龄轨默认反拒答直出兜底** — 遇到冷硬悬疑、激烈交锋或高张力情感戏被模型刻板拒答时，默认自动切换无审查直出模型（`tagged-direct`）无缝接续；同时保留内置 **TVD（测试验证驱动增强生成）** 作为高阶可选严格核验模式，供硬核场景按需开启。
-- **自备酒馆预设隔离沙盒** — 支持导入你自己的 SillyTavern 预设、正则与扩展脚本在受控沙盒（`tavern-compat` / `QuickJS-NG`）运行；**零内置第三方预设或破限资产**，密钥由主进程盲注入防脚本窃密，打通 ACP/CLI L1+L2 协议桥，并自动剥离 RP 聊天口癖避免串味。
+- **自备酒馆预设隔离沙盒** — 支持跨项目全局复用与导入你自己的 SillyTavern 预设、正则与扩展脚本在受控沙盒（`tavern-compat` / `QuickJS-NG`）运行，配套单源 Dry-Run 预检、75/25 智能适配工作台与 8 标记上下文适配；**零内置第三方预设或破限资产**，密钥由主进程盲注入防脚本窃密，打通 ACP/CLI L1+L2 协议桥，并自动剥离 RP 聊天口癖避免串味。
 - **一书双轨单向防回流 + 公开导出安检** — 开书可选「公开主线 + R18 解限番外」：番外可单向读主线前情，底层物理阻断番外事实与亲密状态回流主线；一键导出公开连载稿自动剔除全部番外，遇机审卡点可用 `Audit-Rescue` 局部微创润色。
 
 > ⚠️ **本地创作与合规提示**：Closure 100% 本地明文存稿、不托管内容亦不内置成人向或破限预设；启用 R18 / 双轨模式及导入自备酒馆资产时，请遵守所在地法律法规并自行承担合规责任。
@@ -115,7 +115,7 @@
 
 想试几种不同走向、又怕把写好的主线改乱？直接多开独立试验场：
 
-- **多标签页真多开推演与长文共读** — 同时打开多个深度推演（Deep Inquiry）与长文共读（Deep Reading）标签页并行运转，切项目或后台续跑互不阻塞。
+- **多标签页真多开推演与长文共读** — 同时打开多个深度推演（Deep Inquiry）与长文共读（Deep Reading）标签页并行运转，切项目或后台续跑互不阻塞；深度共读支持对话优先工具与任意文件选取收件箱。
 - **独立影子 Git 分支 + 一键三路合并** — 每条推演都在专属隔离影子 Git 分支（单书最多 3 条并发）上试验改动，满意就通过结构化三路合并合入主线，不满意随手丢弃，主线手稿零污染；搭配**开局竞技场多方案比稿**帮你快速挑定最佳开篇。
 - **19 项自动触发技能 + 自定义扩展** — 内置 19 项覆盖立项、拆书、细纲、文风、伏笔、修订与世界观体检的专业技能，按上下文需要自动调用，也支持在项目 `.closure/skills/` 下扩展专属技能。
 
@@ -126,7 +126,7 @@
 既能零配置接上旗舰模型，又能在普通家用电脑上顺滑编辑千章大书：
 
 - **内置 `sqlite-vec` + 闲置自动卸载省内存** — 统一使用内置 SQLite（`better-sqlite3` FTS5 + `sqlite-vec`）四路混合检索，零外置数据库依赖并定期收缩页缓存；本地向量（`EmbeddingGemma 2`）、重排（`GTE`）、`H2O-Lightning-4B` 小模型与计算 Worker **闲置 5–10 分钟自动卸载释放内存**。
-- **全通道模型直连 + AGY 定制隔离写作 Agent** — 支持 **Google Antigravity CLI（`agy`）免 Key 定制隔离写作 Agent**（零污染本机全局 CLI 配置、默认打通受控工具桥）、原生 ChatGPT 登录、Claude Agent SDK（`0.3.337`）、OpenAI / Anthropic / Gemini / OpenRouter / DeepSeek API 与本地 Ollama；`Full` 版预置 `EmbeddingGemma 2`、`GTE` 重排与 `llama.cpp` 运行时，离线 `MinerU` PDF 解析与本地 `Whisper` 语音转写支持在应用内一键补齐或本地导入。
+- **全通道模型直连 + AGY 定制隔离写作 Agent** — 支持 **Google Antigravity CLI（`agy`）免 Key 定制隔离写作 Agent**（零污染本机全局 CLI 配置、默认打通受控工具桥）、原生 ChatGPT 登录、`Claude Agent SDK 0.3.358`、OpenAI / Anthropic / Gemini / OpenRouter / DeepSeek API、手动录入自定义模型 ID（不依赖 `/models` 接口）、本地 Ollama、仅本地模型组与项目级仅本地约束及三档请求超时策略；`Full` 版预置 `EmbeddingGemma 2`、`GTE` 重排与 `llama.cpp` 运行时，离线 `MinerU` PDF 解析与本地 `Whisper` 语音转写支持在应用内一键补齐或本地导入。
 
 > ⚠️ **账号通道透明提示**：通过 Google Antigravity CLI 或个人订阅账号直连可能涉及上游平台的服务条款（ToS）灰区与风控波动；商业项目或追求严格合规稳定时，优先建议使用官方 API Key 或 Google Vertex AI。
 >
@@ -140,13 +140,14 @@
 
 | 工作台 / 能力 | 帮你解决什么问题 |
 | :--- | :--- |
-| **结构与排期台** | 上方因果骨架图与下方分卷章节卡片实时联动高亮，叠合情绪/节奏曲线与百章小地图，改动上游即标涟漪。 |
-| **架空地图与角色关系图** | `World Atlas` 六级空间建模（世界 → 房间）与地形水系生成，和设定卡双向锚定；关系图与自定义历法支持按故事时间过滤。 |
-| **白盒文风工作台** | 60 张五环节明文风格卡（12 流派 × 5 环节可混搭）、20 本净室流派手册、八大微观镜头纪律与 **39 篇 × 10 语（390 篇）`craft-kb` 手艺库**。 |
-| **拆书与免 Key 联网考据** | 导入 PDF/Word/EPUB/音视频，支持离线 `MinerU` / `Whisper`；内置 6 大免 Key 搜索与 7 大百科预设，信源分级并在冲突时当场打回。 |
+| **写作工作区与工作台融合** | 整合写章链实时进度、中途纠偏指令、单章 3 档 / 批量 4 档自动化、默认静默 5 信号审稿托盘与导演参考面板，支持写章自动跳转与一键专注写作。 |
+| **结构页与世界沙盒** | 四标签结构工作台（叙事流、情绪与信息流、故事时序、伏笔与弧光，含统一承诺账本与章节 POV 核查）、因果骨架联动与独立全屏世界沙盒，改动上游即标涟漪。 |
+| **架空地图与角色关系图 v2** | `World Atlas` 六级空间建模（世界 → 房间）与零模型水文/地形生成，和设定卡双向锚定；人物关系图谱 v2 与自定义历法支持按故事时间过滤。 |
+| **首页全局入口与白盒文风工作台** | 首页直达全局材料库、拆书与手艺面板；60 张五环节明文风格卡、20 本净室流派手册、角色设计管线、文风范段提取 v2、9 套章节标题预设与 **39 篇 × 10 语（390 篇）`craft-kb` 手艺库**。 |
+| **超长篇拆书与免 Key 联网考据** | 支持 300 万字以上小说合批拆书（GB18030、AI 章节正则、按卷审读）与 PDF/Word/EPUB/音视频导入（离线 `MinerU` / `Whisper`）；内置 6 大免 Key 搜索与 7 大百科预设。 |
 | **视觉插画台（Visual Studio `2.0.10`）** | 三页签精简流 + 多图并行标签页，做角色多时期立绘、防剧透场景 CG、划词插图与封面；带多模态看图选片与 NovelAI `stopAnlas` 硬停保护。 |
-| **陪伴码字搭档** | 四套内置人设（可露希尔 / 猫娘搭档·琉璃幻梦 / 沉稳责编 / 温柔搭档）与自定义库；双层净水器把聊天口癖与正文物理隔离，零字节串味。 |
-| **10 语界面与安全加固** | 完整 10 语 LTR 本地化界面、`00000` 离线示范书、回收站优先的防误删协调器（绝不静默强删）及本地诊断可控开关。 |
+| **陪伴码字搭档与云同步备份** | 四套内置人设与自定义库，聊天口癖与正文物理隔离；可选 S3 兼容（R2 / MinIO / OSS）与 Git / GitHub 私有仓库跨设备云同步和不可变快照。 |
+| **10 语界面与安全加固** | 完整 10 语 LTR 界面（核心 + 懒加载分片）、`00000` 离线示范书、回收站优先防误删协调器（绝不静默强删）及本地诊断可控开关。 |
 
 <table>
   <tr>
@@ -168,7 +169,7 @@
 
 #### 一、与四类主流创作方案横向对比
 
-| 对比维度 | 海外商业写作台<br>(`NovelCrafter` / `Sudowrite`) | 国内商业网文 SaaS<br>(`蛙蛙` / `笔灵` / `彩云` / `星火`) | 纯聊天前端 / 通用编辑器<br>(`SillyTavern` / `Scrivener`+`Cursor`) | 开源一键写书脚本<br>(`AI_NovelGenerator` / `inkos`) | **Closure `v0.5.2`**<br>（开源本地长篇创作 IDE） |
+| 对比维度 | 海外商业写作台<br>(`NovelCrafter` / `Sudowrite`) | 国内商业网文 SaaS<br>(`蛙蛙` / `笔灵` / `彩云` / `星火`) | 纯聊天前端 / 通用编辑器<br>(`SillyTavern` / `Scrivener`+`Cursor`) | 开源一键写书脚本<br>(`AI_NovelGenerator` / `inkos`) | **Closure `v0.5.4`**<br>（开源本地长篇创作 IDE） |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **核心定位** | 云端英文小说辅助台 | 云端模板化出稿平台 | 单轮 RP 聊天前端 / 通用工具 | 无人值守批量生成脚本 | **人类导演主导 · 百万字级长篇 IDE** |
 | **防吃书与世界账本** | 静态词条，无因果状态机 | 滚动摘要 + 人物表，长篇易失忆 | 关键词世界书，缺时序骨架 | 单层 JSON 摘要回写 | **内置 SQLite 图谱 + 双层账本（客观真相 vs 读者所知）+ 涟漪追查** |
@@ -189,7 +190,7 @@
 | **[llmlint](https://github.com/notnotype/llmlint) + `story-deslop`**<br>（AGPL-3.0 / MIT） | 零网络静态规则检测框架与基础句法处理器 | 全文直扫易**误伤台词口癖与专名**；缺网文八股与复读感知 | **零侵入三层引号掩码包装**：剥离外网接口，独创旁白/对白/心声零偏移掩码与专名豁免，融合 4 份 MIT 词表、12 族网文八股与 **`<30ms` 复读雷达** |
 | **[NovelAI Prompt Studio](https://github.com/LBEILC/NovelAIPromptStudio)**<br>（GPL-3.0） | 成熟二次元 Tag 词典补全、权重编排与参数面板 | 与小说设定脱节，无剧情时期与防剧透概念 | 重构为 **Visual Studio `2.0.10`**（三页签 + 多图并行 + `packages/novelai-core` 离线词典），打通多时期立绘、防剧透 CG、插图、封面与看图选片 |
 | **[NeuroBook](https://github.com/notnotype/neuro-book) / `NovWr`**<br>（开源同行） | 世界状态切片、伏笔双态、续写回执与别名消歧思想 | 停留于局部审稿或单步续写，缺全章修订闭环 | 实装 **11 维细纲体检 → 两阶段成稿 → 8 维引证细审 → 词级 LCS 修订 → 写后 15 项对等归并**全链路与防剧透随章抽屉 |
-| **[Misaka-Agent](https://github.com/Luciole-Studio/Misaka-Agent) / [LangGraph](https://github.com/langchain-ai/langgraph) / [Strands](https://github.com/strands-agents/harness-sdk) / [Pi](https://github.com/earendil-works/pi)** | 深度追问图、Checkpointer 断点恢复、子代理隔离与持久化底座 | 通用开发框架，无小说冲突仲裁与人设防串味 | 基于 `Pi Durable 1.8.0` 实现断点续跑与多开推演（最多 3 条影子分支 + 三路合并）；**双层净水器**保正文 **0 字节口癖污染** |
+| **[Misaka-Agent](https://github.com/Luciole-Studio/Misaka-Agent) / [LangGraph](https://github.com/langchain-ai/langgraph) / [Strands](https://github.com/strands-agents/harness-sdk) / [Pi](https://github.com/earendil-works/pi)** | 深度追问图、Checkpointer 断点恢复、子代理隔离与持久化底座 | 通用开发框架，无小说冲突仲裁与人设防串味 | 基于 `Pi Durable 1.11.0` 实现断点续跑与多开推演（最多 3 条影子分支 + 三路合并）；**双层净水器**保正文 **0 字节口癖污染** |
 | **[SearchBoost](https://github.com/Mr-remon219/search-boost) + [lossless-claw](https://github.com/Martian-Engineering/lossless-claw) + [Azgaar](https://github.com/Azgaar/Fantasy-Map-Generator)** | 免 Key 聚合搜索、无损压缩 DAG、顺坡水系地形算法 | 缺设定信源分级与吃书拦截；地图与设定脱节 | 叠加 **7 大百科预设 + 信源分级 + 冲突打回** 与离线 **MinerU PDF**；本地 SQLite 无损记忆；地图与设定卡双向锚定 |
 
 </details>
@@ -202,11 +203,11 @@
 
 | 档位 / 平台 | Release 文件名格式 | 适合谁 & 内置内容 |
 | :--- | :--- | :--- |
-| **Windows `Full`（全套离线版）** | `Closure-Full-Setup-0.5.2.exe`（x64）<br>*（若超 GitHub 2 GiB 上限，提供 `.7z.001/.002` 分卷或独立扩展包并附 SHA-256）* | **弱网/离线、开箱即用本地语义检索用户**。随包预置 `EmbeddingGemma 2` 向量、`GTE` 重排与 `llama.cpp` 运行时（闲置 5–10 分钟自动卸载）；离线 `MinerU` PDF 解析与本地 `Whisper` 语音转写支持在应用内一键补齐或本地导入。 |
-| **Windows `Lite`（标准轻量版）** | `Closure-Setup-0.5.2.exe`（x64）<br>`Closure-Setup-0.5.2-win-arm64.exe`（ARM64 Exp） | **大多数 Windows 用户首选**。体积轻快，支持 x64 **应用内自动更新**；完整内置全部写作工作台、酒馆沙盒、图谱、风格卡、`00000` 示范书与免 Key 考据，离线模型包可在「设置」按需拉取。 |
-| **Windows `Portable Lite`（便携版）** | `Closure-portable-v0.5.2-win-x64.zip`（x64） | **移动固态硬盘 / 受限目录 / 多工作区隔离用户**。解压即用，不含自动更新（新版覆盖程序目录即可，手稿与配置独立保留）。 |
-| **macOS**（实验性） | `Closure-0.5.2-mac-arm64.dmg` / `.zip`（Apple Silicon）<br>`Closure-0.5.2-mac-x64.dmg` / `.zip`（Intel） | 已通过 CI 测试与 Electron 首帧冒烟；未公证包首次打开请见下方说明。 |
-| **Linux**（实验性） | `Closure-0.5.2-linux-x86_64.AppImage` / `Closure-0.5.2-linux-arm64.AppImage`<br>`Closure-0.5.2-linux-amd64.deb` / `Closure-0.5.2-linux-arm64.deb` | 提供 x64 与 ARM64 免安装单文件 `AppImage`（`chmod +x` 运行）及 Debian/Ubuntu `.deb` 包。 |
+| **Windows `Full`（全套离线版）** | `Closure-Full-Setup-0.5.4.exe`（x64）<br>*（若超 GitHub 2 GiB 上限，提供 `.7z.001/.002` 分卷或独立扩展包并附 SHA-256）* | **弱网/离线、开箱即用本地语义检索用户**。随包预置 `EmbeddingGemma 2` 向量、`GTE` 重排与 `llama.cpp` 运行时（闲置 5–10 分钟自动卸载）；离线 `MinerU` PDF 解析与本地 `Whisper` 语音转写支持在应用内一键补齐或本地导入。 |
+| **Windows `Lite`（标准轻量版）** | `Closure-Setup-0.5.4.exe`（x64）<br>`Closure-Setup-0.5.4-win-arm64.exe`（ARM64 Exp） | **大多数 Windows 用户首选**。体积轻快，支持 x64 **应用内自动更新**；完整内置全部写作工作台、酒馆沙盒、图谱、风格卡、`00000` 示范书与免 Key 考据，离线模型包可在「设置」按需拉取。 |
+| **Windows `Portable Lite`（便携版）** | `Closure-portable-v0.5.4-win-x64.zip`（x64） | **移动固态硬盘 / 受限目录 / 多工作区隔离用户**。解压即用，不含自动更新（新版覆盖程序目录即可，手稿与配置独立保留）。 |
+| **macOS**（实验性） | `Closure-0.5.4-mac-arm64.dmg` / `.zip`（Apple Silicon）<br>`Closure-0.5.4-mac-x64.dmg` / `.zip`（Intel） | 已通过 CI 测试与 Electron 首帧冒烟；未公证包首次打开请见下方说明。 |
+| **Linux**（实验性） | `Closure-0.5.4-linux-x86_64.AppImage` / `Closure-0.5.4-linux-arm64.AppImage`<br>`Closure-0.5.4-linux-amd64.deb` / `Closure-0.5.4-linux-arm64.deb` | 提供 x64 与 ARM64 免安装单文件 `AppImage`（`chmod +x` 运行）及 Debian/Ubuntu `.deb` 包。 |
 
 ### 3 步快速上手
 
@@ -222,12 +223,12 @@
 
 | 层级 | 核心技术栈 |
 | :--- | :--- |
-| **桌面壳与安全** | Electron `45.6.1` · Node.js `>=24.22.3 <25` LTS · 多进程隔离 · Fail-Closed `StrictSecretVault` |
+| **桌面壳与安全** | Electron `45.8.2` · Node.js `>=24.24.0 <25` LTS · 多进程隔离 · Fail-Closed `StrictSecretVault` |
 | **前端与可视化** | React 19 · TypeScript · Fluent UI 9 · Zustand · TipTap · Cytoscape / `World Atlas` · Visual Studio `2.0.10` · 10 语 LTR i18n |
-| **编排与沙箱** | `Pi Durable 1.8.0` · **36-Agent** 叙事引擎 · 19 项主动技能 · BYO 酒馆沙盒（`QuickJS-NG`）· `lossless-claw`（LCM） |
-| **存储与检索** | 明文 Markdown / YAML + `isomorphic-git`（影子分支合并）· 内置 SQLite（`better-sqlite3` FTS5 + `sqlite-vec`）· `OpenCC.js` · 本地 `EmbeddingGemma 2` / `GTE` |
-| **模型与离线引擎** | **Google Antigravity CLI（`agy` 隔离 Agent）** · ChatGPT / `Claude Agent SDK 0.3.337` · 主流 API · `llama.cpp`（`H2O-Lightning-4B`）· `MinerU` / `Whisper` / `SearchBoost` |
-| **工程门禁** | `pnpm 12.23.0` monorepo · Turborepo · electron-vite · Vitest · Playwright E2E · Biome · ESLint · dependency-cruiser |
+| **编排与沙箱** | `Pi Durable 1.11.0` · **36-Agent** 叙事引擎 · 19 项主动技能 · BYO 酒馆沙盒（`QuickJS-NG`）· `lossless-claw`（LCM） |
+| **存储、检索与加速** | `canon/*.yaml` v2 分片 + `isomorphic-git`（影子分支合并）· 统一 `workspace.sqlite`（`better-sqlite3` FTS5 + `sqlite-vec`）· `@closure/native-core`（Rust napi-rs）· 本地 `EmbeddingGemma 2` / `GTE` |
+| **模型与离线引擎** | **Google Antigravity CLI（`agy` 隔离 Agent）** · ChatGPT / `Claude Agent SDK 0.3.358` · 主流 API · `llama.cpp`（`H2O-Lightning-4B`）· `MinerU` / `Whisper` / `SearchBoost` |
+| **工程门禁** | `pnpm 12.30.1` monorepo · Turborepo · electron-vite · Vitest · Playwright E2E · Biome · ESLint · dependency-cruiser |
 
 **公开架构契约文档**：参与开发或理解模块边界，可直接阅读仓内公开架构中心：
 - **[docs/architecture/README.md](docs/architecture/README.md)** — 架构与工程契约总入口（含 L2 模块档案与安全/存储/创作循环/UI/10 语硬契约）
@@ -260,14 +261,20 @@
 ```text
 apps/desktop/
   agent/              — @closure/desktop-agent（36 专职 Agent、19 项技能、写章/审稿/拆书/世界模拟链、三层掩码 llmlint）
-  client/shell/       — @closure/desktop-shell（Electron 45.6.1 主进程、明文/Git/影子分支、SQLite 图谱、Pi 1.8.0、酒馆沙盒、CLI 桥）
-  client/ui/          — @closure/desktop-ui（React 19 界面、结构台/地图/关系图、多开推演与 Visual Studio 2.0.10）
+  client/shell/       — @closure/desktop-shell（Electron 45.8.2 主进程、分片存储/Git/影子分支、SQLite 图谱、Pi 1.11.0、酒馆沙盒、CLI 桥）
+  client/ui/          — @closure/desktop-ui（React 19 界面、写作/四标签结构台/世界沙盒/关系图 v2、多开推演与 Visual Studio 2.0.10）
   e2e/                — @closure/desktop-e2e（Playwright 端到端测试）
 apps/diagnostics-worker/ — 可选匿名诊断接收端参考实现
 packages/
+  creative-domains/   — 创作子域共享逻辑与规则编排
+  media-research/     — 文档解析、联网研究与多模态资料处理
   model-protocols/    — 多通道协议适配、分档路由、酒馆桥接与熔断冷却
+  native-core/        — @closure/native-core（Rust napi-rs 查重、去 AI 味与向量加速核）
   novelai-core/       — Visual Studio 2.0.10 核心与自包含离线词典构建
+  pi-runtime-host/    — Pi 1.11.0 运行时宿主集成层
   shared-contracts/   — 跨进程 Zod 契约、叙事状态机、防崩护栏与风格卡 Schema
+  shell-core/         — 桌面壳核心基础能力
+  storage-engine/     — canon/*.yaml v2 分片与统一 workspace.sqlite 存储引擎
   story-sync/         — 五类世界事件抽取、双层状态归并与设定补丁逻辑
 docs/
   architecture/       — 公开架构总图、工程规范与分域契约文档（入口见 docs/architecture/README.md）
@@ -301,16 +308,19 @@ Closure 面向所有心怀故事的人——无论是**专业小说作家**、**
 
 ## 路线图
 
-### 已交付（截至 `v0.5.2`）
+### 已交付（截至 `v0.5.4`）
 
+- [x] 写作页与工作台融合（实时进度、中途纠偏、单章/批量自动化档位、默认静默 5 信号审稿托盘、导演参考面板、专注写作）；四标签结构页、独立全屏世界沙盒与人物关系图谱 v2
+- [x] 作者情绪流与作者灵魂引擎（三轨情绪时间轴、重点章判定、新鲜度与描绘曝光台账、作者底味与反口味学习、独立 L1–L4 / L5 宏观审阅中心）
+- [x] 首页全局入口、300 万字以上超长篇合批拆书、文风范段提取 v2、角色设计管线、9 套章节标题预设与全应用去 AI 味白话清洗
 - [x] 多线叙事、同构锁步结构台与涟漪追查；双层世界账本（客观真相 vs 读者所知）与内置 `sqlite-vec` 四路混合图谱
-- [x] `World Atlas` 六级架空地图、关系图、自定义历法伏笔轴；60 张五环节白盒风格卡、八大微观镜头、分卷章名与 20 本流派手册
+- [x] `World Atlas` 六级架空地图、自定义历法伏笔轴；60 张五环节白盒风格卡、八大微观镜头与 20 本流派手册
 - [x] 六大防写崩护栏、多马甲白名单、金手指封禁弧、单卡双档锁与 `k-1` 防剧透随章参考抽屉
-- [x] 全年龄 / R18 物理分轨、BYO 酒馆预设/正则/脚本隔离沙盒、导出剔除番外、`Audit-Rescue` 微创急救与全年龄默认反拒答直出（含可选 **TVD** 严格核验）
-- [x] 本地三层引号掩码 `llmlint` + `<30ms` 复读雷达 + 8 维带引证细审；拆书蒸馏 + 离线 `MinerU` / `Whisper` + 免 Key 多引擎考据（7 大百科 + 冲突打回）
-- [x] Visual Studio `2.0.10`（三页签 + 多图并行 + 看图选片 + `stopAnlas` 硬停）；四套陪伴人设与双层净水器正文零串味
-- [x] 真多开深度推演 / 共读、独立影子 Git 分支三路合并与 19 项主动技能；AGY 定制隔离 Agent、闲置卸载省内存本地 AI 栈（`H2O-Lightning-4B`）与多平台打包
-- [x] 10 语 LTR 界面与 390 篇 `craft-kb` 手艺库、`00000` 离线示范书、Fail-Closed 密钥保险箱、防误删协调器、Onboarding v3 与世界模拟推演 V2
+- [x] 全年龄 / R18 物理分轨、跨项目全局酒馆预设与 Dry-Run / 75/25 智能适配 / 8 标记沙盒、导出剔除番外、`Audit-Rescue` 与全年龄默认反拒答直出（含可选 **TVD**）
+- [x] `@closure/native-core`（Rust napi-rs）加速本地三层引号掩码 `llmlint` + `<30ms` 复读雷达 + 8 维带引证细审；离线 `MinerU` / `Whisper` + 免 Key 多引擎考据
+- [x] Visual Studio `2.0.10`（三页签 + 多图并行 + 看图选片 + `stopAnlas` 硬停）；四套陪伴人设隔离与可选 S3 / Git 云同步备份
+- [x] 真多开深度推演 / 对话优先共读与任意文件收件箱、影子 Git 分支三路合并与 19 项主动技能；手动自定义模型 ID、仅本地模型组与项目级仅本地约束、三档超时、AGY 隔离 Agent 与多平台打包
+- [x] 10 语 LTR 界面（核心 + 懒加载分片）与 390 篇 `craft-kb` 手艺库、两阶段异步切页、`canon/*.yaml` v2 分片与统一 `workspace.sqlite`、`00000` 离线示范书、Fail-Closed 密钥保险箱与防误删协调器
 
 ### 下一阶段演进（规划中）
 
@@ -325,7 +335,7 @@ Closure 面向所有心怀故事的人——无论是**专业小说作家**、**
 ## 常见问题（FAQ）
 
 **Q：`Full`（全套离线版）、`Lite`（标准轻量版）和 `Portable Lite`（便携版）有什么区别？**
-三版界面与核心功能 100% 一致：想装完即开本地语义检索与运行底座（预置 `EmbeddingGemma 2`、`GTE` 重排与 `llama.cpp` 运行时，离线 `MinerU` PDF 与本地 `Whisper` 支持应用内一键补齐或本地导入）选 **Windows `Full`**（`Closure-Full-Setup-0.5.2.exe`，超 2 GiB 则提供 `.7z.001/.002` 分卷）；想轻巧极速并支持应用内自动更新、离线模型按需在设置加装，选 **Windows `Lite`**（`Closure-Setup-0.5.2.exe`）；想放移动硬盘免装隔离使用，选 **Windows `Portable Lite`**（`Closure-portable-v0.5.2-win-x64.zip`）。Linux 提供 `x86_64` / `arm64` 的 `AppImage` 与 `.deb`。
+三版界面与核心功能 100% 一致：想装完即开本地语义检索与运行底座（预置 `EmbeddingGemma 2`、`GTE` 重排与 `llama.cpp` 运行时，离线 `MinerU` PDF 与本地 `Whisper` 支持应用内一键补齐或本地导入）选 **Windows `Full`**（`Closure-Full-Setup-0.5.4.exe`，超 2 GiB 则提供 `.7z.001/.002` 分卷）；想轻巧极速并支持应用内自动更新、离线模型按需在设置加装，选 **Windows `Lite`**（`Closure-Setup-0.5.4.exe`）；想放移动硬盘免装隔离使用，选 **Windows `Portable Lite`**（`Closure-portable-v0.5.4-win-x64.zip`）。Linux 提供 `x86_64` / `arm64` 的 `AppImage` 与 `.deb`。
 
 **Q：如何免费或低成本接入高质量大模型？**
 推荐启用内置 **Google Antigravity CLI（`agy`）免 Key 直连通道**（登录账号直连旗舰 Gemini 并默认打通受控工具桥），或复用原生 ChatGPT 套餐、Claude Agent SDK、OpenRouter、DeepSeek 与本地 Ollama。核心文学环节硬锁旗舰模型保上限，高频初筛/分级/消歧交由免费本地 **`H2O-Lightning-4B`**，好钢用在刀刃上。
@@ -369,7 +379,7 @@ Closure 面向所有心怀故事的人——无论是**专业小说作家**、**
 - **许可证**：整体以 **[AGPL-3.0-or-later](LICENSE)** 发布；源自 OrisonSpace 的代码保留 [Apache-2.0](LICENSES/Apache-2.0.txt)，详见 [NOTICE](NOTICE)。
 - **社区交流**：QQ 群 **`1106823246`** · [LinuxDO](https://linux.do/) · [GitHub Issues](https://github.com/AoharuCat/Closure/issues) · 安全私密披露见 [SECURITY.md](SECURITY.md)。
 - **单公开代码仓协作（`AoharuCat/Closure`）**：`main` 跟踪稳定发布，`dev` 用于日常开发。当前项目高速迭代，非常欢迎提交 Issue 附复现步骤，也欢迎基于 `dev` 分支提交聚焦的 Pull Request！动手前请先阅读 [CONTRIBUTING.md](CONTRIBUTING.md) 与 [docs/architecture/README.md](docs/architecture/README.md)。
-- **环境要求**：Node.js **`>=24.22.3 <25`**（Node 24 LTS）与 `pnpm >=12.0.0`（建议 `corepack enable` 匹配 `pnpm@12.23.0`）。
+- **环境要求**：Node.js **`>=24.24.0 <25`**（Node 24 LTS）与 `pnpm >=12.0.0`（建议 `corepack enable` 匹配 `pnpm@12.30.1`）。
 
 ```bash
 pnpm install                     # 安装全工作区依赖
@@ -383,4 +393,4 @@ node scripts/check-sanitized.mjs # 公开仓零隐私与零本地路径扫描
 pnpm credits:check               # 校验第三方开源许可证与致谢清单一致性
 ```
 
-> **关于 `better-sqlite3` 原生模块**：`v0.5.2` 使用基于 N-API 预编译二进制的 `better-sqlite3 13`，Node 24 与 Electron `45.6.1` 共享同一 ABI，通常无需跨运行时重编；仅在切换系统/架构或缓存未解包 `.node` 二进制时执行 `pnpm rebuild -r better-sqlite3`。
+> **关于 `better-sqlite3` 原生模块**：`v0.5.4` 使用基于 N-API 预编译二进制的 `better-sqlite3 13`，Node 24 与 Electron `45.8.2` 共享同一 ABI，通常无需跨运行时重编；仅在切换系统/架构或缓存未解包 `.node` 二进制时执行 `pnpm rebuild -r better-sqlite3`。

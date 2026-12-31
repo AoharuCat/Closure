@@ -10,23 +10,26 @@ This project's notable changes are documented here, following [Keep a Changelog]
 
 ## [0.5.4] — 2026-12-31
 
-Closure 0.5.4 重构了写作工作区与结构页，新增手动添加自定义模型、酒馆兼容预检、深度共读对话工具与原生 Rust 加速核心，并修复了主进程高 CPU 假死、写章续跑死锁、草案页加载失败与分片导出等一批已知问题。
+Closure 0.5.4 重构了写作、结构与人物关系图谱工作区，新增作者情绪流与作者灵魂引擎、酒馆兼容预检、深度共读对话工具、全应用白话去味清洗与原生 Rust 加速核心，升级运行时至 Electron 45.8.2 / Pi 1.11.0，并修复了主进程高 CPU 假死、写章续跑死锁、草案页加载失败与分片导出等已知问题。
 
 ### 新功能 / New Features
 
-- **写作页与工作台融合**：重构写作工作区，整合写章链实时进度、中途介入控制、导演参考面板与全自动 / 半自动档位，支持开始写章时自动跳转与一键切换专注写作。
-- **结构页与世界沙盒升级**：重构结构页四标签工作台（文学时间、统一承诺账本、信息释放曲线、章节 POV 核查），并将世界沙盒升级为独立全屏页面，同步更新 `00000` 示范书数据。
+- **写作页与工作台融合**：整合写章链实时进度、单章 3 档 / 批量 4 档自动化控制、写章中途实时纠偏指令、默认静默的 5 信号审稿与正文行内高亮托盘，以及导演参考面板（空间小雷达、世界推演快览、视觉锚点、8 章节奏图与角色认知盲区悬停），支持写章自动跳转与一键专注写作。
+- **作者情绪流与作者灵魂引擎**：新增三轨情绪时间轴与作者情绪流（重点章判定、作者情绪脉搏、双高潮与重点章字数扩容）、新鲜度与防复读引擎（增量上下文折叠、描绘曝光台账、双粒度复读扫描）、作者底味与反口味设置（含跨章修改差分品味学习），以及独立宏观审阅中心（L1–L4 / L5 跨章体检与设定回修桥接）。
+- **结构页、人物关系图谱 v2 与世界沙盒**：重构结构页四标签工作台（叙事流、情绪与信息流、故事时序、伏笔与弧光，整合统一承诺账本与章节 POV 核查），重构人物关系图谱 v2，并将世界沙盒升级为独立全屏页面，同步更新 `00000` 示范书数据。
 - **自定义模型手动录入（#9）**：设置 → 模型支持在不依赖 `/models` 列表接口的情况下手动添加自定义模型 ID，并补充三档请求超时策略。
 - **酒馆兼容与智能适配**：新增单源 Dry-Run 预检、75/25 智能适配工作台与 8 标记上下文适配，对齐 SillyTavern 提示词、宏、正则与 XML 裁剪行为。
-- **深度共读与作者口味微调**：深度共读新增对话优先工具与任意文件选取收件箱；补充作者口味微调、承诺修订、地图冲突收件箱与 L1–L4 宏观审阅。
+- **深度共读与设定协同**：深度共读新增对话优先工具与任意文件选取收件箱；补充承诺修订与地图冲突收件箱。
+- **全应用去 AI 味白话清洗与章节标题预设**：清理 10 语界面、9 份核心 Agent 提示词、内置技能与 39 篇手艺库中的工程黑话与 AI 套话（移除界面内部评级代号），新增 9 套章节标题预设并加固聊天人设隔离。
 - **原生加速与分片存储**：引入 `@closure/native-core`（Rust napi-rs）加速查重、去 AI 味与向量计算，并将作品主体升级为 `canon/*.yaml` v2 分片存储与统一 `workspace.sqlite`。
+- **切页流畅度、渲染提速与运行时升级**：实现真两阶段异步切页消除真实大书卡顿，10 语词包拆分为 4 核心 + 12 懒加载分片，聊天流式输出改用 rAF 批处理并提速读上下文缓存与写章链；运行时升级至 `Electron 45.8.2` 与 `Pi 1.11.0`。
 
 ### 修复 / Fixed
 
 - **主进程高 CPU 假死与内存飙升（#15）**：停止暂停任务在空闲期的 2 秒无限轮询，补全 `pi-durable.sqlite` 核心索引并跳过零写事务全表扫描，加入跨代向量内容复用与只读文档缓存，显著降低空闲占用、写章卡顿与 MCP 握手超时。
 - **写章链续跑与规划审核死锁（#14）**：修复 `write_chapter` 暂停经 `ask_author` 收集答复后同回合续调失败、规划审核反复回环、第 1 章新建/删章重来报 `native-chapter-checkpoint-current-unavailable` 及章节来源核对错位问题。
 - **全书只读检索与影响诊断（#10，感谢 #16）**：将已验证的只读 `readContext` 透传至 `inspect_world(mode="impacts")` 及同源只读工具链，修复无故拒调问题。
-- **系统面板写前检查（#11）**：修复系统面板流已建表且含初值行时仍被写前总阀门误拦的问题，并清理无效推荐工具名。
+- **系统面板写前检查（#11）**：修复系统面板流已建表且含初值行时仍被写前检查误拦的问题，并清理无效推荐工具名。
 - **新建项目注册与重路径恢复（#12）**：修复新建项目时 `ensureProjectRegistration` 异常被吞导致缺少元数据及同名旧路径残留冲突问题，并向界面显式报出失败原因。
 - **草案页读取与人设保护锁（#13）**：修复「草案」页因严格校验漏字段导致的加载失败，以及设定卡开启「保护核心人设」后无法自由切换选项或编辑未锁定字段的问题。
 - **分片作品导出与本地运行库提示**：修复 v2 分片作品导出 MD / TXT / EPUB 3 / DOCX 时报章节列表不匹配的问题，并将本地运行库缺失从误报链接穿越修正为明确不可用状态。
@@ -37,23 +40,26 @@ Closure 0.5.4 重构了写作工作区与结构页，新增手动添加自定义
 
 ---
 
-Closure 0.5.4 redesigns the Writing and Structure workspaces, adds manual custom model ID entry, SillyTavern dry-run and smart-adapt tools, chat-first Deep Reading, and a native Rust acceleration core, and fixes main-process CPU freezes, chapter-chain resume deadlocks, Drafts loading errors, and sharded exports.
+Closure 0.5.4 redesigns the Writing, Structure, and Character Graph workspaces, adds the Authorial Soul Engine and emotion flow, SillyTavern dry-run and smart-adapt tools, chat-first Deep Reading, app-wide plain-language cleanup, and a native Rust acceleration core, upgrades Electron 45.8.2 and Pi 1.11.0, and fixes main-process CPU freezes, chapter-chain resume deadlocks, Drafts loading errors, and sharded exports.
 
 ### New Features
 
-- **Writing workspace & Workbench fusion**: Redesigned the Writing workspace with live chapter-chain progress, mid-run steering, director reference panels, autonomy modes, and quick switching to distraction-free writing.
-- **Structure workspace & World Sandbox**: Rebuilt StructurePage into a four-tab layout (literary time, unified promises, info-release curves, chapter POV audit), promoted World Sandbox to a full page, and refreshed the `00000` demo book.
+- **Writing workspace & Workbench fusion**: Integrated live chapter-chain progress, 3-tier single-chapter / 4-tier batch autonomy controls, mid-run steering directives, default-quiet 5-signal review with inline text-highlight trays, and a Director Reference panel (spatial mini-radar, world-sim snapshot, visual anchors, 8-chapter pacing chart, and character blind-spot hover), plus auto-jump on drafting and one-click distraction-free writing.
+- **Authorial emotion flow & Soul Engine**: Added a 3-track emotion timeline with author emotion flow (key-chapter detection, author emotion pulse, dual-climax and key-chapter word expansion), a freshness and anti-repetition engine (incremental context folding, depiction exposure ledger, dual-granularity repetition scanning), authorial taste / anti-taste settings (with cross-chapter diff-based taste learning), and an independent macro review center (L1–L4 / L5 cross-chapter audits with canon-amend bridging).
+- **Structure workspace, Character Graph v2 & World Sandbox**: Rebuilt StructurePage into a four-tab layout (Narrative Flow, Emotion & Info Flow, Story Timeline, Foreshadowing & Arcs, alongside unified promises and chapter POV audit), rebuilt Character Graph v2, promoted World Sandbox to a full-screen page, and refreshed the `00000` demo book.
 - **Manual custom model entry (#9)**: Added manual custom model ID entry in Settings → Models for HTTP providers without a `/models` endpoint, along with a 3-tier request timeout policy.
 - **SillyTavern compatibility & smart adapt**: Added single-source dry-run preview, a 75/25 smart-adapt workbench, and 8-marker context bridging aligned with SillyTavern prompts, macros, regexes, and XML pruning.
-- **Deep Reading & authorial taste**: Added chat-first tools and an any-file picker/inbox to Deep Reading, plus authorial taste tuning, commitment revisions, an Atlas conflict inbox, and L1–L4 macro review.
+- **Deep Reading & canon coordination**: Added chat-first tools and an any-file picker/inbox to Deep Reading, plus commitment revisions and an Atlas conflict inbox.
+- **App-wide plain-language de-slop & chapter title presets**: Cleaned engineering jargon and AI clichés across 10-locale UI copy, 9 core agent prompts, built-in skills, and all 39 craft-kb guides (removing internal rating codes from UI), added 9 chapter-title presets, and hardened chat persona isolation.
 - **Native acceleration & sharded storage**: Added `@closure/native-core` (Rust napi-rs) for lint, plagiarism, and vector kernels, and moved project storage to v2 `canon/*.yaml` shards and unified `workspace.sqlite`.
+- **Navigation fluidity, rendering speed & runtime upgrades**: Implemented true 2-phase async page switching to remove large-book stalls, split 10-locale dictionaries into 4 core + 12 lazy-loaded shards, batched streaming chat updates via rAF while speeding up read-context caching and chapter chains, and upgraded to `Electron 45.8.2` and `Pi 1.11.0`.
 
 ### Fixed
 
 - **Main-process CPU freezes & memory spikes (#15)**: Stopped 2-second idle polling on paused goals, added missing `pi-durable.sqlite` indexes with zero-write transaction hook skipping, enabled content-addressed cross-generation vector reuse and stat-verified readonly YAML caching, reducing idle load, writing stalls, and MCP handshake timeouts.
 - **Chapter-chain resume & planning deadlocks (#14)**: Fixed same-turn `write_chapter` resume failures after `ask_author`, planning-review recompile loops, `native-chapter-checkpoint-current-unavailable` after deleting and recreating Chapter 1, and chapter-source mismatch stalls.
 - **Whole-book read-only impact diagnosis (#10, thanks #16)**: Propagated qualified read-only `readContext` to `inspect_world(mode="impacts")` and sibling read-only tools so valid inspections are no longer refused.
-- **System-panel pre-write gate (#11)**: Fixed false blocks in `world.system_panel_ready` when custom system tables already exist with initial rows, and cleaned up invalid suggested tool names.
+- **System-panel pre-write check (#11)**: Fixed false blocks in `world.system_panel_ready` when custom system tables already exist with initial rows, and cleaned up invalid suggested tool names.
 - **Project registration & path reuse (#12)**: Fixed swallowed `ensureProjectRegistration` failures and stale directory-path collisions when recreating a project at a previously deleted path, surfacing actionable UI errors.
 - **Drafts loading & character protection lock (#13)**: Fixed strict schema mismatches breaking the Drafts page and fixed setting cards with core-character protection enabled blocking tab switching or unlocked field edits.
 - **Sharded exports & local runtime diagnostics**: Fixed `manuscript-export:chapter-list-mismatch` on v2 sharded projects across MD, TXT, EPUB 3, and DOCX exports, and stopped reporting missing local runtimes as symlink traversal errors.
