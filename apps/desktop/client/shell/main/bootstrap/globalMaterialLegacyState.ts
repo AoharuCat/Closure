@@ -147,6 +147,7 @@ export function readGlobalMaterialLegacySnapshot(roots: GlobalMaterialRoots) {
             !relative ||
             path.isAbsolute(row.source_path) ||
             path.win32.isAbsolute(row.source_path) ||
+            /^[A-Za-z]:/.test(row.source_path) ||
             path.isAbsolute(relative) ||
             relative === '..' ||
             relative.startsWith(`..${path.sep}`)

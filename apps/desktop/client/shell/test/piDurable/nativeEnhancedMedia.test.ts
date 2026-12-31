@@ -1,5 +1,12 @@
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  writeFileSync,
+} from 'node:fs';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
@@ -30,6 +37,8 @@ import type { NativeEnhancedGoalState } from '@closure/pi-runtime-host/runtime/p
 // still receives actual nativeImage size/empty facts for these exact bytes.
 vi.mock('electron', () => {
   const proven = new Map<string, { empty: boolean; size: { width: number; height: number } }>();
+  const stripEnvRe =
+    /^(electron_run_as_node|closure_smoke|orison_smoke|electron_renderer_url|node_options)$/i;
   return {
     nativeImage: {
       createFromBuffer: (bytes: Buffer) => {
@@ -37,22 +46,44 @@ vi.mock('electron', () => {
         const existing = proven.get(key);
         if (existing) return { isEmpty: () => existing.empty, getSize: () => existing.size };
         const env = { ...process.env };
-        delete env.ELECTRON_RUN_AS_NODE;
-        env.CLOSURE_NATIVE_DECODE_PROFILE = path.join(root, 'decoder-profile');
+        for (const k of Object.keys(env)) {
+          if (stripEnvRe.test(k)) delete env[k];
+        }
+        const profileDir = path.join(root, 'decoder-profile');
+        mkdirSync(profileDir, { recursive: true });
+        const outPath = path.join(root, `decoder-out-${proven.size}.json`);
+        env.CLOSURE_NATIVE_DECODE_PROFILE = profileDir;
         env.CLOSURE_NATIVE_DECODE_BYTES = bytes.toString('base64');
-        const linuxArgs = process.platform === 'linux' ? ['--no-sandbox', '--disable-gpu'] : [];
+        env.CLOSURE_NATIVE_DECODE_OUT = outPath;
+        const platformArgs =
+          process.platform === 'linux'
+            ? ['--no-sandbox', '--disable-gpu']
+            : process.platform === 'win32' && process.env.CI
+              ? ['--disable-gpu']
+              : [];
         const decoded = spawnSync(
           process.execPath,
-          [path.join(process.cwd(), 'test/piDurable/nativeEnhancedMediaDecode.cjs'), ...linuxArgs],
+          [
+            path.join(process.cwd(), 'test/piDurable/nativeEnhancedMediaDecode.cjs'),
+            ...platformArgs,
+          ],
           { env, encoding: 'utf8', windowsHide: true, timeout: 30_000 },
         );
-        if (decoded.error) throw decoded.error;
+        if (decoded.error) {
+          console.error('[nativeEnhancedMedia] decoder spawn error:', decoded.error);
+          throw decoded.error;
+        }
+        const filePayload = existsSync(outPath) ? readFileSync(outPath, 'utf8').trim() : '';
         const line = decoded.stdout
           .split(/\r?\n/)
           .find((value) => value.startsWith('native-image:'));
-        if (decoded.status !== 0 || !line)
-          throw new Error(`actual-electron-decoder:${decoded.status}:${decoded.stderr}`);
-        const result = JSON.parse(line.slice('native-image:'.length));
+        const jsonPayload = filePayload || (line ? line.slice('native-image:'.length) : '');
+        if (decoded.status !== 0 || !jsonPayload) {
+          const msg = `actual-electron-decoder:status=${String(decoded.status)}:signal=${String(decoded.signal)}:stderr=${decoded.stderr}:stdout=${decoded.stdout}`;
+          console.error('[nativeEnhancedMedia]', msg);
+          throw new Error(msg);
+        }
+        const result = JSON.parse(jsonPayload);
         proven.set(key, result);
         return { isEmpty: () => result.empty, getSize: () => result.size };
       },

@@ -90,7 +90,12 @@ function assertOrdinaryRelativeImagePath(
   projectPath: string,
   relativePath: string,
 ): { readonly absFile: string; readonly canonicalFile: string } {
-  if (!relativePath || path.isAbsolute(relativePath) || path.win32.isAbsolute(relativePath)) {
+  if (
+    !relativePath ||
+    path.isAbsolute(relativePath) ||
+    path.win32.isAbsolute(relativePath) ||
+    /^[A-Za-z]:/.test(relativePath)
+  ) {
     throw new Error('image-asset/relative-source-required');
   }
   const resolvedProject = path.resolve(projectPath);

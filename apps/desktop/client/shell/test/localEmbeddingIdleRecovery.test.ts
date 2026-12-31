@@ -3,6 +3,34 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+
+// Provide a calibrated CPU runtime catalog entry for the active host platform/arch so
+// idle-unload recovery, fail-closed error handling, and cooldown backoff run identically
+// on Linux/macOS CI runners where native ORT targets are intentionally uncalibrated.
+vi.mock(
+  '@closure/pi-runtime-host/model/localEmbedding/owner/runtimeCatalog',
+  async (importOriginal) => {
+    const actual =
+      await importOriginal<
+        typeof import('@closure/pi-runtime-host/model/localEmbedding/owner/runtimeCatalog')
+      >();
+    const calibrated = {
+      platform: process.platform as 'win32' | 'linux' | 'darwin',
+      arch: process.arch as 'x64' | 'arm64',
+      targetKey: `${process.platform}-${process.arch}` as never,
+      entry: actual.EMBEDDING_RUNTIME_ENTRY,
+      files: [{ path: actual.EMBEDDING_RUNTIME_ENTRY, size: 1, sha256: '0'.repeat(64) }],
+      missingArtifacts: [],
+      checksumCalibrated: true,
+    };
+    return {
+      ...actual,
+      getEmbeddingRuntimeCatalogs: () => [calibrated],
+      getEmbeddingRuntimeCatalog: () => calibrated,
+      isRuntimeClosureAvailable: () => true,
+    };
+  },
+);
 import { createLocalResources } from '@closure/shell-core/core/localResources';
 import * as loggerMod from '@closure/shell-core/logger';
 import * as dbMod from '@closure/storage-engine/db';

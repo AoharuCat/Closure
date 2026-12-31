@@ -3,7 +3,10 @@ import { closeSync, fstatSync, lstatSync, openSync, readSync, type BigIntStats }
 import path from 'node:path';
 import { assertSafePath, assertWithinProject } from '@closure/shell-core/core/pathGuard';
 import { MAX_IMAGE_ASSET_BYTES } from '@closure/pi-runtime-host/model/localEmbedding/types';
-export { MAX_IMAGE_ASSET_BYTES, IMAGE_ASSET_PREPROCESSING } from '@closure/pi-runtime-host/model/localEmbedding/types';
+export {
+  MAX_IMAGE_ASSET_BYTES,
+  IMAGE_ASSET_PREPROCESSING,
+} from '@closure/pi-runtime-host/model/localEmbedding/types';
 
 export interface ImageAssetFileIdentity {
   sha256: string;
@@ -17,7 +20,12 @@ export function readImageAssetFile(
   projectPath: string,
   relativePath: string,
 ): { bytes: Buffer; identity: ImageAssetFileIdentity } {
-  if (!relativePath || path.isAbsolute(relativePath) || path.win32.isAbsolute(relativePath))
+  if (
+    !relativePath ||
+    path.isAbsolute(relativePath) ||
+    path.win32.isAbsolute(relativePath) ||
+    /^[A-Za-z]:/.test(relativePath)
+  )
     throw new Error('image-asset/relative-source-required');
   const file = path.resolve(projectPath, relativePath);
   assertSafePath(projectPath);

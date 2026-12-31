@@ -5,6 +5,7 @@ import { basename } from 'node:path';
 import { promisify } from 'node:util';
 import { runDefaultTaskkill, terminateProcessTree } from '@closure/shared-contracts';
 import {
+  getWindowsProcessIdentity,
   isWindowsProcessWindowHidden,
   snapshotWindowsProcesses,
 } from '@closure/shell-core/platform/adapter/win32/processJob';
@@ -125,14 +126,18 @@ export async function snapshotProcesses(): Promise<ProcessIdentity[]> {
   if (deps.platform !== 'win32') {
     return snapshotPosixProcesses(deps);
   }
-  const rows = await snapshotWindowsProcesses({
-    execFileFn: (file, args, opts) =>
-      deps.execFileAsync(file, args, {
-        maxBuffer: opts.maxBuffer,
-        timeout: opts.timeout,
-        env: opts.env,
-      }),
-  });
+  const rows = await snapshotWindowsProcesses(
+    deps.hasExecOverride
+      ? {
+          execFileFn: (file, args, opts) =>
+            deps.execFileAsync(file, args, {
+              maxBuffer: opts.maxBuffer,
+              timeout: opts.timeout,
+              env: opts.env,
+            }),
+        }
+      : {},
+  );
   return rows.map((r) => ({ ...r }));
 }
 
@@ -168,6 +173,10 @@ export async function getProcessIdentity(pid: number): Promise<ProcessIdentity |
     if (direct !== undefined) return direct;
     if (await isLinuxProcfsAvailable(deps.linuxProcDeps)) return undefined;
     return (await snapshotPosixProcesses(deps)).find((p) => p.pid === pid);
+  }
+  if (deps.platform === 'win32' && !deps.hasExecOverride) {
+    const direct = await getWindowsProcessIdentity(pid);
+    return direct ? { ...direct } : undefined;
   }
   const all = await snapshotProcesses();
   return all.find((p) => p.pid === pid);
@@ -209,14 +218,19 @@ export async function isPidAliveWithIdentity(
 export async function isWindowHidden(pid: number): Promise<boolean | undefined> {
   const deps = currentDeps();
   if (deps.platform !== 'win32') return undefined;
-  return isWindowsProcessWindowHidden(pid, {
-    execFileFn: (file, args, opts) =>
-      deps.execFileAsync(file, args, {
-        maxBuffer: opts.maxBuffer,
-        timeout: opts.timeout,
-        env: opts.env,
-      }),
-  });
+  return isWindowsProcessWindowHidden(
+    pid,
+    deps.hasExecOverride
+      ? {
+          execFileFn: (file, args, opts) =>
+            deps.execFileAsync(file, args, {
+              maxBuffer: opts.maxBuffer,
+              timeout: opts.timeout,
+              env: opts.env,
+            }),
+        }
+      : {},
+  );
 }
 
 export interface KillTreeResult {

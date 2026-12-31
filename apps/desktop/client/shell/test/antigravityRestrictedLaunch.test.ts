@@ -7,7 +7,10 @@ import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { createServer, type Socket } from 'node:net';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { agyOwnedEnvironment, prepareAgyLaunch } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityLaunch';
+import {
+  agyOwnedEnvironment,
+  prepareAgyLaunch,
+} from '@closure/pi-runtime-host/runtime/cliBridge/antigravityLaunch';
 import {
   agyRestrictedInvocationDeadline,
   attestAgyRuntimeAttributes,
@@ -35,22 +38,8 @@ beforeAll(() => {
     return value;
   });
 });
-afterAll(async () => {
+afterAll(() => {
   vi.restoreAllMocks();
-  const receipt = process.env.CLOSURE_AGY_RESTRICTED_RECEIPT;
-  if (receipt) {
-    if (
-      !receipt
-        .replace(/\\/g, '/')
-        .includes(
-          '/.trellis/tasks/10-11-cli-bridge-core-agy/production-restricted-backend-20261017/',
-        )
-    )
-      throw new Error('Owned receipt root required');
-    await fs.writeFile(receipt, JSON.stringify({ workerPid: process.pid, proofs }, null, 2), {
-      flag: 'wx',
-    });
-  }
 });
 
 it('ships a verified app-owned x64 helper and clears ambient SSH selectors', async () => {
@@ -702,17 +691,78 @@ it('encodes no generation deadline only for the private mode0 permit; fixed mode
   expect(native).toContain('WaitForSingleObject(parent,0)!=WAIT_TIMEOUT');
 });
 
+it('keeps Win32 native helper integrity synced and enforces fail-closed elevated TokenOwner / deny-only boundaries', async () => {
+  const nativeDir = path.join(process.cwd(), 'native/agyRestrictedLaunch');
+  const assetDir = path.join(process.cwd(), 'resources/agy-bridge/native/win32-x64');
+  const manifest = JSON.parse(await fs.readFile(path.join(assetDir, 'integrity.json'), 'utf8')) as {
+    name: string;
+    sha256: string;
+    inputs: Array<{ path: string; sha256: string }>;
+  };
+  const sha = async (file: string) =>
+    createHash('sha256')
+      .update(await fs.readFile(file))
+      .digest('hex');
+
+  expect(manifest.name).toBe('closure-agy-launch.exe');
+  expect(await sha(path.join(assetDir, manifest.name))).toBe(manifest.sha256);
+  for (const input of manifest.inputs) {
+    expect(await sha(path.join(nativeDir, input.path))).toBe(input.sha256);
+  }
+  const entrySource = await fs.readFile(path.join(nativeDir, 'entry.c'), 'utf8');
+  const tokenCoreSource = await fs.readFile(path.join(nativeDir, 'RestrictedTokenCore.c'), 'utf8');
+  for (const needle of [
+    'EqualSid(owner,userSid)||(ownerSid&&EqualSid(owner,ownerSid))',
+    'if(!is_owned_sid(owner)){SetLastError(ERROR_INVALID_OWNER);return FALSE;}',
+    'info(token,TokenOwner)',
+    'info(self,TokenOwner)',
+    'EqualSid(o->Owner,userSid)',
+    'WinBuiltinAdministratorsSid',
+  ]) {
+    expect(entrySource).toContain(needle);
+  }
+  for (const needle of [
+    'WinBuiltinAdministratorsSid',
+    'WinLocalAccountAndAdministratorSid',
+    'SE_GROUP_OWNER',
+    'SetTokenInformation(restricted,TokenOwner',
+  ]) {
+    expect(tokenCoreSource).toContain(needle);
+  }
+});
+
+async function seedOwnedHome(dir: string): Promise<string> {
+  await fs.mkdir(path.join(dir, 'temp'), { recursive: true });
+  await fs.writeFile(
+    path.join(dir, 'marker.json'),
+    JSON.stringify({ pid: process.pid, marker: randomUUID() }),
+  );
+  return dir;
+}
+
+async function createOwnedTempHome(prefix: string): Promise<string> {
+  return seedOwnedHome(await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), prefix))));
+}
+
+function runCachedBinary(executable: string, sourceDigest: string, home: string) {
+  return startAgyRestrictedProcess({
+    executable,
+    sourceDigest,
+    args: [],
+    cwd: home,
+    home,
+    environment: agyOwnedEnvironment(home),
+    signal: new AbortController().signal,
+    deadlineMs: Date.now() + 30_000,
+    reuseRestrictedBinaryCache: true,
+    assertCurrent: async () => {},
+  }).closed;
+}
+
 it.runIf(isWin32X64)(
   'retries transient Windows EPERM/EBUSY locks during post-proof restricted directory cleanup without turning exit code 0 into null',
   async () => {
-    const home = await fs.realpath(
-      await fs.mkdtemp(path.join(os.tmpdir(), 'closure-agy-cleanup-retry-test-')),
-    );
-    await fs.mkdir(path.join(home, 'temp'));
-    await fs.writeFile(
-      path.join(home, 'marker.json'),
-      JSON.stringify({ pid: process.pid, marker: randomUUID() }),
-    );
+    const home = await createOwnedTempHome('closure-agy-cleanup-retry-test-');
     const realUnlink = fs.unlink.bind(fs);
     const realRmdir = fs.rmdir.bind(fs);
     let transientUnlink = false;
@@ -773,14 +823,7 @@ it.runIf(isWin32X64)(
 it.runIf(isWin32X64)(
   'admits a 5-hour generation deadline in mode0 and kills oversized unterminated stdout streams with cli-native-restricted-stdout-line-limit',
   async () => {
-    const home = await fs.realpath(
-      await fs.mkdtemp(path.join(os.tmpdir(), 'closure-agy-stdout-limit-test-')),
-    );
-    await fs.mkdir(path.join(home, 'temp'));
-    await fs.writeFile(
-      path.join(home, 'marker.json'),
-      JSON.stringify({ pid: process.pid, marker: randomUUID() }),
-    );
+    const home = await createOwnedTempHome('closure-agy-stdout-limit-test-');
     try {
       const source = await fs.realpath(path.join(process.env.SystemRoot!, 'System32', 'cmd.exe'));
       const digest = createHash('sha256')
@@ -826,18 +869,8 @@ it.runIf(isWin32X64)(
     const scratch = await fs.realpath(
       await fs.mkdtemp(path.join(os.tmpdir(), 'closure-agy-slot-pool-test-')),
     );
-    const homeA = path.join(scratch, 'home-a');
-    const homeB = path.join(scratch, 'home-b');
-    await fs.mkdir(path.join(homeA, 'temp'), { recursive: true });
-    await fs.mkdir(path.join(homeB, 'temp'), { recursive: true });
-    await fs.writeFile(
-      path.join(homeA, 'marker.json'),
-      JSON.stringify({ pid: process.pid, marker: randomUUID() }),
-    );
-    await fs.writeFile(
-      path.join(homeB, 'marker.json'),
-      JSON.stringify({ pid: process.pid, marker: randomUUID() }),
-    );
+    const homeA = await seedOwnedHome(path.join(scratch, 'home-a'));
+    const homeB = await seedOwnedHome(path.join(scratch, 'home-b'));
 
     const cacheRoot = path.join(await fs.realpath(os.tmpdir()), 'closure-agy-bin-cache');
     const syntheticDigests: string[] = [];
@@ -862,19 +895,7 @@ it.runIf(isWin32X64)(
       const v3 = await makeVariant('v3');
 
       // 1. First launch populates slot-0/agy.exe and cleans marker.json + acl-*.sddl on exit
-      const run1 = startAgyRestrictedProcess({
-        executable: v1.exeFile,
-        sourceDigest: v1.digest,
-        args: [],
-        cwd: homeA,
-        home: homeA,
-        environment: agyOwnedEnvironment(homeA),
-        signal: new AbortController().signal,
-        deadlineMs: Date.now() + 30_000,
-        reuseRestrictedBinaryCache: true,
-        assertCurrent: async () => {},
-      });
-      await run1.closed;
+      await runCachedBinary(v1.exeFile, v1.digest, homeA);
       const v1Slot0 = path.join(cacheRoot, v1.digest, 'slot-0');
       expect(await fs.readdir(v1Slot0)).toEqual(['agy.exe']);
       expect(
@@ -884,19 +905,7 @@ it.runIf(isWin32X64)(
       // 2. Second launch with same digest reuses slot-0/agy.exe with zero fs.copyFile calls
       const copySpy = vi.spyOn(fs, 'copyFile');
       try {
-        const run2 = startAgyRestrictedProcess({
-          executable: v1.exeFile,
-          sourceDigest: v1.digest,
-          args: [],
-          cwd: homeA,
-          home: homeA,
-          environment: agyOwnedEnvironment(homeA),
-          signal: new AbortController().signal,
-          deadlineMs: Date.now() + 30_000,
-          reuseRestrictedBinaryCache: true,
-          assertCurrent: async () => {},
-        });
-        await run2.closed;
+        await runCachedBinary(v1.exeFile, v1.digest, homeA);
         expect(copySpy).not.toHaveBeenCalled();
       } finally {
         copySpy.mockRestore();
@@ -951,33 +960,9 @@ it.runIf(isWin32X64)(
 
       // 4. Launching v2 then v3 prunes older non-busy digest directories down to <= 2
       await new Promise((resolve) => setTimeout(resolve, 25));
-      const runV2 = startAgyRestrictedProcess({
-        executable: v2.exeFile,
-        sourceDigest: v2.digest,
-        args: [],
-        cwd: homeA,
-        home: homeA,
-        environment: agyOwnedEnvironment(homeA),
-        signal: new AbortController().signal,
-        deadlineMs: Date.now() + 30_000,
-        reuseRestrictedBinaryCache: true,
-        assertCurrent: async () => {},
-      });
-      await runV2.closed;
+      await runCachedBinary(v2.exeFile, v2.digest, homeA);
       await new Promise((resolve) => setTimeout(resolve, 25));
-      const runV3 = startAgyRestrictedProcess({
-        executable: v3.exeFile,
-        sourceDigest: v3.digest,
-        args: [],
-        cwd: homeA,
-        home: homeA,
-        environment: agyOwnedEnvironment(homeA),
-        signal: new AbortController().signal,
-        deadlineMs: Date.now() + 30_000,
-        reuseRestrictedBinaryCache: true,
-        assertCurrent: async () => {},
-      });
-      await runV3.closed;
+      await runCachedBinary(v3.exeFile, v3.digest, homeA);
       const remainingDigests = (await fs.readdir(cacheRoot)).filter(
         (name) => /^[a-f0-9]{64}$/.test(name) && syntheticDigests.includes(name),
       );
@@ -1001,12 +986,7 @@ it.runIf(isWin32X64)(
     const scratch = await fs.realpath(
       await fs.mkdtemp(path.join(os.tmpdir(), 'closure-agy-dead-lock-test-')),
     );
-    const home = path.join(scratch, 'home');
-    await fs.mkdir(path.join(home, 'temp'), { recursive: true });
-    await fs.writeFile(
-      path.join(home, 'marker.json'),
-      JSON.stringify({ pid: process.pid, marker: randomUUID() }),
-    );
+    const home = await seedOwnedHome(path.join(scratch, 'home'));
 
     const cacheRoot = path.join(await fs.realpath(os.tmpdir()), 'closure-agy-bin-cache');
     let digest = '';
@@ -1036,19 +1016,7 @@ it.runIf(isWin32X64)(
       await fs.writeFile(exeFile, variantBytes);
 
       // 1. Seed slot-0/agy.exe cleanly so marker.json is removed on exit.
-      const seedRun = startAgyRestrictedProcess({
-        executable: exeFile,
-        sourceDigest: digest,
-        args: [],
-        cwd: home,
-        home,
-        environment: agyOwnedEnvironment(home),
-        signal: new AbortController().signal,
-        deadlineMs: Date.now() + 30_000,
-        reuseRestrictedBinaryCache: true,
-        assertCurrent: async () => {},
-      });
-      await seedRun.closed;
+      await runCachedBinary(exeFile, digest, home);
 
       const digestDir = path.join(cacheRoot, digest);
       const slot0Dir = path.join(digestDir, 'slot-0');
@@ -1065,19 +1033,7 @@ it.runIf(isWin32X64)(
       );
       const copySpy = vi.spyOn(fs, 'copyFile');
       try {
-        const reclaimRun = startAgyRestrictedProcess({
-          executable: exeFile,
-          sourceDigest: digest,
-          args: [],
-          cwd: home,
-          home,
-          environment: agyOwnedEnvironment(home),
-          signal: new AbortController().signal,
-          deadlineMs: Date.now() + 30_000,
-          reuseRestrictedBinaryCache: true,
-          assertCurrent: async () => {},
-        });
-        await reclaimRun.closed;
+        await runCachedBinary(exeFile, digest, home);
         expect(copySpy).not.toHaveBeenCalled();
       } finally {
         copySpy.mockRestore();
@@ -1095,19 +1051,7 @@ it.runIf(isWin32X64)(
         JSON.stringify({ pid: deadPid, marker: 'dirty' }),
         { flag: 'wx' },
       );
-      const fallbackRun = startAgyRestrictedProcess({
-        executable: exeFile,
-        sourceDigest: digest,
-        args: [],
-        cwd: home,
-        home,
-        environment: agyOwnedEnvironment(home),
-        signal: new AbortController().signal,
-        deadlineMs: Date.now() + 30_000,
-        reuseRestrictedBinaryCache: true,
-        assertCurrent: async () => {},
-      });
-      await fallbackRun.closed;
+      await runCachedBinary(exeFile, digest, home);
       expect(await fs.readdir(digestDir)).toEqual(
         expect.arrayContaining(['slot-0', 'slot-0.lock', 'slot-1']),
       );

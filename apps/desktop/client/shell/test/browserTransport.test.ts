@@ -2,16 +2,26 @@ import { it, expect, vi } from 'vitest';
 import { build } from 'esbuild';
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
+import { realpathSync } from 'node:fs';
 import { mkdtemp, readFile, writeFile, mkdir } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { rmBestEffort } from './rmBestEffort';
 vi.mock('@closure/storage-engine/db', () => ({ closeDb: vi.fn() }));
 
+const STRIP_ELECTRON_ENV_RE =
+  /^(electron_run_as_node|closure_smoke|orison_smoke|electron_renderer_url|node_options)$/i;
+
 it('qualifies real Electron research Session single-hop redirects, cookies, binary and cancellation', async () => {
-  const directory = await mkdtemp(path.join(os.tmpdir(), 'closure-browser-transport-'));
+  const baseTmp =
+    typeof realpathSync.native === 'function'
+      ? realpathSync.native(os.tmpdir())
+      : realpathSync(os.tmpdir());
+  const directory = await mkdtemp(path.join(baseTmp, 'closure-browser-transport-'));
   const entry = path.join(directory, 'entry.cjs'),
+    profileDir = path.join(directory, 'profile'),
     reportPath = path.join(directory, 'result.json');
+  await mkdir(profileDir, { recursive: true });
   await build({
     entryPoints: [path.resolve('test/browserTransport.electron.ts')],
     outfile: entry,
@@ -21,7 +31,9 @@ it('qualifies real Electron research Session single-hop redirects, cookies, bina
     external: ['electron'],
   });
   const env = { ...process.env };
-  delete env.ELECTRON_RUN_AS_NODE;
+  for (const key of Object.keys(env)) {
+    if (STRIP_ELECTRON_ENV_RE.test(key)) delete env[key];
+  }
   for (const key of ['HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'TEMP', 'TMP']) {
     env[key] = path.join(directory, key.toLowerCase());
     await mkdir(env[key], { recursive: true });
@@ -32,20 +44,31 @@ it('qualifies real Electron research Session single-hop redirects, cookies, bina
     executable: electron,
     events: [],
   };
-  const linuxArgs = process.platform === 'linux' ? ['--no-sandbox', '--disable-gpu'] : [];
+  const platformArgs =
+    process.platform === 'linux'
+      ? ['--no-sandbox', '--disable-gpu']
+      : process.platform === 'win32' && process.env.CI
+        ? ['--disable-gpu']
+        : [];
+  let stdoutTail = '';
+  let stderrTail = '';
   let executionError: unknown;
   try {
     await new Promise<void>((resolve, reject) => {
-      const child = spawn(
-        electron,
-        [entry, path.join(directory, 'profile'), reportPath, ...linuxArgs],
-        {
-          cwd: directory,
-          env,
-          windowsHide: true,
-          stdio: 'ignore',
-        },
-      );
+      const child = spawn(electron, [entry, profileDir, reportPath, ...platformArgs], {
+        cwd: directory,
+        env,
+        windowsHide: true,
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+      child.stdout?.setEncoding('utf8');
+      child.stderr?.setEncoding('utf8');
+      child.stdout?.on('data', (chunk: string) => {
+        stdoutTail = (stdoutTail + chunk).slice(-4000);
+      });
+      child.stderr?.on('data', (chunk: string) => {
+        stderrTail = (stderrTail + chunk).slice(-4000);
+      });
       lifecycle.childPid = child.pid;
       const record = (event: string, details = {}) =>
         (lifecycle.events as unknown[]).push({ event, at: new Date().toISOString(), ...details });
@@ -58,21 +81,35 @@ it('qualifies real Electron research Session single-hop redirects, cookies, bina
           killed: child.killed,
         });
         child.kill();
-        reject(new Error('Real Electron transport process did not exit within 30s'));
+        reject(
+          new Error(
+            `Real Electron transport process did not exit within 30s (stderr: ${stderrTail.trim() || 'none'})`,
+          ),
+        );
       }, 30000);
       child.once('error', (error) => {
         clearTimeout(deadline);
         reject(error);
       });
-      child.once('exit', (code, signal) => {
-        record('exit', { code, signal });
+      child.once('close', (code, signal) => {
         clearTimeout(deadline);
-        code === 0 ? resolve() : reject(new Error(`Real Electron transport exit ${code}`));
+        if (code === 0) {
+          resolve();
+          return;
+        }
+        const detail = [stderrTail.trim(), stdoutTail.trim()].filter(Boolean).join(' | ');
+        reject(
+          new Error(
+            `Real Electron transport exit ${String(code)}${signal ? ` (signal ${signal})` : ''}${detail ? `: ${detail}` : ''}`,
+          ),
+        );
       });
     });
   } catch (error) {
     executionError = error;
   }
+  lifecycle.stdoutTail = stdoutTail;
+  lifecycle.stderrTail = stderrTail;
   await writeFile(
     path.join(directory, 'process-lifecycle.json'),
     JSON.stringify(lifecycle, null, 2),

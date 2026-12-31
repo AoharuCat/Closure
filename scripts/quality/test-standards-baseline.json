@@ -364,7 +364,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/agyBridgeMcpServer.test.ts",
-      "maxLines": 649
+      "maxLines": 645
     },
     {
       "rule": "max-test-file-lines",
@@ -439,7 +439,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/antigravityRestrictedLaunch.test.ts",
-      "maxLines": 1126
+      "maxLines": 1070
     },
     {
       "rule": "max-test-file-lines",

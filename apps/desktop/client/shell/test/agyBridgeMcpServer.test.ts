@@ -1,19 +1,16 @@
 import { spawn } from 'node:child_process';
-import { readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { readFileSync, writeFileSync, mkdirSync, rmSync, unlinkSync } from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-
 // ── 子4 W2：mcpServer.mjs 协议集成（真子进程 = 本仓静态资产 node 进程——零真 agy）──
-//
 // 覆盖面（W0 §5 实测序列为脚本依据）：server/discover 探针 -32601 回退 → initialize 回显
 // protocolVersion → notifications/initialized 无响应 → tools/list 读 tools.json →
 // tools/call 经管道（_meta 忽略）→ present_result 桥原生确认 + 管道通知 → stdin EOF 自退。
-
 const TMP_ROOTS: string[] = [];
-
 function tempDir(prefix: string): string {
   const dir = path.join(
     os.tmpdir(),
@@ -23,7 +20,6 @@ function tempDir(prefix: string): string {
   TMP_ROOTS.push(dir);
   return dir;
 }
-
 afterEach(() => {
   for (const dir of TMP_ROOTS.splice(0)) {
     try {
@@ -33,7 +29,6 @@ afterEach(() => {
     }
   }
 });
-
 const MCP_SERVER_PATH = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   '..',
@@ -41,7 +36,6 @@ const MCP_SERVER_PATH = path.resolve(
   'agy-bridge',
   'mcpServer.mjs',
 );
-
 const TOOLS_JSON = [
   {
     name: 'write_chapter',
@@ -54,12 +48,10 @@ const TOOLS_JSON = [
     inputSchema: { type: 'object' },
   },
 ];
-
 interface FrameWaiter {
   predicate: (frame: Record<string, unknown>) => boolean;
   resolve: (frame: Record<string, unknown>) => void;
 }
-
 /** 测试侧 mcpServer 客户端（agy 的角色）：stdin NDJSON + stdout 帧等待。 */
 class McpClient {
   readonly proc: ReturnType<typeof spawn>;
@@ -67,12 +59,10 @@ class McpClient {
   private readonly frames: Array<Record<string, unknown>> = [];
   private readonly waiters: FrameWaiter[] = [];
   exited: Promise<number | null>;
-
   /** 已收帧快照（G5 W2 通知计数断言——坏帧错发通知时回看全量取证）。 */
   receivedFrames(): ReadonlyArray<Record<string, unknown>> {
     return [...this.frames];
   }
-
   constructor(env: Record<string, string>) {
     this.proc = spawn(process.execPath, [MCP_SERVER_PATH], {
       env: { ...process.env, ...env },
@@ -108,16 +98,13 @@ class McpClient {
       this.proc.once('exit', (code) => resolve(code));
     });
   }
-
   send(frame: Record<string, unknown>): void {
     this.proc.stdin!.write(`${JSON.stringify(frame)}\n`);
   }
-
   request(method: string, params: unknown, id: number | string): Promise<Record<string, unknown>> {
     this.send({ jsonrpc: '2.0', id, method, params });
     return this.waitFor((f) => f.id === id);
   }
-
   waitFor(
     predicate: (frame: Record<string, unknown>) => boolean,
     timeoutMs = 5000,
@@ -135,12 +122,10 @@ class McpClient {
       });
     });
   }
-
   endStdin(): void {
     this.proc.stdin!.end();
   }
 }
-
 /** 伪桥管道 server（agyBridge 管道协议的 shell 侧角色）：hello 握手 + 调用应答。 */
 class FakeBridgePipe {
   readonly server: net.Server;
@@ -186,10 +171,16 @@ class FakeBridgePipe {
     });
     this.server.listen(pipeName);
   }
-
   close(): void {
     this.socket?.destroy();
     this.server.close();
+    if (process.platform !== 'win32') {
+      try {
+        unlinkSync(this.pipeName);
+      } catch {
+        /* best-effort */
+      }
+    }
   }
 
   /** G5 W2：shell 侧下行推帧（face_update 等）——写向当前已连 mcpServer socket。 */
@@ -208,11 +199,16 @@ async function waitUntil(predicate: () => boolean, timeoutMs = 3000): Promise<vo
   }
 }
 
-/** 平台正确的测试管道名（win 命名管道 / posix unix socket——mirror bridgePipeName 形态）。 */
+let nextPipeSeq = 0;
+
+/** 平台正确的测试管道名（win 命名管道 / posix 短 /tmp unix socket——避开 macOS 104B sun_path 上限）。 */
 function testPipeName(salt: number): string {
-  return process.platform === 'win32'
-    ? `\\\\.\\pipe\\closure-agy-bridge-test-${salt}`
-    : path.join(os.tmpdir(), `closure-agy-bridge-test-${salt}.sock`);
+  if (process.platform === 'win32') return `\\\\.\\pipe\\closure-agy-bridge-test-${salt}`;
+  const hex12 = createHash('sha256')
+    .update(`${process.pid}-${salt}-${nextPipeSeq++}`)
+    .digest('hex')
+    .slice(0, 12);
+  return `/tmp/cl-agy-t-${hex12}.sock`;
 }
 
 describe('mcpServer.mjs 协议集成（真子进程，零真 agy）', () => {

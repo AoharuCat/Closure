@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
-import { existsSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { parse as parseYaml } from 'yaml';
 import { vi } from 'vitest';
 import {
   nativeReadContextSchema,
@@ -215,16 +216,14 @@ export async function openDurableNativeWorkflow(
     resolveWorkIdentity: () => {
       let registryId = '00001';
       try {
-        const raw = JSON.parse(
-          process
-            .getBuiltinModule('node:fs')
-            .readFileSync(join(projectPath, 'project.yaml'), 'utf8'),
-        ) as { meta?: { project_id?: unknown } };
+        const raw = parseYaml(readFileSync(join(projectPath, 'project.yaml'), 'utf8')) as {
+          meta?: { project_id?: unknown };
+        };
         if (typeof raw?.meta?.project_id === 'string' && raw.meta.project_id.trim()) {
           registryId = raw.meta.project_id.trim();
         }
       } catch {
-        // YAML or absent project.yaml uses default fixture registryId.
+        // Absent or malformed project.yaml uses default fixture registryId.
       }
       return {
         namespace: 'project',

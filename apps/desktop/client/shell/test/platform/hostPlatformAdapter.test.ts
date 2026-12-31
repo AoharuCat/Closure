@@ -1,4 +1,16 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import {
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import net from 'node:net';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
@@ -367,7 +379,54 @@ describe('HostPlatformAdapter contract & static zero-Electron invariants', () =>
       bypassCache: true,
     });
     expect(macProxy).toMatchObject({ url: 'http://127.0.0.1:7890', source: 'scutil' });
+
+    const shortSock = createDarwinPlatformAdapter({
+      tmpDir: '/tmp',
+    }).filesystem.buildBridgeSocketPath('p1');
+    expect(shortSock).toMatch(/^\/tmp\/closure-[0-9a-f]{12}\.sock$/);
+
+    const deepTmp =
+      '/private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/closure-very-deep-profile-dir/tmp';
+    const fbSock = createDarwinPlatformAdapter({
+      tmpDir: deepTmp,
+    }).filesystem.buildBridgeSocketPath('p2');
+    const expectedUid = typeof process.getuid === 'function' ? process.getuid() : 'darwin';
+    expect(fbSock).toMatch(new RegExp(`^/tmp/cl-${expectedUid}/closure-[0-9a-f]{12}\\.sock$`));
+    expect(Buffer.byteLength(fbSock, 'utf8')).toBeLessThanOrEqual(103);
+    if (process.platform !== 'win32') {
+      const fbDirStat = lstatSync(path.posix.dirname(fbSock));
+      expect(fbDirStat.isDirectory() && !fbDirStat.isSymbolicLink()).toBe(true);
+      expect(fbDirStat.mode & 0o777).toBe(0o700);
+      if (typeof process.getuid === 'function') expect(fbDirStat.uid).toBe(process.getuid());
+    }
   });
+
+  it.skipIf(process.platform === 'win32')(
+    'Darwin sweepStaleSockets canonicalizes symlink aliases, skips non-sockets & keeps active sockets alive',
+    async () => {
+      const root = mkdtempSync(path.join(os.tmpdir(), 'cl-darwin-uds-'));
+      const realDir = path.join(root, 'real');
+      const linkDir = path.join(root, 'link');
+      mkdirSync(realDir, { mode: 0o700 });
+      symlinkSync(realDir, linkDir);
+      const adapter = createDarwinPlatformAdapter({ tmpDir: linkDir });
+      const activeSock = path.join(realDir, 'closure-aaaaaaaaaaaa.sock');
+      const regularFile = path.join(realDir, 'closure-bbbbbbbbbbbb.sock');
+      writeFileSync(regularFile, 'not-a-socket');
+      const server = net.createServer();
+      await new Promise<void>((resolve) => server.listen(activeSock, resolve));
+      try {
+        const removed = adapter.filesystem.sweepStaleSockets(new Set([activeSock]));
+        expect(removed).toEqual([]);
+        expect(adapter.filesystem.cleanupSocketFile(regularFile)).toBe(false);
+        expect(statSync(activeSock).isSocket()).toBe(true);
+        expect(statSync(regularFile).isFile()).toBe(true);
+      } finally {
+        await new Promise<void>((resolve) => server.close(() => resolve()));
+        rmSync(root, { recursive: true, force: true });
+      }
+    },
+  );
 
   it('validates Linux adapter procfs, proxy parsers, Vulkan precheck, strict keyring allowlist & Tesseract', async () => {
     expect(

@@ -20,6 +20,7 @@ vi.mock('@closure/shared-contracts', async (importOriginal) => {
 import { spawn as mockedSpawn, execFile as mockedExecFile } from 'node:child_process';
 import {
   DEFAULT_WINDOWS_TASKKILL_TIMEOUT_MS,
+  resolveWindowsTaskkillExecutable,
   runDefaultTaskkill,
   terminateProcessTree as mockedTerminateProcessTree,
 } from '@closure/shared-contracts';
@@ -175,7 +176,7 @@ describe('spawnRealCli 适配层（行分帧 / 退出排空）', () => {
         );
         await runDefaultTaskkill(4242, { execFileFn });
         expect(execFileFn).toHaveBeenCalledWith(
-          'taskkill',
+          resolveWindowsTaskkillExecutable(),
           ['/pid', '4242', '/T', '/F'],
           { windowsHide: true, timeout: DEFAULT_WINDOWS_TASKKILL_TIMEOUT_MS },
           expect.any(Function),

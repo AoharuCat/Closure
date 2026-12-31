@@ -50,6 +50,17 @@ import { supplyProductionMineruRuntimeResources } from '../main/model/mineruRunt
 import { isAllowedMineruPrivatePath } from '../main/research/mineruLeaseProvider';
 import { isMineruPathLinkFree } from '@closure/media-research/research/documentParserRuntime';
 import { rmBestEffort } from './rmBestEffort';
+const fsMock = vi.hoisted(() => ({ hideSystemApps: false }));
+vi.mock('node:fs', async (orig) => {
+  const actual = await orig<typeof import('node:fs')>();
+  const hidden = (p: unknown) =>
+    fsMock.hideSystemApps && (p === '/Applications' || String(p).startsWith('/Applications/'));
+  return {
+    ...actual,
+    existsSync: (p: Parameters<typeof actual.existsSync>[0]) =>
+      hidden(p) ? false : actual.existsSync(p),
+  };
+});
 vi.mock('electron', () => ({
   app: {
     getPath: vi.fn(() => os.tmpdir()),
@@ -119,7 +130,6 @@ describe('macOS external browser takeover, Keychain suppression, managedTools & 
       }
       expect(darwinArgs).not.toContain('--headless=new');
       expect(darwinArgs).toContain('--window-position=-32000,-32000');
-
       const linuxArgs = buildPosixChromiumLaunchArgs({
         profileDir: '/tmp/prof',
         width: 1280,
@@ -130,7 +140,6 @@ describe('macOS external browser takeover, Keychain suppression, managedTools & 
       expect(linuxArgs).not.toContain('--use-mock-keychain');
       expect(linuxArgs).not.toContain('--password-store=basic');
     });
-
     it('includes Arc and Vivaldi in macOS browser discovery and allowlist + brew install --cask guidance', () => {
       const bundles = MACOS_BROWSER_APP_SPECS.map((s) => s.bundle);
       expect(bundles).toContain('Arc.app');
@@ -149,12 +158,10 @@ describe('macOS external browser takeover, Keychain suppression, managedTools & 
           'darwin',
         ),
       ).toBe(true);
-
       const fakeHome = path.join(tempRoot, 'home');
       const arcBin = path.join(fakeHome, 'Applications', 'Arc.app', 'Contents', 'MacOS', 'Arc');
       mkdirSync(path.dirname(arcBin), { recursive: true });
       writeFileSync(arcBin, '#!/bin/sh\n');
-
       _setManagedToolsDepsForTest({
         platform: 'darwin',
         arch: 'arm64',
@@ -162,14 +169,20 @@ describe('macOS external browser takeover, Keychain suppression, managedTools & 
         env: { PATH: '' },
         systemFallbackDirs: [],
       });
-      const snap = getManagedToolsSnapshotSync();
+      fsMock.hideSystemApps = true;
+      const snap = (() => {
+        try {
+          return getManagedToolsSnapshotSync();
+        } finally {
+          fsMock.hideSystemApps = false;
+        }
+      })();
       expect(snap.tools.browser.state).toBe('ready');
       expect(snap.tools.browser.executablePath).toBe(arcBin);
       expect(snap.tools.browser.label).toBe('Arc');
       expect(snap.tools.browser.installCommand).toBe('brew install --cask google-chrome');
       expect(snap.tools.ffmpeg.installCommand).toBe('brew install ffmpeg');
     });
-
     it('connects via DevToolsActivePort fallback, adopts SystemInfo PIDs via POSIX ps, supports show/hide takeover & reaps child group', async () => {
       const profileDir = path.join(tempRoot, 'browser-prof');
       mkdirSync(profileDir, { recursive: true });
@@ -178,21 +191,18 @@ describe('macOS external browser takeover, Keychain suppression, managedTools & 
         '9333\n/devtools/browser/abc-123\n',
         'utf8',
       );
-
       const parsedPort = await readDevToolsActivePort(profileDir);
       expect(parsedPort).toEqual({
         port: 9333,
         wsPath: '/devtools/browser/abc-123',
         endpointUrl: 'ws://127.0.0.1:9333/devtools/browser/abc-123',
       });
-
       const launcherPid = 55101;
       const adoptedRootPid = 55102;
       const fake = makeFakePosixChild(launcherPid);
       const alivePids = new Set<number>([launcherPid, adoptedRootPid]);
       const spawnedArgs: string[][] = [];
       const killCalls: Array<{ pid: number; sig: NodeJS.Signals | number | undefined }> = [];
-
       const rootCdpCalls: Array<{ method: string; params: unknown }> = [];
       const fakePage = { isClosed: () => false } as unknown as Page;
       const pageSession = {
@@ -230,7 +240,6 @@ describe('macOS external browser takeover, Keychain suppression, managedTools & 
         contexts: () => [fakeContext],
         close: vi.fn(async () => undefined),
       } as unknown as Browser;
-
       const connectOverCDP = vi.fn(async () => fakeBrowser);
       const execPs = vi.fn(async (file: string, args: readonly string[]) => {
         expect(file).toBe('/bin/ps');
@@ -240,7 +249,6 @@ describe('macOS external browser takeover, Keychain suppression, managedTools & 
           stderr: '',
         };
       });
-
       _setChromiumLaunchDepsForTest({
         platform: 'darwin',
         spawn: vi.fn((_exe: string, args: readonly string[], opts: Record<string, unknown>) => {
@@ -269,7 +277,6 @@ describe('macOS external browser takeover, Keychain suppression, managedTools & 
         posixForceKillMs: 200,
         posixLaunchDeadlineMs: 2000,
       });
-
       const owned = await launchOwnedChromium({
         backend: 'chrome',
         executablePath: '/Applications/Arc.app/Contents/MacOS/Arc',
@@ -278,7 +285,6 @@ describe('macOS external browser takeover, Keychain suppression, managedTools & 
         height: 800,
         signal: new AbortController().signal,
       });
-
       expect(spawnedArgs[0]).toContain('--use-mock-keychain');
       expect(spawnedArgs[0]).toContain('--password-store=basic');
       expect(spawnedArgs[0]).not.toContain('--headless=new');
@@ -288,7 +294,6 @@ describe('macOS external browser takeover, Keychain suppression, managedTools & 
       expect(execPs).toHaveBeenCalledTimes(1);
       expect(activeChildGroups.list().some((e) => e.pid === launcherPid)).toBe(true);
       expect(activeChildGroups.list().some((e) => e.pid === adoptedRootPid)).toBe(true);
-
       const page = await owned.createPage();
       await owned.show(page);
       expect(rootCdpCalls.some((c) => c.method === 'Target.activateTarget')).toBe(true);
@@ -299,7 +304,6 @@ describe('macOS external browser takeover, Keychain suppression, managedTools & 
             JSON.stringify(c.params).includes('"left":80'),
         ),
       ).toBe(true);
-
       await owned.hide(page);
       expect(
         rootCdpCalls.some(
@@ -308,14 +312,12 @@ describe('macOS external browser takeover, Keychain suppression, managedTools & 
             JSON.stringify(c.params).includes('"left":-32000'),
         ),
       ).toBe(true);
-
       await owned.close();
       expect(killCalls.some((c) => c.pid === -launcherPid && c.sig === 'SIGTERM')).toBe(true);
       expect(
         activeChildGroups.list().some((e) => e.pid === launcherPid || e.pid === adoptedRootPid),
       ).toBe(false);
     });
-
     it('parses BSD ps output and filters out zombie processes', async () => {
       const parsed = parsePosixPsOutput('  101 S+ Arc\n  102 Z+ Arc Helper\n');
       expect(parsed).toEqual([
@@ -330,7 +332,6 @@ describe('macOS external browser takeover, Keychain suppression, managedTools & 
       expect(await probePosixProcessAlive(101, { execFileAsyncFn })).toBe(true);
       expect(await probePosixProcessAlive(102, { execFileAsyncFn })).toBe(false);
     });
-
     it('keeps polling DevToolsActivePort when darwin launcher exits cleanly (code 0) for relaunch, while rejecting non-zero exit', async () => {
       const profileDir = path.join(tempRoot, 'relaunch-prof');
       mkdirSync(profileDir, { recursive: true });
@@ -338,7 +339,6 @@ describe('macOS external browser takeover, Keychain suppression, managedTools & 
       const relaunchedPid = 56202;
       const fake = makeFakePosixChild(launcherPid);
       let relaunchedAlive = true;
-
       const proc = spawnOwnedMacosBrowser(
         '/Applications/Arc.app/Contents/MacOS/Arc',
         ['--use-mock-keychain'],

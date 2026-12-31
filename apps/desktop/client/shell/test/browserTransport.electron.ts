@@ -10,6 +10,7 @@ import { assertPublicHttpUrl } from '@closure/shell-core/research/netGuard';
 import { netFetch, readBodyWithCap } from '@closure/media-research/research/netFetch';
 
 const [profile, reportPath] = process.argv.slice(2);
+app.disableHardwareAcceleration();
 app.setPath('userData', profile);
 app.setPath('sessionData', profile);
 const checks: string[] = [],
