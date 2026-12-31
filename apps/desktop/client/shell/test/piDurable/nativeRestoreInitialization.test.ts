@@ -11,6 +11,7 @@ import {
 } from '@closure/pi-runtime-host/runtime/piDurable/storage';
 import {
   assertNoPendingNativeRestore,
+  invalidateNativeRestoreLatchCache,
   readNativeRestoreCheckpoint,
 } from '@closure/pi-runtime-host/runtime/piDurable/nativeRestoreReceipt';
 import {
@@ -231,7 +232,9 @@ it('initialized canonical state proves absence of a pending restore', async () =
       expect(close).toHaveBeenCalledTimes(2);
       prepare.mockClear();
       close.mockClear();
+      invalidateNativeRestoreLatchCache(project);
       assertNoPendingNativeRestore(project);
+      invalidateNativeRestoreLatchCache(project);
       assertNoPendingNativeRestore(project);
       expect(prepare).toHaveBeenCalledTimes(4);
       expect(close).toHaveBeenCalledTimes(2);

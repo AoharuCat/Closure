@@ -303,7 +303,28 @@ it.each(['onAttempt', 'onIssuedClient'] as const)(
       const address = new URL(attempt.redirectUri);
       socket = createConnection({ host: address.hostname, port: Number(address.port) });
       await within(once(socket, 'connect'));
-      const closed = once(socket, 'close');
+      const activeSocket = socket;
+      const closed = activeSocket.destroyed
+        ? Promise.resolve()
+        : new Promise<void>((resolve, reject) => {
+            const onError = (error: NodeJS.ErrnoException) => {
+              if (
+                error.code === 'ECONNRESET' ||
+                error.code === 'EPIPE' ||
+                error.code === 'ECONNABORTED'
+              ) {
+                return;
+              }
+              activeSocket.off('close', onClose);
+              reject(error);
+            };
+            const onClose = () => {
+              activeSocket.off('error', onError);
+              resolve();
+            };
+            activeSocket.on('error', onError);
+            activeSocket.once('close', onClose);
+          });
       controller.abort();
       expect((await within(outcome)).error).toMatchObject({
         name: 'AbortError',

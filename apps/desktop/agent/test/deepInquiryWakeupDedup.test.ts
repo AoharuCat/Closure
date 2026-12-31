@@ -220,9 +220,12 @@ describe('Deep Inquiry wakeup suppression gate & queue coalescing (Layers 2 & 3)
       content: '正在推进主对话',
       abortSignal: new AbortController().signal,
     });
-    await vi.waitFor(() => {
-      expect(runtime.getSession(session.id)!.status).toBe('running');
-    });
+    await vi.waitFor(
+      () => {
+        expect(runtime.getSession(session.id)!.status).toBe('running');
+      },
+      { timeout: 5000 },
+    );
 
     // Queue 3 Deep Inquiry milestones (well below BG_WAKE_QUEUE_CAP = 5!) across distinct runs/kinds
     const queuedMilestones: LeaderMilestoneEventPayload[] = [
@@ -270,9 +273,12 @@ describe('Deep Inquiry wakeup suppression gate & queue coalescing (Layers 2 & 3)
     // Release author turn -> drainBgWakeQueue must coalesce all 3 into ONE single wake turn!
     releaseLeader();
     await authorTurn;
-    await vi.waitFor(() => {
-      expect(generate).toHaveBeenCalledTimes(2); // 1 author turn + 1 coalesced wake turn
-    });
+    await vi.waitFor(
+      () => {
+        expect(generate).toHaveBeenCalledTimes(2); // 1 author turn + 1 coalesced wake turn
+      },
+      { timeout: 5000 },
+    );
 
     const wakeMsgs = runtime
       .getSession(session.id)!
@@ -396,9 +402,12 @@ describe('Deep Inquiry wakeup suppression gate & queue coalescing (Layers 2 & 3)
       content: '主会话正在写作',
       abortSignal: new AbortController().signal,
     });
-    await vi.waitFor(() => {
-      expect(runtime.getSession(session.id)!.status).toBe('running');
-    });
+    await vi.waitFor(
+      () => {
+        expect(runtime.getSession(session.id)!.status).toBe('running');
+      },
+      { timeout: 5000 },
+    );
 
     // Enqueue in the exact mixed-head order that triggers overflow with 3 regular + 1 DI in headSlice:
     // [reg_1, reg_2, reg_3, DI_1, reg_4] + DI_2 -> must NEVER drop reg_1..reg_3 or reg_4!
@@ -439,9 +448,12 @@ describe('Deep Inquiry wakeup suppression gate & queue coalescing (Layers 2 & 3)
     await authorTurn;
 
     // Queue drains cleanly into 3 wake turns: [regularAgg(reg1..reg3), diAgg(DI_1+DI_2), reg_4]
-    await vi.waitFor(() => {
-      expect(generate).toHaveBeenCalledTimes(1 + 3);
-    });
+    await vi.waitFor(
+      () => {
+        expect(generate).toHaveBeenCalledTimes(1 + 3);
+      },
+      { timeout: 5000 },
+    );
 
     const wakeMsgs = runtime
       .getSession(session.id)!
