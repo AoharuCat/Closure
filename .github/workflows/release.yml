@@ -188,7 +188,8 @@ jobs:
   build-native-core:
     needs: [prepare, preflight]
     if: >-
-      always() &&
+      !cancelled() &&
+      needs.prepare.result == 'success' &&
       (needs.preflight.result == 'success' || needs.preflight.result == 'skipped')
     uses: ./.github/workflows/build-native-core.yml
     with:
@@ -200,9 +201,11 @@ jobs:
   release-windows:
     needs: [prepare, preflight, build-native-core]
     if: >-
-      always() &&
+      !cancelled() &&
+      needs.prepare.result == 'success' &&
       needs.prepare.outputs.include_windows_lite == 'true' &&
-      (needs.preflight.result == 'success' || needs.preflight.result == 'skipped')
+      (needs.preflight.result == 'success' || needs.preflight.result == 'skipped') &&
+      needs.build-native-core.result == 'success'
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
@@ -365,9 +368,11 @@ jobs:
   release-windows-full:
     needs: [prepare, preflight, build-native-core]
     if: >-
-      always() &&
+      !cancelled() &&
+      needs.prepare.result == 'success' &&
       needs.prepare.outputs.include_windows_full == 'true' &&
-      (needs.preflight.result == 'success' || needs.preflight.result == 'skipped')
+      (needs.preflight.result == 'success' || needs.preflight.result == 'skipped') &&
+      needs.build-native-core.result == 'success'
     runs-on: windows-latest
     timeout-minutes: 90
     steps:
@@ -480,9 +485,11 @@ jobs:
   release-macos:
     needs: [prepare, preflight, build-native-core]
     if: >-
-      always() &&
+      !cancelled() &&
+      needs.prepare.result == 'success' &&
       needs.prepare.outputs.include_macos == 'true' &&
-      (needs.preflight.result == 'success' || needs.preflight.result == 'skipped')
+      (needs.preflight.result == 'success' || needs.preflight.result == 'skipped') &&
+      needs.build-native-core.result == 'success'
     runs-on: macos-latest
     timeout-minutes: 60
     steps:
@@ -602,9 +609,11 @@ jobs:
   release-linux:
     needs: [prepare, preflight, build-native-core]
     if: >-
-      always() &&
+      !cancelled() &&
+      needs.prepare.result == 'success' &&
       needs.prepare.outputs.include_linux == 'true' &&
-      (needs.preflight.result == 'success' || needs.preflight.result == 'skipped')
+      (needs.preflight.result == 'success' || needs.preflight.result == 'skipped') &&
+      needs.build-native-core.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -729,12 +738,14 @@ jobs:
     needs:
       - prepare
       - preflight
+      - build-native-core
       - release-windows
       - release-windows-full
       - release-macos
       - release-linux
     if: >-
-      always() &&
+      !cancelled() &&
+      needs.prepare.result == 'success' &&
       (needs.preflight.result == 'success' || needs.preflight.result == 'skipped') &&
       !contains(needs.*.result, 'failure') &&
       !contains(needs.*.result, 'cancelled') &&

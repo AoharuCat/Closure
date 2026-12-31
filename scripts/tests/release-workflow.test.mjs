@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -46,7 +46,10 @@ test('release.yml parses cleanly, declares dual triggers, and enforces least-pri
       `${jobName} must inherit read-only permissions`,
     );
   }
-  assert.equal(workflow.jobs['build-native-core'].uses, './.github/workflows/build-native-core.yml');
+  assert.equal(
+    workflow.jobs['build-native-core'].uses,
+    './.github/workflows/build-native-core.yml',
+  );
   assert.equal(workflow.jobs['build-native-core'].with.include_arm64_extra, true);
 
   const inputs = workflow.on.workflow_dispatch.inputs;
@@ -95,6 +98,23 @@ test('preflight runs check-sanitized.mjs and every heavy packaging job enforces 
   assert.doesNotMatch(rawYaml, /allow_private_run/);
   assert.match(JSON.stringify(workflow.jobs.preflight.steps), /node scripts\/check-sanitized\.mjs/);
   for (const jobName of [
+    'build-native-core',
+    'release-windows',
+    'release-windows-full',
+    'release-macos',
+    'release-linux',
+    'publish-release',
+  ]) {
+    const cond = String(workflow.jobs[jobName].if ?? '');
+    assert.match(cond, /!cancelled\(\)/, `${jobName} must gate on !cancelled()`);
+    assert.match(
+      cond,
+      /needs\.prepare\.result\s*==\s*'success'/,
+      `${jobName} must gate on needs.prepare.result == 'success'`,
+    );
+    assert.doesNotMatch(cond, /\balways\(\)/, `${jobName} must not use always()`);
+  }
+  for (const jobName of [
     'release-windows',
     'release-windows-full',
     'release-macos',
@@ -102,11 +122,20 @@ test('preflight runs check-sanitized.mjs and every heavy packaging job enforces 
   ]) {
     const job = workflow.jobs[jobName];
     assert.deepEqual(job.needs, ['prepare', 'preflight', 'build-native-core']);
+    assert.match(
+      String(job.if ?? ''),
+      /needs\.build-native-core\.result\s*==\s*'success'/,
+      `${jobName} must gate execution on needs.build-native-core.result == 'success'`,
+    );
     const stepsText = JSON.stringify(job.steps);
     assert.match(stepsText, /--publish never/);
     assert.match(stepsText, /github\.repository == 'AoharuCat\/Closure'/);
     assert.match(stepsText, /scripts\/hydrate-native-core\.mjs[\s\S]*--verify-sha256/);
   }
+  assert.ok(
+    workflow.jobs['publish-release'].needs.includes('build-native-core'),
+    'publish-release.needs must include build-native-core',
+  );
 });
 
 test('release-windows builds Portable Lite x64 and unstages x64 runtimes BEFORE Windows ARM64 build (B-4)', () => {
@@ -252,4 +281,132 @@ test('shell/package.json check:full-resources guards both CLOSURE_SKIP_MINERU=1 
   assert.match(checkCmd, /resources\/local-embedding\/mineru\/python\.exe/);
   assert.match(checkCmd, /resources\/local-embedding\/mineru\/Scripts\/mineru-api\.exe/);
   assert.match(checkCmd, /unexpected partial resources\/local-embedding\/mineru/);
+});
+
+test('all local reusable workflow calls never exceed caller job effective permissions', () => {
+  const RANK = { none: 0, read: 1, write: 2 };
+  const LOCAL_WF_RE = /^(?:\.\/|\$\/)\.github\/workflows\/.+$/;
+  const workflowsDir = path.join(REPO_ROOT, '.github', 'workflows');
+  const workflowFiles = readdirSync(workflowsDir).filter((f) => /\.ya?ml$/.test(f));
+
+  const validatePermissionsShape = (perms, label) => {
+    if (perms === undefined) return;
+    if (perms === 'read-all' || perms === 'write-all') return;
+    assert.ok(
+      perms !== null && typeof perms === 'object' && !Array.isArray(perms),
+      `${label} has invalid permissions shape: ${JSON.stringify(perms)}`,
+    );
+    for (const [scope, level] of Object.entries(perms)) {
+      assert.ok(
+        typeof level === 'string' && level in RANK,
+        `${label} has invalid permission "${String(level)}" for scope "${scope}"`,
+      );
+    }
+  };
+
+  const permLevel = (perms, scope) => {
+    if (perms === 'write-all') return RANK.write;
+    if (perms === 'read-all') return RANK.read;
+    return RANK[perms[scope] ?? 'none'];
+  };
+
+  const assertNotElevated = (callerPerms, calleePerms, label) => {
+    validatePermissionsShape(callerPerms, `${label} (caller)`);
+    validatePermissionsShape(calleePerms, `${label} (callee)`);
+    if (calleePerms === undefined) return;
+    if (callerPerms === undefined) {
+      assert.fail(
+        `${label} declares explicit permissions ${JSON.stringify(calleePerms)} while caller omitted permissions`,
+      );
+    }
+    if (calleePerms === 'write-all') {
+      assert.equal(
+        callerPerms,
+        'write-all',
+        `${label} requests write-all but caller does not grant write-all`,
+      );
+      return;
+    }
+    if (calleePerms === 'read-all') {
+      assert.ok(
+        callerPerms === 'read-all' || callerPerms === 'write-all',
+        `${label} requests read-all but caller permissions are ${JSON.stringify(callerPerms)}`,
+      );
+      return;
+    }
+    for (const [scope, level] of Object.entries(calleePerms)) {
+      const requested = RANK[level];
+      const allowed = permLevel(callerPerms, scope);
+      assert.ok(
+        requested <= allowed,
+        `${label} requests ${scope}: ${level}, exceeding caller allowance (${JSON.stringify(callerPerms)})`,
+      );
+    }
+  };
+
+  const workflowCache = new Map();
+  const loadWorkflow = (relPath) => {
+    const absPath = path.join(REPO_ROOT, relPath);
+    assert.ok(existsSync(absPath), `Called reusable workflow does not exist: ${relPath}`);
+    if (!workflowCache.has(absPath)) {
+      workflowCache.set(absPath, YAML.parse(readFileSync(absPath, 'utf8')));
+    }
+    return workflowCache.get(absPath);
+  };
+
+  let callCount = 0;
+  const checkCall = (callerLabel, callerPerms, usesRef, activeStack) => {
+    const relPath = usesRef.slice(2);
+    const calleeFile = path.basename(relPath);
+    assert.ok(
+      !activeStack.has(relPath),
+      `Circular local workflow_call detected: ${[...activeStack, relPath].join(' -> ')}`,
+    );
+    const calleeWf = loadWorkflow(relPath);
+    assert.ok(
+      calleeWf?.on?.workflow_call !== undefined,
+      `${callerLabel} calls ${calleeFile}, which does not declare on.workflow_call`,
+    );
+    assertNotElevated(
+      callerPerms,
+      calleeWf.permissions,
+      `${callerLabel} -> ${calleeFile} (top-level)`,
+    );
+    const nextStack = new Set(activeStack);
+    nextStack.add(relPath);
+    for (const [calleeJobName, calleeJob] of Object.entries(calleeWf?.jobs ?? {})) {
+      const effectiveCalleeJobPerms =
+        calleeJob?.permissions !== undefined ? calleeJob.permissions : calleeWf.permissions;
+      assertNotElevated(
+        callerPerms,
+        effectiveCalleeJobPerms,
+        `${callerLabel} -> ${calleeFile}#${calleeJobName}`,
+      );
+      if (typeof calleeJob?.uses === 'string' && LOCAL_WF_RE.test(calleeJob.uses)) {
+        callCount += 1;
+        const nextCallerPerms =
+          effectiveCalleeJobPerms !== undefined ? effectiveCalleeJobPerms : callerPerms;
+        checkCall(
+          `${callerLabel} -> ${calleeFile}#${calleeJobName}`,
+          nextCallerPerms,
+          calleeJob.uses,
+          nextStack,
+        );
+      }
+    }
+  };
+
+  for (const file of workflowFiles) {
+    const relPath = `.github/workflows/${file}`;
+    const callerWf = loadWorkflow(relPath);
+    validatePermissionsShape(callerWf?.permissions, `${file} (top-level)`);
+    for (const [jobName, job] of Object.entries(callerWf?.jobs ?? {})) {
+      validatePermissionsShape(job?.permissions, `${file}#${jobName}`);
+      if (typeof job?.uses !== 'string' || !LOCAL_WF_RE.test(job.uses)) continue;
+      callCount += 1;
+      const callerPerms = job.permissions !== undefined ? job.permissions : callerWf.permissions;
+      checkCall(`${file}#${jobName}`, callerPerms, job.uses, new Set([relPath]));
+    }
+  }
+  assert.ok(callCount >= 1, 'Expected at least one local workflow_call edge to validate');
 });

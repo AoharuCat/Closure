@@ -11,7 +11,7 @@ on:
     outputs:
       artifact_prefix:
         description: 'Artifact name prefix for per-triple native-core bindings'
-        value: 'native-core-'
+        value: ${{ jobs.assemble-checksums.outputs.artifact_prefix }}
       native_core_sha:
         description: 'Commit SHA built by build-native-core'
         value: ${{ jobs.assemble-checksums.outputs.native_core_sha }}
@@ -22,12 +22,9 @@ on:
         required: false
         default: true
         type: boolean
-      publish_release:
-        description: 'Publish native-core prebuilds as a GitHub Release'
-        required: false
-        default: false
-        type: boolean
   push:
+    branches:
+      - '**'
     paths:
       - 'packages/native-core/**'
       - 'rust-toolchain.toml'
@@ -207,6 +204,12 @@ jobs:
             cargo install --locked cargo-zigbuild
           fi
 
+      - name: Configure MSVC ARM64 cross-linker (win32-arm64-msvc)
+        if: matrix.triple == 'win32-arm64-msvc'
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: amd64_arm64
+
       - name: Compile Rust cdylib to .node
         shell: bash
         env:
@@ -220,6 +223,26 @@ jobs:
           set -euo pipefail
           if [ -n "${EXTRA_RUSTFLAGS}" ]; then
             export RUSTFLAGS="${EXTRA_RUSTFLAGS}"
+          fi
+          if [ "${TRIPLE}" = "win32-arm64-msvc" ]; then
+            VCTOOLS_DIR="${VCToolsInstallDir:-}"
+            test -n "${VCTOOLS_DIR}" || { echo "[msvc-arm64] FAIL: VCToolsInstallDir is unset"; exit 1; }
+            VCTOOLS_DIR="${VCTOOLS_DIR%\\}"
+            VCTOOLS_DIR="${VCTOOLS_DIR%/}"
+            MSVC_ARM64_DIR="${VCTOOLS_DIR}\\bin\\Hostx64\\arm64"
+            export CARGO_TARGET_AARCH64_PC_WINDOWS_MSVC_LINKER="${MSVC_ARM64_DIR}\\link.exe"
+            MSVC_ARM64_POSIX="$(cygpath -u "${MSVC_ARM64_DIR}")"
+            export PATH="${MSVC_ARM64_POSIX}:${PATH}"
+            LINKER_POSIX="$(cygpath -u "${CARGO_TARGET_AARCH64_PC_WINDOWS_MSVC_LINKER}")"
+            test -s "${LINKER_POSIX}" || { echo "[msvc-arm64] FAIL: missing MSVC ARM64 linker at ${CARGO_TARGET_AARCH64_PC_WINDOWS_MSVC_LINKER}"; exit 1; }
+            RESOLVED_LINK="$(command -v link || true)"
+            case "${RESOLVED_LINK}" in
+              /usr/bin/*|/mingw64/bin/*|"")
+                echo "[msvc-arm64] FAIL: link resolved to '${RESOLVED_LINK:-<missing>}' instead of MSVC ARM64 linker"
+                exit 1
+                ;;
+            esac
+            echo "[msvc-arm64] Using linker ${CARGO_TARGET_AARCH64_PC_WINDOWS_MSVC_LINKER} (PATH link=${RESOLVED_LINK})"
           fi
           if [ "${CHECK_GLIBC}" = "true" ]; then
             cargo zigbuild --release --target "${RUST_TARGET}.2.31" --manifest-path packages/native-core/Cargo.toml
@@ -290,14 +313,14 @@ jobs:
         run: |
           set -euo pipefail
           NODE_BIN="packages/native-core/npm/${TRIPLE}/closure-native-core.${TRIPLE}.node"
-          MAX_GLIBC="$(objdump -T "${NODE_BIN}" | grep -oE 'GLIBC_[0-9]+\.[0-9]+' | sort -Vu | tail -n 1 || true)"
+          DYN_SYMS="$(readelf -W --dyn-syms "${NODE_BIN}")"
+          MAX_GLIBC="$(printf '%s\n' "${DYN_SYMS}" | grep -oE 'GLIBC_[0-9]+(\.[0-9]+)+' | LC_ALL=C sort -Vu | tail -n 1 || true)"
           echo "[glibc-check] ${NODE_BIN} max=${MAX_GLIBC:-none}"
-          if [ -n "${MAX_GLIBC}" ]; then
-            HIGHEST="$(printf '%s\nGLIBC_2.31\n' "${MAX_GLIBC}" | sort -V | tail -n 1)"
-            if [ "${HIGHEST}" != "GLIBC_2.31" ]; then
-              echo "[glibc-check] FAIL: ${NODE_BIN} requires ${MAX_GLIBC} (> GLIBC_2.31)"
-              exit 1
-            fi
+          test -n "${MAX_GLIBC}" || { echo "[glibc-check] FAIL: no GLIBC_* symbols found in ${NODE_BIN}"; exit 1; }
+          HIGHEST="$(printf '%s\nGLIBC_2.31\n' "${MAX_GLIBC}" | LC_ALL=C sort -V | tail -n 1)"
+          if [ "${HIGHEST}" != "GLIBC_2.31" ]; then
+            echo "[glibc-check] FAIL: ${NODE_BIN} requires ${MAX_GLIBC} (> GLIBC_2.31)"
+            exit 1
           fi
 
       - name: Install dependencies & run native host tests (R1-R5)
@@ -365,6 +388,7 @@ jobs:
     needs: [resolve-matrix, build-matrix]
     runs-on: ubuntu-latest
     outputs:
+      artifact_prefix: ${{ steps.verify.outputs.artifact_prefix }}
       native_core_sha: ${{ github.sha }}
     steps:
       - name: Download all native-core-* artifacts
@@ -375,6 +399,7 @@ jobs:
           merge-multiple: true
 
       - name: Verify matrix completeness & write SHA256SUMS.txt + manifest
+        id: verify
         shell: bash
         env:
           EXPECTED_TRIPLES: ${{ needs.resolve-matrix.outputs.expected_triples }}
@@ -408,6 +433,7 @@ jobs:
             }, null, 2) + '\n');
             console.log('[assemble-checksums] Verified', triples.length, 'targets');
           "
+          echo "artifact_prefix=native-core-" >> "${GITHUB_OUTPUT}"
 
       - name: Upload native-core-manifest artifact
         uses: actions/upload-artifact@v4
@@ -418,28 +444,3 @@ jobs:
             native-core-staging/native-core-manifest.json
           if-no-files-found: error
           retention-days: 14
-
-  publish-native-prebuilds:
-    permissions:
-      contents: write
-    needs: [assemble-checksums]
-    if: github.event_name == 'workflow_dispatch' && inputs.publish_release == true
-    runs-on: ubuntu-latest
-    steps:
-      - name: Download all native-core artifacts
-        uses: actions/download-artifact@v4
-        with:
-          path: publish-staging
-          pattern: native-core-*
-          merge-multiple: true
-
-      - name: Publish native-core prebuild release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: native-core-${{ github.sha }}
-          name: native-core (${{ github.sha }})
-          prerelease: true
-          files: |
-            publish-staging/closure-native-core.*.node
-            publish-staging/SHA256SUMS.txt
-            publish-staging/native-core-manifest.json
