@@ -60,7 +60,7 @@ files:
   - "!node_modules/@closure/pi-runtime-host/**"
   - "!node_modules/@closure/media-research/**"
   - "!node_modules/@closure/creative-domains/**"
-  - "!node_modules/@closure/native-core/{src,target,Cargo.toml,Cargo.lock,build.rs,test}/**"
+  - "!node_modules/@closure/native-core/{src,target,npm,scripts,Cargo.toml,Cargo.lock,build.rs,test}/**"
   - "!node_modules/@earendil-works/chord/**"
   - "!node_modules/@earendil-works/pi-durable/**"
   - "!node_modules/@earendil-works/pi-schema/**"

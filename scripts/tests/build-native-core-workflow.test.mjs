@@ -128,18 +128,56 @@ test('calibrate-macos-runtimes.yml is manual read-only and never raw-interpolate
 
 test('ci.yml adds serial visual-cdp-mac reusing build-smoke-pack-mac dist (macOS concurrency <= 2)', () => {
   const wf = readYaml('.github/workflows/ci.yml');
+  const buildSmoke = wf.jobs['build-smoke-pack'];
+  assert.match(JSON.stringify(buildSmoke.steps), /@closure\/native-core build/);
+  assert.doesNotMatch(
+    JSON.stringify(buildSmoke.steps),
+    /mac-arm64-built-shell/,
+    'build-smoke-pack (ubuntu/windows) must not upload mac-arm64-built-shell',
+  );
+
   const buildMac = wf.jobs['build-smoke-pack-mac'];
-  assert.match(JSON.stringify(buildMac.steps), /mac-arm64-built-shell/);
+  const buildMacText = JSON.stringify(buildMac.steps);
+  assert.match(buildMacText, /@closure\/native-core build/);
+  assert.match(buildMacText, /mac-arm64-built-shell/);
+  assert.match(buildMacText, /mac-arm64-native-core/);
 
   const cdpMac = wf.jobs['visual-cdp-mac'];
   assert.ok(cdpMac, 'ci.yml must define visual-cdp-mac');
   assert.equal(cdpMac['runs-on'], 'macos-latest');
   assert.deepEqual(cdpMac.needs, ['build-smoke-pack-mac', 'test-shell-mac-2']);
   const cdpText = JSON.stringify(cdpMac.steps);
+  assert.match(cdpText, /mac-arm64-native-core/);
   assert.match(cdpText, /caffeinate -d -i/);
   assert.match(cdpText, /--workers=1/);
   assert.match(cdpText, /consoleErrors\.length, 0/);
   assert.match(cdpText, /cdp-visual-mac-arm64/);
+});
+
+test('electron-builder configs exclude @closure/native-core npm/scripts and portable excludes nested foreign triples', () => {
+  const configs = [
+    'apps/desktop/client/shell/electron-builder.lite.yml',
+    'apps/desktop/client/shell/electron-builder.yml',
+    'apps/desktop/client/shell/electron-builder.portable.yml',
+    'apps/desktop/client/shell/electron-builder.portable.lite.yml',
+  ];
+  for (const rel of configs) {
+    const cfg = readYaml(rel);
+    assert.ok(
+      cfg.files.includes(
+        '!node_modules/@closure/native-core/{src,target,npm,scripts,Cargo.toml,Cargo.lock,build.rs,test}/**',
+      ),
+      `${rel} must exclude npm and scripts inside @closure/native-core`,
+    );
+    if (rel.includes('portable')) {
+      assert.ok(
+        cfg.files.includes(
+          '!node_modules/@closure/native-core/node_modules/@closure/native-core-!(win32-x64-msvc)/**',
+        ),
+        `${rel} must exclude nested foreign @closure/native-core-* triples`,
+      );
+    }
+  }
 });
 
 test('all 6 packages/native-core/npm manifests match packaging contract', () => {

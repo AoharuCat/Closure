@@ -258,18 +258,20 @@ jobs:
       # ── 启动冒烟（Ubuntu/Windows；macOS 走独立双轨 build-smoke-pack-mac）────────
       # better-sqlite3 13+ 使用 ABI 稳定的 N-API v9 预编译制品，Node（vitest）与
       # Electron 主进程直接共享同一 prebuild，无需额外重编原生模块。
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/native-core
+          key: ci-smoke-${{ matrix.os }}
+
+      - name: Build native-core
+        run: pnpm --filter @closure/native-core build
+
       - name: Build shell (renderer + main)
         run: pnpm --filter @closure/desktop-shell build
-
-      - name: Upload built shell dist & visual-kb for visual-cdp-mac
-        uses: actions/upload-artifact@v4
-        with:
-          name: mac-arm64-built-shell
-          path: |
-            apps/desktop/client/shell/dist
-            apps/desktop/client/shell/resources/visual-kb/visual-dictionary.sqlite
-          if-no-files-found: error
-          retention-days: 1
 
       - name: Verify shell build leaves committed credits clean
         if: matrix.os == 'ubuntu-latest'
@@ -477,6 +479,18 @@ jobs:
       - name: Build offline visual dictionary
         run: node scripts/build-visual-dictionary.mjs --offline-only
 
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/native-core
+          key: ci-smoke-macos
+
+      - name: Build native-core
+        run: pnpm --filter @closure/native-core build
+
       - name: Build shell (renderer + main)
         run: pnpm --filter @closure/desktop-shell build
 
@@ -487,6 +501,14 @@ jobs:
           path: |
             apps/desktop/client/shell/dist
             apps/desktop/client/shell/resources/visual-kb/visual-dictionary.sqlite
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Upload built native-core binary for visual-cdp-mac
+        uses: actions/upload-artifact@v4
+        with:
+          name: mac-arm64-native-core
+          path: packages/native-core/closure-native-core.*.node
           if-no-files-found: error
           retention-days: 1
 
@@ -542,6 +564,12 @@ jobs:
         with:
           name: mac-arm64-built-shell
           path: apps/desktop/client/shell
+
+      - name: Download built native-core binary from build-smoke-pack-mac
+        uses: actions/download-artifact@v4
+        with:
+          name: mac-arm64-native-core
+          path: packages/native-core
 
       - name: Verify CDP visual harness self-test
         run: node scripts/dev/cdp-visual-harness.mjs --self-test
