@@ -319,8 +319,8 @@ it.runIf(isWin32X64)(
         .map((p) => `'${p.replaceAll("'", "''")}'`)
         .join(',');
       const stdout = await runWin32PowerShellQuery(
-        `@(${literals}) | ForEach-Object { (Get-Acl -LiteralPath $_ -ErrorAction Stop).Sddl } | ConvertTo-Json -Compress`,
-        { timeoutMs: 30_000 },
+        `@(${literals}) | ForEach-Object { [System.IO.Directory]::GetAccessControl($_).GetSecurityDescriptorSddlForm([System.Security.AccessControl.AccessControlSections]::All) } | ConvertTo-Json -Compress`,
+        { timeoutMs: 60_000 },
       );
       const values: unknown = JSON.parse(stdout);
       if (

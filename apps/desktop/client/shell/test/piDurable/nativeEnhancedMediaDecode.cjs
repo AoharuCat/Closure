@@ -3,7 +3,7 @@ const { nativeImage, app } = require('electron');
 const { writeFileSync, writeSync } = require('node:fs');
 if (process.env.CLOSURE_NATIVE_DECODE_PROFILE)
   app.setPath('userData', process.env.CLOSURE_NATIVE_DECODE_PROFILE);
-app.disableHardwareAcceleration();
+if (process.platform !== 'win32') app.disableHardwareAcceleration();
 app.whenReady().then(() => {
   try {
     const image = nativeImage.createFromBuffer(

@@ -51,7 +51,7 @@ function setHandlesRef(child: ChildProcessWithoutNullStreams, active: boolean): 
 }
 
 export function resolveWindowsPowerShellExecutable(env: NodeJS.ProcessEnv = process.env): string {
-  const systemRoot = env.SystemRoot?.trim() || 'C:\\Windows';
+  const systemRoot = readCaseInsensitiveEnv(env, 'SystemRoot').trim() || 'C:\\Windows';
   return path.win32.join(systemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 }
 
@@ -313,9 +313,11 @@ export class Win32PowerShellQuerySession {
     this.stdoutBuf = '';
     this.stderrBuf = '';
     this.activeTimer = setTimeout(() => {
-      this.teardown(new Error(`win32-ps-query-timeout:${next.timeoutMs}ms`), {
-        rejectQueue: false,
-      });
+      const detail = this.stderrBuf.trim().slice(0, 400);
+      this.teardown(
+        new Error(`win32-ps-query-timeout:${next.timeoutMs}ms${detail ? `:${detail}` : ''}`),
+        { rejectQueue: false },
+      );
       this.pump();
     }, next.timeoutMs);
     (this.activeTimer as unknown as Unrefable).unref?.();

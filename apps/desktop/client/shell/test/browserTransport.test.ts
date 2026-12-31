@@ -31,10 +31,12 @@ it('qualifies real Electron research Session single-hop redirects, cookies, bina
     external: ['electron'],
   });
   const env = { ...process.env };
+  const overrideDirKeys = ['HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'TEMP', 'TMP'];
+  const overrideDirRe = new RegExp(`^(${overrideDirKeys.join('|')})$`, 'i');
   for (const key of Object.keys(env)) {
-    if (STRIP_ELECTRON_ENV_RE.test(key)) delete env[key];
+    if (STRIP_ELECTRON_ENV_RE.test(key) || overrideDirRe.test(key)) delete env[key];
   }
-  for (const key of ['HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'TEMP', 'TMP']) {
+  for (const key of overrideDirKeys) {
     env[key] = path.join(directory, key.toLowerCase());
     await mkdir(env[key], { recursive: true });
   }
@@ -44,15 +46,13 @@ it('qualifies real Electron research Session single-hop redirects, cookies, bina
     executable: electron,
     events: [],
   };
+  const chromeLogPath = path.join(directory, 'electron-chrome.log');
   const platformArgs =
     process.platform === 'linux'
       ? ['--no-sandbox', '--disable-gpu']
       : process.platform === 'win32' && process.env.CI
-        ? ['--no-sandbox', '--disable-gpu', '--enable-logging=stderr']
+        ? ['--enable-logging', `--log-file=${chromeLogPath}`, '--v=1']
         : [];
-  if (process.platform === 'win32' && process.env.CI) {
-    env.ELECTRON_ENABLE_LOGGING = '1';
-  }
   let stdoutTail = '';
   let stderrTail = '';
   let executionError: unknown;
@@ -109,7 +109,16 @@ it('qualifies real Electron research Session single-hop redirects, cookies, bina
       });
     });
   } catch (error) {
-    executionError = error;
+    let chromeLogTail = '';
+    try {
+      chromeLogTail = (await readFile(chromeLogPath, 'utf8')).slice(-2000).trim();
+    } catch {
+      // Chromium log file is only present on win32 CI diagnostics.
+    }
+    executionError =
+      chromeLogTail && error instanceof Error
+        ? new Error(`${error.message}\n[chrome.log]\n${chromeLogTail}`, { cause: error })
+        : error;
   }
   lifecycle.stdoutTail = stdoutTail;
   lifecycle.stderrTail = stderrTail;

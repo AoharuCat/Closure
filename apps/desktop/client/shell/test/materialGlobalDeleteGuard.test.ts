@@ -21,7 +21,10 @@ vi.mock('node:os', async (original) => {
   return { ...value, default: value };
 });
 vi.mock('electron', () => ({
-  app: { getPath: () => HOME, isPackaged: false },
+  app: {
+    getPath: (name?: string) => (name === 'userData' ? `${HOME}/user-data` : HOME),
+    isPackaged: false,
+  },
   BrowserWindow: { getAllWindows: () => [{ webContents: { send: sent } }] },
   ipcMain: {
     handle: (channel: string, handler: (event: IpcMainInvokeEvent, input: unknown) => unknown) =>
@@ -110,6 +113,7 @@ async function importGlobal() {
   });
   expect(result.ok).toBe(true);
   if (!result.ok) throw new Error(result.error);
+  expect(result.rejected).toEqual([]);
   expect(result.imported).toHaveLength(1);
   expect(result.failed).toEqual([]);
   const id = result.imported[0]?.materialId;

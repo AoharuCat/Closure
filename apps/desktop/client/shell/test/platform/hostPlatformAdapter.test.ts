@@ -10,7 +10,6 @@ import {
   writeFileSync,
 } from 'node:fs';
 import net from 'node:net';
-import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
@@ -404,25 +403,34 @@ describe('HostPlatformAdapter contract & static zero-Electron invariants', () =>
   it.skipIf(process.platform === 'win32')(
     'Darwin sweepStaleSockets canonicalizes symlink aliases, skips non-sockets & keeps active sockets alive',
     async () => {
-      const root = mkdtempSync(path.join(os.tmpdir(), 'cl-darwin-uds-'));
-      const realDir = path.join(root, 'real');
-      const linkDir = path.join(root, 'link');
-      mkdirSync(realDir, { mode: 0o700 });
-      symlinkSync(realDir, linkDir);
-      const adapter = createDarwinPlatformAdapter({ tmpDir: linkDir });
-      const activeSock = path.join(realDir, 'closure-aaaaaaaaaaaa.sock');
-      const regularFile = path.join(realDir, 'closure-bbbbbbbbbbbb.sock');
-      writeFileSync(regularFile, 'not-a-socket');
+      const root = mkdtempSync(path.join('/tmp', 'cl-uds-'));
+      const realDir = path.join(root, 'r');
+      const linkDir = path.join(root, 'l');
       const server = net.createServer();
-      await new Promise<void>((resolve) => server.listen(activeSock, resolve));
       try {
+        mkdirSync(realDir, { mode: 0o700 });
+        symlinkSync(realDir, linkDir);
+        const adapter = createDarwinPlatformAdapter({ tmpDir: linkDir });
+        const activeSock = path.join(realDir, 'closure-aaaaaaaaaaaa.sock');
+        const regularFile = path.join(realDir, 'closure-bbbbbbbbbbbb.sock');
+        writeFileSync(regularFile, 'not-a-socket');
+        await new Promise<void>((resolve, reject) => {
+          const onError = (err: Error) => reject(err);
+          server.once('error', onError);
+          server.listen(activeSock, () => {
+            server.off('error', onError);
+            resolve();
+          });
+        });
         const removed = adapter.filesystem.sweepStaleSockets(new Set([activeSock]));
         expect(removed).toEqual([]);
         expect(adapter.filesystem.cleanupSocketFile(regularFile)).toBe(false);
         expect(statSync(activeSock).isSocket()).toBe(true);
         expect(statSync(regularFile).isFile()).toBe(true);
       } finally {
-        await new Promise<void>((resolve) => server.close(() => resolve()));
+        if (server.listening) {
+          await new Promise<void>((resolve) => server.close(() => resolve()));
+        }
         rmSync(root, { recursive: true, force: true });
       }
     },

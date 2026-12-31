@@ -819,7 +819,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/managedTools.test.ts",
-      "maxLines": 1319
+      "maxLines": 1318
     },
     {
       "rule": "max-test-file-lines",

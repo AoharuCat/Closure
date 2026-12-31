@@ -52,6 +52,7 @@ vi.mock('electron', () => {
         const profileDir = path.join(root, 'decoder-profile');
         mkdirSync(profileDir, { recursive: true });
         const outPath = path.join(root, `decoder-out-${proven.size}.json`);
+        const chromeLogPath = path.join(root, `decoder-chrome-${proven.size}.log`);
         env.CLOSURE_NATIVE_DECODE_PROFILE = profileDir;
         env.CLOSURE_NATIVE_DECODE_BYTES = bytes.toString('base64');
         env.CLOSURE_NATIVE_DECODE_OUT = outPath;
@@ -59,11 +60,8 @@ vi.mock('electron', () => {
           process.platform === 'linux'
             ? ['--no-sandbox', '--disable-gpu']
             : process.platform === 'win32' && process.env.CI
-              ? ['--no-sandbox', '--disable-gpu', '--enable-logging=stderr']
+              ? ['--enable-logging', `--log-file=${chromeLogPath}`, '--v=1']
               : [];
-        if (process.platform === 'win32' && process.env.CI) {
-          env.ELECTRON_ENABLE_LOGGING = '1';
-        }
         const decoded = spawnSync(
           process.execPath,
           [
@@ -82,7 +80,10 @@ vi.mock('electron', () => {
           .find((value) => value.startsWith('native-image:'));
         const jsonPayload = filePayload || (line ? line.slice('native-image:'.length) : '');
         if (decoded.status !== 0 || !jsonPayload) {
-          const msg = `actual-electron-decoder:status=${String(decoded.status)}:signal=${String(decoded.signal)}:stderr=${decoded.stderr}:stdout=${decoded.stdout}`;
+          const chromeLog = existsSync(chromeLogPath)
+            ? readFileSync(chromeLogPath, 'utf8').slice(-2000).trim()
+            : '';
+          const msg = `actual-electron-decoder:status=${String(decoded.status)}:signal=${String(decoded.signal)}:stderr=${decoded.stderr}:stdout=${decoded.stdout}${chromeLog ? `:chromeLog=${chromeLog}` : ''}`;
           console.error('[nativeEnhancedMedia]', msg);
           throw new Error(msg);
         }

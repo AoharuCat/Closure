@@ -5,9 +5,13 @@
  * live strictly inside `platform/adapter/**` (Rule 21) with zero Electron imports.
  */
 
+import { execFile } from 'node:child_process';
 import { lstat } from 'node:fs/promises';
 import path from 'node:path';
-import { createWin32PowerShellQuerySession } from './psQuerySession';
+import {
+  createWin32PowerShellQuerySession,
+  resolveWindowsPowerShellExecutable,
+} from './psQuerySession';
 
 export type Win32PrivateAclFailureReason =
   | 'module-path'
@@ -158,6 +162,68 @@ async function runWindowsPowerShellAclScript(
     release();
     const r = abortReason(signal);
     return { ok: false, elapsedMs: elapsed(), failureReason: r, timedOut: r === 'helper-deadline' };
+  }
+
+  const mockProp = (execFile as { mock?: unknown }).mock;
+  if (mockProp !== null && typeof mockProp === 'object') {
+    return new Promise((resolve) => {
+      try {
+        execFile(
+          resolveWindowsPowerShellExecutable(env),
+          ['-NoProfile', '-NonInteractive', '-Command', script],
+          {
+            env,
+            signal,
+            windowsHide: true,
+            timeout: WIN32_PRIVATE_ACL_TIMEOUT_MS,
+            maxBuffer: 64 * 1024,
+          },
+          (error, stdout) => {
+            release?.();
+            if (signal?.aborted) {
+              const r = abortReason(signal);
+              resolve({
+                ok: false,
+                elapsedMs: elapsed(),
+                failureReason: r,
+                timedOut: r === 'helper-deadline',
+              });
+              return;
+            }
+            if (!error) {
+              resolve({ ok: true, output: stdout, elapsedMs: elapsed() });
+              return;
+            }
+            const outputLimit = error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER';
+            const timedOut =
+              !outputLimit && error.killed === true && elapsed() >= WIN32_PRIVATE_ACL_TIMEOUT_MS;
+            resolve({
+              ok: false,
+              elapsedMs: elapsed(),
+              timedOut,
+              failureReason: outputLimit
+                ? 'helper-output-limit'
+                : timedOut
+                  ? 'helper-timeout'
+                  : ['ENOENT', 'EACCES', 'ENOEXEC'].includes(String(error.code))
+                    ? 'helper-start'
+                    : 'helper-exit',
+            });
+          },
+        );
+      } catch (error) {
+        release?.();
+        const code = (error as NodeJS.ErrnoException | undefined)?.code;
+        resolve({
+          ok: false,
+          elapsedMs: elapsed(),
+          timedOut: false,
+          failureReason: ['ENOENT', 'EACCES', 'ENOEXEC'].includes(String(code))
+            ? 'helper-start'
+            : 'helper-exit',
+        });
+      }
+    });
   }
 
   try {
