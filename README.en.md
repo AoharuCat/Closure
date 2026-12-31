@@ -10,11 +10,11 @@
 
 [中文](README.md)
 
-[![Version](https://img.shields.io/badge/version-v0.5.2-2ea44f.svg)](https://github.com/AoharuCat/Closure/releases/latest)
+[![Version](https://img.shields.io/badge/version-v0.5.4-2ea44f.svg)](https://github.com/AoharuCat/Closure/releases/latest)
 [![License](https://img.shields.io/badge/license-AGPL--3.0--or--later-blue.svg)](LICENSE)
 [![Fork](https://img.shields.io/badge/forked%20from-OrisonSpace-orange.svg)](https://github.com/LumenStorm/OrisonSpace)
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20(Exp)%20%7C%20Linux%20(Exp)-lightgrey.svg)
-![Electron](https://img.shields.io/badge/Electron-45.6.1-47848F.svg)
+![Electron](https://img.shields.io/badge/Electron-45.8.2-47848F.svg)
 
 [**🌐 Official Website**](https://aoharucat.github.io/Closure/en/) · [**📖 Online Docs**](https://aoharucat.github.io/Closure/en/guide/) · [**⬇ Install Guide**](https://aoharucat.github.io/Closure/en/guide/install/) · [**❓ FAQ**](https://aoharucat.github.io/Closure/en/guide/faq/) · [📦 GitHub Releases](https://github.com/AoharuCat/Closure/releases/latest) · [📋 Changelog](CHANGELOG.md)
 
@@ -31,7 +31,7 @@
 > Closure as a whole is released under **[AGPL-3.0-or-later](LICENSE)**; code derived from OrisonSpace retains [Apache-2.0](LICENSES/Apache-2.0.txt). For full attribution and provenance, see [NOTICE](NOTICE) and [OPEN-SOURCE-CREDITS.md](LICENSES/OPEN-SOURCE-CREDITS.md).
 
 > [!WARNING]
-> **v0.5.x Experimental Notice (Current: `v0.5.2`)**: Closure is iterating rapidly, and many capabilities have not yet endured large-scale, real-world long-serial testing — you may encounter unexpected bugs. Please feel free to open a **[GitHub Issue](https://github.com/AoharuCat/Closure/issues)** with reproduction steps, and focused **Pull Requests** against the `dev` branch are warmly welcome (see [CONTRIBUTING.md](CONTRIBUTING.md) for single-repo collaboration notes).
+> **v0.5.x Experimental Notice (Current: `v0.5.4`)**: Closure is iterating rapidly, and many capabilities have not yet endured large-scale, real-world long-serial testing — you may encounter unexpected bugs. Please feel free to open a **[GitHub Issue](https://github.com/AoharuCat/Closure/issues)** with reproduction steps, and focused **Pull Requests** against the `dev` branch are warmly welcome (see [CONTRIBUTING.md](CONTRIBUTING.md) for single-repo collaboration notes).
 
 ---
 
@@ -95,7 +95,7 @@ Ground long-form stability in reliable local ledgers instead of hoping an AI cha
 
 - **Dual Ledgers & Prior-Chapter Spoiler-Lock** — Tracks *Objective Factual Truth* separately from *What the Reader Knows Right Now* (their gap is your live foreshadowing inventory). Writing chapter `k` exposes prior chapters only (`k-1` + `H/T/POV` gating), paired with multi-alias awareness whitelists and power-suppression arcs so identities and sealed abilities never slip early.
 - **Edit Upstream, Spot Every Ripple Downstream** — Backed by the built-in story graph and dependency tracker (`world-amender`), changing any earlier lore card or character fate instantly highlights downstream chapters and payoffs that need updates.
-- **Zero-Cost Dialogue-Safe De-Slop, Crash Recovery & Secret Vault** — Ships local zero-token de-slop linting (`llmlint` 3-layer quote masking protecting dialogue and canon names), a `<30ms` repetition radar, targeted public-serial polish (`Audit-Rescue`), power-loss resumable runs (`Pi Durable 1.8.0`), lossless chat memory (`LCM`), and a fail-closed OS-keychain vault (`StrictSecretVault`).
+- **Zero-Cost Dialogue-Safe De-Slop, Authorial Soul Engine & Crash Recovery** — Ships `@closure/native-core` (Rust napi-rs) accelerated de-slop linting (`llmlint` 3-layer quote masking protecting dialogue and canon names) and a `<30ms` repetition radar, paired with a 3-track emotion timeline and author emotion pulse, freshness/depiction exposure ledger, taste/anti-taste learning, and independent L1–L4 / L5 macro review center; backed by v2 `canon/*.yaml` shards, unified `workspace.sqlite`, 2-phase async page switching, crash-recoverable runs (`Pi Durable 1.11.0`), lossless chat memory (`LCM`), and a fail-closed OS-keychain vault (`StrictSecretVault`).
 
 > 🔗 [Writing & Review Workflow](https://aoharucat.github.io/Closure/en/guide/writing-workflow/) · [Architecture Docs](docs/architecture/README.md)
 
@@ -104,7 +104,7 @@ Ground long-form stability in reliable local ledgers instead of hoping an AI cha
 Adult fiction shouldn't lose tense scenes to blanket filters — and you shouldn't have to pick between great SillyTavern presets and million-word continuity:
 
 - **All-Ages Default Anti-Refusal Fallback** — When sharp suspense, fierce conflict, or intense emotional scenes trigger false-positive refusals, the All-Ages track defaults to seamlessly routing to an uncensored direct model (`tagged-direct`). Built-in **TVD (Test-Verification-Driven Enhanced Generation)** remains available as an advanced optional strict verification mode whenever needed.
-- **Sandboxed BYO SillyTavern Presets & Scripts** — Import your own SillyTavern presets, regex rules, and extension scripts into an isolated sandbox (`tavern-compat` / `QuickJS-NG`) with **zero bundled third-party presets or jailbreak assets**. Main-process blind credential injection shields your keys, ACP/CLI L1+L2 bridging works seamlessly, and RP chat tics are stripped before hitting prose.
+- **Sandboxed BYO SillyTavern Presets & Scripts** — Import and reuse global cross-project SillyTavern presets, regex rules, and extension scripts inside an isolated sandbox (`tavern-compat` / `QuickJS-NG`) with single-source dry-run preview, a 75/25 smart-adapt workbench, and 8-marker context bridging — **zero bundled third-party presets or jailbreak assets**. Main-process blind credential injection shields your keys, ACP/CLI L1+L2 bridging works seamlessly, and RP chat tics are stripped before hitting prose.
 - **One-Book Dual-Track Isolation & Leak-Proof Export** — Start with *"Public Mainline + R18 Unrestricted Side-Stories"*: extras read mainline canon one-way while physically blocking adult facts and intimacy states from leaking back. Exporting public chapters strips all extras automatically, with `Audit-Rescue` micro-surgery for platform moderation snags.
 
 > ⚠️ **Local Content & Compliance Notice**: Closure stores 100% of drafts as plain local files and bundles zero adult or jailbreak presets. When enabling R18 / Dual-Track modes or importing your own SillyTavern assets, comply with applicable local laws and policies.
@@ -115,7 +115,7 @@ Adult fiction shouldn't lose tense scenes to blanket filters — and you shouldn
 
 Want to explore alternate directions without wrecking finished chapters? Spin up isolated sandboxes:
 
-- **True Multi-Open Deep Creation & Co-Reading Tabs** — Run multiple Deep Inquiry and Deep Reading sessions side by side across tabs without blocking project switches or background progress.
+- **True Multi-Open Deep Creation & Co-Reading Tabs** — Run multiple Deep Inquiry and Deep Reading sessions side by side across tabs without blocking project switches or background progress; Deep Reading adds chat-first tools and an any-file picker/inbox.
 - **Independent Shadow Git Branches + One-Click 3-Way Merge** — Every Deep Creation run experiments on its own isolated shadow Git branch (up to 3 concurrent slots per book). Merge winners cleanly back via structured 3-way merge or discard experiments anytime with zero mainline mess — paired with the **Opening Arena** multi-draft showdown.
 - **19 Proactive Lifecycle Skills + Custom Extensions** — Ships 19 specialized skills across kickoff, book teardown, outlining, prose craft, foreshadowing, revision, and canon checks that activate automatically by context, extensible under `.closure/skills/`.
 
@@ -126,7 +126,7 @@ Want to explore alternate directions without wrecking finished chapters? Spin up
 Plug into flagship cloud models effortlessly while keeping local AI light enough for everyday desktops across 1,000-chapter books:
 
 - **Unified `sqlite-vec` + Idle Auto-Unload Saves RAM** — Embedded SQLite (`better-sqlite3` FTS5 + `sqlite-vec`) delivers 4-way hybrid retrieval with zero external database servers and periodic cache shrinking. Local `EmbeddingGemma 2`, `GTE` reranking, `H2O-Lightning-4B`, and compute workers **automatically unload after 5–10 idle minutes**.
-- **Full-Channel Connect + Isolated AGY Custom Writing Agent** — Supports **Google Antigravity CLI (`agy`) keyless isolated writing agent** (zero pollution of global host CLI config, sandboxed tool bridge out of the box), native ChatGPT sign-in, `Claude Agent SDK 0.3.337`, OpenAI / Anthropic / Gemini / OpenRouter / DeepSeek APIs, and local Ollama. The `Full` build pre-bundles `EmbeddingGemma 2`, the `GTE` reranker, and the `llama.cpp` runtime, while offline `MinerU` PDF parsing and local `Whisper` transcription can be added in-app in one click or imported locally.
+- **Full-Channel Connect + Isolated AGY Custom Writing Agent** — Supports **Google Antigravity CLI (`agy`) keyless isolated writing agent** (zero pollution of global host CLI config, sandboxed tool bridge out of the box), native ChatGPT sign-in, `Claude Agent SDK 0.3.358`, OpenAI / Anthropic / Gemini / OpenRouter / DeepSeek APIs, manual custom model ID entry (no `/models` endpoint required), local Ollama, local-only model groups with project-level local-only enforcement, and a 3-tier request timeout policy. The `Full` build pre-bundles `EmbeddingGemma 2`, the `GTE` reranker, and the `llama.cpp` runtime, while offline `MinerU` PDF parsing and local `Whisper` transcription can be added in-app in one click or imported locally.
 
 > ⚠️ **Account-Channel Transparency Notice**: Direct account-based CLI or personal-subscription channels (such as Google Antigravity CLI) may fall into upstream Terms-of-Service (ToS) gray areas and experience policy fluctuations. For commercial work or strict stability, prefer official API keys or Google Vertex AI.
 >
@@ -140,13 +140,14 @@ Everything outside the core chapter loop stays out of your way until you open it
 
 | Workbench / Capability | What It Solves |
 | :--- | :--- |
-| **Structure & Pacing Cockpit** | Upper causal skeleton and lower volume-banded scene cards highlight in lockstep with emotion/pacing curves, a 100-chapter minimap, and ripple markers. |
-| **Fantasy Maps & Relationship Graphs** | Six-tier `World Atlas` modeling (*World → Room*) with deterministic terrain/rivers linked to canon cards; time-filtered relationship graphs and custom calendars. |
-| **White-Box Style Studio** | 60 editable five-stage style cards (12 genres × 5 mix-and-match stages), 20 clean-room playbooks, 8 micro-camera disciplines, and **39 × 10 = 390 `craft-kb` guides**. |
-| **Book Teardown & Keyless Research** | Import PDF/Word/EPUB/audio/video with offline `MinerU` / `Whisper`; 6 keyless search engines + 7 wiki presets with source-tier badges and canon conflict bounce-back. |
+| **Writing Workspace & Workbench Fusion** | Live chapter-chain progress, mid-run steering directives, single/batch autonomy controls, default-quiet 5-signal review tray, Director Reference panel, auto-jump on drafting, and distraction-free writing. |
+| **Structure Page & World Sandbox** | Four-tab StructurePage (Narrative Flow, Emotion & Info Flow, Story Timeline, Foreshadowing & Arcs, with unified promises and chapter POV audit), lockstep causal skeleton, and a full-screen World Sandbox with upstream ripple markers. |
+| **Fantasy Maps & Character Graph v2** | Six-tier `World Atlas` modeling (*World → Room*) with zero-LLM hydrology/regions linked to canon cards; rebuilt Character Graph v2 and time-filtered custom calendars. |
+| **Home Global Hub & White-Box Style Studio** | Access global Materials, Deconstruction, and Craft from home; 60 editable five-stage style cards, 20 clean-room playbooks, Character Design Pipeline, Style Exemplar Extraction v2, 9 chapter-title presets, and **39 × 10 = 390 `craft-kb` guides**. |
+| **Ultra-Long Teardown & Keyless Research** | Supports 3M+ character batched book teardown (GB18030, AI chapter regex, arc reviews) and PDF/Word/EPUB/audio/video import (offline `MinerU` / `Whisper`); 6 keyless search engines + 7 wiki presets. |
 | **Visual Studio (`2.0.10`)** | Streamlined 3-tab workflow with multi-tab parallel generation for multi-era portraits, spoiler-gated scene CGs, inline art & covers, vision-model curation, and NovelAI `stopAnlas` hard-stop. |
-| **Companion Personas** | Four built-in co-creation partners (*Closure*, *Catgirl · Liuli Huanmeng*, *Senior Editor*, *Gentle Partner*) plus custom library; Dual-Stage Purifier keeps prose 0-byte clean. |
-| **10-Language UI & Safety Hardening** | Full 10-language LTR UI, `00000` offline demo book, recycle-bin-first safe delete coordinator (no silent recursive deletes), and opt-in diagnostics controls. |
+| **Companion Personas & Cloud Sync** | Four built-in co-creation partners plus custom library isolated from novel prose; optional S3-compatible (R2 / MinIO / OSS) and Git / GitHub private repo cross-device sync and snapshots. |
+| **10-Language UI & Safety Hardening** | Full 10-language LTR UI (core + lazy-loaded shards), `00000` offline demo book, recycle-bin-first safe delete coordinator (no silent recursive deletes), and opt-in diagnostics controls. |
 
 <table>
   <tr>
@@ -168,7 +169,7 @@ Everything outside the core chapter loop stays out of your way until you open it
 
 #### 1. Horizontal Comparison vs. Four Mainstream Writing Categories
 
-| Dimension | Western AI Suites<br>(`NovelCrafter` / `Sudowrite`) | Commercial Web-Novel SaaS<br>(`Wawa` / `Biling` / `Caiyun` / `Xinghuo`) | Chat Frontends / Generic Editors<br>(`SillyTavern` / `Scrivener`+`Cursor`) | Open-Source Auto-Book Scripts<br>(`AI_NovelGenerator` / `inkos`) | **Closure `v0.5.2`**<br>(Open-Source Local IDE) |
+| Dimension | Western AI Suites<br>(`NovelCrafter` / `Sudowrite`) | Commercial Web-Novel SaaS<br>(`Wawa` / `Biling` / `Caiyun` / `Xinghuo`) | Chat Frontends / Generic Editors<br>(`SillyTavern` / `Scrivener`+`Cursor`) | Open-Source Auto-Book Scripts<br>(`AI_NovelGenerator` / `inkos`) | **Closure `v0.5.4`**<br>(Open-Source Local IDE) |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Core Focus** | Cloud English writing suite | Cloud template fast-drafting | Single-turn RP / generic editor | Unattended batch generator | **Human-directed · Million-word IDE** |
 | **Continuity & Ledgers** | Static codex, no state machine | Rolling summaries; drifts late | Keyword lorebooks; no timeline | Single-layer JSON summaries | **Embedded SQLite graph + dual ledger (Truth vs. Reader-Known) + ripples** |
@@ -189,7 +190,7 @@ Everything outside the core chapter loop stays out of your way until you open it
 | **[llmlint](https://github.com/notnotype/llmlint) + `story-deslop`**<br>(AGPL-3.0 / MIT) | Fast zero-network static lint framework and syntax handlers | Full-text scans **mangle dialogue tics & proper nouns**; lacks web-novel clichés | **Non-invasive 3-layer quote-mask wrapper**: stripped network hooks; narration/dialogue/thought zero-offset masking, canon-name exemption, 4 MIT lists, 12 cliché families & **`<30ms` radar** |
 | **[NovelAI Prompt Studio](https://github.com/LBEILC/NovelAIPromptStudio)**<br>(GPL-3.0) | Mature anime tag autocomplete, weight composer & parameter UI | Disconnected from novel canon, eras, and spoiler gates | Rebuilt as **Visual Studio `2.0.10`** (3-tab + multi-tab parallel + `packages/novelai-core` offline dictionary) for multi-era portraits, spoiler-gated CGs, covers & vision curation |
 | **[NeuroBook](https://github.com/notnotype/neuro-book) / `NovWr`**<br>(Open-source peers) | World-state slices, planned/factual promise duality, continuation receipts & alias ideas | Stopped at partial review or single-step continuation | Delivered **11-dim beat precheck → two-phase draft → 8-dim cited audit → word-level LCS revision → 15-target parity** & prior-chapter spoiler-lock drawer |
-| **[Misaka-Agent](https://github.com/Luciole-Studio/Misaka-Agent) / [LangGraph](https://github.com/langchain-ai/langgraph) / [Strands](https://github.com/strands-agents/harness-sdk) / [Pi](https://github.com/earendil-works/pi)** | Deep inquiry graphs, checkpointers, sub-agent isolation & durable execution | General dev SDKs without canon arbitration or persona bleed guards | `Pi Durable 1.8.0` crash recovery & multi-open creation (up to 3 shadow Git branches + 3-way merge); **Dual-Stage Purifier** ensures **0 bytes of persona bleed** into prose |
+| **[Misaka-Agent](https://github.com/Luciole-Studio/Misaka-Agent) / [LangGraph](https://github.com/langchain-ai/langgraph) / [Strands](https://github.com/strands-agents/harness-sdk) / [Pi](https://github.com/earendil-works/pi)** | Deep inquiry graphs, checkpointers, sub-agent isolation & durable execution | General dev SDKs without canon arbitration or persona bleed guards | `Pi Durable 1.11.0` crash recovery & multi-open creation (up to 3 shadow Git branches + 3-way merge); **Dual-Stage Purifier** ensures **0 bytes of persona bleed** into prose |
 | **[SearchBoost](https://github.com/Mr-remon219/search-boost) + [lossless-claw](https://github.com/Martian-Engineering/lossless-claw) + [Azgaar](https://github.com/Azgaar/Fantasy-Map-Generator)** | Keyless search fusion, lossless compaction DAG & river/terrain algorithms | No canon source grading or contradiction check; maps unlinked to lore | Added **7 wiki presets + source tiers + conflict bounce-back** & offline **MinerU PDF**; lossless SQLite memory; maps bidirectionally anchored to canon cards |
 
 </details>
@@ -202,11 +203,11 @@ Grab installers from **[GitHub Releases](https://github.com/AoharuCat/Closure/re
 
 | Edition / Platform | Release Artifact Filename | Best For & Bundled Contents |
 | :--- | :--- | :--- |
-| **Windows `Full` (Offline Turnkey)** | `Closure-Full-Setup-0.5.2.exe` (x64)<br>*(Split `.7z.001/.002` or standalone extension pack provided with SHA-256 if over GitHub's 2 GiB cap)* | **Offline/low-bandwidth & turnkey local semantic-retrieval users.** Pre-bundles `EmbeddingGemma 2` embeddings, `GTE` reranker & `llama.cpp` runtime (5–10 min idle unload); offline `MinerU` PDF parsing and local `Whisper` transcription support one-click in-app install or local import. |
-| **Windows `Lite` (Standard Compact)** | `Closure-Setup-0.5.2.exe` (x64)<br>`Closure-Setup-0.5.2-win-arm64.exe` (ARM64 Exp) | **Recommended for most Windows users.** Fast download with x64 **in-app auto-updates**; ships the full workbench, Tavern sandbox, graph, style cards, `00000` demo & keyless research. Offline model packs install on demand in *Settings*. |
-| **Windows `Portable Lite`** | `Closure-portable-v0.5.2-win-x64.zip` (x64) | **External SSDs, restricted folders & isolated workspaces.** Extract and run; no auto-update (overwrite app folder to upgrade; drafts & settings stay separate). |
-| **macOS** (Experimental) | `Closure-0.5.2-mac-arm64.dmg` / `.zip` (Apple Silicon)<br>`Closure-0.5.2-mac-x64.dmg` / `.zip` (Intel) | Passes CI suites & Electron first-frame smoke checks; see unsigned launch note below. |
-| **Linux** (Experimental) | `Closure-0.5.2-linux-x86_64.AppImage` / `Closure-0.5.2-linux-arm64.AppImage`<br>`Closure-0.5.2-linux-amd64.deb` / `Closure-0.5.2-linux-arm64.deb` | Single-file `AppImage` (`chmod +x` and run) and Debian/Ubuntu `.deb` packages for both x64 and ARM64. |
+| **Windows `Full` (Offline Turnkey)** | `Closure-Full-Setup-0.5.4.exe` (x64)<br>*(Split `.7z.001/.002` or standalone extension pack provided with SHA-256 if over GitHub's 2 GiB cap)* | **Offline/low-bandwidth & turnkey local semantic-retrieval users.** Pre-bundles `EmbeddingGemma 2` embeddings, `GTE` reranker & `llama.cpp` runtime (5–10 min idle unload); offline `MinerU` PDF parsing and local `Whisper` transcription support one-click in-app install or local import. |
+| **Windows `Lite` (Standard Compact)** | `Closure-Setup-0.5.4.exe` (x64)<br>`Closure-Setup-0.5.4-win-arm64.exe` (ARM64 Exp) | **Recommended for most Windows users.** Fast download with x64 **in-app auto-updates**; ships the full workbench, Tavern sandbox, graph, style cards, `00000` demo & keyless research. Offline model packs install on demand in *Settings*. |
+| **Windows `Portable Lite`** | `Closure-portable-v0.5.4-win-x64.zip` (x64) | **External SSDs, restricted folders & isolated workspaces.** Extract and run; no auto-update (overwrite app folder to upgrade; drafts & settings stay separate). |
+| **macOS** (Experimental) | `Closure-0.5.4-mac-arm64.dmg` / `.zip` (Apple Silicon)<br>`Closure-0.5.4-mac-x64.dmg` / `.zip` (Intel) | Passes CI suites & Electron first-frame smoke checks; see unsigned launch note below. |
+| **Linux** (Experimental) | `Closure-0.5.4-linux-x86_64.AppImage` / `Closure-0.5.4-linux-arm64.AppImage`<br>`Closure-0.5.4-linux-amd64.deb` / `Closure-0.5.4-linux-arm64.deb` | Single-file `AppImage` (`chmod +x` and run) and Debian/Ubuntu `.deb` packages for both x64 and ARM64. |
 
 ### 3-Step Quickstart
 
@@ -222,12 +223,12 @@ Grab installers from **[GitHub Releases](https://github.com/AoharuCat/Closure/re
 
 | Layer | Core Stack |
 | :--- | :--- |
-| **Shell & Security** | Electron `45.6.1` · Node.js `>=24.22.3 <25` LTS · Multi-process isolation · Fail-closed `StrictSecretVault` |
+| **Shell & Security** | Electron `45.8.2` · Node.js `>=24.24.0 <25` LTS · Multi-process isolation · Fail-closed `StrictSecretVault` |
 | **UI & Visualization** | React 19 · TypeScript · Fluent UI 9 · Zustand · TipTap · Cytoscape / `World Atlas` · Visual Studio `2.0.10` · 10-lang LTR i18n |
-| **Orchestration & Sandbox** | `Pi Durable 1.8.0` · **36-agent** narrative engine · 19 proactive skills · BYO Tavern sandbox (`QuickJS-NG`) · `lossless-claw` (`LCM`) |
-| **Storage & Retrieval** | Plain Markdown / YAML + `isomorphic-git` (shadow merge) · Embedded SQLite (`better-sqlite3` FTS5 + `sqlite-vec`) · `OpenCC.js` · local `EmbeddingGemma 2` / `GTE` |
-| **Models & Offline Stack** | **Google Antigravity CLI (`agy` isolated agent)** · ChatGPT / `Claude Agent SDK 0.3.337` · major APIs · `llama.cpp` (`H2O-Lightning-4B`) · `MinerU` / `Whisper` / `SearchBoost` |
-| **Engineering Gates** | `pnpm 12.23.0` monorepo · Turborepo · electron-vite · Vitest · Playwright E2E · Biome · ESLint · dependency-cruiser |
+| **Orchestration & Sandbox** | `Pi Durable 1.11.0` · **36-agent** narrative engine · 19 proactive skills · BYO Tavern sandbox (`QuickJS-NG`) · `lossless-claw` (`LCM`) |
+| **Storage, Retrieval & Native** | `canon/*.yaml` v2 shards + `isomorphic-git` (shadow merge) · unified `workspace.sqlite` (`better-sqlite3` FTS5 + `sqlite-vec`) · `@closure/native-core` (Rust napi-rs) · local `EmbeddingGemma 2` / `GTE` |
+| **Models & Offline Stack** | **Google Antigravity CLI (`agy` isolated agent)** · ChatGPT / `Claude Agent SDK 0.3.358` · major APIs · `llama.cpp` (`H2O-Lightning-4B`) · `MinerU` / `Whisper` / `SearchBoost` |
+| **Engineering Gates** | `pnpm 12.30.1` monorepo · Turborepo · electron-vite · Vitest · Playwright E2E · Biome · ESLint · dependency-cruiser |
 
 **Public Architecture & Engineering Contracts**: Browse module boundaries and runtime invariants directly inside the repo:
 - **[docs/architecture/README.md](docs/architecture/README.md)** — Central architecture & contract index (L2 module profiles + security/storage/loop/UI/i18n contracts)
@@ -260,14 +261,20 @@ Layer 1 runs zero-token local 3-layer quote-masked `llmlint` + `<30ms` repetitio
 ```text
 apps/desktop/
   agent/              — @closure/desktop-agent (36 agents, 19 skills, write/review/teardown/WorldSim chains, masked llmlint)
-  client/shell/       — @closure/desktop-shell (Electron 45.6.1 main, plain-file/Git/shadow branches, SQLite graph, Pi 1.8.0, Tavern sandbox, CLI bridges)
-  client/ui/          — @closure/desktop-ui (React 19 renderer, structure/atlas/graph views, multi-open creation & Visual Studio 2.0.10)
+  client/shell/       — @closure/desktop-shell (Electron 45.8.2 main, sharded storage/Git/shadow branches, SQLite graph, Pi 1.11.0, Tavern sandbox, CLI bridges)
+  client/ui/          — @closure/desktop-ui (React 19 renderer, Writing/4-tab Structure/World Sandbox/Graph v2, multi-open creation & Visual Studio 2.0.10)
   e2e/                — @closure/desktop-e2e (Playwright end-to-end suite)
 apps/diagnostics-worker/ — Optional self-hostable anonymous diagnostics receiver reference
 packages/
+  creative-domains/   — Shared creative-subdomain logic and rule orchestration
+  media-research/     — Document parsing, web research, and multimodal ingestion
   model-protocols/    — Multi-channel adapters, tiered routing, Tavern bridge & circuit breakers
+  native-core/        — @closure/native-core (Rust napi-rs lint, plagiarism & vector kernels)
   novelai-core/       — Visual Studio 2.0.10 core & self-contained offline tag dictionary build
+  pi-runtime-host/    — Pi 1.11.0 runtime host integration layer
   shared-contracts/   — Cross-process Zod schemas, narrative state machines, guardrails & style-card schemas
+  shell-core/         — Desktop shell core primitives
+  storage-engine/     — v2 canon/*.yaml shards and unified workspace.sqlite storage engine
   story-sync/         — 5-category world-event extraction, dual-ledger reduction & canon patching
 docs/
   architecture/       — Public architecture map, engineering standards & domain contracts (see docs/architecture/README.md)
@@ -301,16 +308,19 @@ Three stubborn failures drove this architecture: 1) **Most AI tools still "gener
 
 ## Roadmap
 
-### Delivered (up to `v0.5.2`)
+### Delivered (up to `v0.5.4`)
 
+- [x] Writing workspace & Workbench fusion (live progress, mid-run steering, single/batch autonomy, quiet 5-signal review tray, Director Reference panel, distraction-free writing); 4-tab StructurePage, full-screen World Sandbox & Character Graph v2
+- [x] Authorial emotion flow & Soul Engine (3-track emotion timeline, key-chapter detection, freshness/depiction exposure ledger, taste/anti-taste learning & independent L1–L4 / L5 macro review center)
+- [x] Home Global Hub, 3M+ char batched book teardown, Style Exemplar Extraction v2, Character Design Pipeline, 9 chapter-title presets & app-wide plain-language de-slop cleanup
 - [x] Multi-thread plotting, lockstep Structure Cockpit & ripple audits; dual-layer world ledger (Truth vs. Reader-Known) & embedded `sqlite-vec` 4-way hybrid graph
-- [x] Six-tier `World Atlas` maps, relationship graphs & custom calendar/foreshadowing timeline; 60 white-box five-stage style cards, 8 micro-camera disciplines, title engine & 20 playbooks
+- [x] Six-tier `World Atlas` maps & custom calendar/foreshadowing timeline; 60 white-box five-stage style cards, 8 micro-camera disciplines & 20 playbooks
 - [x] Six continuity guardrails, multi-alias whitelists, power-suppression arcs, dual-tier card locks & `k-1` spoiler-lock reference drawer
-- [x] Physical All-Ages / R18 dual-track isolation, BYO SillyTavern preset/regex/script sandbox, public export exclusion, `Audit-Rescue` & All-Ages anti-refusal fallback (with optional **TVD** strict mode)
-- [x] Local 3-layer quote-masked `llmlint` + `<30ms` repetition radar + 8-dim cited review; book teardown + offline `MinerU` / `Whisper` + keyless search (7 wiki presets + conflict bounce-back)
-- [x] Visual Studio `2.0.10` (3-tab + multi-tab parallel + vision curation + `stopAnlas` hard-stop); four companion personas with Dual-Stage Purifier zero-bleed isolation
-- [x] True multi-open Deep Creation & Co-Reading, shadow Git branch 3-way merge & 19 proactive skills; isolated AGY writing agent, auto-unloading slim local AI stack (`H2O-Lightning-4B`) & cross-platform builds
-- [x] 10-language LTR UI & 390 `craft-kb` guides, `00000` offline demo novel, fail-closed OS-keychain vault, recycle-bin-first delete coordinator, Onboarding v3 & World Simulation V2
+- [x] Physical All-Ages / R18 dual-track isolation, global SillyTavern presets with dry-run / 75/25 smart-adapt / 8-marker sandbox, public export exclusion, `Audit-Rescue` & All-Ages anti-refusal fallback (with optional **TVD**)
+- [x] `@closure/native-core` (Rust napi-rs) accelerated 3-layer quote-masked `llmlint` + `<30ms` repetition radar + 8-dim cited review; offline `MinerU` / `Whisper` + keyless search
+- [x] Visual Studio `2.0.10` (3-tab + multi-tab parallel + vision curation + `stopAnlas` hard-stop); four companion personas isolated from prose & optional S3 / Git cloud sync backup
+- [x] True multi-open Deep Creation & chat-first Deep Reading with any-file inbox, shadow Git branch 3-way merge & 19 proactive skills; manual custom model IDs, local-only model groups & project-level local-only enforcement, 3-tier timeouts, isolated AGY agent & cross-platform builds
+- [x] 10-language LTR UI (core + lazy-loaded shards) & 390 `craft-kb` guides, 2-phase async page switching, v2 `canon/*.yaml` shards & unified `workspace.sqlite`, `00000` demo novel, fail-closed OS-keychain vault & recycle-bin-first delete coordinator
 
 ### Planned Next
 
@@ -325,7 +335,7 @@ Three stubborn failures drove this architecture: 1) **Most AI tools still "gener
 ## FAQ
 
 **Q: What is the difference between `Full`, `Lite`, and `Portable Lite`?**
-All three Windows builds share 100% identical UI and creative features: pick **Windows `Full`** (`Closure-Full-Setup-0.5.2.exe`, or split `.7z.001/.002` over 2 GiB) for turnkey local semantic retrieval and runtimes (pre-bundling `EmbeddingGemma 2`, the `GTE` reranker, and `llama.cpp`, with offline `MinerU` PDF parsing and local `Whisper` transcription available via one-click in-app install or local import); pick **Windows `Lite`** (`Closure-Setup-0.5.2.exe`) for a compact auto-updating installer where offline model packs download on demand in *Settings*; pick **Windows `Portable Lite`** (`Closure-portable-v0.5.2-win-x64.zip`) for extract-and-run portability on external SSDs. Linux ships `x86_64` / `arm64` `AppImage` and `.deb` packages.
+All three Windows builds share 100% identical UI and creative features: pick **Windows `Full`** (`Closure-Full-Setup-0.5.4.exe`, or split `.7z.001/.002` over 2 GiB) for turnkey local semantic retrieval and runtimes (pre-bundling `EmbeddingGemma 2`, the `GTE` reranker, and `llama.cpp`, with offline `MinerU` PDF parsing and local `Whisper` transcription available via one-click in-app install or local import); pick **Windows `Lite`** (`Closure-Setup-0.5.4.exe`) for a compact auto-updating installer where offline model packs download on demand in *Settings*; pick **Windows `Portable Lite`** (`Closure-portable-v0.5.4-win-x64.zip`) for extract-and-run portability on external SSDs. Linux ships `x86_64` / `arm64` `AppImage` and `.deb` packages.
 
 **Q: How can I connect flagship models at low or zero cost?**
 Sign in directly through the built-in **Google Antigravity CLI (`agy`) keyless channel** (connecting flagship Gemini models with an isolated local tool bridge), or reuse native ChatGPT sign-in, Claude Agent SDK, OpenRouter, DeepSeek, or local Ollama. Core literary roles stay permanently locked to flagship models while high-frequency checks, grading, and disambiguation run for free on local **`H2O-Lightning-4B`**.
@@ -369,7 +379,7 @@ Special thanks to the sincere, friendly, united, and professional [Linux DO comm
 - **License**: Released under **[AGPL-3.0-or-later](LICENSE)**; code derived from OrisonSpace retains [Apache-2.0](LICENSES/Apache-2.0.txt). See [NOTICE](NOTICE).
 - **Community**: QQ Group **`1106823246`** · [LinuxDO](https://linux.do/) · [GitHub Issues](https://github.com/AoharuCat/Closure/issues) · Private security disclosure via [SECURITY.md](SECURITY.md).
 - **Single Public Repository (`AoharuCat/Closure`)**: `main` tracks stable releases and `dev` hosts active development. Because Closure is iterating quickly, bug-repro Issues and focused Pull Requests against `dev` are warmly welcome! Read [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/architecture/README.md](docs/architecture/README.md) before diving in.
-- **Prerequisites**: Node.js **`>=24.22.3 <25`** (Node 24 LTS) and `pnpm >=12.0.0` (run `corepack enable` to match `pnpm@12.23.0`).
+- **Prerequisites**: Node.js **`>=24.24.0 <25`** (Node 24 LTS) and `pnpm >=12.0.0` (run `corepack enable` to match `pnpm@12.30.1`).
 
 ```bash
 pnpm install                     # install workspace dependencies
@@ -383,4 +393,4 @@ node scripts/check-sanitized.mjs # public-repo zero-privacy & zero-local-path sc
 pnpm credits:check               # verify third-party licenses & credits inventory
 ```
 
-> **Note on `better-sqlite3`**: Closure `v0.5.2` uses **`better-sqlite3` 13 with N-API prebuilt binaries**, sharing one ABI across Node 24 and Electron `45.6.1` — dual-ABI rebuilding is normally unnecessary. Run `pnpm rebuild -r better-sqlite3` only if switching OS/architecture or restoring a cache without extracted `.node` binaries.
+> **Note on `better-sqlite3`**: Closure `v0.5.4` uses **`better-sqlite3` 13 with N-API prebuilt binaries**, sharing one ABI across Node 24 and Electron `45.8.2` — dual-ABI rebuilding is normally unnecessary. Run `pnpm rebuild -r better-sqlite3` only if switching OS/architecture or restoring a cache without extracted `.node` binaries.
