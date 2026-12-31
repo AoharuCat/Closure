@@ -20755,11 +20755,11 @@
           },
           {
             "file": "apps/desktop/client/shell/electron-builder.yml",
-            "sha256": "1c40aef1989cbce0c7a5b311862fe93ee70065f17f64400776f4f298483def5b"
+            "sha256": "923f42a3f3ed1df6b7757ca21c6f85b70a0101b13377fe3bff52eef34648fa08"
           },
           {
             "file": "apps/desktop/client/shell/electron-builder.portable.yml",
-            "sha256": "54fa5c77ee8f9e2cca8a2d5db471c22400c330d52cc9d9fd1dc065c5378b2439"
+            "sha256": "cf50721109932ee76f70534f734ccaecbefc7e21f7f166205b3b26990a4d84ee"
           }
         ],
         "sourceNote": "The original-license catalog identifies Mbed TLS inside quickjs-wasi crypto.so. That binary is present in the packaged quickjs-wasi 3.10.0 runtime directory resolved by the host. The preserved text contains both declared license alternatives; this entry does not choose a license branch or infer an Mbed TLS release version.",
@@ -20784,11 +20784,11 @@
         "evidence": [
           {
             "file": "apps/desktop/client/shell/electron-builder.yml",
-            "sha256": "1c40aef1989cbce0c7a5b311862fe93ee70065f17f64400776f4f298483def5b"
+            "sha256": "923f42a3f3ed1df6b7757ca21c6f85b70a0101b13377fe3bff52eef34648fa08"
           },
           {
             "file": "apps/desktop/client/shell/electron-builder.portable.yml",
-            "sha256": "54fa5c77ee8f9e2cca8a2d5db471c22400c330d52cc9d9fd1dc065c5378b2439"
+            "sha256": "cf50721109932ee76f70534f734ccaecbefc7e21f7f166205b3b26990a4d84ee"
           }
         ],
         "sourceNote": "The installed quickjs-wasi 3.10.0 README explicitly identifies ada-url in its bundled URL extension. The present url.so is packaged with the runtime. This installed package and the approved original-license catalog supply no separate pinned ada-url version, source URL or original license text; those fields remain unknown rather than inheriting the wrapper MIT declaration.",
