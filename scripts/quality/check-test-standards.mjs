@@ -65,7 +65,6 @@ export const OFFICIAL_T1_ALLOWLIST = new Set([
   'apps/desktop/client/shell/test/securitySurface.test.ts',
   'apps/desktop/client/shell/test/preload-sandbox-imports.test.ts',
   'apps/desktop/client/shell/test/macPackagingConfig.test.ts',
-  'apps/desktop/client/shell/test/wave3MemoryAndDevBrandGuardrails.test.ts',
   'apps/desktop/client/shell/test/memoryAndDevBrandGuardrails.test.ts',
   'apps/desktop/client/shell/test/appVersion.test.ts',
   'apps/desktop/client/shell/test/codeMode/packagedResources.test.ts',

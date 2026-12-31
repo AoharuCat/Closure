@@ -46,7 +46,7 @@
 
 ## 测试按风险精简与快慢分层契约（Test Hygiene · T1–T6）
 
-1. **聚焦高风险边界**：仅对数据防丢/持久化、安全/IPC/沙盒/双轨/权限、并发/状态机不变量与真实 bug 回归编写测试；严禁机械堆砌重复测试或保留新旧等效双套实现。
+1. **聚焦高风险边界与真接线全流程**：仅对数据防丢/持久化、安全/IPC/沙盒/双轨/权限、并发/状态机不变量与真实 bug 回归编写测试，优先采用真落盘/真库/真进程/真入口的全流程集成与边界测试而非碎片化重 mock 单测；抓不到真实 bug 的高维护脆弱 mock 胶水测试应果断删除瘦身而非无限修补，严禁机械堆砌重复测试或保留新旧等效双套实现。
 2. **六条测试卫生棘轮（`scripts/quality/check-test-standards.mjs --strict-ratchet`）**：
    - **T1 (`no-non-guardrail-source-regex-lock`)**：禁非白名单测试对仓内 `.css`/`.tsx`/`.ts`/`.mjs`/`.cjs`/`.json`/`prompts/*.yaml`/`SKILL.md`/`shared/i18n/*.yaml` 做 `readFileSync` 源码正则锁。
    - **T2 (`no-per-page-i18n-test`)**：零债务硬错，禁新增非白名单逐页 `*i18n*.test.ts(x)`。

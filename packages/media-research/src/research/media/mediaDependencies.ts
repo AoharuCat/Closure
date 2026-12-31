@@ -53,6 +53,7 @@ export function resolveMediaWorkerPath(options: ResolveMediaWorkerPathOptions = 
     }
   } else {
     pushUnique(rawWorker);
+    pushUnique(path.resolve(moduleDir, 'mediaWorker.mjs'));
   }
 
   for (const candidate of candidates) {

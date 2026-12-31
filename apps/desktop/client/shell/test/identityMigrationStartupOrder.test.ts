@@ -58,7 +58,7 @@ vi.mock('../main/bootstrap/globalMaterialFirstRelease', () => ({
   },
 }));
 // These assembly tests never open the DB; shared teardown must not cold-load its graph.
-vi.mock('@closure/storage-engine/db', () => ({}));
+vi.mock('@closure/storage-engine/db', () => ({ isDbOpen: () => false }));
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.restoreAllMocks();

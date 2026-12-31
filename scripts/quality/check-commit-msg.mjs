@@ -33,7 +33,7 @@ const INTERNAL_PROCESS_ID_PATTERNS = [
   /\bTrack(?:-|\s+0)\d+\b/gi,
   /\bRFC\s*(?:v|#\s*|-v?)\d+\b/gi,
   /\bRFC\s+\d{1,2}\b/gi,
-  /\b(?:Smoke|Wave)\s+[A-Z]\d*\b/gi,
+  /\b(?:[Ss]moke|SMOKE|[Ww]ave|WAVE)\s+[A-Z]\d*\b/g,
   /第\s*\d+\s*(?:波|轮|批|阶段)|波次/g,
   /(?:轮次|内部编号|缺陷编号)\s*#?\d+/g,
   /independently\s+reviewed\s+by\b/gi,
@@ -74,7 +74,10 @@ const INTERNAL_WORKFLOW_LEAK_PATTERNS = [
   new RegExp(j('shadow', '-', 'feature', '-', 'auditor'), 'gi'),
   new RegExp(`^\\s*(?:[-*]\\s+)?${j('Memory', '-', 'Sync')}\\s*:`, 'gi'),
   new RegExp(`^\\s*(?:[-*]\\s+)?${j('Closeout', '-', 'Sync')}\\s*:`, 'gi'),
-  /^\s*(?:[-*]\s+)?Docs-Sync\s*:(?!\s*n\/a\s*\()/gi,
+  new RegExp(`^\\s*(?:[-*]\\s+)?${j('Docs', '-', 'Sync')}\\s*:`, 'gi'),
+  new RegExp(`^\\s*(?:[-*]\\s+)?${j('Lock', '-', 'Audit')}\\s*:`, 'gi'),
+  new RegExp(`^\\s*(?:[-*]\\s+)?${j('Efficacy', '-', 'Check')}\\s*:`, 'gi'),
+  new RegExp(`^\\s*(?:[-*]\\s+)?${j('Structure', '-', 'Audit')}\\s*:`, 'gi'),
   new RegExp(`[A-Za-z]:[/\\\\]${j('A', 'I')}[/\\\\]`, 'gi'),
   /[A-Za-z]:[/\\]Users[/\\][^\s/\\]+/gi,
   /\/(?:Users|home)\/[A-Za-z0-9._-]+\//g,
@@ -196,7 +199,7 @@ function formatFailureMessage(violations) {
     lines.push(`    ${v.hint}`);
   }
   lines.push(
-    '  Tip: Public GitHub refs like (#15), Fixes #14, PR #19, and Docs-Sync: n/a (...) are allowed.',
+    '  Tip: Public GitHub refs like (#15), Fixes #14, and PR #19 are allowed. Internal sync trailers are forbidden; use local closeout-ack instead.',
   );
   return lines.join('\n');
 }

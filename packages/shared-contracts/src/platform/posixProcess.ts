@@ -8,11 +8,7 @@ export interface SendPosixSignalOptions {
 }
 
 export type TerminateProcessTreeMethod =
-  | 'already-exited'
-  | 'taskkill'
-  | 'posix-group'
-  | 'posix-single'
-  | 'posix-esrch';
+  'already-exited' | 'taskkill' | 'posix-group' | 'posix-single' | 'posix-esrch';
 
 export interface TerminateProcessTreeOptions {
   readonly platform?: NodeJS.Platform;
@@ -122,6 +118,9 @@ export async function runDefaultTaskkill(
   opts?: RunDefaultTaskkillOptions,
 ): Promise<void> {
   const timeout = Math.max(1, opts?.timeoutMs ?? DEFAULT_WINDOWS_TASKKILL_TIMEOUT_MS);
+  const systemRoot =
+    (typeof process !== 'undefined' && process.env?.SystemRoot?.trim()) || 'C:\\Windows';
+  const taskkillExecutable = `${systemRoot.replace(/[\\/]+$/, '')}\\System32\\taskkill.exe`;
   let execFileFn: ExecFileTaskkillFn;
   if (opts?.execFileFn) {
     execFileFn = opts.execFileFn;
@@ -138,7 +137,7 @@ export async function runDefaultTaskkill(
   }
   await new Promise<void>((resolve, reject) => {
     execFileFn(
-      'taskkill',
+      taskkillExecutable,
       ['/pid', String(pid), '/T', '/F'],
       { windowsHide: true, timeout },
       (err) => {

@@ -12,7 +12,7 @@
 // 运行时启 gc：--expose-gc 对 worker_threads 的 execArgv 非法（node 直接
 // ERR_WORKER_INVALID_EXEC_ARGV），改用 v8.setFlagsFromString + vm 新上下文取回并缓存于
 // worker 线程（node 官方 trick，threads/forks 两池通用）。失败则静默 no-op。
-import { afterAll, afterEach } from 'vitest';
+import { afterAll, afterEach, beforeAll } from 'vitest';
 import Module, { createRequire } from 'node:module';
 import v8 from 'node:v8';
 import vm from 'node:vm';
@@ -182,7 +182,22 @@ if (isFirstWorker && !process.env.ORISON_SQLITE3_ABI_PROBE_CHECKED) {
   }
 }
 
+let cleanupDomainPorts: (() => void) | undefined;
+
+beforeAll(async () => {
+  const { registerShellDomainPortsForTest } = await import('./helpers/registerShellDomainPorts');
+  cleanupDomainPorts = await registerShellDomainPortsForTest();
+});
+
 afterAll(() => {
+  try {
+    cleanupDomainPorts?.();
+  } catch {
+    // Cleanup is best-effort for partial-mock suites.
+  } finally {
+    cleanupDomainPorts = undefined;
+  }
+
   try {
     g.__closureCloseDbForTest?.();
   } catch {

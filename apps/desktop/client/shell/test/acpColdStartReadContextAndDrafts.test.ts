@@ -84,10 +84,13 @@ describe('BUG-P1-28a: cold-start ACP turn MCP tools/list readiness gate', () => 
     const fx = await createHttpFixture();
     const events: string[] = [];
     const wire = acpMemoryWire(
-      acpAgent(async () => {
-        events.push(`prompt:served=${fx.endpoint.toolsListServedCount}`);
-        return { stopReason: 'end_turn' };
-      }),
+      acpAgent(
+        async () => {
+          events.push(`prompt:served=${fx.endpoint.toolsListServedCount}`);
+          return { stopReason: 'end_turn' };
+        },
+        { skipMcpToolsList: true },
+      ),
     );
     const turn = createAntigravityAcpTurn({
       streams: wire.streams,

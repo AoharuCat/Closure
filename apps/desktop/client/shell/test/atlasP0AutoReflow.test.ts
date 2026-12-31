@@ -84,7 +84,19 @@ import {
   type Connection,
   type SpatialObject,
 } from '@closure/shared-contracts/atlas';
-import * as atomicWriteMod from '@closure/shared-contracts/fs/atomicWrite';
+const atomicWriteHook = vi.hoisted(() => ({
+  onWrite: undefined as ((target: string) => void) | undefined,
+}));
+vi.mock('@closure/storage-engine/fs/asyncAtomicFs', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@closure/storage-engine/fs/asyncAtomicFs')>();
+  return {
+    ...actual,
+    atomicWriteFileAsync: async (...args: Parameters<typeof actual.atomicWriteFileAsync>) => {
+      atomicWriteHook.onWrite?.(path.resolve(String(args[0])));
+      return actual.atomicWriteFileAsync(...args);
+    },
+  };
+});
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
 import * as projectWatcherMod from '../main/fs/projectWatcher';
 import {
@@ -418,7 +430,6 @@ describe('Wave 8 Atlas P0: finite-route bootstrap, binding target extraction & s
         title: '九州沙盘',
       }).success,
     ).toBe(true);
-
     const opRes = await handleAtlasAgentOperation({
       params: { kind: 'bootstrap_workspace', title: '九州沙盘' },
       projectDir,
@@ -430,7 +441,6 @@ describe('Wave 8 Atlas P0: finite-route bootstrap, binding target extraction & s
       revision: 1,
       projectId,
     });
-
     const atlasPath = path.join(projectDir, 'maps', 'atlas.json');
     const parsed = readAtlasDocument(readFileSync(atlasPath, 'utf-8'), projectId);
     expect(parsed.status).toBe('ok');
@@ -471,7 +481,6 @@ describe('Wave 8 Atlas P0: finite-route bootstrap, binding target extraction & s
       graphComplete: true,
     });
     expect(blockedRoute.status).toBe('unsupported');
-
     const upgradeCmd = ensureAtlasFiniteRouteDomainCommand(legacyWorkspace, {
       operationId: 'op-unlock-finite-route',
       actorId: 'author-1',
@@ -479,7 +488,6 @@ describe('Wave 8 Atlas P0: finite-route bootstrap, binding target extraction & s
     expect(upgradeCmd).not.toBeNull();
     const upgraded = applyAtlasCommand(legacyWorkspace, upgradeCmd!).workspace;
     expect(upgraded.domains['domain-main'].capabilities.compute).toContain('finite-route');
-
     const unlockedRoute = queryRoute(upgraded, {
       fromObjectId: 'gate-north',
       toObjectId: 'bridge-north',
@@ -554,7 +562,6 @@ describe('Wave 8 Atlas P0: 3-step post-write auto-reflow (review -> pre-write ba
     });
     // Dirty a chapter file so safety-anchor commit has staged changes to commit
     writeFileSync(path.join(projectDir, 'chapters', 'ch-1.md'), '大水冲垮了北石桥。', 'utf-8');
-
     const result = await runAtlasPostWriteAutoReflow({
       projectPath: projectDir,
       projectId,
@@ -580,7 +587,6 @@ describe('Wave 8 Atlas P0: 3-step post-write auto-reflow (review -> pre-write ba
       },
       review: makeNoImpactReview(),
     });
-
     expect(result.status).toBe('applied');
     if (result.status !== 'applied') return;
     expect(result.applied).toBe(true);
@@ -641,7 +647,6 @@ describe('Wave 8 Atlas P0: 3-step post-write auto-reflow (review -> pre-write ba
     const atlasPath = path.join(projectDir, 'maps', 'atlas.json');
     atomicWriteFileSync(atlasPath, serializeAtlasDocument(seeded), 'utf-8');
     const beforeBytes = readFileSync(atlasPath, 'utf-8');
-
     const result = await runAtlasPostWriteAutoReflow({
       projectPath: projectDir,
       projectId,
@@ -664,13 +669,11 @@ describe('Wave 8 Atlas P0: 3-step post-write auto-reflow (review -> pre-write ba
       },
       review: makeNoImpactReview(),
     });
-
     expect(result.status).toBe('deferred-to-conflict-inbox');
     if (result.status !== 'deferred-to-conflict-inbox') return;
     expect(result.reason).toBe('author-lock');
     expect(result.conflictItem.lockedTargetIds).toContain('vault-locked');
     expect(readFileSync(atlasPath, 'utf-8')).toBe(beforeBytes);
-
     const inbox = readAtlasSyncConflictInbox(projectDir);
     expect(inbox.openCount).toBe(1);
     expect(inbox.items[0].reason).toBe('author-lock');
@@ -695,7 +698,6 @@ describe('Wave 8 Atlas P0: 3-step post-write auto-reflow (review -> pre-write ba
     const atlasPath = path.join(projectDir, 'maps', 'atlas.json');
     atomicWriteFileSync(atlasPath, serializeAtlasDocument(seeded), 'utf-8');
     const beforeBytes = readFileSync(atlasPath, 'utf-8');
-
     const result = await runAtlasPostWriteAutoReflow({
       projectPath: projectDir,
       projectId,
@@ -719,7 +721,6 @@ describe('Wave 8 Atlas P0: 3-step post-write auto-reflow (review -> pre-write ba
       },
       review: makeHardConflictReview('bridge-north'),
     });
-
     expect(result.status).toBe('deferred-to-conflict-inbox');
     if (result.status !== 'deferred-to-conflict-inbox') return;
     expect(result.reason).toBe('hard-plot-conflict');
@@ -735,7 +736,6 @@ describe('Wave 8 Atlas P0: 3-step post-write auto-reflow (review -> pre-write ba
     mkdirSync(path.join(projectDir, 'maps'), { recursive: true });
     const atlasPath = path.join(projectDir, 'maps', 'atlas.json');
     atomicWriteFileSync(atlasPath, serializeAtlasDocument(seeded), 'utf-8');
-
     const batch = await runAtlasPostWriteCandidateBatchAutoReflow({
       projectPath: projectDir,
       projectId,
@@ -781,13 +781,11 @@ describe('Wave 8 Atlas P0: 3-step post-write auto-reflow (review -> pre-write ba
         },
       ],
     });
-
     expect(batch.appliedCount).toBe(1);
     expect(batch.conflictCount).toBe(1);
     expect(batch.skippedCount).toBe(1);
     expect(batch.conflicts[0].reason).toBe('author-lock');
     expect(readAtlasSyncConflictInbox(projectDir).openCount).toBe(1);
-
     const disk = readAtlasDocument(readFileSync(atlasPath, 'utf-8'), projectId);
     expect(disk.status).toBe('ok');
     if (disk.status === 'ok') {
@@ -802,7 +800,6 @@ describe('Wave 8 Atlas P0: 3-step post-write auto-reflow (review -> pre-write ba
     const atlasPath = path.join(projectDir, 'maps', 'atlas.json');
     atomicWriteFileSync(atlasPath, serializeAtlasDocument(seeded), 'utf-8');
     const beforeBytes = readFileSync(atlasPath, 'utf-8');
-
     const result = await runAtlasPostWriteAutoReflow({
       projectPath: projectDir,
       projectId,
@@ -829,7 +826,6 @@ describe('Wave 8 Atlas P0: 3-step post-write auto-reflow (review -> pre-write ba
         diagnostic: '存在未纳入审核的章节文件。',
       },
     });
-
     expect(result.status).toBe('deferred-to-conflict-inbox');
     if (result.status !== 'deferred-to-conflict-inbox') return;
     expect(result.reason).toBe('review-uncertain');
@@ -857,7 +853,6 @@ describe('Wave 8 Stage 0 review fixes (B-1 / B-2 / M-2 / m-1 / m-2)', () => {
         acceptedInput: rawInput,
       }).success,
     ).toBe(false);
-
     const sha = 'a'.repeat(64);
     const operation = { projectPath: '/proj', sessionId: 'sess-1', originalRequestId: 'req-1' };
     const occurrence = {
@@ -945,7 +940,6 @@ describe('Wave 8 Stage 0 review fixes (B-1 / B-2 / M-2 / m-1 / m-2)', () => {
         throw new Error('admission-authority(policy-denied): workbench-discussion');
       });
       nativeDialoguePorts.prepareNativeWorkbenchEffect = vi.fn(async () => undefined);
-
       const nativeTurnReference = {
         sessionId: 'sess-discuss',
         originalRequestId: 'req-discuss-1',
@@ -2206,18 +2200,21 @@ describe('Wave 8B Batch 8B.2: update_territory_control reflow, locationLifecycle
     );
 
     const events: string[] = [];
-    const realAtomicWrite = atomicWriteMod.atomicWriteFileSync;
+    const recordSelfWrite = (p: string) => {
+      events.push(`self:${path.resolve(p)}`);
+    };
     const selfWriteSpy = vi
       .spyOn(projectWatcherMod, 'registerSelfWrite')
-      .mockImplementation((p: string) => {
-        events.push(`self:${path.resolve(p)}`);
-      });
-    const atomicWriteSpy = vi
-      .spyOn(atomicWriteMod, 'atomicWriteFileSync')
-      .mockImplementation((...args) => {
-        events.push(`write:${path.resolve(String(args[0]))}`);
-        return realAtomicWrite(...args);
-      });
+      .mockImplementation(recordSelfWrite);
+    const { getL5CreativePorts, registerL5CreativePorts } = await import(
+      '@closure/shell-core/core/l5CreativePorts'
+    );
+    const prevSelfWrite = getL5CreativePorts()?.registerSelfWrite;
+    registerL5CreativePorts({ registerSelfWrite: recordSelfWrite });
+    const prevOnWrite = atomicWriteHook.onWrite;
+    atomicWriteHook.onWrite = (p: string) => {
+      events.push(`write:${p}`);
+    };
     try {
       const boot = await bootstrapAtlasFromProjectWork(freshDir, { mode: 'topology' });
       expect(boot.ok).toBe(true);
@@ -2243,8 +2240,9 @@ describe('Wave 8B Batch 8B.2: update_territory_control reflow, locationLifecycle
       expect(atlasSelfIdx).toBeGreaterThanOrEqual(0);
       expect(atlasWriteIdx).toBeGreaterThan(atlasSelfIdx);
     } finally {
+      atomicWriteHook.onWrite = prevOnWrite;
+      registerL5CreativePorts({ registerSelfWrite: prevSelfWrite });
       selfWriteSpy.mockRestore();
-      atomicWriteSpy.mockRestore();
     }
   });
 });

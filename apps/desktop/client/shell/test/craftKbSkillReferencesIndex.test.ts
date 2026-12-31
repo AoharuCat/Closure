@@ -336,7 +336,7 @@ describe('Wave 8B P1-6: search_craft cross-index for 3 bundled overlay skills & 
     });
     expect(readById.metadata?.ok).toBe(true);
     expect(readById.metadata?.found).toBe(true);
-    expect(readById.output).toContain('同源灾变悖论');
+    expect(readById.output).toContain('资源与危机同源设计');
 
     const readBySlug = await craftDocReadHandler({
       params: { slug: 'scene-storycraft-director/five-relic-lore-and-blueprint' },

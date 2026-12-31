@@ -15,6 +15,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('@closure/storage-engine/db', () => ({
   closeDb: () => undefined,
+  isDbOpen: () => false,
   getDb: () => {
     throw new Error('pure projection test has no DB');
   },
@@ -428,7 +429,12 @@ describe('assetCardsUpdateHandler autoApply 双档 (Story 2.2 WP-D)', () => {
     const res = await assetCardsUpdateHandler(ctxParams({ autoApply: true, actions: [] }));
 
     expect(onFieldEdited).not.toHaveBeenCalled();
-    expect(res.metadata).toBeUndefined();
+    expect(res.metadata).toEqual({
+      ok: false,
+      applied: false,
+      reason: 'empty-actions',
+      nativeLeafDisposition: { status: 'failed-no-effect' },
+    });
     expect(res.output).toContain('已跳过');
     expect(res.output).toContain('操作列表为空');
   });

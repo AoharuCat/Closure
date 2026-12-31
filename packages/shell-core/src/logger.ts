@@ -1,4 +1,5 @@
 import { readNamespaceEnvironment } from '@closure/shared-contracts/contracts/namespace-env';
+import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import pino from 'pino';
 import { fileURLToPath } from 'node:url';
@@ -90,6 +91,34 @@ const logCodeDirectory =
       ? path.dirname(fileURLToPath(import.meta.url))
       : undefined;
 
+function resolveLogCodeRoots(codeDir: string | undefined): string[] {
+  if (!codeDir) return [];
+  const normalized = codeDir.replace(/\\/g, '/').replace(/\/+$/, '');
+  if (!normalized.endsWith('/packages/shell-core/src')) {
+    return [codeDir];
+  }
+  const repoRoot = path.resolve(codeDir, '..', '..', '..');
+  const roots: string[] = [];
+  const shellMainDir = path.join(repoRoot, 'apps', 'desktop', 'client', 'shell', 'main');
+  if (existsSync(shellMainDir)) roots.push(shellMainDir);
+  roots.push(codeDir);
+  const packagesDir = path.join(repoRoot, 'packages');
+  try {
+    for (const entry of readdirSync(packagesDir, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const pkgSrc = path.join(packagesDir, entry.name, 'src');
+      if (pkgSrc !== codeDir && existsSync(pkgSrc)) {
+        roots.push(pkgSrc);
+      }
+    }
+  } catch {
+    // Keep already-resolved roots when sibling packages directory is unavailable.
+  }
+  return roots;
+}
+
+const logCodeRoots = resolveLogCodeRoots(logCodeDirectory);
+
 function getLogsDir(): string {
   if (_logsDir) return _logsDir;
   // dogfood #104-a：ORISON_LOG_DIR 重定向口（mirror main/index.ts ORISON_CDP_PORT 的 env 覆盖
@@ -103,7 +132,7 @@ function getLogsDir(): string {
 function buildLogger(): pino.Logger {
   const isDev = !!process.env.ELECTRON_RENDERER_URL;
   const sanitizer = createPinoLogSanitizer({
-    appRoots: logCodeDirectory ? [logCodeDirectory] : [],
+    appRoots: logCodeRoots,
     eventNames: LOCAL_LOG_EVENT_NAMES,
     knownSecrets: runtimeKnownSecrets,
   });

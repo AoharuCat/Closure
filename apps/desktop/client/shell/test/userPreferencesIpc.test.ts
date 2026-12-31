@@ -312,9 +312,9 @@ describe('onboarding preference owner', () => {
     await save({}, { theme: 'dark', locale: 'zh-CN', onboarding: progress });
     const preferencesPath = getPreferencesPath();
     const before = readFileSync(preferencesPath, 'utf8');
-    expect(() =>
+    await expect(
       save({}, { theme: 'light', locale: 'en-US', onboarding: { ...progress, ready: true } }),
-    ).toThrow();
+    ).rejects.toThrow();
     expect(readFileSync(preferencesPath, 'utf8')).toBe(before);
   });
   it('does not discard existing preferences when a saved progress scalar is malformed', async () => {

@@ -62,7 +62,7 @@ describe('pi-durable secondary indexes and indexed source-update queries', () =>
     const db = new Database(':memory:');
     try {
       db.exec(`
-        CREATE TABLE entries (id INTEGER PRIMARY KEY, conversation_id INTEGER NOT NULL, record TEXT NOT NULL);
+        CREATE TABLE entries (id INTEGER PRIMARY KEY, conversation_id INTEGER NOT NULL, commit_seq INTEGER NOT NULL DEFAULT 0, record TEXT NOT NULL);
         CREATE TABLE submissions (id INTEGER PRIMARY KEY, conversation_id INTEGER NOT NULL, request_id TEXT NOT NULL, record TEXT NOT NULL);
       `);
       const tx = {

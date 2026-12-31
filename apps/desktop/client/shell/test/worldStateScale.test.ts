@@ -99,22 +99,24 @@ vi.mock('electron', () => ({
 // 真打 ${baseUrl}/embeddings（400 章排干队列 = 401 ×N 实录）。mock 掉模型解析层（逐字
 // mirror chapterSummaryHookWiring.test.ts:22-29）：resolveEmbeddingModel=null 在 indexer
 // 的 `if (model && …)` 处短路整个 embed 块，「无模型→FTS-only」降级语义不变，零网络。
-vi.mock('../main/ipc/modelGatewayIpc', () => ({
-  resolveEmbeddingModel: () => null,
-  resolveRerankModel: () => null,
-  resolveSummaryModel: () => null,
-  resolveModel: () => {
-    throw new Error('resolveModel should not be called');
-  },
-}));
+vi.mock('../main/ipc/modelGatewayIpc', async (original) => {
+  const { mirrorModelMock } = await import('./piDurable/fixtures/mockModelPort');
+  return mirrorModelMock(original, () => ({
+    resolveEmbeddingModel: () => null,
+    resolveRerankModel: () => null,
+    resolveSummaryModel: () => null,
+    resolveModel: () => {
+      throw new Error('resolveModel should not be called');
+    },
+  }));
+});
 
-// project.yaml 边界 mock：materializeChapterSummaryCore 经 dynamic import 读 loadProject——
-// 合成 doc（episode_outlines 400 + promise_registry + 空 scene_graph），免写盘整档。
+// project.yaml 边界 mock：合成 doc（episode_outlines 400 + promise_registry + 空 scene_graph），免写盘整档。
 const { loadProjectMock } = vi.hoisted(() => ({ loadProjectMock: vi.fn() }));
 vi.mock('../main/sync', () => ({ loadProject: loadProjectMock }));
-vi.mock('../main/runtime/nativeChapterSourceReceipt', async (importOriginal) => {
+vi.mock('@closure/storage-engine/fs/nativeProjectDocument', async (importOriginal) => {
   const actual =
-    await importOriginal<typeof import('../main/runtime/nativeChapterSourceReceipt')>();
+    await importOriginal<typeof import('@closure/storage-engine/fs/nativeProjectDocument')>();
   const wrap = (dir: string) => {
     const doc = loadProjectMock(dir);
     if (!doc) throw new Error('unit-doc-missing');
@@ -131,6 +133,7 @@ vi.mock('../main/runtime/nativeChapterSourceReceipt', async (importOriginal) => 
     ...actual,
     readNativeChapterProjectDocument: (dir: string) => loadProjectMock(dir),
     readNativeChapterProjectDocumentWithSha: (dir: string) => wrap(dir),
+    readNativeChapterProjectDocumentWithShaReadonly: (dir: string) => wrap(dir),
   };
 });
 
@@ -340,7 +343,6 @@ function makeProjectDoc(): Record<string, unknown> {
   // 2 终态（⑤ 排除路径 sanity）。
   promises.push({ id: 'fm-01', title: '已了', summary: '已了之约', status: 'fulfilled' });
   promises.push({ id: 'fm-02', title: '已弃', summary: '已弃之约', status: 'abandoned' });
-
   const beats: Array<Record<string, unknown>> = [
     { id: 'bt-001', promiseId: 'pm-01', sceneRef: 'sc-a', episodeId: episodeId(0), kind: 'plant' },
     {
@@ -390,7 +392,6 @@ function makeProjectDoc(): Record<string, unknown> {
       kind: 'advance',
     });
   }
-
   return {
     episode_outlines: Array.from({ length: EPISODES }, (_, i) => ({
       id: episodeId(i),
@@ -417,7 +418,6 @@ describe.skipIf(!sqliteUsable)(
     const episodeTokens: number[] = [];
     let truncatedCount = 0;
     let batchMs = 0;
-
     function writeEpisode(i: number): void {
       const rng = makeRng((LCG_SEED ^ Math.imul(i + 1, 0x9e3779b1)) >>> 0);
       const plan = episodePlan(i);
@@ -482,7 +482,6 @@ describe.skipIf(!sqliteUsable)(
         value: heroPresenceSceneFor(i),
         axis: 'physical',
       });
-
       const sliceCount = Math.max(2, Math.min(4, Math.ceil(patches.length / 6)));
       const sizes = pickSliceSizes(rng, patches.length, sliceCount);
       const epId = episodeId(i);

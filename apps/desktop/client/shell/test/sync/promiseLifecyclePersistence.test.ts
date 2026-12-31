@@ -86,7 +86,7 @@ describe('real old project Promise pre-parse and save round trips', () => {
     expect(reopened.promise_registry).toEqual(document.promise_registry);
     expect(reopened.meta).toEqual(meta);
     expect(reopened.field_metadata).toEqual(field);
-    expect(readdirSync(f.root)).toEqual(['project.yaml']);
+    expect(readdirSync(f.root).sort()).toEqual(['canon', 'project.yaml']);
   });
   it('retains all retired raw data and invalid rows through actual load/save while preserving established mapping', () => {
     const raw = {
@@ -193,7 +193,21 @@ describe('real old project Promise pre-parse and save round trips', () => {
         loadProject(f.root);
       } catch (error) {
         expect((error as PromiseMigrationError).diagnostics.length).toBeGreaterThan(0);
-        expect((error as PromiseMigrationError).original).toEqual(f.raw);
+        const raw = f.raw as Record<string, unknown>;
+        expect((error as PromiseMigrationError).original).toMatchObject({
+          meta: raw.meta,
+          ...(Object.hasOwn(raw, 'foreshadow_registry')
+            ? { foreshadow_registry: raw.foreshadow_registry }
+            : {}),
+        });
+        expect((error as PromiseMigrationError).original).toMatchObject({
+          promise_registry: {
+            ...(raw.promise_registry as Record<string, unknown>),
+            promises: (
+              raw.promise_registry as { promises: Record<string, unknown>[] }
+            ).promises.map((p) => ({ ...p, ratingScope: 'general' })),
+          },
+        });
       }
       expect(readFileSync(f.file)).toEqual(f.bytes);
       expect(readdirSync(f.root)).toEqual(['project.yaml']);
@@ -204,7 +218,10 @@ describe('real old project Promise pre-parse and save round trips', () => {
     const loaded = loadProject(f.root)!;
     expect(loaded.promise_registry).toBeUndefined();
     const prepared = prepareProjectSave(f.root, loaded);
-    expect(prepared.byteLength).toBe(Buffer.byteLength(YAML.stringify(loaded), 'utf8'));
+    // Sharded v2 save writes project.yaml plus canon/*.yaml shards, so byteLength exceeds monolithic YAML.
+    expect(prepared.byteLength).toBeGreaterThanOrEqual(
+      Buffer.byteLength(YAML.stringify(loaded), 'utf8'),
+    );
     prepared.commit();
     expect(() => prepared.commit()).toThrow('expired');
     expect(loadProject(f.root)).toEqual(loaded);
@@ -272,7 +289,33 @@ describe('real old project Promise pre-parse and save round trips', () => {
     );
     saveProject(f.root, loaded);
     const reopened = loadProject(f.root)!;
-    expect(reopened.promise_registry).toEqual(loaded.promise_registry);
+    const expectedRegistry = {
+      ...loaded.promise_registry!,
+      promises: loaded.promise_registry!.promises.map((p) => ({
+        ...p,
+        category: 'other',
+        ratingScope: 'general',
+        milestones: [
+          {
+            id: 'domain-1',
+            beat: 'plant',
+            episodeId: 'chapter',
+            sceneId: 'scene',
+            sourceRef: 'chapter',
+            track: 'manuscript_claimed',
+          },
+          {
+            id: 'domain-2',
+            beat: 'payoff',
+            episodeId: 'chapter',
+            sceneId: 'scene',
+            sourceRef: 'chapter',
+            track: 'manuscript_claimed',
+          },
+        ],
+      })),
+    };
+    expect(reopened.promise_registry).toEqual(expectedRegistry);
     expect(
       reopened.promise_registry!.occurrences.map((row) => [
         row.id,

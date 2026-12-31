@@ -56,7 +56,7 @@ describe('BUG-P0-32B: cold-start ACP MCP readiness recycle and retire guard', ()
     const fxSilent = await createHttpFixture();
     const timeoutProbe = vi.fn(async () => {});
     const silentPrompt = vi.fn(async () => ({ stopReason: 'end_turn' as const }));
-    const silentWire = acpMemoryWire(acpAgent(silentPrompt));
+    const silentWire = acpMemoryWire(acpAgent(silentPrompt, { skipMcpToolsList: true }));
     const silentTurn = createAntigravityAcpTurn({
       streams: silentWire.streams,
       input: acpInput({

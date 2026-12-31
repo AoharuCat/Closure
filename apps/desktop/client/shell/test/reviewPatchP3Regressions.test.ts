@@ -55,7 +55,7 @@ const sse = (events: readonly unknown[], done = true): Response =>
 describe('Scope P3 review regressions', () => {
   afterEach(() => vi.useRealTimers());
 
-  it('buffers draftRollback deltas per attempt so discarded refusal stream never leaks into accepted output', async () => {
+  it('buffers draftRollback deltas per attempt on StreamInterruptedError so discarded partial stream never leaks into accepted output', async () => {
     let calls = 0;
     const streamed: string[] = [];
     const res = await generatePiTextAttempt(
@@ -64,7 +64,7 @@ describe('Scope P3 review regressions', () => {
       {
         fetch: async () =>
           ++calls === 1
-            ? sse([chunk({ content: '我无法生成此类内容。' }, 'stop')])
+            ? sse([chunk({ content: '半截草稿' })], false)
             : sse([chunk({ content: '雨夜长街，灯火摇曳。' }, 'stop')]),
         draftRollback: { enabled: true, maxRetries: Number.NaN, tavernActive: false },
       },

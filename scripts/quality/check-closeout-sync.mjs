@@ -3,7 +3,7 @@
  * Closeout Docs-Sync Guard (`scripts/quality/check-closeout-sync.mjs`)
  *
  * Lightweight, zero-dependency check ensuring structural changes are accompanied
- * by matching architecture/inventory doc updates or an auditable commit trailer.
+ * by matching architecture/inventory doc updates or a local tree-bound ack.
  *
  * Usage:
  *   node scripts/quality/check-closeout-sync.mjs --mode commit-msg --msg-file <path> [--json]
@@ -19,7 +19,10 @@ const __filename = fileURLToPath(import.meta.url);
 const DEFAULT_REPO_ROOT = path.resolve(path.dirname(__filename), '../..');
 const GIT_COMMON = ['-c', 'core.quotepath=false'];
 const SMALL_DIFF_LINE_LIMIT = 15;
-const MIN_TRAILER_REASON_CHARS = 6;
+const MIN_ACK_REASON_CHARS = 6;
+const CLOSEOUT_ACK_FILENAME = 'wf-closeout-ack.json';
+const CLOSEOUT_ACK_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+const DOCS_SYNC_ENV_VAR = 'CLOSURE_DOCS_SYNC_NA';
 
 const TEST_PATH_RE = /(?:^|\/)(?:test|tests|fixtures)(?:\/|$)|\.test\.[^/]+$/i;
 const DOC_OR_TWEAK_PATH_RE =
@@ -27,7 +30,6 @@ const DOC_OR_TWEAK_PATH_RE =
 const FEATURE_MAIN_VIEW_RE =
   /^apps\/desktop\/client\/ui\/src\/features\/(?:[^/]+\/[^/]+\.tsx|.+\/[^/]*(?:Page|View|Panel|Pane|Drawer|Modal|Dialog|Workbench|Arena|Studio|Editor)\.tsx)$/i;
 const MERGE_OR_REVERT_RE = /^(?:Merge\b|Revert\b)/i;
-const TRAILER_LINE_RE = /^(?:Docs-Sync|Closeout-Sync)\s*:\s*n\/a\s*\(([^)\r\n]*)\)\s*$/gim;
 const SCISSORS_LINE_RE = /^#\s*-+\s*>8\s*-+\s*$/;
 
 const toPosix = (p) => p.replace(/\\/g, '/');
@@ -188,35 +190,98 @@ export function stripCommitComments(rawMessage) {
   return kept.join('\n').trim();
 }
 
-export function parseSyncTrailer(rawMessage) {
-  const clean = stripCommitComments(rawMessage);
-  TRAILER_LINE_RE.lastIndex = 0;
-  let match;
-  let sawInvalid = false;
-  let invalidReasonLength = 0;
-  while ((match = TRAILER_LINE_RE.exec(clean)) !== null) {
-    const rawReason = match[1] ?? '';
-    const compact = rawReason.replace(/\s+/g, '');
-    const charLen = Array.from(compact).length;
-    if (charLen >= MIN_TRAILER_REASON_CHARS) {
-      return {
-        valid: true,
-        invalidAttempt: false,
-        raw: match[0].trim(),
-        reason: rawReason.trim(),
-        reasonLength: charLen,
-      };
+const countNonWhitespaceChars = (t) => Array.from(String(t ?? '').replace(/\s+/g, '')).length;
+const isPlainObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+const makeAckResult = (overrides = {}) => ({
+  valid: false,
+  invalidAttempt: false,
+  source: null,
+  treeHash: '',
+  reason: null,
+  reasonLength: 0,
+  error: null,
+  ...overrides,
+});
+
+export function readLocalDocsSyncAck({
+  repoRoot,
+  treeHash = '',
+  env = process.env,
+  runGit = defaultRunGit,
+  nowMs = Date.now(),
+}) {
+  let envErr = null;
+  const rawEnv = typeof env?.[DOCS_SYNC_ENV_VAR] === 'string' ? env[DOCS_SYNC_ENV_VAR].trim() : '';
+  if (rawEnv) {
+    const len = countNonWhitespaceChars(rawEnv);
+    if (len >= MIN_ACK_REASON_CHARS) {
+      return makeAckResult({ valid: true, source: 'env', reason: rawEnv, reasonLength: len });
     }
-    sawInvalid = true;
-    invalidReasonLength = charLen;
+    envErr = {
+      invalidAttempt: true,
+      source: 'env',
+      reasonLength: len,
+      error: 'env-reason-too-short',
+    };
   }
-  return {
-    valid: false,
-    invalidAttempt: sawInvalid,
-    raw: null,
-    reason: null,
-    reasonLength: invalidReasonLength,
-  };
+  let gitCommonDir = '';
+  let resolvedTree = treeHash;
+  try {
+    const rawDir = String(runGit(['rev-parse', '--git-common-dir'], repoRoot) ?? '').trim();
+    if (rawDir) gitCommonDir = path.isAbsolute(rawDir) ? rawDir : path.resolve(repoRoot, rawDir);
+    if (gitCommonDir && !resolvedTree) {
+      resolvedTree = String(runGit(['write-tree'], repoRoot) ?? '').trim();
+    }
+  } catch {
+    return makeAckResult(envErr ?? { error: 'git-probe-failed' });
+  }
+  if (!gitCommonDir || !resolvedTree) {
+    return makeAckResult(envErr ?? { error: 'missing-git-metadata' });
+  }
+  const ackPath = path.join(gitCommonDir, CLOSEOUT_ACK_FILENAME);
+  if (!existsSync(ackPath)) {
+    return makeAckResult(envErr ?? { treeHash: resolvedTree, error: 'missing-ack-file' });
+  }
+  const fail = (error, reasonLength = 0) =>
+    makeAckResult({
+      invalidAttempt: true,
+      source: 'ack-file',
+      treeHash: resolvedTree,
+      reasonLength,
+      error,
+    });
+  let parsed;
+  try {
+    const raw = readFileSync(ackPath, 'utf8');
+    parsed = raw.trim() ? JSON.parse(raw) : null;
+  } catch {
+    return fail('corrupted-ack');
+  }
+  if (!isPlainObject(parsed) || parsed.version !== 1 || !isPlainObject(parsed.entries)) {
+    return fail('corrupted-ack');
+  }
+  if (!Object.hasOwn(parsed.entries, resolvedTree)) {
+    return makeAckResult(envErr ?? { treeHash: resolvedTree, error: 'tree-mismatch' });
+  }
+  const rec = parsed.entries[resolvedTree];
+  const item = isPlainObject(rec) ? rec.docsSync : null;
+  if (!isPlainObject(item)) {
+    return makeAckResult(envErr ?? { treeHash: resolvedTree, error: 'missing-docs-sync-entry' });
+  }
+  const reason = typeof item.reason === 'string' ? item.reason.trim() : '';
+  const len = countNonWhitespaceChars(reason);
+  const atMs = typeof item.at === 'string' ? Date.parse(item.at) : Number.NaN;
+  if (!Number.isFinite(atMs) || nowMs - atMs > CLOSEOUT_ACK_MAX_AGE_MS) {
+    return fail('ack-expired', len);
+  }
+  if (len < MIN_ACK_REASON_CHARS) return fail('ack-reason-too-short', len);
+  return makeAckResult({
+    valid: true,
+    source: 'ack-file',
+    treeHash: resolvedTree,
+    reason,
+    reasonLength: len,
+  });
 }
 
 function getCommitSubject(rawMessage) {
@@ -224,20 +289,26 @@ function getCommitSubject(rawMessage) {
   return clean ? clean.split(/\r?\n/, 1)[0].trim() : '';
 }
 
-export function evaluateCloseoutSync({ changes, numstat = null, message = '', mode = 'status' }) {
+export function evaluateCloseoutSync({
+  changes,
+  numstat = null,
+  message = '',
+  mode = 'status',
+  localAck = null,
+}) {
   const startedAt = Date.now();
   const safeChanges = Array.isArray(changes) ? changes : [];
   const totalLines = numstat ? numstat.total : 0;
   const addOrDeleteCount = safeChanges.filter((c) => c.isAddOrDelete).length;
   const subject = getCommitSubject(message);
-  const trailer = mode === 'commit-msg' ? parseSyncTrailer(message) : parseSyncTrailer('');
+  const resolvedAck = localAck ? makeAckResult(localAck) : makeAckResult();
 
   const buildResult = (overrides) => ({
     mode,
     ok: true,
     exempt: false,
     exemptReason: null,
-    trailer,
+    localAck: resolvedAck,
     triggeredRules: [],
     missingRules: [],
     stats: {
@@ -275,39 +346,20 @@ export function evaluateCloseoutSync({ changes, numstat = null, message = '', mo
       recommendedDocs: rule.recommendedDocs,
     };
     triggeredRules.push(entry);
-    if (syncedDocs.length === 0) {
-      missingRules.push(entry);
-    }
+    if (syncedDocs.length === 0) missingRules.push(entry);
   }
-
-  if (
+  const isSmallDiff =
     triggeredRules.length === 0 &&
     numstat !== null &&
     totalLines <= SMALL_DIFF_LINE_LIMIT &&
-    addOrDeleteCount === 0
-  ) {
-    return buildResult({ exempt: true, exemptReason: 'small-non-structural-diff' });
+    addOrDeleteCount === 0;
+  if (isSmallDiff) return buildResult({ exempt: true, exemptReason: 'small-non-structural-diff' });
+  if (missingRules.length === 0) return buildResult({ ok: true, triggeredRules, missingRules: [] });
+  if (resolvedAck.valid) {
+    const exemptReason = resolvedAck.source === 'env' ? 'local-env-ack' : 'local-tree-ack';
+    return buildResult({ ok: true, exempt: true, exemptReason, triggeredRules, missingRules: [] });
   }
-
-  if (missingRules.length === 0) {
-    return buildResult({ ok: true, triggeredRules, missingRules: [] });
-  }
-
-  if (mode === 'commit-msg' && trailer.valid) {
-    return buildResult({
-      ok: true,
-      exempt: true,
-      exemptReason: 'valid-trailer',
-      triggeredRules,
-      missingRules: [],
-    });
-  }
-
-  return buildResult({
-    ok: false,
-    triggeredRules,
-    missingRules,
-  });
+  return buildResult({ ok: false, triggeredRules, missingRules });
 }
 
 export function probeSiblingPrivateRepo(repoRoot, options = {}) {
@@ -334,31 +386,16 @@ export function parseCliArgs(args) {
   let msgFile = null;
   let json = false;
   let repoRoot = DEFAULT_REPO_ROOT;
-
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
-    if (arg === '--mode') {
-      mode = args[i + 1] ?? '';
-      i += 1;
-    } else if (arg.startsWith('--mode=')) {
-      mode = arg.slice('--mode='.length);
-    } else if (arg === '--msg-file') {
-      msgFile = args[i + 1] ?? '';
-      i += 1;
-    } else if (arg.startsWith('--msg-file=')) {
-      msgFile = arg.slice('--msg-file='.length);
-    } else if (arg === '--repo-root') {
-      repoRoot = path.resolve(args[i + 1] ?? DEFAULT_REPO_ROOT);
-      i += 1;
-    } else if (arg.startsWith('--repo-root=')) {
-      repoRoot = path.resolve(arg.slice('--repo-root='.length));
-    } else if (arg === '--json') {
-      json = true;
-    } else {
-      throw new Error(`未知参数: ${arg}`);
-    }
+    const readVal = (flag) => (arg === flag ? (args[(i += 1)] ?? '') : arg.slice(flag.length + 1));
+    if (arg === '--mode' || arg.startsWith('--mode=')) mode = readVal('--mode');
+    else if (arg === '--msg-file' || arg.startsWith('--msg-file=')) msgFile = readVal('--msg-file');
+    else if (arg === '--repo-root' || arg.startsWith('--repo-root='))
+      repoRoot = path.resolve(readVal('--repo-root') || DEFAULT_REPO_ROOT);
+    else if (arg === '--json') json = true;
+    else throw new Error(`未知参数: ${arg}`);
   }
-
   if (mode !== 'commit-msg' && mode !== 'status') {
     throw new Error(`无效 --mode: ${mode}（仅支持 commit-msg | status）`);
   }
@@ -377,14 +414,20 @@ function formatFailure(result) {
     lines.push(`    触发文件：${sample}${more}`);
     lines.push(`    请暂存任一目标文档：${rule.recommendedDocs.join(' | ')}`);
   }
-  if (result.trailer?.invalidAttempt) {
+  const ack = result.localAck;
+  if (ack?.error === 'corrupted-ack') {
+    lines.push(`  - 本地 ${CLOSEOUT_ACK_FILENAME} 损坏或格式无效，已按 fail-closed 拦截。`);
+  } else if (ack?.error === 'ack-expired') {
+    lines.push(`  - 本地 ${CLOSEOUT_ACK_FILENAME} 对应记录已过期或时间戳无效，请重新确认。`);
+  } else if (ack?.error === 'ack-reason-too-short' || ack?.error === 'env-reason-too-short') {
     lines.push(
-      `  - 检测到无效 trailer（理由去空白后仅 ${result.trailer.reasonLength} 字符，要求 >= ${MIN_TRAILER_REASON_CHARS} 字符）。`,
+      `  - 本地免检确认理由去空白后仅 ${ack.reasonLength} 字符，要求 >= ${MIN_ACK_REASON_CHARS} 字符。`,
     );
   }
   lines.push(
-    '  若确属无需同步文档的内部调整，请在提交说明末尾添加（勿使用 --no-verify）：',
-    `    Docs-Sync: n/a (<>=${MIN_TRAILER_REASON_CHARS}字具体理由>)`,
+    '  若确属无需同步文档的内部调整，请在本地执行免检确认（禁在公开提交说明中写入内部尾巴，勿使用 --no-verify）：',
+    `    wf closeout-ack --docs-sync "<>=${MIN_ACK_REASON_CHARS}个非空白字符具体理由>"`,
+    `  或在本地/CI 环境中设置 ${DOCS_SYNC_ENV_VAR}="<>=${MIN_ACK_REASON_CHARS}个非空白字符具体理由>"`,
   );
   return lines.join('\n');
 }
@@ -409,7 +452,11 @@ export function runCli(argv = process.argv.slice(2)) {
       ? readFileSync(opts.msgFile, 'utf8')
       : '';
 
-  const result = evaluateCloseoutSync({ changes, numstat, message, mode: opts.mode });
+  let result = evaluateCloseoutSync({ changes, numstat, message, mode: opts.mode });
+  if (!result.ok) {
+    const localAck = readLocalDocsSyncAck({ repoRoot: opts.repoRoot });
+    result = evaluateCloseoutSync({ changes, numstat, message, mode: opts.mode, localAck });
+  }
   const siblingRepo = probeSiblingPrivateRepo(opts.repoRoot);
   const payload = { ...result, siblingRepo };
 

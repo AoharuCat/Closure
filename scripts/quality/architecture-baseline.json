@@ -7843,10 +7843,10 @@
       "file": "packages/storage-engine/src/db/researchV1ToInquiryMigration.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "583 lines (limit 500)",
-      "line": 583,
+      "sample": "579 lines (limit 500)",
+      "line": 579,
       "count": 1,
-      "maxLines": 583
+      "maxLines": 579
     },
     {
       "fingerprint": "no-new-file-over-500-lines|packages/storage-engine/src/db/sharedEmbeddingCache.ts|<file-lines>|max-lines:500",

@@ -60,6 +60,13 @@ function buildFullAllFieldsProject(name = 'Full Canon Book') {
     title,
     summary,
     lineTags: ['main'],
+    literaryTime: { dayOffset: 1, orderKey: 100, rawLabel: '', tier: 1 },
+    placement: {
+      episodeIds: ['ep_1'],
+      orderInChapter: 1,
+      span: 'single' as const,
+      status: 'scheduled' as const,
+    },
     storyTime,
     presentationOrder: { chapter: 1, pos: storyTime },
     role: 'normal' as const,
@@ -224,7 +231,9 @@ function buildFullAllFieldsProject(name = 'Full Canon Book') {
           id: 'prom_1',
           title: '封存印章的真正主人',
           summary: '印章背面刻着姐姐的生日数字',
+          category: 'other',
           importance: 0.9,
+          ratingScope: 'general',
         },
       ],
       beats: [],
@@ -287,21 +296,17 @@ describe('Wave 23A Lane 4: Option A+ Canon Shards, Frozen Read Cache, Async rena
     invalidateParsedProjectDocumentCache();
     rmSync(tmpDir, { recursive: true, force: true });
   });
-
   it('1. migrates all 23 ProjectDocument fields losslessly with verified SHA-256 backup + atomic write and idempotent re-run', async () => {
     const projectDir = path.join(tmpDir, 'full-book');
     const doc = buildFullAllFieldsProject();
     writeMonolithicProjectYaml(projectDir, doc);
-
     const monolithicBytes = readFileSync(path.join(projectDir, 'project.yaml'));
     const expectedSha = createHash('sha256').update(monolithicBytes).digest('hex');
-
     // Run convert-once migration
     const res = await migrateProjectToCanonShards(projectDir);
     expect(res.status).toBe('migrated');
     expect(res.migrated).toBe(true);
     if (res.status !== 'migrated') throw new Error('expected migrated');
-
     // Verify backup + SHA-256 checksum manifest exist and match byte-for-byte
     expect(existsSync(res.backupFilePath)).toBe(true);
     expect(existsSync(res.manifestPath)).toBe(true);
@@ -309,7 +314,6 @@ describe('Wave 23A Lane 4: Option A+ Canon Shards, Frozen Read Cache, Async rena
     const backupBytes = readFileSync(res.backupFilePath);
     expect(backupBytes.equals(monolithicBytes)).toBe(true);
     expect(res.originalSha256).toBe(expectedSha);
-
     const manifest = JSON.parse(
       readFileSync(res.manifestPath, 'utf8'),
     ) as CanonShardMigrationManifest;
@@ -324,13 +328,11 @@ describe('Wave 23A Lane 4: Option A+ Canon Shards, Frozen Read Cache, Async rena
       const shardSha = createHash('sha256').update(readFileSync(shardPath)).digest('hex');
       expect(manifest.targetShards[shardName].sha256).toBe(shardSha);
     }
-
     // Verify no temp files left behind
     expect(readdirSync(projectDir).filter((f) => f.includes('.tmp-'))).toEqual([]);
     expect(readdirSync(path.join(projectDir, 'canon')).filter((f) => f.includes('.tmp-'))).toEqual(
       [],
     );
-
     // Verify root project.yaml is lightweight and carries canon_layout_version: 2
     const rootParsed = YAML.parse(
       readFileSync(path.join(projectDir, 'project.yaml'), 'utf8'),
@@ -340,12 +342,10 @@ describe('Wave 23A Lane 4: Option A+ Canon Shards, Frozen Read Cache, Async rena
     expect(rootParsed.scene_graph).toBeUndefined();
     expect(rootParsed.outline_v2).toBeUndefined();
     expect(rootParsed.promise_registry).toBeUndefined();
-
     // Lossless round-trip via sync loadProject AND parallel async loadProjectAsync
     invalidateParsedProjectDocumentCache();
     const syncLoaded = loadProject(projectDir);
     expect(syncLoaded).toEqual(doc);
-
     invalidateParsedProjectDocumentCache();
     const asyncLoaded = await loadProjectAsync(projectDir, { readonly: true });
     expect(asyncLoaded).toEqual(doc);
@@ -407,12 +407,10 @@ describe('Wave 23A Lane 4: Option A+ Canon Shards, Frozen Read Cache, Async rena
     writeMonolithicProjectYaml(legacyDir, doc);
     const beforeFiles = readdirSync(legacyDir).sort();
     const beforeStat = statSync(path.join(legacyDir, 'project.yaml'));
-
     invalidateParsedProjectDocumentCache();
     expect(loadProject(legacyDir)).toEqual(doc);
     expect(loadProjectReadonly(legacyDir)).toEqual(doc);
     expect(await loadProjectAsync(legacyDir)).toEqual(doc);
-
     expect(readdirSync(legacyDir).sort()).toEqual(beforeFiles);
     expect(existsSync(path.join(legacyDir, 'canon'))).toBe(false);
     expect(existsSync(path.join(legacyDir, '.closure'))).toBe(false);

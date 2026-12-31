@@ -62,15 +62,18 @@ vi.mock('electron', () => ({
   ipcMain: { handle: () => undefined },
   dialog: { showOpenDialog: async () => ({ canceled: true, filePaths: [] }) },
 }));
-vi.mock('../main/ipc/modelGatewayIpc', () => ({
-  resolveEmbeddingModel: () => null,
-  resolveRerankModel: () => null,
-  resolveSummaryModel: () => null,
-  resolveModel: () => {
-    throw new Error('resolveModel should not be called');
-  },
-}));
-
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (importOriginal) => {
+  const { mirrorModelMock } = await import('./piDurable/fixtures/mockModelPort');
+  return mirrorModelMock(importOriginal, () => ({
+    resolveEmbeddingModel: () => null,
+    resolveRerankModel: () => null,
+    resolveSummaryModel: () => null,
+    resolveModel: () => {
+      throw new Error('resolveModel should not be called');
+    },
+  }));
+});
+import '../main/ipc/modelGatewayIpc';
 import { closeDb, getDb } from '@closure/storage-engine/db';
 import { searchCraft } from '../main/db/closureCraftRetrieval';
 import type { RetrievalDeps } from '../main/db/closureRetrieval';
@@ -695,7 +698,6 @@ describe.skipIf(!sqliteUsable)(
       _setCraftKbBundledDirForTest(null);
       _setCraftKbUserDirForTest(craftUserDir);
       getDb();
-
       installSyntheticVectorOwner(path.join(TEST_HOME, 'vec-owner'), {
         dimension: 128,
         embed: (texts, _ctx, inputs) => {
@@ -846,7 +848,6 @@ describe.skipIf(!sqliteUsable)(
         'utf-8',
       );
     }, 60_000);
-
     afterAll(async () => {
       await clean();
     });
@@ -885,7 +886,6 @@ describe.skipIf(!sqliteUsable)(
       // 1 故意 miss → recall = MRR = 23/24。
       expect(report.run.recallAtK).toBeGreaterThanOrEqual(23 / 24);
       expect(report.run.mrr).toBeGreaterThanOrEqual(23 / 24);
-
       const byId = new Map(report.run.perCase.map((p) => [p.caseId, p]));
 
       // 大类卡 case：entryId 精确锚 rank 1（多讲法合并卡可检回）+ 卡源 hit 形态。
@@ -963,7 +963,6 @@ describe.skipIf(!sqliteUsable)(
       const noTags = await searchCraft(MW, { k: 5 }, EVAL_DEPS);
       expect(noTags.map((h) => h.craftId)).not.toContain(cardCraftId(cardWindowTarget.cardId));
       expect(noTags).toHaveLength(5); // 窗口内填充卡撑满 k
-
       const withTags = await searchCraft(MW, { k: 5, tags: ['窗口外样本'] }, EVAL_DEPS);
       expect(withTags.map((h) => h.craftId)).toEqual([cardCraftId(cardWindowTarget.cardId)]);
       expect(withTags[0]!.vecDistance).toBeDefined(); // vec 臂参与了该命中（×4 窗口捞回）

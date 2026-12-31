@@ -11,7 +11,7 @@
 // 经 turbo globalPassThroughEnv 显式放行（安装版 schema：available to tasks、不入
 // cache key——合成路径逐次不同，不得污染缓存哈希）。无任何任务私有固定路径。
 import { spawn } from 'node:child_process';
-import { mkdtempSync, mkdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, realpathSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
@@ -25,18 +25,18 @@ const turboCli = path.join(
   'turbo',
 );
 
-// 合成 profile：真实系统 tmp 下 mkdtemp（先取真实 tmpdir/homedir 再覆写 TEMP/HOME，避免自嵌套与丢工具链）。
-const realTmpdir = os.tmpdir();
+// 合成 profile：真实系统 tmp 下 mkdtemp（先取 canonical tmpdir/homedir 再覆写 TEMP/HOME，避免自嵌套、macOS /var->/private/var 符号链拒绝及超长 POSIX UDS 路径）。
+const realTmpdir = realpathSync(os.tmpdir());
 const realHome = os.homedir();
-const profile = mkdtempSync(path.join(realTmpdir, 'closure-test-profile-'));
+const profile = mkdtempSync(path.join(realTmpdir, 'cl-t-'));
 const synthetic = {
   HOME: path.join(profile, 'home'),
   USERPROFILE: path.join(profile, 'home'),
   APPDATA: path.join(profile, 'appdata'),
   LOCALAPPDATA: path.join(profile, 'localappdata'),
-  TEMP: path.join(profile, 'tmp'),
-  TMP: path.join(profile, 'tmp'),
-  TMPDIR: path.join(profile, 'tmp'),
+  TEMP: path.join(profile, 't'),
+  TMP: path.join(profile, 't'),
+  TMPDIR: path.join(profile, 't'),
   XDG_CONFIG_HOME: path.join(profile, 'xdg', 'config'),
   XDG_DATA_HOME: path.join(profile, 'xdg', 'data'),
   XDG_CACHE_HOME: path.join(profile, 'xdg', 'cache'),

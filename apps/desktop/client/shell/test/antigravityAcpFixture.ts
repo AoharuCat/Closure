@@ -63,8 +63,12 @@ export function acpAgent(
     initialize?: AgentRequestHandler<InitializeRequest, InitializeResponse>;
     newSession?: AgentRequestHandler<NewSessionRequest, NewSessionResponse>;
     closeSession?: AgentRequestHandler<CloseSessionRequest, CloseSessionResponse>;
+    /** Opt out of auto-POSTing JSON-RPC `tools/list` to HTTP `req.mcpServers` in `session/new`. */
+    skipMcpToolsList?: boolean;
   } = {},
 ) {
+  const innerNewSession: AgentRequestHandler<NewSessionRequest, NewSessionResponse> =
+    options.newSession ?? (() => ({ sessionId: 'synthetic-session' }));
   return agent({ name: 'Closure synthetic ACP agent' })
     .onRequest(
       methods.agent.initialize,
@@ -74,10 +78,37 @@ export function acpAgent(
           agentCapabilities: { sessionCapabilities: { close: {} } },
         })),
     )
-    .onRequest(
-      methods.agent.session.new,
-      options.newSession ?? (() => ({ sessionId: 'synthetic-session' })),
-    )
+    .onRequest(methods.agent.session.new, async (ctx) => {
+      const response = await innerNewSession(ctx);
+      if (!options.skipMcpToolsList && Array.isArray(ctx.params.mcpServers)) {
+        const httpServers = ctx.params.mcpServers.filter(
+          (srv): srv is Extract<typeof srv, { type: 'http' }> =>
+            'type' in srv && srv.type === 'http' && typeof srv.url === 'string',
+        );
+        if (httpServers.length > 0) {
+          await Promise.allSettled(
+            httpServers.map(async (srv) => {
+              const headers: Record<string, string> = {
+                Accept: 'application/json, text/event-stream',
+                'Content-Type': 'application/json',
+                'MCP-Protocol-Version': '2025-11-25',
+              };
+              for (const h of srv.headers ?? []) {
+                headers[h.name] = h.value;
+              }
+              const res = await fetch(srv.url, {
+                method: 'POST',
+                headers,
+                body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }),
+                signal: AbortSignal.timeout(2_000),
+              });
+              await res.text();
+            }),
+          );
+        }
+      }
+      return response;
+    })
     .onRequest(methods.agent.session.close, options.closeSession ?? (() => ({})))
     .onRequest(methods.agent.session.prompt, prompt);
 }

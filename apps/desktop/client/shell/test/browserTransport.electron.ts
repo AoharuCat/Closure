@@ -4,6 +4,7 @@ import { gzipSync } from 'node:zlib';
 import { writeFileSync } from 'node:fs';
 import { once } from 'node:events';
 import { app, session, net } from 'electron';
+import { registerHostElectronNetApis } from '@closure/shell-core/core/hostNetPort';
 import { getResearchSession, setResearchSessionAllowlist } from '../main/research/researchSession';
 import { assertPublicHttpUrl } from '@closure/shell-core/research/netGuard';
 import { netFetch, readBodyWithCap } from '@closure/media-research/research/netFetch';
@@ -105,6 +106,7 @@ async function run() {
       );
       return request;
     };
+    registerHostElectronNetApis({ app, session, net } as never);
     research.webRequest.onHeadersReceived((details, callback) => {
       if (details.url.endsWith('/redirect'))
         redirectMetadata.push({ entrance: details.responseHeaders });

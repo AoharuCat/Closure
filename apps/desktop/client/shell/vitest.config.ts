@@ -1,7 +1,7 @@
 import { defineConfig } from 'vitest/config';
 import { BaseSequencer, type TestSpecification } from 'vitest/node';
 
-// Pure in-memory unit suites (58 files; zero direct fs/tmpdir writes, zero
+// Pure in-memory unit suites (53 files; zero direct fs/tmpdir writes, zero
 // heavy `@closure/desktop-local-bff`/`@closure/desktop-agent` barrel imports, zero
 // better-sqlite3 / sqlite-vec / pi-durable / Electron-pin / unmocked electron /
 // child_process / isomorphic-git / heavy native / http server):
@@ -20,7 +20,6 @@ const UNIT_TESTS = [
   'test/chatgptPlanProtocol.test.ts',
   'test/circuitBreaker.test.ts',
   'test/claudeImageRequestBody.test.ts',
-  'test/closureIndexRebuildOutcome.test.ts',
   'test/codexAuthentication.test.ts',
   'test/codexDedicatedLoginDesktop.test.ts',
   'test/craftMd.test.ts',
@@ -51,14 +50,10 @@ const UNIT_TESTS = [
   'test/preloadWorldChanged.test.ts',
   'test/retrievalQuerySession.test.ts',
   'test/runtime/localResources.test.ts',
-  'test/sdkNwmIpc.test.ts',
-  'test/sdkNwmQuery.test.ts',
   'test/sdkNwmRetrieval.test.ts',
   'test/searchBoostFusion.test.ts',
   'test/securitySurface.test.ts',
   'test/settingMd.test.ts',
-  'test/sourceLifecycleIpc.test.ts',
-  'test/sourceUpdateCatalogIpc.test.ts',
   'test/sourceUpdateEnhancedConsumer.test.ts',
   'test/strictSecretCodec.test.ts',
   'test/toolNotifyBackupEvent.test.ts',
@@ -68,7 +63,7 @@ const UNIT_TESTS = [
   'test/windowMaterial.test.ts',
 ];
 
-// Fast VM-compatible lightweight-fs & workspace-barrel suites (46 files; zero SQLite /
+// Fast VM-compatible lightweight-fs & workspace-barrel suites (41 files; zero SQLite /
 // pi-durable / native addons / NTFS symlink contention / cross-realm instanceof Error):
 // run in per-file isolated `vmThreads` without `./test/setup.ts` during full `test`.
 const VM_FAST_TESTS = [
@@ -78,11 +73,9 @@ const VM_FAST_TESTS = [
   'test/atomicWrite.test.ts',
   'test/attachmentMeta.test.ts',
   'test/bootstrap/privateProfileBootstrap.test.ts',
-  'test/browserNetwork.test.ts',
   'test/browserResearchIpc.test.ts',
   'test/browserSnapshot.test.ts',
   'test/characterGraphExportIpc.test.ts',
-  'test/chatgptProduction.test.ts',
   'test/cliBridgeCommon.test.ts',
   'test/codeMode/packagedResources.test.ts',
   'test/createDirectoryGuard.test.ts',
@@ -91,7 +84,6 @@ const VM_FAST_TESTS = [
   'test/localHistoryIgnore.test.ts',
   'test/loggingRegistryIntegration.test.ts',
   'test/loggingRendererBridge.test.ts',
-  'test/manuscriptExportIpc.test.ts',
   'test/model/localEmbeddingArtifactBookends.test.ts',
   'test/model/owner/closedAdmission.test.ts',
   'test/model/owner/componentService.test.ts',
@@ -107,7 +99,6 @@ const VM_FAST_TESTS = [
   'test/research/ownedWindowsProcess.test.ts',
   'test/sdkNwmApplication.test.ts',
   'test/searchBoostEngines.test.ts',
-  'test/searchBoostPageHttp.test.ts',
   'test/searchBoostPageService.test.ts',
   'test/searchBoostTransport.test.ts',
   'test/searchChain.test.ts',
@@ -123,19 +114,6 @@ const VM_FAST_TESTS = [
 // so worker 1 starts the critical path at t=0 while remaining workers drain
 // `integration`, `vm-fast`, and `unit` in parallel without tail stragglers.
 const CRITICAL_PATH_PRIORITY = [
-  '/test/piDurable/nativeOrdinaryLedger.test.ts',
-  '/test/piDurable/nativeManualLedger.test.ts',
-  '/test/piDurable/nativeManualChapterIntake.test.ts',
-  '/test/piDurable/mentionSourceIntegration.test.ts',
-  '/test/piDurable/ordinaryChapterLanding.test.ts',
-  '/test/piDurable/nativeNormalAuthorReplan.test.ts',
-  '/test/piDurable/d3ChainNativeLoop.test.ts',
-  '/test/researchArchiveNativeReuse.test.ts',
-  '/test/piDurable/groundedBeatOccurrences.test.ts',
-  '/test/nativeSettingDocumentAuthorProcess.test.ts',
-  '/test/nativeGenericAuthorLifecycleProcess.test.ts',
-  '/test/nativeAuthorProfileLifecycleProcess.test.ts',
-  '/test/nativeAuthorProfileAutoProcess.test.ts',
   '/test/browserRuntime.test.ts',
   '/test/retrievalScale.test.ts',
   '/test/worldStateScale.test.ts',
@@ -164,24 +142,14 @@ class CriticalPathSequencer extends BaseSequencer {
 //   isomorphic-git、child_process、重型原生库、NTFS symlink 套件、跨 realm Error 套件、
 //   真实 HTTP 服务及所有未来新增测试文件；走 `threads` 池（08-29 R3 保留）+ `./test/setup.ts`
 //   （单次 ABI 探针 + 按需懒 GC）。
-// - `vm-fast`：46 份实测 <1.5s 且 100% 兼容 vmThreads 的轻 fs 套件，走 `vmThreads` (`512MiB`) 免 setup。
-// - `unit`：58 份纯内存无直写 fs 与安全表面快单测（`pnpm run test:fast`），走 `vmThreads` (`512MiB`) 免 setup。
+// - `vm-fast`：41 份实测 <1.5s 且 100% 兼容 vmThreads 的轻 fs 套件，走 `vmThreads` (`512MiB`) 免 setup。
+// - `unit`：53 份纯内存无直写 fs 与安全表面快单测（`pnpm run test:fast`），走 `vmThreads` (`512MiB`) 免 setup。
 const HEAVY_TESTS = [
   'test/retrievalScale.test.ts',
   'test/worldStateScale.test.ts',
-  'test/nativeAuthorProfileLifecycleProcess.test.ts',
-  'test/nativeAuthorProfileAutoProcess.test.ts',
-  'test/nativeGenericAuthorLifecycleProcess.test.ts',
-  'test/nativeSettingDocumentAuthorProcess.test.ts',
   'test/piDurable/freshProcess.test.ts',
   'test/piDurable/freshProcessChild.test.ts',
-  'test/piDurable/nativeChapterBudget.test.ts',
   'test/browserRuntime.test.ts',
-  'test/piDurable/nativeManualChapterIntake.test.ts',
-  'test/piDurable/mentionSourceIntegration.test.ts',
-  'test/researchArchiveNativeReuse.test.ts',
-  'test/piDurable/nativeManualLedger.test.ts',
-  'test/piDurable/groundedBeatOccurrences.test.ts',
 ];
 
 const isHeavyLane = process.env.CLOSURE_TEST_LANE === 'heavy';
@@ -233,7 +201,7 @@ export default defineConfig({
               name: 'heavy',
               environment: 'node',
               pool: 'threads',
-              setupFiles: ['./test/setup.ts'],
+              setupFiles: ['./test/setupPorts.ts', './test/setup.ts'],
               include: HEAVY_TESTS,
             },
           },
@@ -246,7 +214,7 @@ export default defineConfig({
               environment: 'node',
               pool: 'threads',
               // 08-29 vitest 4 迁移专项 S1：每测试文件收尾按需显式关 main/db 单例句柄 + 懒 GC（详 test/setup.ts）。
-              setupFiles: ['./test/setup.ts'],
+              setupFiles: ['./test/setupPorts.ts', './test/setup.ts'],
               sequence: { groupOrder: 0 },
               include: ['test/**/*.test.ts'],
               exclude: [...UNIT_TESTS, ...VM_FAST_TESTS, ...defaultHeavyExclude],
@@ -259,7 +227,7 @@ export default defineConfig({
               environment: 'node',
               pool: 'vmThreads',
               vmMemoryLimit: '512MiB',
-              setupFiles: [],
+              setupFiles: ['./test/setupPorts.ts'],
               sequence: { groupOrder: 1 },
               include: VM_FAST_TESTS,
             },
@@ -271,7 +239,7 @@ export default defineConfig({
               environment: 'node',
               pool: 'vmThreads',
               vmMemoryLimit: '512MiB',
-              setupFiles: [],
+              setupFiles: ['./test/setupPorts.ts'],
               sequence: { groupOrder: 2 },
               include: UNIT_TESTS,
             },

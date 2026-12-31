@@ -4,7 +4,7 @@ import path from 'node:path';
 import type Database from 'better-sqlite3';
 import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
 import { openManagedSqliteDatabase } from './index';
-import { resolveAuthoritativeProjectId } from './projectDatabase';
+import { resolveAuthoritativeProjectId, resolveProjectSqlitePath } from './projectDatabase';
 import { SHOWCASE_SANDBOX_PROJECT_ID } from './projectRepository';
 
 export const RESEARCH_V1_MIGRATION_MARKER = 'research-v1-to-inquiry-v1';
@@ -433,12 +433,8 @@ async function runMigrationLocked(
     const convertedRunIds: string[] = [];
     if (legacyActivities.length > 0) {
       initializeInquirySchema(resolvedProjectDir);
-      const inquiryDbPath = path.join(
-        resolvedProjectDir,
-        WORKSPACE_DIRECTORY_NAME,
-        'inquiry',
-        'inquiry.sqlite',
-      );
+      const inquiryDbPath = resolveProjectSqlitePath(resolvedProjectDir);
+      mkdirSync(path.dirname(inquiryDbPath), { recursive: true });
       inquiryDb = openManagedSqliteDatabase(inquiryDbPath, {
         synchronous: 'NORMAL',
         trackForShutdown: false,

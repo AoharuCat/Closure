@@ -1,4 +1,4 @@
-import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -20,7 +20,9 @@ const state = vi.hoisted(() => ({
 
 vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (importOriginal) => {
   const actual =
-    await importOriginal<typeof import('@closure/pi-runtime-host/runtime/modelGateway/modelResolution')>();
+    await importOriginal<
+      typeof import('@closure/pi-runtime-host/runtime/modelGateway/modelResolution')
+    >();
   return {
     ...actual,
     resolveModel: (ref: ModelRef): ResolvedModel => {
@@ -29,14 +31,6 @@ vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (
         throw new actual.ModelResolutionError(`unscripted model ${ref.keyId}:${ref.modelId}`);
       return resolved;
     },
-  };
-});
-
-vi.mock('@closure/shell-core/net/systemFetch', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@closure/shell-core/net/systemFetch')>();
-  return {
-    ...actual,
-    systemFetch: (input: unknown, init?: unknown) => state.fetch(input, init),
   };
 });
 
@@ -55,6 +49,7 @@ import {
 import { nativeDialoguePorts } from '../main/runtime/piDurable/dialogueHostRegistry';
 import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
 import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
+import { registerHostElectronNetApis } from '@closure/shell-core/core/hostNetPort';
 import { setGenerationUsageSink } from '@closure/model-protocols';
 
 const root = mkdtempSync(join(tmpdir(), 'google-native-model-gate-'));
@@ -183,6 +178,14 @@ const developerModelIds = [
   'gemini-4-carbon-flash',
 ];
 
+beforeAll(() => {
+  registerHostElectronNetApis({
+    net: {
+      fetch: (input, init) => state.fetch(input, init) as Promise<Response>,
+    },
+  });
+});
+
 afterEach(async () => {
   state.fetch.mockReset();
   state.resolved.clear();
@@ -191,6 +194,7 @@ afterEach(async () => {
 });
 
 afterAll(() => {
+  registerHostElectronNetApis(null);
   _setModelConfigDirForTest(null);
   revokePath(root);
   rmSync(root, { recursive: true, force: true });

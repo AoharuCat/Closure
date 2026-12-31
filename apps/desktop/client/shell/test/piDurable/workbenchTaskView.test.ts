@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 vi.mock('@closure/storage-engine/db', () => ({
   closeDb: () => undefined,
+  isDbOpen: () => false,
   getDb: () => {
     throw new Error('pure projection must not open machine DB');
   },

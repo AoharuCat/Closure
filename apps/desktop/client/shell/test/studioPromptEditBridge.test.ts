@@ -33,7 +33,12 @@ import { listRegisteredTools } from '../main/ipc/toolExecution';
 import { workbenchEffectTargets } from '@closure/shell-core/core/workbenchEffects';
 import { getIpcChannelPolicy } from '../../../../../packages/shared-contracts/src/ipc/channelRegistry';
 
-vi.mock('@closure/storage-engine/db', () => ({ closeDb: vi.fn(), getDb: vi.fn() }));
+vi.mock('@closure/storage-engine/db', () => ({
+  closeDb: vi.fn(),
+  getDb: vi.fn(),
+  isDbOpen: () => false,
+  registerManagedDbCloser: vi.fn(),
+}));
 vi.mock('electron', () => ({
   BrowserWindow: { getAllWindows: vi.fn(() => []) },
   app: { getPath: vi.fn(() => 'C:/tmp/closure-test-userdata'), isPackaged: false },
@@ -106,11 +111,9 @@ function makeCtx(
 
 describe('Visual Studio live draft mirror & studio_prompt_edit bridge', () => {
   const tempDirs: string[] = [];
-
   beforeEach(() => {
     registerBuiltinTools();
   });
-
   afterEach(() => {
     for (const dir of tempDirs.splice(0)) {
       revokePath(dir);
@@ -135,21 +138,17 @@ describe('Visual Studio live draft mirror & studio_prompt_edit bridge', () => {
       mainFrameOnly: true,
       transport: 'event',
     });
-
     expect(listRegisteredTools()).toContain(STUDIO_PROMPT_EDIT_TOOL_ID);
     expect(workbenchEffectTargets(STUDIO_PROMPT_EDIT_TOOL_ID, { action: 'patch' })).toEqual([
       { domain: 'derived', id: 'visual-studio:live-draft' },
     ]);
-
     const tool = registry.getPublic(STUDIO_PROMPT_EDIT_TOOL_ID);
     expect(tool).toBeDefined();
     expect(getToolDisclosureThreshold(STUDIO_PROMPT_EDIT_TOOL_ID)).toBe(1);
     expect(classifyDisclosureDomain(STUDIO_PROMPT_EDIT_TOOL_ID)).toBe('visual_media');
-
     const jsonSchema = toolInputJsonSchema(tool!.parameters);
     expect(jsonSchema.type).toBe('object');
     expect(jsonSchema.allOf).toBeUndefined();
-
     const catalog = listDeferredDomainCatalog(registry.all(), { domain: 'visual_media' });
     expect(catalog.some((entry) => entry.id === STUDIO_PROMPT_EDIT_TOOL_ID)).toBe(true);
 

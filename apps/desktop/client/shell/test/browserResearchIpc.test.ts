@@ -14,7 +14,8 @@ vi.mock('electron', () => ({
       state.handlers.set(id, handler),
   },
 }));
-vi.mock('../main/ipc/projectIpc', () => ({
+vi.mock('@closure/shell-core/core/watchedProjectRegistry', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@closure/shell-core/core/watchedProjectRegistry')>()),
   getSenderWatchedProjectDir: () => state.project,
   getSenderWatchedProjectAssociation: () => state.association,
 }));

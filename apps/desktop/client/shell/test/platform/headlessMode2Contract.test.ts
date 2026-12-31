@@ -258,6 +258,7 @@ describe('BS Mode 2 HeadlessPlatformAdapter & Cross-Host Core Ports Contract', (
       setProgressBar: vi.fn(),
       webContents: {
         isDestroyed: () => false,
+        mainFrame: { isDestroyed: () => false },
         send: (channel: string, ...args: unknown[]) => sentToRenderer.push({ channel, args }),
       },
     } as unknown as Electron.BrowserWindow;

@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { rmBestEffort } from './rmBestEffort';
 
 // This adapter has no registry DB consumer; retain the shared teardown without opening a DB.
-vi.mock('@closure/storage-engine/db', () => ({ closeDb: () => undefined }));
+vi.mock('@closure/storage-engine/db', () => ({ closeDb: () => undefined, isDbOpen: () => false }));
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -30,14 +30,17 @@ describe('bundled production ChatGPT OAuth admission', () => {
         configFile = join(tempRoot, 'electron.vite.config.mjs');
         bundleFile = join(outDir, 'piOAuth.cjs');
         const electronViteUrl = pathToFileURL(requireFromTest.resolve('electron-vite')).href;
-        const entryPath = resolve(process.cwd(), 'main/auth/chatgpt/piOAuth.ts');
+        const entryPath = resolve(
+          process.cwd(),
+          '../../../../packages/pi-runtime-host/src/auth/chatgpt/piOAuth.ts',
+        );
         writeFileSync(
           configFile,
           [
             `import { defineConfig, externalizeDepsPlugin } from ${JSON.stringify(electronViteUrl)};`,
             `export default defineConfig({`,
             `  main: {`,
-            `    plugins: [externalizeDepsPlugin({ exclude: ['@earendil-works/pi-ai', '@closure/shared-contracts', 'zod'] })],`,
+            `    plugins: [externalizeDepsPlugin({ exclude: ['@earendil-works/pi-ai', '@closure/shared-contracts', '@closure/shell-core', '@closure/model-protocols', '@closure/pi-runtime-host', '@closure/storage-engine', 'zod'] })],`,
             `    build: { outDir: ${JSON.stringify(outDir)}, lib: { entry: ${JSON.stringify(entryPath)}, formats: ['cjs'], fileName: () => 'piOAuth.cjs' } },`,
             `  },`,
             `});`,
@@ -75,7 +78,8 @@ describe('bundled production ChatGPT OAuth admission', () => {
       vi.stubGlobal('fetch', fetcher);
       const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
       // Native require loads the emitted CJS, not Vitest's transformed production source.
-      const bundled: typeof import('@closure/pi-runtime-host/auth/chatgpt/piOAuth') = requireFromTest(bundleFile);
+      const bundled: typeof import('@closure/pi-runtime-host/auth/chatgpt/piOAuth') =
+        requireFromTest(bundleFile);
       const driver = bundled.createPiChatGPTOAuthDriver({ fetch: fetcher, openExternal });
       await expect(
         driver.login({

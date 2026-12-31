@@ -59,14 +59,12 @@ type GlobalMaterialAuthorNative = Pick<
   | 'adoptGlobalMaterialOwner'
   | 'readGlobalMaterialOwnerBinding'
 >;
-
 type GlobalMaterialLegacyReaders = Pick<
   typeof import('./globalMaterialLegacyState'),
   | 'assertNoGlobalMaterialJournal'
   | 'globalMaterialLegacyStatus'
   | 'readGlobalMaterialLegacySnapshot'
 >;
-
 type GlobalMaterialInitializationNative = GlobalMaterialAuthorNative &
   Pick<
     typeof import('../runtime/piDurable/globalMaterialOwner'),
@@ -74,7 +72,6 @@ type GlobalMaterialInitializationNative = GlobalMaterialAuthorNative &
     | 'initializeGlobalMaterialOwnerForAuthor'
     | 'openGlobalMaterialOwner'
   >;
-
 async function validateOrClose(
   owner: GlobalMaterialOwnerRuntime,
   validate: () => void,
@@ -136,7 +133,6 @@ function noLinks(value: string): void {
     current = parent;
   }
 }
-
 function present(value: string): boolean {
   try {
     lstatSync(value);
@@ -146,13 +142,11 @@ function present(value: string): boolean {
     return false;
   }
 }
-
 function identity(info: BigIntStats): string {
   if (info.ino <= 0n || info.birthtimeNs <= 0n)
     throw new Error('global-material-startup-physical-identity-unavailable');
   return `${info.dev}:${info.ino}:${info.birthtimeNs}`;
 }
-
 function witness(value: string, directory: boolean): string {
   noLinks(value);
   const info = lstatSync(value, { bigint: true });
@@ -160,12 +154,10 @@ function witness(value: string, directory: boolean): string {
     throw new Error('global-material-startup-physical-kind-mismatch');
   return `${path.normalize(realpathSync.native(value))}:${identity(info)}`;
 }
-
 function assertWitness(value: string, directory: boolean, expected: string): void {
   if (witness(value, directory) !== expected)
     throw new Error('global-material-startup-physical-drift');
 }
-
 /** Retain ordinary directory creation/existing ancestry before any async open. */
 function captureOrdinaryDirectory(value: string): () => void {
   const chain: string[] = [];
@@ -177,14 +169,17 @@ function captureOrdinaryDirectory(value: string): () => void {
   }
   const retained = chain.map((directory) => {
     noLinks(directory);
-    if (!present(directory)) mkdirSync(directory, { mode: 0o700 });
+    try {
+      if (!present(directory)) mkdirSync(directory, { mode: 0o700 });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+    }
     return { directory, expected: witness(directory, true) };
   });
   return () => {
     for (const { directory, expected } of retained) assertWitness(directory, true, expected);
   };
 }
-
 /** Project missing suffixes from the nearest real ancestor, including 8.3 aliases. */
 function projectedCanonical(value: string): string {
   let current = path.resolve(value);
@@ -207,7 +202,6 @@ function projectedCanonical(value: string): string {
     }
   }
 }
-
 function assertSeparate(namespace: string, userDataRoot: string): void {
   const left = projectedCanonical(namespace),
     right = projectedCanonical(userDataRoot);
@@ -340,6 +334,9 @@ export function captureGlobalMaterialStartup(
       : captureOrdinaryDirectory(userDataRoot);
   let assertCreationCurrent: (() => void) | undefined;
   if (!present(hint)) {
+    const parent = path.dirname(namespace);
+    const assertParent = parent !== namespace ? captureOrdinaryDirectory(parent) : undefined;
+    noLinks(namespace);
     let created = false;
     try {
       mkdirSync(namespace, { mode: 0o700 });
@@ -348,10 +345,9 @@ export function captureGlobalMaterialStartup(
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
     }
     if (created) {
+      assertParent?.();
       const namespaceWitness = witness(namespace, true);
       assertSeparate(namespace, userDataRoot);
-      // Reserve before enrollment, retaining uncertainty even if a later mkdir,
-      // registry initialization or native factory operation fails.
       const hintWitness = persistExpectation(userDataRoot, hint, namespace);
       noLinks(registryStateRoot);
       assertWitness(namespace, true, namespaceWitness);
@@ -370,6 +366,7 @@ export function captureGlobalMaterialStartup(
       const materialsWitness = witness(roots.materialsRoot, true);
       const userDataWitness = witness(userDataRoot, true);
       assertCreationCurrent = () => {
+        assertParent?.();
         assertSeparate(namespace, userDataRoot);
         assertWitness(namespace, true, namespaceWitness);
         assertWitness(registryStateRoot, true, registryWitness);
@@ -795,12 +792,15 @@ export function initializeAndBindGlobalMaterialLibrary(
   const assertCurrent = captureScopedAuthor(event, assertScopeCurrent);
   const pending =
     mode === 'recover'
-      ? startup.recoverGlobalLibrary
-        ? startup.recoverGlobalLibrary(event, native, assertScopeCurrent, readers)
-        : Promise.reject(new Error('global-material-recovery-unavailable'))
-      : startup.initializeGlobalLibrary
-        ? startup.initializeGlobalLibrary(event, snapshotKey, native, assertScopeCurrent, readers)
-        : Promise.reject(new Error('global-material-legacy-not-initializable'));
+      ? (startup.recoverGlobalLibrary?.(event, native, assertScopeCurrent, readers) ??
+        Promise.reject(new Error('global-material-recovery-unavailable')))
+      : (startup.initializeGlobalLibrary?.(
+          event,
+          snapshotKey,
+          native,
+          assertScopeCurrent,
+          readers,
+        ) ?? Promise.reject(new Error('global-material-legacy-not-initializable')));
   return bindAuthorOwner(pending, event, bind, assertCurrent).then((check) => check());
 }
 
@@ -811,8 +811,11 @@ function bindAuthorOwner(
   assertAuthorCurrent: () => void,
 ): Promise<() => void> {
   return opening.then(async (owner) => {
-    assertAuthorCurrent();
-    owner.captureAuthorizationForMainFrame(event).assertCurrent();
+    const assertAuth = () => {
+      assertAuthorCurrent();
+      owner.captureAuthorizationForMainFrame(event).assertCurrent();
+    };
+    assertAuth();
     try {
       bind(owner);
     } catch (error) {
@@ -822,10 +825,7 @@ function bindAuthorOwner(
         'global material author binding and close failed',
       );
     }
-    return () => {
-      assertAuthorCurrent();
-      owner.captureAuthorizationForMainFrame(event).assertCurrent();
-    };
+    return assertAuth;
   });
 }
 

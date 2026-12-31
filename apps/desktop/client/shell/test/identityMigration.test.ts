@@ -316,7 +316,9 @@ it('restores an interrupted stage on restart and publishes once using the same r
   assertOpaqueBytes(path.join(dir, container, 'stage'));
   vi.restoreAllMocks();
   const node = process.env.IDENTITY_MIGRATION_NODE || process.execPath;
-  const module = pathToFileURL(path.resolve('main/fs/identityMigration.ts')).href;
+  const module = pathToFileURL(
+    path.resolve('../../../../packages/storage-engine/src/fs/identityMigration.ts'),
+  ).href;
   const loader = pathToFileURL(path.resolve('../../agent/node_modules/tsx/dist/loader.mjs')).href;
   const code = `
     import { createRequire } from 'node:module';

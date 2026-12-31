@@ -16,7 +16,11 @@ vi.mock('electron', () => ({
     decryptString: (bytes: Buffer) => bytes.toString().slice(10),
   },
 }));
-vi.mock('@closure/storage-engine/db', () => ({ getDb: vi.fn(), closeDb: vi.fn() }));
+vi.mock('@closure/storage-engine/db', () => ({
+  getDb: vi.fn(),
+  closeDb: vi.fn(),
+  isDbOpen: () => false,
+}));
 vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: vi.fn(), info: vi.fn(), error: vi.fn() }),
 }));
@@ -79,7 +83,7 @@ describe('Main rerank assignment sidecar', () => {
       rerankBackend: 'local',
       rerankModel: remoteRef,
     });
-    const view = handler('config:load-model')();
+    const view = await handler('config:load-model')();
     expect(view).toMatchObject({ rerankBackend: 'local', rerankModel: remoteRef });
     await handler('config:save-model')({}, { ...view, keys: [] });
     expect(captureRerankAssignmentFromDisk()).toEqual({ backend: 'local', modelRef: remoteRef });

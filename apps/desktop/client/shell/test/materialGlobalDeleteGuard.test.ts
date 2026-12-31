@@ -374,10 +374,9 @@ describe('packaged cold global delete boundary', () => {
     );
     if (!registered.materialId) throw new Error('project fixture missing');
     expect(() => assertSafePath(outside)).toThrow('Path outside allowed scope');
-    expect(await deleteThroughIpc(registered.materialId)).toEqual({
-      ok: false,
-      error: 'not-found',
-    });
+    await expect(deleteThroughIpc(registered.materialId)).rejects.toThrow(
+      /cross-project access denied/,
+    );
     expect(readFileSync(source, 'utf8')).toBe(TEXT);
     expect(materialIndexer.getMaterialRow(registered.materialId)).not.toBeNull();
   });

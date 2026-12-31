@@ -1,13 +1,5 @@
 /**
- * Default-wiring boundary tests (root integration repair, 2026-10-19/20).
- *
- * These exercise the REAL production composition — real netFetch (manual
- * redirect loop, per-hop guard), real searchBoostHttp bounded read, real
- * service pipeline — over a MOCKED Electron research Session (fetch spy,
- * cookies, resolveProxy). Fake timers drive deadlines. This is NOT real-App/
- * live coverage: the Electron session is a fixture; what it proves is that
- * the default composition (not an injected httpGet honoring its own contract)
- * actually enforces the boundary.
+ * Default-wiring boundary tests: real netFetch + searchBoostHttp + service pipeline over a mocked Electron Session.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -73,10 +65,13 @@ vi.mock('electron', () => ({
 // context binds the session identity, not just the resolveProxy route.
 vi.mock('../main/research/researchSession', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../main/research/researchSession')>();
+  const { registerResearchSessionProvider } = await import('@closure/shell-core/core/hostNetPort');
+  const getResearchSession = (): Electron.Session =>
+    researchSessionOverride.session ?? actual.getResearchSession();
+  registerResearchSessionProvider(getResearchSession);
   return {
     ...actual,
-    getResearchSession: (): Electron.Session =>
-      researchSessionOverride.session ?? actual.getResearchSession(),
+    getResearchSession,
   };
 });
 
@@ -823,12 +818,10 @@ describe('transport failure classification + retry/relay policy', () => {
     (tlsCause as Error & { code?: string }).code = 'ERR_TLS_CERT_AUTHORITY_INVALID';
     const tlsWrapped = new ResearchNetworkError('network', '网络请求失败：x', { cause: tlsCause });
     expect(classifyNetworkFailure(tlsWrapped)).toBe('tls');
-
     const expired = new ResearchNetworkError('network', 'x', {
       cause: new Error('certificate has expired'),
     });
     expect(classifyNetworkFailure(expired)).toBe('tls');
-
     const reset = new ResearchNetworkError('network', 'x', {
       cause: (() => {
         const e = new Error('read ECONNRESET');
@@ -837,7 +830,6 @@ describe('transport failure classification + retry/relay policy', () => {
       })(),
     });
     expect(classifyNetworkFailure(reset)).toBe('transient');
-
     const mystery = new ResearchNetworkError('network', 'x', { cause: new Error('something odd') });
     expect(classifyNetworkFailure(mystery)).toBe('unknown');
   });
@@ -1044,7 +1036,10 @@ describe('reader/origin privacy gating — verified literals', () => {
     // The same corruption class hit regex literals in sibling files too —
     // scan every repair-touched research module, not just the service.
     for (const file of ['searchBoostPageService.ts', 'searchBoostTransport.ts', 'netFetch.ts']) {
-      const src = fs.readFileSync(path.join(__dirname, '../main/research/', file), 'latin1');
+      const src = fs.readFileSync(
+        path.join(__dirname, '../../../../../packages/media-research/src/research/', file),
+        'latin1',
+      );
       expect(c0.test(src), file).toBe(false);
     }
   });

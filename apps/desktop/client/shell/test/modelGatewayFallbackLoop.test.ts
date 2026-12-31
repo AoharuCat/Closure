@@ -681,8 +681,8 @@ describe('gateway fallback loop (09-12 子2 W3) — non-streaming', () => {
         fallbacks: [{ ref: { keyId: 'key_b', modelId: 'gpt-4o-mini' } }],
       });
 
-      // A 的 600s 顶到点 → timeout（可回退类）→ 环推进 B。
-      await vi.advanceTimersByTimeAsync(601_000);
+      // A 的 standard backgroundTotalCeilingMs (1200s) 顶到点 → timeout（可回退类）→ 环推进 B。
+      await vi.advanceTimersByTimeAsync(1_201_000);
       const result = await generating;
       expect(result.text).toBe('from B');
       expect(result.fallbackTrace).toEqual([

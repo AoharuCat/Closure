@@ -11,8 +11,8 @@ import {
   type TextGenerationResponse,
 } from '@closure/shared-contracts';
 
-vi.mock('../main/ipc/modelGatewayIpc', async (original) => {
-  const actual = await original<typeof import('../main/ipc/modelGatewayIpc')>();
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (original) => {
+  const { mirrorModelMock } = await import('./piDurable/fixtures/mockModelPort');
   const config = {
     keys: [
       {
@@ -32,17 +32,49 @@ vi.mock('../main/ipc/modelGatewayIpc', async (original) => {
       },
     ],
   };
-  return {
-    ...actual,
-    resolveModel: (ref: Parameters<typeof actual.resolveModel>[0]) =>
-      actual.resolveModel(ref, config),
-    handleGenerateText: async () => {
-      throw new Error('unowned transport forbidden');
-    },
-    handleGenerateTextStream: async () => {
-      throw new Error('unowned transport forbidden');
-    },
+  return mirrorModelMock(original, async (imp) => {
+    const actual =
+      await imp<typeof import('@closure/pi-runtime-host/runtime/modelGateway/modelResolution')>();
+    return {
+      resolveModel: (ref: Parameters<typeof actual.resolveModel>[0]) =>
+        actual.resolveModel(ref, config),
+    };
+  });
+});
+vi.mock('../main/ipc/modelGatewayIpc', async (original) => {
+  const { mirrorModelMock } = await import('./piDurable/fixtures/mockModelPort');
+  const config = {
+    keys: [
+      {
+        id: 'durable-chapter-fixture',
+        name: 'Owned responder',
+        protocol: 'openai-compatible' as const,
+        baseUrl: 'https://durable-chapter.invalid/v1',
+        apiKey: 'synthetic-only',
+        models: [
+          {
+            id: 'bounded-chapter',
+            alias: 'Owned chapter',
+            capability: 'text' as const,
+            enabled: true,
+          },
+        ],
+      },
+    ],
   };
+  return mirrorModelMock(original, async (imp) => {
+    const actual = await imp<typeof import('../main/ipc/modelGatewayIpc')>();
+    return {
+      resolveModel: (ref: Parameters<typeof actual.resolveModel>[0]) =>
+        actual.resolveModel(ref, config),
+      handleGenerateText: async () => {
+        throw new Error('unowned transport forbidden');
+      },
+      handleGenerateTextStream: async () => {
+        throw new Error('unowned transport forbidden');
+      },
+    };
+  });
 });
 vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({

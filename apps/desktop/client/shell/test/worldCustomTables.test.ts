@@ -45,11 +45,14 @@ vi.mock('electron', () => ({
   dialog: { showOpenDialog: async () => ({ canceled: true, filePaths: [] }) },
 }));
 
-vi.mock('../main/ipc/modelGatewayIpc', () => ({
-  resolveEmbeddingModel: () => null,
-  resolveRerankModel: () => null,
-  resolveSummaryModel: () => null,
-}));
+vi.mock('../main/ipc/modelGatewayIpc', async (importOriginal) => {
+  const { mirrorModelMock } = await import('./piDurable/fixtures/mockModelPort');
+  return mirrorModelMock(importOriginal, () => ({
+    resolveEmbeddingModel: () => null,
+    resolveRerankModel: () => null,
+    resolveSummaryModel: () => null,
+  }));
+});
 
 import { allowPath } from '@closure/shell-core/core/pathGuard';
 import { closeDb, getDb } from '@closure/storage-engine/db';
@@ -179,11 +182,9 @@ describe('Batch 2B: World Custom System Tables & M6 Amendment Overlay', () => {
     fixture.home = tempRoot;
     fixture.ipcHandlers.clear();
     fixture.sentEvents.length = 0;
-
     mkdirSync(path.join(tempRoot, '.closure', 'data'), { recursive: true });
     projectDir = path.join(tempRoot, 'novel-proj');
     mkdirSync(path.join(projectDir, 'chapters'), { recursive: true });
-
     const doc = createEmptyProjectDocument('CustomTablesFixture', 'novel');
     allowPath(projectDir);
     saveProject(projectDir, doc);
@@ -196,7 +197,6 @@ describe('Batch 2B: World Custom System Tables & M6 Amendment Overlay', () => {
     projectId = getProject(path.resolve(projectDir))!.projectId;
     getDb();
   });
-
   afterEach(() => {
     closeDb();
     resetSqliteVecState();
@@ -206,7 +206,6 @@ describe('Batch 2B: World Custom System Tables & M6 Amendment Overlay', () => {
       // Windows temp cleanup best-effort
     }
   });
-
   afterAll(() => {
     fixture.home = '';
   });

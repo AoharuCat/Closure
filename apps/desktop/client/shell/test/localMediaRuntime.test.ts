@@ -44,7 +44,9 @@ beforeEach(() => {
     assertCurrent: () => {},
     executables: {
       node: process.execPath,
-      worker: path.resolve('main/research/media/mediaWorker.mjs'),
+      worker: path.resolve(
+        '../../../../packages/media-research/src/research/media/mediaWorker.mjs',
+      ),
       ffmpeg,
       ffprobe,
     },
@@ -245,7 +247,7 @@ describe('authorized local media producer, real FFmpeg/ffprobe and public dsh', 
       limits,
     );
     expect(result.overview?.timestampBasis).toBe('approximate');
-    expect(result.overview?.provenance).toMatchObject({ packageVersion: '0.8.3' });
+    expect(result.overview?.provenance).toMatchObject({ packageVersion: '0.10.2' });
     expect(existsSync(path.join(root, result.overview!.imagePath))).toBe(true);
     expect(result.frames).toEqual([]);
   }, 120_000);

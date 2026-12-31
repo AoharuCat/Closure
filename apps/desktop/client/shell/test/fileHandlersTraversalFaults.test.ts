@@ -1,4 +1,5 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { rmBestEffort } from './rmBestEffort';
@@ -70,6 +71,32 @@ const AUTHOR_SCOPE = nativeReadContextSchema.parse({
   contextSha256: 'a'.repeat(64),
 });
 
+function denyDirRead(dirPath: string): () => void {
+  if (process.platform === 'win32') {
+    const csv = execFileSync('whoami', ['/user', '/fo', 'csv', '/nh'], {
+      encoding: 'utf8',
+      windowsHide: true,
+    });
+    const match = csv.match(/"(S-\d-[\d-]+)"/);
+    if (!match) throw new Error(`unable to resolve Windows user SID from whoami: ${csv}`);
+    const sid = `*${match[1]}`;
+    execFileSync('icacls', [dirPath, '/deny', `${sid}:(RD)`], {
+      stdio: 'pipe',
+      windowsHide: true,
+    });
+    return () => {
+      execFileSync('icacls', [dirPath, '/remove:d', sid], {
+        stdio: 'pipe',
+        windowsHide: true,
+      });
+    };
+  }
+  chmodSync(dirPath, 0o000);
+  return () => {
+    chmodSync(dirPath, 0o755);
+  };
+}
+
 function ctx() {
   return {
     params: {} as Record<string, unknown>,
@@ -108,9 +135,15 @@ describe('遍历面 readdir 失败：list / search 两侧一致跳过（CR-5）'
   });
 
   it('search：同一目录读不动 = 跳过（与 list 侧同款）+ skipped 计数', async () => {
-    unreadableDirs.add(path.join(TMP, 'sub'));
-
-    const res = await searchHandler({ ...ctx(), params: { query: 'needle' } });
+    // searchHandler delegates strictly to Rust @closure/native-core (no JS readdir fallback),
+    // so exercise real OS directory read denial rather than JS node:fs mocking.
+    const restore = denyDirRead(path.join(TMP, 'sub'));
+    let res: Awaited<ReturnType<typeof searchHandler>>;
+    try {
+      res = await searchHandler({ ...ctx(), params: { query: 'needle' } });
+    } finally {
+      restore();
+    }
 
     expect(res.output.replace(/\\/g, '/')).toContain('top.md');
     expect(res.output).not.toContain('inside');

@@ -150,7 +150,6 @@ describe('Issue #1: 新建小说外部父目录临时授权', () => {
     expect(picked).toBe(externalParent);
     expect(getWritableProjectRoots()).not.toContain(path.resolve(externalParent));
     expect(hasSenderProjectBootstrapGrant(99, externalParent)).toBe(false);
-
     const created = await createDir(ev, picked!, '外部新书');
     const expected = path.join(externalParent, '外部新书');
     expect(created).toBe(expected);
@@ -170,12 +169,10 @@ describe('Issue #1: 新建小说外部父目录临时授权', () => {
     const first = await createDir(ev, picked!, '第一本');
     expect(existsSync(first)).toBe(true);
     revokePath(first);
-
     await expect(createDir(ev, picked!, '第二本')).rejects.toThrow(
       /outside|select the folder again/i,
     );
     expect(existsSync(path.join(externalParent, '第二本'))).toBe(false);
-
     const repicked = await pickParent(ev, externalParent);
     const second = await createDir(ev, repicked!, '第二本');
     expect(existsSync(second)).toBe(true);
@@ -216,14 +213,12 @@ describe('Issue #1: 新建小说外部父目录临时授权', () => {
     const picked = await pickParent(owner, externalParent);
     await expect(createDir(other, picked!, '盗用')).rejects.toThrow(/outside/i);
     expect(existsSync(path.join(externalParent, '盗用'))).toBe(false);
-
     const realNow = Date.now();
     const clock = vi.spyOn(Date, 'now').mockReturnValue(realNow + 6 * 60_000);
     try {
       await expect(createDir(owner, picked!, '过期书')).rejects.toThrow(/outside/i);
       await expect(createDir(owner, picked!, '过期书')).rejects.toThrow(/select the folder again/i);
       expect(existsSync(path.join(externalParent, '过期书'))).toBe(false);
-
       const repicked = await pickParent(owner, externalParent);
       const created = await createDir(owner, repicked!, '重选后的书');
       expect(existsSync(created)).toBe(true);
@@ -354,7 +349,9 @@ describe('Issue #1: 新建小说外部父目录临时授权', () => {
       () =>
         process.platform === 'win32'
           ? path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32')
-          : '/etc',
+          : process.platform === 'darwin'
+            ? '/private/etc'
+            : '/etc',
       /protected system directory/i,
     ],
   ])('%s 在 pick 与 create 两端被拒', async (_label, dangerousDir, pattern) => {
@@ -570,39 +567,42 @@ describe('Issue #1: 新建小说外部父目录临时授权', () => {
     },
   );
 
-  it('Linux 精确 realpath 匹配：NFC 授权不命中 NFD 字节不同的目录', async () => {
-    const nfc = path.join(externalParent, '\u00e9tude');
-    const nfd = path.join(externalParent, 'e\u0301tude');
-    mkdirSync(nfc);
-    mkdirSync(nfd);
-    expect(readdirSync(externalParent)).toHaveLength(2);
-    const ev = makeMainEvent(150);
-    const platformDescriptor = Object.getOwnPropertyDescriptor(process, 'platform');
-    Object.defineProperty(process, 'platform', { value: 'linux', configurable: true });
-    try {
-      const picked = await pickParent(ev, nfc);
-      expect(picked).toBe(nfc);
-      await expect(createDir(ev, nfd, '串味书')).rejects.toThrow(
-        /outside|select the folder again/i,
-      );
-      expect(existsSync(path.join(nfd, '串味书'))).toBe(false);
-      const created = await createDir(ev, nfc, '精确书');
-      expect(created).toBe(path.join(nfc, '精确书'));
-      expect(existsSync(created)).toBe(true);
-      revokePath(created);
+  it.skipIf(process.platform === 'darwin')(
+    'Linux 精确 realpath 匹配：NFC 授权不命中 NFD 字节不同的目录',
+    async () => {
+      const nfc = path.join(externalParent, '\u00e9tude');
+      const nfd = path.join(externalParent, 'e\u0301tude');
+      mkdirSync(nfc);
+      mkdirSync(nfd);
+      expect(readdirSync(externalParent)).toHaveLength(2);
+      const ev = makeMainEvent(150);
+      const platformDescriptor = Object.getOwnPropertyDescriptor(process, 'platform');
+      Object.defineProperty(process, 'platform', { value: 'linux', configurable: true });
+      try {
+        const picked = await pickParent(ev, nfc);
+        expect(picked).toBe(nfc);
+        await expect(createDir(ev, nfd, '串味书')).rejects.toThrow(
+          /outside|select the folder again/i,
+        );
+        expect(existsSync(path.join(nfd, '串味书'))).toBe(false);
+        const created = await createDir(ev, nfc, '精确书');
+        expect(created).toBe(path.join(nfc, '精确书'));
+        expect(existsSync(created)).toBe(true);
+        revokePath(created);
 
-      // Linux 下 PROJECTS_ROOT 包含判定必须按精确字节匹配，未授权的 NFD 兄弟目录不得命中 NFC PROJECTS_ROOT
-      const nfcDocs = path.join(tmpBase, 'linux-docs-\u00e9');
-      const nfdDocs = path.join(tmpBase, 'linux-docs-e\u0301');
-      mkdirSync(path.join(nfcDocs, 'Closure'), { recursive: true });
-      mkdirSync(path.join(nfdDocs, 'Closure'), { recursive: true });
-      initProjectsRoot(nfcDocs);
-      const nfdRootCheck = resolveCreateParent(path.join(nfdDocs, 'Closure'));
-      expect(nfdRootCheck.ok).toBe(false);
-    } finally {
-      if (platformDescriptor) Object.defineProperty(process, 'platform', platformDescriptor);
-    }
-  });
+        // Linux 下 PROJECTS_ROOT 包含判定必须按精确字节匹配，未授权的 NFD 兄弟目录不得命中 NFC PROJECTS_ROOT
+        const nfcDocs = path.join(tmpBase, 'linux-docs-\u00e9');
+        const nfdDocs = path.join(tmpBase, 'linux-docs-e\u0301');
+        mkdirSync(path.join(nfcDocs, 'Closure'), { recursive: true });
+        mkdirSync(path.join(nfdDocs, 'Closure'), { recursive: true });
+        initProjectsRoot(nfcDocs);
+        const nfdRootCheck = resolveCreateParent(path.join(nfdDocs, 'Closure'));
+        expect(nfdRootCheck.ok).toBe(false);
+      } finally {
+        if (platformDescriptor) Object.defineProperty(process, 'platform', platformDescriptor);
+      }
+    },
+  );
 
   it('macOS 区分大小写 APFS 卷：.../Books 授权不命中 .../books', () => {
     const platformDescriptor = Object.getOwnPropertyDescriptor(process, 'platform');

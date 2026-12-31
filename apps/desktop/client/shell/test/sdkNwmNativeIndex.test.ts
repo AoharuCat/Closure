@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
+import { readNativeChapterProjectDocumentWithSha } from '../main/runtime/nativeChapterSourceReceipt';
 import {
   nativeReadContextSchema,
   WORKSPACE_DIRECTORY_NAME,
@@ -54,8 +55,14 @@ import { resetSqliteVecState } from '@closure/storage-engine/db/sqliteVecLoader'
 import { allowPath } from '@closure/shell-core/core/pathGuard';
 import { captureSdkNwmProjectBasis } from '../main/graphRag/nativeAuthorityBasis';
 import { createRemoteEmbeddingProvider } from '@closure/pi-runtime-host/model/remoteEmbeddingProvider';
-import { createRecipe, describeEmbeddingRecipe } from '@closure/pi-runtime-host/model/localEmbedding/recipe';
-import type { EmbeddingInput, EmbeddingRequestContext } from '@closure/pi-runtime-host/model/localEmbedding/types';
+import {
+  createRecipe,
+  describeEmbeddingRecipe,
+} from '@closure/pi-runtime-host/model/localEmbedding/recipe';
+import type {
+  EmbeddingInput,
+  EmbeddingRequestContext,
+} from '@closure/pi-runtime-host/model/localEmbedding/types';
 import {
   openClosurePiDurableRuntime,
   type ClosurePiDurableRuntime,
@@ -317,9 +324,7 @@ describe('real native SDK index original and source provenance', () => {
         },
       });
       expect(original.entry.data.packet.source.sha256).toBe(
-        createHash('sha256')
-          .update(readFileSync(path.join(f.projectPath, 'project.yaml')))
-          .digest('hex'),
+        readNativeChapterProjectDocumentWithSha(f.projectPath).source.sha256,
       );
       expect(original.binding.authority).toMatchObject({
         actor: 'synthetic-author',

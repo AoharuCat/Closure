@@ -2,9 +2,10 @@ import { it, expect, vi } from 'vitest';
 import { build } from 'esbuild';
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
-import { mkdtemp, readFile, writeFile, mkdir, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile, mkdir } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { rmBestEffort } from './rmBestEffort';
 vi.mock('@closure/storage-engine/db', () => ({ closeDb: vi.fn() }));
 
 it('qualifies real Electron research Session single-hop redirects, cookies, binary and cancellation', async () => {
@@ -87,5 +88,5 @@ it('qualifies real Electron research Session single-hop redirects, cookies, bina
   expect(executionError).toBeUndefined();
   expect(report.passed).toBe(true);
   expect(report.checks).toHaveLength(11);
-  await rm(directory, { recursive: true, force: true });
+  rmBestEffort(directory);
 }, 45000);

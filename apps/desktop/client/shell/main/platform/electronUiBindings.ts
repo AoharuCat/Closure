@@ -83,13 +83,7 @@ const safeOpt = <V>(fn: () => V | undefined): V | undefined => {
   }
 };
 const errStr = (err: unknown): string => (err instanceof Error ? err.message : String(err));
-const safeBool = (fn: () => boolean): boolean => {
-  try {
-    return fn();
-  } catch {
-    return false;
-  }
-};
+const safeBool = (fn: () => boolean): boolean => safeOpt(fn) === true;
 
 /** Wraps an Electron `BrowserWindow` into the opaque zero-Electron `HostWindowHandle`. */
 export function wrapBrowserWindowAsHostHandle(win: electron.BrowserWindow): T.HostWindowHandle {
@@ -238,14 +232,7 @@ function createAppIntegrationPort(
   pmApi: Pick<typeof electron.powerMonitor, 'on' | 'removeListener'> | undefined,
   NotificationCtor: ElectronUiBindingsDeps['notificationCtor'],
 ): T.HostAppIntegrationPort {
-  const dock = (
-    appApi as unknown as {
-      dock?: {
-        setBadge?: (t: string) => void;
-        bounce?: (t?: 'critical' | 'informational') => number;
-      };
-    }
-  )?.dock;
+  const dock = (appApi as unknown as { dock?: Electron.Dock })?.dock;
 
   return {
     getAutoLaunchEnabled: () =>

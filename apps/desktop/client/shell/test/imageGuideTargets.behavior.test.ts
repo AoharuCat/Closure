@@ -3,7 +3,14 @@ const { readConfig, resolve } = vi.hoisted(() => ({ readConfig: vi.fn(), resolve
 vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: readConfig,
 }));
-vi.mock('../main/ipc/modelGatewayIpc', () => ({ resolveModel: resolve }));
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (importOriginal) => {
+  const { mirrorModelMock } = await import('./piDurable/fixtures/mockModelPort');
+  return mirrorModelMock(importOriginal, () => ({ resolveModel: resolve }));
+});
+vi.mock('../main/ipc/modelGatewayIpc', async (importOriginal) => {
+  const { mirrorModelMock } = await import('./piDurable/fixtures/mockModelPort');
+  return mirrorModelMock(importOriginal, () => ({ resolveModel: resolve }));
+});
 import {
   readImageOperationGuideTargets,
   prepareImageOperationTarget,

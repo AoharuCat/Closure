@@ -354,7 +354,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/agyBridge.test.ts",
-      "maxLines": 3369
+      "maxLines": 3368
     },
     {
       "rule": "max-test-file-lines",
@@ -448,43 +448,8 @@
     },
     {
       "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/atlasAgentBelief.test.ts",
-      "maxLines": 765
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/atlasAgentConsumer.test.ts",
-      "maxLines": 673
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/atlasLocationHumanAuthor.test.ts",
-      "maxLines": 648
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/atlasLocationLifecycleNative.test.ts",
-      "maxLines": 1307
-    },
-    {
-      "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/atlasP0AutoReflow.test.ts",
-      "maxLines": 2251
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/atlasSyncReview.test.ts",
-      "maxLines": 907
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/atlasTemporalNative.test.ts",
-      "maxLines": 667
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/atlasWorkspaceRegistration.test.ts",
-      "maxLines": 900
+      "maxLines": 2249
     },
     {
       "rule": "max-test-file-lines",
@@ -503,11 +468,6 @@
     },
     {
       "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/chapterIndexWorkAdmission.test.ts",
-      "maxLines": 1179
-    },
-    {
-      "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/chapterSummaryIndexer.test.ts",
       "maxLines": 610
     },
@@ -518,33 +478,13 @@
     },
     {
       "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/characterGraphActualTimeNative.test.ts",
-      "maxLines": 939
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/characterGraphNative.test.ts",
-      "maxLines": 824
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/characterGraphOwnerNative.test.ts",
-      "maxLines": 1172
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/characterGraphRegistration.test.ts",
-      "maxLines": 709
-    },
-    {
-      "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/chatgptAuthPiOAuth.test.ts",
       "maxLines": 779
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/chatgptAuthService.test.ts",
-      "maxLines": 1454
+      "maxLines": 1453
     },
     {
       "rule": "max-test-file-lines",
@@ -619,7 +559,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/codeModeBinding/codeModeBinding.test.ts",
-      "maxLines": 670
+      "maxLines": 668
     },
     {
       "rule": "max-test-file-lines",
@@ -629,12 +569,12 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/coldStartAssetRead.test.ts",
-      "maxLines": 610
+      "maxLines": 604
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/contentExtractors.test.ts",
-      "maxLines": 849
+      "maxLines": 848
     },
     {
       "rule": "max-test-file-lines",
@@ -644,7 +584,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/craftIncrementalReconcile.test.ts",
-      "maxLines": 706
+      "maxLines": 704
     },
     {
       "rule": "max-test-file-lines",
@@ -654,12 +594,12 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/craftRetrievalEvalGolden.test.ts",
-      "maxLines": 981
+      "maxLines": 980
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/dbProjectAndBus.test.ts",
-      "maxLines": 956
+      "maxLines": 954
     },
     {
       "rule": "max-test-file-lines",
@@ -719,7 +659,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/deconPipelineIpc.test.ts",
-      "maxLines": 2799
+      "maxLines": 2797
     },
     {
       "rule": "max-test-file-lines",
@@ -759,7 +699,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/deepInquiry/modelDriverChannelsAndConcurrency.test.ts",
-      "maxLines": 712
+      "maxLines": 709
     },
     {
       "rule": "max-test-file-lines",
@@ -775,16 +715,6 @@
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/deepInquiryErrorResume.test.ts",
       "maxLines": 2746
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/deepInquiryWave6BFullResearch.test.ts",
-      "maxLines": 879
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/documentParseIndexConsumer.test.ts",
-      "maxLines": 1642
     },
     {
       "rule": "max-test-file-lines",
@@ -805,16 +735,6 @@
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/guardedIpc.test.ts",
       "maxLines": 620
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/imageAssetProducer.test.ts",
-      "maxLines": 1237
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/imageOperationIpc.test.ts",
-      "maxLines": 1383
     },
     {
       "rule": "max-test-file-lines",
@@ -934,7 +854,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/mcpEntry/mcpEntry.test.ts",
-      "maxLines": 668
+      "maxLines": 667
     },
     {
       "rule": "max-test-file-lines",
@@ -958,11 +878,6 @@
     },
     {
       "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/model/sharedRerankOwner.test.ts",
-      "maxLines": 2059
-    },
-    {
-      "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/modelGatewayClientIdentity.wire.test.ts",
       "maxLines": 1010
     },
@@ -974,62 +889,17 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/modelGatewayIpc.test.ts",
-      "maxLines": 1789
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/narrativeTime/packageBAutomaticProgress.test.ts",
-      "maxLines": 1015
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/narrativeTime/rawReadScopeComposition.test.ts",
-      "maxLines": 1383
+      "maxLines": 1788
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/narrativeTime/scenePlanPersistence.test.ts",
-      "maxLines": 634
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/narrativeTime/scenePlanTimeQuery.test.ts",
-      "maxLines": 976
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/narrativeTime/scenePlanTools.test.ts",
-      "maxLines": 1186
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/narrativeTime/scenePlanToolsComposition.test.ts",
-      "maxLines": 719
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/nativeGenericAuthorLifecycle.test.ts",
-      "maxLines": 685
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/nativeHostQuitJoin.test.ts",
-      "maxLines": 928
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/nativeSessionPresentation.behavior.test.ts",
-      "maxLines": 1066
+      "maxLines": 632
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/net/systemFetch.test.ts",
       "maxLines": 848
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/numericFieldDerivation.test.ts",
-      "maxLines": 935
     },
     {
       "rule": "max-test-file-lines",
@@ -1053,33 +923,8 @@
     },
     {
       "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/optionalDecisionAndConfig.test.ts",
-      "maxLines": 1019
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/ownedImageProducer.test.ts",
-      "maxLines": 931
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/packageBStoryDisclosureIntegration.test.ts",
-      "maxLines": 887
-    },
-    {
-      "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/packagedResourceInclusion.test.ts",
       "maxLines": 643
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/antigravityAcpNativeCarrier.test.ts",
-      "maxLines": 642
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/antigravityAcpPreparedNative.test.ts",
-      "maxLines": 1439
     },
     {
       "rule": "max-test-file-lines",
@@ -1090,11 +935,6 @@
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/piDurable/chapterCheckpointResumability.test.ts",
       "maxLines": 784
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/chatgptPlanNativeIntegration.test.ts",
-      "maxLines": 1561
     },
     {
       "rule": "max-test-file-lines",
@@ -1113,58 +953,13 @@
     },
     {
       "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/currentChapterReview.test.ts",
-      "maxLines": 1303
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/currentChapterReviewInFlight.test.ts",
-      "maxLines": 617
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/d2CardAndChildLanes.test.ts",
-      "maxLines": 1067
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/d2DialogueLanes.test.ts",
-      "maxLines": 1171
-    },
-    {
-      "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/piDurable/d2RequestIsolation.test.ts",
       "maxLines": 843
     },
     {
       "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/d3ChainNativeLoop.test.ts",
-      "maxLines": 988
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/d6NativeFullHarnessRoles.test.ts",
-      "maxLines": 883
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/d6NativeOperationRoles.test.ts",
-      "maxLines": 1081
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/executionAnswerHttpSuccessor.test.ts",
-      "maxLines": 962
-    },
-    {
-      "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/piDurable/globalDocumentParserOwner.test.ts",
       "maxLines": 737
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/globalMaterialNumeric.test.ts",
-      "maxLines": 2992
     },
     {
       "rule": "max-test-file-lines",
@@ -1178,78 +973,8 @@
     },
     {
       "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/googleCredentials.test.ts",
-      "maxLines": 889
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeAxisLifecycle.test.ts",
-      "maxLines": 1051
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeCalendarModelRead.test.ts",
-      "maxLines": 1099
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeCalendarReceiptRecovery.test.ts",
-      "maxLines": 881
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeChapterBudget.test.ts",
-      "maxLines": 800
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeChapterExplicitAbortFreshAuthor.test.ts",
-      "maxLines": 746
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeChapterLifecycleAndCloseout.test.ts",
-      "maxLines": 2032
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeChapterSourceValidation.test.ts",
-      "maxLines": 915
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeChapterWorkflowOriginal.test.ts",
-      "maxLines": 1019
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeCliCarrier.test.ts",
-      "maxLines": 4072
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeCliProducerDefaults.test.ts",
-      "maxLines": 1676
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeCliSummaryInvocations.test.ts",
-      "maxLines": 1267
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeCliTerminalUsageOrder.test.ts",
-      "maxLines": 819
-    },
-    {
-      "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/piDurable/nativeContentRating.test.ts",
       "maxLines": 946
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeCreativeFieldAdapters.test.ts",
-      "maxLines": 915
     },
     {
       "rule": "max-test-file-lines",
@@ -1258,173 +983,8 @@
     },
     {
       "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeEnhancedChapterWorkflow.test.ts",
-      "maxLines": 1432
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeEnhancedChatWorkflow.test.ts",
-      "maxLines": 642
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeEnhancedConversationAndRecovery.test.ts",
-      "maxLines": 1658
-    },
-    {
-      "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/piDurable/nativeEnhancedCoreClassification.test.ts",
       "maxLines": 1576
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeEnhancedMcpWorkflow.test.ts",
-      "maxLines": 875
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeEnhancedResearchWorkflow.test.ts",
-      "maxLines": 930
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeEnhancedSearchBoostWorkflow.test.ts",
-      "maxLines": 980
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeEnhancedSummaryWorkflow.test.ts",
-      "maxLines": 734
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeEnhancedToolParityWorkflow.test.ts",
-      "maxLines": 916
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeEnhancedWorldWorkflow.test.ts",
-      "maxLines": 866
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeHttpUsageAccounting.test.ts",
-      "maxLines": 1432
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeLocationUnsupportedRetry.test.ts",
-      "maxLines": 784
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeModelBudgetPhysical.test.ts",
-      "maxLines": 681
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeNormalAuthorReplan.test.ts",
-      "maxLines": 890
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeOperationEmptyMap.test.ts",
-      "maxLines": 643
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeOrdinaryLedger.test.ts",
-      "maxLines": 1033
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeOriginalRequestBookend.test.ts",
-      "maxLines": 655
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeReadContextStockRetry.test.ts",
-      "maxLines": 735
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeReleaseGuard.test.ts",
-      "maxLines": 688
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeRemainingFormalAdapters.test.ts",
-      "maxLines": 656
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeResearchManifest.test.ts",
-      "maxLines": 945
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeResearchManifestHost.test.ts",
-      "maxLines": 1039
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeScenePlanContinuation.test.ts",
-      "maxLines": 827
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeSessionBranching.test.ts",
-      "maxLines": 1459
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeSourceUpdateActions.test.ts",
-      "maxLines": 849
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeSourceUpdateColdRecovery.test.ts",
-      "maxLines": 1386
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeSourceUpdateResumeRuntime.test.ts",
-      "maxLines": 1825
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeToolErrorConsumer.test.ts",
-      "maxLines": 764
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/ordinaryAuthorityAbsence.test.ts",
-      "maxLines": 899
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/ordinaryChapterDerivedLanding.test.ts",
-      "maxLines": 706
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/ordinaryChapterLanding.test.ts",
-      "maxLines": 1364
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/ordinarySourceBudgetConsumer.test.ts",
-      "maxLines": 1224
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/ownerReadSelectorsUnansweredChapterRoot.test.ts",
-      "maxLines": 1298
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/ownerScopeBinding.test.ts",
-      "maxLines": 1014
     },
     {
       "rule": "max-test-file-lines",
@@ -1433,33 +993,8 @@
     },
     {
       "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/piTextCarrierGoogle.test.ts",
-      "maxLines": 1211
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/readContextNativeFlow.test.ts",
-      "maxLines": 1357
-    },
-    {
-      "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/piDurable/runtimeRootFixes.contract.test.ts",
       "maxLines": 817
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/selectCutSystemBaseline.test.ts",
-      "maxLines": 1087
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/supplementNativeRoundScope.test.ts",
-      "maxLines": 1531
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/workbenchDiscussionAdmission.test.ts",
-      "maxLines": 733
     },
     {
       "rule": "max-test-file-lines",
@@ -1468,28 +1003,8 @@
     },
     {
       "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/workbenchMixedHttpInput.test.ts",
-      "maxLines": 1451
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/workbenchNativeBoundaries.test.ts",
-      "maxLines": 694
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/workbenchScopeAndSources.test.ts",
-      "maxLines": 894
-    },
-    {
-      "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/piDurableRefusalRollback.test.ts",
       "maxLines": 646
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/preflightEnhancedRouting.test.ts",
-      "maxLines": 2150
     },
     {
       "rule": "max-test-file-lines",
@@ -1523,28 +1038,13 @@
     },
     {
       "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/rerankerMainWiring.test.ts",
-      "maxLines": 1938
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/researchArchiveNativeReuse.test.ts",
-      "maxLines": 3145
-    },
-    {
-      "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/researchArchiveProducer.test.ts",
       "maxLines": 835
     },
     {
       "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/researchAuthor/coldAuthorPresentation.test.ts",
-      "maxLines": 665
-    },
-    {
-      "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/resilienceAndRefusalSsot.test.ts",
-      "maxLines": 710
+      "maxLines": 698
     },
     {
       "rule": "max-test-file-lines",
@@ -1553,18 +1053,8 @@
     },
     {
       "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/retrievalNarrativeEvidence.test.ts",
-      "maxLines": 2173
-    },
-    {
-      "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/retrievalScale.test.ts",
       "maxLines": 1307
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/rippleSourceProducer.test.ts",
-      "maxLines": 824
     },
     {
       "rule": "max-test-file-lines",
@@ -1584,17 +1074,12 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/searchBoostPageHttp.test.ts",
-      "maxLines": 1096
+      "maxLines": 1091
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/searchBoostPageService.test.ts",
       "maxLines": 720
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/searchBoostReddit.test.ts",
-      "maxLines": 1406
     },
     {
       "rule": "max-test-file-lines",
@@ -1618,11 +1103,6 @@
     },
     {
       "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/settingLinkCompletion.test.ts",
-      "maxLines": 1128
-    },
-    {
-      "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/settingMdIndexer.test.ts",
       "maxLines": 1603
     },
@@ -1643,23 +1123,8 @@
     },
     {
       "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/sourceConsumersQualification.test.ts",
-      "maxLines": 1071
-    },
-    {
-      "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/sourceObserver.test.ts",
       "maxLines": 957
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/sourceReplayEnvelope.test.ts",
-      "maxLines": 602
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/sourceUpdateCatalog.test.ts",
-      "maxLines": 853
     },
     {
       "rule": "max-test-file-lines",
@@ -1674,7 +1139,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/studioPromptEditBridge.test.ts",
-      "maxLines": 740
+      "maxLines": 739
     },
     {
       "rule": "max-test-file-lines",
@@ -1684,7 +1149,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/sync/fieldSyncBridge.test.ts",
-      "maxLines": 887
+      "maxLines": 879
     },
     {
       "rule": "max-test-file-lines",
@@ -1694,7 +1159,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/sync/projectCanonShards.test.ts",
-      "maxLines": 874
+      "maxLines": 872
     },
     {
       "rule": "max-test-file-lines",
@@ -1733,28 +1198,8 @@
     },
     {
       "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/u2bWriteBackendFixes.test.ts",
-      "maxLines": 1420
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/u3WriteBackendFixes.test.ts",
-      "maxLines": 698
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/unifiedRetryGatewayAndAcp.test.ts",
-      "maxLines": 763
-    },
-    {
-      "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/usageIpc.test.ts",
       "maxLines": 1134
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/vectorSourceHandoff.test.ts",
-      "maxLines": 1409
     },
     {
       "rule": "max-test-file-lines",
@@ -1769,7 +1214,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/visualRegistryPipeline.test.ts",
-      "maxLines": 1609
+      "maxLines": 1608
     },
     {
       "rule": "max-test-file-lines",
@@ -1784,7 +1229,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/weFixRevSec.test.ts",
-      "maxLines": 1161
+      "maxLines": 1160
     },
     {
       "rule": "max-test-file-lines",
@@ -1803,18 +1248,8 @@
     },
     {
       "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/workbenchRecall.test.ts",
-      "maxLines": 1253
-    },
-    {
-      "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/worldCustomTables.test.ts",
-      "maxLines": 1159
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/worldFieldEvidence.test.ts",
-      "maxLines": 917
+      "maxLines": 1158
     },
     {
       "rule": "max-test-file-lines",
@@ -1849,7 +1284,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/worldStateScale.test.ts",
-      "maxLines": 1015
+      "maxLines": 1014
     },
     {
       "rule": "max-test-file-lines",
@@ -2633,16 +2068,6 @@
     },
     {
       "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/agentIpcQuestionChannel.test.ts",
-      "maxCount": 5
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/agentIpcTaskSlotWiring.test.ts",
-      "maxCount": 5
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/agyBridgeIpc.test.ts",
       "maxCount": 4
     },
@@ -2683,23 +2108,8 @@
     },
     {
       "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/atlasAgentBelief.test.ts",
-      "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/atlasTemporalNative.test.ts",
-      "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/authorProfileScope.test.ts",
       "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/chapterChunkIndexerFailLoud.test.ts",
-      "maxCount": 5
     },
     {
       "rule": "max-vi-mock-per-test-file",
@@ -2708,32 +2118,12 @@
     },
     {
       "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/chapterListHandler.test.ts",
-      "maxCount": 5
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/chapterSourceFdWitness.test.ts",
       "maxCount": 4
     },
     {
       "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/chapterSummaryHookWiring.test.ts",
-      "maxCount": 5
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/chapterSummaryIndexer.test.ts",
-      "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/characterGraphActualTimeNative.test.ts",
-      "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/characterGraphSelectedCharactersNative.test.ts",
       "maxCount": 4
     },
     {
@@ -2750,11 +2140,6 @@
       "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/claudeOriginalImageNative.test.ts",
       "maxCount": 8
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/closureChainRestoreSettlement.test.ts",
-      "maxCount": 10
     },
     {
       "rule": "max-vi-mock-per-test-file",
@@ -2803,18 +2188,8 @@
     },
     {
       "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/configIpc.test.ts",
-      "maxCount": 8
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/craftIpc.test.ts",
       "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/craftTagsSql.test.ts",
-      "maxCount": 6
     },
     {
       "rule": "max-vi-mock-per-test-file",
@@ -2948,21 +2323,6 @@
     },
     {
       "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/derivedAxisUsage.test.ts",
-      "maxCount": 5
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/dialogueHostColdReadAndRetry.test.ts",
-      "maxCount": 8
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/docParserConfig.test.ts",
-      "maxCount": 8
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/drawAndInquiryKvCache.test.ts",
       "maxCount": 4
     },
@@ -2998,11 +2358,6 @@
     },
     {
       "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/gitRestoreAgentDrain.test.ts",
-      "maxCount": 10
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/guardedIpc.test.ts",
       "maxCount": 4
     },
@@ -3013,21 +2368,6 @@
     },
     {
       "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/imageAssetProducer.test.ts",
-      "maxCount": 6
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/imageOperationIpc.test.ts",
-      "maxCount": 6
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/imageOperationReview.test.ts",
-      "maxCount": 5
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/inboxAttachmentIpc.test.ts",
       "maxCount": 8
     },
@@ -3035,11 +2375,6 @@
       "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/ipcSenderBindingFailClosed.test.ts",
       "maxCount": 6
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/llmUsageLedgerExtensions.test.ts",
-      "maxCount": 5
     },
     {
       "rule": "max-vi-mock-per-test-file",
@@ -3055,11 +2390,6 @@
       "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/localOnlyWave2Residual.test.ts",
       "maxCount": 5
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/manualCompactionNative.test.ts",
-      "maxCount": 7
     },
     {
       "rule": "max-vi-mock-per-test-file",
@@ -3083,11 +2413,6 @@
     },
     {
       "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/mediaMaterialRouting.test.ts",
-      "maxCount": 6
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/mentionLedgerDegrade.test.ts",
       "maxCount": 4
     },
@@ -3103,313 +2428,8 @@
     },
     {
       "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/model/sharedRerankOwner.test.ts",
-      "maxCount": 8
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/modelDecisionResolution.test.ts",
-      "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/narrativeTime/rawReadOccurrenceIdentity.test.ts",
-      "maxCount": 7
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/narrativeTime/rawReadScopeComposition.test.ts",
-      "maxCount": 7
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/narrativeTime/scenePlanToolsComposition.test.ts",
-      "maxCount": 7
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/nativeCreativeFieldApply.test.ts",
-      "maxCount": 5
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/nativeGenerationReview.test.ts",
-      "maxCount": 8
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/nativeImageRelayControls.test.ts",
-      "maxCount": 8
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/nativeP5MarkdownAllocation.test.ts",
-      "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/nativeProjectAuthorization.test.ts",
-      "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/nativeRolePipelinesMaterialAuthor.test.ts",
-      "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/nativeSessionPresentation.behavior.test.ts",
-      "maxCount": 6
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/numericFieldDerivation.test.ts",
-      "maxCount": 5
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/onlineMaterial.test.ts",
       "maxCount": 8
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/optionalDecisionAndConfig.test.ts",
-      "maxCount": 8
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/ownedImageProducer.test.ts",
-      "maxCount": 9
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/piDurable/d6LintNativeOperation.test.ts",
-      "maxCount": 6
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/piDurable/d6NativeFullHarnessRoles.test.ts",
-      "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/piDurable/d6NativeOperationRoles.test.ts",
-      "maxCount": 5
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/piDurable/executionAnswerHttpSuccessor.test.ts",
-      "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/piDurable/googleCredentials.test.ts",
-      "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeCalendarModelRead.test.ts",
-      "maxCount": 5
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeCalendarReceiptRecovery.test.ts",
-      "maxCount": 5
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeCarrierUnknownRetry.test.ts",
-      "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeChapterBudget.test.ts",
-      "maxCount": 5
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeChapterRunner.test.ts",
-      "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeChapterWorkflowOriginal.test.ts",
-      "maxCount": 6
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeCliProducerDefaults.test.ts",
-      "maxCount": 8
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeCliTerminalUsageOrder.test.ts",
-      "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeCompactionDispatchKind.test.ts",
-      "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeConfiguredReadHold.test.ts",
-      "maxCount": 5
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeCraftDistillRetry.test.ts",
-      "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeCreativeFieldAdapters.test.ts",
-      "maxCount": 7
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeDirectorWorkflowManifest.test.ts",
-      "maxCount": 5
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeEnhancedAuthority.test.ts",
-      "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeEnhancedChapter.test.ts",
-      "maxCount": 5
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeEnhancedChapterWorkflow.test.ts",
-      "maxCount": 8
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeEnhancedChatWorkflow.test.ts",
-      "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeEnhancedMcpWorkflow.test.ts",
-      "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeEnhancedResearchWorkflow.test.ts",
-      "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeEnhancedSearchBoostWorkflow.test.ts",
-      "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeEnhancedSummaryWorkflow.test.ts",
-      "maxCount": 6
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeEnhancedToolParityWorkflow.test.ts",
-      "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeHttpUsageAccounting.test.ts",
-      "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeLocationUnsupportedRetry.test.ts",
-      "maxCount": 6
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeMixedOperationFallback.test.ts",
-      "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeModelBudgetPhysical.test.ts",
-      "maxCount": 6
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeOperationBudget.test.ts",
-      "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeOrdinaryLedger.test.ts",
-      "maxCount": 5
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeRemainingFormalAdapters.test.ts",
-      "maxCount": 8
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeResearchManifest.test.ts",
-      "maxCount": 5
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeScenePlanContinuation.test.ts",
-      "maxCount": 5
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeSourceUpdateActions.test.ts",
-      "maxCount": 6
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeSourceUpdateColdRecovery.test.ts",
-      "maxCount": 8
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeSourceUpdateResumeRuntime.test.ts",
-      "maxCount": 6
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/piDurable/ordinaryAuthorityAbsence.test.ts",
-      "maxCount": 6
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/piDurable/ordinaryChapterDerivedLanding.test.ts",
-      "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/piDurable/ordinaryChapterLanding.test.ts",
-      "maxCount": 8
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/piDurable/ordinaryChapterReadonlySource.test.ts",
-      "maxCount": 5
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/piDurable/ordinaryFieldSourceIntake.test.ts",
-      "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/piDurable/ordinarySourceBudgetConsumer.test.ts",
-      "maxCount": 7
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/piDurable/ownerScopeBinding.test.ts",
-      "maxCount": 5
     },
     {
       "rule": "max-vi-mock-per-test-file",
@@ -3418,38 +2438,8 @@
     },
     {
       "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/piDurable/readContextNativeReview.test.ts",
-      "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/piDurable/runtimeRootFixes.contract.test.ts",
       "maxCount": 5
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/piDurable/stage4Wave4RuntimeFixes.test.ts",
-      "maxCount": 5
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/piDurable/supplementNativeRoundScope.test.ts",
-      "maxCount": 6
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/piDurable/workbenchContinuingToolSource.test.ts",
-      "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/piDurable/workbenchMixedHttpInput.test.ts",
-      "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/piDurable/workbenchTaskSelection.test.ts",
-      "maxCount": 4
     },
     {
       "rule": "max-vi-mock-per-test-file",
@@ -3458,48 +2448,8 @@
     },
     {
       "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/pipelineResumability.test.ts",
-      "maxCount": 5
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/preflightEnhancedRouting.test.ts",
-      "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/preWritePreflightGuards.test.ts",
-      "maxCount": 6
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/queryCraftMaterialCurrentBody.test.ts",
-      "maxCount": 5
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/queryEvidenceWindow.test.ts",
-      "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/researchArchiveNativeReuse.test.ts",
-      "maxCount": 7
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/researchArchiveProducer.test.ts",
       "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/researchNetConfig.test.ts",
-      "maxCount": 8
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/restoreProjectWatchers.test.ts",
-      "maxCount": 8
     },
     {
       "rule": "max-vi-mock-per-test-file",
@@ -3518,47 +2468,7 @@
     },
     {
       "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/retrievalFtsScope.test.ts",
-      "maxCount": 5
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/retrievalLexicalVariants.test.ts",
-      "maxCount": 5
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/retrievalNarrativeEvidence.test.ts",
-      "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/retrievalRetainedMaterial.test.ts",
-      "maxCount": 5
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/retrievalScale.test.ts",
-      "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/retrievalSourceQualification.test.ts",
-      "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/retrievalVecScope.test.ts",
-      "maxCount": 5
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/retrievalWriterQualificationSignal.test.ts",
-      "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/rippleSourceProducer.test.ts",
       "maxCount": 4
     },
     {
@@ -3578,11 +2488,6 @@
     },
     {
       "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/searchBoostReddit.test.ts",
-      "maxCount": 5
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/searchBoostX.test.ts",
       "maxCount": 5
     },
@@ -3590,16 +2495,6 @@
       "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/searchConfig.test.ts",
       "maxCount": 8
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/searchHandlers.test.ts",
-      "maxCount": 8
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/settingLinkCompletion.test.ts",
-      "maxCount": 4
     },
     {
       "rule": "max-vi-mock-per-test-file",
@@ -3618,33 +2513,8 @@
     },
     {
       "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/shellWs1ReadContextAndObservability.test.ts",
-      "maxCount": 9
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/sourceUpdateCatalog.test.ts",
-      "maxCount": 7
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/styleExemplarIpc.test.ts",
       "maxCount": 5
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/toolExecutionSolverRawRead.test.ts",
-      "maxCount": 6
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/u2bWriteBackendFixes.test.ts",
-      "maxCount": 6
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/unifiedRetryGatewayAndAcp.test.ts",
-      "maxCount": 7
     },
     {
       "rule": "max-vi-mock-per-test-file",
@@ -3653,43 +2523,8 @@
     },
     {
       "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/vectorSourceHandoff.test.ts",
-      "maxCount": 6
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/waFsDbLockSecurity.test.ts",
       "maxCount": 5
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/workbenchLocalSessionIpc.test.ts",
-      "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/workbenchRecall.test.ts",
-      "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/workbenchRecallIpc.test.ts",
-      "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/worldFieldEvidence.test.ts",
-      "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/worldStateAsOfAudit.test.ts",
-      "maxCount": 5
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/worldStateBackfillSummary.test.ts",
-      "maxCount": 6
     },
     {
       "rule": "max-vi-mock-per-test-file",
@@ -3742,10 +2577,6 @@
     },
     {
       "rule": "no-mock-call-mirror-test",
-      "file": "apps/desktop/client/shell/test/chapterIndexWorkAdmission.test.ts"
-    },
-    {
-      "rule": "no-mock-call-mirror-test",
       "file": "apps/desktop/client/shell/test/chatgptAuthService.test.ts"
     },
     {
@@ -3766,15 +2597,7 @@
     },
     {
       "rule": "no-mock-call-mirror-test",
-      "file": "apps/desktop/client/shell/test/piDurable/googleCredentials.test.ts"
-    },
-    {
-      "rule": "no-mock-call-mirror-test",
       "file": "apps/desktop/client/shell/test/sdkNwmApplication.test.ts"
-    },
-    {
-      "rule": "no-mock-call-mirror-test",
-      "file": "apps/desktop/client/shell/test/searchBoostReddit.test.ts"
     },
     {
       "rule": "no-mock-call-mirror-test",
@@ -3802,10 +2625,6 @@
     },
     {
       "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/nativeAuthorProfileAutoProcess.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
       "file": "apps/desktop/client/shell/test/novelAiManagedInpaint.test.ts"
     },
     {
@@ -3815,14 +2634,6 @@
     {
       "rule": "no-non-guardrail-source-regex-lock",
       "file": "apps/desktop/client/shell/test/personalCodexImporter.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/piDurable/googleCredentials.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/searchBoostReddit.test.ts"
     },
     {
       "rule": "no-non-guardrail-source-regex-lock",

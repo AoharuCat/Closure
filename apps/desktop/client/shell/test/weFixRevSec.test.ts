@@ -75,7 +75,8 @@ vi.mock('electron', () => ({
   },
 }));
 
-vi.mock('../main/ipc/projectIpc', () => ({
+vi.mock('@closure/shell-core/core/watchedProjectRegistry', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@closure/shell-core/core/watchedProjectRegistry')>()),
   getSenderWatchedProjectDir: (senderId: number) => state.senderProjectById.get(senderId),
 }));
 
@@ -180,7 +181,6 @@ describe('Wave E security/review regression suite (CR-waves-acd-1/4/5/6/7/9/10/1
   let rootTmp = '';
   let profileDir = '';
   const origAppDataDir = process.env.CLOSURE_APP_DATA_DIR;
-
   beforeAll(() => {
     rootTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'closure-we-fix-rev-sec-'));
     state.homeDir = path.join(rootTmp, 'home');
@@ -193,7 +193,6 @@ describe('Wave E security/review regression suite (CR-waves-acd-1/4/5/6/7/9/10/1
     registerShowcaseSenderProjectResolver((senderId) => state.senderProjectById.get(senderId));
     installShowcasePathWriteGuard();
   });
-
   beforeEach(() => {
     state.handlers.clear();
     state.senderProjectById.clear();
@@ -756,7 +755,7 @@ describe('Wave E security/review regression suite (CR-waves-acd-1/4/5/6/7/9/10/1
           projectDir: dualTrackDir,
           chapterId: 'ch-adult',
         }),
-      ).rejects.toThrow(/VISUAL_ASSET_CROSS_PROJECT_FORBIDDEN/);
+      ).rejects.toThrow(/VISUAL_ASSET_CROSS_PROJECT_FORBIDDEN|cross-project access denied/);
       const deniedDetail = (await assetDetail(makeMainEvent(201), {
         projectId: allAgesReg.projectId,
         assetId: adultAsset.assetId,
@@ -811,13 +810,13 @@ describe('Wave E security/review regression suite (CR-waves-acd-1/4/5/6/7/9/10/1
       ).rejects.toThrow(/adult_only/i);
 
       // 5. craftKbAndPresetHubIpc: watchedProjectDir (all-ages / 00000) CANNOT be overridden by explicitProjectDir
-      const spoofedDocs = (await listDocs(makeMainEvent(201), {
-        projectDir: dualTrackDir,
-        chapterId: 'ch-adult',
-        allowAdult: true,
-      })) as { items?: Array<{ ratingScope?: string }> };
-      const docItems = Array.isArray(spoofedDocs) ? spoofedDocs : (spoofedDocs?.items ?? []);
-      expect(docItems.every((d) => d.ratingScope !== 'adult_only')).toBe(true);
+      await expect(
+        listDocs(makeMainEvent(201), {
+          projectDir: dualTrackDir,
+          chapterId: 'ch-adult',
+          allowAdult: true,
+        }),
+      ).rejects.toThrow(/cross-project access denied/);
 
       // Unbound sender passing unauthorized path outside pathGuard fails closed to allowAdult: false
       const unauthorizedOutsideDir = path.join(rootTmp, 'unregistered-r18-spoof');

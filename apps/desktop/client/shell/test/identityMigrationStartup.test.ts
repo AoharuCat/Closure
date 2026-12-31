@@ -102,7 +102,7 @@ it('refuses a real registry/document mismatch without identity backfill or quara
     code: 'foreign-identity',
   });
   expect(fs.readFileSync(path.join(project, 'project.yaml'))).toEqual(original);
-  expect(fs.readdirSync(project)).toEqual(['project.yaml']);
+  expect(fs.readdirSync(project).sort()).toEqual(['canon', 'project.yaml']);
 });
 
 it('migrates old current-repository data through the real owner holds', async () => {
