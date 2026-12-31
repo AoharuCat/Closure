@@ -9,8 +9,49 @@ import path from 'node:path';
 import { rmBestEffort } from './rmBestEffort';
 vi.mock('@closure/storage-engine/db', () => ({ closeDb: vi.fn() }));
 
-const STRIP_ELECTRON_ENV_RE =
-  /^(electron_run_as_node|closure_smoke|orison_smoke|electron_renderer_url|node_options)$/i;
+const ALLOWED_OS_ENV_KEYS = new Set([
+  'path',
+  'pathext',
+  'systemdrive',
+  'systemroot',
+  'windir',
+  'comspec',
+  'programdata',
+  'allusersprofile',
+  'programfiles',
+  'programfiles(x86)',
+  'programw6432',
+  'commonprogramfiles',
+  'commonprogramfiles(x86)',
+  'commonprogramw6432',
+  'driverdata',
+  'public',
+  'computername',
+  'username',
+  'userdomain',
+  'userdomain_roamingprofile',
+  'logonserver',
+  'os',
+  'number_of_processors',
+  'processor_architecture',
+  'processor_identifier',
+  'processor_level',
+  'processor_revision',
+  'sessionname',
+  'homedrive',
+  'homepath',
+  'display',
+  'xauthority',
+  'wayland_display',
+  'xdg_runtime_dir',
+  'dbus_session_bus_address',
+  'lang',
+  'lc_all',
+  'lc_ctype',
+  'ssl_cert_file',
+  'ssl_cert_dir',
+  'ci',
+]);
 
 it('qualifies real Electron research Session single-hop redirects, cookies, binary and cancellation', async () => {
   const baseTmp =
@@ -20,7 +61,8 @@ it('qualifies real Electron research Session single-hop redirects, cookies, bina
   const directory = await mkdtemp(path.join(baseTmp, 'closure-browser-transport-'));
   const entry = path.join(directory, 'entry.cjs'),
     profileDir = path.join(directory, 'profile'),
-    reportPath = path.join(directory, 'result.json');
+    reportPath = path.join(directory, 'result.json'),
+    tracePath = path.join(directory, 'trace.log');
   await mkdir(profileDir, { recursive: true });
   await build({
     entryPoints: [path.resolve('test/browserTransport.electron.ts')],
@@ -30,16 +72,19 @@ it('qualifies real Electron research Session single-hop redirects, cookies, bina
     bundle: true,
     external: ['electron'],
   });
-  const env = { ...process.env };
-  const overrideDirKeys = ['HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'TEMP', 'TMP'];
-  const overrideDirRe = new RegExp(`^(${overrideDirKeys.join('|')})$`, 'i');
-  for (const key of Object.keys(env)) {
-    if (STRIP_ELECTRON_ENV_RE.test(key) || overrideDirRe.test(key)) delete env[key];
+  const env: NodeJS.ProcessEnv = {};
+  for (const [key, value] of Object.entries(process.env)) {
+    if (value !== undefined && ALLOWED_OS_ENV_KEYS.has(key.toLowerCase())) env[key] = value;
   }
-  for (const key of overrideDirKeys) {
+  for (const key of ['HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'TEMP', 'TMP']) {
     env[key] = path.join(directory, key.toLowerCase());
     await mkdir(env[key], { recursive: true });
   }
+  if (process.platform === 'win32' && env.USERPROFILE) {
+    await mkdir(path.join(env.USERPROFILE, 'AppData', 'Roaming'), { recursive: true });
+    await mkdir(path.join(env.USERPROFILE, 'AppData', 'Local'), { recursive: true });
+  }
+  env.CLOSURE_TRANSPORT_TRACE = tracePath;
   const electron = createRequire(path.resolve('package.json'))('electron');
   const lifecycle: Record<string, unknown> = {
     parentPid: process.pid,
@@ -49,10 +94,15 @@ it('qualifies real Electron research Session single-hop redirects, cookies, bina
   const chromeLogPath = path.join(directory, 'electron-chrome.log');
   const platformArgs =
     process.platform === 'linux'
-      ? ['--no-sandbox', '--disable-gpu']
+      ? ['--no-sandbox', '--disable-gpu', `--user-data-dir=${profileDir}`]
       : process.platform === 'win32' && process.env.CI
-        ? ['--enable-logging', `--log-file=${chromeLogPath}`, '--v=1']
-        : [];
+        ? [
+            `--user-data-dir=${profileDir}`,
+            '--enable-logging',
+            `--log-file=${chromeLogPath}`,
+            '--v=1',
+          ]
+        : [`--user-data-dir=${profileDir}`];
   let stdoutTail = '';
   let stderrTail = '';
   let executionError: unknown;
@@ -110,14 +160,26 @@ it('qualifies real Electron research Session single-hop redirects, cookies, bina
     });
   } catch (error) {
     let chromeLogTail = '';
+    let traceTail = '';
     try {
       chromeLogTail = (await readFile(chromeLogPath, 'utf8')).slice(-2000).trim();
     } catch {
       // Chromium log file is only present on win32 CI diagnostics.
     }
+    try {
+      traceTail = (await readFile(tracePath, 'utf8')).trim().replace(/\r?\n/g, ',');
+    } catch {
+      // Trace file is absent if child exited before JS entry.
+    }
+    const extra = [
+      `trace=${traceTail || 'none'}`,
+      chromeLogTail ? `[chrome.log]\n${chromeLogTail}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
     executionError =
-      chromeLogTail && error instanceof Error
-        ? new Error(`${error.message}\n[chrome.log]\n${chromeLogTail}`, { cause: error })
+      extra && error instanceof Error
+        ? new Error(`${error.message}\n${extra}`, { cause: error })
         : error;
   }
   lifecycle.stdoutTail = stdoutTail;

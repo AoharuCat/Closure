@@ -560,6 +560,9 @@ jobs:
       - name: Rebuild native modules (better-sqlite3)
         run: pnpm rebuild -r better-sqlite3
 
+      - name: Ensure Electron binary is installed
+        run: pnpm --filter @closure/desktop-shell exec node -e "require('electron')"
+
       - name: Download built shell dist & visual-kb from build-smoke-pack-mac
         uses: actions/download-artifact@v4
         with:

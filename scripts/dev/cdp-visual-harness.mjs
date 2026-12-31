@@ -497,25 +497,46 @@ async function waitForCdpPage(port, timeoutMs = 30_000) {
 const SETTLED_EXPR = `(() => { if (document.documentElement.dataset.themeSwitching) return false; for (const a of document.getAnimations?.() || []) { if (a.playState !== 'running' && a.playState !== 'pending') continue; const p = a.effect?.pseudoElement || '', t = a.effect?.getTiming?.(), d = Number(t?.duration) || 0; if (p.startsWith('::view-transition') || (t?.iterations !== Infinity && d > 0 && d <= 2000)) return false; } return true; })()`;
 const DOM_AUDIT_EXPR = `(() => { const r = document.body, t = r.innerText || '', k = /\\b(decon|materials|craft|writingRulesStudio|openingArena|overview|settings|nav)\\.[a-zA-Z0-9_.-]{2,}\\b/g, e = /${RAW_UI_EMOJI_RE.source}/u; return { leakedKeys: [...new Set((t.match(k) || []).filter((x) => !/\\.(?:md|yaml|json|txt|png|ts|tsx)$/i.test(x)))], rawEmojis: [...document.querySelectorAll('button,nav a,[role="tab"],h1,h2,h3')].map((el) => (el.innerText || '').trim()).filter((x) => x && e.test(x.replace(/\\u2726/g, ''))).slice(0, 10), overflowX: r.scrollWidth > r.clientWidth + 2 }; })()`;
 
+function dumpLogTail(profileDir, logNames) {
+  for (const name of logNames) {
+    const logPath = path.join(profileDir, name);
+    if (fs.existsSync(logPath)) {
+      const tail = fs.readFileSync(logPath, 'utf8').slice(-2000).trim();
+      if (tail) console.error(`[cdp-visual-harness] [${name} tail]\n${tail}`);
+    }
+  }
+}
+
 function createCdpClient(wsUrl) {
   const [pending, consoleErrors, pageErrors, httpErrors] = [new Map(), [], [], []];
-  let [ws, seq] = [null, 1];
+  let [ws, seq, phase] = [null, 1, 'init'];
   const send = (method, params = {}, ms = STEP_MS) =>
     new Promise((res, rej) => {
       const id = seq++;
+      const exprHint =
+        typeof params?.expression === 'string'
+          ? ` expr=${j(params.expression.replace(/\s+/g, ' ').slice(0, 140))}`
+          : '';
       const timer = setTimeout(
-        () => (pending.delete(id), rej(new Error(`CDP timeout: ${method}`))),
+        () => (
+          pending.delete(id),
+          rej(new Error(`CDP timeout: ${method} after ${ms}ms (phase=${phase}${exprHint})`))
+        ),
         ms,
       );
       pending.set(id, { res, rej, timer, method });
       ws.send(j({ id, method, params }));
     });
-  const evalJs = async (expression) => {
-    const r = await send('Runtime.evaluate', {
-      expression,
-      returnByValue: true,
-      awaitPromise: true,
-    });
+  const evalJs = async (expression, ms = STEP_MS) => {
+    const r = await send(
+      'Runtime.evaluate',
+      {
+        expression,
+        returnByValue: true,
+        awaitPromise: true,
+      },
+      ms,
+    );
     if (r?.exceptionDetails)
       throw new Error(
         r.exceptionDetails.exception?.description || r.exceptionDetails.text || 'eval',
@@ -606,6 +627,9 @@ function createCdpClient(wsUrl) {
     connect,
     send,
     eval: evalJs,
+    setPhase: (next) => {
+      phase = next;
+    },
     waitFor,
     screenshot,
     pressEscape,
@@ -697,11 +721,15 @@ async function openWorkspace(cdp, projectDir, now, seedPack) {
   await sleep(400);
   await dismissModals(cdp);
   if (seedPack) {
+    cdp.setPhase?.('openWorkspace:saveModelConfig');
     await cdp.eval(
       `(async () => { const s = window.closureDesktop.settings; const c = await s.loadModelConfig(); await s.saveModelConfig({ ...c, keys: [{ id: 'key-synth-golden', name: '合成离线通道', protocol: 'openai-compatible', baseUrl: 'http://127.0.0.1:1/v1', apiKey: 'sk-synth-offline-only', models: [{ id: 'synth-mini', alias: 'Synth Mini', capability: 'text', enabled: true }] }], taskModels: { ...(c?.taskModels || {}), 'writer-draft': { keyId: 'key-synth-golden', modelId: 'synth-mini' } } }); })()`,
+      30_000,
     );
+    cdp.setPhase?.('openWorkspace:savePack');
     await cdp.eval(
       `window.closureDesktop.settings.savePack(${`{"packId":"${PACK_ID}","kind":"decon_bundle","name":"雾城长夜 · 拆书复用包（黄金样本）","description":"文风白描规范与双弧标尺。","genreTags":["悬疑"],"ratingScope":"general","sourceProjectName":"雾城档案（黄金样本）","projectPath":${j(projectDir)},"payload":{"bundleOrigin":"decon_bundle","deconJobId":"${JOB_ID}","materialRef":"${MAT_REF}","materialName":"雾城长夜（12章黄金样本）","tier":"fine","dimensions":["jiegou","renshe","style"],"canonCount":8,"craftCount":0,"styleSections":{"叙事视角":"第三人称限知。"},"plotRulerProfile":{"id":"ruler-golden","name":"双弧悬疑标尺","version":1,"createdAt":"${now}","updatedAt":"${now}","sourceLabel":"雾城长夜","arcs":[{"label":"起雾与暗契","share":0.5,"targetTension":68},{"label":"潮落真相","share":0.5,"targetTension":90}]}}}`})`,
+      30_000,
     );
   }
 }
@@ -1267,16 +1295,21 @@ async function runHomeHub(opts) {
   }, TOTAL_MS);
   watchdog.unref?.();
   try {
+    getElectronExe();
     session = await withTimeout(
       launchElectron(profileDir, await findFreePort(), opts.viewport, 'home-hub.log', pids),
       40_000,
       'home-hub launch',
     );
     const { cdp } = session;
+    cdp.setPhase?.('home-hub:dismissModals');
     await dismissModals(cdp);
+    cdp.setPhase?.('home-hub:saveUserPreferences');
     await cdp.eval(
       `(async () => { const s = window.closureDesktop.settings; const p = await s.loadUserPreferences(); await s.saveUserPreferences({ ...p, locale: 'zh-CN', theme: 'light', windowMaterial: 'none', onboardingCompleted: true }); })()`,
+      30_000,
     );
+    cdp.setPhase?.('home-hub:reload-light');
     await cdp.eval('location.reload()');
     await sleep(900);
     await cdp.waitFor('Boolean(document.querySelector(\'[data-testid="home-shell"]\'))');
@@ -1369,6 +1402,9 @@ async function runHomeHub(opts) {
       rawEmojis,
       overflowX,
     };
+  } catch (err) {
+    dumpLogTail(profileDir, ['home-hub.log']);
+    throw err;
   } finally {
     clearTimeout(watchdog);
     process.off('SIGINT', onSigInt);
@@ -1410,6 +1446,7 @@ async function runWorkspace(opts, workspacePages) {
   }, wsTimeoutMs);
   watchdog.unref?.();
   try {
+    getElectronExe();
     if (workspacePages.includes('structure-v3')) {
       writeStructureV3Scaffold(projectDir, PROJECT_ID, now);
     } else {
@@ -1420,9 +1457,12 @@ async function runWorkspace(opts, workspacePages) {
       35_000,
       'phase1',
     );
+    session.cdp.setPhase?.('phase1:dismissModals');
     await dismissModals(session.cdp);
+    session.cdp.setPhase?.('phase1:savePrefsAndRegister');
     await session.cdp.eval(
       `(async () => { const s = window.closureDesktop.settings; const p = await s.loadUserPreferences(); await s.saveUserPreferences({ ...p, locale: 'zh-CN', theme: ${j(opts.themes[0])}, windowMaterial: 'none', onboardingCompleted: true }); await window.closureDesktop.project.ensureProjectRegistration({ projectId: ${j(PROJECT_ID)}, name: '雾城档案（黄金样本）', type: 'novel', localFingerprint: ${j(projectDir)}, path: ${j(projectDir)} }); })()`,
+      30_000,
     );
     await stopElectron(session, pids, true);
     session = null;
@@ -1433,6 +1473,7 @@ async function runWorkspace(opts, workspacePages) {
       'phase2',
     );
     const { cdp } = session;
+    cdp.setPhase?.('phase2:openWorkspace');
     await openWorkspace(cdp, projectDir, now, true);
     for (let ti = 0; ti < opts.themes.length; ti++) {
       const theme = opts.themes[ti];
@@ -1457,6 +1498,7 @@ async function runWorkspace(opts, workspacePages) {
           continue;
         }
         if (page === 'structure-v3') {
+          cdp.setPhase?.(`capture:${page}/${theme}`);
           await captureStructureV3(cdp, opts, theme, shots, {
             openNavByLabel,
             domAuditExpr: DOM_AUDIT_EXPR,
@@ -1464,6 +1506,7 @@ async function runWorkspace(opts, workspacePages) {
           });
           continue;
         }
+        cdp.setPhase?.(`capture:${page}/${theme}`);
         const domFacts = await navigatePage(cdp, page);
         await sleep(320);
         const audit = await cdp.eval(DOM_AUDIT_EXPR);
@@ -1510,6 +1553,9 @@ async function runWorkspace(opts, workspacePages) {
       rawEmojis,
       overflowX,
     };
+  } catch (err) {
+    dumpLogTail(profileDir, ['p1.log', 'p2.log']);
+    throw err;
   } finally {
     clearTimeout(watchdog);
     process.off('SIGINT', onSigInt);

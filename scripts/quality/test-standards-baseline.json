@@ -789,7 +789,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/localModelLifecycleRecovery.test.ts",
-      "maxLines": 1143
+      "maxLines": 1140
     },
     {
       "rule": "max-test-file-lines",
@@ -1639,7 +1639,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/ui/test/oauthBrowserFallback.behavior.test.tsx",
-      "maxLines": 677
+      "maxLines": 675
     },
     {
       "rule": "max-test-file-lines",

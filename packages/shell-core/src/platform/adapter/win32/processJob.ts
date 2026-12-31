@@ -56,13 +56,29 @@ export interface Win32ProcessDeps {
   readonly env?: NodeJS.ProcessEnv;
 }
 
+const BASE_WIN_ENV_ALLOWLIST = new Set([
+  'systemroot',
+  'windir',
+  'path',
+  'temp',
+  'tmp',
+  'comspec',
+  'pathext',
+  'psmodulepath',
+  'userprofile',
+  'localappdata',
+  'appdata',
+]);
+
 function baseWindowsEnv(
   baseEnv: NodeJS.ProcessEnv,
   extra: Record<string, string>,
 ): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
-  for (const key of ['SystemRoot', 'WINDIR', 'PATH', 'TEMP', 'TMP', 'COMSPEC', 'PATHEXT']) {
-    if (baseEnv[key] !== undefined) env[key] = baseEnv[key];
+  for (const [key, value] of Object.entries(baseEnv)) {
+    if (value !== undefined && BASE_WIN_ENV_ALLOWLIST.has(key.toLowerCase())) {
+      env[key] = value;
+    }
   }
   return { ...env, ...extra };
 }

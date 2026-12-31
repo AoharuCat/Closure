@@ -25,8 +25,11 @@ const turboCli = path.join(
   'turbo',
 );
 
-// 合成 profile：真实系统 tmp 下 mkdtemp（先取 canonical tmpdir/homedir 再覆写 TEMP/HOME，避免自嵌套、macOS /var->/private/var 符号链拒绝及超长 POSIX UDS 路径）。
-const realTmpdir = realpathSync(os.tmpdir());
+// 合成 profile：真实系统 tmp 下 mkdtemp（先取 canonical tmpdir/homedir 再覆写 TEMP/HOME，避免自嵌套、macOS /var->/private/var 符号链拒绝、Windows 8.3 短路径及超长 POSIX UDS 路径）。
+const realTmpdir =
+  typeof realpathSync.native === 'function'
+    ? realpathSync.native(os.tmpdir())
+    : realpathSync(os.tmpdir());
 const realHome = os.homedir();
 const profile = mkdtempSync(path.join(realTmpdir, 'cl-t-'));
 const synthetic = {
@@ -45,9 +48,10 @@ const synthetic = {
 for (const directory of Object.values(synthetic)) mkdirSync(directory, { recursive: true });
 // turbo 的全局 config 目录按 HOME / XDG_CONFIG_HOME 推导（Windows: <home>/AppData/Roaming/turborepo；
 // POSIX: $XDG_CONFIG_HOME/turbo 或 <home>/.config/turbo），缺失时直接报「Global config path not found」
-// 而不自建——合成 profile 里预置全部形态（空目录，无真实写入）。
+// 而不自建——合成 profile 里预置全部形态（含 Windows Electron KnownFolder 依赖的 AppData/Local）。
 for (const directory of [
   path.join(synthetic.HOME, 'AppData', 'Roaming', 'turborepo'),
+  path.join(synthetic.HOME, 'AppData', 'Local'),
   path.join(synthetic.HOME, '.config', 'turbo'),
   path.join(synthetic.XDG_CONFIG_HOME, 'turbo'),
 ]) {

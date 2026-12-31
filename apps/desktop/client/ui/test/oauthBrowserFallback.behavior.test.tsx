@@ -22,15 +22,12 @@ import { translate } from '../src/shared/i18n/useI18n';
 
 const tZh = (key: string, vars?: Record<string, string | number>) => translate('zh-CN', key, vars);
 const tEn = (key: string, vars?: Record<string, string | number>) => translate('en-US', key, vars);
-
 const CHATGPT_AUTH_URL =
   'https://auth.openai.com/oauth/authorize?client_id=dynamic_agent_client&code_challenge=abc123&code_challenge_method=S256&state=st-1';
 const OPENROUTER_AUTH_URL =
   'https://openrouter.ai/auth?callback_url=http%3A%2F%2F127.0.0.1%3A43210%2Fcallback%3Fstate%3Dst-2&code_challenge=xyz789&code_challenge_method=S256';
-
 const CONNECTION_A = '00000000-0000-4000-8000-000000000001';
 const ATTEMPT_ID = '00000000-0000-4000-8000-000000000003';
-
 function deferred<T>() {
   let resolvePromise!: (value: T) => void;
   let rejectPromise!: (reason?: unknown) => void;
@@ -40,7 +37,6 @@ function deferred<T>() {
   });
   return { promise, resolve: resolvePromise, reject: rejectPromise };
 }
-
 function makeChatGPTSnapshot(patch: Partial<ChatGPTSnapshot> = {}): ChatGPTSnapshot {
   return {
     planNoticeRequired: false,
@@ -65,7 +61,6 @@ function makeChatGPTSnapshot(patch: Partial<ChatGPTSnapshot> = {}): ChatGPTSnaps
     ...patch,
   };
 }
-
 function makeChatGPTApi(initial = makeChatGPTSnapshot()): ChatGPTDesktopApi {
   const ok = (snapshot: ChatGPTSnapshot): ChatGPTActionResult => ({ ok: true, snapshot });
   return {
@@ -88,7 +83,6 @@ function makeChatGPTApi(initial = makeChatGPTSnapshot()): ChatGPTDesktopApi {
       .mockResolvedValue(ok({ ...initial, planNoticeRequired: false })),
   };
 }
-
 function makeOpenRouterSnapshot(patch: Partial<OpenRouterSnapshot> = {}): OpenRouterSnapshot {
   return {
     status: 'disconnected',
@@ -98,13 +92,10 @@ function makeOpenRouterSnapshot(patch: Partial<OpenRouterSnapshot> = {}): OpenRo
     ...patch,
   };
 }
-
 function makeModelConfig(): ModelConfig {
   return { keys: [] };
 }
-
 const originalClipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
-
 function mockNavigatorClipboard(value: unknown) {
   Object.defineProperty(navigator, 'clipboard', {
     configurable: true,
@@ -112,7 +103,6 @@ function mockNavigatorClipboard(value: unknown) {
     value,
   });
 }
-
 function restoreNavigatorClipboard() {
   if (originalClipboardDescriptor) {
     Object.defineProperty(navigator, 'clipboard', originalClipboardDescriptor);
@@ -387,7 +377,6 @@ describe('ChatGPTConnectionSection OAuth browser fallback integration', () => {
       id: CONNECTION_A,
       name: 'ChatGPT',
     };
-
     render(<ChatGPTConnectionSection draft={draft} t={tZh} api={api} />);
     await screen.findByText('author@example.com');
 
@@ -424,6 +413,11 @@ describe('ChatGPTConnectionSection OAuth browser fallback integration', () => {
       },
     };
     const api = makeChatGPTApi(initial);
+    // Keep getChatGPTSnapshot returning pendingWithFallback during the login attempt so the
+    // component's 800ms poll does not overwrite the active fallback card back to `initial` on slow CI.
+    vi.mocked(api.getChatGPTSnapshot)
+      .mockResolvedValueOnce({ ok: true, snapshot: initial })
+      .mockResolvedValue({ ok: true, snapshot: pendingWithFallback });
     vi.mocked(api.startChatGPTLogin).mockResolvedValueOnce({
       ok: true,
       snapshot: pendingWithFallback,
@@ -434,7 +428,11 @@ describe('ChatGPTConnectionSection OAuth browser fallback integration', () => {
 
     fireEvent.click(screen.getByRole('button', { name: tZh('settings.chatgpt.reconnect') }));
     expect(
-      await screen.findByText(tZh('oauthBrowserFallback.reasons.EXTERNAL_OPEN_LINUX_HEADLESS')),
+      await screen.findByText(
+        tZh('oauthBrowserFallback.reasons.EXTERNAL_OPEN_LINUX_HEADLESS'),
+        {},
+        { timeout: 2500 },
+      ),
     ).toBeInTheDocument();
     expect(screen.getByLabelText(tZh('oauthBrowserFallback.urlInputLabel'))).toHaveValue(
       CHATGPT_AUTH_URL,

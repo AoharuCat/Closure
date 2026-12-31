@@ -37,31 +37,91 @@ import type { NativeEnhancedGoalState } from '@closure/pi-runtime-host/runtime/p
 // still receives actual nativeImage size/empty facts for these exact bytes.
 vi.mock('electron', () => {
   const proven = new Map<string, { empty: boolean; size: { width: number; height: number } }>();
-  const stripEnvRe =
-    /^(electron_run_as_node|closure_smoke|orison_smoke|electron_renderer_url|node_options)$/i;
+  const allowedOsEnvKeys = new Set([
+    'path',
+    'pathext',
+    'systemdrive',
+    'systemroot',
+    'windir',
+    'comspec',
+    'programdata',
+    'allusersprofile',
+    'programfiles',
+    'programfiles(x86)',
+    'programw6432',
+    'commonprogramfiles',
+    'commonprogramfiles(x86)',
+    'commonprogramw6432',
+    'driverdata',
+    'public',
+    'computername',
+    'username',
+    'userdomain',
+    'userdomain_roamingprofile',
+    'logonserver',
+    'os',
+    'number_of_processors',
+    'processor_architecture',
+    'processor_identifier',
+    'processor_level',
+    'processor_revision',
+    'sessionname',
+    'homedrive',
+    'homepath',
+    'display',
+    'xauthority',
+    'wayland_display',
+    'xdg_runtime_dir',
+    'dbus_session_bus_address',
+    'lang',
+    'lc_all',
+    'lc_ctype',
+    'ssl_cert_file',
+    'ssl_cert_dir',
+    'ci',
+  ]);
   return {
     nativeImage: {
       createFromBuffer: (bytes: Buffer) => {
         const key = bytes.toString('base64');
         const existing = proven.get(key);
         if (existing) return { isEmpty: () => existing.empty, getSize: () => existing.size };
-        const env = { ...process.env };
-        for (const k of Object.keys(env)) {
-          if (stripEnvRe.test(k)) delete env[k];
+        const env: NodeJS.ProcessEnv = {};
+        for (const [k, v] of Object.entries(process.env)) {
+          if (v !== undefined && allowedOsEnvKeys.has(k.toLowerCase())) env[k] = v;
         }
         const profileDir = path.join(root, 'decoder-profile');
+        const homeDir = path.join(root, 'decoder-home');
         mkdirSync(profileDir, { recursive: true });
+        mkdirSync(homeDir, { recursive: true });
+        if (process.platform === 'win32') {
+          mkdirSync(path.join(homeDir, 'AppData', 'Roaming'), { recursive: true });
+          mkdirSync(path.join(homeDir, 'AppData', 'Local'), { recursive: true });
+        }
+        env.HOME = homeDir;
+        env.USERPROFILE = homeDir;
+        env.APPDATA = path.join(homeDir, 'AppData', 'Roaming');
+        env.LOCALAPPDATA = path.join(homeDir, 'AppData', 'Local');
+        env.TEMP = profileDir;
+        env.TMP = profileDir;
         const outPath = path.join(root, `decoder-out-${proven.size}.json`);
+        const tracePath = path.join(root, `decoder-trace-${proven.size}.log`);
         const chromeLogPath = path.join(root, `decoder-chrome-${proven.size}.log`);
         env.CLOSURE_NATIVE_DECODE_PROFILE = profileDir;
         env.CLOSURE_NATIVE_DECODE_BYTES = bytes.toString('base64');
         env.CLOSURE_NATIVE_DECODE_OUT = outPath;
+        env.CLOSURE_NATIVE_DECODE_TRACE = tracePath;
         const platformArgs =
           process.platform === 'linux'
-            ? ['--no-sandbox', '--disable-gpu']
+            ? ['--no-sandbox', '--disable-gpu', `--user-data-dir=${profileDir}`]
             : process.platform === 'win32' && process.env.CI
-              ? ['--enable-logging', `--log-file=${chromeLogPath}`, '--v=1']
-              : [];
+              ? [
+                  `--user-data-dir=${profileDir}`,
+                  '--enable-logging',
+                  `--log-file=${chromeLogPath}`,
+                  '--v=1',
+                ]
+              : [`--user-data-dir=${profileDir}`];
         const decoded = spawnSync(
           process.execPath,
           [
@@ -80,10 +140,13 @@ vi.mock('electron', () => {
           .find((value) => value.startsWith('native-image:'));
         const jsonPayload = filePayload || (line ? line.slice('native-image:'.length) : '');
         if (decoded.status !== 0 || !jsonPayload) {
+          const trace = existsSync(tracePath)
+            ? readFileSync(tracePath, 'utf8').trim().replace(/\r?\n/g, ',')
+            : 'none';
           const chromeLog = existsSync(chromeLogPath)
             ? readFileSync(chromeLogPath, 'utf8').slice(-2000).trim()
             : '';
-          const msg = `actual-electron-decoder:status=${String(decoded.status)}:signal=${String(decoded.signal)}:stderr=${decoded.stderr}:stdout=${decoded.stdout}${chromeLog ? `:chromeLog=${chromeLog}` : ''}`;
+          const msg = `actual-electron-decoder:status=${String(decoded.status)}:signal=${String(decoded.signal)}:trace=${trace}:stderr=${decoded.stderr}:stdout=${decoded.stdout}${chromeLog ? `:chromeLog=${chromeLog}` : ''}`;
           console.error('[nativeEnhancedMedia]', msg);
           throw new Error(msg);
         }

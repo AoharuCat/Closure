@@ -44,7 +44,10 @@ import {
   setVectorIntegrationColdStartHook,
   type VectorIntegrationOwner,
 } from '../main/db/vectorIntegration';
-import { createRecipe, describeEmbeddingRecipe } from '@closure/pi-runtime-host/model/localEmbedding/recipe';
+import {
+  createRecipe,
+  describeEmbeddingRecipe,
+} from '@closure/pi-runtime-host/model/localEmbedding/recipe';
 
 const tempRoots = new Set<string>();
 const activeServices: H2oResourceService[] = [];
@@ -715,44 +718,38 @@ describe('Branch 1B — Local model lifecycle, transparent cold-start, anti-orph
   it.runIf(process.platform === 'win32')(
     'Windows Job Object (JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE) terminates child process immediately when parent dies',
     async () => {
-      const dummyParent = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
-        windowsHide: true,
-        stdio: 'ignore',
-      });
-      const dummyChild = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
-        windowsHide: true,
-        stdio: 'ignore',
-      });
+      const sleeper = () =>
+        spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
+          windowsHide: true,
+          stdio: 'ignore',
+        });
+      const dummyParent = sleeper();
+      const dummyChild = sleeper();
       const parentPid = dummyParent.pid!;
       const childPid = dummyChild.pid!;
       let guardian: ReturnType<typeof attachWindowsJobGuardian> | undefined;
-
       try {
         guardian = attachWindowsJobGuardian({
           childPid,
           parentPid,
           expectedExecutablePath: process.execPath,
-          // Cold PowerShell Add-Type C# compilation can exceed the 10s default on busy 2-core Windows CI runners.
-          attachTimeoutMs: 30_000,
+          attachTimeoutMs: 45_000,
         });
         const attached = await guardian.attached;
-        expect(attached).toMatchObject({ attached: true, pid: childPid });
+        expect(attached, `guardian=${JSON.stringify(attached)}`).toMatchObject({
+          attached: true,
+          pid: childPid,
+        });
         expect(attached.createTime).toMatch(/^\d+$/);
-        const canonicalExec =
-          typeof realpathSync.native === 'function'
-            ? realpathSync.native(process.execPath)
-            : realpathSync(process.execPath);
+        const canonicalExec = (realpathSync.native ?? realpathSync)(process.execPath);
         expect(attached.executablePath?.toLowerCase()).toBe(canonicalExec.toLowerCase());
         expect(isPidAlive(childPid)).toBe(true);
-
-        // Hard-kill the parent process -> Windows Job Object guardian must immediately terminate child
+        // Hard-kill parent -> Windows Job Object guardian must immediately terminate child
         dummyParent.kill('SIGKILL');
-        await vi.waitFor(
-          () => {
-            expect(isPidAlive(childPid)).toBe(false);
-          },
-          { timeout: 10_000, interval: 100 },
-        );
+        await vi.waitFor(() => expect(isPidAlive(childPid)).toBe(false), {
+          timeout: 10_000,
+          interval: 100,
+        });
       } finally {
         await guardian?.dispose().catch(() => {});
         try {
@@ -763,7 +760,7 @@ describe('Branch 1B — Local model lifecycle, transparent cold-start, anti-orph
         } catch {}
       }
     },
-    45_000,
+    60_000,
   );
 
   it('startup debris sweep cleans leftover .part/.partial/.runtime-staging-* and artifact-store temp dirs while preserving verified weights and active downloads', async () => {
