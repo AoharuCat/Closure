@@ -49,7 +49,7 @@
 <li><strong>Keep one focused goal per PR</strong>: Fork <code dir="auto">AoharuCat/Closure</code> and create a descriptive branch from <code dir="auto">main</code> (such as <code dir="auto">fix/timeline-diff-scroll</code>). Avoid bundling unrelated formatting sweeps or speculative refactors.</li>
 <li><strong>Follow contract, token, and bilingual conventions</strong>:
 <ul>
-<li>Define cross-process payload changes in <code dir="auto">@closure/shared-contracts</code> first;</li>
+<li>Define cross-process payload changes in <code dir="auto">@closure/shared-contracts</code> first (and check <code dir="auto">@closure/native-core</code> when touching native acceleration paths);</li>
 <li>Use CSS design tokens (<code dir="auto">tokens.css</code> and theme variables) for colors, spacing, radii, and type scales rather than hardcoding raw color literals in feature components;</li>
 <li>Maintain all 10 LTR locale bundles (<code dir="auto">zh-CN</code>/<code dir="auto">zh-TW</code>/<code dir="auto">en-US</code>/<code dir="auto">ja-JP</code>/<code dir="auto">ko-KR</code>/<code dir="auto">es-ES</code>/<code dir="auto">fr-FR</code>/<code dir="auto">de-DE</code>/<code dir="auto">pt-BR</code>/<code dir="auto">ru-RU</code>) and matching <code dir="auto">craft-kb</code> mirrors together for every user-facing string change, verified by <code dir="auto">node scripts/check-i18n-parity.mjs --require-all-10</code>, and prefer Conventional Commits (<code dir="auto">feat:</code>, <code dir="auto">fix:</code>, <code dir="auto">docs:</code>, <code dir="auto">test:</code>).</li>
 </ul>

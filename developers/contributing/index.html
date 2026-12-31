@@ -49,7 +49,7 @@
 <li><strong>聚焦单一目标</strong>：Fork <code dir="auto">AoharuCat/Closure</code> 并从 <code dir="auto">main</code> 创建语义清晰的分支（例如 <code dir="auto">fix/timeline-diff-scroll</code>），一个 PR 只解决一件事，不夹带无关的大面积格式化或顺手重构。</li>
 <li><strong>严守模块、令牌与双语纪律</strong>：
 <ul>
-<li>跨进程数据结构变更先在 <code dir="auto">@closure/shared-contracts</code> 更新 Zod 契约；</li>
+<li>跨进程数据结构变更先在 <code dir="auto">@closure/shared-contracts</code> 更新 Zod 契约（涉及原生加速核时同步检查 <code dir="auto">@closure/native-core</code>）；</li>
 <li>界面颜色、间距、圆角与字号统一复用 CSS 设计令牌（<code dir="auto">tokens.css</code> 与主题变量），禁止在业务组件中散落硬编码裸色值；</li>
 <li>所有用户可见新增或修改文案必须同步维护全球 10 语 LTR 词条（<code dir="auto">zh-CN</code>/<code dir="auto">zh-TW</code>/<code dir="auto">en-US</code>/<code dir="auto">ja-JP</code>/<code dir="auto">ko-KR</code>/<code dir="auto">es-ES</code>/<code dir="auto">fr-FR</code>/<code dir="auto">de-DE</code>/<code dir="auto">pt-BR</code>/<code dir="auto">ru-RU</code>）及 <code dir="auto">craft-kb</code> 对应镜像，并通过 <code dir="auto">node scripts/check-i18n-parity.mjs --require-all-10</code> 门禁校验；提交信息推荐使用 Conventional Commits（<code dir="auto">feat:</code>、<code dir="auto">fix:</code>、<code dir="auto">docs:</code>、<code dir="auto">test:</code> 等）。</li>
 </ul>
