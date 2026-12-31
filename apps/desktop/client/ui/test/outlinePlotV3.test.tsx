@@ -16,6 +16,14 @@ import { phaseDetailPaneStore } from '../src/features/outline/phaseDetailPaneSta
 import { unmountPreWriteReadinessPortal } from '../src/features/outline/PreWriteReadinessModal';
 import { usePreWriteReadinessStore } from '../src/features/outline/preWriteReadinessStore';
 import { useAppStore } from '../src/shared/store/appStore';
+import {
+  useOutlineViewStore,
+  type OutlineInspectorTarget,
+  type OutlineJumpTarget,
+  type OutlineViewMode,
+  type OutlineViewState,
+} from '../src/shared/store/outlineViewStore';
+import { useStructureStore, type StructureState } from '../src/shared/store/structureStore';
 
 vi.mock('../src/features/editor/TiptapEditor', () => ({
   TiptapEditor: ({ content = '', editable = true }: { content?: string; editable?: boolean }) => (
@@ -54,12 +62,26 @@ const makeEpisode = (
   ...extra,
 });
 
+const flushTimers = (ms = 20) =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+
 function setupSandboxStore(
   overrides: Record<string, unknown> = {},
   desktopOverrides: Record<string, unknown> = {},
 ) {
+  const {
+    outlineView,
+    outlineViewHydratedPath,
+    viewMode,
+    inspectorTarget,
+    outlineJumpTarget,
+    setFocusIssueTargets,
+    setStructureChapterFocus,
+    ...appOverrides
+  } = overrides;
   const project = { projectId: 'proj-v3', name: 'PlotV3', path: '/v3-project', type: 'novel' };
-  // 先落定项目路径触发完 runProjectResets，再写入本测试夹具
   useAppStore.setState({ currentProject: project } as any);
   useAppStore.setState({
     currentProject: project,
@@ -72,35 +94,41 @@ function setupSandboxStore(
     agentRunStates: {},
     resolvedLocale: 'zh-CN',
     activePage: 'outline',
-    outlineView: {
+    outlineFocusTarget: null,
+    setActivePage: vi.fn((page: string) => {
+      useAppStore.setState({ activePage: page } as any);
+    }),
+    focusWorldMap: vi.fn(),
+    sendAgentMessage: vi.fn(async () => undefined),
+    updateField: vi.fn((field: string, data: unknown) => {
+      useAppStore.setState(
+        (s) => ({ creativeFields: { ...s.creativeFields, [field]: data } }) as any,
+      );
+    }),
+    ...appOverrides,
+  } as any);
+  useOutlineViewStore.setState({
+    outlineView: (outlineView as OutlineViewState | undefined) ?? {
       selectedPhaseId: null,
       detailOpen: false,
       draftsOpen: { characters: false, arc: false, pacing: false },
       viewMode: 'sandbox',
     },
-    outlineViewHydratedPath: '/v3-project',
-    viewMode: 'sandbox',
-    inspectorTarget: null,
-    outlineFocusTarget: null,
-    outlineJumpTarget: null,
-    setActivePage: vi.fn((page: string) => {
-      useAppStore.setState({ activePage: page } as any);
-    }),
-    setFocusIssueTargets: vi.fn(),
-    setStructureChapterFocus: vi.fn(),
-    focusWorldMap: vi.fn(),
-    sendAgentMessage: vi.fn(async () => undefined),
-    updateField: vi.fn((field: string, data: unknown) => {
-      useAppStore.setState(
-        (s) =>
-          ({
-            creativeFields: { ...s.creativeFields, [field]: data },
-          }) as any,
-      );
-    }),
-    ...overrides,
-  } as any);
-
+    outlineViewHydratedPath:
+      outlineViewHydratedPath !== undefined
+        ? (outlineViewHydratedPath as string | null)
+        : '/v3-project',
+    viewMode: (viewMode as OutlineViewMode | undefined) ?? 'sandbox',
+    inspectorTarget: (inspectorTarget as OutlineInspectorTarget | undefined) ?? null,
+    outlineJumpTarget: (outlineJumpTarget as OutlineJumpTarget | undefined) ?? null,
+  });
+  useStructureStore.setState({
+    setFocusIssueTargets:
+      (setFocusIssueTargets as StructureState['setFocusIssueTargets'] | undefined) ?? vi.fn(),
+    setStructureChapterFocus:
+      (setStructureChapterFocus as StructureState['setStructureChapterFocus'] | undefined) ??
+      vi.fn(),
+  });
   (globalThis.window as any) = globalThis.window ?? {};
   (window as any).closureDesktop = {
     ...desktopOverrides,
@@ -229,19 +257,19 @@ describe('Wave 8A Batch 8A.3 — Outline 大纲页五级分形中观沙盘与三
     fireEvent.change(screen.getByTestId('phase-precursor-next-map-hint'), {
       target: { value: '沧澜宗收徒玉令' },
     });
+    await flushTimers();
     fireEvent.change(screen.getByTestId('phase-precursor-exhausted'), {
       target: { value: '镇内灵脉枯竭无可榨取' },
     });
+    await flushTimers();
     fireEvent.change(screen.getByTestId('phase-precursor-ready'), {
       target: { value: '筑基丹到手且炼成敛息诀' },
     });
+    await flushTimers();
     fireEvent.change(screen.getByTestId('phase-side-profession-relief-input'), {
       target: { value: '坊市炼丹摆摊砍价' },
     });
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(600);
-    });
+    await flushTimers(600);
 
     const savedOutline = useAppStore.getState().creativeFields.outline as any;
     expect(savedOutline.phases[0]).toMatchObject({
@@ -640,12 +668,15 @@ describe('Wave 8A Batch 8A.3 — Outline 大纲页五级分形中观沙盘与三
     fireEvent.change(screen.getByTestId('unit-inspector-step-obstacle'), {
       target: { value: '对手买通裁判压境' },
     });
+    await flushTimers();
     fireEvent.change(screen.getByTestId('unit-inspector-solution-source'), {
       target: { value: SOLUTION_SOURCE_VOCAB[0].value },
     });
+    await flushTimers();
     fireEvent.change(screen.getByTestId('unit-inspector-step-solution'), {
       target: { value: '当众亮出长老令牌反杀' },
     });
+    await flushTimers();
 
     // 8 类功能角色缺围观/缺伪装者温和提示（已开始点将但缺背景/围观，且 plot_mode=博弈谋略 缺伪装人物）
     expect(screen.getByTestId('cast-hint-missing-bystander')).toBeTruthy();
@@ -662,6 +693,7 @@ describe('Wave 8A Batch 8A.3 — Outline 大纲页五级分形中观沙盘与三
       target: { value: '外门弟子甲' },
     });
     fireEvent.click(screen.getByTestId('unit-inspector-cast-add-btn'));
+    await flushTimers();
     expect(screen.queryByTestId('cast-hint-missing-bystander')).toBeNull();
 
     // 供能目标 + 续命钩 + 刻意破格
@@ -673,18 +705,18 @@ describe('Wave 8A Batch 8A.3 — Outline 大纲页五级分形中观沙盘与三
     fireEvent.change(screen.getByTestId('unit-inspector-renewal-type'), {
       target: { value: 'unlock_higher_map' },
     });
+    await flushTimers();
     fireEvent.change(screen.getByTestId('unit-inspector-next-desire-seed'), {
       target: { value: '开启内门秘境' },
     });
+    await flushTimers();
     const unitFreeformSwitch = screen.getByTestId('unit-inspector-freeform-switch');
     fireEvent.click(unitFreeformSwitch.querySelector('input') ?? unitFreeformSwitch);
+    await flushTimers();
     fireEvent.change(screen.getByTestId('unit-inspector-variance-reason'), {
       target: { value: '刻意慢热铺垫' },
     });
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(600);
-    });
+    await flushTimers(600);
 
     const savedUnit = (useAppStore.getState().creativeFields.outline as any).phases[0]
       .story_units[0];
@@ -711,59 +743,50 @@ describe('Wave 8A Batch 8A.3 — Outline 大纲页五级分形中观沙盘与三
     expect(container.querySelector('[data-outline-inspector="episode"]')).toBeTruthy();
     expect(container.querySelector('[data-outline-inspector="storyUnit"]')).toBeNull();
 
+    const getEp = (id = 'ep1') =>
+      (useAppStore.getState().creativeFields.episode_outlines as any[]).find((e) => e.id === id);
+    const chg = (id: string, value: string) =>
+      fireEvent.change(screen.getByTestId(id), { target: { value } });
+    const clickEl = (el: Element) => fireEvent.click(el);
     // 卖点节拍 + 高潮筹码卡 + 9 类转折
     const sellingSwitch = screen.getByTestId('ep-inspector-selling-point-switch');
-    fireEvent.click(sellingSwitch.querySelector('input') ?? sellingSwitch);
-    fireEvent.change(screen.getByTestId('ep-inspector-build-mode'), {
-      target: { value: CLIMAX_BUILD_MODE_VOCAB[0].value },
-    });
-    fireEvent.change(screen.getByTestId('ep-inspector-at-stake'), {
-      target: { value: '十年修为与家族名声' },
-    });
-    fireEvent.change(screen.getByTestId('ep-inspector-target-reward'), {
-      target: { value: '筑基灵液与首席名额' },
-    });
-    fireEvent.change(screen.getByTestId('ep-inspector-twist-select'), {
-      target: { value: TWIST_MECHANISM_VOCAB[0].value },
-    });
+    clickEl(sellingSwitch.querySelector('input') ?? sellingSwitch);
+    chg('ep-inspector-build-mode', CLIMAX_BUILD_MODE_VOCAB[0].value);
+    chg('ep-inspector-at-stake', '十年修为与家族名声');
+    chg('ep-inspector-target-reward', '筑基灵液与首席名额');
+    chg('ep-inspector-twist-select', TWIST_MECHANISM_VOCAB[0].value);
 
     // 6 类信息差（含 读✓ 主✓ 敌✗ 图例）
     const infoGapGrid = screen.getByTestId('ep-inspector-infogap-grid');
     expect(infoGapGrid.querySelectorAll('[data-infogap-mode]').length).toBe(6);
     expect(infoGapGrid.textContent).toContain('读✓ 主✓ 敌✗');
-    fireEvent.click(infoGapGrid.querySelector('[data-infogap-mode="protagonist_advantage"]')!);
+    clickEl(infoGapGrid.querySelector('[data-infogap-mode="protagonist_advantage"]')!);
     expect(useAppStore.getState().creativeFields.info_release_map).toBeTruthy();
 
     // 四重爽点精选 1–2 维：点选 3 维触发温和提示但不阻断
     const payoffChips = screen.getByTestId('ep-inspector-payoff-chips');
-    for (let i = 0; i < 3; i++) {
-      fireEvent.click(
+    for (let i = 0; i < 3; i++)
+      clickEl(
         payoffChips.querySelector(`[data-payoff-dim="${PAYOFF_SETTLEMENT_DIMENSIONS[i].key}"]`)!,
       );
-    }
     expect(screen.getByTestId('ep-inspector-payoff-over2-hint')).toBeTruthy();
 
     // 期待锚挂接 vs 自由文本伏笔严格双轨解耦
-    fireEvent.click(
+    clickEl(
       screen
         .getByTestId('ep-inspector-anchor-chips')
         .querySelector('[data-anchor-tag="人前显圣钩"]')!,
     );
-    fireEvent.click(
+    clickEl(
       screen.getByTestId('ep-inspector-promise-links').querySelector('[data-promise-ref="pr-1"]')!,
     );
-    // 添加自由文本伏笔
-    fireEvent.change(screen.getByTestId('ep-inspector-foreshadow-input'), {
-      target: { value: '长老袖口露出魔宗刺青' },
-    });
-    fireEvent.click(screen.getByTestId('ep-inspector-foreshadow-add-btn'));
+    chg('ep-inspector-foreshadow-input', '长老袖口露出魔宗刺青');
+    clickEl(screen.getByTestId('ep-inspector-foreshadow-add-btn'));
     // 即使在自由文本伏笔框误输入分类枚举词，也绝不污染 ep.foreshadowing，自动分流至 expectation_anchor_refs
-    fireEvent.change(screen.getByTestId('ep-inspector-foreshadow-input'), {
-      target: { value: '未知悬疑钩' },
-    });
-    fireEvent.click(screen.getByTestId('ep-inspector-foreshadow-add-btn'));
+    chg('ep-inspector-foreshadow-input', '未知悬疑钩');
+    clickEl(screen.getByTestId('ep-inspector-foreshadow-add-btn'));
 
-    const updatedEp = (useAppStore.getState().creativeFields.episode_outlines as any[])[0];
+    const updatedEp = getEp();
     expect(updatedEp.selling_point_beat).toBe(true);
     expect(updatedEp.climax_stakes_card).toMatchObject({
       build_mode: CLIMAX_BUILD_MODE_VOCAB[0].value,
@@ -812,12 +835,12 @@ describe('Wave 8A Batch 8A.3 — Outline 大纲页五级分形中观沙盘与三
     const { container } = render(<OutlineEditor />);
 
     await waitFor(() => {
-      expect(useAppStore.getState().outlineJumpTarget).toBeNull();
+      expect(useOutlineViewStore.getState().outlineJumpTarget).toBeNull();
     });
     expect(container.querySelector('.outline-page')?.getAttribute('data-view-mode')).toBe(
       'sandbox',
     );
-    expect(useAppStore.getState().outlineView.selectedPhaseId).toBe('p2');
+    expect(useOutlineViewStore.getState().outlineView.selectedPhaseId).toBe('p2');
     expect(
       container
         .querySelector('[data-outline-inspector="episode"]')
@@ -830,11 +853,11 @@ describe('Wave 8A Batch 8A.3 — Outline 大纲页五级分形中观沙盘与三
     expect(screen.queryByTestId('sandbox-ep-title-ep-p2-1')).toBeNull();
 
     act(() => {
-      useAppStore.getState().setOutlineJumpTarget({ section: 'storyUnit', unitId: 'u-p2' });
+      useOutlineViewStore.getState().setOutlineJumpTarget({ section: 'storyUnit', unitId: 'u-p2' });
     });
 
     await waitFor(() => {
-      expect(useAppStore.getState().outlineJumpTarget).toBeNull();
+      expect(useOutlineViewStore.getState().outlineJumpTarget).toBeNull();
     });
     expect(screen.getByTestId('sandbox-ep-title-ep-p2-1')).toBeTruthy();
     expect(
@@ -942,50 +965,51 @@ describe('Wave 8A Batch 8A.3 — Outline 大纲页五级分形中观沙盘与三
     expect(targetRewardInput.value).toBe('筑基灵液与首席名额');
     expect(compressionBtn.getAttribute('aria-pressed')).toBe('true');
 
+    const getSaved = () =>
+      (useAppStore.getState().creativeFields.episode_outlines as any[]).find((e) => e.id === 'ep1');
+    const compBtn = () =>
+      screen
+        .getByTestId('ep-inspector-compression-chips')
+        .querySelector('button') as HTMLButtonElement;
+    const assertCleared = (testId: string, clearFn: () => void, rest: Record<string, unknown>) => {
+      clearFn();
+      const s = getSaved();
+      for (const [k, v] of Object.entries(rest)) expect(s.climax_stakes_card?.[k]).toEqual(v);
+      return s;
+    };
     // 1. 清空 build_mode：其余 3 项保留，build_mode 不弹回旧值
-    fireEvent.change(buildModeSelect, { target: { value: '' } });
-    let saved = (useAppStore.getState().creativeFields.episode_outlines as any[]).find(
-      (e) => e.id === 'ep1',
+    let saved = assertCleared(
+      'ep-inspector-build-mode',
+      () => fireEvent.change(buildModeSelect, { target: { value: '' } }),
+      {
+        build_mode: undefined,
+        protagonist_at_stake: '家族传承与十年修为',
+        target_reward: '筑基灵液与首席名额',
+        compression_episodes: ['ep0'],
+      },
     );
-    expect(saved.climax_stakes_card?.build_mode).toBeUndefined();
-    expect(saved.climax_stakes_card?.protagonist_at_stake).toBe('家族传承与十年修为');
-    expect(saved.climax_stakes_card?.target_reward).toBe('筑基灵液与首席名额');
-    expect(saved.climax_stakes_card?.compression_episodes).toEqual(['ep0']);
     expect((screen.getByTestId('ep-inspector-build-mode') as HTMLSelectElement).value).toBe('');
-
     // 2. 取消最后一枚 compression_episodes：其余 2 项保留，compression_episodes 不弹回
-    fireEvent.click(
-      screen
-        .getByTestId('ep-inspector-compression-chips')
-        .querySelector('button') as HTMLButtonElement,
-    );
-    saved = (useAppStore.getState().creativeFields.episode_outlines as any[]).find(
-      (e) => e.id === 'ep1',
-    );
-    expect(saved.climax_stakes_card?.compression_episodes).toBeUndefined();
-    expect(saved.climax_stakes_card?.protagonist_at_stake).toBe('家族传承与十年修为');
-    expect(saved.climax_stakes_card?.target_reward).toBe('筑基灵液与首席名额');
-    expect(
-      screen
-        .getByTestId('ep-inspector-compression-chips')
-        .querySelector('button')!
-        .getAttribute('aria-pressed'),
-    ).toBe('false');
-
+    saved = assertCleared('ep-inspector-compression-chips', () => fireEvent.click(compBtn()), {
+      compression_episodes: undefined,
+      protagonist_at_stake: '家族传承与十年修为',
+      target_reward: '筑基灵液与首席名额',
+    });
+    expect(compBtn().getAttribute('aria-pressed')).toBe('false');
     // 3. 清空 protagonist_at_stake：仅剩 target_reward 保留
-    fireEvent.change(screen.getByTestId('ep-inspector-at-stake'), { target: { value: '' } });
-    saved = (useAppStore.getState().creativeFields.episode_outlines as any[]).find(
-      (e) => e.id === 'ep1',
+    saved = assertCleared(
+      'ep-inspector-at-stake',
+      () =>
+        fireEvent.change(screen.getByTestId('ep-inspector-at-stake'), { target: { value: '' } }),
+      {
+        protagonist_at_stake: undefined,
+        target_reward: '筑基灵液与首席名额',
+      },
     );
-    expect(saved.climax_stakes_card?.protagonist_at_stake).toBeUndefined();
-    expect(saved.climax_stakes_card?.target_reward).toBe('筑基灵液与首席名额');
     expect((screen.getByTestId('ep-inspector-at-stake') as HTMLInputElement).value).toBe('');
-
     // 4. 清空最后一项 target_reward：整卡全空，清除 climax_stakes_card
     fireEvent.change(screen.getByTestId('ep-inspector-target-reward'), { target: { value: '' } });
-    saved = (useAppStore.getState().creativeFields.episode_outlines as any[]).find(
-      (e) => e.id === 'ep1',
-    );
+    saved = getSaved();
     expect(saved.climax_stakes_card).toBeUndefined();
     expect((screen.getByTestId('ep-inspector-target-reward') as HTMLInputElement).value).toBe('');
 
@@ -993,10 +1017,10 @@ describe('Wave 8A Batch 8A.3 — Outline 大纲页五级分形中观沙盘与三
 
     // 5. 契约负载直检：单项清空必须显式带 { [key]: undefined } 自有键以触发 applyEpisodeActions 删键语义；全空传 null
     const onUpdateEpisode = vi.fn();
-    const { rerender } = render(
+    const tacticalNode = (episode: unknown) => (
       <EpisodeTacticalPane
-        episode={ep1 as any}
-        phaseEpisodes={[ep0 as any, ep1 as any]}
+        episode={episode as any}
+        phaseEpisodes={[ep0 as any, episode as any]}
         phaseUnits={[]}
         sceneGraph={null}
         open={true}
@@ -1009,8 +1033,9 @@ describe('Wave 8A Batch 8A.3 — Outline 大纲页五级分形中观沙盘与三
         onDiscussEpisode={vi.fn()}
         onJumpStructureEpisode={vi.fn()}
         t={(k) => k}
-      />,
+      />
     );
+    const { rerender } = render(tacticalNode(ep1));
 
     fireEvent.change(screen.getByTestId('ep-inspector-build-mode'), { target: { value: '' } });
     const buildPatch = onUpdateEpisode.mock.calls[0]?.[1]?.climax_stakes_card;
@@ -1019,11 +1044,7 @@ describe('Wave 8A Batch 8A.3 — Outline 大纲页五级分形中观沙盘与三
     expect(buildPatch.build_mode).toBeUndefined();
     expect(buildPatch.protagonist_at_stake).toBe('家族传承与十年修为');
 
-    fireEvent.click(
-      screen
-        .getByTestId('ep-inspector-compression-chips')
-        .querySelector('button') as HTMLButtonElement,
-    );
+    fireEvent.click(compBtn());
     const compPatch = onUpdateEpisode.mock.calls[1]?.[1]?.climax_stakes_card;
     expect(compPatch).toBeTruthy();
     expect(Object.prototype.hasOwnProperty.call(compPatch, 'compression_episodes')).toBe(true);
@@ -1033,24 +1054,7 @@ describe('Wave 8A Batch 8A.3 — Outline 大纲页五级分形中观沙盘与三
     const soleFieldEp = makeEpisode('ep1', 1, '高潮反杀', 'p1', {
       climax_stakes_card: { target_reward: '筑基灵液与首席名额' },
     });
-    rerender(
-      <EpisodeTacticalPane
-        episode={soleFieldEp as any}
-        phaseEpisodes={[ep0 as any, soleFieldEp as any]}
-        phaseUnits={[]}
-        sceneGraph={null}
-        open={true}
-        locked={false}
-        aiDisabled={false}
-        onExited={vi.fn()}
-        onClose={vi.fn()}
-        onUpdateEpisode={onUpdateEpisode}
-        onRemoveEpisode={vi.fn()}
-        onDiscussEpisode={vi.fn()}
-        onJumpStructureEpisode={vi.fn()}
-        t={(k) => k}
-      />,
-    );
+    rerender(tacticalNode(soleFieldEp));
     fireEvent.change(screen.getByTestId('ep-inspector-target-reward'), { target: { value: '' } });
     expect(onUpdateEpisode.mock.calls[2]?.[1]).toEqual({ climax_stakes_card: null });
   });
@@ -1075,39 +1079,29 @@ describe('Wave 8A Batch 8A.3 — Outline 大纲页五级分形中观沙盘与三
       },
     });
 
+    const anchorPressed = (tag: string) =>
+      screen
+        .getByTestId('ep-inspector-anchor-chips')
+        .querySelector(`[data-anchor-tag="${tag}"]`)!
+        .getAttribute('aria-pressed');
+    const getEpById = (id: string) =>
+      (useAppStore.getState().creativeFields.episode_outlines as any[]).find((e) => e.id === id);
     render(<OutlineEditor />);
 
     // 场景 1：在旧集纲上新增自由文本伏笔 -> 旧期待锚同步迁移到 expectation_anchor_refs
     fireEvent.click(screen.getByTestId('sandbox-ep-tactical-ep-legacy-add'));
-    expect(
-      screen
-        .getByTestId('ep-inspector-anchor-chips')
-        .querySelector('[data-anchor-tag="被迫压力钩"]')!
-        .getAttribute('aria-pressed'),
-    ).toBe('true');
+    expect(anchorPressed('被迫压力钩')).toBe('true');
 
     fireEvent.change(screen.getByTestId('ep-inspector-foreshadow-input'), {
       target: { value: '黑风洞地图残片' },
     });
     fireEvent.click(screen.getByTestId('ep-inspector-foreshadow-add-btn'));
 
-    const epAfterAdd = (useAppStore.getState().creativeFields.episode_outlines as any[]).find(
-      (e) => e.id === 'ep-legacy-add',
-    );
+    const epAfterAdd = getEpById('ep-legacy-add');
     expect(epAfterAdd.foreshadowing).toEqual(['暗藏玉佩微热', '黑风洞地图残片']);
     expect(epAfterAdd.expectation_anchor_refs).toEqual(['被迫压力钩', '人前显圣钩']);
-    expect(
-      screen
-        .getByTestId('ep-inspector-anchor-chips')
-        .querySelector('[data-anchor-tag="被迫压力钩"]')!
-        .getAttribute('aria-pressed'),
-    ).toBe('true');
-    expect(
-      screen
-        .getByTestId('ep-inspector-anchor-chips')
-        .querySelector('[data-anchor-tag="人前显圣钩"]')!
-        .getAttribute('aria-pressed'),
-    ).toBe('true');
+    expect(anchorPressed('被迫压力钩')).toBe('true');
+    expect(anchorPressed('人前显圣钩')).toBe('true');
 
     // 场景 2：在旧集纲上删除自由文本伏笔 -> 旧期待锚与已有 expectation_anchor_refs 合并去重写入
     fireEvent.click(screen.getByTestId('sandbox-ep-tactical-ep-legacy-rm'));
@@ -1117,20 +1111,13 @@ describe('Wave 8A Batch 8A.3 — Outline 大纲页五级分形中观沙盘与三
     expect(removeFreeBtn).toBeTruthy();
     fireEvent.click(removeFreeBtn);
 
-    const epAfterRemove = (useAppStore.getState().creativeFields.episode_outlines as any[]).find(
-      (e) => e.id === 'ep-legacy-rm',
-    );
+    const epAfterRemove = getEpById('ep-legacy-rm');
     expect(epAfterRemove.foreshadowing).toEqual([]);
     expect(epAfterRemove.expectation_anchor_refs).toEqual([
       '人前显圣钩',
       'promise:pr-legacy',
       '被迫压力钩',
     ]);
-    expect(
-      screen
-        .getByTestId('ep-inspector-anchor-chips')
-        .querySelector('[data-anchor-tag="被迫压力钩"]')!
-        .getAttribute('aria-pressed'),
-    ).toBe('true');
+    expect(anchorPressed('被迫压力钩')).toBe('true');
   });
 });

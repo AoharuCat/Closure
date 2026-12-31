@@ -12,6 +12,7 @@ import {
 } from '@closure/shared-contracts';
 import { authorGraph } from '../../../../../packages/shared-contracts/tests/narrative-time/author-fixtures';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useStructureStore } from '../src/shared/store/structureStore';
 import { runProjectResets } from '../src/shared/store/resetRegistry';
 import { StructurePage } from '../src/features/structure/StructurePage';
 import { resetSceneDetailPaneState } from '../src/features/structure/sceneDetailPaneState';
@@ -131,6 +132,13 @@ async function reread(next: PromiseRegistry | undefined) {
     await useAppStore.getState().refreshSceneGraph();
   });
 }
+const openCalendarAxis = () => {
+  fireEvent.click(screen.getByRole('tab', { name: translate('en-US', 'structure.v3.tabTime') }));
+  const axisSwitch = screen.getByRole('switch', {
+    name: translate('en-US', 'structure.v3.toggleCalendarAxis'),
+  }) as HTMLInputElement;
+  if (!axisSwitch.checked) fireEvent.click(axisSwitch);
+};
 beforeEach(async () => {
   cleanup();
   useAppStore.setState({ currentProject: null });
@@ -145,6 +153,9 @@ beforeEach(async () => {
     currentProject: project(),
     resolvedLocale: 'en-US',
     agentSessionId: null,
+  });
+  useStructureStore.setState({
+    activeTab: 'stream',
     selectedNodeId: null,
     structureZonesCollapsed: { causal: false, workbench: false },
     canvasZoom: 1,
@@ -158,7 +169,7 @@ beforeEach(async () => {
     },
   });
   render(<StructurePage />);
-  fireEvent.click(screen.getByRole('tab', { name: t('storyOrder') }));
+  openCalendarAxis();
 });
 afterEach(cleanup);
 
@@ -176,9 +187,11 @@ describe('story-time promise plan filter', () => {
     expect(within(canvas()).getByRole('region', { name: t('unlocated') })).toHaveTextContent(
       'Dock',
     );
-    fireEvent.change(screen.getByLabelText(t('filterLine')), { target: { value: 'side' } });
+    fireEvent.change(within(canvas()).getByLabelText(t('filterLine')), {
+      target: { value: 'side' },
+    });
     expect(shown()).toEqual(['Dock']);
-    fireEvent.change(screen.getByLabelText(t('filterLine')), { target: { value: '' } });
+    fireEvent.change(within(canvas()).getByLabelText(t('filterLine')), { target: { value: '' } });
     fireEvent.change(screen.getByLabelText(t('filterAsset')), { target: { value: 'hero' } });
     expect(shown()).toEqual(['Harbor']);
     fireEvent.change(promiseSelect(), { target: { value: '' } });
@@ -191,16 +204,18 @@ describe('story-time promise plan filter', () => {
   });
   it('shows no scenes for wrong-chapter, dangling or legacy-only links and keeps the selected inspector', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Select time plan for Harbor' }));
-    expect(useAppStore.getState().selectedNodeId).toBe('scene');
+    expect(useStructureStore.getState().selectedNodeId).toBe('scene');
     fireEvent.change(promiseSelect(), { target: { value: 'letter' } });
     expect(shown()).toEqual([]);
     expect(canvas()).toHaveTextContent(t('noMatches'));
-    expect(within(canvas()).getByText(t('selectionFiltered'))).toHaveAttribute('role', 'status');
-    expect(useAppStore.getState().selectedNodeId).toBe('scene');
+    expect(
+      within(canvas()).getByText(t('selectionFiltered')).closest('[role="status"]'),
+    ).not.toBeNull();
+    expect(useStructureStore.getState().selectedNodeId).toBe('scene');
     expect(document.querySelector('[data-time-plan-editor]')).not.toBeNull();
     fireEvent.change(promiseSelect(), { target: { value: 'door' } });
     fireEvent.click(within(canvas()).getByRole('button', { name: 'Dock' }));
-    expect(useAppStore.getState().selectedNodeId).toBe('dock');
+    expect(useStructureStore.getState().selectedNodeId).toBe('dock');
   });
   it('keeps a stale or unavailable selection visible and empty until cleared, and starts clean in a reopened project', async () => {
     fireEvent.change(promiseSelect(), { target: { value: 'door' } });
@@ -210,7 +225,9 @@ describe('story-time promise plan filter', () => {
     await reread(next);
     expect(promiseSelect()).toHaveValue('door');
     expect(promiseSelect().selectedOptions[0]).toHaveTextContent(t('promiseMissing'));
-    expect(within(canvas()).getByText(t('promiseFiltered'))).toHaveAttribute('role', 'status');
+    expect(
+      within(canvas()).getByText(t('promiseFiltered')).closest('[role="status"]'),
+    ).not.toBeNull();
     expect(shown()).toEqual([]);
     await reread(undefined);
     expect(promiseSelect()).toHaveValue('door');
@@ -226,7 +243,7 @@ describe('story-time promise plan filter', () => {
       useAppStore.setState({ currentProject: project() });
       await useAppStore.getState().refreshSceneGraph();
     });
-    fireEvent.click(screen.getByRole('tab', { name: t('storyOrder') }));
+    openCalendarAxis();
     expect(promiseSelect()).toHaveValue('');
     expect(shown()).toEqual(['Unplanned', 'Harbor', 'Dock']);
   });

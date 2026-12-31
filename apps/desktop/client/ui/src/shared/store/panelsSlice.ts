@@ -4,7 +4,7 @@ import type { ActivePage, BottomPanelTab, SidebarPanel } from './types';
 import { storage } from './storage';
 import { registerProjectReset } from './resetRegistry';
 import { useToastStore } from './toastStore';
-import { useSourceUpdatesStore } from './sourceUpdatesStore';
+import { closeSourceUpdatesIfOpen } from './domainActiveRunRegistry';
 import { translate } from '../i18n/useI18n';
 import {
   PROJECT_TREE_WIDTH_DEFAULT,
@@ -607,9 +607,7 @@ export const createPanelsSlice: StateCreator<PanelsSlice, [], [], PanelsSlice> =
     activePage: storage.get<ActivePage>('activePage', 'overview'),
     setActivePage: (page) => {
       storage.set('activePage', page);
-      if (useSourceUpdatesStore.getState().sourceUpdatesMode !== 'closed') {
-        useSourceUpdatesStore.getState().closeSourceUpdates();
-      }
+      closeSourceUpdatesIfOpen();
       set({ activePage: page, mainView: 'page', ...CLEARED_NAV_TARGETS });
     },
     mainView: 'page' as MainView,

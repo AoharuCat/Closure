@@ -23,6 +23,7 @@ vi.mock('../src/shared/i18n/useI18n', () => ({
     // 插值形 mock：键名 + 变量值拼接（toast 载荷可断言 para/path 占位）。
     t: (key: string, vars?: Record<string, string | number>) =>
       key + (vars !== undefined ? `:${Object.values(vars).join(',')}` : ''),
+    tOr: (_key: string, fallback: string) => fallback,
     tArray: () => [],
     ready: true,
   }),
@@ -33,6 +34,7 @@ vi.mock('../src/shared/i18n/useI18n', () => ({
 
 import { DeconJobPanel } from '../src/features/decon/DeconJobPanel';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useDeconStore } from '../src/shared/store/deconStore';
 import { useToastStore } from '../src/shared/store/toastStore';
 import type {
   DeconJob,
@@ -166,7 +168,7 @@ function seedState(over: Record<string, unknown> = {}) {
     activePage: 'decon',
     agentPanelOpen: false,
   } as any);
-  useAppStore.setState({
+  useDeconStore.setState({
     deconWizardOpen: false,
     deconSelectedJobId: JOB_ID,
     deconOutputTab: 'reading',

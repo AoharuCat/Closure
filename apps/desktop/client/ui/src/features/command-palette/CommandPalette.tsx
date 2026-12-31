@@ -8,7 +8,7 @@ import {
   type CSSProperties,
 } from 'react';
 import { useAppStore } from '../../shared/store/appStore';
-import { useSourceUpdatesStore } from '../../shared/store/sourceUpdatesStore';
+import { openSourceUpdatesLazy } from '../../shared/store/openSourceUpdatesLazy';
 import { useShallow } from 'zustand/react/shallow';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useOpenProject } from '../../shared/hooks/useOpenProject';
@@ -205,14 +205,16 @@ export function CommandPalette() {
       showSidebar: (panel) => state.setActiveSidebarPanel(panel),
       showWorkbench: () => state.setAgentPanelOpen(true),
       openSourceUpdates: () => {
-        const live = useAppStore.getState();
-        if (!live.currentProject) return;
+        const current = useAppStore.getState();
+        if (!current.currentProject) return;
         const go = () => {
+          const live = useAppStore.getState();
+          if (!live.currentProject) return;
           live.setActivePage('writing');
-          useSourceUpdatesStore.getState().showSourceUpdates('batch');
+          openSourceUpdatesLazy('batch');
         };
-        if (typeof live.guardStaleChapterLeave === 'function')
-          live.guardStaleChapterLeave(go, { targetPage: 'writing' });
+        if (typeof current.guardStaleChapterLeave === 'function')
+          current.guardStaleChapterLeave(go, { targetPage: 'writing' });
         else go();
       },
     }).concat([
@@ -444,9 +446,7 @@ export function CommandPalette() {
       if (mode === 'files' && rawVal.startsWith('>')) {
         preservedQueryRef.current = rawVal.slice(1).trimStart();
         openPalette('commands');
-        requestAnimationFrame(() => {
-          inputRef.current?.focus();
-        });
+        requestAnimationFrame(() => inputRef.current?.focus());
         return;
       }
       setQuery(rawVal);

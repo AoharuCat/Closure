@@ -8,8 +8,10 @@ import {
 } from '../src/shared/store/resetRegistry';
 import {
   getActiveDeepInquiryCount,
+  getSourceUpdatesMode,
   hasActiveDeconJob,
   hasActiveSourceUpdate,
+  isSourceUpdatesOpen,
   resetDomainActiveRuns,
   setActiveDeepInquiryCount,
   setActiveSourceUpdateCount,
@@ -117,6 +119,8 @@ function expectAllProjectDomainStoresCleared() {
   expect(getActiveDeepInquiryCount()).toBe(0);
   expect(hasActiveDeconJob()).toBe(false);
   expect(hasActiveSourceUpdate()).toBe(false);
+  expect(getSourceUpdatesMode()).toBe('closed');
+  expect(isSourceUpdatesOpen()).toBe(false);
 }
 
 describe('Wave 3 domain store reset & anti-cross-project-bleed invariants', () => {

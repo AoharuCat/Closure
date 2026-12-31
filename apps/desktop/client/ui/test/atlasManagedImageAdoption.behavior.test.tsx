@@ -423,7 +423,7 @@ async function recoveryBar(kind: 'unknown' | 'not-found') {
     atlasMessages['en-US'][kind === 'unknown' ? 'outcomeUnknown' : 'originalNotFound'],
     { selector: 'strong' },
   );
-  const bar = title.closest('[role="group"]');
+  const bar = title.closest('.fui-MessageBar, [role="alert"], [role="group"]');
   if (!(bar instanceof HTMLElement)) throw new Error('Actual editor recovery MessageBar missing');
   expect(bar).toBeVisible();
   return within(bar);

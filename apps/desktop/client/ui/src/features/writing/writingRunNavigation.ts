@@ -5,6 +5,10 @@ import { isSameCanonicalProjectPath } from '../../shared/store/canonicalProjectP
 import { documentBufferRegistry } from '../../shared/store/documentBufferRegistry';
 import { hasActiveBlockingModal } from '../../shared/store/modalStackStore';
 import { useToastStore } from '../../shared/store/toastStore';
+import {
+  closeSourceUpdatesIfOpen,
+  isSourceUpdatesOpen,
+} from '../../shared/store/domainActiveRunRegistry';
 import type { ChainRunState } from '../../shared/store/chainStreamTypes';
 import type { NovelChapterMeta } from '../../shared/store/novelChapterSlice';
 
@@ -48,8 +52,6 @@ export type OpenWritingRunViewOptions = {
 
 let registeredStore: WritingRunNavStore | null = null;
 let sessionProjectResolver: ((sessionId: string) => string | undefined) | null = null;
-let sourceUpdatesCloser: (() => void) | null = null;
-let sourceUpdatesOpenGetter: (() => boolean) | null = null;
 
 /** Tracks `${sessionId}:${runKey}` pairs that already triggered an automatic navigation. */
 const autoNavigatedRunKeys = new Set<string>();
@@ -78,11 +80,6 @@ export function registerWritingRunNavStore(
   if (resolveSessionProject) {
     sessionProjectResolver = resolveSessionProject;
   }
-}
-
-export function registerSourceUpdatesCloser(closer: () => void, isOpen?: () => boolean): void {
-  sourceUpdatesCloser = closer;
-  sourceUpdatesOpenGetter = isOpen ?? null;
 }
 
 /** Clears per-session auto-navigation markers once a run reaches a terminal status. */
@@ -159,7 +156,7 @@ export function isViewingWritingRunForSession(
   if (!sessionId || state.activePage !== 'writing' || state.writingView !== 'run') return false;
   if ((state.mainView ?? 'page') !== 'page') return false;
   if (state.manuscriptInspection) return false;
-  if (sourceUpdatesOpenGetter?.()) return false;
+  if (isSourceUpdatesOpen()) return false;
   if (state.selectedChainSessionId === sessionId) return true;
   if (state.selectedChainSessionId !== null && state.selectedChainSessionId !== undefined) {
     return false;
@@ -214,7 +211,7 @@ export function openWritingRunView(
       state.mainView === 'files' ||
       Boolean(state.manuscriptInspection) ||
       hasActiveBlockingModal() ||
-      Boolean(sourceUpdatesOpenGetter?.());
+      isSourceUpdatesOpen();
     if (blockedByView || (!opts.skipDirtyGuard && hasUnsavedActiveManuscript(state))) {
       recordRunKey(targetSid, effectiveRunKey);
       const locale = state.resolvedLocale ?? 'zh-CN';
@@ -228,7 +225,7 @@ export function openWritingRunView(
   if (concreteRunKey !== null) {
     recordRunKey(targetSid, concreteRunKey);
   }
-  sourceUpdatesCloser?.();
+  closeSourceUpdatesIfOpen();
   state.setSelectedChainSessionId?.(targetSid);
   state.setWritingView?.('run');
   state.setActivePage?.('writing');

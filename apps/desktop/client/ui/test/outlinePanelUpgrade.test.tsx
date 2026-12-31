@@ -1,6 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, fireEvent, act, cleanup } from '@testing-library/react';
 import { useAppStore } from '../src/shared/store/appStore';
+import {
+  useOutlineViewStore,
+  type OutlineInspectorTarget,
+  type OutlineJumpTarget,
+  type OutlineViewMode,
+  type OutlineViewState,
+} from '../src/shared/store/outlineViewStore';
+import { useStructureStore, type StructureState } from '../src/shared/store/structureStore';
 import { OutlineEditor } from '../src/features/editor/OutlineEditor';
 import {
   countPhaseScenes,
@@ -38,14 +46,7 @@ declare global {
   }
 }
 
-/**
- * 大纲页（W11c，design §16.6：阶段概览 + 右侧停靠详情栏）组件与模型层覆盖。
- *
- * 前身：dogfood R2 批次 C（OE-1 状态条 / OE-2 卷内集纲 + 实际场数 + 语义建议入口 / OE-3 卷锚点
- * 导航）。W11c 起：卷 = 阶段卡（点卡 = 选中并打开详情栏），集纲移进详情栏「集纲」页，>3 卷导航
- * 由卡片网格取代，撤销只作用于大纲两字段，锁定 = 全部只读。Fluent Menu 驱动的路径（「⋯」移动 /
- * 删除）在 outlineMoveAlternatives.test.tsx（真实 timers + Provider）。
- */
+/** 大纲页（W11c：阶段概览 + 右侧停靠详情栏）组件与模型层覆盖。Fluent Menu 驱动路径见 outlineMoveAlternatives.test.tsx。 */
 
 const makePhase = (id: string, title: string, extra: Record<string, unknown> = {}) => ({
   id,
@@ -82,6 +83,16 @@ const DEFAULT_VIEW = {
 };
 
 function setupStore(overrides: Record<string, unknown> = {}) {
+  const {
+    outlineView,
+    outlineViewHydratedPath,
+    viewMode,
+    inspectorTarget,
+    outlineJumpTarget,
+    setFocusIssueTargets,
+    setStructureChapterFocus,
+    ...appOverrides
+  } = overrides;
   useAppStore.setState({
     currentProject: { name: 'Demo', path: '/demo', type: 'novel' },
     projectDocumentHydrated: true,
@@ -91,20 +102,38 @@ function setupStore(overrides: Record<string, unknown> = {}) {
     fieldRedoStack: [],
     agentRunStates: {},
     resolvedLocale: 'en-US',
-    outlineView: DEFAULT_VIEW,
-    outlineViewHydratedPath: '/demo',
-    viewMode: 'grid',
-    inspectorTarget: null,
     outlineFocusTarget: null,
-    outlineJumpTarget: null,
     sendAgentMessage: vi.fn(async () => undefined),
     updateField: vi.fn(),
-    ...overrides,
+    ...appOverrides,
   } as any);
+  useOutlineViewStore.setState({
+    outlineView: (outlineView as OutlineViewState | undefined) ?? DEFAULT_VIEW,
+    outlineViewHydratedPath:
+      outlineViewHydratedPath !== undefined ? (outlineViewHydratedPath as string | null) : '/demo',
+    viewMode: (viewMode as OutlineViewMode | undefined) ?? 'grid',
+    inspectorTarget: (inspectorTarget as OutlineInspectorTarget | undefined) ?? null,
+    outlineJumpTarget: (outlineJumpTarget as OutlineJumpTarget | undefined) ?? null,
+  });
+  useStructureStore.setState({
+    ...(setFocusIssueTargets
+      ? { setFocusIssueTargets: setFocusIssueTargets as StructureState['setFocusIssueTargets'] }
+      : {}),
+    ...(setStructureChapterFocus
+      ? {
+          setStructureChapterFocus:
+            setStructureChapterFocus as StructureState['setStructureChapterFocus'],
+        }
+      : {}),
+  });
   (globalThis.window as any) = globalThis.window ?? {};
   (window as any).closureDesktop = { setting: { syncField: vi.fn(async () => undefined) } };
 }
 
+const rOutline = (overrides?: Record<string, unknown>) => {
+  if (overrides) setupStore(overrides);
+  return render(<OutlineEditor />).container;
+};
 const pane = (root: ParentNode = document) =>
   root.querySelector('[data-phase-detail]') as HTMLElement | null;
 const card = (root: ParentNode, id: string) =>
@@ -324,22 +353,25 @@ describe('outlinePanelModel pure helpers', () => {
   });
 });
 
-describe('OutlineEditor W11c page shell + field status', () => {
+function installOutlineHooks() {
   beforeEach(() => {
     vi.useFakeTimers();
     localStorage.clear();
     phaseDetailPaneStore.reset();
     setupStore();
-    resetActivePhaseTracking(); // CR-29 模块级记录跨测试隔离
+    resetActivePhaseTracking();
   });
-
   afterEach(() => {
     cleanup();
     vi.useRealTimers();
   });
+}
+
+describe('OutlineEditor W11c page shell + field status', () => {
+  installOutlineHooks();
 
   it('页头：标题「Outline」+ 字段状态命令区（version / 来源 / stale / 撤销重做）', () => {
-    setupStore({
+    const container = rOutline({
       creativeFields: { outline: { phases: [] } },
       fieldMetadata: {
         outline: { version: 3, source: 'agent', locked: false, dependsOn: [], stale: true },
@@ -347,13 +379,12 @@ describe('OutlineEditor W11c page shell + field status', () => {
       fieldUndoStack: [{ field: 'outline', data: { phases: [] } }],
       fieldRedoStack: [],
     });
-    const { container } = render(<OutlineEditor />);
     const header = container.querySelector('.outline-page-header')!;
     expect(header.querySelector('h1')?.textContent).toBe('Outline');
     const bar = header.querySelector('.outline-field-toolbar');
     expect(bar).toBeTruthy();
     expect(bar!.textContent).toContain('v3');
-    expect(bar!.textContent).toContain('AI applied');
+    expect(bar!.textContent).toContain('AI saved');
     expect(bar!.querySelector('.outline-stale-badge')).toBeTruthy();
     const [undoBtn, redoBtn] = container.querySelectorAll<HTMLButtonElement>('.outline-status-btn');
     expect(undoBtn.disabled).toBe(false);
@@ -368,11 +399,7 @@ describe('OutlineEditor W11c page shell + field status', () => {
 
   it('无 metadata 不显 v/来源，stale=false 无徽章；撤销点击 → undoField(大纲两字段)', () => {
     const undoField = vi.fn();
-    setupStore({
-      undoField,
-      fieldUndoStack: [{ field: 'outline', data: {} }],
-    });
-    const { container } = render(<OutlineEditor />);
+    const container = rOutline({ undoField, fieldUndoStack: [{ field: 'outline', data: {} }] });
     expect(container.querySelector('.outline-stale-badge')).toBeNull();
     expect(container.querySelector('.outline-status-version')).toBeNull();
     expect(container.querySelector('.outline-status-source')).toBeNull();
@@ -384,12 +411,11 @@ describe('OutlineEditor W11c page shell + field status', () => {
   });
 
   it('撤销只看大纲字段：栈里只有别的页（设定卡）的记录时撤销 / 重做禁用', () => {
-    setupStore({
+    const container = rOutline({
       creativeFields: { outline: { phases: [] } },
       fieldUndoStack: [{ field: 'asset_cards', data: [] }],
       fieldRedoStack: [{ field: 'scene_graph', data: {} }],
     });
-    const { container } = render(<OutlineEditor />);
     const [undoBtn, redoBtn] = container.querySelectorAll<HTMLButtonElement>('.outline-status-btn');
     expect(undoBtn.disabled).toBe(true);
     expect(redoBtn.disabled).toBe(true);
@@ -397,17 +423,12 @@ describe('OutlineEditor W11c page shell + field status', () => {
 
   it('撤销前先冲刷挂起输入：撤的就是这次编辑，晚到的防抖不会再写回', async () => {
     const calls: string[] = [];
-    setupStore({
+    const container = rOutline({
       creativeFields: { outline: { phases: [], central_conflict: 'old' } },
       fieldUndoStack: [{ field: 'outline', data: {} }],
-      updateField: vi.fn((field: string) => {
-        calls.push(`update:${field}`);
-      }),
-      undoField: vi.fn(() => {
-        calls.push('undo');
-      }),
+      updateField: vi.fn((field: string) => calls.push(`update:${field}`)),
+      undoField: vi.fn(() => calls.push('undo')),
     });
-    const { container } = render(<OutlineEditor />);
     const textarea = container.querySelector('.outline-core-textarea') as HTMLTextAreaElement;
     fireEvent.change(textarea, { target: { value: 'typed' } });
     fireEvent.click(container.querySelectorAll<HTMLButtonElement>('.outline-status-btn')[0]);
@@ -418,11 +439,10 @@ describe('OutlineEditor W11c page shell + field status', () => {
 
   it('OE-2.3：故事核心三处「让 AI 打磨」常显，点击 → sendAgentMessage 预填字段名与当前值', () => {
     const sendAgentMessage = vi.fn(async () => undefined);
-    setupStore({
+    const container = rOutline({
       sendAgentMessage,
       creativeFields: { outline: { phases: [], central_conflict: 'the conflict text' } },
     });
-    const { container } = render(<OutlineEditor />);
     const polishButtons = container.querySelectorAll('.outline-core-field .outline-ai-polish');
     expect(polishButtons.length).toBe(3);
     fireEvent.click(polishButtons[0]);
@@ -430,12 +450,12 @@ describe('OutlineEditor W11c page shell + field status', () => {
     const msg = (sendAgentMessage as any).mock.calls[0][0] as string;
     expect(msg).toContain('Central Conflict');
     expect(msg).toContain('the conflict text');
-    expect(msg).toContain('outline_update');
+    expect(msg).toContain('save it');
   });
 
-  it('锁定 = 全部只读：核心输入只读、打磨禁用（锁因 title）、无添加阶段卡、转折点 / 约束添加禁用、草稿不可编辑、横幅给解锁', () => {
+  it('锁定 = 全部只读：核心输入只读、打磨禁用（锁因 title）、无添加阶段卡、转折点 / 约束添加禁用、草稿不可编辑、横幅给解锁', async () => {
     const toggleFieldLock = vi.fn();
-    setupStore({
+    const container = rOutline({
       toggleFieldLock,
       creativeFields: {
         outline: {
@@ -451,7 +471,6 @@ describe('OutlineEditor W11c page shell + field status', () => {
       outlineView: { ...DEFAULT_VIEW, draftsOpen: { characters: true, arc: false, pacing: false } },
       outlineViewHydratedPath: '/demo',
     });
-    const { container } = render(<OutlineEditor />);
     for (const btn of container.querySelectorAll<HTMLButtonElement>(
       '.outline-core-field .outline-ai-polish',
     )) {
@@ -471,9 +490,12 @@ describe('OutlineEditor W11c page shell + field status', () => {
     );
     expect(container.querySelector('.outline-turning-point .outline-list-drag')).toBeNull();
     expect(card(container, 'p1').getAttribute('draggable')).toBe('false');
-    expect(
-      container.querySelector('[aria-label="Mock Tiptap"]')!.getAttribute('data-editable'),
-    ).toBe('false');
+    const mockTiptap = await vi.waitFor(() => {
+      const el = container.querySelector('[aria-label="Mock Tiptap"]');
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    expect(mockTiptap.getAttribute('data-editable')).toBe('false');
     const banner = container.querySelector('[data-outline-locked]')!;
     expect(banner).toBeTruthy();
     fireEvent.click(banner.querySelector('button')!);
@@ -481,13 +503,12 @@ describe('OutlineEditor W11c page shell + field status', () => {
   });
 
   it('解锁：打磨可用、无 is-locked、无横幅', () => {
-    setupStore({
+    const container = rOutline({
       creativeFields: { outline: { phases: [], central_conflict: 'c' } },
       fieldMetadata: {
         outline: { version: 1, source: 'user', locked: false, dependsOn: [], stale: false },
       },
     });
-    const { container } = render(<OutlineEditor />);
     const unlocked = container.querySelectorAll<HTMLButtonElement>(
       '.outline-core-field .outline-ai-polish',
     );
@@ -498,19 +519,20 @@ describe('OutlineEditor W11c page shell + field status', () => {
 });
 
 describe('OutlineEditor W11c phase cards + detail pane', () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-    localStorage.clear();
-    phaseDetailPaneStore.reset();
-    setupStore();
-    resetActivePhaseTracking();
-  });
+  installOutlineHooks();
 
-  afterEach(() => {
-    cleanup();
-    vi.useRealTimers();
-  });
-
+  const graph = {
+    nodes: [
+      { id: 'S-1', title: 'Arrival', storyTime: 1, lineTags: ['L1'] },
+      { id: 'S-2', storyTime: 2, lineTags: ['L1', 'L-other'] },
+      { id: 'S-3', storyTime: 3, lineTags: ['L2'] },
+    ],
+    lines: [
+      { id: 'L1', name: 'Main', phase_ref: 'p1' },
+      { id: 'L-other', name: 'Side', phase_ref: 'p1' },
+      { id: 'L2', name: 'Late', phase_ref: 'p2' },
+    ],
+  };
   const twoPhaseFixture = () => ({
     outline: {
       phases: [
@@ -518,18 +540,7 @@ describe('OutlineEditor W11c phase cards + detail pane', () => {
         makePhase('p2', 'Volume Two'),
       ],
     },
-    scene_graph: {
-      nodes: [
-        { id: 'S-1', title: 'Arrival', storyTime: 1, lineTags: ['L1'] },
-        { id: 'S-2', storyTime: 2, lineTags: ['L1', 'L-other'] },
-        { id: 'S-3', storyTime: 3, lineTags: ['L2'] },
-      ],
-      lines: [
-        { id: 'L1', name: 'Main', phase_ref: 'p1' },
-        { id: 'L-other', name: 'Side', phase_ref: 'p1' },
-        { id: 'L2', name: 'Late', phase_ref: 'p2' },
-      ],
-    },
+    scene_graph: graph,
     episode_outlines: [
       makeEpisode('ep2', 1, 'Second', 'p1', 'drafted'),
       makeEpisode('ep1', 0, 'First', 'p1'),
@@ -538,8 +549,7 @@ describe('OutlineEditor W11c phase cards + detail pane', () => {
   });
 
   it('阶段卡：序号 / 标题 / 目标 / 预估章 · 实际场 / 集纲状态汇总；软选中首卡但不自动开栏', () => {
-    setupStore({ creativeFields: twoPhaseFixture() });
-    const { container } = render(<OutlineEditor />);
+    const container = rOutline({ creativeFields: twoPhaseFixture() });
     const cards = container.querySelectorAll('.outline-phase');
     expect(cards.length).toBe(2);
     expect(cards[0].id).toBe('outline-anchor-phase-p1');
@@ -565,8 +575,7 @@ describe('OutlineEditor W11c phase cards + detail pane', () => {
   });
 
   it('点卡片 = 选中 + 打开详情栏（持久化选中）；头部标题 / 身份行；点另一张卡只切换内容（同一 aside）', () => {
-    setupStore({ creativeFields: twoPhaseFixture() });
-    const { container } = render(<OutlineEditor />);
+    const container = rOutline({ creativeFields: twoPhaseFixture() });
     openPhase(container, 'p2');
     const first = pane(container)!;
     expect(first.getAttribute('data-phase-pane-id')).toBe('p2');
@@ -575,7 +584,7 @@ describe('OutlineEditor W11c phase cards + detail pane', () => {
     );
     expect(first.querySelector('[data-meta="identity"]')!.textContent).toBe('Phase 2 · 1 scenes');
     expect(card(container, 'p2').className).toContain('is-selected');
-    expect(useAppStore.getState().outlineView).toMatchObject({
+    expect(useOutlineViewStore.getState().outlineView).toMatchObject({
       selectedPhaseId: 'p2',
       detailOpen: true,
     });
@@ -591,13 +600,12 @@ describe('OutlineEditor W11c phase cards + detail pane', () => {
   });
 
   it('关闭：✕ / Esc（输入框里的 Esc 不关）/ 点空白处；关闭只收栏，选中保留', () => {
-    setupStore({ creativeFields: twoPhaseFixture() });
-    const { container } = render(<OutlineEditor />);
+    const container = rOutline({ creativeFields: twoPhaseFixture() });
 
     openPhase(container, 'p1');
     fireEvent.click(pane(container)!.querySelector('[data-action="close"]')!);
     expect(pane(container)).toBeNull();
-    expect(useAppStore.getState().outlineView).toMatchObject({
+    expect(useOutlineViewStore.getState().outlineView).toMatchObject({
       selectedPhaseId: 'p1',
       detailOpen: false,
     });
@@ -643,8 +651,11 @@ describe('OutlineEditor W11c phase cards + detail pane', () => {
   it('概要页：标题 / 目标改动走大纲防抖写入；四个语义字段各带 AI 打磨', async () => {
     const updateField = vi.fn();
     const sendAgentMessage = vi.fn(async () => undefined);
-    setupStore({ updateField, sendAgentMessage, creativeFields: twoPhaseFixture() });
-    const { container } = render(<OutlineEditor />);
+    const container = rOutline({
+      updateField,
+      sendAgentMessage,
+      creativeFields: twoPhaseFixture(),
+    });
     openPhase(container, 'p1');
     const p = pane(container)!;
     expect(p.querySelector('[role="tabpanel"]')!.getAttribute('data-tab-panel')).toBe('summary');
@@ -653,6 +664,9 @@ describe('OutlineEditor W11c phase cards + detail pane', () => {
     });
     fireEvent.change(p.querySelector('[data-field="goal"] textarea')!, {
       target: { value: 'New goal' },
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(20);
     });
     // 卡片即时跟随本地态
     expect(card(container, 'p1').querySelector('.outline-phase-title')!.textContent).toBe(
@@ -677,8 +691,7 @@ describe('OutlineEditor W11c phase cards + detail pane', () => {
   });
 
   it('标签页记住上次所在页（会话记忆）', () => {
-    setupStore({ creativeFields: twoPhaseFixture() });
-    const { container } = render(<OutlineEditor />);
+    const container = rOutline({ creativeFields: twoPhaseFixture() });
     openPhase(container, 'p1', 'links');
     fireEvent.click(pane(container)!.querySelector('[data-action="close"]')!);
     openPhase(container, 'p2');
@@ -689,8 +702,7 @@ describe('OutlineEditor W11c phase cards + detail pane', () => {
 
   it('集纲页：列表（phase_ref 过滤 + index 升序 + E 号）+ 编辑 / 收起单一开关；表单防抖投影 → updateField(episode_outlines)', async () => {
     const updateField = vi.fn();
-    setupStore({ updateField, creativeFields: twoPhaseFixture() });
-    const { container } = render(<OutlineEditor />);
+    const container = rOutline({ updateField, creativeFields: twoPhaseFixture() });
     openPhase(container, 'p1', 'episodes');
     const items = container.querySelectorAll('.outline-ep-item');
     expect(items.length).toBe(2);
@@ -726,8 +738,7 @@ describe('OutlineEditor W11c phase cards + detail pane', () => {
 
   it('集纲表单：关闭详情栏时立刻冲刷挂起输入（不等防抖）', () => {
     const updateField = vi.fn();
-    setupStore({ updateField, creativeFields: twoPhaseFixture() });
-    const { container } = render(<OutlineEditor />);
+    const container = rOutline({ updateField, creativeFields: twoPhaseFixture() });
     openPhase(container, 'p1', 'episodes');
     fireEvent.click(container.querySelector('.outline-ep-edit')!);
     fireEvent.change(container.querySelector('.outline-ep-form textarea')!, {
@@ -743,7 +754,7 @@ describe('OutlineEditor W11c phase cards + detail pane', () => {
   it('空集纲：空态 +「让 AI 细化本卷集纲」→ sendAgentMessage；添加一集 → add_episode 投影', () => {
     const sendAgentMessage = vi.fn(async () => undefined);
     const updateField = vi.fn();
-    setupStore({
+    const container = rOutline({
       sendAgentMessage,
       updateField,
       creativeFields: {
@@ -751,7 +762,6 @@ describe('OutlineEditor W11c phase cards + detail pane', () => {
         episode_outlines: [makeEpisode('ep1', 3, 'Existing', 'p2')],
       },
     });
-    const { container } = render(<OutlineEditor />);
     openPhase(container, 'p1', 'episodes');
     expect(container.querySelector('.outline-ep-empty')).toBeTruthy();
     fireEvent.click(container.querySelector('.outline-ep-refine')!);
@@ -772,7 +782,7 @@ describe('OutlineEditor W11c phase cards + detail pane', () => {
   });
 
   it('CR-9：episode_outlines 锁定 → 编辑 / 添加 / AI 细化禁用 + 锁因 title + 横幅', () => {
-    setupStore({
+    const container = rOutline({
       creativeFields: {
         outline: { phases: [makePhase('p1', 'V1')] },
         episode_outlines: [makeEpisode('ep1', 0, 'First', 'p1')],
@@ -781,7 +791,6 @@ describe('OutlineEditor W11c phase cards + detail pane', () => {
         episode_outlines: { version: 1, source: 'user', locked: true, dependsOn: [], stale: false },
       },
     });
-    const { container } = render(<OutlineEditor />);
     openPhase(container, 'p1', 'episodes');
     expect(container.querySelector('.outline-ep-lockbar')).toBeTruthy();
     for (const sel of ['.outline-ep-edit', '.outline-ep-add', '.outline-ep-refine']) {
@@ -793,13 +802,12 @@ describe('OutlineEditor W11c phase cards + detail pane', () => {
   });
 
   it('CR-22：集 index 缺失 → E1 兜底而非 ENaN', () => {
-    setupStore({
+    const container = rOutline({
       creativeFields: {
         outline: { phases: [makePhase('p1', 'V1')] },
         episode_outlines: [{ ...makeEpisode('ep1', 0, 'NoIndex', 'p1'), index: undefined }],
       },
     });
-    const { container } = render(<OutlineEditor />);
     openPhase(container, 'p1', 'episodes');
     const id = container.querySelector('.outline-ep-id')!;
     expect(id.textContent).toBe('E1');
@@ -809,7 +817,7 @@ describe('OutlineEditor W11c phase cards + detail pane', () => {
     const setActivePage = vi.fn();
     const setFocusIssueTargets = vi.fn();
     const fixture = twoPhaseFixture();
-    setupStore({
+    const container = rOutline({
       setActivePage,
       setFocusIssueTargets,
       creativeFields: {
@@ -827,7 +835,6 @@ describe('OutlineEditor W11c phase cards + detail pane', () => {
         },
       },
     });
-    const { container } = render(<OutlineEditor />);
     openPhase(container, 'p1', 'links');
     const p = pane(container)!;
     const lines = p.querySelectorAll('.outline-pane-line');
@@ -855,8 +862,9 @@ describe('OutlineEditor W11c phase cards + detail pane', () => {
   });
 
   it('添加阶段：追加「New Phase」并选中 + 打开详情栏', () => {
-    setupStore({ creativeFields: { outline: { phases: [makePhase('p1', 'V1')] } } });
-    const { container } = render(<OutlineEditor />);
+    const container = rOutline({
+      creativeFields: { outline: { phases: [makePhase('p1', 'V1')] } },
+    });
     fireEvent.click(container.querySelector('.outline-phase-add')!);
     const cards = container.querySelectorAll('.outline-phase');
     expect(cards.length).toBe(2);
@@ -872,15 +880,15 @@ describe('OutlineEditor W11c phase cards + detail pane', () => {
     setupStore({ creativeFields: { outline: base } });
     const first = render(<OutlineEditor />);
     expect(card(first.container, 'p1').className).toContain('is-selected');
-    act(() => {
+    act(() =>
       useAppStore.setState({
         creativeFields: {
           outline: {
             phases: [makePhase('p1', 'V1'), makePhase('p2', 'V2 edited'), makePhase('p3', 'V3')],
           },
         },
-      });
-    });
+      }),
+    );
     first.unmount();
     const second = render(<OutlineEditor />);
     expect(card(second.container, 'p2').className).toContain('is-selected');
@@ -889,24 +897,18 @@ describe('OutlineEditor W11c phase cards + detail pane', () => {
   });
 
   it('CR-29：episode_outlines 外部变更 → 被改集所在卷成软选中', () => {
-    setupStore({
-      creativeFields: {
-        outline: { phases: [makePhase('p1', 'V1'), makePhase('p3', 'V3')] },
-        episode_outlines: [makeEpisode('ep1', 0, 'First', 'p1')],
-      },
-    });
+    const phases = [makePhase('p1', 'V1'), makePhase('p3', 'V3')];
+    const ep1 = makeEpisode('ep1', 0, 'First', 'p1');
+    setupStore({ creativeFields: { outline: { phases }, episode_outlines: [ep1] } });
     const first = render(<OutlineEditor />);
-    act(() => {
+    act(() =>
       useAppStore.setState({
         creativeFields: {
-          outline: { phases: [makePhase('p1', 'V1'), makePhase('p3', 'V3')] },
-          episode_outlines: [
-            makeEpisode('ep1', 0, 'First', 'p1'),
-            makeEpisode('ep9', 9, 'New', 'p3'),
-          ],
+          outline: { phases },
+          episode_outlines: [ep1, makeEpisode('ep9', 9, 'New', 'p3')],
         },
-      });
-    });
+      }),
+    );
     first.unmount();
     const second = render(<OutlineEditor />);
     expect(card(second.container, 'p3').className).toContain('is-selected');
@@ -915,18 +917,7 @@ describe('OutlineEditor W11c phase cards + detail pane', () => {
 });
 
 describe('OutlineEditor W11c sections: turning points / constraints / drafts', () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-    localStorage.clear();
-    phaseDetailPaneStore.reset();
-    setupStore();
-    resetActivePhaseTracking();
-  });
-
-  afterEach(() => {
-    cleanup();
-    vi.useRealTimers();
-  });
+  installOutlineHooks();
 
   it('CR-26：转折点一级分区（默认展开）——已挂 chip / 未挂 ghost / fork 无关联；chip 切结构页 + 聚焦', () => {
     const setActivePage = vi.fn();
@@ -979,8 +970,7 @@ describe('OutlineEditor W11c sections: turning points / constraints / drafts', (
 
   it('转折点 / 约束：添加空行、编辑走大纲防抖写入；空行删除不确认（经「⋯」见 move 测试）', async () => {
     const updateField = vi.fn();
-    setupStore({ updateField, creativeFields: { outline: { phases: [] } } });
-    const { container } = render(<OutlineEditor />);
+    const container = rOutline({ updateField, creativeFields: { outline: { phases: [] } } });
     expect(
       container.querySelector('#outline-anchor-turning-points .outline-section-empty'),
     ).toBeTruthy();
@@ -1018,11 +1008,14 @@ describe('OutlineEditor W11c sections: turning points / constraints / drafts', (
     expect(section.querySelector<HTMLTextAreaElement>('[aria-label="Mock Tiptap"]')!.value).toBe(
       'Alice',
     );
-    expect(useAppStore.getState().outlineView.draftsOpen.characters).toBe(true);
+    expect(useOutlineViewStore.getState().outlineView.draftsOpen.characters).toBe(true);
     first.unmount();
 
     // 内存态清掉、只靠 storage 水合
-    useAppStore.setState({ outlineView: DEFAULT_VIEW, outlineViewHydratedPath: null } as any);
+    useOutlineViewStore.setState({
+      outlineView: DEFAULT_VIEW,
+      outlineViewHydratedPath: null,
+    });
     const second = render(<OutlineEditor />);
     const headers2 = second.container.querySelectorAll(
       '#outline-anchor-notes .outline-toggle-header',

@@ -1,8 +1,9 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadLocale, translate } from '../src/shared/i18n/useI18n';
 import { renderAgentErrorMessage } from '../src/shared/utils/agentErrorDisplay';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useChapterReviewStore } from '../src/shared/store/chapterReviewStore';
 import type { AgentMessage } from '../src/shared/store/agentSlice';
 import type { CouncilMemberState } from '../src/features/agent-panel/councilMemberState';
 
@@ -68,7 +69,6 @@ describe('Council member truthful lifecycle & informational budget UI', () => {
       agentRunStates: {},
       chainRunBySession: {},
       chainRunAnchorByProject: {},
-      pausedReviewBySession: {},
       modelSelectionNotices: {},
       modelFallbackNotices: {},
       bridgeNoticesBySession: {},
@@ -84,6 +84,7 @@ describe('Council member truthful lifecycle & informational budget UI', () => {
         ],
       },
     } as never);
+    useChapterReviewStore.setState({ pausedReviewBySession: {} });
   });
 
   afterEach(() => {
@@ -443,46 +444,58 @@ describe('Council member truthful lifecycle & informational budget UI', () => {
       ];
 
       const { container } = render(<AgentMessages messages={[]} loading error={null} />);
+      const disclosureTrigger = container.querySelector(
+        '.closure-disclosure__trigger',
+      ) as HTMLElement | null;
+      expect(disclosureTrigger).not.toBeNull();
+      fireEvent.click(disclosureTrigger!);
+
       const strips = Array.from(container.querySelectorAll('.agent-fallback-notice-host'));
       expect(strips).toHaveLength(4);
+      const byStatus = (status: string) =>
+        strips.find((el) => el.getAttribute('data-council-status') === status);
 
       // 1. Queued -> future tense
-      expect(strips[0]?.getAttribute('data-council-status')).toBe('queued');
-      expect(strips[0]?.textContent).toContain(
+      const queuedStrip = byStatus('queued');
+      expect(queuedStrip).toBeTruthy();
+      expect(queuedStrip?.textContent).toContain(
         tEn('agent.modelSelectionNotice', { model: 'GLM 5.3' }),
       );
-      expect(strips[0]?.textContent).toContain('Pacing Critic');
+      expect(queuedStrip?.textContent).toContain('Pacing Critic');
 
       // 2. Failed -> failed wording + visible reason, no future tense
-      expect(strips[1]?.getAttribute('data-council-status')).toBe('failed');
-      expect(strips[1]?.textContent).toContain(
+      const failedStrip = byStatus('failed');
+      expect(failedStrip).toBeTruthy();
+      expect(failedStrip?.textContent).toContain(
         tEn('agent.modelSelectionNoticeFailed', { model: 'GLM 5.3' }),
       );
-      expect(strips[1]?.textContent).not.toContain(
+      expect(failedStrip?.textContent).not.toContain(
         tEn('agent.modelSelectionNotice', { model: 'GLM 5.3' }),
       );
-      expect(strips[1]?.textContent).toContain(
+      expect(failedStrip?.textContent).toContain(
         tEn('agent.councilStatusReason', { reason: renderAgentErrorMessage('Upstream 503', tEn) }),
       );
-      expect(strips[1]?.getAttribute('title')).toContain(
+      expect(failedStrip?.getAttribute('title')).toContain(
         renderAgentErrorMessage('Upstream 503', tEn),
       );
 
       // 3. Partial -> partial wording + visible reason
-      expect(strips[2]?.getAttribute('data-council-status')).toBe('partial');
-      expect(strips[2]?.textContent).toContain(
+      const partialStrip = byStatus('partial');
+      expect(partialStrip).toBeTruthy();
+      expect(partialStrip?.textContent).toContain(
         tEn('agent.modelSelectionNoticePartial', { model: 'GLM 5.3' }),
       );
-      expect(strips[2]?.textContent).toContain(
+      expect(partialStrip?.textContent).toContain(
         tEn('agent.councilStatusReason', { reason: 'Cut off early' }),
       );
 
       // 4. Unknown -> neutral historical model-selected wording
-      expect(strips[3]?.getAttribute('data-council-status')).toBe('unknown');
-      expect(strips[3]?.textContent).toContain(
+      const unknownStrip = byStatus('unknown');
+      expect(unknownStrip).toBeTruthy();
+      expect(unknownStrip?.textContent).toContain(
         tEn('agent.modelSelectionNoticeHistorical', { model: 'GLM 5.3' }),
       );
-      expect(strips[3]?.textContent).not.toContain(
+      expect(unknownStrip?.textContent).not.toContain(
         tEn('agent.modelSelectionNotice', { model: 'GLM 5.3' }),
       );
     });

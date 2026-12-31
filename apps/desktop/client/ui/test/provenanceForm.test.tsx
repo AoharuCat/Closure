@@ -24,6 +24,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../src/shared/i18n/useI18n', () => ({
   useI18n: (locale: string) => ({
     t: (key: string) => key,
+    tOr: (_key: string, fallback: string) => fallback,
     tArray: () => [],
     ready: true,
   }),
@@ -34,6 +35,7 @@ vi.mock('../src/shared/i18n/useI18n', () => ({
 
 import { ProvenanceForm } from '../src/features/materials/ProvenanceForm';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useMaterialsStore } from '../src/shared/store/materialsStore';
 import { useToastStore } from '../src/shared/store/toastStore';
 import {
   MATERIAL_DESCRIPTION_MAX_CHARS,
@@ -129,7 +131,7 @@ function seedState(over: Record<string, unknown> = {}) {
     mainView: 'page',
     activePage: 'materials',
   } as any);
-  useAppStore.setState({
+  useMaterialsStore.setState({
     materialsScope: 'project',
     materialsListLoadedFor: 'project:00001',
     materialsList: [],
@@ -232,9 +234,9 @@ describe('标题（name 域——materials:update-name 通道）', () => {
     // 模拟 slice force 重拉 / material:changed 驱动的 detail 刷新（服务器基线——简介仍 null）。
     // 旧实现 saveName 成功 setDirty(false) → 基线重置把简介草稿清回 ''。
     act(() => {
-      useAppStore.setState({
+      useMaterialsStore.setState({
         materialDetail: detailFixture(materialFixture()),
-      } as any);
+      });
     });
     // 🔑 CR-5：跨字段草稿保留（name 已对齐存回值、简介草稿不动）。
     expect(nameInput.value).toBe('节奏控制入门（重制版）');
@@ -257,9 +259,9 @@ describe('标题（name 域——materials:update-name 通道）', () => {
     // 🔑 CR-4：拒绝分支按字段实际分歧重算 dirty——空名分歧已消且无他字段草稿 → dirty 归零，
     // 回声抑制解除（服务器刷新恢复接收）。旧实现 dirty 卡 true → 刷新全吞、name 永停旧值。
     act(() => {
-      useAppStore.setState({
+      useMaterialsStore.setState({
         materialDetail: detailFixture(materialFixture({ name: '外部刷新后的新标题' })),
-      } as any);
+      });
     });
     await waitFor(() => {
       expect(nameInput.value).toBe('外部刷新后的新标题');
@@ -325,9 +327,9 @@ describe('回声抑制（基线含 name——10.2a dirty 门控覆盖）', () =>
     fireEvent.change(nameInput, { target: { value: '用户输入中的新标题' } });
     // 模拟 material:changed 驱动的 detail 刷新（服务器仍是旧名）——dirty 草稿不被覆写。
     act(() => {
-      useAppStore.setState({
+      useMaterialsStore.setState({
         materialDetail: detailFixture(materialFixture()),
-      } as any);
+      });
     });
     expect(nameInput.value).toBe('用户输入中的新标题');
   });

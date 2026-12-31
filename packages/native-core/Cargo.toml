@@ -8,7 +8,7 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-napi = { version = "3", default-features = false, features = ["napi9", "async", "serde-json"] }
+napi = { version = "3", default-features = false, features = ["napi9", "async", "serde-json", "dyn-symbols"] }
 napi-derive = "3"
 rayon = "1.10"
 memchr = "2.7"

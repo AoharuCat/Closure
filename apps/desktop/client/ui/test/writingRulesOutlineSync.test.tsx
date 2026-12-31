@@ -6,6 +6,7 @@ import {
   type WritingRulesConfig,
 } from '@closure/shared-contracts';
 import { WritingRulesPage } from '../src/features/writing-rules/WritingRulesPage';
+import { applySuiteToConfig } from '../src/features/writing-rules/builtInSuites';
 import { clearCachedWritingRules } from '../src/features/writing-rules/writingRulesApi';
 import { PhaseTitleRuleQuickCard } from '../src/features/outline/PhaseTitleRuleQuickCard';
 import { translate } from '../src/shared/i18n/useI18n';
@@ -90,9 +91,12 @@ describe('WP-5 文风规则顶栏去堆叠、自动保存状态机与大纲跨�
 
   it('WritingRulesPage：收束为 PanelHeader + Fluent TabList，自动保存状态真实反馈（已自动保存 / 立即保存 / 重试保存）', async () => {
     const initialRules = {
-      ...createDefaultWritingRulesConfig({
-        bookDistributionProfile: 'public_serialized',
-      }),
+      ...applySuiteToConfig(
+        createDefaultWritingRulesConfig({
+          bookDistributionProfile: 'public_serialized',
+        }),
+        'suite-01-urban-power-slap',
+      ),
       styleConfirmed: true,
     };
     diskFiles.set(
@@ -178,7 +182,7 @@ describe('WP-5 文风规则顶栏去堆叠、自动保存状态机与大纲跨�
 
   it('ChapterTitlePolicySection 与 FiveStageStyleSection：Fluent TagGroup 删除交互与双语无障碍标签生效', async () => {
     const initialRules = {
-      ...createDefaultWritingRulesConfig(),
+      ...applySuiteToConfig(createDefaultWritingRulesConfig(), 'suite-01-urban-power-slap'),
       styleConfirmed: true,
     };
     initialRules.chapterTitlePolicy.bannedTitlePatterns = ['震惊全宗', '恐怖如斯'];
@@ -224,7 +228,7 @@ describe('WP-5 文风规则顶栏去堆叠、自动保存状态机与大纲跨�
 
   it('PhaseTitleRuleQuickCard 与 WritingRulesPage 共享缓存同步：互不覆盖未改字段，并支持一键跳转文风规则页', async () => {
     const initialRules = {
-      ...createDefaultWritingRulesConfig(),
+      ...applySuiteToConfig(createDefaultWritingRulesConfig(), 'suite-01-urban-power-slap'),
       styleConfirmed: true,
     };
     diskFiles.set(

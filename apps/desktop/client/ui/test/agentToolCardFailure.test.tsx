@@ -286,19 +286,19 @@ describe('叙事读取使用反馈（narrativeReadUsage 契约与轮次摘要）
     // Wave 15 declutter: collapsed header stays clean (no engineering pill wall); details live in expanded body.
     expect(
       deliveredCard.container.querySelector('.agent-tool-card-header')?.textContent,
-    ).not.toContain('SDK 已交付 2 命中');
+    ).not.toContain('知识库命中 2 条');
     fireEvent.click(
       deliveredCard.container.querySelector('.agent-tool-card-header') as HTMLElement,
     );
     expect(deliveredCard.container.textContent).toContain('认知状态 · 可用');
     expect(deliveredCard.container.textContent).toContain(
-      'SDK 已交付 2 条命中（候选：多路径 4 / 邻域 3）',
+      '知识库命中 2 条（候选：关联路径 4 / 邻近 3）',
     );
     expect(
       deliveredCard.container.querySelector('[data-scope-t-point="9007199254740993"]')?.textContent,
     ).toBe('dom-main@r3:9007199254740993');
     expect(deliveredCard.container.textContent).toContain('来源 3');
-    expect(deliveredCard.container.textContent).toContain('断言 5');
+    expect(deliveredCard.container.textContent).toContain('事实条目 5');
     expect(deliveredCard.container.querySelector('.agent-tool-card-output')?.textContent).toContain(
       '认知查询原文：林知晓北境密信。',
     );
@@ -332,11 +332,11 @@ describe('叙事读取使用反馈（narrativeReadUsage 契约与轮次摘要）
       readyZeroCard.container.querySelector('.agent-tool-card-header') as HTMLElement,
     );
     expect(readyZeroCard.container.textContent).toContain(
-      'SDK 就绪但未交付任何命中（已交付 0；候选多路径 5 / 邻域 2 不计入已采用证据）',
+      '知识库就绪但未命中（已采纳 0；候选路径 5 / 邻近 2 未计入依据）',
     );
-    // 未提供 sourceCount / assertionCount 时显「未测定」而非 0。
+    // 未提供 sourceCount / assertionCount 时显「未测定」/「待定」而非 0。
     expect(readyZeroCard.container.textContent).toContain('来源 未测定');
-    expect(readyZeroCard.container.textContent).toContain('断言 未测定');
+    expect(readyZeroCard.container.textContent).toContain('事实条目 待定');
     readyZeroCard.unmount();
   });
 
@@ -374,7 +374,7 @@ describe('叙事读取使用反馈（narrativeReadUsage 契约与轮次摘要）
       partialStoryCard.container.querySelector('.agent-tool-card-header') as HTMLElement,
     );
     expect(partialStoryCard.container.textContent).toContain('故事读取 · 部分可用');
-    expect(partialStoryCard.container.textContent).toContain('SDK 需先构建索引');
+    expect(partialStoryCard.container.textContent).toContain('需先构建知识库索引');
     expect(partialStoryCard.container.textContent).toContain(
       '即使已选定实际 T 坐标，故事读取仍保持时点未核验（unverified）',
     );
@@ -438,7 +438,7 @@ describe('叙事读取使用反馈（narrativeReadUsage 契约与轮次摘要）
     ).not.toBeNull();
     fireEvent.click(refusalCard.container.querySelector('.agent-tool-card-header') as HTMLElement);
     expect(refusalCard.container.textContent).toContain('故事读取 · 不可用');
-    expect(refusalCard.container.textContent).toContain('无 SDK 交付记录');
+    expect(refusalCard.container.textContent).toContain('无知识库检索记录');
     expect(refusalCard.container.textContent).not.toContain('仅本地 NWM');
     expect(refusalCard.container.textContent).not.toContain('未调用 SDK');
     refusalCard.unmount();

@@ -349,7 +349,7 @@ describe('reasoning 折叠块（#27② + R2 #11①②）', () => {
     return msg({
       id: 'a1',
       role: 'assistant',
-      content: '正文',
+      content: streaming ? '' : '正文',
       reasoning,
       streaming,
     });

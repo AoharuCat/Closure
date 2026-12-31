@@ -45,6 +45,9 @@ import { StudioOperationPanel } from '../src/features/editor/visualAssets/studio
 import { AssetsPanel } from '../src/features/assets/AssetsPanel';
 import { TimelinePanel, summarizeAtlasCommitDiff } from '../src/features/timeline/TimelinePanel';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useAtlasEcosystemStore } from '../src/shared/store/atlasEcosystemStore';
+import { useDeepInquiryStore } from '../src/shared/store/deepInquiryStore';
+import { useMaterialsStore } from '../src/shared/store/materialsStore';
 import { useToastStore } from '../src/shared/store/toastStore';
 import { loadYamlDocument } from '../src/shared/utils/yaml';
 import zhDcRaw from '../src/shared/i18n/zh-CN/workbench.yaml?raw';
@@ -342,35 +345,49 @@ describe('Wave 8B Batch 8B.2: DeepInquiry × ImageStudio/Assets × Timeline Atla
     });
   });
 
+  const baseProject = {
+    projectId: 'proj-atlas-1',
+    name: 'Demo',
+    path: PROJECT_PATH,
+    type: 'novel' as const,
+  };
+  const seedAtlas = (
+    appPatch: Record<string, unknown> = {},
+    snap: ReturnType<typeof makeAtlasSnapshot> = makeAtlasSnapshot(),
+    extraAtlas: Record<string, unknown> = {},
+  ) => {
+    useAppStore.setState({
+      resolvedLocale: 'zh-CN',
+      currentProject: baseProject,
+      ...appPatch,
+    } as never);
+    useAtlasEcosystemStore.setState({
+      atlasSnapshot: snap,
+      atlasSnapshotProjectPath: PROJECT_PATH,
+      refreshAtlasSnapshot: vi.fn(async () => snap),
+      ...extraAtlas,
+    });
+  };
+
   describe('DeepInquiry × Atlas (ScenarioLauncherSection & DualStyleReportReader)', () => {
     it('hides spatial collapsible when project has no Atlas, and shows + injects topology when Atlas exists', async () => {
-      const diCreateRun = vi.fn(async () => ({
-        ok: true,
-        run: makeRunDetail('').run,
-      }));
-      useAppStore.setState({
-        resolvedLocale: 'zh-CN',
-        currentProject: {
-          projectId: 'proj-atlas-1',
-          name: 'Demo',
-          path: PROJECT_PATH,
-          type: 'novel',
-        },
+      const diCreateRun = vi.fn(async () => ({ ok: true, run: makeRunDetail('').run }));
+      seedAtlas({}, makeAtlasSnapshot({ hasAtlas: false, maps: [], locationBindings: [] }), {
+        refreshAtlasSnapshot: vi.fn(async () => null),
+      });
+      useMaterialsStore.setState({
         materialsList: [],
         loadMaterialsList: vi.fn(async () => {}),
-        diCreateRun,
-        atlasSnapshot: makeAtlasSnapshot({ hasAtlas: false, maps: [], locationBindings: [] }),
-        atlasSnapshotProjectPath: PROJECT_PATH,
-        refreshAtlasSnapshot: vi.fn(async () => null),
-      } as any);
+      });
+      useDeepInquiryStore.setState({ diCreateRun });
 
       const { rerender } = render(<ScenarioLauncherSection />);
       expect(screen.queryByTestId('di-spatial-collapsible-header')).toBeNull();
 
-      useAppStore.setState({
+      useAtlasEcosystemStore.setState({
         atlasSnapshot: makeAtlasSnapshot(),
         atlasSnapshotProjectPath: PROJECT_PATH,
-      } as any);
+      });
       rerender(<ScenarioLauncherSection />);
 
       // Visible on worldbuilding (default), hidden on psychology
@@ -405,34 +422,27 @@ describe('Wave 8B Batch 8B.2: DeepInquiry × ImageStudio/Assets × Timeline Atla
 
     it('consumes incoming atlasHostTarget.host === deepInquiry and prefills route + template', async () => {
       const clearAtlasHostTarget = vi.fn();
-      useAppStore.setState({
-        resolvedLocale: 'zh-CN',
-        currentProject: {
-          projectId: 'proj-atlas-1',
-          name: 'Demo',
-          path: PROJECT_PATH,
-          type: 'novel',
-        },
-        materialsList: [],
-        loadMaterialsList: vi.fn(async () => {}),
-        atlasSnapshot: makeAtlasSnapshot(),
-        atlasSnapshotProjectPath: PROJECT_PATH,
-        refreshAtlasSnapshot: vi.fn(async () => null),
-        atlasHostTarget: {
-          projectPath: PROJECT_PATH,
-          requestId: 42,
-          sourceMapId: 'map-north',
-          target: {
-            host: 'deepInquiry',
-            scenarioId: 'spatial-tactics',
-            fromObjectId: 'obj-pine',
-            toObjectId: 'obj-frost',
-            objectIds: ['obj-pine', 'obj-bridge', 'obj-frost'],
-            mapId: 'map-north',
+      seedAtlas(
+        {
+          atlasHostTarget: {
+            projectPath: PROJECT_PATH,
+            requestId: 42,
+            sourceMapId: 'map-north',
+            target: {
+              host: 'deepInquiry',
+              scenarioId: 'spatial-tactics',
+              fromObjectId: 'obj-pine',
+              toObjectId: 'obj-frost',
+              objectIds: ['obj-pine', 'obj-bridge', 'obj-frost'],
+              mapId: 'map-north',
+            },
           },
+          clearAtlasHostTarget,
         },
-        clearAtlasHostTarget,
-      } as any);
+        makeAtlasSnapshot(),
+        { refreshAtlasSnapshot: vi.fn(async () => null) },
+      );
+      useMaterialsStore.setState({ materialsList: [], loadMaterialsList: vi.fn(async () => {}) });
 
       render(<ScenarioLauncherSection />);
       await waitFor(() => expect(clearAtlasHostTarget).toHaveBeenCalledWith(42));
@@ -462,32 +472,27 @@ describe('Wave 8B Batch 8B.2: DeepInquiry × ImageStudio/Assets × Timeline Atla
 
       const focusWorldMap = vi.fn();
       const diCloseRun = vi.fn();
-      useAppStore.setState({
-        resolvedLocale: 'zh-CN',
-        activePage: 'writing',
-        currentProject: {
-          projectId: 'proj-atlas-1',
-          name: 'Demo',
-          path: PROJECT_PATH,
-          type: 'novel',
+      seedAtlas(
+        {
+          activePage: 'writing',
+          focusWorldMap,
+          atlasHostTarget: {
+            projectPath: PROJECT_PATH,
+            requestId: 77,
+            target: {
+              host: 'deepInquiry',
+              scenarioId: 'plot-fork',
+              objectIds: ['obj-pine', 'obj-frost'],
+            },
+          },
         },
-        atlasSnapshot: snapshot,
-        atlasSnapshotProjectPath: PROJECT_PATH,
-        refreshAtlasSnapshot: vi.fn(async () => snapshot),
-        focusWorldMap,
+        snapshot,
+      );
+      useDeepInquiryStore.setState({
         diCloseRun,
         diMarkRunSeen: vi.fn(async () => true),
         diStageApplyPlan: vi.fn(async () => null),
-        atlasHostTarget: {
-          projectPath: PROJECT_PATH,
-          requestId: 77,
-          target: {
-            host: 'deepInquiry',
-            scenarioId: 'plot-fork',
-            objectIds: ['obj-pine', 'obj-frost'],
-          },
-        },
-      } as any);
+      });
 
       render(
         <DualStyleReportReader
@@ -543,14 +548,7 @@ describe('Wave 8B Batch 8B.2: DeepInquiry × ImageStudio/Assets × Timeline Atla
       };
 
       const clearAtlasHostTarget = vi.fn();
-      useAppStore.setState({
-        resolvedLocale: 'zh-CN',
-        currentProject: {
-          projectId: 'proj-atlas-1',
-          name: 'Demo',
-          path: PROJECT_PATH,
-          type: 'novel',
-        },
+      seedAtlas({
         modelConfig: makeModelConfig(),
         creativeFields: {
           asset_cards: [
@@ -562,9 +560,6 @@ describe('Wave 8B Batch 8B.2: DeepInquiry × ImageStudio/Assets × Timeline Atla
             },
           ],
         },
-        atlasSnapshot: makeAtlasSnapshot(),
-        atlasSnapshotProjectPath: PROJECT_PATH,
-        refreshAtlasSnapshot: vi.fn(async () => makeAtlasSnapshot()),
         clearAtlasHostTarget,
         atlasHostTarget: {
           projectPath: PROJECT_PATH,
@@ -580,7 +575,7 @@ describe('Wave 8B Batch 8B.2: DeepInquiry × ImageStudio/Assets × Timeline Atla
             intent: 'generate-landmark',
           },
         },
-      } as any);
+      });
 
       render(<ImageStudioEditor />);
       await waitFor(() => expect(clearAtlasHostTarget).toHaveBeenCalledWith(99));
@@ -656,19 +651,7 @@ describe('Wave 8B Batch 8B.2: DeepInquiry × ImageStudio/Assets × Timeline Atla
         },
       };
 
-      useAppStore.setState({
-        resolvedLocale: 'zh-CN',
-        currentProject: {
-          projectId: 'proj-atlas-1',
-          name: 'Demo',
-          path: PROJECT_PATH,
-          type: 'novel',
-        },
-        atlasSnapshot: makeAtlasSnapshot(),
-        atlasSnapshotProjectPath: PROJECT_PATH,
-        refreshAtlasSnapshot: vi.fn(async () => makeAtlasSnapshot()),
-        focusWorldMap,
-      } as any);
+      seedAtlas({ focusWorldMap });
 
       const studio = makeStudioView();
       render(
@@ -785,19 +768,7 @@ describe('Wave 8B Batch 8B.2: DeepInquiry × ImageStudio/Assets × Timeline Atla
         },
       };
 
-      useAppStore.setState({
-        resolvedLocale: 'zh-CN',
-        currentProject: {
-          projectId: 'proj-atlas-1',
-          name: 'Demo',
-          path: PROJECT_PATH,
-          type: 'novel',
-        },
-        atlasSnapshot: makeAtlasSnapshot(),
-        atlasSnapshotProjectPath: PROJECT_PATH,
-        refreshAtlasSnapshot: vi.fn(async () => makeAtlasSnapshot()),
-        focusWorldMap,
-      } as any);
+      seedAtlas({ focusWorldMap });
 
       render(<AssetsPanel />);
       const assetCard = await screen.findByText('寒霜城外景');
@@ -949,12 +920,7 @@ describe('Wave 8B Batch 8B.2: DeepInquiry × ImageStudio/Assets × Timeline Atla
 
       useAppStore.setState({
         resolvedLocale: 'zh-CN',
-        currentProject: {
-          projectId: 'proj-atlas-1',
-          name: 'Demo',
-          path: PROJECT_PATH,
-          type: 'novel',
-        },
+        currentProject: baseProject,
         agentRunStates: {},
       } as any);
 

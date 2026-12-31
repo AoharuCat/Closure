@@ -134,6 +134,7 @@ export function createSendMessageActions(
       coord.invalidateLocalDraftIntent();
       if (
         existingSid &&
+        coord.abortingSessionPromises.has(existingSid) &&
         !(await waitForPendingAbortConvergence(coord, existingSid, sendIntentToken, isCurrentScope))
       ) {
         return false;

@@ -61,8 +61,8 @@ describe('character graph workspace entry', () => {
     );
     const entry = screen.getByRole('button', { name: 'Character relationships' });
     const setting = screen.getByRole('button', { name: 'Codex' });
-    expect(setting.closest('.icon-rail-slot')?.nextElementSibling).toBe(
-      entry.closest('.icon-rail-slot'),
+    expect(setting.closest('.icon-rail-slot')?.parentElement?.nextElementSibling).toBe(
+      entry.closest('.icon-rail-slot')?.parentElement,
     );
     fireEvent.click(entry);
     expect(useAppStore.getState()).toMatchObject({

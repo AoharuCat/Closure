@@ -7,6 +7,7 @@ import { InterruptedWorkBanner } from '../src/features/agent-panel/InterruptedWo
 import { WorkbenchTaskCapsule } from '../src/features/agent-panel/WorkbenchTaskCapsule';
 import { extractDeepInquiryProposals } from '../src/features/agent-panel/DeepInquiryProposalCard';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useDeepInquiryStore } from '../src/shared/store/deepInquiryStore';
 
 class ResizeObserverStub {
   observe(): void {}
@@ -23,6 +24,7 @@ if (typeof window !== 'undefined' && typeof window.ResizeObserver !== 'function'
 
 const PROJECT_PATH = '/proj/chat-smart-reach';
 const initialState = useAppStore.getState();
+const initialDiState = useDeepInquiryStore.getState();
 
 describe('Stage 2 Chat Proposal Card, InlineCardOwnerBoard & Stage 1 Resumability Extensions', () => {
   let mockBridge: DeepInquiryDesktopApi;
@@ -30,6 +32,7 @@ describe('Stage 2 Chat Proposal Card, InlineCardOwnerBoard & Stage 1 Resumabilit
   beforeEach(() => {
     cleanup();
     useAppStore.setState(initialState, true);
+    useDeepInquiryStore.setState(initialDiState, true);
 
     mockBridge = {
       createRun: vi.fn().mockResolvedValue({
@@ -150,7 +153,7 @@ describe('Stage 2 Chat Proposal Card, InlineCardOwnerBoard & Stage 1 Resumabilit
     expect(screen.getByTestId('di-proposal-card')).toBeTruthy();
     expect(screen.getByText('宗门大比多线暗杀推演')).toBeTruthy();
 
-    const beforeTick = useAppStore.getState().diOpenWorkbenchTick;
+    const beforeTick = useDeepInquiryStore.getState().diOpenWorkbenchTick;
     fireEvent.click(
       document.querySelector('[data-proposal-confirm="prop-1"]') as HTMLButtonElement,
     );
@@ -165,7 +168,7 @@ describe('Stage 2 Chat Proposal Card, InlineCardOwnerBoard & Stage 1 Resumabilit
           sourceSessionId: 'sid-chat-1',
         }),
       );
-      expect(useAppStore.getState().diOpenWorkbenchTick).toBeGreaterThan(beforeTick);
+      expect(useDeepInquiryStore.getState().diOpenWorkbenchTick).toBeGreaterThan(beforeTick);
     });
   });
 

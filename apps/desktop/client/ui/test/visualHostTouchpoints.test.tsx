@@ -8,13 +8,15 @@ import {
   COVER_OPUS_FREE_SPEC,
   MANUSCRIPT_EXPORT_LIMITS,
   manuscriptExportSnapshotSchema,
-  type AssetCard,
-  type CharacterAssetCard,
-  type ExportVisualPreflightReport,
-  type ManuscriptExportSnapshot,
-  type SceneGraph,
-  type VisualAssetRecord,
-  type VisualProductionPlan,
+} from '@closure/shared-contracts';
+import type {
+  AssetCard,
+  CharacterAssetCard,
+  ExportVisualPreflightReport,
+  ManuscriptExportSnapshot,
+  SceneGraph,
+  VisualAssetRecord,
+  VisualProductionPlan,
 } from '@closure/shared-contracts';
 import type { CharacterGraphCharacterChoices } from '@closure/shared-contracts/contracts/character-graph-bridge';
 import { CardForm } from '../src/features/setting/CardForm';
@@ -123,6 +125,9 @@ function makeDirectorPlan(): VisualProductionPlan {
     estimatedAnlas: 0,
     spoilerGuardChecked: true,
   });
+  const mkEv = (signalKey: string, deltaScore: number, summaryZh: string, sourceIds: string[]) => [
+    { signalKey, deltaScore, summaryZh, sourceIds },
+  ];
   const mkCoverSpec = (milestone: 'volume_relay' | 'milestone_b_launch_final') => ({
     width: COVER_OPUS_FREE_SPEC.width,
     height: COVER_OPUS_FREE_SPEC.height,
@@ -142,14 +147,7 @@ function makeDirectorPlan(): VisualProductionPlan {
       characterTier: 'S',
       score: 96,
       rationaleZh: 'S 级主角建议补齐定妆三视图，锁定全书面部与服饰锚点',
-      evidence: [
-        {
-          signalKey: 'tier_s',
-          deltaScore: 50,
-          summaryZh: 'S 级主角无三视图',
-          sourceIds: ['char-hero'],
-        },
-      ],
+      evidence: mkEv('tier_s', 50, 'S 级主角无三视图', ['char-hero']),
       recommendedWidth: 1216,
       recommendedHeight: 832,
     }),
@@ -687,7 +685,8 @@ describe('Wave 9B Batch 9B.3 — 7 Host Visual Touchpoints & Red Lines', () => {
     });
     expect(container.querySelector('[data-avatar-masked="true"]')).not.toBeNull();
 
-    const posterBtn = screen.getByTestId('export-character-poster-btn');
+    fireEvent.click(container.querySelector('[data-cg-export-menu="true"]')!);
+    const posterBtn = await screen.findByTestId('export-character-poster-btn');
     fireEvent.click(posterBtn);
     await waitFor(() => expect(publishExportPosterMock).toHaveBeenCalledTimes(1));
 

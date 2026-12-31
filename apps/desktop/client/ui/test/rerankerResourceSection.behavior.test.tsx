@@ -8,7 +8,7 @@ import type {
   RerankerResourcesDesktopApi,
 } from '@closure/shared-contracts';
 import { RerankerResourceSection } from '../src/features/model-settings/RerankerResourceSection';
-import { useAppStore } from '../src/shared/store/appStore';
+import { useRerankerResourceStore } from '../src/shared/store/rerankerResourceStore';
 
 const translations: Record<string, string> = {
   'rerankerResource.title': 'Local text reranker',
@@ -99,7 +99,7 @@ beforeEach(() => {
       },
     },
   });
-  useAppStore.setState({
+  useRerankerResourceStore.setState({
     rerankerResourceSnapshot: snapshot(),
     rerankerResourceReading: false,
     rerankerResourceSubscribed: false,
@@ -123,7 +123,7 @@ describe('reranker resource settings section', () => {
       rerankBackend: 'local' as const,
       rerankModel: { keyId: 'remote-key', modelId: 'remote-rerank' },
     } as ModelConfig;
-    useAppStore.setState({
+    useRerankerResourceStore.setState({
       rerankerResourceSnapshot: snapshot({ state: 'ready', files: 'retained' }),
     });
     vi.mocked(bridge.read).mockResolvedValueOnce(snapshot({ state: 'ready', files: 'retained' }));
@@ -188,7 +188,7 @@ describe('reranker resource settings section', () => {
     );
     fireEvent.click(await screen.findByRole('button', { name: 'Download pinned model files' }));
     expect(bridge.command).toHaveBeenCalledExactlyOnceWith({ action: 'download' });
-    expect(useAppStore.getState().rerankerResourcePendingAction).toBe('download');
+    expect(useRerankerResourceStore.getState().rerankerResourcePendingAction).toBe('download');
     act(() =>
       changed(
         snapshot({ state: 'downloading', operationId: 'download-current', receivedBytes: 64 }),
@@ -212,13 +212,16 @@ describe('reranker resource settings section', () => {
     });
     expect(screen.getByText('Model files missing')).toBeTruthy();
     expect(screen.queryByText('Ready to load')).toBeNull();
-    expect(useAppStore.getState().rerankerResourcePendingAction).toBeNull();
+    expect(useRerankerResourceStore.getState().rerankerResourcePendingAction).toBeNull();
   });
 
   it('shows honest loading and read-error views before a first snapshot', async () => {
     const pending = new Promise<RerankerResourceSnapshot>(() => {});
     vi.mocked(bridge.read).mockReturnValueOnce(pending);
-    useAppStore.setState({ rerankerResourceSnapshot: null, rerankerResourceReading: false });
+    useRerankerResourceStore.setState({
+      rerankerResourceSnapshot: null,
+      rerankerResourceReading: false,
+    });
     const { unmount } = render(
       <RerankerResourceSection t={t} modelConfig={modelConfig()} onOpenAssignments={vi.fn()} />,
     );
@@ -246,7 +249,10 @@ describe('reranker resource settings section', () => {
   });
 
   it('shows checking before effects start, without inventing an initial failure', () => {
-    useAppStore.setState({ rerankerResourceSnapshot: null, rerankerResourceError: null });
+    useRerankerResourceStore.setState({
+      rerankerResourceSnapshot: null,
+      rerankerResourceError: null,
+    });
     const html = renderToString(
       <RerankerResourceSection t={t} modelConfig={modelConfig()} onOpenAssignments={vi.fn()} />,
     );
@@ -259,7 +265,7 @@ describe('reranker resource settings section', () => {
     const secondOff = vi.fn();
     vi.mocked(bridge.onChanged).mockReturnValueOnce(firstOff).mockReturnValueOnce(secondOff);
     vi.mocked(bridge.read).mockRejectedValueOnce(new Error('read-failed'));
-    useAppStore.setState({ rerankerResourceSnapshot: null });
+    useRerankerResourceStore.setState({ rerankerResourceSnapshot: null });
     const { unmount } = render(
       <RerankerResourceSection t={t} modelConfig={modelConfig()} onOpenAssignments={vi.fn()} />,
     );
@@ -314,7 +320,7 @@ describe('reranker resource settings section', () => {
   });
 
   it('routes retry and unload through exact typed commands', async () => {
-    useAppStore.setState({
+    useRerankerResourceStore.setState({
       rerankerResourceSnapshot: snapshot({ state: 'loaded', files: 'retained' }),
     });
     const { rerender } = render(
@@ -327,7 +333,7 @@ describe('reranker resource settings section', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Release memory' }));
     await waitFor(() => expect(bridge.command).toHaveBeenCalledWith({ action: 'unload' }));
 
-    useAppStore.setState({
+    useRerankerResourceStore.setState({
       rerankerResourceSnapshot: snapshot({ state: 'error', error: 'download failed' }),
     });
     rerender(

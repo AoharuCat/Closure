@@ -30,6 +30,8 @@ import {
 } from '../src/features/command-palette/useCommandPaletteLifecycle';
 import { useGlobalShortcuts } from '../src/shared/hooks/useGlobalShortcuts';
 import { useAppStore } from '../src/shared/store/appStore';
+import { closeSourceUpdatesIfOpen } from '../src/shared/store/domainActiveRunRegistry';
+import { openSourceUpdatesLazy } from '../src/shared/store/openSourceUpdatesLazy';
 import { useSourceUpdatesStore } from '../src/shared/store/sourceUpdatesStore';
 import { useModalStackStore } from '../src/shared/store/modalStackStore';
 import { ClosureFluentProvider } from '../src/shared/themes/ClosureFluentProvider';
@@ -414,7 +416,7 @@ describe('command palette file mode failures and listbox semantics', () => {
     }
   });
 
-  it('registers sourceUpdates command only when a project is open and opens batch source updates on writing page', () => {
+  it('registers sourceUpdates command only when a project is open and opens batch source updates on writing page', async () => {
     const showSpy = vi.spyOn(useSourceUpdatesStore.getState(), 'showSourceUpdates');
     const prevPage = useAppStore.getState().activePage;
     const prevProject = useAppStore.getState().currentProject;
@@ -455,8 +457,10 @@ describe('command palette file mode failures and listbox semantics', () => {
       fireEvent.click(opt);
 
       expect(useAppStore.getState().activePage).toBe('writing');
-      expect(showSpy).toHaveBeenCalledWith('batch');
-      expect(useSourceUpdatesStore.getState().sourceUpdatesMode).toBe('batch');
+      await waitFor(() => {
+        expect(showSpy).toHaveBeenCalledWith('batch', undefined);
+        expect(useSourceUpdatesStore.getState().sourceUpdatesMode).toBe('batch');
+      });
     } finally {
       showSpy.mockRestore();
       useSourceUpdatesStore.setState({ sourceUpdatesMode: prevMode });
@@ -465,6 +469,50 @@ describe('command palette file mode failures and listbox semantics', () => {
         currentProject: prevProject,
         guardStaleChapterLeave: prevGuard,
         paletteOpen: false,
+      });
+    }
+  });
+
+  it('cancels an in-flight lazy sourceUpdates open when closed or projectOpenEpoch advances', async () => {
+    const showSpy = vi.spyOn(useSourceUpdatesStore.getState(), 'showSourceUpdates');
+    const prevPage = useAppStore.getState().activePage;
+    const prevProject = useAppStore.getState().currentProject;
+    const prevEpoch = useAppStore.getState().projectOpenEpoch;
+    const prevMode = useSourceUpdatesStore.getState().sourceUpdatesMode;
+
+    try {
+      useSourceUpdatesStore.setState({ sourceUpdatesMode: 'closed' });
+      useAppStore.setState({
+        currentProject: {
+          id: 'proj-1',
+          name: 'Demo',
+          path: '/tmp/demo',
+          createdAt: 0,
+          updatedAt: 0,
+        } as ReturnType<typeof useAppStore.getState>['currentProject'],
+        activePage: 'writing',
+        mainView: 'page',
+        projectOpenEpoch: 10,
+      });
+
+      openSourceUpdatesLazy('batch');
+      closeSourceUpdatesIfOpen();
+      await new Promise((r) => setTimeout(r, 0));
+      expect(showSpy).not.toHaveBeenCalled();
+      expect(useSourceUpdatesStore.getState().sourceUpdatesMode).toBe('closed');
+
+      openSourceUpdatesLazy('batch');
+      useAppStore.setState({ projectOpenEpoch: 11 });
+      await new Promise((r) => setTimeout(r, 0));
+      expect(showSpy).not.toHaveBeenCalled();
+      expect(useSourceUpdatesStore.getState().sourceUpdatesMode).toBe('closed');
+    } finally {
+      showSpy.mockRestore();
+      useSourceUpdatesStore.setState({ sourceUpdatesMode: prevMode });
+      useAppStore.setState({
+        activePage: prevPage,
+        currentProject: prevProject,
+        projectOpenEpoch: prevEpoch,
       });
     }
   });

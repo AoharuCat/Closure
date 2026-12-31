@@ -10,6 +10,7 @@ import { FocusedRepairSection } from '../src/features/source-updates/FocusedRepa
 import { SourceUpdatesWorkspace } from '../src/features/source-updates/SourceUpdatesWorkspace';
 import { translate } from '../src/shared/i18n/useI18n';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useSourceUpdatesStore } from '../src/shared/store/sourceUpdatesStore';
 
 const PROJECT = { projectId: '00001', path: '/work', name: 'Novel', type: 'novel' as const };
 const BASE_SHA = 'a'.repeat(64);
@@ -160,6 +161,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  useSourceUpdatesStore.getState().closeSourceUpdates();
   useAppStore.setState({ currentProject: null });
   Reflect.deleteProperty(window, 'closureDesktop');
   vi.unstubAllGlobals();
@@ -394,7 +396,7 @@ describe('FocusedRepairSection behavior', () => {
   });
 
   it('lazily mounts inside SourceUpdatesWorkspace source detail tab and remains collapsed', async () => {
-    useAppStore.getState().showSourceUpdates('detail', 'chapter-1');
+    useSourceUpdatesStore.getState().showSourceUpdates('detail', 'chapter-1');
     render(<SourceUpdatesWorkspace />);
     const section = await screen.findByTestId('focused-repair-section');
     const trigger = within(section).getByRole('button', {

@@ -6512,10 +6512,10 @@
       "file": "apps/desktop/client/ui/src/shared/store/panelsSlice.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "675 lines (limit 500)",
-      "line": 675,
+      "sample": "673 lines (limit 500)",
+      "line": 673,
       "count": 1,
-      "maxLines": 675
+      "maxLines": 673
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/shared/store/projectSubscription.ts|<file-lines>|max-lines:500",

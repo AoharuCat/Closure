@@ -1,23 +1,5 @@
-/**
- * 「设定」页 B 波集成测试（task 08-30-asset-cards-visualization）。
- *
- * 覆盖（dispatch B1-B9）：
- * - **onSave 落盘契约**：CardForm 编辑 → updateField('asset_cards') 收到 raw 直改数组——
- *   目标卡替换、垃圾元素（null/数字）**原样保留**（守卫产物写回会静默删盘上垃圾——
- *   formCardOps CRUD 投影契约的正测）；
- * - 新建（工具栏 8 类菜单 → 骨架卡 append + 选中）；
- * - 删除（全局确认框：取消不删、确认删 + selectedCardId 显式清写 null → 右列空态）；
- * - locked 三态（横幅/只读/禁建；解锁走既有 toggleFieldLock IPC 调用面）；
- * - 文档点击开文件 tab（readFile + openFile 既有通道）；
- * - 总览跳转（人物/地点统计块可点 → setActivePage('setting') + 类型过滤预选）；
- * - 标签中文化冒烟：真 i18n（本文件**不 mock** useI18n，resolvedLocale 钉 zh-CN）——
- *   表单/徽标渲染中文人话非键名（AC7）。
- *
- * mock 形态照 spec/ui/testing.md：真实 useAppStore + 两步落种（先 currentProject 触发
- * projectSubscription reset、后落数据——worldStatePanelL1 谱）+ data-* 测试锚。git API
- * mock 仅为 OverviewPage 渲染（overviewMetaPersistence 谱）。
- */
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+/** 「设定」页 B 波集成测试：覆盖 onSave 落盘（垃圾保留）、新建、删除、locked 三态、文档打开、总览跳转与真 i18n 中文化。 */
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../src/shared/api/git', () => ({
@@ -30,6 +12,7 @@ vi.mock('../src/shared/api/git', () => ({
 import { SettingPage } from '../src/features/setting/SettingPage';
 import { OverviewPage } from '../src/features/overview/OverviewPage';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useSettingStore } from '../src/shared/store/settingStore';
 import { useConfirmStore } from '../src/shared/store/confirmStore';
 import { useToastStore } from '../src/shared/store/toastStore';
 
@@ -52,17 +35,22 @@ const HEROINE = {
   summary: '同桌',
   tags: [],
 };
-
 const DEFAULT_VIEW = {
   selectedCardId: null as string | null,
   tab: 'cards' as const,
   typeFilter: 'all' as const,
 };
+const resetSettingView = (patch: object = {}, path: string | null = null) =>
+  useSettingStore.setState({
+    settingView: { ...DEFAULT_VIEW, ...patch },
+    settingViewHydratedPath: path,
+  });
 
 function seedState(cards: unknown, overrides: Record<string, unknown> = {}) {
+  const { settingView, settingViewHydratedPath, ...appRest } = overrides;
   useAppStore.setState({
     currentProject: { projectId: 'p1', name: 'P1', path: '/proj-1', type: 'novel' },
-    resolvedLocale: 'zh-CN', // 真 i18n 中文渲染（AC7 冒烟）
+    resolvedLocale: 'zh-CN',
     activePage: 'overview',
     mainView: 'page',
     agentPanelOpen: false,
@@ -73,10 +61,12 @@ function seedState(cards: unknown, overrides: Record<string, unknown> = {}) {
     novelChapters: [],
     projectWordCount: 0,
     openFiles: [],
-    settingView: { ...DEFAULT_VIEW, ...((overrides.settingView as object) ?? {}) },
-    settingViewHydratedPath: '/proj-1',
-    ...Object.fromEntries(Object.entries(overrides).filter(([k]) => k !== 'settingView')),
+    ...appRest,
   } as any);
+  resetSettingView(
+    (settingView as object) ?? {},
+    'settingViewHydratedPath' in overrides ? (settingViewHydratedPath as string | null) : '/proj-1',
+  );
 }
 
 beforeEach(() => {
@@ -92,11 +82,10 @@ afterEach(() => {
     currentProject: null,
     creativeFields: {},
     fieldMetadata: {},
-    settingView: { ...DEFAULT_VIEW },
-    settingViewHydratedPath: null,
     openFiles: [],
     activeFilePath: null,
   } as any);
+  resetSettingView();
   useConfirmStore.getState().resolveConfirm(false); // 挂起确认兜底清态
   delete (window as any).closureDesktop;
 });
@@ -224,7 +213,7 @@ describe('onSave 落盘契约（B1 + dispatch 契约 2：垃圾元素保留）',
     // W11b：点目标卡名 = 选中那张卡（详情切到目标卡）；不在库目标不可点。
     expect(within(sect).queryByRole('button', { name: 'little-sister' })).toBeNull();
     fireEvent.click(within(sect).getByRole('button', { name: '铃鹿雪' }));
-    expect(useAppStore.getState().settingView.selectedCardId).toBe('heroine-two');
+    expect(useSettingStore.getState().settingView.selectedCardId).toBe('heroine-two');
     expect((container.querySelector('.card-form-name') as HTMLInputElement).value).toBe('铃鹿雪');
   });
 
@@ -271,7 +260,7 @@ describe('新建（B3：8 类菜单 → 骨架卡 append + 选中）', () => {
     expect(skeleton.type).toBe('character');
     expect(skeleton.name).toBe('未命名'); // i18n 骨架名（zh）
     expect(skeleton.status).toBe('draft');
-    expect(useAppStore.getState().settingView.selectedCardId).toBe(skeleton.id);
+    expect(useSettingStore.getState().settingView.selectedCardId).toBe(skeleton.id);
     // 选中跟随：右列 CardForm 切到新卡（key=card.id 清草稿血缘）。
     const nameInput = container.querySelector('.card-form-name') as HTMLInputElement;
     expect(nameInput.value).toBe('未命名');
@@ -320,7 +309,7 @@ describe('删除（B3：确认框 + 显式清写选中）', () => {
     });
     const next = useAppStore.getState().creativeFields.asset_cards as Array<{ id: string }>;
     expect(next.map((c) => c.id)).toEqual(['heroine-two']);
-    expect(useAppStore.getState().settingView.selectedCardId).toBeNull();
+    expect(useSettingStore.getState().settingView.selectedCardId).toBeNull();
     expect(container.querySelector('.setting-selecthint')).not.toBeNull();
     expect(container.querySelector('.card-form')).toBeNull();
   });
@@ -393,7 +382,7 @@ describe('locked（B4：field 级锁三态）', () => {
     // 版本 / 来源（fieldMetadata 在场时出现；文案复用 creative.field.*）。
     expect(container.querySelector('[data-setting-field-version]')?.textContent).toBe('版本 3');
     expect(container.querySelector('[data-setting-field-source]')?.textContent).toBe(
-      '上次修改：AI 落盘',
+      '上次修改：AI 保存',
     );
 
     const lockToggle = screen.getByRole('button', { name: '锁定' });
@@ -437,13 +426,13 @@ describe('W11b 页头 / 新建流', () => {
     await act(async () => {
       await Promise.resolve();
     });
-    expect(useAppStore.getState().settingView.tab).toBe('docs');
+    expect(useSettingStore.getState().settingView.tab).toBe('docs');
 
     fireEvent.click(container.querySelector('[data-setting-new-card]')!);
     await screen.findByRole('menu');
     fireEvent.click(document.querySelector('[data-new-card-type="lore"]')!);
 
-    expect(useAppStore.getState().settingView.tab).toBe('cards');
+    expect(useSettingStore.getState().settingView.tab).toBe('cards');
     expect(container.querySelector('.setting-layout')!.classList.contains('is-detail-open')).toBe(
       true,
     );
@@ -485,8 +474,11 @@ describe('文档区块（B7 点击开文档；W11a 页内打开；CR P15 读失�
     expect(tab?.content).toBe('# 风格基准');
     expect(tab?.name).toBe('style.md');
     // 右列 = 嵌入编辑器（标题 = 文档名）；列表行选中。
-    const editor = container.querySelector('[data-embedded-editor="/proj-1/settings/style.md"]');
-    expect(editor).not.toBeNull();
+    const editor = await waitFor(() => {
+      const el = container.querySelector('[data-embedded-editor="/proj-1/settings/style.md"]');
+      expect(el).not.toBeNull();
+      return el!;
+    });
     expect(editor?.querySelector('.closure-embedded-editor__title')?.textContent).toBe('style');
     expect(
       container.querySelector('[data-setting-doc="style.md"]')?.getAttribute('data-selected'),
@@ -561,11 +553,11 @@ describe('总览跳转（B8：统计块可点 → 设定页；CR P12/P20 修订�
 
     fireEvent.click(document.querySelector('[data-overview-jump="character"]')!);
     expect(useAppStore.getState().activePage).toBe('setting');
-    expect(useAppStore.getState().settingView.typeFilter).toBe('character');
+    expect(useSettingStore.getState().settingView.typeFilter).toBe('character');
 
     fireEvent.click(document.querySelector('[data-overview-jump="location"]')!);
     expect(useAppStore.getState().activePage).toBe('setting');
-    expect(useAppStore.getState().settingView.typeFilter).toBe('location');
+    expect(useSettingStore.getState().settingView.typeFilter).toBe('location');
   });
 
   it('CR P20：地点数全来自 legacy world_setting 回退（无 location 卡）——跳转不预选（落 all）', () => {
@@ -584,7 +576,7 @@ describe('总览跳转（B8：统计块可点 → 设定页；CR P12/P20 修订�
     fireEvent.click(locationBlock);
     expect(useAppStore.getState().activePage).toBe('setting');
     // 不预选 location（死过滤静默错位）——显式落 all。
-    expect(useAppStore.getState().settingView.typeFilter).toBe('all');
+    expect(useSettingStore.getState().settingView.typeFilter).toBe('all');
   });
 
   it('CR P12：Space 键 preventDefault（div 默认滚动）+ 长按 repeat 不连跳', () => {
@@ -609,13 +601,13 @@ describe('总览跳转（B8：统计块可点 → 设定页；CR P12/P20 修订�
 
     // repeat 长按：不再触发跳转（activePage 已变，验证 setSettingTypeFilter 不被连发——
     // 经 filter 值稳定性断言）。
-    useAppStore.getState().setSettingTypeFilter('golden_finger'); // 打标
+    useSettingStore.getState().setSettingTypeFilter('golden_finger'); // 打标
     act(() => {
       useAppStore.setState({ activePage: 'overview' } as any);
     });
     down({ repeat: true });
     expect(useAppStore.getState().activePage).toBe('overview'); // repeat 被拦
-    expect(useAppStore.getState().settingView.typeFilter).toBe('golden_finger'); // 未被 repeat 改写
+    expect(useSettingStore.getState().settingView.typeFilter).toBe('golden_finger'); // 未被 repeat 改写
   });
 });
 
@@ -967,30 +959,16 @@ describe('S5：creativeFields.relationship_graph 唯一权威与八类卡关系�
     expect(openAddBtn.disabled).toBe(false);
     fireEvent.click(openAddBtn);
 
-    fireEvent.change(container.querySelector('[data-card-rel-draft-target]')!, {
-      target: { value: 'card-org' },
-    });
-    fireEvent.change(container.querySelector('[data-card-rel-draft-type]')!, {
-      target: { value: 'custom' },
-    });
-    fireEvent.change(container.querySelector('[data-card-rel-draft-original-type]')!, {
-      target: { value: '封印保管方' },
-    });
-    fireEvent.change(container.querySelector('[data-card-rel-draft-actuality]')!, {
-      target: { value: 'planned' },
-    });
-    fireEvent.change(container.querySelector('[data-card-rel-draft-direction]')!, {
-      target: { value: 'symmetric' },
-    });
-    fireEvent.change(container.querySelector('[data-card-rel-draft-assertion]')!, {
-      target: { value: 'subjective' },
-    });
-    fireEvent.change(container.querySelector('[data-card-rel-draft-perspective]')!, {
-      target: { value: 'protagonist' },
-    });
-    fireEvent.change(container.querySelector('[data-card-rel-draft-label]')!, {
-      target: { value: '议会秘库封存' },
-    });
+    const setDraft = (sel: string, value: string) =>
+      fireEvent.change(container.querySelector(sel)!, { target: { value } });
+    setDraft('[data-card-rel-draft-target]', 'card-org');
+    setDraft('[data-card-rel-draft-type]', 'custom');
+    setDraft('[data-card-rel-draft-original-type]', '封印保管方');
+    setDraft('[data-card-rel-draft-actuality]', 'planned');
+    setDraft('[data-card-rel-draft-direction]', 'symmetric');
+    setDraft('[data-card-rel-draft-assertion]', 'subjective');
+    setDraft('[data-card-rel-draft-perspective]', 'protagonist');
+    setDraft('[data-card-rel-draft-label]', '议会秘库封存');
 
     await act(async () => {
       fireEvent.submit(container.querySelector('[data-card-rel-add-form]')!);
@@ -1377,20 +1355,32 @@ describe('S5：creativeFields.relationship_graph 唯一权威与八类卡关系�
     await act(async () => {
       fireEvent.click(container.querySelector('[data-setting-card-id="card-rule"]')!);
     });
-    await act(async () => {
-      await Promise.resolve();
-    });
-    await act(async () => {
-      await Promise.resolve();
-    });
+    const ruleLedgerToggle = container.querySelector('[data-card-ledger-toggle]') as HTMLElement;
+    if (ruleLedgerToggle && ruleLedgerToggle.getAttribute('aria-expanded') !== 'true') {
+      fireEvent.click(ruleLedgerToggle);
+    }
+    const flushMicrotasks = async () => {
+      await act(async () => {
+        await Promise.resolve();
+      });
+    };
+    const ensureLedgerExpanded = (root: ParentNode) => {
+      const btn = root.querySelector('[data-card-ledger-toggle]') as HTMLElement;
+      if (btn && btn.getAttribute('aria-expanded') !== 'true') fireEvent.click(btn);
+    };
+    ensureLedgerExpanded(container);
+    await flushMicrotasks();
+    await flushMicrotasks();
 
-    expect(readCardTemporalState).toHaveBeenCalledWith(
-      expect.objectContaining({
-        context: selectedContext,
-        cardId: 'card-rule',
-        budget: { maxWork: 1200, maxAssertions: 128, maxTokens: 16000 },
-      }),
-    );
+    await waitFor(() => {
+      expect(readCardTemporalState).toHaveBeenCalledWith(
+        expect.objectContaining({
+          context: selectedContext,
+          cardId: 'card-rule',
+          budget: { maxWork: 1200, maxAssertions: 128, maxTokens: 16000 },
+        }),
+      );
+    });
     expect(container.querySelector('[data-card-temporal-state-status="partial"]')).not.toBeNull();
     expect(container.querySelector('[data-card-temporal-state-incomplete-warning]')).not.toBeNull();
     expect(container.querySelector('[data-card-temporal-state-truncated="true"]')).not.toBeNull();
@@ -1434,16 +1424,15 @@ describe('S5：creativeFields.relationship_graph 唯一权威与八类卡关系�
     await act(async () => {
       fireEvent.click(container.querySelector('[data-setting-card-id="protagonist"]')!);
     });
-    await act(async () => {
-      await Promise.resolve();
-    });
-    await act(async () => {
-      await Promise.resolve();
-    });
+    ensureLedgerExpanded(container);
+    await flushMicrotasks();
+    await flushMicrotasks();
 
-    expect(
-      container.querySelector('[data-card-temporal-state-unavailable="actual-time-required"]'),
-    ).not.toBeNull();
+    await waitFor(() => {
+      expect(
+        container.querySelector('[data-card-temporal-state-unavailable="actual-time-required"]'),
+      ).not.toBeNull();
+    });
     expect(readCharacterGraphCharacters).toHaveBeenCalledTimes(1);
     expect(queryCharacterGraph).toHaveBeenCalledTimes(1);
     expect(queryCharacterGraph.mock.calls[0][0].focusNodeIds).toEqual(['n-char']);

@@ -371,32 +371,23 @@ describe('Single-slot status architecture contract (Phase 1)', () => {
   });
 
   it('hides +追加额度 on non-budget host-fault paused cards and suppresses same-session enhanced goals in InterruptedWorkBanner', async () => {
-    const hostFaultPaused = makeGoal('host-fault-paused', {
-      family: 'write',
-      stage: 'resource-paused',
-      canContinue: true,
-      reasonCode: 'host-fault',
-      budget: {
-        caps: { tokens: 60_000 },
-        known: { tokens: 500 },
-        held: {},
-        hasUnknown: false,
-        hasViolation: false,
-      },
-    });
-    const yieldPaused = makeGoal('yield-paused', {
-      family: 'write',
-      stage: 'resource-paused',
-      canContinue: true,
-      reasonCode: 'yield',
-      budget: {
-        caps: { tokens: 60_000 },
-        known: { tokens: 500 },
-        held: {},
-        hasUnknown: false,
-        hasViolation: false,
-      },
-    });
+    const pausedBudget = {
+      caps: { tokens: 60_000 },
+      known: { tokens: 500 },
+      held: {},
+      hasUnknown: false,
+      hasViolation: false,
+    };
+    const makePaused = (id: string, reasonCode: 'host-fault' | 'yield') =>
+      makeGoal(id, {
+        family: 'write',
+        stage: 'resource-paused',
+        canContinue: true,
+        reasonCode,
+        budget: pausedBudget,
+      });
+    const hostFaultPaused = makePaused('host-fault-paused', 'host-fault');
+    const yieldPaused = makePaused('yield-paused', 'yield');
 
     const { rerender, unmount } = render(
       <EnhancedGoalStatusStrip
@@ -437,8 +428,16 @@ describe('Single-slot status architecture contract (Phase 1)', () => {
       status: 'available' as const,
       goals: [hostFaultPaused],
     }));
+    const asyncNull = vi.fn(async () => null);
     (window as unknown as { closureDesktop?: unknown }).closureDesktop = {
-      chapter: { resolveGoals },
+      chapter: {
+        resolveGoals,
+        listGoals: vi.fn(async () => ({ status: 'available' as const, goals: [] })),
+        readGoal: asyncNull,
+        readContentRatings: vi.fn(async () => ({ status: 'unavailable' as const, items: [] })),
+        continueGoal: asyncNull,
+        cancelGoal: asyncNull,
+      },
     };
     useEnhancedGenerationRuntimeStore.setState({ entries: {}, snapshots: {} });
     useAppStore.setState({

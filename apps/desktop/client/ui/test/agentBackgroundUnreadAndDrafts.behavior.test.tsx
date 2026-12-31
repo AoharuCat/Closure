@@ -41,6 +41,7 @@ import enAgentRaw from '../src/shared/i18n/en-US/agent.yaml?raw';
 import enWorkbenchRaw from '../src/shared/i18n/en-US/workbench.yaml?raw';
 import { loadYamlDocument } from '../src/shared/utils/yaml';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useDeepInquiryStore } from '../src/shared/store/deepInquiryStore';
 import { useToastStore } from '../src/shared/store/toastStore';
 import {
   __clearAgentEventTracks,
@@ -57,22 +58,18 @@ const OTHER_PROJECT_PATH = '/proj/other-book';
 const initialAppState = useAppStore.getState();
 
 function seedI18n() {
-  _seedI18nMessagesForTest('zh-CN', {
-    ...(loadYamlDocument(zhAgentRaw) as Record<string, unknown>),
-    ...(loadYamlDocument(zhWorkbenchRaw) as Record<string, unknown>),
-  });
-  _seedI18nMessagesForTest('en-US', {
-    ...(loadYamlDocument(enAgentRaw) as Record<string, unknown>),
-    ...(loadYamlDocument(enWorkbenchRaw) as Record<string, unknown>),
-  });
+  const load = (raw: string) => loadYamlDocument(raw) as Record<string, unknown>;
+  _seedI18nMessagesForTest('zh-CN', { ...load(zhAgentRaw), ...load(zhWorkbenchRaw) });
+  _seedI18nMessagesForTest('en-US', { ...load(enAgentRaw), ...load(enWorkbenchRaw) });
 }
 
-function wrapper({ children }: { children: ReactNode }) {
-  return <FluentProvider theme={webLightTheme}>{children}</FluentProvider>;
-}
+const wrapper = ({ children }: { children: ReactNode }) => (
+  <FluentProvider theme={webLightTheme}>{children}</FluentProvider>
+);
 
 function seedProject(overrides: Record<string, unknown> = {}) {
   useAppStore.setState(initialAppState, true);
+  useDeepInquiryStore.setState({ diRuns: [] });
   useAppStore.setState({
     resolvedLocale: 'zh-CN',
     projectOpenEpoch: 1,
@@ -400,7 +397,7 @@ describe('background unread notifications, per-session drafts, and DeepInquiry r
       createdAtMs: 1730000000000,
       updatedAtMs: 1730000100000,
     };
-    useAppStore.setState({ diRuns: [run] });
+    useDeepInquiryStore.setState({ diRuns: [run] });
 
     render(
       <>

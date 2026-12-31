@@ -24,7 +24,7 @@
     ]
   },
   "scripts": {
-    "build": "node scripts/build-native.mjs --release",
+    "build": "node scripts/build-native.mjs --release && tsc -p tsconfig.build.json",
     "build:debug": "node scripts/build-native.mjs --debug",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest --run"

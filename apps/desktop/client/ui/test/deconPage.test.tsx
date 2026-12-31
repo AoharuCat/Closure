@@ -24,6 +24,7 @@ vi.mock('../src/shared/i18n/useI18n', () => ({
     // 插值形 mock：键名 + 变量值拼接（实体名/书名/节名等插值面可断言）。
     t: (key: string, vars?: Record<string, string | number>) =>
       key + (vars !== undefined ? `:${Object.values(vars).join(',')}` : ''),
+    tOr: (_key: string, fallback: string) => fallback,
     tArray: () => [],
     ready: true,
   }),
@@ -34,6 +35,8 @@ vi.mock('../src/shared/i18n/useI18n', () => ({
 
 import { DeconPage } from '../src/features/decon/DeconPage';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useCraftStore } from '../src/shared/store/craftStore';
+import { useDeconStore } from '../src/shared/store/deconStore';
 import { useCocreationModalStore } from '../src/features/cocreation/cocreationModalStore';
 import { parseDeconArcOptions } from '../src/features/decon/DeconUnitFilterBar';
 import { useConfirmStore } from '../src/shared/store/confirmStore';
@@ -229,7 +232,7 @@ function seedState(decon: Record<string, unknown> = {}) {
     activePage: 'decon',
     agentPanelOpen: false,
   } as any);
-  useAppStore.setState({
+  useDeconStore.setState({
     deconWizardOpen: false,
     deconSelectedJobId: null,
     deconOutputTab: 'reading',
@@ -296,6 +299,7 @@ describe('列表 + 详情装载', () => {
   it('F8 CR-10：末任务删空后 stale 选中归零 → hero 唯一空态恢复（不再无任何空态文案）', async () => {
     // 清单空 + 选中残留（删除末任务/项目切换的极端时序）——此前 hero 被 hasSelection 抑制
     // 且 D-7 已删侧栏空态块 = 整页零空态。
+    listJobsSpy.mockResolvedValueOnce([]);
     seedState({
       deconJobs: [],
       deconJobsLoaded: true,
@@ -308,7 +312,7 @@ describe('列表 + 详情装载', () => {
       expect(document.querySelector('[data-decon-empty="empty-hero"]')).not.toBeNull();
     });
     // stale jobId 已从 store 归零（残留选中不再流入详情面）。
-    expect(useAppStore.getState().deconSelectedJobId).toBeNull();
+    expect(useDeconStore.getState().deconSelectedJobId).toBeNull();
   });
 
   it('job 行渲染（材料名解析 + 状态徽章）→ 点击装载详情 + pass 聚合行', async () => {
@@ -343,7 +347,7 @@ describe('列表 + 详情装载', () => {
   it('running 横幅 = progress 事件驱动（当前 pass + elapsed）+ 暂停动作；章号材料相对引用（C5/F19 零序号算术）/arcs 专项键（CR-17 progress 路径）', async () => {
     await openJob(detailFixture());
     await act(async () => {
-      useAppStore.setState({
+      useDeconStore.setState({
         deconProgress: {
           'decon-aaaaaaaaaaaa': {
             jobId: 'decon-aaaaaaaaaaaa',
@@ -364,7 +368,7 @@ describe('列表 + 详情装载', () => {
     expect(query('[data-decon-action="pause"]')).toBeTruthy();
     // p3b 单行哨兵 unit（'arcs'）走专项键——progress 路径不再泄漏字面量（CR-17）。
     await act(async () => {
-      useAppStore.setState({
+      useDeconStore.setState({
         deconProgress: {
           'decon-aaaaaaaaaaaa': {
             jobId: 'decon-aaaaaaaaaaaa',
@@ -384,7 +388,7 @@ describe('列表 + 详情装载', () => {
     vi.useFakeTimers();
     try {
       await act(async () => {
-        useAppStore.setState({
+        useDeconStore.setState({
           deconProgress: {
             'decon-aaaaaaaaaaaa': {
               jobId: 'decon-aaaaaaaaaaaa',
@@ -411,7 +415,7 @@ describe('列表 + 详情装载', () => {
       expect(query('[data-decon-banner="running"]').textContent).toContain('4s');
 
       await act(async () => {
-        useAppStore.setState({ deconProgress: {} } as any);
+        useDeconStore.setState({ deconProgress: {} } as any);
       });
       expect(query('[data-decon-banner="running"]').textContent).toBe('decon.status.running');
       expect(vi.getTimerCount()).toBe(0);
@@ -457,7 +461,7 @@ describe('人审闸门（design §6——闸门暂停优先 + 确认即续跑）
     );
     // 闸门卡 + 横幅（gate-paused 优先于 paused）+ note 软提示（闸门暂停事件的 note 面——CR-10）。
     await act(async () => {
-      useAppStore.setState({
+      useDeconStore.setState({
         deconProgress: {
           'decon-aaaaaaaaaaaa': {
             jobId: 'decon-aaaaaaaaaaaa',
@@ -582,6 +586,39 @@ describe('人审闸门（design §6——闸门暂停优先 + 确认即续跑）
     expect(query('[data-decon-action="resume"]')).toBeTruthy();
   });
 });
+
+function seedDeconView(
+  currentProject: {
+    projectId: string;
+    name: string;
+    path: string;
+    type: string;
+    isSandboxShowcase?: boolean;
+  } | null,
+) {
+  useAppStore.setState({ currentProject } as any);
+  useAppStore.setState({
+    resolvedLocale: 'zh-CN',
+    mainView: 'page',
+    activePage: 'decon',
+    agentPanelOpen: false,
+  } as any);
+  const job = detailFixture().job;
+  useDeconStore.setState({
+    deconJobs: [job],
+    deconJobsLoaded: true,
+    deconSelectedJobId: job.jobId,
+    deconDetail: null,
+    deconDetailLoading: false,
+    deconDetailError: null,
+    deconOutputTab: 'reading',
+    deconReportMetas: [],
+    deconReportMetasLoadedFor: null,
+    deconReportContent: null,
+    deconReportContentKey: null,
+    deconReportCache: {},
+  });
+}
 
 describe('产出阅读五 tab', () => {
   it('章评列表（meta）→ 单取全文（decon:reports kind+unit）+ 锚点区（CR-25——CR-1 真实章标/段落区间/引文有则显示）', async () => {
@@ -805,28 +842,8 @@ describe('产出阅读五 tab', () => {
       ],
       report: null,
     });
-    useAppStore.setState({
-      currentProject: { projectId: '00001', name: 'P1', path: '/proj-1', type: 'novel' },
-    } as any);
     getJobSpy.mockResolvedValue(detailFixture());
-    useAppStore.setState({
-      resolvedLocale: 'zh-CN',
-      mainView: 'page',
-      activePage: 'decon',
-      agentPanelOpen: false,
-      deconJobs: [detailFixture().job],
-      deconJobsLoaded: true,
-      deconSelectedJobId: detailFixture().job.jobId,
-      deconDetail: null,
-      deconDetailLoading: false,
-      deconDetailError: null,
-      deconOutputTab: 'reading',
-      deconReportMetas: [],
-      deconReportMetasLoadedFor: null,
-      deconReportContent: null,
-      deconReportContentKey: null,
-      deconReportCache: {},
-    } as any);
+    seedDeconView({ projectId: '00001', name: 'P1', path: '/proj-1', type: 'novel' });
     await act(async () => {
       render(<DeconPage />);
     });
@@ -976,14 +993,16 @@ describe('failed 续跑动线（C7/F11/CR-8——后端 decon:start 对 failed�
   });
 
   it('U17/U7：列表行 failed error 截断行 + createdAt 时间戳（非 failed 态无 error 行）', async () => {
+    const jobs = [
+      jobFixture({
+        status: 'failed',
+        error: '第 3 章提取输出因 token 上限截断（finishReason=length）——已挂起，不落半程产物',
+      }),
+      jobFixture({ jobId: 'decon-bbbbbbbbbbbb', status: 'running' }),
+    ];
+    listJobsSpy.mockResolvedValueOnce(jobs);
     seedState({
-      deconJobs: [
-        jobFixture({
-          status: 'failed',
-          error: '第 3 章提取输出因 token 上限截断（finishReason=length）——已挂起，不落半程产物',
-        }),
-        jobFixture({ jobId: 'decon-bbbbbbbbbbbb', status: 'running' }),
-      ],
+      deconJobs: jobs,
       deconJobsLoaded: true,
     });
     await act(async () => {
@@ -1029,7 +1048,7 @@ describe('U4 总进度条（当前 pass done/total + 第 N/M 章 + 诚实 ETA）
       }),
     );
     await act(async () => {
-      useAppStore.setState({
+      useDeconStore.setState({
         deconProgress: {
           'decon-aaaaaaaaaaaa': {
             jobId: 'decon-aaaaaaaaaaaa',
@@ -1072,7 +1091,7 @@ describe('U4 总进度条（当前 pass done/total + 第 N/M 章 + 诚实 ETA）
       }),
     );
     await act(async () => {
-      useAppStore.setState({
+      useDeconStore.setState({
         deconProgress: {
           'decon-aaaaaaaaaaaa': {
             jobId: 'decon-aaaaaaaaaaaa',
@@ -1089,7 +1108,7 @@ describe('U4 总进度条（当前 pass done/total + 第 N/M 章 + 诚实 ETA）
     );
     // 非 running（无 live running 事件）不渲染总条。
     await act(async () => {
-      useAppStore.setState({ deconProgress: {} } as any);
+      useDeconStore.setState({ deconProgress: {} } as any);
     });
     expect(document.querySelector('[data-decon-progress-total]')).toBeNull();
   });
@@ -1123,7 +1142,7 @@ describe('U4 总进度条（当前 pass done/total + 第 N/M 章 + 诚实 ETA）
     vi.useFakeTimers();
     try {
       await act(async () => {
-        useAppStore.setState({
+        useDeconStore.setState({
           deconProgress: {
             'decon-aaaaaaaaaaaa': {
               jobId: 'decon-aaaaaaaaaaaa',
@@ -1300,7 +1319,7 @@ describe('手艺卡跳转区', () => {
     await waitFor(() => {
       const s = useAppStore.getState();
       expect(s.currentProject ? s.activePage : s.homeSection).toBe('craft');
-      expect(s.craftMaterialFilter).toBe('mat-aaaaaaaaaaaa');
+      expect(useCraftStore.getState().craftMaterialFilter).toBe('mat-aaaaaaaaaaaa');
     });
   });
 });
@@ -1434,8 +1453,14 @@ describe('新建向导（Wave 1.3 过滤 + 深度档预填 + 预估卡）', () =
 
   it('默认轻量模式「仅提取文风范段」锁定 coarse + style_exemplars + 关闭人工闸门，且列表渲染文风范段徽标', async () => {
     listMaterialsSpy.mockResolvedValue([materialFixture()]);
+    const styleJob = jobFixture({
+      tier: 'coarse',
+      dimensions: ['style_exemplars'],
+      status: 'done',
+    });
+    listJobsSpy.mockResolvedValueOnce([styleJob]);
     seedState({
-      deconJobs: [jobFixture({ tier: 'coarse', dimensions: ['style_exemplars'], status: 'done' })],
+      deconJobs: [styleJob],
       deconJobsLoaded: true,
     });
     await act(async () => {
@@ -1731,6 +1756,7 @@ describe('切卡与切 tab 内容留存回归（Issue 3）', () => {
       };
     });
 
+    listJobsSpy.mockResolvedValueOnce([jobA, jobB]);
     seedState({
       deconJobs: [jobA, jobB],
       deconJobsLoaded: true,
@@ -1899,19 +1925,19 @@ describe('切卡与切 tab 内容留存回归（Issue 3）', () => {
     useAppStore.setState({
       activePage: 'materials',
       homeSection: 'materials',
-      deconSelectedJobId: null,
     } as any);
-    useAppStore.getState().openDeconJob('decon-aaaaaaaaaaaa');
+    useDeconStore.setState({ deconSelectedJobId: null });
+    useDeconStore.getState().openDeconJob('decon-aaaaaaaaaaaa');
     expect(
       useAppStore.getState().currentProject
         ? useAppStore.getState().activePage
         : useAppStore.getState().homeSection,
     ).toBe('decon');
-    expect(useAppStore.getState().deconSelectedJobId).toBe('decon-aaaaaaaaaaaa');
+    expect(useDeconStore.getState().deconSelectedJobId).toBe('decon-aaaaaaaaaaaa');
 
     getJobSpy.mockClear();
     reportsSpy.mockClear();
-    useAppStore.getState().handleDeconProgress({
+    useDeconStore.getState().handleDeconProgress({
       jobId: 'decon-aaaaaaaaaaaa',
       pass: 'p1b',
       unit: '1',
@@ -1922,12 +1948,12 @@ describe('切卡与切 tab 内容留存回归（Issue 3）', () => {
       costTokens: 1234,
       costCalls: 2,
     });
-    expect(useAppStore.getState().deconProgress['decon-aaaaaaaaaaaa']?.costTokens).toBe(1234);
+    expect(useDeconStore.getState().deconProgress['decon-aaaaaaaaaaaa']?.costTokens).toBe(1234);
     await waitFor(() => {
       expect(getJobSpy).toHaveBeenCalledWith({ jobId: 'decon-aaaaaaaaaaaa', view: 'summary' });
     });
     getJobSpy.mockClear();
-    useAppStore.getState().handleDeconProgress({
+    useDeconStore.getState().handleDeconProgress({
       jobId: 'decon-aaaaaaaaaaaa',
       pass: 'p1b',
       unit: '2',
@@ -1954,27 +1980,8 @@ describe('切卡与切 tab 内容留存回归（Issue 3）', () => {
     useCocreationModalStore.getState().closeDrawModal();
     getJobSpy.mockResolvedValue(detailFixture());
     reportsSpy.mockResolvedValue({ fresh: true, list: [], report: null });
-    useAppStore.setState({
-      currentProject: { projectId: '00001', name: 'P1', path: '/proj-1', type: 'novel' },
-    } as any);
-    useAppStore.setState({
-      resolvedLocale: 'zh-CN',
-      mainView: 'page',
-      activePage: 'decon',
-      agentPanelOpen: false,
-      deconJobs: [detailFixture().job],
-      deconJobsLoaded: true,
-      deconSelectedJobId: detailFixture().job.jobId,
-      deconDetail: null,
-      deconDetailLoading: false,
-      deconDetailError: null,
-      deconOutputTab: 'reading',
-      deconReportMetas: [],
-      deconReportMetasLoadedFor: null,
-      deconReportContent: null,
-      deconReportContentKey: null,
-      deconReportCache: {},
-    } as any);
+    getJobSpy.mockResolvedValue(detailFixture());
+    seedDeconView({ projectId: '00001', name: 'P1', path: '/proj-1', type: 'novel' });
     await act(async () => {
       render(<DeconPage />);
     });
@@ -2011,33 +2018,13 @@ describe('切卡与切 tab 内容留存回归（Issue 3）', () => {
     (window as any).closureDesktop.decon.deconQuerySlice = querySliceSpy;
     getJobSpy.mockResolvedValue(detailFixture());
     reportsSpy.mockResolvedValue({ fresh: true, list: [], report: null });
-    useAppStore.setState({
-      currentProject: {
-        projectId: '00000',
-        name: 'Sandbox',
-        path: '/sandbox',
-        type: 'novel',
-        isSandboxShowcase: true,
-      },
-    } as any);
-    useAppStore.setState({
-      resolvedLocale: 'zh-CN',
-      mainView: 'page',
-      activePage: 'decon',
-      agentPanelOpen: false,
-      deconJobs: [detailFixture().job],
-      deconJobsLoaded: true,
-      deconSelectedJobId: detailFixture().job.jobId,
-      deconDetail: null,
-      deconDetailLoading: false,
-      deconDetailError: null,
-      deconOutputTab: 'reading',
-      deconReportMetas: [],
-      deconReportMetasLoadedFor: null,
-      deconReportContent: null,
-      deconReportContentKey: null,
-      deconReportCache: {},
-    } as any);
+    seedDeconView({
+      projectId: '00000',
+      name: 'Sandbox',
+      path: '/sandbox',
+      type: 'novel',
+      isSandboxShowcase: true,
+    });
     await act(async () => {
       render(<DeconPage />);
     });
@@ -2270,7 +2257,7 @@ describe('切卡与切 tab 内容留存回归（Issue 3）', () => {
     });
 
     await act(async () => {
-      await useAppStore.getState().loadDeconSummary('decon-aaaaaaaaaaaa');
+      await useDeconStore.getState().loadDeconSummary('decon-aaaaaaaaaaaa');
     });
     await waitFor(() => {
       expect(query('[data-decon-pass="p1b"]').textContent).toContain('8/10');
@@ -2278,9 +2265,9 @@ describe('切卡与切 tab 内容留存回归（Issue 3）', () => {
     });
 
     await act(async () => {
-      await useAppStore.getState().loadDeconJobDetail('decon-aaaaaaaaaaaa', true, 'full');
+      await useDeconStore.getState().loadDeconJobDetail('decon-aaaaaaaaaaaa', true, 'full');
     });
-    expect(useAppStore.getState().deconDetail?.summary).toBeUndefined();
+    expect(useDeconStore.getState().deconDetail?.summary).toBeUndefined();
     await waitFor(() => {
       expect(query('[data-decon-pass="p1b"]').textContent).toContain('1/1');
       expect(query('[data-decon-tab="canon"]').textContent).toContain('1');

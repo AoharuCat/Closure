@@ -1,5 +1,5 @@
 import { useAppStore } from '../../shared/store/appStore';
-import { useSourceUpdatesStore } from '../../shared/store/sourceUpdatesStore';
+import { openSourceUpdatesLazy } from '../../shared/store/openSourceUpdatesLazy';
 import { formatShortcut } from '../../shared/platform/macosShortcuts';
 import { dispatchOnboardingAction } from '../tour/tourStore';
 import { isBatchWritingBlocked } from '../writing/batchWritingGuard';
@@ -204,7 +204,7 @@ export function buildCommandRegistry(actions: {
         actions.openSourceUpdates ??
         (() => {
           actions.navigate?.('writing');
-          useSourceUpdatesStore.getState().showSourceUpdates('batch');
+          openSourceUpdatesLazy('batch');
         }),
     });
   }

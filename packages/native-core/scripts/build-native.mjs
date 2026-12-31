@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, readdirSync, statSync } from 'node:fs';
+import { copyFileSync, existsSync, readdirSync, rmSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -53,14 +53,43 @@ const force = args.has('--force');
 const profileDir = isDebug ? 'debug' : 'release';
 const { triple, libName } = resolveHostTriple();
 const outputNodePath = path.join(pkgDir, `closure-native-core.${triple}.node`);
+const hydratedNodePath = path.join(pkgDir, 'npm', triple, `closure-native-core.${triple}.node`);
 const builtLibPath = path.join(pkgDir, 'target', profileDir, libName);
+const usePrebuiltEnv = process.env.CLOSURE_NATIVE_CORE_PREBUILT === '1';
 
-if (!force && existsSync(outputNodePath)) {
-  const outMtime = statSync(outputNodePath).mtimeMs;
+function removeStaleHydratedBinding() {
+  if (!existsSync(hydratedNodePath)) return;
+  rmSync(hydratedNodePath, { force: true });
+  process.stdout.write(
+    `[native-core] removed stale hydrated binding (${path.relative(pkgDir, hydratedNodePath)}) so newly built root binary takes effect.\n`,
+  );
+}
+
+if (!force) {
   const srcMtime = getLatestSourceMtimeMs(pkgDir);
-  if (outMtime >= srcMtime) {
+  if (existsSync(outputNodePath)) {
+    const outMtime = statSync(outputNodePath).mtimeMs;
+    if (outMtime >= srcMtime) {
+      if (
+        !usePrebuiltEnv &&
+        existsSync(hydratedNodePath) &&
+        statSync(hydratedNodePath).mtimeMs < outMtime
+      ) {
+        removeStaleHydratedBinding();
+      }
+      process.stdout.write(
+        `[native-core] up-to-date (${path.basename(outputNodePath)}), skipping cargo build.\n`,
+      );
+      process.exit(0);
+    }
+  }
+  if (
+    !isDebug &&
+    existsSync(hydratedNodePath) &&
+    (usePrebuiltEnv || statSync(hydratedNodePath).mtimeMs >= srcMtime)
+  ) {
     process.stdout.write(
-      `[native-core] up-to-date (${path.basename(outputNodePath)}), skipping cargo build.\n`,
+      `[native-core] hydrated prebuilt binding found (${path.relative(pkgDir, hydratedNodePath)}), skipping cargo build.\n`,
     );
     process.exit(0);
   }
@@ -86,4 +115,5 @@ if (!existsSync(builtLibPath)) {
 }
 
 copyFileSync(builtLibPath, outputNodePath);
+removeStaleHydratedBinding();
 process.stdout.write(`[native-core] built ${profileDir} -> ${path.basename(outputNodePath)}\n`);

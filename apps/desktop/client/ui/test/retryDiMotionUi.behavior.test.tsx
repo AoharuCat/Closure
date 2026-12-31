@@ -30,7 +30,10 @@ import { WorkbenchTaskCapsule } from '../src/features/agent-panel/WorkbenchTaskC
 import { handleAgentStreamEvent } from '../src/shared/store/agentEvents';
 import { useAppStore } from '../src/shared/store/appStore';
 import { translate } from '../src/shared/i18n/useI18n';
-import { DI_PROPOSAL_STATES_STORAGE_KEY } from '../src/shared/store/deepInquiryStore';
+import {
+  DI_PROPOSAL_STATES_STORAGE_KEY,
+  useDeepInquiryStore,
+} from '../src/shared/store/deepInquiryStore';
 
 class ResizeObserverStub {
   observe(): void {}
@@ -47,6 +50,7 @@ if (typeof window !== 'undefined' && typeof window.ResizeObserver !== 'function'
 
 const PROJECT_PATH = '/proj/retry-di-motion';
 const initialAppState = useAppStore.getState();
+const initialDiState = useDeepInquiryStore.getState();
 
 function makeT(locale: 'zh-CN' | 'en-US' = 'zh-CN') {
   return (key: string, vars?: Record<string, string | number>) => translate(locale, key, vars);
@@ -133,7 +137,8 @@ describe('Unified retry UX, Deep Inquiry honesty & jargon sweep, and workbench m
   beforeEach(() => {
     cleanup();
     window.localStorage.removeItem(DI_PROPOSAL_STATES_STORAGE_KEY);
-    useAppStore.setState({ ...initialAppState, diProposalsById: {} }, true);
+    useAppStore.setState(initialAppState, true);
+    useDeepInquiryStore.setState({ ...initialDiState, diProposalsById: {} }, true);
     useAppStore.setState({
       resolvedLocale: 'zh-CN',
       currentProject: { path: PROJECT_PATH, name: 'TestProj' } as never,
@@ -478,7 +483,7 @@ describe('Unified retry UX, Deep Inquiry honesty & jargon sweep, and workbench m
       (window as unknown as { closureDesktop: Record<string, unknown> }).closureDesktop = {
         deepInquiry: bridge,
       };
-      useAppStore.setState({
+      useDeepInquiryStore.setState({
         diCurrentRunId: run.runId,
         diCurrentDetail: detail,
         diRuns: [run],
@@ -527,7 +532,7 @@ describe('Unified retry UX, Deep Inquiry honesty & jargon sweep, and workbench m
 
       // Live card-retrying stream event updates card immediately and displays retry banner
       act(() => {
-        useAppStore.getState().diApplyStreamEvent({
+        useDeepInquiryStore.getState().diApplyStreamEvent({
           projectPath: PROJECT_PATH,
           runId: run.runId,
           kind: 'card-retrying',
@@ -543,7 +548,7 @@ describe('Unified retry UX, Deep Inquiry honesty & jargon sweep, and workbench m
         });
       });
       expect(
-        useAppStore.getState().diCurrentDetail?.cards.find((c) => c.cardId === 'c-retry')
+        useDeepInquiryStore.getState().diCurrentDetail?.cards.find((c) => c.cardId === 'c-retry')
           ?.retryState?.attempt,
       ).toBe(6);
 
@@ -570,11 +575,8 @@ describe('Unified retry UX, Deep Inquiry honesty & jargon sweep, and workbench m
         title: '宗门暗杀动机推演',
         rootQuestion: '三方刺客如何互相利用？',
       });
-      useAppStore.setState({
-        agentSessionId: 'sess-legacy',
-        diRuns: [existingRun],
-        diProposalsById: {},
-      });
+      useAppStore.setState({ agentSessionId: 'sess-legacy' });
+      useDeepInquiryStore.setState({ diRuns: [existingRun], diProposalsById: {} });
 
       const proposal: DeepInquiryProposalPayload = {
         proposalId: 'prop-old-1',
@@ -639,7 +641,7 @@ describe('Unified retry UX, Deep Inquiry honesty & jargon sweep, and workbench m
       (window as unknown as { closureDesktop: Record<string, unknown> }).closureDesktop = {
         deepInquiry: bridge,
       };
-      useAppStore.setState({
+      useDeepInquiryStore.setState({
         diCurrentRunId: partialRun.runId,
         diCurrentDetail: detail,
         diRuns: [partialRun],
@@ -668,39 +670,29 @@ describe('Unified retry UX, Deep Inquiry honesty & jargon sweep, and workbench m
 
   describe('3. Top background activity capsule honesty', () => {
     it('surfaces partial error and retry attempt in WorkbenchTaskCapsule summary', () => {
-      useAppStore.setState({
+      useDeepInquiryStore.setState({
         diRuns: [makeRunSummary({ status: 'running', failedCardsCount: 1, activeSistersCount: 2 })],
-        modelRetryBySession: {},
-        activeSessionRunning: false,
       });
-
-      const { rerender } = render(
+      useAppStore.setState({ modelRetryBySession: {}, activeSessionRunning: false });
+      const capsuleEl = (
         <WorkbenchTaskCapsule
           locale="zh-CN"
           onInspectChild={vi.fn()}
           onOpenDeepCreative={vi.fn()}
           onShowAll={vi.fn()}
-        />,
+        />
       );
+      const { rerender } = render(capsuleEl);
       expect(document.querySelector('.wb-task-capsule')?.textContent).toContain('部分异常');
 
       act(() => {
+        useDeepInquiryStore.setState({ diRuns: [] });
         useAppStore.setState({
-          diRuns: [],
           activeSessionRunning: true,
-          modelRetryBySession: {
-            'sess-1': makeRetryEvent({ attempt: 5, maxRetries: 7 }),
-          },
+          modelRetryBySession: { 'sess-1': makeRetryEvent({ attempt: 5, maxRetries: 7 }) },
         });
       });
-      rerender(
-        <WorkbenchTaskCapsule
-          locale="zh-CN"
-          onInspectChild={vi.fn()}
-          onOpenDeepCreative={vi.fn()}
-          onShowAll={vi.fn()}
-        />,
-      );
+      rerender(capsuleEl);
       expect(document.querySelector('.wb-task-capsule')?.textContent).toContain('重试中 5/7');
     });
   });

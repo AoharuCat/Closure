@@ -1,15 +1,22 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import {
-  assertAllowedReleaseUrl,
-  selectMacosReleaseAsset,
-} from '../calibrate-macos-llama.mjs';
+import { assertAllowedReleaseUrl, selectMacosReleaseAsset } from '../calibrate-macos-llama.mjs';
 import { hydrateNativeCore } from '../hydrate-native-core.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -47,10 +54,7 @@ test('build-native-core.yml enforces triggers, least privilege, safe env interpo
     }
   }
 
-  const raw = readFileSync(
-    path.join(REPO_ROOT, '.github/workflows/build-native-core.yml'),
-    'utf8',
-  );
+  const raw = readFileSync(path.join(REPO_ROOT, '.github/workflows/build-native-core.yml'), 'utf8');
   for (const triple of [
     'win32-x64-msvc',
     'win32-arm64-msvc',
@@ -82,7 +86,10 @@ test('calibrate-macos-runtimes.yml is manual read-only and never raw-interpolate
       }
     }
   }
-  assert.match(JSON.stringify(wf.jobs['calibrate-llama-macos'].steps), /calibrate-macos-llama\.mjs/);
+  assert.match(
+    JSON.stringify(wf.jobs['calibrate-llama-macos'].steps),
+    /calibrate-macos-llama\.mjs/,
+  );
 });
 
 test('ci.yml adds serial visual-cdp-mac reusing build-smoke-pack-mac dist (macOS concurrency <= 2)', () => {
@@ -112,7 +119,10 @@ test('all 6 packages/native-core/npm manifests match packaging contract', () => 
   ];
   for (const [triple, osName, cpuName, needsGlibc] of expected) {
     const pkg = JSON.parse(
-      readFileSync(path.join(REPO_ROOT, 'packages/native-core/npm', triple, 'package.json'), 'utf8'),
+      readFileSync(
+        path.join(REPO_ROOT, 'packages/native-core/npm', triple, 'package.json'),
+        'utf8',
+      ),
     );
     const bin = `closure-native-core.${triple}.node`;
     assert.equal(pkg.name, `@closure/native-core-${triple}`);
@@ -143,11 +153,17 @@ test('hydrate-native-core.mjs (<=140L) verifies SHA-256 + ELF header, hydrates a
     const targetDir = path.join(artDir, 'native-core-linux-x64-gnu');
     mkdirSync(targetDir, { recursive: true });
     writeFileSync(path.join(targetDir, 'closure-native-core.linux-x64-gnu.node'), elf);
-    writeFileSync(path.join(artDir, 'SHA256SUMS.txt'), `${sha}  closure-native-core.linux-x64-gnu.node\n`);
+    writeFileSync(
+      path.join(artDir, 'SHA256SUMS.txt'),
+      `${sha}  closure-native-core.linux-x64-gnu.node\n`,
+    );
 
     const repo = path.join(tmp, 'repo');
     mkdirSync(path.join(repo, 'packages/native-core'), { recursive: true });
-    writeFileSync(path.join(repo, 'packages/native-core/closure-native-core.win32-x64-msvc.node'), 'stale');
+    writeFileSync(
+      path.join(repo, 'packages/native-core/closure-native-core.win32-x64-msvc.node'),
+      'stale',
+    );
 
     const res = hydrateNativeCore({
       artifactsDir: artDir,
@@ -158,7 +174,12 @@ test('hydrate-native-core.mjs (<=140L) verifies SHA-256 + ELF header, hydrates a
     assert.equal(res.hydrated.length, 1);
     assert.equal(res.removedForeign, 1);
     assert.equal(
-      existsSync(path.join(repo, 'packages/native-core/npm/linux-x64-gnu/closure-native-core.linux-x64-gnu.node')),
+      existsSync(
+        path.join(
+          repo,
+          'packages/native-core/npm/linux-x64-gnu/closure-native-core.linux-x64-gnu.node',
+        ),
+      ),
       true,
     );
     assert.equal(
@@ -178,7 +199,10 @@ test('hydrate-native-core.mjs (<=140L) verifies SHA-256 + ELF header, hydrates a
       /Missing artifact/,
     );
     // SHA-256 mismatch fails closed
-    writeFileSync(path.join(artDir, 'SHA256SUMS.txt'), `${'0'.repeat(64)}  closure-native-core.linux-x64-gnu.node\n`);
+    writeFileSync(
+      path.join(artDir, 'SHA256SUMS.txt'),
+      `${'0'.repeat(64)}  closure-native-core.linux-x64-gnu.node\n`,
+    );
     assert.throws(
       () =>
         hydrateNativeCore({
@@ -221,4 +245,113 @@ test('calibrate-macos-llama helpers handle both .tar.gz and .zip assets and bloc
 
   assert.throws(() => assertAllowedReleaseUrl('http://github.com/a'), /non-HTTPS/);
   assert.throws(() => assertAllowedReleaseUrl('https://evil.example.com/a'), /Disallowed host/);
+});
+
+test('build-native.mjs skips cargo when a hydrated npm/<triple> prebuilt binding exists and keeps package root clean', () => {
+  const tripleMap = {
+    'win32-x64': 'win32-x64-msvc',
+    'win32-arm64': 'win32-arm64-msvc',
+    'darwin-arm64': 'darwin-arm64',
+    'darwin-x64': 'darwin-x64',
+    'linux-x64': 'linux-x64-gnu',
+    'linux-arm64': 'linux-arm64-gnu',
+  };
+  const triple = tripleMap[`${process.platform}-${process.arch}`];
+  assert.ok(triple, `Unsupported test host ${process.platform}-${process.arch}`);
+
+  const tmp = mkdtempSync(path.join(os.tmpdir(), 'closure-build-native-skip-'));
+  try {
+    const scriptsDir = path.join(tmp, 'scripts');
+    const srcDir = path.join(tmp, 'src');
+    const hydratedDir = path.join(tmp, 'npm', triple);
+    mkdirSync(scriptsDir, { recursive: true });
+    mkdirSync(srcDir, { recursive: true });
+    mkdirSync(hydratedDir, { recursive: true });
+
+    const scriptPath = path.join(scriptsDir, 'build-native.mjs');
+    copyFileSync(path.join(REPO_ROOT, 'packages/native-core/scripts/build-native.mjs'), scriptPath);
+    writeFileSync(path.join(tmp, 'Cargo.toml'), '[package]\nname = "stub"\n');
+    writeFileSync(path.join(srcDir, 'lib.rs'), 'pub fn stub() {}\n');
+    const hydratedBin = path.join(hydratedDir, `closure-native-core.${triple}.node`);
+    writeFileSync(hydratedBin, 'fake-prebuilt');
+
+    const rootBin = path.join(tmp, `closure-native-core.${triple}.node`);
+    const freshOut = execFileSync(process.execPath, [scriptPath, '--release'], {
+      cwd: tmp,
+      env: { ...process.env, PATH: '', Path: '' },
+      encoding: 'utf8',
+    });
+    assert.match(freshOut, /hydrated prebuilt binding found.*skipping cargo build/i);
+    assert.equal(existsSync(rootBin), false, 'Must not copy hydrated .node into package root');
+
+    // Older hydrated .node without CLOSURE_NATIVE_CORE_PREBUILT=1 must NOT skip cargo
+    const oldTime = new Date('2020-01-01T00:00:00Z');
+    utimesSync(hydratedBin, oldTime, oldTime);
+    const baseEnv = { ...process.env, PATH: '', Path: '' };
+    delete baseEnv.CLOSURE_NATIVE_CORE_PREBUILT;
+    assert.throws(
+      () =>
+        execFileSync(process.execPath, [scriptPath, '--release'], {
+          cwd: tmp,
+          env: baseEnv,
+          encoding: 'utf8',
+          stdio: 'pipe',
+        }),
+      /failed to invoke cargo/i,
+    );
+
+    // Older hydrated .node still skips when CLOSURE_NATIVE_CORE_PREBUILT=1
+    const forcedEnvOut = execFileSync(process.execPath, [scriptPath, '--release'], {
+      cwd: tmp,
+      env: { ...baseEnv, CLOSURE_NATIVE_CORE_PREBUILT: '1' },
+      encoding: 'utf8',
+    });
+    assert.match(forcedEnvOut, /hydrated prebuilt binding found.*skipping cargo build/i);
+    assert.equal(existsSync(rootBin), false, 'Must not copy hydrated .node into package root');
+
+    // Fresh hydrated .node must NOT bypass --debug or --force
+    const now = new Date();
+    utimesSync(hydratedBin, now, now);
+    for (const flag of ['--debug', '--force']) {
+      assert.throws(
+        () =>
+          execFileSync(process.execPath, [scriptPath, flag], {
+            cwd: tmp,
+            env: { ...baseEnv, CLOSURE_NATIVE_CORE_PREBUILT: '1' },
+            encoding: 'utf8',
+            stdio: 'pipe',
+          }),
+        /failed to invoke cargo/i,
+        `${flag} must invoke cargo even with fresh hydrated prebuilt`,
+      );
+    }
+
+    // Fresh root .node + stale hydrated .node removes stale hydrated binding so root takes effect
+    writeFileSync(rootBin, 'fresh-root-build');
+    utimesSync(hydratedBin, oldTime, oldTime);
+    const staleCleanupOut = execFileSync(process.execPath, [scriptPath, '--release'], {
+      cwd: tmp,
+      env: baseEnv,
+      encoding: 'utf8',
+    });
+    assert.match(staleCleanupOut, /removed stale hydrated binding/i);
+    assert.match(staleCleanupOut, /up-to-date.*skipping cargo build/i);
+    assert.equal(existsSync(hydratedBin), false, 'Stale hydrated .node must be removed');
+    assert.equal(existsSync(rootBin), true, 'Root .node must be preserved');
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('turbo.json isolates @closure/native-core#build env and excludes npm/**/*.node from outputs', () => {
+  const turbo = JSON.parse(readFileSync(path.join(REPO_ROOT, 'turbo.json'), 'utf8'));
+  assert.deepEqual(turbo.tasks.build.outputs, ['dist/**', '*.node']);
+  const nativeBuild = turbo.tasks['@closure/native-core#build'];
+  assert.ok(nativeBuild, 'turbo.json must define @closure/native-core#build');
+  assert.deepEqual(nativeBuild.dependsOn, ['^build']);
+  assert.ok(
+    nativeBuild.env?.includes('CLOSURE_NATIVE_CORE_PREBUILT'),
+    '@closure/native-core#build must declare CLOSURE_NATIVE_CORE_PREBUILT in env',
+  );
+  assert.deepEqual(nativeBuild.outputs, ['dist/**', '*.node']);
 });

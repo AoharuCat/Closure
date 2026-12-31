@@ -1,4 +1,14 @@
-import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  lazy,
+  memo,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../../shared/store/appStore';
 import { useI18n } from '../../shared/i18n/useI18n';
@@ -13,7 +23,11 @@ import {
   useDismissedEnhancedGoalIds,
 } from '../../shared/components/enhanced';
 import { useEnhancedGenerationRuntimeStore } from '../../shared/store/enhancedGenerationRuntimeStore';
-import { useSourceUpdatesStore } from '../../shared/store/sourceUpdatesStore';
+import {
+  getSourceUpdatesMode,
+  subscribeDomainActiveRuns,
+} from '../../shared/store/domainActiveRunRegistry';
+import { openSourceUpdatesLazy } from '../../shared/store/openSourceUpdatesLazy';
 import { useToastStore } from '../../shared/store/toastStore';
 import { formatShortcut, formatShortcutTokens } from '../../shared/platform/macosShortcuts';
 import type { ProjectHydrationProgressEvent } from '../../shared/store/chapterDiskDerivation';
@@ -103,7 +117,7 @@ export const StatusBar = memo(function StatusBar() {
   const showToast = useToastStore((s) => s.showToast);
   const openPalette = useAppStore((s) => s.openPalette);
   const openSettingsSection = useAppStore((s) => s.openSettingsSection);
-  const sourceUpdatesMode = useSourceUpdatesStore((s) => s.sourceUpdatesMode);
+  const sourceUpdatesMode = useSyncExternalStore(subscribeDomainActiveRuns, getSourceUpdatesMode);
   const enhancedEntries = useEnhancedGenerationRuntimeStore((s) => s.entries);
   const enhancedSnapshots = useEnhancedGenerationRuntimeStore((s) => s.snapshots);
   const dismissedGoalIds = useDismissedEnhancedGoalIds(projectPath);
@@ -403,13 +417,7 @@ export const StatusBar = memo(function StatusBar() {
           <Button
             appearance="subtle"
             size="small"
-            className={`status-bar-item status-bar-enhanced-pill${
-              enhancedStatus.kind === 'paused'
-                ? ' status-bar-enhanced-pill--paused'
-                : enhancedStatus.kind === 'running'
-                  ? ' status-bar-enhanced-pill--running'
-                  : ' status-bar-enhanced-pill--error'
-            }`}
+            className={`status-bar-item status-bar-enhanced-pill status-bar-enhanced-pill--${enhancedStatus.kind}`}
             data-testid="status-bar-enhanced-indicator"
             data-enhanced-status={enhancedStatus.kind}
             title={enhancedStatus.label}
@@ -425,15 +433,19 @@ export const StatusBar = memo(function StatusBar() {
                   setAgentExpanded: store.agentExpanded ? store.setAgentExpanded : undefined,
                   setAgentPanelOpen: store.setAgentPanelOpen,
                   setSelectedChainSessionId: store.setSelectedChainSessionId,
-                  showSourceUpdates: (mode, chapterId) => {
-                    void import('../../shared/store/sourceUpdatesStore').then((m) =>
-                      m.useSourceUpdatesStore.getState().showSourceUpdates(mode, chapterId),
-                    );
-                  },
+                  showSourceUpdates: openSourceUpdatesLazy,
                   diRequestOpenWorkbench: (opts) => {
-                    void import('../../shared/store/deepInquiryStore').then((m) =>
-                      m.useDeepInquiryStore.getState().diRequestOpenWorkbench(opts),
-                    );
+                    const targetPath = useAppStore.getState().currentProject?.path;
+                    const targetEpoch = useAppStore.getState().projectOpenEpoch;
+                    void import('../../shared/store/deepInquiryStore')
+                      .then((m) => {
+                        const after = useAppStore.getState();
+                        if (!targetPath || !sameProjectPath(after.currentProject?.path, targetPath))
+                          return;
+                        if (after.projectOpenEpoch !== targetEpoch || !after.agentPanelOpen) return;
+                        m.useDeepInquiryStore.getState().diRequestOpenWorkbench(opts);
+                      })
+                      .catch((err) => console.warn('[deepInquiry] lazy store load failed:', err));
                   },
                   switchAgentSession: store.switchAgentSession,
                   openTaskCapsule: requestOpenWorkbenchTaskCapsule,
@@ -450,13 +462,7 @@ export const StatusBar = memo(function StatusBar() {
         )}
         {agentBarState && (
           <span
-            className={`status-bar-item status-bar-agent${
-              agentBarState.kind === 'running'
-                ? ' is-running'
-                : agentBarState.kind === 'error'
-                  ? ' is-error'
-                  : ' is-awaiting'
-            }`}
+            className={`status-bar-item status-bar-agent is-${agentBarState.kind}`}
             data-agent-status={agentBarState.kind}
           >
             <FluentIcon name={agentBarState.icon} className="status-bar-agent-icon" />

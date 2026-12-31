@@ -84,7 +84,15 @@ export function AlertBanner({
   const actionList: AlertBannerAction[] = [...(action ? [action] : []), ...(actions ?? [])];
   const hasActions = actionList.length > 0 || Boolean(extraActions) || Boolean(onDismiss);
   const resolvedDismissLabel = dismissLabel ?? t('fluent.close');
-  const resolvedRole = role ?? (intent === 'error' || intent === 'warning' ? 'alert' : 'status');
+  const resolvedRole =
+    role ??
+    (politeness === 'polite'
+      ? 'status'
+      : politeness === 'assertive'
+        ? 'alert'
+        : intent === 'error' || intent === 'warning'
+          ? 'alert'
+          : 'status');
 
   const classes = [
     'closure-alert-banner',

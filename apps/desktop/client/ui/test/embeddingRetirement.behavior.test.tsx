@@ -9,6 +9,8 @@ import type {
 import { EmbeddingSettingsSection } from '../src/features/model-settings/EmbeddingSettingsSection';
 import { KbIndexSettingsPage } from '../src/features/kb-index/KbIndexSettingsPage';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useKbIndexStore } from '../src/shared/store/kbIndexStore';
+import { useLocalEmbeddingStore } from '../src/shared/store/localEmbeddingStore';
 import { translate } from '../src/shared/i18n/useI18n';
 import {
   embeddingStatus,
@@ -16,7 +18,8 @@ import {
   uninitializedGlobalBudgetUpdate,
 } from './localEmbeddingFixtures';
 
-const original = useAppStore.getState();
+const originalKb = useKbIndexStore.getState();
+const originalLocal = useLocalEmbeddingStore.getState();
 const t = (key: string, vars?: Record<string, string | number>) => translate('en-US', key, vars);
 const oldIndex: IndexStatus = {
   embeddingConfiguredModelId: 'target-model',
@@ -40,19 +43,21 @@ let bridge: EmbeddingSettingsDesktopApi;
 let getIndex: ReturnType<typeof vi.fn<() => Promise<IndexStatus>>>;
 beforeEach(() => {
   useAppStore.setState({ currentProject: null });
-  useAppStore.setState({
+  useLocalEmbeddingStore.setState({
     localEmbeddingStatus: null,
     localEmbeddingReading: false,
     localEmbeddingAction: null,
     localEmbeddingError: null,
+    readLocalEmbedding: originalLocal.readLocalEmbedding,
+    watchLocalEmbedding: originalLocal.watchLocalEmbedding,
+    runLocalEmbeddingCommand: originalLocal.runLocalEmbeddingCommand,
+  });
+  useKbIndexStore.setState({
     indexStatus: null,
     indexLoading: false,
     indexError: null,
     indexRebuilding: null,
-    readLocalEmbedding: original.readLocalEmbedding,
-    watchLocalEmbedding: original.watchLocalEmbedding,
-    runLocalEmbeddingCommand: original.runLocalEmbeddingCommand,
-    fetchIndexStatus: original.fetchIndexStatus,
+    fetchIndexStatus: originalKb.fetchIndexStatus,
   });
   status = embeddingStatus({
     backend: 'local',
@@ -112,7 +117,7 @@ it.each(['model', 'index'] as const)(
     if (page === 'model')
       await userEvent.click(screen.getByRole('button', { name: 'Advanced diagnostics & details' }));
     await screen.findByText(/original-cloud-model/);
-    await waitFor(() => expect(useAppStore.getState().indexLoading).toBe(false));
+    await waitFor(() => expect(useKbIndexStore.getState().indexLoading).toBe(false));
     const initialReads = getIndex.mock.calls.length;
     index = {
       ...oldIndex,
@@ -156,7 +161,7 @@ it.each(['model', 'index'] as const)(
       changed(status);
     });
     await screen.findByText('Previous runtime cleanup failed');
-    await waitFor(() => expect(useAppStore.getState().indexStatus?.craft.pending).toBe(2));
+    await waitFor(() => expect(useKbIndexStore.getState().indexStatus?.craft.pending).toBe(2));
     expect(getIndex).toHaveBeenCalledTimes(retiringReads + 1);
     expect(
       screen.getByText(
@@ -165,8 +170,8 @@ it.each(['model', 'index'] as const)(
     ).toBeTruthy();
     expect(revisionLocator('committed-selection-2')).toBeTruthy();
     expect(screen.queryByText('Not ready')).toBeNull();
-    expect(useAppStore.getState().localEmbeddingStatus?.activeBackend).toBe('local');
-    expect(useAppStore.getState().indexStatus?.craft.model).toBe('committed-model-2');
+    expect(useLocalEmbeddingStore.getState().localEmbeddingStatus?.activeBackend).toBe('local');
+    expect(useKbIndexStore.getState().indexStatus?.craft.model).toBe('committed-model-2');
     if (page === 'model') expect(screen.queryByRole('button', { name: 'Load now' })).toBeNull();
 
     // Pushes are best effort: a later observed commit can have the same phase.
@@ -228,7 +233,7 @@ it.each(['model', 'index'] as const)(
         ? screen.getByText('Configuration revision: bootstrap-selection')
         : screen.getByTitle('Configuration revision: bootstrap-selection'),
     ).toBeTruthy();
-    expect(useAppStore.getState().indexStatus).toBeNull();
+    expect(useKbIndexStore.getState().indexStatus).toBeNull();
     if (page === 'model') {
       expect(screen.getByText(/Global craft library: Pending read/)).toBeTruthy();
       expect(screen.queryByRole('button', { name: 'Load now' })).toBeNull();
@@ -237,8 +242,8 @@ it.each(['model', 'index'] as const)(
     act(() => {
       resolveIndex(index);
     });
-    await waitFor(() => expect(useAppStore.getState().indexStatus?.craft.count).toBe(0));
-    expect(useAppStore.getState().indexStatus?.craft.model).toBeNull();
+    await waitFor(() => expect(useKbIndexStore.getState().indexStatus?.craft.count).toBe(0));
+    expect(useKbIndexStore.getState().indexStatus?.craft.model).toBeNull();
     expect(screen.getByText('Backend active')).toBeTruthy();
     if (page === 'model')
       expect(

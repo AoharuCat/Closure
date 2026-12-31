@@ -61,7 +61,7 @@ import { MaterialRow, mediumLabel } from './MaterialRow';
 import { MaterialParserPanel } from './MaterialParserPanel';
 import { StaggerGroup } from '../../shared/components/motion';
 import { GlobalLibraryStatusBanner } from './GlobalLibraryStatusBanner';
-import { useGlobalMaterialLibrary } from './useGlobalMaterialLibrary';
+import { subscribeAppAndMaterials, useGlobalMaterialLibrary } from './useGlobalMaterialLibrary';
 import { ImportSourcePicker } from './ImportSourcePicker';
 import { OnlineImportDialog } from './OnlineImportDialog';
 import { ProvenanceForm } from './ProvenanceForm';
@@ -286,8 +286,8 @@ export function MaterialsPage() {
         current.name === row.name
       );
     };
-    const unsubscribe = useAppStore.subscribe((state) => {
-      if (!unchanged(state)) invalidated = true;
+    const unsubscribe = subscribeAppAndMaterials(() => {
+      if (!unchanged(useAppStore.getState())) invalidated = true;
     });
     const current = () => mountedRef.current && !invalidated && unchanged(useAppStore.getState());
     try {

@@ -514,7 +514,7 @@ describe('SceneDetailPane render', () => {
     expect(container.querySelector('[data-field="pacingRole"]')).not.toBeNull();
     // 字段有可访问名（label 关联）。
     const role = container.querySelector('[data-field="role"]') as HTMLSelectElement;
-    expect(container.querySelector(`label[for="${role.id}"]`)?.textContent).toBe('Role');
+    expect(container.querySelector(`label[for="${role.id}"]`)?.textContent).toBe('Node role');
   });
 
   it('relations tab: edges grouped in / out with endpoint + type; add row', () => {

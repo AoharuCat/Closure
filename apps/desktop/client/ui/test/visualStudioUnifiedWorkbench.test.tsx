@@ -6,6 +6,7 @@ import { FluentProvider, webLightTheme } from '@fluentui/react-components';
 import type { VisualAssetRecord } from '@closure/shared-contracts';
 import { translate } from '../src/shared/i18n/useI18n';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useVisualStudioStore } from '../src/shared/store/visualStudioStore';
 import {
   ImageStudioTagBlockEditor,
   buildActivePromptText,
@@ -175,13 +176,15 @@ describe('Unified Visual Studio Workbench (Plan B + Multi-Tab + AI Co-Edit + Loo
     useVisualStudioDraftStore.getState().reset();
     useAppStore.setState({
       resolvedLocale: 'zh-CN',
-      visualActiveStudioTab: 'composer',
       currentProject: {
         projectId: PROJECT_ID,
         name: '雨夜归客',
         path: PROJECT_PATH,
         type: 'novel',
       } as never,
+    } as never);
+    useVisualStudioStore.setState({
+      visualActiveStudioTab: 'composer',
       visualAssets: [makeAsset()],
       visualStylePacks: [
         {
@@ -486,10 +489,10 @@ describe('Unified Visual Studio Workbench (Plan B + Multi-Tab + AI Co-Edit + Loo
 
     // 3. Unlocked style pack MUST NOT fall back to stylePacks[0]
     useVisualStudioDraftStore.getState().reset();
-    useAppStore.setState({
+    useVisualStudioStore.setState({
       visualStylePacks: [
         {
-          ...useAppStore.getState().visualStylePacks[0]!,
+          ...useVisualStudioStore.getState().visualStylePacks[0]!,
           packId: 'pack-unlocked-only',
           name: '未锁定草稿画风',
           lockedForBook: false,

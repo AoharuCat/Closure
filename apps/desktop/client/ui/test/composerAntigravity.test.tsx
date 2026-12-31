@@ -32,6 +32,7 @@ import { useAppStore } from '../src/shared/store/appStore';
 import {
   __clearAgentStreamBuffers,
   bufferStreamDelta,
+  flushStreamBuffersNow,
   recordCalibratedTurnSpeed,
 } from '../src/shared/store/agentStreamBuffer';
 import { handleAgentStreamEvent, __clearAgentEventTracks } from '../src/shared/store/agentEvents';
@@ -405,13 +406,9 @@ describe('ComposerContextRing & ComposerSpeedMeter', () => {
     // Second delta at t=1000ms: streamingMs >= 500ms -> estimated ~tok/s shown.
     act(() => {
       vi.advanceTimersByTime(1000);
-      bufferStreamDelta(
-        useAppStore,
-        'session-1',
-        'm1',
-        'text',
-        'streaming prose content for testing speed',
-      );
+      const delta = 'streaming prose content for testing speed';
+      bufferStreamDelta(useAppStore, 'session-1', 'm1', 'text', delta);
+      flushStreamBuffersNow(useAppStore);
     });
     const liveMeter = container.querySelector('.composer-speed-meter');
     expect(liveMeter).not.toBeNull();

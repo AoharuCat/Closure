@@ -84,6 +84,7 @@ export function PanelError({
   onRetry,
   retryLabel,
   retryDisabled,
+  role,
   className,
   ...rest
 }: PanelErrorProps) {
@@ -93,6 +94,7 @@ export function PanelError({
     <div {...rest} className={cx('closure-panel-error', className)}>
       <AlertBanner
         intent="error"
+        role={role}
         title={title ?? t('panel.errorTitle')}
         extraActions={
           onRetry ? (

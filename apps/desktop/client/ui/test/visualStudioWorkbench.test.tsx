@@ -33,6 +33,7 @@ import { BatchQueueWorkspace } from '../src/features/editor/visualAssets/studio/
 import { PublishBundleWorkspace } from '../src/features/editor/visualAssets/studio/PublishBundleWorkspace';
 import { StyleEvolutionLab } from '../src/features/editor/visualAssets/studio/StyleEvolutionLab';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useVisualStudioStore } from '../src/shared/store/visualStudioStore';
 import { translate } from '../src/shared/i18n/useI18n';
 import { discardCloseSaveParticipants } from '../src/shared/hooks/closeSaveParticipants';
 
@@ -572,13 +573,6 @@ beforeEach(() => {
   useAppStore.setState({
     resolvedLocale: 'zh-CN',
     modelConfig: undefined as unknown as ReturnType<typeof useAppStore.getState>['modelConfig'],
-    visualActiveStudioTab: 'composer',
-    visualSafeBlurShieldEnabled: false,
-    visualDirectorPlan: null,
-    visualCompiledResult: null,
-    visualProposals: [],
-    visualJobs: [],
-    visualAssets: [],
     novelChapters: [
       {
         id: 'ch-1',
@@ -621,12 +615,7 @@ beforeEach(() => {
             },
           ],
         },
-        {
-          id: 'loc-xuanbing',
-          type: 'location',
-          name: '玄冰秘境',
-          tier: 'micro',
-        },
+        { id: 'loc-xuanbing', type: 'location', name: '玄冰秘境', tier: 'micro' },
       ],
       outline: {
         phases: [
@@ -662,6 +651,15 @@ beforeEach(() => {
       },
     },
     openSettingsSection: vi.fn(),
+  });
+  useVisualStudioStore.setState({
+    visualActiveStudioTab: 'composer',
+    visualSafeBlurShieldEnabled: false,
+    visualDirectorPlan: null,
+    visualCompiledResult: null,
+    visualProposals: [],
+    visualJobs: [],
+    visualAssets: [],
   });
 });
 
@@ -750,7 +748,7 @@ describe('Wave 9B.3 Native Fluent v9 Visual Studio Workbench', () => {
       await screen.findByRole('tab', { name: t('imageStudio.workbench.submode.publish') }),
     );
     expect(screen.getByTestId('vs-publish-bundle-workspace')).toBeVisible();
-    expect(useAppStore.getState().visualActiveStudioTab).toBe('publish');
+    expect(useVisualStudioStore.getState().visualActiveStudioTab).toBe('publish');
     fireEvent.click(screen.getByTestId('vs-export-preflight-btn'));
     await waitFor(() => expect(bridgeMocks.exportVisualPreflight).toHaveBeenCalledTimes(1));
     expect(bridgeMocks.exportVisualPreflight).toHaveBeenCalledWith(
@@ -770,7 +768,7 @@ describe('Wave 9B.3 Native Fluent v9 Visual Studio Workbench', () => {
 
   it('syncs bidirectionally with visualActiveStudioTab and lands Cover Studio deep-links directly on CoverStudioPanel', async () => {
     const scrollSpy = vi.spyOn(HTMLElement.prototype, 'scrollIntoView');
-    useAppStore.setState({ visualActiveStudioTab: 'cover' });
+    useVisualStudioStore.setState({ visualActiveStudioTab: 'cover' });
 
     render(<ImageStudioEditor />);
     expect(screen.getByTestId('visual-director-board')).toBeVisible();
@@ -782,10 +780,10 @@ describe('Wave 9B.3 Native Fluent v9 Visual Studio Workbench', () => {
       screen.getByRole('tab', { name: t('imageStudio.workbench.submode.evolution') }),
     );
     expect(screen.getByTestId('vs-style-evolution-lab')).toBeVisible();
-    expect(useAppStore.getState().visualActiveStudioTab).toBe('style_explore');
+    expect(useVisualStudioStore.getState().visualActiveStudioTab).toBe('style_explore');
 
     // External store jump to publish switches internal tab immediately
-    useAppStore.getState().setVisualActiveStudioTab('publish');
+    useVisualStudioStore.getState().setVisualActiveStudioTab('publish');
     expect(await screen.findByTestId('vs-publish-bundle-workspace')).toBeVisible();
   });
 
@@ -1000,7 +998,7 @@ describe('Wave 9B.3 Native Fluent v9 Visual Studio Workbench', () => {
   });
 
   it('SafeVisualImage shows general SFW art directly by default, masks adult_only/force_blur/boss-key with zero <img src> leak, and supports unveil/re-shield', () => {
-    useAppStore.setState({ visualSafeBlurShieldEnabled: true });
+    useVisualStudioStore.setState({ visualSafeBlurShieldEnabled: true });
 
     // 1. General-rail SFW image renders directly by default (even when visualSafeBlurShieldEnabled=true)
     const sfwUi = render(
@@ -1087,7 +1085,7 @@ describe('Wave 9B.3 Native Fluent v9 Visual Studio Workbench', () => {
   });
 
   it('VisualCompareSlider adjusts curtain split via keyboard and switches all 3 backdrops', () => {
-    useAppStore.setState({ visualSafeBlurShieldEnabled: false });
+    useVisualStudioStore.setState({ visualSafeBlurShieldEnabled: false });
     const ui = render(
       <VisualCompareSlider
         beforeSrc="closure-media://local/a.png"
@@ -1416,7 +1414,7 @@ describe('Wave 9B.3 Native Fluent v9 Visual Studio Workbench', () => {
 
     // 3. Failure paths NEVER report green success
     act(() => {
-      useAppStore.setState({
+      useVisualStudioStore.setState({
         visualAssets: [
           makeTestVisualAsset({
             assetId: 'asset-publish-cover-1',

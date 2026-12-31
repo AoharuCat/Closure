@@ -6,6 +6,7 @@ import { __clearAgentEventTracks, handleAgentStreamEvent } from '../src/shared/s
 import {
   __clearAgentStreamBuffers,
   bufferStreamDelta,
+  flushStreamBuffersNow,
   readAgentStreamSummarySnapshot,
   recordCalibratedTurnSpeed,
 } from '../src/shared/store/agentStreamBuffer';
@@ -141,6 +142,7 @@ describe('P1-4 ComposerSpeedMeter: eliminates stale calibrated rate during activ
         'text',
         '继续输出足够的中文段落用于触发实时速率采样展示',
       );
+      flushStreamBuffersNow(useAppStore);
     });
     const liveMeter = container.querySelector('.composer-speed-meter');
     expect(liveMeter?.getAttribute('data-speed-mode')).toBe('estimated');

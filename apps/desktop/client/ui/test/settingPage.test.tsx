@@ -1,26 +1,6 @@
 /**
- * 「设定」页读面测试（task 08-30-asset-cards-visualization A1 波；B 波语义更新）。
- *
- * 覆盖：
- * - 导航接线：setActivePage('setting') → WorkspaceLayout switch 渲染 SettingPage（懒加载）；
- * - 零卡空态（空数组/缺 asset_cards 键/非数组脏值三态同形）+ 双 CTA（找 AI 建 → 打开
- *   工作台；手动新建 → 8 类建卡菜单[B 波]）；
- * - 分组渲染：8 类 schema 序分组 + 组头计数 + 类型过滤 chips（计数/全部/其他）；
- * - tier（W11b：行内次级文字）：未标显 resolveTier 结构默认（character/golden_finger → core，
- *   location → micro），行内不挂「默认」角标（默认与否只在详情卡头表达）；
- * - status 徽标（draft 缺省回落）；
- * - 未知/越界 type 防御：归「其他」组 + 点击右列只读 JSON pretty + 提示；元素级垃圾
- *   （null/数字/字符串）不崩不渲染（unknown seam 元素级守卫）；
- * - 过滤：chip 点击写 store + 列表收窄；持久化死过滤（所指组无卡）回落全部；
- * - 搜索：name/summary/tags 纯前端过滤；
- * - 左列双 tab：docs tab = settings/*.md 真列表（B 波）+ 空目录隐藏；
- * - 选中（B 波语义；CR-2 修订）：null = 未选（右列提示空态，无行高亮）；点击行写 store；
- *   持久化 id 失效 → 视同未选（不回落首行冒充选中，不回写）。
- *
- * CRUD/locked/onSave 契约/总览跳转集成见 test/settingPageCrud.test.tsx（真 i18n）。
- * mock 形态照 spec/ui/testing.md：真实 useAppStore + 两步落种（先 currentProject 触发
- * projectSubscription reset、后落数据——worldStatePanelL1 谱）+ useI18n mock（t 返回
- * 键名——本文件断言不依赖翻译文案）+ data-* 测试锚（无 store action spy）。
+ * 「设定」页读面测试：覆盖导航接线、零卡空态、8 类分组与过滤、tier/status、越界防御、搜索、docs tab 与选中语义。
+ * CRUD/locked/onSave/总览跳转见 test/settingPageCrud.test.tsx（真 i18n）；mock 形态遵循 spec/ui/testing.md。
  */
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -28,10 +8,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../src/shared/i18n/useI18n', () => ({
   useI18n: (locale: string) => ({
     t: (key: string) => key,
+    tOr: (key: string, fallback?: string) => key || fallback || '',
     tArray: () => [],
     ready: true,
   }),
   translate: (locale: string, key: string) => key,
+  ensureI18nDomains: async () => undefined,
   detectSystemLocale: () => 'zh-CN',
   availableLocales: ['zh-CN', 'en-US'],
 }));
@@ -39,6 +21,7 @@ vi.mock('../src/shared/i18n/useI18n', () => ({
 import { SettingPage } from '../src/features/setting/SettingPage';
 import { WorkspaceLayout } from '../src/widgets/layout/WorkspaceLayout';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useSettingStore } from '../src/shared/store/settingStore';
 
 // ── fixtures：dogfood 真卡形态（research §2.1——character×3 + golden_finger×1，
 // tier 全未标，一张「（待补）」半成品）。unknown seam 之下是普通对象，不做类型断言。 ──
@@ -121,18 +104,24 @@ const DEFAULT_VIEW = { selectedCardId: null, tab: 'cards' as const, typeFilter: 
 /** 两步落种：先 currentProject（null→path 触发 projectSubscription reset——同步清项目态，
  *  一步合落会被订阅 reset 把 creativeFields 当场抹掉），后落数据与视图态。 */
 function seedState(cards: unknown, overrides: Record<string, unknown> = {}) {
+  const { settingView, settingViewHydratedPath, ...rest } = overrides;
   useAppStore.setState({
     currentProject: { projectId: 'p1', name: 'P1', path: '/proj-1', type: 'novel' },
     resolvedLocale: 'zh-CN',
   } as any);
   useAppStore.setState({
     creativeFields: { asset_cards: cards },
-    settingView: { ...DEFAULT_VIEW, ...((overrides.settingView as object) ?? {}) },
-    settingViewHydratedPath: '/proj-1', // 已水合——挂载 effect 不读 storage（隔离持久化面）
     agentPanelOpen: false,
     mainView: 'page',
-    ...Object.fromEntries(Object.entries(overrides).filter(([k]) => k !== 'settingView')),
+    ...rest,
   } as any);
+  useSettingStore.setState({
+    settingView: { ...DEFAULT_VIEW, ...((settingView as object) ?? {}) },
+    settingViewHydratedPath:
+      'settingViewHydratedPath' in overrides
+        ? (settingViewHydratedPath as string | null)
+        : '/proj-1',
+  });
 }
 
 function rowOf(container: HTMLElement, id: string): HTMLElement {
@@ -153,9 +142,8 @@ afterEach(() => {
     agentPanelOpen: false,
     currentProject: null,
     creativeFields: {},
-    settingView: { ...DEFAULT_VIEW },
-    settingViewHydratedPath: null,
   } as any);
+  useSettingStore.setState({ settingView: { ...DEFAULT_VIEW }, settingViewHydratedPath: null });
   delete (window as any).closureDesktop;
 });
 
@@ -192,7 +180,7 @@ describe('零卡空态（design §6/AC8；CR P1 修订：仅占卡区，页面�
     expect(cards[0].type).toBe('character');
     expect(cards[0].status).toBe('draft');
     expect(cards[0].id).toMatch(/^card-[a-z0-9]{6}$/);
-    expect(useAppStore.getState().settingView.selectedCardId).toBe(cards[0].id);
+    expect(useSettingStore.getState().settingView.selectedCardId).toBe(cards[0].id);
     // 建卡后空态退场——卡列表接管（行渲染 + 新卡选中）。
     expect(screen.queryByText('settingPage.empty.title')).not.toBeInTheDocument();
     expect(container.querySelectorAll('.setting-cardrow')).toHaveLength(1);
@@ -211,7 +199,7 @@ describe('零卡空态（design §6/AC8；CR P1 修订：仅占卡区，页面�
     });
 
     fireEvent.click(container.querySelector('[data-setting-tab="docs"]')!);
-    expect(useAppStore.getState().settingView.tab).toBe('docs');
+    expect(useSettingStore.getState().settingView.tab).toBe('docs');
     expect(await screen.findByText('style')).toBeInTheDocument();
     // 卡区空态被 docs 列表替换（切回 cards tab 空态回来）。
     expect(screen.queryByText('settingPage.empty.title')).not.toBeInTheDocument();
@@ -263,7 +251,7 @@ describe('分组渲染 + tier/status 徽标（design §3）', () => {
     expect(container.querySelector('.setting-selecthint')?.textContent).toBe(
       'settingPage.selectHint',
     );
-    expect(useAppStore.getState().settingView.selectedCardId).toBeNull();
+    expect(useSettingStore.getState().settingView.selectedCardId).toBeNull();
   });
 
   it('tier 未标：resolveTier 结构默认（character/golden_finger → core，location → micro）；行内不挂「默认」角标（W11b）', () => {
@@ -364,7 +352,7 @@ describe('未知/越界 type 防御（design §6；research §3.5 legacy image �
 
     // 点击 → 右列只读 JSON pretty（卡内容可读）+ 提示文案；type 原值露出。
     fireEvent.click(rowOf(container, 'img-1'));
-    expect(useAppStore.getState().settingView.selectedCardId).toBe('img-1');
+    expect(useSettingStore.getState().settingView.selectedCardId).toBe('img-1');
     const json = container.querySelector('.setting-readonly-json');
     expect(json?.textContent).toContain('"id": "img-1"');
     expect(json?.textContent).toContain('"type": "image"');
@@ -418,7 +406,7 @@ describe('类型过滤 + 搜索（纯前端零 IPC）', () => {
 
     fireEvent.click(container.querySelector('[data-setting-filter="golden_finger"]')!);
 
-    expect(useAppStore.getState().settingView.typeFilter).toBe('golden_finger');
+    expect(useSettingStore.getState().settingView.typeFilter).toBe('golden_finger');
     const groups = container.querySelectorAll('[data-setting-group]');
     expect(groups).toHaveLength(1);
     expect(groups[0].getAttribute('data-setting-group')).toBe('golden_finger');
@@ -501,7 +489,7 @@ describe('类型过滤 + 搜索（纯前端零 IPC）', () => {
     expect(hint?.textContent).toContain('settingPage.filter.noMatchQuery');
     // F7：无匹配态带显式恢复动作——点击清搜索词 + 类型过滤归 all。
     fireEvent.click(container.querySelector('[data-setting-clear-filters]')!);
-    expect(useAppStore.getState().settingView.typeFilter).toBe('all');
+    expect(useSettingStore.getState().settingView.typeFilter).toBe('all');
     expect(
       (screen.getByPlaceholderText('settingPage.toolbar.searchPlaceholder') as HTMLInputElement)
         .value,
@@ -536,7 +524,7 @@ describe('左列双 tab + 选中写 store', () => {
     expect(docsTab.textContent).toContain('2');
     fireEvent.click(docsTab);
 
-    expect(useAppStore.getState().settingView.tab).toBe('docs');
+    expect(useSettingStore.getState().settingView.tab).toBe('docs');
     // 行 = 文件名去 .md；非 md 文件不出现。
     expect(await screen.findByText('style')).toBeInTheDocument();
     expect(screen.getByText('world')).toBeInTheDocument();
@@ -560,9 +548,9 @@ describe('左列双 tab + 选中写 store', () => {
     expect(container.querySelector('[data-setting-tab="docs"]')).toBeNull();
     // 持久化 tab=docs（初装即空 = 死态）也回落 cards（CR-004 裁决 4：死态回落照旧）。
     act(() => {
-      useAppStore.setState({
+      useSettingStore.setState({
         settingView: { selectedCardId: null, tab: 'docs', typeFilter: 'all' },
-      } as any);
+      });
     });
     expect(container.querySelector('[data-setting-filter="all"]')).not.toBeNull();
   });
@@ -640,7 +628,7 @@ describe('左列双 tab + 选中写 store', () => {
 
     fireEvent.click(rowOf(container, 'heroine-two'));
 
-    expect(useAppStore.getState().settingView.selectedCardId).toBe('heroine-two');
+    expect(useSettingStore.getState().settingView.selectedCardId).toBe('heroine-two');
     expect(rowOf(container, 'heroine-two').classList.contains('is-selected')).toBe(true);
     // 已知 type → CardForm（name 受控输入值跟随）。
     const nameInput = container.querySelector('.card-form-name') as HTMLInputElement;
@@ -658,7 +646,7 @@ describe('左列双 tab + 选中写 store', () => {
     expect(container.querySelector('.card-form')).toBeNull();
     expect(container.querySelector('.setting-selecthint')).not.toBeNull();
     // 不回写 store（用户重新点击才落新选中）。
-    expect(useAppStore.getState().settingView.selectedCardId).toBe('deleted-card');
+    expect(useSettingStore.getState().settingView.selectedCardId).toBe('deleted-card');
   });
 });
 
@@ -670,9 +658,8 @@ describe('导航接线（design §9 三点：types/navItems/WorkspaceLayout swit
       mainView: 'page',
       agentPanelOpen: false,
       creativeFields: {},
-      settingView: { ...DEFAULT_VIEW },
-      settingViewHydratedPath: null,
     } as any);
+    useSettingStore.setState({ settingView: { ...DEFAULT_VIEW }, settingViewHydratedPath: null });
     useAppStore.setState({ creativeFields: { asset_cards: DOGFOOD_CARDS } } as any);
     act(() => {
       useAppStore.getState().setActivePage('setting');

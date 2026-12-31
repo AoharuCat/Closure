@@ -5,6 +5,7 @@ import type { LintFullReport } from '@closure/shared-contracts';
 import { LintPanel } from '../src/features/bottom-panel/LintPanel';
 import { ClosureFluentProvider } from '../src/shared/themes/ClosureFluentProvider';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useLintStore } from '../src/shared/store/lintStore';
 import { useToastStore } from '../src/shared/store/toastStore';
 
 /**
@@ -99,8 +100,27 @@ const FIX_PATCHES = [
   },
 ];
 
-function seedState(overrides: Record<string, unknown> = {}) {
+type LintSeedOverrides = Partial<ReturnType<typeof useLintStore.getState>> & {
+  currentProject?: { projectId: string; path?: string; name?: string; type?: string } | null;
+  resolvedLocale?: string;
+  openFile?: ReturnType<typeof useAppStore.getState>['openFile'];
+};
+
+function seedState(overrides: LintSeedOverrides = {}) {
+  const {
+    currentProject = { projectId: '00001' },
+    resolvedLocale = 'en-US',
+    openFile = vi.fn(),
+    ...lintOverrides
+  } = overrides;
   useAppStore.setState({
+    // ⚠ 无 path：projectSubscription 按路径判切换——带 path 会触发 project reset 清掉
+    // 本测试刚 seed 的 lint 状态（mirror kbIndexSettingsPage.test 的 projectId-only fixture）。
+    currentProject: currentProject as ReturnType<typeof useAppStore.getState>['currentProject'],
+    resolvedLocale,
+    openFile,
+  });
+  useLintStore.setState({
     lintReport: REPORT,
     lintChapterFiles: CHAPTER_FILES,
     lintSkipped: [],
@@ -113,20 +133,15 @@ function seedState(overrides: Record<string, unknown> = {}) {
     lintSeverityFilter: 'all',
     lintSelectedChapterIds: [],
     lintConfirmOpen: false,
-    // ⚠ 无 path：projectSubscription 按路径判切换——带 path 会触发 project reset 清掉
-    // 本测试刚 seed 的 lint 状态（mirror kbIndexSettingsPage.test 的 projectId-only fixture）。
-    currentProject: { projectId: '00001' },
-    resolvedLocale: 'en-US',
     runLintScan: vi.fn(),
     runLintClassify: vi.fn(),
     runLintApplyFix: vi.fn(),
     probeLintModel: vi.fn(async () => undefined),
-    setLintSeverityFilter: useAppStore.getState().setLintSeverityFilter,
-    toggleLintChapterSelected: useAppStore.getState().toggleLintChapterSelected,
-    setLintConfirmOpen: useAppStore.getState().setLintConfirmOpen,
-    openFile: vi.fn(),
-    ...overrides,
-  } as any);
+    setLintSeverityFilter: useLintStore.getState().setLintSeverityFilter,
+    toggleLintChapterSelected: useLintStore.getState().toggleLintChapterSelected,
+    setLintConfirmOpen: useLintStore.getState().setLintConfirmOpen,
+    ...lintOverrides,
+  });
 }
 
 function renderPanel() {

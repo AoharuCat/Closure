@@ -39,6 +39,7 @@
     "./v5Controls": "./src/lib/v5Controls.ts"
   },
   "scripts": {
+    "build": "tsc -p tsconfig.build.json",
     "lint": "echo novelai-core lint placeholder",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   }

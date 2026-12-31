@@ -16,6 +16,7 @@ import {
 } from '@closure/shared-contracts';
 import { authorGraph } from '../../../../../packages/shared-contracts/tests/narrative-time/author-fixtures';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useStructureStore } from '../src/shared/store/structureStore';
 import { runProjectResets } from '../src/shared/store/resetRegistry';
 import { StructurePage } from '../src/features/structure/StructurePage';
 import { resetSceneDetailPaneState } from '../src/features/structure/sceneDetailPaneState';
@@ -117,13 +118,32 @@ function deferred<T>() {
 }
 const editor = () => within(document.querySelector<HTMLElement>('[data-time-plan-editor]')!);
 const t = (key: string) => translate('en-US', `structure.time.${key}`);
+const setField = (label: string, value: string) =>
+  fireEvent.change(editor().getByLabelText(t(label)), { target: { value } });
+const clickTab = (key: string) =>
+  fireEvent.click(screen.getByRole('tab', { name: translate('en-US', key) }));
+const bindPlan = (value: string) => {
+  setField('binding', value);
+  fireEvent.click(editor().getByRole('button', { name: t('bind') }));
+};
+function openCalendarAxis() {
+  clickTab('structure.v3.tabTime');
+  const axisSwitch = screen.getByRole('switch', {
+    name: translate('en-US', 'structure.v3.toggleCalendarAxis'),
+  }) as HTMLInputElement;
+  if (!axisSwitch.checked) fireEvent.click(axisSwitch);
+}
 function openTime() {
-  fireEvent.click(screen.getByRole('tab', { name: t('storyOrder') }));
+  openCalendarAxis();
   fireEvent.click(screen.getByRole('button', { name: 'Select time plan for Harbor' }));
 }
 function openUnlocatedTime() {
-  fireEvent.click(screen.getByRole('tab', { name: t('storyOrder') }));
-  fireEvent.click(screen.getByRole('button', { name: 'Harbor' }));
+  openCalendarAxis();
+  fireEvent.click(
+    within(document.querySelector('[data-story-time-canvas]')!).getByRole('button', {
+      name: 'Harbor',
+    }),
+  );
 }
 const planExpression = () => editor().getByLabelText(t('original')) as HTMLTextAreaElement;
 function save() {
@@ -149,6 +169,9 @@ beforeEach(async () => {
     currentProject: project(),
     resolvedLocale: 'en-US',
     agentSessionId: null,
+  });
+  useStructureStore.setState({
+    activeTab: 'stream',
     selectedNodeId: null,
     structureZonesCollapsed: { causal: false, workbench: false },
     canvasZoom: 1,
@@ -167,9 +190,8 @@ afterEach(cleanup);
 describe('Structure story-time authoring', () => {
   it('opens the calendar manager from the Structure toolbar', () => {
     render(<StructurePage />);
-    fireEvent.click(
-      screen.getByRole('button', { name: translate('en-US', 'authorCalendar.title') }),
-    );
+    clickTab('structure.v3.tabTime');
+    fireEvent.click(screen.getByTestId('open-calendar-rules-btn'));
     expect(screen.getByRole('dialog')).toHaveTextContent(
       translate('en-US', 'authorCalendar.title'),
     );
@@ -180,10 +202,14 @@ describe('Structure story-time authoring', () => {
     const before = structuredClone(disk.nodes);
     const reading = useAppStore.getState().nativeAuthorReadBySession;
     openTime();
-    expect(useAppStore.getState().selectedNodeId).toBe('scene');
-    fireEvent.click(screen.getByRole('tab', { name: t('chapterOrder') }));
-    expect(document.querySelector('.scene-card--selected')).not.toBeNull();
-    expect(useAppStore.getState().selectedNodeId).toBe('scene');
+    expect(useStructureStore.getState().selectedNodeId).toBe('scene');
+    clickTab('structure.v3.tabStream');
+    expect(
+      document.querySelector(
+        '.stream-card--selected[data-node-id="scene"], .stream-cont-card--selected[data-node-id="scene"]',
+      ),
+    ).not.toBeNull();
+    expect(useStructureStore.getState().selectedNodeId).toBe('scene');
     expect(useAppStore.getState().nativeAuthorReadBySession).toBe(reading);
     expect(disk.nodes).toEqual(before);
     expect(wire.setting.commitScenePlanChange).not.toHaveBeenCalled();
@@ -194,7 +220,7 @@ describe('Structure story-time authoring', () => {
     openTime();
     const placement = structuredClone(disk.nodes[1].presentationOrder);
     fireEvent.change(planExpression(), { target: { value: 'Second day at the harbor' } });
-    fireEvent.change(editor().getByLabelText(t('day')), { target: { value: '2' } });
+    setField('day', '2');
     save();
     await settled();
     expect(wire.setting.commitScenePlanChange).toHaveBeenCalledTimes(1);
@@ -265,7 +291,7 @@ describe('Structure story-time authoring', () => {
     render(<StructurePage />);
     openTime();
     fireEvent.change(planExpression(), { target: { value: 'Local expression' } });
-    fireEvent.change(editor().getByLabelText(t('binding')), { target: { value: '' } });
+    setField('binding', '');
     disk.nodes[1].timePlanRef = { planId: 'interval' };
     version++;
     await act(async () => {
@@ -300,12 +326,10 @@ describe('Structure story-time authoring', () => {
     expect(disk.narrativeTime!.calendars).toHaveLength(1);
     // Changing calendar is a separate, explicit action with dates re-entered there.
     const calendar = disk.narrativeTime!.calendars[0];
-    fireEvent.change(editor().getByLabelText(t('calendar')), {
-      target: { value: JSON.stringify([calendar.calendarId, calendar.revision]) },
-    });
-    fireEvent.change(editor().getByLabelText(t('year')), { target: { value: '0' } });
-    fireEvent.change(editor().getByLabelText(t('day')), { target: { value: '1' } });
-    fireEvent.change(editor().getByLabelText(t('timeOfDay')), { target: { value: '0' } });
+    setField('calendar', JSON.stringify([calendar.calendarId, calendar.revision]));
+    setField('year', '0');
+    setField('day', '1');
+    setField('timeOfDay', '0');
     save();
     await settled();
     expect(
@@ -325,8 +349,12 @@ describe('Structure story-time authoring', () => {
     const before = structuredClone(carrier.anchors.slice(0, 2));
     await useAppStore.getState().refreshSceneGraph();
     render(<StructurePage />);
-    fireEvent.click(screen.getByRole('tab', { name: t('storyOrder') }));
-    fireEvent.click(screen.getByRole('button', { name: 'Harbor' }));
+    openCalendarAxis();
+    fireEvent.click(
+      within(document.querySelector('[data-story-time-canvas]')!).getByRole('button', {
+        name: 'Harbor',
+      }),
+    );
     expect(editor().getByLabelText(t('calendar'))).toHaveValue('');
     fireEvent.change(planExpression(), { target: { value: 'Interval with retained calendars' } });
     save();
@@ -357,9 +385,17 @@ describe('Structure story-time authoring', () => {
     expect(useAppStore.getState().scenePlanDraft).not.toBeNull();
     expect(editor().getByRole('button', { name: t('save') })).toBeDisabled();
     expect(wire.setting.readScenePlanDocument.mock.calls.length).toBeGreaterThan(1);
-    fireEvent.click(
-      screen.getByRole('button', { name: translate('en-US', 'structure.save.discard') }),
+    const readCurrentLabel = translate('en-US', 'structure.save.readCurrent');
+    const discardLabel = translate('en-US', 'structure.save.discard');
+    const retainedLabel = translate('en-US', 'structure.save.retained');
+    expect(readCurrentLabel).not.toBe('structure.save.readCurrent');
+    expect(discardLabel).not.toBe('structure.save.discard');
+    expect(retainedLabel).not.toBe('structure.save.retained');
+    expect(screen.getByRole('button', { name: readCurrentLabel })).toBeInTheDocument();
+    expect(document.querySelector('[data-scene-graph-save-banner]')).toHaveTextContent(
+      retainedLabel,
     );
+    fireEvent.click(screen.getByRole('button', { name: discardLabel }));
     expect(useAppStore.getState().scenePlanDraft).toBeNull();
     expect(planExpression()).not.toHaveValue('Retained conflict draft');
     expect(wire.setting.commitScenePlanChange).toHaveBeenCalledTimes(1);
@@ -401,25 +437,23 @@ describe('Structure story-time authoring', () => {
     });
     expect(planExpression()).toHaveValue('New A session');
     expect(useAppStore.getState().sceneGraphCommitted?.source).toEqual(source(4));
-    expect(useAppStore.getState().lastAuthorTimeEdit).toBeNull();
+    expect(useStructureStore.getState().lastAuthorTimeEdit).toBeNull();
   });
   it('creates and binds a separate unknown plan, then binds and unbinds an existing plan', async () => {
     render(<StructurePage />);
     openTime();
     fireEvent.click(editor().getByRole('button', { name: t('newPlan') }));
     fireEvent.change(planExpression(), { target: { value: 'Night, date unknown' } });
-    fireEvent.change(editor().getByLabelText(t('certainty')), { target: { value: 'unknown' } });
-    fireEvent.change(editor().getByLabelText(t('reason')), { target: { value: 'No date given' } });
+    setField('certainty', 'unknown');
+    setField('reason', 'No date given');
     save();
     await settled();
     expect(disk.nodes[1].timePlanRef?.planId).not.toBe('point');
     expect(storyItems(disk).find((i) => i.node.id === 'scene')?.group).toBeUndefined();
-    fireEvent.change(editor().getByLabelText(t('binding')), { target: { value: 'interval' } });
-    fireEvent.click(editor().getByRole('button', { name: t('bind') }));
+    bindPlan('interval');
     await settled();
     expect(disk.nodes[1].timePlanRef?.planId).toBe('interval');
-    fireEvent.change(editor().getByLabelText(t('binding')), { target: { value: '' } });
-    fireEvent.click(editor().getByRole('button', { name: t('bind') }));
+    bindPlan('');
     await settled();
     expect(disk.nodes[1]).not.toHaveProperty('timePlanRef');
   });
@@ -428,7 +462,7 @@ describe('Structure story-time authoring', () => {
     openTime();
     fireEvent.change(screen.getByLabelText(t('filterAsset')), { target: { value: 'hero' } });
     expect(document.querySelector('[data-story-time-canvas]')).not.toHaveTextContent('Unplanned');
-    expect(useAppStore.getState().selectedNodeId).toBe('scene');
+    expect(useStructureStore.getState().selectedNodeId).toBe('scene');
     expect(planExpression()).toBeDefined();
     expect(screen.getByLabelText(t('filterAsset'))).toHaveTextContent('Captain');
   });
@@ -447,15 +481,17 @@ describe('Structure story-time authoring', () => {
         (e) => e.tagName === 'FIELDSET' && e.querySelector('legend')?.textContent === t('end'),
       )!,
     );
+    const setEnd = (end: ReturnType<typeof within>, i: number) => {
+      for (const k of ['year', 'day', 'timeOfDay'])
+        fireEvent.change(end.getAllByLabelText(t(k))[i], {
+          target: { value: k === 'day' ? '1' : '0' },
+        });
+    };
     fireEvent.change(start.getByLabelText(t('certainty')), { target: { value: 'approximate' } });
     fireEvent.click(start.getByLabelText(t('lower')));
     fireEvent.click(start.getByLabelText(t('upper')));
-    fireEvent.change(start.getAllByLabelText(t('year'))[0], { target: { value: '0' } });
-    fireEvent.change(start.getAllByLabelText(t('day'))[0], { target: { value: '1' } });
-    fireEvent.change(start.getAllByLabelText(t('timeOfDay'))[0], { target: { value: '0' } });
-    fireEvent.change(start.getAllByLabelText(t('year'))[1], { target: { value: '0' } });
-    fireEvent.change(start.getAllByLabelText(t('day'))[1], { target: { value: '1' } });
-    fireEvent.change(start.getAllByLabelText(t('timeOfDay'))[1], { target: { value: '0' } });
+    setEnd(start, 0);
+    setEnd(start, 1);
     fireEvent.change(end.getByLabelText(t('certainty')), { target: { value: 'unknown' } });
     fireEvent.change(end.getByLabelText(t('reason')), {
       target: { value: 'Journey ends when ready' },
@@ -465,9 +501,9 @@ describe('Structure story-time authoring', () => {
     let plan = disk.narrativeTime!.plans.find((p) => p.planId === 'point')!;
     expect(plan.kind).toBe('interval');
     expect(storyItems(disk).find((i) => i.node.id === 'scene')?.group).toBeUndefined();
-    fireEvent.change(editor().getByLabelText(t('kind')), { target: { value: 'relative' } });
-    fireEvent.change(editor().getByLabelText(t('reference')), { target: { value: 'unknown' } });
-    fireEvent.change(editor().getByLabelText(t('offset')), { target: { value: '3' } });
+    setField('kind', 'relative');
+    setField('reference', 'unknown');
+    setField('offset', '3');
     fireEvent.change(planExpression(), {
       target: { value: 'Three days after the uncertain arrival' },
     });
@@ -569,19 +605,14 @@ describe('Structure story-time authoring', () => {
     expect(ruler.textContent).not.toBe(before);
   });
   it('retains a draft per scene across switches and inspector closing, then clears it on project A to B to A', async () => {
+    const draft = (v: string) => fireEvent.change(planExpression(), { target: { value: v } });
     render(<StructurePage />);
     openTime();
-    fireEvent.change(planExpression(), { target: { value: 'Harbor draft survives navigation' } });
-    await act(async () => {
-      useAppStore.getState().setSelectedNodeId('fork');
-    });
-    await act(async () => {
-      useAppStore.getState().setSelectedNodeId('scene');
-    });
+    draft('Harbor draft survives navigation');
+    await act(async () => useStructureStore.getState().setSelectedNodeId('fork'));
+    await act(async () => useStructureStore.getState().setSelectedNodeId('scene'));
     expect(planExpression()).toHaveValue('Harbor draft survives navigation');
-    await act(async () => {
-      useAppStore.getState().setSelectedNodeId(null);
-    });
+    await act(async () => useStructureStore.getState().setSelectedNodeId(null));
     openTime();
     expect(planExpression()).toHaveValue('Harbor draft survives navigation');
     await act(async () => {
@@ -599,8 +630,7 @@ describe('Structure story-time authoring', () => {
     wire.setting.commitScenePlanChange.mockReturnValueOnce(held.promise);
     render(<StructurePage />);
     openTime();
-    fireEvent.change(editor().getByLabelText(t('binding')), { target: { value: 'interval' } });
-    fireEvent.click(editor().getByRole('button', { name: t('bind') }));
+    bindPlan('interval');
     const request = wire.setting.commitScenePlanChange.mock.calls[0][0];
     fireEvent.change(editor().getByLabelText(t('binding')), { target: { value: '' } });
     await act(async () => {
@@ -924,34 +954,18 @@ describe('story-time domain and precision contracts', () => {
     const intervalDraft = () => {
       const g = fixture();
       g.nodes[1].timePlanRef = { planId: 'interval' };
-      return { g, draft: planDraft(g, 'scene', g.narrativeTime!.calendars[0]) };
+      const draft = planDraft(g, 'scene', g.narrativeTime!.calendars[0]);
+      Object.assign(draft, { hasDuration: true, durationAmount: '3', durationUnit: 'hour' });
+      return { g, draft };
     };
+    const build = (x: ReturnType<typeof intervalDraft>) =>
+      buildPlanChange(x.g, source(), x.g.narrativeTime!, 'scene', x.draft);
     const contradicted = intervalDraft();
-    contradicted.draft.hasDuration = true;
-    contradicted.draft.durationAmount = '3';
-    contradicted.draft.durationUnit = 'hour';
-    expect(() =>
-      buildPlanChange(
-        contradicted.g,
-        source(),
-        contradicted.g.narrativeTime!,
-        'scene',
-        contradicted.draft,
-      ),
-    ).toThrow(/contradicts the exact interval endpoints/);
+    expect(() => build(contradicted)).toThrow(/contradicts the exact interval endpoints/);
     const unknown = intervalDraft();
-    unknown.draft.hasDuration = true;
-    unknown.draft.durationAmount = '3';
-    unknown.draft.durationUnit = 'hour';
-    unknown.draft.end.kind = 'unknown';
-    unknown.draft.end.reason = 'The journey has no stated end';
-    expect(() =>
-      buildPlanChange(unknown.g, source(), unknown.g.narrativeTime!, 'scene', unknown.draft),
-    ).not.toThrow();
+    Object.assign(unknown.draft.end, { kind: 'unknown', reason: 'The journey has no stated end' });
+    expect(() => build(unknown)).not.toThrow();
     const incomparable = intervalDraft();
-    incomparable.draft.hasDuration = true;
-    incomparable.draft.durationAmount = '3';
-    incomparable.draft.durationUnit = 'hour';
     const sourceCalendar = incomparable.g.narrativeTime!.calendars[0];
     const otherCalendar = {
       ...structuredClone(sourceCalendar),
@@ -965,13 +979,7 @@ describe('story-time domain and precision contracts', () => {
     };
     let incomparableFailure = '';
     try {
-      buildPlanChange(
-        incomparable.g,
-        source(),
-        incomparable.g.narrativeTime!,
-        'scene',
-        incomparable.draft,
-      );
+      build(incomparable);
     } catch (failure) {
       incomparableFailure = String(failure);
     }
@@ -980,21 +988,13 @@ describe('story-time domain and precision contracts', () => {
   });
   it('translates the author surface in both languages, including every precision and common time unit', () => {
     const keys = [
-      'order',
-      'chapterOrder',
-      'storyOrder',
-      'newPlan',
-      'save',
-      'sourceChanged',
-      'legend',
-      'rangeHint',
-      'calendarVersion',
-      ...['tick', 'subday', 'day', 'month', 'year', 'approximate', 'unknown', 'ordinal'].map(
-        (p) => `precisions.${p}`,
+      ...'order,chapterOrder,storyOrder,newPlan,save,sourceChanged,legend,rangeHint,calendarVersion'.split(
+        ',',
       ),
-      ...['tick', 'second', 'minute', 'hour', 'day', 'week', 'month', 'year'].map(
-        (u) => `units.${u}`,
-      ),
+      ...'tick,subday,day,month,year,approximate,unknown,ordinal'
+        .split(',')
+        .map((p) => `precisions.${p}`),
+      ...'tick,second,minute,hour,day,week,month,year'.split(',').map((u) => `units.${u}`),
     ];
     for (const locale of ['en-US', 'zh-CN'])
       for (const key of keys)

@@ -9,7 +9,11 @@ import {
 } from '../api/sourceUpdates';
 import { createProjectEpochGuard } from '../hooks/createProjectResource';
 import { flushPendingEditorContent } from './editorContentFlush';
-import { setActiveSourceUpdateCount } from './domainActiveRunRegistry';
+import {
+  registerSourceUpdatesCloser,
+  setActiveSourceUpdateCount,
+  setSourceUpdatesMode,
+} from './domainActiveRunRegistry';
 import { normalizePath } from '../utils/paths';
 import { useAppStore } from './appStore';
 import {
@@ -20,7 +24,6 @@ import {
   type SourceUpdatesState,
 } from './sourceUpdatesHelpers';
 import { createSourceUpdatesWorkflowActions } from './sourceUpdatesWorkflowActions';
-import { registerSourceUpdatesCloser } from '../../features/writing/writingRunNavigation';
 
 export {
   canUpdateSourceRow,
@@ -56,6 +59,7 @@ const guard = createProjectEpochGuard({
     taskCursorTrail = [];
     useSourceUpdatesStore.setState(initialSourceUpdatesState());
     setActiveSourceUpdateCount(0);
+    setSourceUpdatesMode('closed');
   },
 });
 
@@ -385,10 +389,12 @@ export const useSourceUpdatesStore = create<SourceUpdatesState>()((set, get) => 
   };
 });
 
-registerSourceUpdatesCloser(
-  () => {
-    const su = useSourceUpdatesStore.getState();
-    if (su.sourceUpdatesMode !== 'closed') su.closeSourceUpdates();
-  },
-  () => useSourceUpdatesStore.getState().sourceUpdatesMode !== 'closed',
-);
+registerSourceUpdatesCloser(() => {
+  const su = useSourceUpdatesStore.getState();
+  if (su.sourceUpdatesMode !== 'closed') su.closeSourceUpdates();
+});
+
+setSourceUpdatesMode(useSourceUpdatesStore.getState().sourceUpdatesMode);
+useSourceUpdatesStore.subscribe((state) => {
+  setSourceUpdatesMode(state.sourceUpdatesMode);
+});

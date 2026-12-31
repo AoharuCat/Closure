@@ -242,7 +242,7 @@ describe('Story 3.7 #2 — ReviewFindingsCard 渲染 + 操作', () => {
     const { rerender } = render(
       <ReviewFindingsCard messageId="m1" result={msg.toolResults![0] as any} />,
     );
-    expect(screen.getByText('Escalated to user')).toBeTruthy();
+    expect(screen.getByText('Needs review')).toBeTruthy();
 
     const msg2 = toolMessage('m1', [
       {

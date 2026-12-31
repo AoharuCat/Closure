@@ -27,7 +27,9 @@ import { WorldSystemTablesView } from '../src/features/world-state/WorldSystemTa
 import { ClosureFluentProvider } from '../src/shared/themes/ClosureFluentProvider';
 import { translate } from '../src/shared/i18n/useI18n';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useAtlasEcosystemStore } from '../src/shared/store/atlasEcosystemStore';
 import { useToastStore } from '../src/shared/store/toastStore';
+import { useWorldStateStore } from '../src/shared/store/worldStateStore';
 
 const ORIGINAL_CLIPBOARD_DESC = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
 const INITIAL_APP_STATE = useAppStore.getState();
@@ -73,23 +75,29 @@ describe('Closure Linux Phase 2 UI fixes', () => {
     unhandledRejections.push(reason);
   };
 
+  const baseUpdateState = {
+    updateDialogOpen: false,
+    updateLastResult: null,
+    updatePhase: 'idle' as const,
+    downloadPercent: 0,
+    dismissUpdateDialog: INITIAL_APP_STATE.dismissUpdateDialog,
+  };
+  const emptyWorldTables = {
+    worldCustomTables: [],
+    selectedCustomTableId: null,
+    worldCustomTableDetail: null,
+    worldCustomTableDetailTableId: null,
+    worldCustomTableAsOfT: null,
+    worldCustomTableDetailAsOfT: null,
+  };
+
   beforeEach(() => {
     unhandledRejections.length = 0;
     process.on('unhandledRejection', onUnhandledRejection);
     document.documentElement.dataset.motion = 'reduced';
     stubMatchMedia();
     useToastStore.setState({ toasts: [] });
-    useAppStore.setState({
-      resolvedLocale: 'zh-CN',
-      animationEffects: false,
-      updateDialogOpen: false,
-      updateLastResult: null,
-      updatePhase: 'idle',
-      downloadPercent: 0,
-      dismissUpdateDialog: INITIAL_APP_STATE.dismissUpdateDialog,
-      loadWorldCustomTables: INITIAL_APP_STATE.loadWorldCustomTables,
-      loadWorldCustomTableDetail: INITIAL_APP_STATE.loadWorldCustomTableDetail,
-    });
+    useAppStore.setState({ resolvedLocale: 'zh-CN', animationEffects: false, ...baseUpdateState });
   });
 
   afterEach(() => {
@@ -99,22 +107,8 @@ describe('Closure Linux Phase 2 UI fixes', () => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
     useToastStore.setState({ toasts: [] });
-    useAppStore.setState({
-      currentProject: INITIAL_APP_STATE.currentProject,
-      updateDialogOpen: false,
-      updateLastResult: null,
-      updatePhase: 'idle',
-      downloadPercent: 0,
-      dismissUpdateDialog: INITIAL_APP_STATE.dismissUpdateDialog,
-      loadWorldCustomTables: INITIAL_APP_STATE.loadWorldCustomTables,
-      loadWorldCustomTableDetail: INITIAL_APP_STATE.loadWorldCustomTableDetail,
-      worldCustomTables: [],
-      selectedCustomTableId: null,
-      worldCustomTableDetail: null,
-      worldCustomTableDetailTableId: null,
-      worldCustomTableAsOfT: null,
-      worldCustomTableDetailAsOfT: null,
-    });
+    useAppStore.setState({ currentProject: INITIAL_APP_STATE.currentProject, ...baseUpdateState });
+    useWorldStateStore.setState(emptyWorldTables);
     delete document.documentElement.dataset.motion;
     expect(unhandledRejections).toEqual([]);
   });
@@ -410,6 +404,8 @@ describe('Closure Linux Phase 2 UI fixes', () => {
       });
       useAppStore.setState({
         resolvedLocale: 'zh-CN',
+      });
+      useWorldStateStore.setState({
         worldCustomTables: [summary],
         selectedCustomTableId: def.tableId,
         worldCustomTableDetail: detail,
@@ -612,7 +608,7 @@ describe('Closure Linux Phase 2 UI fixes', () => {
         },
       });
 
-      const prevRefreshAtlas = useAppStore.getState().refreshAtlasSnapshot;
+      const prevRefreshAtlas = useAtlasEcosystemStore.getState().refreshAtlasSnapshot;
       useAppStore.setState({
         currentProject: {
           projectId: 'p-linux-assets',
@@ -623,6 +619,8 @@ describe('Closure Linux Phase 2 UI fixes', () => {
       });
       useAppStore.setState({
         resolvedLocale: 'zh-CN',
+      });
+      useAtlasEcosystemStore.setState({
         refreshAtlasSnapshot: vi.fn(async () => null),
       });
 
@@ -680,7 +678,7 @@ describe('Closure Linux Phase 2 UI fixes', () => {
         });
         expect(writeText).toHaveBeenCalledTimes(2);
       } finally {
-        useAppStore.setState({ refreshAtlasSnapshot: prevRefreshAtlas });
+        useAtlasEcosystemStore.setState({ refreshAtlasSnapshot: prevRefreshAtlas });
       }
     });
   });

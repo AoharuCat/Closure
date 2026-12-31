@@ -7,10 +7,13 @@ import type { PostWriteModePreference } from '@closure/shared-contracts';
  * module instead of statically importing heavy domain stores (`deepInquiryStore`, `deconStore`,
  * `sourceUpdatesStore`), keeping those stores out of the initial preloaded JS bundle.
  */
+export type SourceUpdatesModeSnapshot = 'closed' | 'detail' | 'batch';
+
 export interface DomainActiveRunSnapshot {
   readonly activeDeepInquiryCount: number;
   readonly hasActiveDeconJob: boolean;
   readonly activeSourceUpdateCount: number;
+  readonly sourceUpdatesMode: SourceUpdatesModeSnapshot;
 }
 
 type Listener = () => void;
@@ -19,6 +22,7 @@ let snapshot: DomainActiveRunSnapshot = {
   activeDeepInquiryCount: 0,
   hasActiveDeconJob: false,
   activeSourceUpdateCount: 0,
+  sourceUpdatesMode: 'closed',
 };
 
 const listeners = new Set<Listener>();
@@ -65,6 +69,12 @@ export function setActiveSourceUpdateCount(count: number): void {
   emit();
 }
 
+export function setSourceUpdatesMode(mode: SourceUpdatesModeSnapshot): void {
+  if (snapshot.sourceUpdatesMode === mode) return;
+  snapshot = { ...snapshot, sourceUpdatesMode: mode };
+  emit();
+}
+
 export function getActiveDeepInquiryCount(): number {
   return snapshot.activeDeepInquiryCount;
 }
@@ -81,11 +91,16 @@ export function getActiveSourceUpdateCount(): number {
   return snapshot.activeSourceUpdateCount;
 }
 
+export function getSourceUpdatesMode(): SourceUpdatesModeSnapshot {
+  return snapshot.sourceUpdatesMode;
+}
+
 export function resetDomainActiveRuns(): void {
   if (
     snapshot.activeDeepInquiryCount === 0 &&
     !snapshot.hasActiveDeconJob &&
-    snapshot.activeSourceUpdateCount === 0
+    snapshot.activeSourceUpdateCount === 0 &&
+    snapshot.sourceUpdatesMode === 'closed'
   ) {
     return;
   }
@@ -93,6 +108,7 @@ export function resetDomainActiveRuns(): void {
     activeDeepInquiryCount: 0,
     hasActiveDeconJob: false,
     activeSourceUpdateCount: 0,
+    sourceUpdatesMode: 'closed',
   };
   emit();
 }
@@ -134,4 +150,24 @@ export function clearEscalateFindingsForSession(sessionId: string): void {
 
 export function getChapterReviewPostWriteModeOverride(): PostWriteModePreference | null {
   return chapterReviewHooks?.getPostWriteModeOverride?.() ?? null;
+}
+
+let sourceUpdatesCloser: (() => void) | null = null;
+let sourceUpdatesCloseEpoch = 0;
+
+export function registerSourceUpdatesCloser(closer: () => void): void {
+  sourceUpdatesCloser = closer;
+}
+
+export function getSourceUpdatesCloseEpoch(): number {
+  return sourceUpdatesCloseEpoch;
+}
+
+export function closeSourceUpdatesIfOpen(): void {
+  sourceUpdatesCloseEpoch += 1;
+  sourceUpdatesCloser?.();
+}
+
+export function isSourceUpdatesOpen(): boolean {
+  return snapshot.sourceUpdatesMode !== 'closed';
 }

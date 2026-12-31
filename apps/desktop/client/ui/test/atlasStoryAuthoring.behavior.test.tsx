@@ -526,7 +526,7 @@ async function recovery(kind: 'unknown' | 'not-found') {
     kind === 'unknown' ? m.outcomeUnknown : m.originalNotFound,
     { selector: 'strong' },
   );
-  const element = title.closest('[role="group"]');
+  const element = title.closest('.fui-MessageBar, [role="alert"], [role="group"]');
   if (!(element instanceof HTMLElement))
     throw new Error('Actual editor recovery MessageBar missing');
   return within(element);
