@@ -597,7 +597,7 @@ describe.skipIf(!sqliteUsable)('材料删除补偿（task2 S7/ACS6——material
     // 换内容 + 有意保留 mtime（rsync -t / robocopy / utimes 真场景）。
     const st = statSync(sourceAbs());
     writeFileSync(sourceAbs(), chapteredNovel('丙'), 'utf-8');
-    utimesSync(sourceAbs(), st.atime, st.mtime);
+    utimesSync(sourceAbs(), Math.floor(st.atimeMs / 1000), Math.floor(st.mtimeMs / 1000));
     // 快路前置条件仍成立（mtime 未走到派生 .md 之后）而字节已变——快路若仍单轴信任即漏过。
     expect(statSync(sourceAbs()).mtimeMs).toBeLessThanOrEqual(statSync(derivedAbs()).mtimeMs);
     expect(hashSourceFileBytes(sourceAbs())).not.toBe(hashB); // 字节确实变了
@@ -615,7 +615,7 @@ describe.skipIf(!sqliteUsable)('材料删除补偿（task2 S7/ACS6——material
       .run(materialId);
     const st2 = statSync(sourceAbs());
     writeFileSync(sourceAbs(), chapteredNovel('乙'), 'utf-8');
-    utimesSync(sourceAbs(), st2.atime, st2.mtime);
+    utimesSync(sourceAbs(), Math.floor(st2.atimeMs / 1000), Math.floor(st2.mtimeMs / 1000));
     const report2 = await backfillMaterials(LANE, EMBED_DEPS);
     expect(report2).toEqual({ registered: 1, skipped: 0, orphaned: 0 });
     const row2 = getMaterialRow(materialId)!;
@@ -645,7 +645,7 @@ describe.skipIf(!sqliteUsable)('材料删除补偿（task2 S7/ACS6——material
     // ② 源字节已变（换好档；mtime 亦有意保留——证明释放退避靠的是字节核验非 mtime）→ 完整重登记。
     const st = statSync(sourceAbs());
     writeFileSync(sourceAbs(), chapteredNovel('戊'), 'utf-8');
-    utimesSync(sourceAbs(), st.atime, st.mtime);
+    utimesSync(sourceAbs(), Math.floor(st.atimeMs / 1000), Math.floor(st.mtimeMs / 1000));
     const r2 = await backfillMaterials(LANE, EMBED_DEPS);
     expect(r2).toEqual({ registered: 1, skipped: 0, orphaned: 0 });
     const row2 = getMaterialRow(materialId)!;
@@ -660,7 +660,7 @@ describe.skipIf(!sqliteUsable)('材料删除补偿（task2 S7/ACS6——material
       .run(materialId);
     const st3 = statSync(sourceAbs());
     writeFileSync(sourceAbs(), chapteredNovel('己'), 'utf-8');
-    utimesSync(sourceAbs(), st3.atime, st3.mtime);
+    utimesSync(sourceAbs(), Math.floor(st3.atimeMs / 1000), Math.floor(st3.mtimeMs / 1000));
     const r3 = await backfillMaterials(LANE, EMBED_DEPS);
     expect(r3).toEqual({ registered: 1, skipped: 0, orphaned: 0 });
     expect(getMaterialRow(materialId)?.status).toBe('ready');

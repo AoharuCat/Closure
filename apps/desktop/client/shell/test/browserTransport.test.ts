@@ -1,8 +1,8 @@
 import { it, expect, vi } from 'vitest';
 import { build } from 'esbuild';
 import { createRequire } from 'node:module';
-import { spawn } from 'node:child_process';
-import { realpathSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, realpathSync, statSync } from 'node:fs';
 import { mkdtemp, readFile, writeFile, mkdir } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -76,13 +76,32 @@ it('qualifies real Electron research Session single-hop redirects, cookies, bina
   for (const [key, value] of Object.entries(process.env)) {
     if (value !== undefined && ALLOWED_OS_ENV_KEYS.has(key.toLowerCase())) env[key] = value;
   }
-  for (const key of ['HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'TEMP', 'TMP']) {
-    env[key] = path.join(directory, key.toLowerCase());
-    await mkdir(env[key], { recursive: true });
-  }
-  if (process.platform === 'win32' && env.USERPROFILE) {
-    await mkdir(path.join(env.USERPROFILE, 'AppData', 'Roaming'), { recursive: true });
-    await mkdir(path.join(env.USERPROFILE, 'AppData', 'Local'), { recursive: true });
+  const winRealProfile =
+    process.platform === 'win32' && env.HOMEDRIVE && env.HOMEPATH
+      ? path.win32.join(env.HOMEDRIVE, env.HOMEPATH)
+      : undefined;
+  const useRealWinProfile =
+    Boolean(winRealProfile) &&
+    existsSync(path.win32.join(winRealProfile!, 'AppData', 'Roaming')) &&
+    existsSync(path.win32.join(winRealProfile!, 'AppData', 'Local'));
+  if (useRealWinProfile) {
+    env.HOME = winRealProfile;
+    env.USERPROFILE = winRealProfile;
+    env.APPDATA = path.win32.join(winRealProfile!, 'AppData', 'Roaming');
+    env.LOCALAPPDATA = path.win32.join(winRealProfile!, 'AppData', 'Local');
+    for (const key of ['TEMP', 'TMP']) {
+      env[key] = path.join(directory, key.toLowerCase());
+      await mkdir(env[key], { recursive: true });
+    }
+  } else {
+    for (const key of ['HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'TEMP', 'TMP']) {
+      env[key] = path.join(directory, key.toLowerCase());
+      await mkdir(env[key], { recursive: true });
+    }
+    if (process.platform === 'win32' && env.USERPROFILE) {
+      await mkdir(path.join(env.USERPROFILE, 'AppData', 'Roaming'), { recursive: true });
+      await mkdir(path.join(env.USERPROFILE, 'AppData', 'Local'), { recursive: true });
+    }
   }
   env.CLOSURE_TRANSPORT_TRACE = tracePath;
   const electron = createRequire(path.resolve('package.json'))('electron');
@@ -171,8 +190,23 @@ it('qualifies real Electron research Session single-hop redirects, cookies, bina
     } catch {
       // Trace file is absent if child exited before JS entry.
     }
+    const defaultAsar = path.join(path.dirname(electron), 'resources', 'default_app.asar');
+    const asarInfo = existsSync(defaultAsar) ? `size=${statSync(defaultAsar).size}` : 'missing';
+    const verProbe =
+      process.platform === 'win32' && process.env.CI
+        ? spawnSync(electron, ['--version'], {
+            env,
+            encoding: 'utf8',
+            windowsHide: true,
+            timeout: 10_000,
+          })
+        : undefined;
+    const probeLine = verProbe
+      ? `verProbe=status:${String(verProbe.status)}:out:${JSON.stringify(verProbe.stdout?.trim() ?? '')}:err:${JSON.stringify(verProbe.stderr?.trim() ?? '')}`
+      : '';
     const extra = [
-      `trace=${traceTail || 'none'}`,
+      `trace=${traceTail || 'none'} asar=${asarInfo} realWinProfile=${String(useRealWinProfile)}`,
+      probeLine,
       chromeLogTail ? `[chrome.log]\n${chromeLogTail}` : '',
     ]
       .filter(Boolean)

@@ -5,6 +5,7 @@ import {
   mkdtempSync,
   readFileSync,
   realpathSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
 import path from 'node:path';
@@ -91,19 +92,36 @@ vi.mock('electron', () => {
           if (v !== undefined && allowedOsEnvKeys.has(k.toLowerCase())) env[k] = v;
         }
         const profileDir = path.join(root, 'decoder-profile');
-        const homeDir = path.join(root, 'decoder-home');
+        const tmpDir = path.join(root, 'decoder-tmp');
         mkdirSync(profileDir, { recursive: true });
-        mkdirSync(homeDir, { recursive: true });
-        if (process.platform === 'win32') {
-          mkdirSync(path.join(homeDir, 'AppData', 'Roaming'), { recursive: true });
-          mkdirSync(path.join(homeDir, 'AppData', 'Local'), { recursive: true });
+        mkdirSync(tmpDir, { recursive: true });
+        const winRealProfile =
+          process.platform === 'win32' && env.HOMEDRIVE && env.HOMEPATH
+            ? path.win32.join(env.HOMEDRIVE, env.HOMEPATH)
+            : undefined;
+        const useRealWinProfile =
+          Boolean(winRealProfile) &&
+          existsSync(path.win32.join(winRealProfile!, 'AppData', 'Roaming')) &&
+          existsSync(path.win32.join(winRealProfile!, 'AppData', 'Local'));
+        if (useRealWinProfile) {
+          env.HOME = winRealProfile;
+          env.USERPROFILE = winRealProfile;
+          env.APPDATA = path.win32.join(winRealProfile!, 'AppData', 'Roaming');
+          env.LOCALAPPDATA = path.win32.join(winRealProfile!, 'AppData', 'Local');
+        } else {
+          const homeDir = path.join(root, 'decoder-home');
+          mkdirSync(homeDir, { recursive: true });
+          if (process.platform === 'win32') {
+            mkdirSync(path.join(homeDir, 'AppData', 'Roaming'), { recursive: true });
+            mkdirSync(path.join(homeDir, 'AppData', 'Local'), { recursive: true });
+          }
+          env.HOME = homeDir;
+          env.USERPROFILE = homeDir;
+          env.APPDATA = path.join(homeDir, 'AppData', 'Roaming');
+          env.LOCALAPPDATA = path.join(homeDir, 'AppData', 'Local');
         }
-        env.HOME = homeDir;
-        env.USERPROFILE = homeDir;
-        env.APPDATA = path.join(homeDir, 'AppData', 'Roaming');
-        env.LOCALAPPDATA = path.join(homeDir, 'AppData', 'Local');
-        env.TEMP = profileDir;
-        env.TMP = profileDir;
+        env.TEMP = tmpDir;
+        env.TMP = tmpDir;
         const outPath = path.join(root, `decoder-out-${proven.size}.json`);
         const tracePath = path.join(root, `decoder-trace-${proven.size}.log`);
         const chromeLogPath = path.join(root, `decoder-chrome-${proven.size}.log`);
@@ -146,7 +164,27 @@ vi.mock('electron', () => {
           const chromeLog = existsSync(chromeLogPath)
             ? readFileSync(chromeLogPath, 'utf8').slice(-2000).trim()
             : '';
-          const msg = `actual-electron-decoder:status=${String(decoded.status)}:signal=${String(decoded.signal)}:trace=${trace}:stderr=${decoded.stderr}:stdout=${decoded.stdout}${chromeLog ? `:chromeLog=${chromeLog}` : ''}`;
+          const defaultAsar = path.join(
+            path.dirname(process.execPath),
+            'resources',
+            'default_app.asar',
+          );
+          const asarInfo = existsSync(defaultAsar)
+            ? `size=${statSync(defaultAsar).size}`
+            : 'missing';
+          const verProbe =
+            process.platform === 'win32' && process.env.CI
+              ? spawnSync(process.execPath, ['--version'], {
+                  env,
+                  encoding: 'utf8',
+                  windowsHide: true,
+                  timeout: 10_000,
+                })
+              : undefined;
+          const probeInfo = verProbe
+            ? `:verProbe=status:${String(verProbe.status)}:out:${JSON.stringify(verProbe.stdout?.trim() ?? '')}:err:${JSON.stringify(verProbe.stderr?.trim() ?? '')}`
+            : '';
+          const msg = `actual-electron-decoder:status=${String(decoded.status)}:signal=${String(decoded.signal)}:trace=${trace}:asar=${asarInfo}:realWinProfile=${String(useRealWinProfile)}${probeInfo}:stderr=${decoded.stderr}:stdout=${decoded.stdout}${chromeLog ? `:chromeLog=${chromeLog}` : ''}`;
           console.error('[nativeEnhancedMedia]', msg);
           throw new Error(msg);
         }

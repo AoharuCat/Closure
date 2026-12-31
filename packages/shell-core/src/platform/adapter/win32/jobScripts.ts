@@ -37,7 +37,7 @@ const REFLECTION_EMIT_PREAMBLE = [
 
 const WINDOWS_JOB_GUARDIAN_SCRIPT = [
   ...REFLECTION_EMIT_PREAMBLE,
-  'Add-K32 "CreateJobObjectW" ([IntPtr]) @([IntPtr], [string])',
+  'Add-K32 "CreateJobObjectW" ([IntPtr]) @([IntPtr], [IntPtr])',
   'Add-K32 "SetInformationJobObject" ([bool]) @([IntPtr], [int], [IntPtr], [uint32])',
   'Add-K32 "AssignProcessToJobObject" ([bool]) @([IntPtr], [IntPtr])',
   'Add-K32 "TerminateJobObject" ([bool]) @([IntPtr], [uint32])',
@@ -89,7 +89,7 @@ const WINDOWS_JOB_GUARDIAN_SCRIPT = [
   '            [Console]::Out.Flush()',
   '            $code = 6',
   '          } else {',
-  '            $job = $k32::CreateJobObjectW([IntPtr]::Zero, $null)',
+  '            $job = $k32::CreateJobObjectW([IntPtr]::Zero, [IntPtr]::Zero)',
   '            if ($job -eq [IntPtr]::Zero) {',
   '              $err = [Runtime.InteropServices.Marshal]::GetLastWin32Error()',
   '              [Console]::Out.WriteLine("{`"attached`":false,`"executablePath`":`"$escExe`",`"createTime`":`"$createStr`",`"reason`":`"create-job-failed:$err`"}")',

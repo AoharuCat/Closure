@@ -92,31 +92,53 @@ function windowsTrustedAclScript(
 }
 
 function windowsPrivateRootScript(root: string): string {
-  return `$ErrorActionPreference='Stop';if(-not ('ClosurePrivateDirectory' -as [type])){Add-Type -TypeDefinition @'
-using System;
-using System.Runtime.InteropServices;
-using System.Security.AccessControl;
-public static class ClosurePrivateDirectory {
-  [StructLayout(LayoutKind.Sequential)] struct SecurityAttributes {
-    public int Length;
-    public IntPtr Descriptor;
-    [MarshalAs(UnmanagedType.Bool)] public bool InheritHandle;
-  }
-  [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
-  [return: MarshalAs(UnmanagedType.Bool)]
-  static extern bool CreateDirectoryW(string path, ref SecurityAttributes attributes);
-  public static int Create(string path, string sid) {
-    var descriptor = new RawSecurityDescriptor("O:" + sid + "D:P(A;OICI;FA;;;" + sid + ")(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)");
-    var bytes = new byte[descriptor.BinaryLength]; descriptor.GetBinaryForm(bytes, 0);
-    var memory = Marshal.AllocHGlobal(bytes.Length);
-    try {
-      Marshal.Copy(bytes, 0, memory, bytes.Length);
-      var attributes = new SecurityAttributes { Length=Marshal.SizeOf(typeof(SecurityAttributes)), Descriptor=memory, InheritHandle=false };
-      return CreateDirectoryW(path, ref attributes) ? 0 : Marshal.GetLastWin32Error();
-    } finally { Marshal.FreeHGlobal(memory); }
-  }
-}
-'@};$sid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value;$code=[ClosurePrivateDirectory]::Create('${root.replaceAll("'", "''")}',$sid);if($code -eq 0){${windowsTrustedAclScript([root], 'closure-owned-root-created')}}elseif($code -eq 183){Write-Output 'closure-owned-root-exists'}else{Write-Output 'closure-owned-root-failed'}`;
+  const escapedRoot = root.replaceAll("'", "''");
+  const initNative = [
+    "$ErrorActionPreference='Stop'",
+    "if(-not ('ClosurePrivateDirK32' -as [type])){",
+    "$ab=[AppDomain]::CurrentDomain.DefineDynamicAssembly((New-Object Reflection.AssemblyName 'ClosurePrivateDirNative'),[Reflection.Emit.AssemblyBuilderAccess]::Run)",
+    "$mb=$ab.DefineDynamicModule('M')",
+    "$tb=$mb.DefineType('ClosurePrivateDirK32','Public,Abstract,Sealed')",
+    '$ctor=[Runtime.InteropServices.DllImportAttribute].GetConstructor([type[]]@([string]))',
+    "$fSet=[Runtime.InteropServices.DllImportAttribute].GetField('SetLastError')",
+    "$fCs=[Runtime.InteropServices.DllImportAttribute].GetField('CharSet')",
+    "$attr=New-Object Reflection.Emit.CustomAttributeBuilder($ctor,[object[]]@('kernel32.dll'),[Reflection.FieldInfo[]]@($fSet,$fCs),[object[]]@($true,[Runtime.InteropServices.CharSet]::Unicode))",
+    "$m=$tb.DefineMethod('CreateDirectoryW','Public,Static,PinvokeImpl',[bool],[type[]]@([string],[IntPtr]))",
+    "$m.SetImplementationFlags('PreserveSig')",
+    '$m.SetCustomAttribute($attr)',
+    '[void]$tb.CreateType()',
+    '}',
+  ].join(';');
+  const helperObj = [
+    '$helper=New-Object PSObject',
+    '$helper|Add-Member -MemberType ScriptMethod -Name Create -Value {param([string]$path,[string]$sid)',
+    '$k32=[type]"ClosurePrivateDirK32";',
+    '$sd=New-Object Security.AccessControl.RawSecurityDescriptor("O:"+$sid+"D:P(A;OICI;FA;;;"+$sid+")(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)");',
+    '$bytes=New-Object byte[] $sd.BinaryLength;$sd.GetBinaryForm($bytes,0);',
+    '$sdMem=[IntPtr]::Zero;$saMem=[IntPtr]::Zero;',
+    'try{',
+    '$sdMem=[Runtime.InteropServices.Marshal]::AllocHGlobal($bytes.Length);',
+    '[Runtime.InteropServices.Marshal]::Copy($bytes,0,$sdMem,$bytes.Length);',
+    '$saSize=if([IntPtr]::Size -eq 8){24}else{12};',
+    '$saMem=[Runtime.InteropServices.Marshal]::AllocHGlobal($saSize);',
+    '[Runtime.InteropServices.Marshal]::Copy((New-Object byte[] $saSize),0,$saMem,$saSize);',
+    '[Runtime.InteropServices.Marshal]::WriteInt32($saMem,0,$saSize);',
+    '[Runtime.InteropServices.Marshal]::WriteIntPtr($saMem,[IntPtr]::Size,$sdMem);',
+    '[Runtime.InteropServices.Marshal]::WriteInt32($saMem,[IntPtr]::Size*2,0);',
+    'if($k32::CreateDirectoryW($path,$saMem)){return 0};',
+    'return [Runtime.InteropServices.Marshal]::GetLastWin32Error()',
+    '}finally{',
+    'if($saMem -ne [IntPtr]::Zero){[Runtime.InteropServices.Marshal]::FreeHGlobal($saMem)};',
+    'if($sdMem -ne [IntPtr]::Zero){[Runtime.InteropServices.Marshal]::FreeHGlobal($sdMem)}',
+    '}',
+    '}',
+  ].join(';');
+  const invoke = [
+    '$sid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value',
+    `$code=$helper.Create('${escapedRoot}',$sid)`,
+    `if($code -eq 0){${windowsTrustedAclScript([root], 'closure-owned-root-created')}}elseif($code -eq 183){Write-Output 'closure-owned-root-exists'}else{Write-Output 'closure-owned-root-failed'}`,
+  ].join(';');
+  return `${initNative};${helperObj};${invoke}`;
 }
 
 async function runWindowsPowerShellAclScript(
