@@ -48,8 +48,11 @@ it('qualifies real Electron research Session single-hop redirects, cookies, bina
     process.platform === 'linux'
       ? ['--no-sandbox', '--disable-gpu']
       : process.platform === 'win32' && process.env.CI
-        ? ['--disable-gpu']
+        ? ['--no-sandbox', '--disable-gpu', '--enable-logging=stderr']
         : [];
+  if (process.platform === 'win32' && process.env.CI) {
+    env.ELECTRON_ENABLE_LOGGING = '1';
+  }
   let stdoutTail = '';
   let stderrTail = '';
   let executionError: unknown;

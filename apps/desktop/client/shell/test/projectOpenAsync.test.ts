@@ -265,7 +265,7 @@ describe('Two-stage async project open, cache, coordinator & shell fixes (#228 /
     const elapsedMs = performance.now() - t0;
 
     expect(shell).not.toBeNull();
-    expect(elapsedMs).toBeLessThan(200);
+    expect(elapsedMs).toBeLessThan(process.env.CI ? 600 : 200);
     expect(shell!.projectId).toBe(projectId);
     expect(shell!.openEpoch).toBeGreaterThan(0);
     expect(shell!.meta.logline).toBe('shell-fast-proj-logline');

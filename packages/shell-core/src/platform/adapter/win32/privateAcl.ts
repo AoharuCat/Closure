@@ -5,10 +5,9 @@
  * live strictly inside `platform/adapter/**` (Rule 21) with zero Electron imports.
  */
 
-import { execFile } from 'node:child_process';
 import { lstat } from 'node:fs/promises';
 import path from 'node:path';
-import { resolveWindowsPowerShellExecutable } from './processJob';
+import { createWin32PowerShellQuerySession } from './psQuerySession';
 
 export type Win32PrivateAclFailureReason =
   | 'module-path'
@@ -28,6 +27,7 @@ export interface Win32PrivateAclExecResult {
 }
 
 export const WIN32_PRIVATE_ACL_TIMEOUT_MS = 45_000;
+const aclQuerySession = createWin32PowerShellQuerySession({ maxOutputBytes: 64 * 1024 });
 const MAX_CONCURRENT_PS_HELPERS = 2;
 let activeHelpers = 0;
 const helperWaiters: Array<() => void> = [];
@@ -84,11 +84,11 @@ function windowsTrustedAclScript(
   acknowledgement: 'closure-owned-acl-ok' | 'closure-owned-root-created' = 'closure-owned-acl-ok',
 ): string {
   const literals = paths.map((value) => `'${value.replaceAll("'", "''")}'`).join(',');
-  return `$ErrorActionPreference='Stop';Import-Module Microsoft.PowerShell.Security -Cmdlet Get-Acl;$sid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value;$allowed=@($sid,'S-1-5-18','S-1-5-32-544');foreach($p in @(${literals})){$a=Get-Acl -LiteralPath $p;if($a.GetOwner([Security.Principal.SecurityIdentifier]).Value -notin $allowed){Write-Output 'closure-owned-acl-owner-refused';exit};$r=$a.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier]);if(@($r|Where-Object{$_.AccessControlType -eq 'Allow' -and $_.IdentityReference.Value -notin $allowed}).Count -ne 0){Write-Output 'closure-owned-acl-outside-refused';exit};if(@($r|Where-Object{$_.AccessControlType -eq 'Allow' -and $_.IdentityReference.Value -eq $sid -and ($_.FileSystemRights -band [Security.AccessControl.FileSystemRights]::FullControl) -eq [Security.AccessControl.FileSystemRights]::FullControl}).Count -eq 0){Write-Output 'closure-owned-acl-rights-refused';exit}};Write-Output '${acknowledgement}'`;
+  return `$ErrorActionPreference='Stop';Import-Module Microsoft.PowerShell.Security -Cmdlet Get-Acl;$sid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value;$allowed=@($sid,'S-1-5-18','S-1-5-32-544');foreach($p in @(${literals})){$a=Get-Acl -LiteralPath $p;if($a.GetOwner([Security.Principal.SecurityIdentifier]).Value -notin $allowed){Write-Output 'closure-owned-acl-owner-refused';return};$r=$a.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier]);if(@($r|Where-Object{$_.AccessControlType -eq 'Allow' -and $_.IdentityReference.Value -notin $allowed}).Count -ne 0){Write-Output 'closure-owned-acl-outside-refused';return};if(@($r|Where-Object{$_.AccessControlType -eq 'Allow' -and $_.IdentityReference.Value -eq $sid -and ($_.FileSystemRights -band [Security.AccessControl.FileSystemRights]::FullControl) -eq [Security.AccessControl.FileSystemRights]::FullControl}).Count -eq 0){Write-Output 'closure-owned-acl-rights-refused';return}};Write-Output '${acknowledgement}'`;
 }
 
 function windowsPrivateRootScript(root: string): string {
-  return `$ErrorActionPreference='Stop';Add-Type -TypeDefinition @'
+  return `$ErrorActionPreference='Stop';if(-not ('ClosurePrivateDirectory' -as [type])){Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
 using System.Security.AccessControl;
@@ -112,7 +112,7 @@ public static class ClosurePrivateDirectory {
     } finally { Marshal.FreeHGlobal(memory); }
   }
 }
-'@;$sid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value;$code=[ClosurePrivateDirectory]::Create('${root.replaceAll("'", "''")}',$sid);if($code -eq 0){${windowsTrustedAclScript([root], 'closure-owned-root-created')}}elseif($code -eq 183){Write-Output 'closure-owned-root-exists'}else{Write-Output 'closure-owned-root-failed'}`;
+'@};$sid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value;$code=[ClosurePrivateDirectory]::Create('${root.replaceAll("'", "''")}',$sid);if($code -eq 0){${windowsTrustedAclScript([root], 'closure-owned-root-created')}}elseif($code -eq 183){Write-Output 'closure-owned-root-exists'}else{Write-Output 'closure-owned-root-failed'}`;
 }
 
 async function runWindowsPowerShellAclScript(
@@ -127,7 +127,7 @@ async function runWindowsPowerShellAclScript(
   }
   const env = { ...process.env };
   const modules = path.win32.join(
-    process.env.SystemRoot ?? 'C:/Windows',
+    process.env.SystemRoot?.trim() || 'C:\\Windows',
     'System32',
     'WindowsPowerShell',
     'v1.0',
@@ -160,51 +160,42 @@ async function runWindowsPowerShellAclScript(
     return { ok: false, elapsedMs: elapsed(), failureReason: r, timedOut: r === 'helper-deadline' };
   }
 
-  return new Promise((resolve) =>
-    execFile(
-      resolveWindowsPowerShellExecutable(env),
-      ['-NoProfile', '-NonInteractive', '-Command', script],
-      {
-        env,
-        signal,
-        windowsHide: true,
-        timeout: WIN32_PRIVATE_ACL_TIMEOUT_MS,
-        maxBuffer: 64 * 1024,
-      },
-      (error, stdout) => {
-        release?.();
-        if (signal?.aborted) {
-          const r = abortReason(signal);
-          resolve({
-            ok: false,
-            elapsedMs: elapsed(),
-            failureReason: r,
-            timedOut: r === 'helper-deadline',
-          });
-          return;
-        }
-        if (!error) {
-          resolve({ ok: true, output: stdout, elapsedMs: elapsed() });
-          return;
-        }
-        const outputLimit = error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER';
-        const timedOut =
-          !outputLimit && error.killed === true && elapsed() >= WIN32_PRIVATE_ACL_TIMEOUT_MS;
-        resolve({
-          ok: false,
-          elapsedMs: elapsed(),
-          timedOut,
-          failureReason: outputLimit
-            ? 'helper-output-limit'
-            : timedOut
-              ? 'helper-timeout'
-              : ['ENOENT', 'EACCES', 'ENOEXEC'].includes(String(error.code))
-                ? 'helper-start'
-                : 'helper-exit',
-        });
-      },
-    ),
-  );
+  try {
+    const stdout = await aclQuerySession.run(script, {
+      env,
+      timeoutMs: WIN32_PRIVATE_ACL_TIMEOUT_MS,
+      signal,
+    });
+    return { ok: true, output: stdout, elapsedMs: elapsed() };
+  } catch (error) {
+    if (signal?.aborted) {
+      const r = abortReason(signal);
+      return {
+        ok: false,
+        elapsedMs: elapsed(),
+        failureReason: r,
+        timedOut: r === 'helper-deadline',
+      };
+    }
+    const msg = error instanceof Error ? error.message : String(error);
+    const code = (error as NodeJS.ErrnoException | undefined)?.code;
+    const outputLimit = msg === 'win32-ps-query-max-buffer-exceeded';
+    const timedOut = !outputLimit && msg.startsWith('win32-ps-query-timeout:');
+    return {
+      ok: false,
+      elapsedMs: elapsed(),
+      timedOut,
+      failureReason: outputLimit
+        ? 'helper-output-limit'
+        : timedOut
+          ? 'helper-timeout'
+          : ['ENOENT', 'EACCES', 'ENOEXEC'].includes(String(code))
+            ? 'helper-start'
+            : 'helper-exit',
+    };
+  } finally {
+    release?.();
+  }
 }
 
 /** Verifies owner-only ACLs on Windows paths via PowerShell `Get-Acl`. */

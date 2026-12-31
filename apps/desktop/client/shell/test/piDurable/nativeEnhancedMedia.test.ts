@@ -59,8 +59,11 @@ vi.mock('electron', () => {
           process.platform === 'linux'
             ? ['--no-sandbox', '--disable-gpu']
             : process.platform === 'win32' && process.env.CI
-              ? ['--disable-gpu']
+              ? ['--no-sandbox', '--disable-gpu', '--enable-logging=stderr']
               : [];
+        if (process.platform === 'win32' && process.env.CI) {
+          env.ELECTRON_ENABLE_LOGGING = '1';
+        }
         const decoded = spawnSync(
           process.execPath,
           [

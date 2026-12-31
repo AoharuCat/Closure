@@ -13,7 +13,25 @@
     "XDG_CACHE_HOME",
     "XDG_STATE_HOME",
     "RUSTUP_HOME",
-    "CARGO_HOME"
+    "CARGO_HOME",
+    "SystemDrive",
+    "SystemRoot",
+    "WINDIR",
+    "COMSPEC",
+    "PATHEXT",
+    "ProgramData",
+    "ALLUSERSPROFILE",
+    "ProgramFiles",
+    "ProgramFiles(x86)",
+    "CommonProgramFiles",
+    "PUBLIC",
+    "COMPUTERNAME",
+    "USERNAME",
+    "USERDOMAIN",
+    "OS",
+    "NUMBER_OF_PROCESSORS",
+    "PROCESSOR_ARCHITECTURE",
+    "SESSIONNAME"
   ],
   "tasks": {
     "build": {

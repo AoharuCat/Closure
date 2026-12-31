@@ -2,7 +2,7 @@
  * Warm, idle-expiring Windows PowerShell query session — ZERO Electron imports.
  *
  * Reuses a single hidden `powershell.exe` runspace across consecutive Win32 CIM /
- * process queries instead of paying ~2s–20s cold CLR + module startup per call.
+ * process / ACL queries instead of paying ~2s–20s cold CLR + module startup per call.
  * Scripts are Base64-encoded before execution with `$ErrorActionPreference = 'Stop'`
  * and unique line-anchored result/error sentinels so errors propagate fail-closed.
  * All stdio handles and timers are `.unref()`'d while idle and the process exits
@@ -15,14 +15,26 @@ import path from 'node:path';
 
 const IDLE_TIMEOUT_MS = 10_000;
 const IDLE_KILL_FALLBACK_MS = 2_000;
-const MAX_OUTPUT_BYTES = 32 * 1024 * 1024;
+const DEFAULT_MAX_OUTPUT_BYTES = 32 * 1024 * 1024;
+
+export interface Win32PowerShellQueryOptions {
+  readonly env?: NodeJS.ProcessEnv;
+  readonly timeoutMs: number;
+  readonly signal?: AbortSignal;
+}
+
+export interface Win32PowerShellSessionOptions {
+  readonly maxOutputBytes?: number;
+}
 
 interface PendingQuery {
   readonly script: string;
   readonly env: NodeJS.ProcessEnv;
   readonly timeoutMs: number;
+  readonly signal?: AbortSignal;
   readonly resolve: (stdout: string) => void;
   readonly reject: (error: Error) => void;
+  cleanupAbort?: () => void;
 }
 
 interface Unrefable {
@@ -43,9 +55,18 @@ export function resolveWindowsPowerShellExecutable(env: NodeJS.ProcessEnv = proc
   return path.win32.join(systemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 }
 
-class Win32PowerShellQuerySession {
+function readCaseInsensitiveEnv(env: NodeJS.ProcessEnv, key: string): string {
+  const lower = key.toLowerCase();
+  for (const k of Object.keys(env)) {
+    if (k.toLowerCase() === lower) return env[k] ?? '';
+  }
+  return '';
+}
+
+export class Win32PowerShellQuerySession {
+  private readonly maxOutputBytes: number;
   private child: ChildProcessWithoutNullStreams | null = null;
-  private childExe = '';
+  private childKey = '';
   private readonly queue: PendingQuery[] = [];
   private active: PendingQuery | null = null;
   private sentinel = '';
@@ -56,15 +77,41 @@ class Win32PowerShellQuerySession {
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
   private exitHookRegistered = false;
 
-  run(script: string, options: { env?: NodeJS.ProcessEnv; timeoutMs: number }): Promise<string> {
+  constructor(options: Win32PowerShellSessionOptions = {}) {
+    this.maxOutputBytes = options.maxOutputBytes ?? DEFAULT_MAX_OUTPUT_BYTES;
+  }
+
+  run(script: string, options: Win32PowerShellQueryOptions): Promise<string> {
+    if (options.signal?.aborted) {
+      return Promise.reject(new Error('win32-ps-query-aborted'));
+    }
     return new Promise<string>((resolve, reject) => {
-      this.queue.push({
+      const entry: PendingQuery = {
         script,
         env: options.env ?? process.env,
         timeoutMs: options.timeoutMs,
+        signal: options.signal,
         resolve,
         reject,
-      });
+      };
+      if (options.signal) {
+        const onAbort = () => {
+          const idx = this.queue.indexOf(entry);
+          if (idx >= 0) {
+            this.queue.splice(idx, 1);
+            entry.cleanupAbort?.();
+            entry.reject(new Error('win32-ps-query-aborted'));
+            return;
+          }
+          if (this.active === entry) {
+            this.teardown(new Error('win32-ps-query-aborted'), { rejectQueue: false });
+            this.pump();
+          }
+        };
+        options.signal.addEventListener('abort', onAbort, { once: true });
+        entry.cleanupAbort = () => options.signal?.removeEventListener('abort', onAbort);
+      }
+      this.queue.push(entry);
       this.pump();
     });
   }
@@ -89,9 +136,10 @@ class Win32PowerShellQuerySession {
 
   private ensureChild(env: NodeJS.ProcessEnv): ChildProcessWithoutNullStreams {
     const exe = resolveWindowsPowerShellExecutable(env);
+    const key = `${exe}\0${readCaseInsensitiveEnv(env, 'PSModulePath')}`;
     if (
       this.child &&
-      this.childExe === exe &&
+      this.childKey === key &&
       this.child.exitCode === null &&
       !this.child.killed &&
       this.child.stdin.writable &&
@@ -102,7 +150,7 @@ class Win32PowerShellQuerySession {
     if (this.child) {
       const stale = this.child;
       this.child = null;
-      this.childExe = '';
+      this.childKey = '';
       this.killChildBestEffort(stale);
     }
     this.ensureExitHook();
@@ -130,7 +178,7 @@ class Win32PowerShellQuerySession {
     child.stdout.on('data', (chunk: string) => {
       if (this.child !== child || !this.active) return;
       this.stdoutBuf += chunk;
-      if (this.stdoutBuf.length > MAX_OUTPUT_BYTES) {
+      if (this.stdoutBuf.length > this.maxOutputBytes) {
         this.teardown(new Error('win32-ps-query-max-buffer-exceeded'), { rejectQueue: false });
         this.pump();
         return;
@@ -144,6 +192,7 @@ class Win32PowerShellQuerySession {
       const finished = this.active;
       this.clearActive();
       this.stdoutBuf = remainder;
+      finished.cleanupAbort?.();
       const errMatch = new RegExp(`(?:^|\\r?\\n)${errSentinel}:(.*)`).exec(payload);
       if (errMatch) {
         const msg = (errMatch[1] ?? '').trim() || stderrDetail || 'unknown-powershell-error';
@@ -175,7 +224,7 @@ class Win32PowerShellQuerySession {
       }
     });
     this.child = child;
-    this.childExe = exe;
+    this.childKey = key;
     return child;
   }
 
@@ -199,7 +248,7 @@ class Win32PowerShellQuerySession {
       if (this.active || this.queue.length > 0) return;
       const child = this.child;
       this.child = null;
-      this.childExe = '';
+      this.childKey = '';
       if (!child || child.exitCode !== null || child.killed) return;
       const killFallback = setTimeout(() => {
         this.killChildBestEffort(child);
@@ -226,6 +275,12 @@ class Win32PowerShellQuerySession {
       this.scheduleIdleClose();
       return;
     }
+    if (next.signal?.aborted) {
+      next.cleanupAbort?.();
+      next.reject(new Error('win32-ps-query-aborted'));
+      this.pump();
+      return;
+    }
     if (this.idleTimer) {
       clearTimeout(this.idleTimer);
       this.idleTimer = null;
@@ -234,6 +289,7 @@ class Win32PowerShellQuerySession {
     try {
       child = this.ensureChild(next.env);
     } catch (error) {
+      next.cleanupAbort?.();
       next.reject(error instanceof Error ? error : new Error(String(error)));
       this.pump();
       return;
@@ -242,8 +298,9 @@ class Win32PowerShellQuerySession {
       this.killChildBestEffort(child);
       if (this.child === child) {
         this.child = null;
-        this.childExe = '';
+        this.childKey = '';
       }
+      next.cleanupAbort?.();
       next.reject(new Error('win32-ps-query-stdin-closed'));
       this.pump();
       return;
@@ -279,12 +336,16 @@ class Win32PowerShellQuerySession {
     this.clearActive();
     const child = this.child;
     this.child = null;
-    this.childExe = '';
+    this.childKey = '';
     if (child) this.killChildBestEffort(child);
-    if (active) active.reject(reason);
+    if (active) {
+      active.cleanupAbort?.();
+      active.reject(reason);
+    }
     if (options.rejectQueue) {
       while (this.queue.length > 0) {
         const queued = this.queue.shift();
+        queued?.cleanupAbort?.();
         queued?.reject(reason);
       }
     }
@@ -293,9 +354,15 @@ class Win32PowerShellQuerySession {
 
 let sharedSession: Win32PowerShellQuerySession | null = null;
 
+export function createWin32PowerShellQuerySession(
+  options?: Win32PowerShellSessionOptions,
+): Win32PowerShellQuerySession {
+  return new Win32PowerShellQuerySession(options);
+}
+
 export function runWin32PowerShellQuery(
   script: string,
-  options: { env?: NodeJS.ProcessEnv; timeoutMs: number },
+  options: Win32PowerShellQueryOptions,
 ): Promise<string> {
   if (!sharedSession) sharedSession = new Win32PowerShellQuerySession();
   return sharedSession.run(script, options);

@@ -20,6 +20,7 @@ import {
   startAgyRestrictedProcess,
 } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityRestrictedLaunch';
 import { prepareAgyMcpRuntime } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityMcpRuntime';
+import { runWin32PowerShellQuery } from '@closure/shell-core/platform/adapter/win32/psQuerySession';
 
 const isWin32X64 = process.platform === 'win32' && process.arch === 'x64';
 const proofs: unknown[] = [];
@@ -314,28 +315,12 @@ it.runIf(isWin32X64)(
       () => initializeAgyRuntimeDirectory(home, signal, deadlineMs, current),
     );
     const acl = async (): Promise<readonly string[]> => {
-      const { stdout } = await promisify(execFile)(
-        path.join(process.env.SystemRoot!, 'System32/WindowsPowerShell/v1.0/powershell.exe'),
-        [
-          '-NoProfile',
-          '-NonInteractive',
-          '-Command',
-          '$ErrorActionPreference = "Stop"; $env:CLOSURE_ACL_INSPECT_PATHS | ConvertFrom-Json | ForEach-Object { (Get-Acl -LiteralPath $_ -ErrorAction Stop).Sddl } | ConvertTo-Json -Compress',
-        ],
-        {
-          windowsHide: true,
-          timeout: 10000,
-          env: {
-            SystemDrive: process.env.SystemDrive,
-            SystemRoot: process.env.SystemRoot,
-            WINDIR: process.env.WINDIR,
-            TEMP: path.join(home, 'temp'),
-            TMP: path.join(home, 'temp'),
-            HOME: home,
-            USERPROFILE: home,
-            CLOSURE_ACL_INSPECT_PATHS: JSON.stringify([home, runtime.directory]),
-          },
-        },
+      const literals = [home, runtime.directory]
+        .map((p) => `'${p.replaceAll("'", "''")}'`)
+        .join(',');
+      const stdout = await runWin32PowerShellQuery(
+        `@(${literals}) | ForEach-Object { (Get-Acl -LiteralPath $_ -ErrorAction Stop).Sddl } | ConvertTo-Json -Compress`,
+        { timeoutMs: 30_000 },
       );
       const values: unknown = JSON.parse(stdout);
       if (

@@ -439,7 +439,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/antigravityRestrictedLaunch.test.ts",
-      "maxLines": 1070
+      "maxLines": 1055
     },
     {
       "rule": "max-test-file-lines",
