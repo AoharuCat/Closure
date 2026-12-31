@@ -660,6 +660,7 @@ agent:
     # Dispatch / closing / skill-resource tools
     dispatch_story_planner: "Dispatch story planner"
     dispatch_episode_planner: "Dispatch episode planner"
+    dispatch_asset_architect: "Dispatch asset architect"
     dispatch_researcher: "Dispatch researcher"
     dispatch_style_analyzer: "Dispatch style analyzer"
     dispatch_council_member: "Dispatch council member"

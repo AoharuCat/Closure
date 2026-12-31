@@ -586,6 +586,7 @@ agent:
     research_media_candidate: "Separar candidato de mídia de ofício"
     dispatch_story_planner: "Acionar planejador de história"
     dispatch_episode_planner: "Acionar planejador de episódios"
+    dispatch_asset_architect: "Acionar arquiteto de acervo"
     dispatch_researcher: "Acionar pesquisador"
     dispatch_style_analyzer: "Acionar analisador de estilo"
     dispatch_council_member: "Acionar membro do conselho"

@@ -348,7 +348,23 @@ export function createFiniteChapterWorkflowFixture(options: {
             canonicalJsonString(previous?.ref) !== canonicalJsonString(claim.previous.ref)))
       )
         throw new Error('finite-chapter:checkpoint-claim-stale');
-      if (!operation.runs.has(snapshot.runId) && !claim)
+      const prevStatus = (previous?.snapshot as RunSnapshot | undefined)?.status;
+      const matchingPreviousRun =
+        previous &&
+        !claim &&
+        canonicalJsonString(input.previous) === canonicalJsonString(previous.ref) &&
+        key(previous.operation) === key(operation.ref) &&
+        (previous.snapshot as RunSnapshot).runId === snapshot.runId;
+      // Mirror nativeChapterCheckpoint.ts lines 322-345: accept exact idempotent replay
+      // and same-operation running -> non-running transition when claim was consumed at onCheckpoint.
+      if (
+        matchingPreviousRun &&
+        prevStatus === snapshot.status &&
+        hash(previous.snapshot) === hash(snapshot)
+      )
+        return { ...previous.ref };
+      const runningTransition = matchingPreviousRun && prevStatus === 'running';
+      if (!operation.runs.has(snapshot.runId) && !claim && !runningTransition)
         throw new Error('finite-chapter:checkpoint-run-unobserved');
       const freshAfterTerminal =
         previous &&

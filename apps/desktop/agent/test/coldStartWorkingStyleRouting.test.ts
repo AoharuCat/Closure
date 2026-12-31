@@ -279,14 +279,15 @@ describe('Cold-Start 3-Tier Working Style Skills & Turn-1 Tool Routing', () => {
     expect(thoroughCreationOff).toContain('当前未开启「创作模式」');
     expect(thoroughCreationOff).toContain('card_board_dispatch');
 
-    // Backbone: 3-5 turns, 3 pillars, defer non-vol-1 lore
+    // Backbone: 3-5 turns, two-stage light cold start, defer non-vol-1 lore
     expect(backboneBlock).toContain(
       '当前开书工作档位引导 · 骨架先行（skill: cold-start-backbone）',
     );
     expect(backboneBlock).toContain('3–5 轮');
     expect(backboneBlock).toContain('workbench_write_draft');
     expect(backboneBlock).toContain('第一卷');
-    expect(backboneBlock).toContain('不要主动拉起全书级重型深度推演');
+    expect(backboneBlock).toContain('两段式轻冷启动');
+    expect(backboneBlock).toContain('严禁拖成百科编纂');
 
     // Lightweight: protect writing impulse, seed cards quality floor, bans before Ch 1
     expect(lightweightBlock).toContain(
@@ -585,8 +586,7 @@ describe('Cold-Start 3-Tier Working Style Skills & Turn-1 Tool Routing', () => {
       catalog,
       creationMode: false,
     })!;
-    expect(backboneLoaded).toContain('主动推演，绝不空问');
-    expect(backboneLoaded).toContain('严禁空问拍脑袋');
+    expect(backboneLoaded).toContain('严禁空问与问卷审讯');
     expect(backboneLoaded).toContain('2–3 条差异鲜明的第一卷主冲突与卷末高潮路线');
 
     const lightweightLoaded = buildColdStartGuidanceBlock({

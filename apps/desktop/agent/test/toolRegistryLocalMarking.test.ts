@@ -52,7 +52,7 @@ describe('registry 注册形态标记（design §1.1 分派判据单源）', () 
     expect(getLocalToolDefinition('no_such_tool')).toBeUndefined();
   });
 
-  it('registerBuiltinTools 后：本地件恰 41 件（G6 基准 + 后台/方法论/议会/AtlasSync/Stage2/Wave6/Workbench 本地编排件）/ 代理件（含 Wave 7 11 件）全不命中', () => {
+  it('registerBuiltinTools 后：本地件恰 42 件（G6 基准 + 后台/方法论/议会/AtlasSync/Stage2/Wave6/Workbench/AssetArchitect 本地编排件）/ 代理件（含 Wave 7 11 件）全不命中', () => {
     registry.__clearForTest();
     registerBuiltinTools();
     const localIds = registry
@@ -60,9 +60,9 @@ describe('registry 注册形态标记（design §1.1 分派判据单源）', () 
       .filter((t) => !isRemoteProxyTool(t))
       .map((t) => t.id)
       .sort();
-    // 全部 41 件均为进程内 defineTool 本地执行件：原 24 件基准 + atlas_sync(3) + bg_task_resume(1)
+    // 全部 42 件均为进程内 defineTool 本地执行件：原 24 件基准 + atlas_sync(3) + bg_task_resume(1)
     // + card_board(2) + chain_consultation(2) + unified_retrieval(6) + request_world_amendment(1)
-    // + workbench_plan_discussion / workbench_request_execution(2)。Wave 7 新增 11 件全为 remoteToolProxy。
+    // + workbench_plan_discussion / workbench_request_execution(2) + dispatch_asset_architect(1)。Wave 7 新增 11 件全为 remoteToolProxy。
     expect(localIds).toEqual([
       'ask_author',
       'atlas_sync_apply',
@@ -77,6 +77,7 @@ describe('registry 注册形态标记（design §1.1 分派判据单源）', () 
       'card_board_dispatch',
       'consult_plot_council',
       'discover_tools',
+      'dispatch_asset_architect',
       'dispatch_council_member',
       'dispatch_episode_planner',
       'dispatch_researcher',

@@ -586,6 +586,7 @@ agent:
     research_media_candidate: "メディア技法候補を一時保存"
     dispatch_story_planner: "ストーリープランナーを起動"
     dispatch_episode_planner: "エピソードプランナーを起動"
+    dispatch_asset_architect: "設定アーキテクトを起動"
     dispatch_researcher: "リサーチャーを起動"
     dispatch_style_analyzer: "文体アナライザーを起動"
     dispatch_council_member: "評議会メンバーを起動"

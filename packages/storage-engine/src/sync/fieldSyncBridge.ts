@@ -18,6 +18,7 @@ import {
   type WorkflowSyncEvent,
   createSyncEvent,
   markStaleFields,
+  preserveNarrativeLegacyFields,
   projectDocumentSchema,
   requireProjectDocumentLenient,
   rippleDocumentWitness,
@@ -33,6 +34,7 @@ import {
 } from './localProjectRepository';
 import type { ProjectQuarantineInfo } from './localProjectRepository';
 import { readProjectDocumentSnapshotSync } from './projectShardedReader';
+import { applyInMemoryProjectMigrations } from './projectMigrations';
 import { quarantineProjectDir } from './corruptRecovery';
 
 function loadProjectForFieldEdit(projectPath: string) {
@@ -119,14 +121,9 @@ export function onScenePlanEdited(
 
 const sceneGraphCasVersions = new Map<string, number>();
 
-function sceneGraphCasKey(projectPath: string): string {
-  return path.resolve(projectPath);
-}
-
-function getSceneGraphCasVersion(projectPath: string): number {
-  return sceneGraphCasVersions.get(sceneGraphCasKey(projectPath)) ?? 0;
-}
-
+const sceneGraphCasKey = (projectPath: string): string => path.resolve(projectPath);
+const getSceneGraphCasVersion = (projectPath: string): number =>
+  sceneGraphCasVersions.get(sceneGraphCasKey(projectPath)) ?? 0;
 function bumpSceneGraphCasVersion(projectPath: string): number {
   const key = sceneGraphCasKey(projectPath);
   const next = (sceneGraphCasVersions.get(key) ?? 0) + 1;
@@ -160,16 +157,17 @@ export function prepareScenePlanEdit(
 
 function readPlanBasis(projectPath: string, expectedSource: SourceRef) {
   const expected = scenePlanSourceBasisSchema.parse(expectedSource);
-  let snapshot;
+  let snapshot, preserved: unknown;
   try {
     snapshot = readProjectDocumentSnapshotSync(projectPath, {
       throwOnError: true,
       throwOnMissing: true,
     })!;
+    preserved = preserveNarrativeLegacyFields(applyInMemoryProjectMigrations(snapshot.doc));
   } catch {
     throw new Error('scene-plan-source-conflict');
   }
-  const project = requireProjectDocumentLenient(snapshot.doc, 'readPlanBasis');
+  const project = requireProjectDocumentLenient(preserved, 'readPlanBasis');
   const hashMatches =
     expected.contentHash === snapshot.rootSha256 ||
     (snapshot.isSharded && expected.contentHash === snapshot.compositeSha256);

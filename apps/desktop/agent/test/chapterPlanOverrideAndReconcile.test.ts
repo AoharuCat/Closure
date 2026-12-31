@@ -232,10 +232,11 @@ describe('author override propagation & fail-closed escalate belt', () => {
       escalate: false,
       archive_issues: [{ card_ref: 'char-beata', problem: '旧词源备注待后续整理' }],
     });
-    const ack = {
+    const baseAck = {
       planOverrideAcknowledged: true as const,
       acknowledgedConflictSummary: [conflict],
     };
+    const ack = { ...baseAck, approvedDeviations: brief.deviations };
 
     expect(applyEscalateBelt(brief, { kind: 'pass', verdict }, undefined, ack)).toEqual({
       kind: 'pass',
@@ -246,10 +247,10 @@ describe('author override propagation & fail-closed escalate belt', () => {
       verdict: withNotes,
     });
     expect(mapVerdictToOutcome(brief, verdict, undefined, ack)).toEqual({ kind: 'pass', verdict });
-    expect(applyEscalateBelt(brief, { kind: 'pass', verdict })).toEqual({
-      kind: 'escalate',
-      verdict,
-    });
+    expect(applyEscalateBelt(brief, { kind: 'pass', verdict }, undefined, baseAck).kind).toBe(
+      'escalate',
+    );
+    expect(applyEscalateBelt(brief, { kind: 'pass', verdict }).kind).toBe('escalate');
   });
 
   it('stays fail-closed even with planOverrideAcknowledged when verifier fails, escalates, or uncovers unacknowledged canon fact_error', () => {
@@ -491,7 +492,7 @@ describe('researchSuspension author decision rendering & 0-prose pre-draft optio
     };
     expect(qPayload.questionId).toBe('chapter-content:research:ep-8:run-res-1');
     expect(qPayload.question).toContain('本章尚未开写正文');
-    expect(qPayload.question).toContain('本章禁露信息');
+    expect(qPayload.question).toContain('本章暂不揭露项');
     expect(qPayload.question).toContain('仅留下暗线疑点，留待后续章节引爆');
     expect(qPayload.question).not.toMatch(/\bmustHide\b|\bhintOnly\b|\bcharacterProgressions\b/);
     expect(qPayload.candidates.map((c) => c.headline)).toEqual([
@@ -590,6 +591,6 @@ describe('researchSuspension author decision rendering & 0-prose pre-draft optio
     );
     const qText = (publishManualChapterQuestion.mock.calls[0]?.[0] as { text: string }).text;
     expect(qText).toContain('缺少城门换防时间');
-    expect(qText).toContain('查第5章');
+    expect(qText).not.toContain('查第5章');
   });
 });

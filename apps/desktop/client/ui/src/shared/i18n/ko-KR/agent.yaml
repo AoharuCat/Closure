@@ -586,6 +586,7 @@ agent:
     research_media_candidate: "미디어 작법 후보 임시 저장"
     dispatch_story_planner: "스토리 기획자 파견"
     dispatch_episode_planner: "회차 플래너 파견"
+    dispatch_asset_architect: "설정 아키텍트 파견"
     dispatch_researcher: "연구원 파견"
     dispatch_style_analyzer: "문체 분석가 파견"
     dispatch_council_member: "의회 위원 파견"

@@ -10,23 +10,7 @@ import { checkMethodologyConsistency, PRODUCES_ROUTE_TABLE } from '../src/skill/
 import { normalizeWorkbenchWriteParameters } from '../src/runtime/toolPolicy';
 import type { SessionMessage } from '../src/types';
 
-// ─────────────────────────────────────────────────────────────────────────────
-// E9.2 W3：真种子全链集成验证（真文件非 fixture）。
-// 种子 = apps/desktop/client/shell/resources/skills/six-step-method（随 app 分发的官方
-// 方法论库首例）。本文件只加测试与验证，零 src 改动；发现的缺陷报 finding。
-//
-// 覆盖面（prd AC / implement.md W3）：
-// A. 真种子装载链——loadSkillFromDir / parseSkillFile 全字段（含连字符 allowed-tools）
-//    + 正文穿透（D-1 prompt 模式：SKILL.md 正文原样进 skill.prompt）+ D-3 一致性校验。
-// B. catalog bundled 发现——setBundledSkillsRoots 注入真根 → source='bundled' +
-//    listMethodologies + listSkills 载荷三字段（R6 seam）。
-// C. 预载载荷——renderSkillPayload 关键段锚 + 真 skillTool.execute 产出 activeSkill 元数据。
-// D. 防抢跑锚——预载消息后 runLoop 工具策略恢复（loop.ts:156 seam 消费真种子）+
-//    白名单窄化 + 越面调用机械拦截。
-// E. 断点续跑——真 runtime 六问逐轮 Q&A 落 JSONL → 磁盘重载历史完整 + 白名单从盘上历史恢复。
-// F. 终章汇编落地路由——produces: scene-design → scene_graph_update / creative_brief_update
-//    走通（executeToolFn seam stub）；autoApply 档位强制面分化（FINDING F-1，见 F1/F2 注）。
-// ─────────────────────────────────────────────────────────────────────────────
+// E9.2 W3：six-step-method 真种子全链集成验证（装载 / 发现 / 预载 / 防抢跑 / 断点续跑 / 路由）。
 
 // 跨包真文件定位（cwd 免疫）：mirror dispatch-style-analyzer.test.ts:52 的 fileURLToPath 先例。
 const BUNDLED_SKILLS_ROOT = path.resolve(
@@ -42,7 +26,7 @@ const SEED_REFERENCE = path.join(SEED_DIR, 'references', 'principles-excerpt.md'
 const SEED_ANCHORS = {
   opening: '一问一停',
   noToolsDuringQuestions: '提问期不碰工具',
-  finalAssembly: '终章：汇编与落盘',
+  finalAssembly: '终章：汇编与保存',
   assemblyStep: '把六个答案收拢成一条场景动作',
   webnovelRedline: '避免温吞日常和同义换皮',
 } as const;
@@ -51,7 +35,12 @@ const SEED_FIELDS = {
   name: 'six-step-method',
   appliesTo: '场景设计/新场景起步/场景空转诊断',
   produces: 'scene-design',
-  allowedTools: ['scene_graph_update', 'creative_brief_update'],
+  allowedTools: [
+    'scene_graph_update',
+    'creative_brief_update',
+    'dispatch_story_planner',
+    'dispatch_episode_planner',
+  ],
   permission: undefined,
 };
 
@@ -202,10 +191,10 @@ describe('six-step-method 真种子全链集成（E9.2 W3）', () => {
   it('A4 checkMethodologyConsistency 真种子通过（D-3：词表 produces + 路由表相交非空）', async () => {
     const skill = await loadRealSeed('bundled');
     expect(checkMethodologyConsistency(skill)).toEqual([]);
-    // 路由表对 scene-design 的两件写工具 = 种子 allowedTools 全集（对拍防漂移）。
-    expect([...PRODUCES_ROUTE_TABLE['scene-design']].sort()).toEqual(
-      [...SEED_FIELDS.allowedTools].sort(),
-    );
+    // 路由表对 scene-design 的两件写工具 ⊆ 种子 allowedTools（后者另放行两个无头规划派发件）。
+    for (const toolId of PRODUCES_ROUTE_TABLE['scene-design']) {
+      expect(SEED_FIELDS.allowedTools).toContain(toolId);
+    }
   });
 
   // ── B. catalog bundled 发现 ─────────────────────────────────────────────

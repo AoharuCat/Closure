@@ -311,45 +311,43 @@ describe('Fix Wave #15 — P1-5 plan escalation copy without draft', () => {
       control: () => ({}),
     };
 
-    const planCtx = makeCtx();
-    vi.mocked(planCtx.skillExecutor!.runChapterChain!).mockResolvedValueOnce({
+    type PausePrompt = { question: string; candidates: Array<{ headline: string }> };
+    const headlines = (idx: number) =>
+      (register.mock.calls[idx] as unknown as [string, PausePrompt])[1];
+    const runPaused = async (over: Record<string, unknown>) => {
+      const ctx = makeCtx();
+      vi.mocked(ctx.skillExecutor!.runChapterChain!).mockResolvedValueOnce({
+        status: 'paused',
+        escalatePause: true,
+        errors: [],
+        ...over,
+      } as never);
+      await executeChapterChainAndDecide({ ...baseArgs, ctx });
+    };
+    await runPaused({
       runId: 'run-plan-esc',
-      status: 'paused',
-      escalatePause: true,
-      errors: [],
       planEscalate: {
         verdict: 'escalate',
         loopLabel: 'plan',
         summary: '分场动机冲突',
         findings: [{ dimension: 'motivation', severity: 'hard', note: '缺失动机' }],
       },
-    } as never);
-    await executeChapterChainAndDecide({ ...baseArgs, ctx: planCtx });
-    const planCall = register.mock.calls[0] as unknown as [
-      string,
-      { question: string; candidates: Array<{ headline: string }> },
-    ];
-    expect(planCall[1].question).not.toContain('保留草稿');
-    expect(planCall[1].question).toContain('motivation：缺失动机');
-    expect(planCall[1].candidates.map((c) => c.headline)).toEqual([
+    });
+    expect(headlines(0).question).not.toContain('保留草稿');
+    expect(headlines(0).question).toContain('motivation：缺失动机');
+    expect(headlines(0).candidates.map((c) => c.headline)).toEqual([
       '按审阅意见修正规划并继续写',
       '先讨论规划冲突，暂不开写',
       '我已知晓冲突，直接按当前规划开写',
     ]);
-
-    const draftCtx = makeCtx();
-    vi.mocked(draftCtx.skillExecutor!.runChapterChain!).mockResolvedValueOnce({
-      runId: 'run-draft-esc',
-      status: 'paused',
-      escalatePause: true,
-      errors: [],
-    } as never);
-    await executeChapterChainAndDecide({ ...baseArgs, ctx: draftCtx });
-    const draftCall = register.mock.calls[1] as unknown as [
-      string,
-      { question: string; candidates: Array<{ headline: string }> },
-    ];
-    expect(draftCall[1].candidates.map((c) => c.headline)).toEqual([
+    await runPaused({ runId: 'run-draft-esc' });
+    expect(headlines(1).candidates.map((c) => c.headline)).toEqual([
+      '返回对话补充说明',
+      '取消本轮写章',
+    ]);
+    await runPaused({ runId: 'run-draft-prose', draftText: '已有草稿正文内容。' });
+    expect(headlines(2).candidates.map((c) => c.headline)).toEqual([
+      '接受当前草稿并保存为正式章节',
       '保留草稿，先讨论问题',
       '保留草稿，结束本轮',
     ]);

@@ -401,16 +401,14 @@ describe('chain-e2e — 链内回环（W1d：auto_revise 环内收敛，写手�
     expect(typeof routeDecision.reason).toBe('string');
     expect(snapshot.status).toBe('completed');
 
-    // ── 断言 4：链内回环（环体 7 节点重跑一次，LLM 面 5 节点）：首轮 12（含 promise-emergence-node）
-    //    + 回环 5（revision-optimizer + draft-writer 改稿轮 + multi-review + completeness + route）= 17。
-    //    提取段在环外零重跑（AC5 环瘦身）。draft.initial 被环内改稿落定为修订稿（REVISED_DRAFT）。──
-    expect(generate.mock.calls.length).toBe(19);
+    // ── 断言 4：回环（65210147 起 completeness 0-LLM）首轮 12 + 回环 5 = 17；draft 落定修订稿。──
+    expect(generate.mock.calls.length).toBe(17);
     expect(draft.text).toContain('REVISED_DRAFT_MARKER');
     expect(draft.title).toBe(REVISED_DRAFT.title);
 
     // ── 断言 5：yaml `{{var}}` 渲染（mock generate 收到的 userPrompt 不含字面 `{{...}}` 模板标记）──
     const userPrompts = collectUserPrompts(generate);
-    expect(userPrompts.length).toBe(19);
+    expect(userPrompts.length).toBe(17);
     for (const content of userPrompts) {
       expect(content).not.toMatch(/\{\{[^{}]*\}\}/); // 无残留 `{{key}}` 模板标记
       expect(content).not.toContain('{{'); // JSON 不产 `{{` → 见到就是未渲染模板
@@ -504,8 +502,8 @@ describe('chain-e2e — happy-path（accept 首判，无回环）', () => {
     expect(routeDecision.decision).toBe('accept_as_truth');
     expect(snapshot.status).toBe('completed');
 
-    // 无回环：Wave 19B 并行双审 +1（screenwriting-prose-auditor）= 13
-    expect(generate.mock.calls.length).toBe(13);
+    // 无回环：completeness-verify-node 在 commit 65210147 转为 0-LLM，并行双审（Reader-Audit + prose auditor）共 12。
+    expect(generate.mock.calls.length).toBe(12);
     // E 段可达（提取后移：route accept 后自然前进）
     expect(snapshot.completedNodes).toContain('world-merge-node');
     expect(snapshot.completedNodes).toContain('feedback-ledger-node');
@@ -543,8 +541,8 @@ describe('chain-e2e — escalate 路径（route 返 escalate_user → escalate-p
     expect(snapshot.escalatePause).toBe(true);
     expect(snapshot.currentNodeId).toBe('route-agent'); // 停 through 节点
 
-    // 无回环 escalate-pause：brief-reviewer(1) + draft(1) + dual-review(2) + completeness(1) + route(1) = 6
-    expect(generate.mock.calls.length).toBe(6);
+    // 无回环 escalate-pause：brief-reviewer(1) + draft(1) + dual-review(2) + route(1) = 5（completeness 0-LLM）
+    expect(generate.mock.calls.length).toBe(5);
     expect(snapshot.completedNodes).not.toContain('world-merge-node');
 
     // summary 透传 escalate + escalatePause 标记（入口层据此派裁决器 + resume 分派）
@@ -581,8 +579,8 @@ describe('chain-e2e — W1a 环 cap 超限强制 escalate-pause', () => {
     expect(snapshot.escalatePause).toBe(true);
     expect(snapshot.errors?.some((e) => e.includes('cap'))).toBe(true);
 
-    // cap=0：brief-reviewer(1) + draft-writer(1) + dual-review(2) + completeness(1) + route(1) = 6
-    expect(generate.mock.calls.length).toBe(6);
+    // cap=0：brief-reviewer(1) + draft-writer(1) + dual-review(2) + route(1) = 5（completeness 0-LLM）
+    expect(generate.mock.calls.length).toBe(5);
     expect(snapshot.completedNodes).not.toContain('world-merge-node');
 
     // draft.initial 未被 overwrite（cap=0 无回环改稿轮）
@@ -612,7 +610,7 @@ describe('chain-e2e — W1a 环 cap 超限强制 escalate-pause', () => {
     expect(snapshot.status).toBe('paused');
     expect(snapshot.escalatePause).toBe(true);
 
-    // cap=3：首轮 6 + 3 次回环 × 6（含并行双审 +1）= 24
-    expect(generate.mock.calls.length).toBe(24);
+    // cap=3：首轮 5 + 3 次回环 × 5（completeness 0-LLM）= 20
+    expect(generate.mock.calls.length).toBe(20);
   });
 });

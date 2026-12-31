@@ -1197,11 +1197,10 @@ describe('write_chapter tool chapter_accept metadata（4.1 Step 4 / CR-15b）', 
 
     // 既有行为不变：catch 不崩 tool，返结构化失败文案。
     expect(result.output).toContain('Chapter chain failed: dispatch infra boom');
-    // 修复点：error 哨兵终态帧（mirror closureChainIpc catch 形态）——UI 链卡标「失败」而非被
-    // leader done 兜底误标「已中断」。
+    // Wave #12 (8bd42a44): error 哨兵终态帧携带精简 error 字段——UI 链卡标「失败」并展示原因。
     expect(chainEvents).toContainEqual({
       type: 'chain-node-done',
-      data: { nodeId: '__chain_run__', status: 'error' },
+      data: { nodeId: '__chain_run__', status: 'error', error: 'dispatch infra boom' },
     });
   });
 

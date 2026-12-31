@@ -17,7 +17,7 @@ import { loadSkillsConfig } from '../src/runtime/config';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 const shell = path.join(root, 'apps/desktop/client/shell');
 const bundled = path.join(shell, 'resources/skills');
-const vendor = path.join(shell, 'main/research/vendor/search-boost');
+const vendor = path.join(root, 'packages/media-research/src/research/vendor/search-boost');
 const projects: string[] = [];
 // Independently fixed at the approved stable commit; the mutable provenance
 // manifest cannot certify itself. No task-local upstream checkout is required.

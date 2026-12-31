@@ -1,4 +1,8 @@
+import { mkdtempSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { rmBestEffort } from './rmBestEffort';
 import {
   CHAIN_RUN_SENTINEL_NODE_ID,
   type ChainStreamEvent,
@@ -370,14 +374,16 @@ describe('write_chapter catch sentinel abort vs error + inspect_plot scene_graph
   });
 
   it('chapterChainRuntime settles as aborted (not error) when beforeDagStart aborts, and forwards redacted error on genuine failure', async () => {
+    const abortDir = mkdtempSync(path.join(os.tmpdir(), 'closure-proj-abort-rt-'));
+    const errorDir = mkdtempSync(path.join(os.tmpdir(), 'closure-proj-error-rt-'));
     const parentAbort = createSession({
       agentName: 'leader',
-      projectPath: '/proj-abort-rt',
+      projectPath: abortDir,
       mode: 'execution',
     });
     const parentError = createSession({
       agentName: 'leader',
-      projectPath: '/proj-error-rt',
+      projectPath: errorDir,
       mode: 'execution',
     });
     const sealedStatuses: string[] = [];
@@ -412,6 +418,7 @@ describe('write_chapter catch sentinel abort vs error + inspect_plot scene_graph
         {
           persistChainSnapshot: vi.fn(),
           persistDurableChainCheckpoint: vi.fn(async () => {}),
+          releaseChapterSnapshotClaim: vi.fn(async () => {}),
           sealDurableChainRun: vi.fn(async (_sid: string, status: string) => {
             sealedStatuses.push(status);
           }),
@@ -422,7 +429,7 @@ describe('write_chapter catch sentinel abort vs error + inspect_plot scene_graph
     try {
       const abortEvents: ChainStreamEvent[] = [];
       const ac = new AbortController();
-      const abortSummary = await makeRuntime('/proj-abort-rt').methods.runChapterChain(
+      const abortSummary = await makeRuntime(abortDir).methods.runChapterChain(
         parentAbort.id,
         {},
         {
@@ -444,7 +451,7 @@ describe('write_chapter catch sentinel abort vs error + inspect_plot scene_graph
 
       const errorEvents: ChainStreamEvent[] = [];
       await expect(
-        makeRuntime('/proj-error-rt').methods.runChapterChain(
+        makeRuntime(errorDir).methods.runChapterChain(
           parentError.id,
           {},
           {
@@ -468,6 +475,8 @@ describe('write_chapter catch sentinel abort vs error + inspect_plot scene_graph
     } finally {
       evictSession(parentAbort.id);
       evictSession(parentError.id);
+      rmBestEffort(abortDir);
+      rmBestEffort(errorDir);
     }
   });
 

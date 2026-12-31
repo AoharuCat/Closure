@@ -586,6 +586,7 @@ agent:
     research_media_candidate: "Preparar técnica de medios"
     dispatch_story_planner: "Enviar planificador"
     dispatch_episode_planner: "Enviar plan. episodios"
+    dispatch_asset_architect: "Enviar arquitecto de activos"
     dispatch_researcher: "Enviar investigador"
     dispatch_style_analyzer: "Enviar analista estilo"
     dispatch_council_member: "Enviar miembro consejo"

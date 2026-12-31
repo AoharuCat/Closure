@@ -190,7 +190,8 @@ describe('write_chapter #107 no-chapter 自动建章（R1.1）', () => {
   }
 
   const STEM = '第01章';
-  const FULL_FILE = `---\norder: 0\n---\n\n# ${STEM}\n\n${DRAFT_TEXT}`;
+  // Wave #39 (f8b5eb95): planAutoCreateChapter uses episode.title for display heading while keeping stem idempotent.
+  const FULL_FILE = `---\norder: 0\n---\n\n# ${EPISODE_TITLE}\n\n${DRAFT_TEXT}`;
 
   // ── ① execution 授权落盘车道：经 landChapterCandidate 落盘并返回 workbench-chapter-landed ──
 

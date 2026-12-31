@@ -586,6 +586,7 @@ agent:
     research_media_candidate: "Medien-Handwerkskandidat vormerken"
     dispatch_story_planner: "Story-Planer entsenden"
     dispatch_episode_planner: "Episoden-Planer entsenden"
+    dispatch_asset_architect: "Asset-Architekt entsenden"
     dispatch_researcher: "Rechercheur entsenden"
     dispatch_style_analyzer: "Stil-Analysten entsenden"
     dispatch_council_member: "Ratsmitglied entsenden"

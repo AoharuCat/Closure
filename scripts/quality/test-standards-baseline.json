@@ -39,7 +39,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/agent/test/chain-e2e.test.ts",
-      "maxLines": 619
+      "maxLines": 617
     },
     {
       "rule": "max-test-file-lines",
@@ -124,7 +124,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/agent/test/exactRippleProducer.test.ts",
-      "maxLines": 916
+      "maxLines": 911
     },
     {
       "rule": "max-test-file-lines",
@@ -164,7 +164,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/agent/test/native-consumer-migration.test.ts",
-      "maxLines": 808
+      "maxLines": 806
     },
     {
       "rule": "max-test-file-lines",
@@ -209,7 +209,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/agent/test/runChapterChain.test.ts",
-      "maxLines": 2531
+      "maxLines": 2530
     },
     {
       "rule": "max-test-file-lines",
@@ -234,7 +234,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/agent/test/six-step-seed.integration.test.ts",
-      "maxLines": 747
+      "maxLines": 736
     },
     {
       "rule": "max-test-file-lines",
@@ -319,7 +319,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/agent/test/write-chapter-tool.test.ts",
-      "maxLines": 1425
+      "maxLines": 1424
     },
     {
       "rule": "max-test-file-lines",

@@ -428,7 +428,12 @@ describe('six-step-method 候选模式全链集成（9.3 W4 强制选择）', ()
         name: 'six-step-method',
         kind: 'methodology',
         produces: 'scene-design',
-        allowedTools: ['scene_graph_update', 'creative_brief_update'],
+        allowedTools: [
+          'scene_graph_update',
+          'creative_brief_update',
+          'dispatch_story_planner',
+          'dispatch_episode_planner',
+        ],
       },
     });
     expect(

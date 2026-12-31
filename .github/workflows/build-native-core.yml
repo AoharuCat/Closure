@@ -174,13 +174,14 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Setup pnpm
+        if: matrix.native_test == true
         uses: pnpm/action-setup@v4
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
-          cache: pnpm
+          cache: ${{ matrix.native_test && 'pnpm' || '' }}
 
       - name: Setup Rust toolchain
         uses: dtolnay/rust-toolchain@stable

@@ -298,6 +298,7 @@ describe('R25-2: resolveChapterChainResumeState acceptEscalateDraft fail-closed 
   const chapterOps = {
     loadChapterSnapshot: vi.fn(),
     claimChapterSnapshot: vi.fn(),
+    consumePrePersistedRunning: vi.fn(() => undefined),
     sealDurableChainRun: vi.fn(),
   };
   const makeResumeCtx = (snap: RunSnapshot) =>

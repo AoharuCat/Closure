@@ -586,6 +586,7 @@ agent:
     research_media_candidate: "Préparer un extrait d'art média"
     dispatch_story_planner: "Mandater le planificateur d'histoire"
     dispatch_episode_planner: "Mandater le planificateur d'épisodes"
+    dispatch_asset_architect: "Mandater l'architecte d'actifs"
     dispatch_researcher: "Mandater le chercheur"
     dispatch_style_analyzer: "Mandater l'analyste de style"
     dispatch_council_member: "Mandater un membre du conseil"

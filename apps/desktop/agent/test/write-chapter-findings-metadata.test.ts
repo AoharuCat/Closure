@@ -529,7 +529,15 @@ describe('write_chapter Story 3.7 findings metadata 透传', () => {
       '我已知晓冲突，直接按当前规划开写',
     ]);
     expect(runChapterChain).toHaveBeenCalledTimes(2);
-    expect(runChapterChain.mock.calls[1]?.[2]?.resume).toEqual({ fromSnapshot: true });
+    expect(runChapterChain.mock.calls[1]?.[2]?.resume).toMatchObject({
+      fromSnapshot: true,
+      planOverrideAck: {
+        planOverrideAcknowledged: true,
+        source: 'plan-escalation',
+        priorRunId: 'run-plan-pause-1',
+        episodeId: 'ep1',
+      },
+    });
     expect(qualify).toHaveBeenCalledTimes(2);
     expect(land).toHaveBeenCalledTimes(1);
     expect(result.metadata).toMatchObject({

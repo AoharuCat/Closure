@@ -71,6 +71,40 @@ test('build-native-core.yml enforces triggers, least privilege, safe env interpo
   assert.match(raw, /GLIBC_2\.31/);
   assert.match(raw, /inspectBinaryFormatAndArch/);
   assert.match(raw, /SHA256SUMS\.txt/);
+
+  // Cross-compile targets with native_test: false skip pnpm install, so Setup pnpm
+  // and Setup Node.js pnpm caching must be gated on matrix.native_test to avoid
+  // Post Setup Node.js failing with "Path Validation Error".
+  assert.match(raw, /native_test:\s*false/);
+  const buildMatrixSteps = wf.jobs['build-matrix'].steps;
+  const setupPnpm = buildMatrixSteps.find((s) => s.uses?.startsWith('pnpm/action-setup@'));
+  assert.ok(setupPnpm, 'build-matrix must include pnpm/action-setup');
+  assert.equal(
+    setupPnpm.if,
+    'matrix.native_test == true',
+    'Setup pnpm must be gated on matrix.native_test == true',
+  );
+  const setupNode = buildMatrixSteps.find((s) => s.uses?.startsWith('actions/setup-node@'));
+  assert.ok(setupNode, 'build-matrix must include actions/setup-node');
+  assert.notEqual(
+    setupNode.with?.cache,
+    'pnpm',
+    'Setup Node.js must not unconditionally set cache: pnpm while native_test: false targets exist',
+  );
+  assert.equal(
+    setupNode.with?.cache,
+    "${{ matrix.native_test && 'pnpm' || '' }}",
+    'Setup Node.js cache must be enabled only when matrix.native_test is true',
+  );
+  for (const step of buildMatrixSteps) {
+    if (typeof step.run === 'string' && /\bpnpm\b/.test(step.run)) {
+      assert.equal(
+        step.if,
+        'matrix.native_test == true',
+        `build-matrix step "${step.name}" invokes pnpm without if: matrix.native_test == true`,
+      );
+    }
+  }
 });
 
 test('calibrate-macos-runtimes.yml is manual read-only and never raw-interpolates inputs', () => {

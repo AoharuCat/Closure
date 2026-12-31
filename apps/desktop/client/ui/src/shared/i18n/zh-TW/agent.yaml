@@ -586,6 +586,7 @@ agent:
     research_media_candidate: "暫存媒體技法候選"
     dispatch_story_planner: "派出故事規劃師"
     dispatch_episode_planner: "派出集綱規劃師"
+    dispatch_asset_architect: "派出設定架構師"
     dispatch_researcher: "派出研究員"
     dispatch_style_analyzer: "派出風格分析師"
     dispatch_council_member: "派出議會成員"

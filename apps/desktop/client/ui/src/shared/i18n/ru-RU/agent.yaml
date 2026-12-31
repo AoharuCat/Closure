@@ -586,6 +586,7 @@ agent:
     research_media_candidate: "Кандидат медиа-приёма"
     dispatch_story_planner: "Вызов планировщика сюжета"
     dispatch_episode_planner: "Вызов планировщика серий"
+    dispatch_asset_architect: "Вызов архитектора сеттинга"
     dispatch_researcher: "Вызов исследователя"
     dispatch_style_analyzer: "Вызов аналитика стиля"
     dispatch_council_member: "Вызов члена совета"

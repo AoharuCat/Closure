@@ -37,7 +37,7 @@ function parseCandidateScenesKv(raw: string): {
   };
 
   for (const row of rows) {
-    if (row === 'scenes: []') {
+    if (row === 'scenes: []' || row === 'lines: []') {
       flushLine();
       section = 'none';
       continue;
@@ -45,11 +45,6 @@ function parseCandidateScenesKv(raw: string): {
     if (row === 'scenes:') {
       flushLine();
       section = 'scenes';
-      continue;
-    }
-    if (row === 'lines: []') {
-      flushLine();
-      section = 'none';
       continue;
     }
     if (row === 'lines:') {

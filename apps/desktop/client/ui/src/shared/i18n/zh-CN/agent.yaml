@@ -645,6 +645,7 @@ agent:
     # 派发 / 收尾 / 技能资源族
     dispatch_story_planner: "派出故事规划师"
     dispatch_episode_planner: "派出集纲规划师"
+    dispatch_asset_architect: "派出设定架构师"
     dispatch_researcher: "派出研究员"
     dispatch_style_analyzer: "派出风格分析师"
     dispatch_council_member: "派出议会成员"

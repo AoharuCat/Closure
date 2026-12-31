@@ -237,6 +237,9 @@ it.each([
       await user.click(within(child).getByRole('button', { name: '保留当前后端' }));
     else await user.keyboard('{Escape}');
     await waitFor(() => expect(child.isConnected).toBe(false));
+    // restoreInvokingFocus schedules focus restoration via jsdom's requestAnimationFrame,
+    // which uses the host realm's setTimeout outside vi.useFakeTimers in vmForks.
+    await waitFor(() => expect(local).toHaveFocus());
     await act(async () => {
       await vi.advanceTimersByTimeAsync(500);
     });
@@ -312,6 +315,18 @@ it('local-to-remote confirm restores invoking Remote after delayed public readba
     await pendingRead;
   });
   await waitFor(() => expect(remote).toBeEnabled());
+  // restoreInvokingFocus schedules focus restoration via jsdom's requestAnimationFrame,
+  // which uses the host realm's setTimeout outside vi.useFakeTimers in vmForks.
+  // Match test #1: wait for focus restoration first, then advance past Tabster's
+  // 500ms deferred hidden-update window and re-assert focus synchronously.
+  await waitFor(() => {
+    const trace = {
+      activeTag: document.activeElement?.tagName,
+      activeText: document.activeElement?.textContent?.slice(0, 100),
+      disabled: (remote as HTMLInputElement).disabled,
+    };
+    expect(remote, JSON.stringify(trace)).toHaveFocus();
+  });
   await act(async () => {
     await vi.advanceTimersByTimeAsync(500);
   });

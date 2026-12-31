@@ -120,8 +120,8 @@ const TOOL_META: Record<string, ToolPresentation> = {
   // 派发 / 收尾 / 技能资源族（agent 包 leader tools）：
   dispatch_story_planner: { icon: 'architecture', i18nKey: 'agent.tool.dispatch_story_planner' },
   dispatch_episode_planner: { icon: 'event_note', i18nKey: 'agent.tool.dispatch_episode_planner' },
+  dispatch_asset_architect: { icon: 'layers', i18nKey: 'agent.tool.dispatch_asset_architect' },
   dispatch_researcher: { icon: 'manage_search', i18nKey: 'agent.tool.dispatch_researcher' },
-  // 9.8 创作议会 W2/W3：议会成员派发件（leader 同条消息逐位调用 fan-out）。
   dispatch_council_member: { icon: 'groups', i18nKey: 'agent.tool.dispatch_council_member' },
   // 风格卡片 MVP（08-28）：派发族 + UI 请求工具。
   dispatch_style_analyzer: { icon: 'palette', i18nKey: 'agent.tool.dispatch_style_analyzer' },

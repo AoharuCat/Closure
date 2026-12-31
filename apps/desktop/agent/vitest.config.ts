@@ -1,5 +1,51 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 import { BaseSequencer, type TestSpecification } from 'vitest/node';
+
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+
+// Derive workspace path aliases from tsconfig.base.json so integration tests can import
+// sibling workspace sources without introducing circular package.json dependencies
+// (e.g. @closure/pi-runtime-host depends on @closure/desktop-agent).
+function loadWorkspaceAliases(): Array<{ find: string | RegExp; replacement: string }> {
+  const raw = readFileSync(path.join(REPO_ROOT, 'tsconfig.base.json'), 'utf8');
+  const parsed = JSON.parse(raw) as { compilerOptions?: { paths?: Record<string, string[]> } };
+  const paths = parsed.compilerOptions?.paths ?? {};
+  const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const escapeReplacement = (s: string) => s.replace(/\\/g, '/').replace(/\$/g, '$$$$');
+  return Object.entries(paths)
+    .filter(([, targets]) => Array.isArray(targets) && typeof targets[0] === 'string')
+    .sort(([a], [b]) => {
+      const aWild = a.endsWith('/*');
+      const bWild = b.endsWith('/*');
+      if (aWild !== bWild) return aWild ? 1 : -1;
+      return b.length - a.length;
+    })
+    .flatMap(([key, targets]) => {
+      const target = targets[0]!;
+      if (key.endsWith('/*')) {
+        if (!target.endsWith('/*')) return [];
+        const prefix = key.slice(0, -1);
+        const dir = escapeReplacement(path.resolve(REPO_ROOT, target.slice(0, -1)));
+        return [
+          {
+            find: new RegExp(`^${escapeRe(prefix)}(.+)$`),
+            replacement: `${dir}/$1`,
+          },
+        ];
+      }
+      return [
+        {
+          find: new RegExp(`^${escapeRe(key)}$`),
+          replacement: escapeReplacement(path.resolve(REPO_ROOT, target)),
+        },
+      ];
+    });
+}
+
+const WORKSPACE_ALIASES = loadWorkspaceAliases();
 
 // Pure in-memory unit suites (91 files):
 // zero fs/tmpdir writes, zero better-sqlite3/persistence/workflow/jieba/child_process.
@@ -263,6 +309,9 @@ const defaultMaxWorkers = isHeavyLane
         : undefined;
 
 export default defineConfig({
+  resolve: {
+    alias: WORKSPACE_ALIASES,
+  },
   test: {
     ...(defaultMaxWorkers !== undefined ? { maxWorkers: defaultMaxWorkers } : {}),
     testTimeout: isHeavyLane ? 300_000 : process.env.CI ? 60_000 : 30_000,

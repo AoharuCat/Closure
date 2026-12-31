@@ -4532,10 +4532,10 @@
       "file": "apps/desktop/agent/src/tool/batch-signals.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "606 lines (limit 500)",
-      "line": 606,
+      "sample": "603 lines (limit 500)",
+      "line": 603,
       "count": 1,
-      "maxLines": 606
+      "maxLines": 603
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/agent/src/tool/dispatch-style-analyzer.ts|<file-lines>|max-lines:500",
@@ -7997,10 +7997,10 @@
       "file": "packages/storage-engine/src/sync/fieldSyncBridge.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "530 lines (limit 500)",
-      "line": 530,
+      "sample": "528 lines (limit 500)",
+      "line": 528,
       "count": 1,
-      "maxLines": 530
+      "maxLines": 528
     },
     {
       "fingerprint": "no-new-file-over-500-lines|packages/storage-engine/src/sync/localProjectRepository.ts|<file-lines>|max-lines:500",

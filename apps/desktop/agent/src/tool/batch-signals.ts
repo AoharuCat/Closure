@@ -153,11 +153,8 @@ export function assembleSceneWeightSignals(
           .map((p) => p.title)
       : [];
 
-    // ── 情绪峰（全粒度 resolveEmotionPointsForTimeline 投影 + authorPulse 偏爱升格）──
-    const sceneEpIdx = sceneEpisodeId ? outlineById.get(sceneEpisodeId)?.index : undefined;
-    const emotionPoint =
-      resolvedEmotions.byNode.get(sceneId) ??
-      (typeof sceneEpIdx === 'number' ? resolvedEmotions.byChapter.get(sceneEpIdx) : undefined);
+    // ── 情绪峰（resolveEmotionPointsForTimeline 已按章/幕级回退填充 byNode，禁跨同章兄弟场拷入）──
+    const emotionPoint = resolvedEmotions.byNode.get(sceneId);
     const authorPulse = readAuthorPulseFromEmotionPoint(emotionPoint);
     const emotion = emotionPoint
       ? {

@@ -17,10 +17,10 @@ describe('ask_author — readContextChoices contract hygiene & plain-language er
     );
     expect(askAuthorTool.description).toContain('duplicate headlines');
     for (const phrase of [
-      '看全书大纲与伏笔（适合开书 / 跨卷统筹）',
-      '仅看前文已写正文（屏蔽后文防剧透）',
-      '仅看读者已读公开内容（排查剧透）',
-      '仅看角色「角色名」已知信息（防开天眼）',
+      'whole-book outline and foreshadowing (whole-book-author-plan + author)',
+      'prior written prose only (target-chapter + author)',
+      'reader-visible published content only (target-chapter + reader)',
+      'selected character knowledge only (target-chapter + character)',
       'when readContext is unbound, call ask_author with readContextChoices FIRST',
     ]) {
       expect(askAuthorTool.description).toContain(phrase);
