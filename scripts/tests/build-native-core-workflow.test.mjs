@@ -36,12 +36,37 @@ test('build-native-core.yml enforces triggers, least privilege, safe env interpo
   assert.ok(wf.on.workflow_call);
   assert.ok(wf.on.workflow_dispatch);
   assert.ok(wf.on.push);
+  assert.ok(
+    wf.on.push.branches?.includes('**'),
+    "build-native-core.yml on.push must restrict branches to ['**'] so tag pushes do not duplicate release.yml",
+  );
   assert.ok(wf.on.pull_request);
   assert.deepEqual(wf.permissions, { contents: 'read' });
-  assert.deepEqual(wf.jobs['publish-native-prebuilds'].permissions, { contents: 'write' });
-  assert.equal(wf.jobs['resolve-matrix'].permissions, undefined);
-  assert.equal(wf.jobs['build-matrix'].permissions, undefined);
-  assert.equal(wf.jobs['assemble-checksums'].permissions, undefined);
+  assert.equal(wf.on.workflow_dispatch.inputs.publish_release, undefined);
+  assert.equal(wf.jobs['publish-native-prebuilds'], undefined);
+  for (const [jobName, job] of Object.entries(wf.jobs)) {
+    assert.equal(
+      job.permissions,
+      undefined,
+      `build-native-core.yml job "${jobName}" must inherit read-only top-level permissions`,
+    );
+  }
+  const callOutputs = Object.entries(wf.on.workflow_call.outputs ?? {});
+  assert.ok(callOutputs.length > 0, 'workflow_call must expose outputs');
+  for (const [outName, outDef] of callOutputs) {
+    const match = /^\$\{\{\s*jobs\.([a-zA-Z0-9_-]+)\.outputs\.([a-zA-Z0-9_-]+)\s*\}\}$/.exec(
+      String(outDef?.value ?? ''),
+    );
+    assert.ok(
+      match,
+      `workflow_call output "${outName}" must reference jobs.<id>.outputs.<name>, got: ${outDef?.value}`,
+    );
+    const [, jobId, jobOutKey] = match;
+    assert.ok(
+      wf.jobs[jobId]?.outputs?.[jobOutKey] !== undefined,
+      `workflow_call output "${outName}" references missing ${jobId}.outputs.${jobOutKey}`,
+    );
+  }
 
   for (const [jobName, job] of Object.entries(wf.jobs)) {
     for (const step of job.steps ?? []) {
@@ -77,6 +102,34 @@ test('build-native-core.yml enforces triggers, least privilege, safe env interpo
   // Post Setup Node.js failing with "Path Validation Error".
   assert.match(raw, /native_test:\s*false/);
   const buildMatrixSteps = wf.jobs['build-matrix'].steps;
+  const idxMsvc = buildMatrixSteps.findIndex((s) => s.uses === 'ilammy/msvc-dev-cmd@v1');
+  const idxCompile = buildMatrixSteps.findIndex((s) => s.name === 'Compile Rust cdylib to .node');
+  assert.ok(idxMsvc >= 0, 'build-matrix must include ilammy/msvc-dev-cmd@v1');
+  assert.ok(idxCompile > idxMsvc, 'ilammy/msvc-dev-cmd@v1 must run before Compile Rust cdylib');
+  assert.equal(buildMatrixSteps[idxMsvc].if, "matrix.triple == 'win32-arm64-msvc'");
+  assert.equal(buildMatrixSteps[idxMsvc].with?.arch, 'amd64_arm64');
+  const compileStep = buildMatrixSteps[idxCompile];
+  assert.ok(compileStep?.run, 'build-matrix must include Compile Rust cdylib to .node step');
+  assert.match(compileStep.run, /"win32-arm64-msvc"/);
+  assert.match(compileStep.run, /Hostx64\\\\arm64/);
+  assert.match(compileStep.run, /cygpath -u "\$\{MSVC_ARM64_DIR\}"/);
+  assert.match(
+    compileStep.run,
+    /CARGO_TARGET_AARCH64_PC_WINDOWS_MSVC_LINKER="\$\{MSVC_ARM64_DIR\}\\\\link\.exe"/,
+  );
+  assert.match(compileStep.run, /command -v link/);
+  assert.match(compileStep.run, /\/usr\/bin\/\*/);
+
+  const glibcStep = buildMatrixSteps.find((s) =>
+    /Verify Linux GLIBC symbol ceiling/.test(s.name ?? ''),
+  );
+  assert.ok(glibcStep?.run, 'build-matrix must include Linux GLIBC symbol ceiling check');
+  assert.match(glibcStep.run, /readelf -W --dyn-syms/);
+  assert.match(glibcStep.run, /GLIBC_\[0-9\]\+\(\\\.\[0-9\]\+\)\+/);
+  assert.match(glibcStep.run, /LC_ALL=C sort -Vu/);
+  assert.match(glibcStep.run, /LC_ALL=C sort -V/);
+  assert.match(glibcStep.run, /test -n "\$\{MAX_GLIBC\}"/);
+  assert.doesNotMatch(glibcStep.run, /objdump -T/);
   const setupPnpm = buildMatrixSteps.find((s) => s.uses?.startsWith('pnpm/action-setup@'));
   assert.ok(setupPnpm, 'build-matrix must include pnpm/action-setup');
   assert.equal(
