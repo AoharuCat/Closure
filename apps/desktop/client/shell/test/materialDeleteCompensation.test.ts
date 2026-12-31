@@ -415,7 +415,7 @@ describe.skipIf(!sqliteUsable)('材料删除补偿（task2 S7/ACS6——material
       expect(existsSync(derivedAbs())).toBe(true); // 经 junction 仍可见 = 字节仍在且受保护
       expect(getMaterialRow(materialId)?.status).toBe('delete-pending');
     } finally {
-      rmSync(materialsDir, { force: true, recursive: true }); // junction = 链接本身（rm 不穿透真目录）
+      rmBestEffort(materialsDir); // 非跟随摘除 junction，防止 Electron 45 穿透真目录
       renameSync(realMaterials, materialsDir);
     }
   });

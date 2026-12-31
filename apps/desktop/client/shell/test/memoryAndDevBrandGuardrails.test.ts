@@ -7,7 +7,6 @@ import {
   mkdtempSync,
   readFileSync,
   realpathSync,
-  rmSync,
   statSync,
   utimesSync,
   writeFileSync,
@@ -44,6 +43,7 @@ import { createLocalResources } from '@closure/shell-core/core/localResources';
 import { EmbeddingSettings } from '../main/model/embeddingSettings';
 import { RerankerResources } from '../main/model/rerankerResources';
 import type { LocalRerankSession } from '@closure/shell-core/model/localReranker/types';
+import { rmBestEffort } from './rmBestEffort';
 
 const tempDirs: string[] = [];
 const makeTempDir = (prefix: string) => {
@@ -64,11 +64,7 @@ afterEach(() => {
   stopMainMemoryTrimMaintenance();
   closeAllDbs();
   while (tempDirs.length > 0) {
-    try {
-      rmSync(tempDirs.pop()!, { recursive: true, force: true });
-    } catch {
-      // Ignore transient Windows file lock during teardown.
-    }
+    rmBestEffort(tempDirs.pop()!);
   }
 });
 
@@ -246,6 +242,12 @@ describe('Wave 3C: Memory Slimming & Dev Branding Guardrails', () => {
         outDir: path.dirname(srcElectron),
       }),
     ).toThrow(/outDir must not equal electronDistDir/);
+    const srcDefaultAppAsar = path.join(path.dirname(srcElectron), 'resources', 'default_app.asar');
+    const hadDefaultAppAsar = existsSync(srcDefaultAppAsar);
+    rmBestEffort(outDir);
+    if (hadDefaultAppAsar) {
+      expect(existsSync(srcDefaultAppAsar)).toBe(true);
+    }
   });
 
   it('replaces same-size ZIP-epoch v8_context_snapshot.bin and prunes stale files when upgrading Electron dist', async () => {

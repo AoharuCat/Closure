@@ -16,7 +16,7 @@
 // （主/worker isolate heap 上限均 4192MB，非 heap 限制）——任务内既定
 // maxWorkers=2 边界固化为默认（SHELL_TEST_MAX_WORKERS 可覆盖，供定向诊断）。
 import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -28,6 +28,16 @@ const requireFromShell = createRequire(path.join(shellRoot, 'package.json'));
 // sanctioned 惰性解析：require('electron') 命中包 index.js getElectronPath()——
 // dist 缺失时按其自身 install.js 下载（ELECTRON_OVERRIDE_DIST_PATH/镜像照旧生效）。
 const electronExe = requireFromShell('electron');
+const defaultAppAsar =
+  process.platform === 'darwin'
+    ? path.resolve(path.dirname(electronExe), '../Resources/default_app.asar')
+    : path.join(path.dirname(electronExe), 'resources', 'default_app.asar');
+if (!existsSync(defaultAppAsar)) {
+  console.error(
+    `[test-electron] incomplete Electron distribution: missing ${defaultAppAsar} (reinstall Electron before running shell tests)`,
+  );
+  process.exit(1);
+}
 const vitestCli = path.join(
   path.dirname(requireFromShell.resolve('vitest/package.json')),
   'vitest.mjs',

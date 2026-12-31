@@ -124,7 +124,6 @@ vi.mock('electron', () => {
         env.TMP = tmpDir;
         const outPath = path.join(root, `decoder-out-${proven.size}.json`);
         const tracePath = path.join(root, `decoder-trace-${proven.size}.log`);
-        const chromeLogPath = path.join(root, `decoder-chrome-${proven.size}.log`);
         env.CLOSURE_NATIVE_DECODE_PROFILE = profileDir;
         env.CLOSURE_NATIVE_DECODE_BYTES = bytes.toString('base64');
         env.CLOSURE_NATIVE_DECODE_OUT = outPath;
@@ -132,14 +131,7 @@ vi.mock('electron', () => {
         const platformArgs =
           process.platform === 'linux'
             ? ['--no-sandbox', '--disable-gpu', `--user-data-dir=${profileDir}`]
-            : process.platform === 'win32' && process.env.CI
-              ? [
-                  `--user-data-dir=${profileDir}`,
-                  '--enable-logging',
-                  `--log-file=${chromeLogPath}`,
-                  '--v=1',
-                ]
-              : [`--user-data-dir=${profileDir}`];
+            : [`--user-data-dir=${profileDir}`];
         const decoded = spawnSync(
           process.execPath,
           [
@@ -161,30 +153,14 @@ vi.mock('electron', () => {
           const trace = existsSync(tracePath)
             ? readFileSync(tracePath, 'utf8').trim().replace(/\r?\n/g, ',')
             : 'none';
-          const chromeLog = existsSync(chromeLogPath)
-            ? readFileSync(chromeLogPath, 'utf8').slice(-2000).trim()
-            : '';
-          const defaultAsar = path.join(
-            path.dirname(process.execPath),
-            'resources',
-            'default_app.asar',
-          );
+          const defaultAsar =
+            process.platform === 'darwin'
+              ? path.resolve(path.dirname(process.execPath), '../Resources/default_app.asar')
+              : path.join(path.dirname(process.execPath), 'resources', 'default_app.asar');
           const asarInfo = existsSync(defaultAsar)
             ? `size=${statSync(defaultAsar).size}`
             : 'missing';
-          const verProbe =
-            process.platform === 'win32' && process.env.CI
-              ? spawnSync(process.execPath, ['--version'], {
-                  env,
-                  encoding: 'utf8',
-                  windowsHide: true,
-                  timeout: 10_000,
-                })
-              : undefined;
-          const probeInfo = verProbe
-            ? `:verProbe=status:${String(verProbe.status)}:out:${JSON.stringify(verProbe.stdout?.trim() ?? '')}:err:${JSON.stringify(verProbe.stderr?.trim() ?? '')}`
-            : '';
-          const msg = `actual-electron-decoder:status=${String(decoded.status)}:signal=${String(decoded.signal)}:trace=${trace}:asar=${asarInfo}:realWinProfile=${String(useRealWinProfile)}${probeInfo}:stderr=${decoded.stderr}:stdout=${decoded.stdout}${chromeLog ? `:chromeLog=${chromeLog}` : ''}`;
+          const msg = `actual-electron-decoder:status=${String(decoded.status)}:signal=${String(decoded.signal)}:trace=${trace}:asar=${asarInfo}:stderr=${decoded.stderr}:stdout=${decoded.stdout}`;
           console.error('[nativeEnhancedMedia]', msg);
           throw new Error(msg);
         }

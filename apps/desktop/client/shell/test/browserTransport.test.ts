@@ -1,7 +1,7 @@
 import { it, expect, vi } from 'vitest';
 import { build } from 'esbuild';
 import { createRequire } from 'node:module';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { existsSync, realpathSync, statSync } from 'node:fs';
 import { mkdtemp, readFile, writeFile, mkdir } from 'node:fs/promises';
 import os from 'node:os';
@@ -110,18 +110,10 @@ it('qualifies real Electron research Session single-hop redirects, cookies, bina
     executable: electron,
     events: [],
   };
-  const chromeLogPath = path.join(directory, 'electron-chrome.log');
   const platformArgs =
     process.platform === 'linux'
       ? ['--no-sandbox', '--disable-gpu', `--user-data-dir=${profileDir}`]
-      : process.platform === 'win32' && process.env.CI
-        ? [
-            `--user-data-dir=${profileDir}`,
-            '--enable-logging',
-            `--log-file=${chromeLogPath}`,
-            '--v=1',
-          ]
-        : [`--user-data-dir=${profileDir}`];
+      : [`--user-data-dir=${profileDir}`];
   let stdoutTail = '';
   let stderrTail = '';
   let executionError: unknown;
@@ -178,43 +170,20 @@ it('qualifies real Electron research Session single-hop redirects, cookies, bina
       });
     });
   } catch (error) {
-    let chromeLogTail = '';
     let traceTail = '';
-    try {
-      chromeLogTail = (await readFile(chromeLogPath, 'utf8')).slice(-2000).trim();
-    } catch {
-      // Chromium log file is only present on win32 CI diagnostics.
-    }
     try {
       traceTail = (await readFile(tracePath, 'utf8')).trim().replace(/\r?\n/g, ',');
     } catch {
       // Trace file is absent if child exited before JS entry.
     }
-    const defaultAsar = path.join(path.dirname(electron), 'resources', 'default_app.asar');
+    const defaultAsar =
+      process.platform === 'darwin'
+        ? path.resolve(path.dirname(electron), '../Resources/default_app.asar')
+        : path.join(path.dirname(electron), 'resources', 'default_app.asar');
     const asarInfo = existsSync(defaultAsar) ? `size=${statSync(defaultAsar).size}` : 'missing';
-    const verProbe =
-      process.platform === 'win32' && process.env.CI
-        ? spawnSync(electron, ['--version'], {
-            env,
-            encoding: 'utf8',
-            windowsHide: true,
-            timeout: 10_000,
-          })
-        : undefined;
-    const probeLine = verProbe
-      ? `verProbe=status:${String(verProbe.status)}:out:${JSON.stringify(verProbe.stdout?.trim() ?? '')}:err:${JSON.stringify(verProbe.stderr?.trim() ?? '')}`
-      : '';
-    const extra = [
-      `trace=${traceTail || 'none'} asar=${asarInfo} realWinProfile=${String(useRealWinProfile)}`,
-      probeLine,
-      chromeLogTail ? `[chrome.log]\n${chromeLogTail}` : '',
-    ]
-      .filter(Boolean)
-      .join('\n');
+    const extra = `trace=${traceTail || 'none'} asar=${asarInfo}`;
     executionError =
-      extra && error instanceof Error
-        ? new Error(`${error.message}\n${extra}`, { cause: error })
-        : error;
+      error instanceof Error ? new Error(`${error.message}\n${extra}`, { cause: error }) : error;
   }
   lifecycle.stdoutTail = stdoutTail;
   lifecycle.stderrTail = stderrTail;
