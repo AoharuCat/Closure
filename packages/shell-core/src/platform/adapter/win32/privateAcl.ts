@@ -30,7 +30,8 @@ export interface Win32PrivateAclExecResult {
   readonly timedOut?: boolean;
 }
 
-export const WIN32_PRIVATE_ACL_TIMEOUT_MS = 45_000;
+// Allows cold Windows PowerShell startup, dynamic P/Invoke emit, and Security module load under heavy load.
+export const WIN32_PRIVATE_ACL_TIMEOUT_MS = 90_000;
 const aclQuerySession = createWin32PowerShellQuerySession({ maxOutputBytes: 64 * 1024 });
 const MAX_CONCURRENT_PS_HELPERS = 2;
 let activeHelpers = 0;
