@@ -114,7 +114,7 @@ const WINDOWS_JOB_GUARDIAN_SCRIPT = [
   '              } else {',
   '                [Console]::Out.WriteLine("{`"attached`":true,`"pid`":$childPid,`"executablePath`":`"$escExe`",`"createTime`":`"$createStr`"}")',
   '                [Console]::Out.Flush()',
-  '                $waitRes = $k32::WaitForMultipleObjects([uint32]2, [IntPtr[]]@($parent, $child), $false, [uint32]0xFFFFFFFF)',
+  '                $waitRes = $k32::WaitForMultipleObjects([uint32]2, [IntPtr[]]@($parent, $child), $false, [uint32]::MaxValue)',
   '                if ($waitRes -eq [uint32]0) { [void]$k32::TerminateJobObject($job, [uint32]1) }',
   '                $code = 0',
   '              }',
