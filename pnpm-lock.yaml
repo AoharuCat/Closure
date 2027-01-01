@@ -375,8 +375,8 @@ importers:
         specifier: ^0.19.13
         version: 0.19.13
       dsh-video-storyboard:
-        specifier: 0.9.0
-        version: 0.9.0
+        specifier: 0.10.2
+        version: 0.10.2
       electron-updater:
         specifier: ^6.8.11
         version: 6.8.11(supports-color@7.2.0)
@@ -688,8 +688,8 @@ importers:
         specifier: ^0.19.13
         version: 0.19.13
       dsh-video-storyboard:
-        specifier: 0.9.0
-        version: 0.9.0
+        specifier: 0.10.2
+        version: 0.10.2
       jszip:
         specifier: ^3.10.2
         version: 3.10.2
@@ -4112,8 +4112,8 @@ packages:
     resolution: {integrity: sha512-uBq4egWHTcTt33a72vpSG0z3HnPuIl6NqYcTrKEg2azoEyl2hpW0zqlxysq2pK9HlDIHyHyakeYaYnSAwd8bow==}
     engines: {node: '>=12'}
 
-  dsh-video-storyboard@0.9.0:
-    resolution: {integrity: sha512-pwmhvdqOyHCV841rZCFauFerS9Sof6n8o+FdhjjsKG5U07+ShZGa1M8HsQn+IrhWJZaYZkqLD/ySv7Ad+vICHQ==}
+  dsh-video-storyboard@0.10.2:
+    resolution: {integrity: sha512-MxLCBFphUp8AL1SIIGzGHakawn0aIqYcrmXe9iiivI/dmW3B4+frAaUcnNv+UZ08wcjpLY7eUs70eS15g+egyg==}
     engines: {node: '>=20'}
     hasBin: true
     peerDependencies:
@@ -9845,7 +9845,7 @@ snapshots:
 
   dotenv@16.6.1: {}
 
-  dsh-video-storyboard@0.9.0: {}
+  dsh-video-storyboard@0.10.2: {}
 
   duck@0.1.12:
     dependencies:

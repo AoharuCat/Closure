@@ -26,6 +26,7 @@ vi.mock('@closure/shell-core/logger', () => ({
 
 vi.mock('@closure/storage-engine/db', () => ({
   openManagedSqliteDatabase: vi.fn(),
+  isDbOpen: () => false,
 }));
 
 import { _setAuthorProfilePathForTest } from '../main/ipc/toolHandlers/authorProfileHandlers';

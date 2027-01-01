@@ -8,7 +8,7 @@
 
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, lstatSync, readdirSync, unlinkSync } from 'node:fs';
+import { chmodSync, lstatSync, mkdirSync, readdirSync, realpathSync, unlinkSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
@@ -65,6 +65,75 @@ const DEFAULT_PROXY_TARGET_URL = 'https://api.openai.com';
 const POSIX_PS_LINE_RE =
   /^\s*(\d+)\s+(\d+)\s+([A-Za-z]{3}\s+[A-Za-z]{3}\s+\d+\s+\d{2}:\d{2}:\d{2}\s+\d{4})\s+(.*)$/;
 const BRIDGE_SOCK_RE = /^closure-[0-9a-f]{12}\.sock$/;
+/** macOS `sockaddr_un.sun_path` is 104 bytes including trailing NUL (103 usable bytes). */
+const DARWIN_UDS_MAX_PATH_BYTES = 103;
+const PROBE_SOCK_NAME = 'closure-000000000000.sock';
+
+function resolveDarwinUid(): number | undefined {
+  return typeof process.getuid === 'function' ? process.getuid() : undefined;
+}
+
+function fallbackDarwinSocketDir(uid: number | undefined): string {
+  return uid !== undefined ? `/tmp/cl-${uid}` : '/tmp/cl-darwin';
+}
+
+function needsDarwinFallbackDir(normalizedTmp: string): boolean {
+  return (
+    Buffer.byteLength(path.posix.join(normalizedTmp, PROBE_SOCK_NAME), 'utf8') >
+    DARWIN_UDS_MAX_PATH_BYTES
+  );
+}
+
+function canonicalizePosixDir(dirPath: string): string {
+  const normalized = dirPath.replace(/\\/g, '/');
+  try {
+    return realpathSync(normalized).replace(/\\/g, '/');
+  } catch {
+    return path.posix.normalize(normalized);
+  }
+}
+
+function verifyOwnedPrivateDir(dirPath: string, expectedUid: number | undefined): boolean {
+  try {
+    // sync-fs-allow: synchronous UDS directory verification required by HostFilesystemPort contract
+    const st = lstatSync(dirPath);
+    if (!st.isDirectory() || st.isSymbolicLink()) return false;
+    if (expectedUid !== undefined && st.uid !== expectedUid) return false;
+    if (process.platform !== 'win32' && (st.mode & 0o777) !== 0o700) {
+      // sync-fs-allow: synchronous UDS directory chmod 0o700 required by HostFilesystemPort contract
+      chmodSync(dirPath, 0o700);
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function ensureOwnedPrivateDir(dirPath: string, expectedUid: number | undefined): boolean {
+  try {
+    // sync-fs-allow: synchronous UDS directory creation required by HostFilesystemPort contract
+    mkdirSync(dirPath, { recursive: true, mode: 0o700 });
+  } catch {
+    return false;
+  }
+  return verifyOwnedPrivateDir(dirPath, expectedUid);
+}
+
+function expandActiveSocketKeys(active?: ReadonlySet<string>): Set<string> {
+  const keys = new Set<string>();
+  if (!active) return keys;
+  for (const entry of active) {
+    const normalized = path.posix.normalize(entry.replace(/\\/g, '/'));
+    keys.add(normalized);
+    keys.add(
+      path.posix.join(
+        canonicalizePosixDir(path.posix.dirname(normalized)),
+        path.posix.basename(normalized),
+      ),
+    );
+  }
+  return keys;
+}
 
 export interface DarwinPlatformAdapterDeps {
   readonly arch?: string;
@@ -262,14 +331,34 @@ export function createDarwinPlatformAdapter(
       isSystemRootSymlinkAlias: (probe, real) => isDarwinSystemRootSymlinkAlias(probe, real),
       buildBridgeSocketPath: (pipeId) => {
         const hex12 = createHash('sha256').update(pipeId, 'utf8').digest('hex').slice(0, 12);
-        return path.posix.join(tmpDir.replace(/\\/g, '/'), `closure-${hex12}.sock`);
+        const fileName = `closure-${hex12}.sock`;
+        const normalizedTmp = tmpDir.replace(/\\/g, '/');
+        if (!needsDarwinFallbackDir(normalizedTmp)) {
+          return path.posix.join(normalizedTmp, fileName);
+        }
+        const uid = resolveDarwinUid();
+        const fbDir = fallbackDarwinSocketDir(uid);
+        const fbPath = path.posix.join(fbDir, fileName);
+        if (Buffer.byteLength(fbPath, 'utf8') > DARWIN_UDS_MAX_PATH_BYTES) {
+          throw new Error(`darwin-uds-socket-path-too-long:${fbPath}`);
+        }
+        if (process.platform !== 'win32' && !ensureOwnedPrivateDir(fbDir, uid)) {
+          throw new Error(`darwin-uds-socket-dir-unsafe:${fbDir}`);
+        }
+        return fbPath;
       },
       secureSocketFile: (socketPath) => {
         if (!socketPath) return;
         try {
           // sync-fs-allow: synchronous socket chmod 0o600 required by HostFilesystemPort contract
           const st = lstatSync(socketPath);
-          if (!st.isSymbolicLink() && process.platform !== 'win32') {
+          const uid = resolveDarwinUid();
+          if (
+            !st.isSymbolicLink() &&
+            process.platform !== 'win32' &&
+            st.isSocket() &&
+            (uid === undefined || st.uid === uid)
+          ) {
             // sync-fs-allow: synchronous socket chmod 0o600 required by HostFilesystemPort contract
             chmodSync(socketPath, 0o600);
           }
@@ -279,12 +368,24 @@ export function createDarwinPlatformAdapter(
       },
       cleanupSocketFile: (socketPath) => {
         if (!socketPath) return false;
-        const base = path.posix.basename(socketPath.replace(/\\/g, '/'));
+        const normalized = socketPath.replace(/\\/g, '/');
+        const base = path.posix.basename(normalized);
         if (!BRIDGE_SOCK_RE.test(base)) return false;
+        const uid = resolveDarwinUid();
+        const dir = path.posix.dirname(normalized);
+        if (
+          process.platform !== 'win32' &&
+          canonicalizePosixDir(dir) === canonicalizePosixDir(fallbackDarwinSocketDir(uid)) &&
+          !verifyOwnedPrivateDir(dir, uid)
+        ) {
+          return false;
+        }
         try {
           // sync-fs-allow: synchronous socket cleanup required by HostFilesystemPort contract
           const st = lstatSync(socketPath);
           if (st.isSymbolicLink() || st.isDirectory()) return false;
+          if (process.platform !== 'win32' && !st.isSocket()) return false;
+          if (uid !== undefined && st.uid !== uid) return false;
           // sync-fs-allow: synchronous socket cleanup required by HostFilesystemPort contract
           unlinkSync(socketPath);
           return true;
@@ -294,25 +395,51 @@ export function createDarwinPlatformAdapter(
       },
       sweepStaleSockets: (active) => {
         const removed: string[] = [];
-        try {
-          // sync-fs-allow: synchronous stale socket sweep required by HostFilesystemPort contract
-          for (const name of readdirSync(tmpDir)) {
-            if (!BRIDGE_SOCK_RE.test(name)) continue;
-            const fullPath = path.posix.join(tmpDir.replace(/\\/g, '/'), name);
-            if (active?.has(fullPath)) continue;
-            try {
-              // sync-fs-allow: synchronous stale socket sweep required by HostFilesystemPort contract
-              const st = lstatSync(fullPath);
-              if (st.isSymbolicLink() || st.isDirectory()) continue;
-              // sync-fs-allow: synchronous stale socket sweep required by HostFilesystemPort contract
-              unlinkSync(fullPath);
-              removed.push(fullPath);
-            } catch {
-              // Ignore raced removals.
-            }
+        const uid = resolveDarwinUid();
+        const normalizedTmp = tmpDir.replace(/\\/g, '/');
+        const fbDir = fallbackDarwinSocketDir(uid);
+        const candidates = needsDarwinFallbackDir(normalizedTmp)
+          ? [normalizedTmp, fbDir]
+          : [normalizedTmp];
+        const seenCanonDirs = new Set<string>();
+        const activeKeys = expandActiveSocketKeys(active);
+        const canonFbDir = canonicalizePosixDir(fbDir);
+        for (const dir of candidates) {
+          const canonDir = canonicalizePosixDir(dir);
+          if (seenCanonDirs.has(canonDir)) continue;
+          seenCanonDirs.add(canonDir);
+          if (
+            process.platform !== 'win32' &&
+            canonDir === canonFbDir &&
+            !verifyOwnedPrivateDir(dir, uid)
+          ) {
+            continue;
           }
-        } catch {
-          // tmpDir unreadable.
+          try {
+            // sync-fs-allow: synchronous stale socket sweep required by HostFilesystemPort contract
+            for (const name of readdirSync(dir)) {
+              if (!BRIDGE_SOCK_RE.test(name)) continue;
+              const fullPath = path.posix.join(dir, name);
+              const canonPath = path.posix.join(canonDir, name);
+              if (activeKeys.has(path.posix.normalize(fullPath)) || activeKeys.has(canonPath)) {
+                continue;
+              }
+              try {
+                // sync-fs-allow: synchronous stale socket sweep required by HostFilesystemPort contract
+                const st = lstatSync(fullPath);
+                if (st.isSymbolicLink() || st.isDirectory()) continue;
+                if (process.platform !== 'win32' && !st.isSocket()) continue;
+                if (uid !== undefined && st.uid !== uid) continue;
+                // sync-fs-allow: synchronous stale socket sweep required by HostFilesystemPort contract
+                unlinkSync(fullPath);
+                removed.push(fullPath);
+              } catch {
+                // catch-allow: concurrent stale socket removal race is benign during sweep
+              }
+            }
+          } catch {
+            // catch-allow: missing or unreadable temp directory yields no stale sockets to sweep
+          }
         }
         return removed;
       },

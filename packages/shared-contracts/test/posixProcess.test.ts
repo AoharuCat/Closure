@@ -356,7 +356,7 @@ describe('posixProcess platform primitives (mocked darwin/linux/win32)', () => {
       });
 
       expect(execFileFn).toHaveBeenCalledWith(
-        'taskkill',
+        expect.stringMatching(/[\\/]System32[\\/]taskkill\.exe$/i),
         ['/pid', '9201', '/T', '/F'],
         { windowsHide: true, timeout: DEFAULT_WINDOWS_TASKKILL_TIMEOUT_MS },
         expect.any(Function),
@@ -375,7 +375,7 @@ describe('posixProcess platform primitives (mocked darwin/linux/win32)', () => {
 
       await expect(runDefaultTaskkill(4321, { execFileFn })).resolves.toBeUndefined();
       expect(execFileFn).toHaveBeenCalledExactlyOnceWith(
-        'taskkill',
+        expect.stringMatching(/[\\/]System32[\\/]taskkill\.exe$/i),
         ['/pid', '4321', '/T', '/F'],
         { windowsHide: true, timeout: 3000 },
         expect.any(Function),

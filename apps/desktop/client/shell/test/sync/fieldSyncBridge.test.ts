@@ -207,8 +207,9 @@ describe('fieldSyncBridge', () => {
     expect(staleFields).toContain('promise_registry');
   });
 
-  it('编辑只有 project.json 的项目时自愈创建 project.yaml（回归：Project not found）', () => {
-    // 复现 bug：新建项目只写了 project.json，从无 project.yaml。
+  it('缺少 project.yaml 且仅含旧 project.json 时不再从 project.json 回填 meta，直接以目录名创建 project.yaml', () => {
+    // Legacy project.json meta hydration (LEGACY_META_FILE / readLegacyMeta / bootstrapProjectFromMeta)
+    // has been retired in favor of project.yaml + v2 canon/ shards.
     mkdirSync(TEST_PROJECT_DIR, { recursive: true });
     writeFileSync(
       path.join(TEST_PROJECT_DIR, 'project.json'),
@@ -228,7 +229,6 @@ describe('fieldSyncBridge', () => {
     );
     expect(existsSync(path.join(TEST_PROJECT_DIR, 'project.yaml'))).toBe(false);
 
-    // 旧逻辑会抛 "Project not found"；现在应自愈。
     const { syncEvent, staleFields } = onFieldEdited(TEST_PROJECT_DIR, 'outline', {
       central_conflict: '冲突',
       major_turning_points: [],
@@ -240,18 +240,10 @@ describe('fieldSyncBridge', () => {
     expect(syncEvent.toVersion).toBe(1);
     expect(staleFields).toContain('episode_outlines');
 
-    // project.yaml 被创建，且 name/type + 全部概览 meta 字段都取自 project.json
-    // （不只是 name/type——否则概览页填的元信息会漂移丢失）。
+    // project.yaml is created cleanly from the directory basename without hydrating retired project.json.
     const loaded = loadProject(TEST_PROJECT_DIR);
     expect(loaded).not.toBeNull();
-    expect(loaded!.meta.name).toBe('我的小说');
-    expect(loaded!.meta.type).toBe('script');
-    expect(loaded!.meta.logline).toBe('一句话梗概');
-    expect(loaded!.meta.synopsis).toBe('完整故事梗概');
-    expect(loaded!.meta.genre).toBe('悬疑');
-    expect(loaded!.meta.theme).toBe('救赎');
-    expect(loaded!.meta.writing_style).toBe('冷硬');
-    expect(loaded!.meta.tone).toBe('黑暗');
+    expect(loaded!.meta.name).toBe(path.basename(TEST_PROJECT_DIR));
     expect(loaded!.outline_v2).toBeDefined();
   });
 
@@ -449,7 +441,7 @@ describe('fieldSyncBridge', () => {
     }
   });
 
-  it('已有空 yaml 拒绝编辑，真正首次编辑的旧 meta 项目仍可创建', () => {
+  it('已有空 yaml 拒绝编辑，真正首次编辑不再依赖旧 project.json 回填 meta', () => {
     mkdirSync(TEST_PROJECT_DIR, { recursive: true });
     const yamlPath = path.join(TEST_PROJECT_DIR, 'project.yaml');
     writeFileSync(yamlPath, '', 'utf8');
@@ -466,7 +458,7 @@ describe('fieldSyncBridge', () => {
       'utf8',
     );
     onFieldEdited(fresh, 'promise_registry', { promises: [], beats: [], version: 0 });
-    expect(loadProject(fresh)?.meta.name).toBe('新作品');
+    expect(loadProject(fresh)?.meta.name).toBe('fresh');
   });
 
   it('正式升级后普通编辑与批补保存两次仍保全八类身份、作者档案和未知原值', () => {

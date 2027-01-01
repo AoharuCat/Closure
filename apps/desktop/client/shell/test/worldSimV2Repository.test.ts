@@ -1146,19 +1146,19 @@ describe('Wave 9A Batch 9A.2: SQLite 独立暗流表 × 三轨并读 × 双层�
   });
 
   it('channelRegistry/preload 挂载 worldSimV2、characterGraph.getDualTrackSnapshot 与 deepInquiry.adoptSandboxToUndercurrent（全固定字符串通道，零动态 import）', () => {
-    const registrySource = readFileSync(
-      path.resolve(
-        process.cwd(),
-        '../../../../packages/shared-contracts/src/ipc/channelRegistry.ts',
-      ),
-      'utf-8',
-    );
-    for (const channel of Object.values(WORLD_SIM_V2_IPC_CHANNELS)) {
-      expect(registrySource).toContain(channel);
-    }
-    expect(registrySource).toContain("topLevelKey: 'worldSimV2'");
-    expect(registrySource).toContain("preloadPath: 'characterGraph.getDualTrackSnapshot'");
-    expect(registrySource).toContain("preloadPath: 'deepInquiry.adoptSandboxToUndercurrent'");
+    const read = (rel: string) => readFileSync(path.resolve(process.cwd(), rel), 'utf-8');
+    const ipcRoot = '../../../../packages/shared-contracts/src/ipc';
+    const manifestSource =
+      read(`${ipcRoot}/manifests/chapterAndWorldSim.manifest.ts`) +
+      '\n' +
+      read(`${ipcRoot}/manifests/atlasAndCharacterGraph.manifest.ts`);
+    const registrySource = read(`${ipcRoot}/channelRegistry.ts`);
+    for (const channel of Object.values(WORLD_SIM_V2_IPC_CHANNELS))
+      expect(manifestSource).toContain(channel);
+    expect(manifestSource).toContain("topLevelKey: 'worldSimV2'");
+    expect(manifestSource).toContain("preloadPath: 'characterGraph.getDualTrackSnapshot'");
+    expect(manifestSource).toContain("preloadPath: 'deepInquiry.adoptSandboxToUndercurrent'");
+    expect(registrySource).toContain('chapterAndWorldSim');
 
     // 静态防线：worldSimV2Repository.ts 与 worldSimV2Ipc.ts 零动态 await import(...) 防 Rolldown panic
     const repoSource = readFileSync(

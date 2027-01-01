@@ -12,26 +12,29 @@ vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => mockModelConfig,
 }));
 
-vi.mock('../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: (ref: ModelRef, config?: ModelConfig) => {
-    const cfg = config ?? mockModelConfig;
-    const key = cfg.keys.find((k) => k.id === ref.keyId) ?? cfg.keys[0]!;
-    const model = key.models.find((m) => m.id === ref.modelId) ?? key.models[0]!;
-    return {
-      keyId: key.id,
-      modelId: model.id,
-      protocol: key.protocol,
-      baseUrl: key.baseUrl,
-      apiKey: key.apiKey,
-      name: key.name,
-      vision: false,
-    };
-  },
-  handleGenerateText: vi.fn(),
-  handleGenerateTextStream: vi.fn(),
-  isEnhancedSafetyRefusalSignal: () => false,
-  resolveEnhancedSafetyFallbackModelRef: vi.fn(),
-}));
+vi.mock('../main/ipc/modelGatewayIpc', async (importOriginal) => {
+  const { mirrorModelMock } = await import('./piDurable/fixtures/mockModelPort');
+  return mirrorModelMock(importOriginal, () => ({
+    resolveModel: (ref: ModelRef, config?: ModelConfig) => {
+      const cfg = config ?? mockModelConfig;
+      const key = cfg.keys.find((k) => k.id === ref.keyId) ?? cfg.keys[0]!;
+      const model = key.models.find((m) => m.id === ref.modelId) ?? key.models[0]!;
+      return {
+        keyId: key.id,
+        modelId: model.id,
+        protocol: key.protocol,
+        baseUrl: key.baseUrl,
+        apiKey: key.apiKey,
+        name: key.name,
+        vision: false,
+      };
+    },
+    handleGenerateText: vi.fn(),
+    handleGenerateTextStream: vi.fn(),
+    isEnhancedSafetyRefusalSignal: () => false,
+    resolveEnhancedSafetyFallbackModelRef: vi.fn(),
+  }));
+});
 
 import { CircuitOpenError } from '@closure/model-protocols';
 import {

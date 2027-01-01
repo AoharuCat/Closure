@@ -78,7 +78,7 @@ it('roundtrips the explicit image format through actual config save and disk rea
   expect(parseFlatYaml(readFileSync(file, 'utf8'))['models.0.imageApi']).toBe('novelai');
   expect(readFileSync(file, 'utf8')).not.toContain(credential);
   expect(readModelConfigFromDisk().keys[0].models[0].imageApi).toBe('novelai');
-  const publicView = load(ev);
+  const publicView = await load(ev);
   expect(JSON.stringify(publicView)).not.toContain(credential);
   await save(ev, publicView);
   expect(readModelConfigFromDisk().keys[0].apiKey).toBe(credential);

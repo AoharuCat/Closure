@@ -29,10 +29,9 @@ vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   })),
 }));
 
-vi.mock('../main/ipc/modelGatewayIpc', () => {
-  class ModelResolutionError extends Error {}
-  return {
-    ModelResolutionError,
+vi.mock('../main/ipc/modelGatewayIpc', async (importOriginal) => {
+  const { mirrorModelMock } = await import('./piDurable/fixtures/mockModelPort');
+  return mirrorModelMock(importOriginal, () => ({
     handleGenerateText: (...args: unknown[]) => handleGenerateTextMock(...args),
     handleGenerateTextStream: vi.fn(),
     isEnhancedSafetyRefusalSignal: () => false,
@@ -45,8 +44,9 @@ vi.mock('../main/ipc/modelGatewayIpc', () => {
       apiKey: 'sk-test',
       baseUrl: 'https://api.example.test',
     })),
-  };
+  }));
 });
+import '../main/ipc/modelGatewayIpc';
 
 vi.mock('../main/sync', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../main/sync')>();

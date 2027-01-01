@@ -23,7 +23,10 @@ import {
   type VectorBinding,
   type VectorPayload,
 } from '@closure/storage-engine/db/vectorStore';
-import { createRecipe, describeEmbeddingRecipe } from '@closure/pi-runtime-host/model/localEmbedding/recipe';
+import {
+  createRecipe,
+  describeEmbeddingRecipe,
+} from '@closure/pi-runtime-host/model/localEmbedding/recipe';
 import { createLocalResources } from '@closure/shell-core/core/localResources';
 import { rebuildRegisteredVectorSources, vectorRebuildDiagnostics } from '../main/db/vectorRebuild';
 import { reconcileEmbeddingIndexOnStartup } from '../main/db/embeddingIndexReconcile';
@@ -377,7 +380,6 @@ afterEach(async () => {
     }
   }
 });
-
 it(cases[0]!, async () => {
   const before = await snapshot();
   await incremental();
@@ -389,7 +391,6 @@ it(cases[0]!, async () => {
   expect(after).toEqual(before);
   expect(calls).toHaveLength(2);
 });
-
 async function expectForced(work: () => Promise<unknown>) {
   const before = await snapshot();
   await work();
@@ -503,7 +504,6 @@ it(cases[6]!, async () => {
   for (const kind of ['body', 'identity'])
     expect(bytesByKind(after)[kind]).not.toBe(bytesByKind(before)[kind]);
 });
-
 it(cases[7]!, async () => {
   const before = await snapshot();
   const body = before.native.find((row) => row.payload.vectorKind === 'body')!;
@@ -523,7 +523,6 @@ it(cases[7]!, async () => {
   }
   expect(calls).toHaveLength(2);
 });
-
 function relocateBundled() {
   const oldFile = file,
     oldResources = process.resourcesPath;
@@ -542,7 +541,6 @@ function relocateBundled() {
   rmdirSync(oldResources);
   expect(existsSync(oldResources)).toBe(false);
 }
-
 it(cases[8]!, async () => {
   const before = await snapshot();
   expect(before.entry).toMatchObject({ source_kind: 'bundled' });
@@ -557,7 +555,6 @@ it(cases[8]!, async () => {
   expect(after).toEqual(before);
   expect(calls).toHaveLength(2);
 });
-
 it(cases[9]!, async () => {
   const before = await snapshot();
   relocateBundled();
@@ -580,7 +577,6 @@ it(cases[9]!, async () => {
     expect(bytesByKind(after)[kind]).not.toBe(bytesByKind(before)[kind]);
   expect(calls).toHaveLength(4);
 });
-
 it(cases[10]!, async () => {
   relocateBundled();
   unlinkSync(file);
@@ -596,7 +592,6 @@ it(cases[10]!, async () => {
   expect(vectorRebuildDiagnostics()!.gaps).toEqual(materialGap);
   expect(calls).toHaveLength(2);
 });
-
 it(cases[11]!, async () => {
   const before = await snapshot();
   relocateBundled();
@@ -649,6 +644,9 @@ it('real chapter chunk abort rejects qualification with the exact reason and clo
   sourceIo.openedTargets.length = 0;
   sourceIo.closedTargets.length = 0;
   let actualChapterReads = 0;
+  // Touch mtime inside the racy-write guard window so chapterBytesStatCache cannot skip the real FD read.
+  const now = new Date();
+  utimesSync(source.chapterFile, now, now);
   sourceIo.afterChapterRead = (target) => {
     if (path.resolve(target) === path.resolve(source.chapterFile) && ++actualChapterReads === 1)
       controller.abort(reason);

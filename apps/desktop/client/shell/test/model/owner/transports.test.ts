@@ -11,7 +11,10 @@ import {
 import { RuntimeBroker } from '@closure/pi-runtime-host/model/localEmbedding/owner/broker';
 import { ResidencyOwner } from '@closure/pi-runtime-host/model/localEmbedding/owner/lifecycle';
 import type { TransportEvent } from '@closure/pi-runtime-host/model/localEmbedding/owner/protocol';
-vi.mock('node:child_process', () => ({ fork: vi.fn() }));
+vi.mock('node:child_process', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:child_process')>();
+  return { ...actual, fork: vi.fn() };
+});
 function nodeFixture() {
   const child = Object.assign(new EventEmitter(), {
     connected: true,

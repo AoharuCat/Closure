@@ -42,7 +42,7 @@ vi.mock('@closure/shell-core/core/pathGuard', () => ({
   assertWritableSafePath: vi.fn(),
 }));
 // No database is used in this Git-only fixture; keep the shared teardown inside its mocked boundary.
-vi.mock('@closure/storage-engine/db', () => ({ closeDb: () => undefined }));
+vi.mock('@closure/storage-engine/db', () => ({ closeDb: () => undefined, isDbOpen: () => false }));
 vi.mock('@closure/shell-core/logger', () => ({ getLogger: () => ({ warn: vi.fn() }) }));
 vi.mock('@closure/shell-core/core/toolNotify', () => ({
   notifyUI: vi.fn(),

@@ -26,7 +26,9 @@ vi.mock('../main/runtime/cliBridge/antigravityAdapter', () => ({
   installAntigravityCliAdapter: () => {},
 }));
 vi.mock('@closure/pi-runtime-host/runtime/cliBridge/claudeCode/adapter', async (original) => ({
-  ...(await original<typeof import('@closure/pi-runtime-host/runtime/cliBridge/claudeCode/adapter')>()),
+  ...(await original<
+    typeof import('@closure/pi-runtime-host/runtime/cliBridge/claudeCode/adapter')
+  >()),
   installClaudeCodeCliAdapter: () => {},
 }));
 vi.mock('@closure/shell-core/logger', () => ({
@@ -41,7 +43,8 @@ vi.mock('../main/ipc/toolExecution', () => ({
 vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
 }));
-vi.mock('@closure/shell-core/config/configPathsAndSecrets', () => ({
+vi.mock('@closure/shell-core/config/configPathsAndSecrets', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@closure/shell-core/config/configPathsAndSecrets')>()),
   encrypt: () => {
     throw new Error('no real credentials');
   },

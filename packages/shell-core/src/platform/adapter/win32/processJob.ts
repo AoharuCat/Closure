@@ -21,6 +21,9 @@ import {
   getWindowsInspectProcessEncodedCommand,
   getWindowsJobGuardianEncodedCommand,
 } from './jobScripts';
+import { resolveWindowsPowerShellExecutable, runWin32PowerShellQuery } from './psQuerySession';
+
+export { resolveWindowsPowerShellExecutable };
 
 const DEFAULT_ATTACH_TIMEOUT_MS = 10_000;
 const DEFAULT_INSPECT_TIMEOUT_MS = 8_000;
@@ -53,23 +56,29 @@ export interface Win32ProcessDeps {
   readonly env?: NodeJS.ProcessEnv;
 }
 
-export function resolveWindowsPowerShellExecutable(env: NodeJS.ProcessEnv = process.env): string {
-  return path.win32.join(
-    env.SystemRoot ?? 'C:\\Windows',
-    'System32',
-    'WindowsPowerShell',
-    'v1.0',
-    'powershell.exe',
-  );
-}
+const BASE_WIN_ENV_ALLOWLIST = new Set([
+  'systemroot',
+  'windir',
+  'path',
+  'temp',
+  'tmp',
+  'comspec',
+  'pathext',
+  'psmodulepath',
+  'userprofile',
+  'localappdata',
+  'appdata',
+]);
 
 function baseWindowsEnv(
   baseEnv: NodeJS.ProcessEnv,
   extra: Record<string, string>,
 ): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
-  for (const key of ['SystemRoot', 'WINDIR', 'PATH', 'TEMP', 'TMP', 'COMSPEC', 'PATHEXT']) {
-    if (baseEnv[key] !== undefined) env[key] = baseEnv[key];
+  for (const [key, value] of Object.entries(baseEnv)) {
+    if (value !== undefined && BASE_WIN_ENV_ALLOWLIST.has(key.toLowerCase())) {
+      env[key] = value;
+    }
   }
   return { ...env, ...extra };
 }
@@ -120,23 +129,10 @@ export function defaultWin32ExecFile(
   });
 }
 
-export async function snapshotWindowsProcesses(
-  deps: Win32ProcessDeps = {},
-): Promise<readonly ProcessIdentity[]> {
-  const execFn = deps.execFileFn ?? defaultWin32ExecFile;
-  const env = deps.env ?? process.env;
-  const script = [
-    'Get-CimInstance Win32_Process |',
-    'Select-Object ProcessId, ParentProcessId, Name, CommandLine,',
-    "@{n='CreationIso';e={$_.CreationDate.ToString('o')}} |",
-    'ConvertTo-Json -Compress',
-  ].join(' ');
-  const { stdout } = await execFn(
-    resolveWindowsPowerShellExecutable(env),
-    ['-NoProfile', '-NonInteractive', '-Command', script],
-    { maxBuffer: 32 * 1024 * 1024, timeout: 60_000, windowsHide: true },
-  );
-  const parsed = JSON.parse(stdout.trim() || '[]') as unknown;
+function parseCimProcessRows(stdout: string): ProcessIdentity[] {
+  const trimmed = stdout.trim();
+  if (!trimmed) return [];
+  const parsed = JSON.parse(trimmed) as unknown;
   const list = Array.isArray(parsed) ? parsed : [parsed];
   return list.flatMap((entry): ProcessIdentity[] => {
     const e = entry as {
@@ -157,6 +153,53 @@ export async function snapshotWindowsProcesses(
       },
     ];
   });
+}
+
+export async function snapshotWindowsProcesses(
+  deps: Win32ProcessDeps = {},
+): Promise<readonly ProcessIdentity[]> {
+  const env = deps.env ?? process.env;
+  const script = [
+    'Get-CimInstance Win32_Process |',
+    'Select-Object ProcessId, ParentProcessId, Name, CommandLine,',
+    "@{n='CreationIso';e={if ($_.CreationDate) { $_.CreationDate.ToString('o') } else { '' }}} |",
+    'ConvertTo-Json -Compress',
+  ].join(' ');
+  const stdout = deps.execFileFn
+    ? (
+        await deps.execFileFn(
+          resolveWindowsPowerShellExecutable(env),
+          ['-NoProfile', '-NonInteractive', '-Command', script],
+          { maxBuffer: 32 * 1024 * 1024, timeout: 60_000, windowsHide: true },
+        )
+      ).stdout
+    : await runWin32PowerShellQuery(script, { env, timeoutMs: 60_000 });
+  return parseCimProcessRows(stdout);
+}
+
+/** Single-PID CIM identity query (avoids enumerating every OS process on Windows). */
+export async function getWindowsProcessIdentity(
+  pid: number,
+  deps: Win32ProcessDeps = {},
+): Promise<ProcessIdentity | undefined> {
+  if (!Number.isSafeInteger(pid) || pid <= 0) return undefined;
+  const env = deps.env ?? process.env;
+  const script = [
+    `Get-CimInstance Win32_Process -Filter "ProcessId=${pid}" |`,
+    'Select-Object ProcessId, ParentProcessId, Name, CommandLine,',
+    "@{n='CreationIso';e={if ($_.CreationDate) { $_.CreationDate.ToString('o') } else { '' }}} |",
+    'ConvertTo-Json -Compress',
+  ].join(' ');
+  const stdout = deps.execFileFn
+    ? (
+        await deps.execFileFn(
+          resolveWindowsPowerShellExecutable(env),
+          ['-NoProfile', '-NonInteractive', '-Command', script],
+          { maxBuffer: 1024 * 1024, timeout: 30_000, windowsHide: true },
+        )
+      ).stdout
+    : await runWin32PowerShellQuery(script, { env, timeoutMs: 30_000 });
+  return parseCimProcessRows(stdout).find((row) => row.pid === pid);
 }
 
 export async function inspectWindowsProcessIdentity(
@@ -223,15 +266,18 @@ export async function isWindowsProcessWindowHidden(
   deps: Win32ProcessDeps = {},
 ): Promise<boolean | undefined> {
   if (!Number.isSafeInteger(pid) || pid <= 0) return undefined;
-  const execFn = deps.execFileFn ?? defaultWin32ExecFile;
   const env = deps.env ?? process.env;
   const script = `(Get-Process -Id ${pid} -ErrorAction SilentlyContinue).MainWindowHandle | ConvertTo-Json -Compress`;
   try {
-    const { stdout } = await execFn(
-      resolveWindowsPowerShellExecutable(env),
-      ['-NoProfile', '-NonInteractive', '-Command', script],
-      { timeout: 15_000, windowsHide: true },
-    );
+    const stdout = deps.execFileFn
+      ? (
+          await deps.execFileFn(
+            resolveWindowsPowerShellExecutable(env),
+            ['-NoProfile', '-NonInteractive', '-Command', script],
+            { timeout: 30_000, windowsHide: true },
+          )
+        ).stdout
+      : await runWin32PowerShellQuery(script, { env, timeoutMs: 30_000 });
     const parsed = JSON.parse(stdout.trim() || 'null') as unknown;
     if (parsed === null || parsed === undefined) return undefined;
     const handle = typeof parsed === 'number' ? parsed : Number.parseInt(String(parsed), 10);

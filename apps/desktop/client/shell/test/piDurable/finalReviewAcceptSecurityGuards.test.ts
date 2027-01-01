@@ -182,7 +182,6 @@ function initProject(dir: string) {
   );
   writeFileSync(join(dir, PRE_WRITE_STYLE_MARKDOWN_PATH), PRE_WRITE_READY_STYLE_MARKDOWN, 'utf8');
   saveProject(dir, doc);
-  writeFileSync(join(dir, 'project.yaml'), JSON.stringify(doc, null, 2), 'utf8');
 }
 
 const STORY_SYNC_SPEC = {
@@ -318,7 +317,7 @@ describe('final_review accept security guards (P0-1 / P0-2 / P0-3 / P1-1)', () =
     let activeTurnUnclaimedError = '';
     let childOp!: PiNativeOperationRef;
     let pausedRunId = '';
-    const createPlan = { stem: '第02章', episodeIndex: 1, title: '第02章' };
+    const createPlan = { stem: '第02章', episodeIndex: 1, title: '寒鸦落云' };
     const normalizedBody = normalizeAutoCreatedChapterContent(createPlan, ENHANCED_DRAFT);
 
     const turn = await fixture.host.ports.runNativeTurn(
@@ -479,7 +478,7 @@ describe('final_review accept security guards (P0-1 / P0-2 / P0-3 / P1-1)', () =
     const acceptArtifact = {
       chapterId: '第02章',
       runId: pausedRunId,
-      candidate: { title: '第02章', content: normalizedBody, wordCount: 2800 },
+      candidate: { title: createPlan.title, content: normalizedBody, wordCount: 2800 },
     };
     const landed = await fixture.runtime.runChapterAuthorAction<{
       output: string;

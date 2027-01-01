@@ -48,7 +48,8 @@ vi.mock('../main/db/closureRetrieval', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../main/db/closureRetrieval')>();
   return { ...actual, searchClosure };
 });
-vi.mock('@closure/storage-engine/fs/readContextProjectFacts', () => ({
+vi.mock('@closure/storage-engine/fs/readContextProjectFacts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@closure/storage-engine/fs/readContextProjectFacts')>()),
   readReadContextProjectFacts,
 }));
 vi.mock('../main/fs/sourceObserver', async (importOriginal) => {

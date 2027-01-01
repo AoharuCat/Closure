@@ -8,7 +8,10 @@
 import { execFile } from 'node:child_process';
 import { lstat } from 'node:fs/promises';
 import path from 'node:path';
-import { resolveWindowsPowerShellExecutable } from './processJob';
+import {
+  createWin32PowerShellQuerySession,
+  resolveWindowsPowerShellExecutable,
+} from './psQuerySession';
 
 export type Win32PrivateAclFailureReason =
   | 'module-path'
@@ -27,7 +30,9 @@ export interface Win32PrivateAclExecResult {
   readonly timedOut?: boolean;
 }
 
-export const WIN32_PRIVATE_ACL_TIMEOUT_MS = 45_000;
+// Allows cold Windows PowerShell startup, dynamic P/Invoke emit, and Security module load under heavy load.
+export const WIN32_PRIVATE_ACL_TIMEOUT_MS = 90_000;
+const aclQuerySession = createWin32PowerShellQuerySession({ maxOutputBytes: 64 * 1024 });
 const MAX_CONCURRENT_PS_HELPERS = 2;
 let activeHelpers = 0;
 const helperWaiters: Array<() => void> = [];
@@ -84,35 +89,57 @@ function windowsTrustedAclScript(
   acknowledgement: 'closure-owned-acl-ok' | 'closure-owned-root-created' = 'closure-owned-acl-ok',
 ): string {
   const literals = paths.map((value) => `'${value.replaceAll("'", "''")}'`).join(',');
-  return `$ErrorActionPreference='Stop';Import-Module Microsoft.PowerShell.Security -Cmdlet Get-Acl;$sid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value;$allowed=@($sid,'S-1-5-18','S-1-5-32-544');foreach($p in @(${literals})){$a=Get-Acl -LiteralPath $p;if($a.GetOwner([Security.Principal.SecurityIdentifier]).Value -notin $allowed){Write-Output 'closure-owned-acl-owner-refused';exit};$r=$a.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier]);if(@($r|Where-Object{$_.AccessControlType -eq 'Allow' -and $_.IdentityReference.Value -notin $allowed}).Count -ne 0){Write-Output 'closure-owned-acl-outside-refused';exit};if(@($r|Where-Object{$_.AccessControlType -eq 'Allow' -and $_.IdentityReference.Value -eq $sid -and ($_.FileSystemRights -band [Security.AccessControl.FileSystemRights]::FullControl) -eq [Security.AccessControl.FileSystemRights]::FullControl}).Count -eq 0){Write-Output 'closure-owned-acl-rights-refused';exit}};Write-Output '${acknowledgement}'`;
+  return `$ErrorActionPreference='Stop';Import-Module Microsoft.PowerShell.Security -Cmdlet Get-Acl;$sid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value;$allowed=@($sid,'S-1-5-18','S-1-5-32-544');foreach($p in @(${literals})){$a=Get-Acl -LiteralPath $p;if($a.GetOwner([Security.Principal.SecurityIdentifier]).Value -notin $allowed){Write-Output 'closure-owned-acl-owner-refused';return};$r=$a.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier]);if(@($r|Where-Object{$_.AccessControlType -eq 'Allow' -and $_.IdentityReference.Value -notin $allowed}).Count -ne 0){Write-Output 'closure-owned-acl-outside-refused';return};if(@($r|Where-Object{$_.AccessControlType -eq 'Allow' -and $_.IdentityReference.Value -eq $sid -and ($_.FileSystemRights -band [Security.AccessControl.FileSystemRights]::FullControl) -eq [Security.AccessControl.FileSystemRights]::FullControl}).Count -eq 0){Write-Output 'closure-owned-acl-rights-refused';return}};Write-Output '${acknowledgement}'`;
 }
 
 function windowsPrivateRootScript(root: string): string {
-  return `$ErrorActionPreference='Stop';Add-Type -TypeDefinition @'
-using System;
-using System.Runtime.InteropServices;
-using System.Security.AccessControl;
-public static class ClosurePrivateDirectory {
-  [StructLayout(LayoutKind.Sequential)] struct SecurityAttributes {
-    public int Length;
-    public IntPtr Descriptor;
-    [MarshalAs(UnmanagedType.Bool)] public bool InheritHandle;
-  }
-  [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
-  [return: MarshalAs(UnmanagedType.Bool)]
-  static extern bool CreateDirectoryW(string path, ref SecurityAttributes attributes);
-  public static int Create(string path, string sid) {
-    var descriptor = new RawSecurityDescriptor("O:" + sid + "D:P(A;OICI;FA;;;" + sid + ")(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)");
-    var bytes = new byte[descriptor.BinaryLength]; descriptor.GetBinaryForm(bytes, 0);
-    var memory = Marshal.AllocHGlobal(bytes.Length);
-    try {
-      Marshal.Copy(bytes, 0, memory, bytes.Length);
-      var attributes = new SecurityAttributes { Length=Marshal.SizeOf(typeof(SecurityAttributes)), Descriptor=memory, InheritHandle=false };
-      return CreateDirectoryW(path, ref attributes) ? 0 : Marshal.GetLastWin32Error();
-    } finally { Marshal.FreeHGlobal(memory); }
-  }
-}
-'@;$sid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value;$code=[ClosurePrivateDirectory]::Create('${root.replaceAll("'", "''")}',$sid);if($code -eq 0){${windowsTrustedAclScript([root], 'closure-owned-root-created')}}elseif($code -eq 183){Write-Output 'closure-owned-root-exists'}else{Write-Output 'closure-owned-root-failed'}`;
+  const escapedRoot = root.replaceAll("'", "''");
+  const initNative = [
+    "$ErrorActionPreference='Stop'",
+    "if(-not ('ClosurePrivateDirK32' -as [type])){",
+    "$ab=[AppDomain]::CurrentDomain.DefineDynamicAssembly((New-Object Reflection.AssemblyName 'ClosurePrivateDirNative'),[Reflection.Emit.AssemblyBuilderAccess]::Run)",
+    "$mb=$ab.DefineDynamicModule('M')",
+    "$tb=$mb.DefineType('ClosurePrivateDirK32','Public,Abstract,Sealed')",
+    '$ctor=[Runtime.InteropServices.DllImportAttribute].GetConstructor([type[]]@([string]))',
+    "$fSet=[Runtime.InteropServices.DllImportAttribute].GetField('SetLastError')",
+    "$fCs=[Runtime.InteropServices.DllImportAttribute].GetField('CharSet')",
+    "$attr=New-Object Reflection.Emit.CustomAttributeBuilder($ctor,[object[]]@('kernel32.dll'),[Reflection.FieldInfo[]]@($fSet,$fCs),[object[]]@($true,[Runtime.InteropServices.CharSet]::Unicode))",
+    "$m=$tb.DefineMethod('CreateDirectoryW','Public,Static,PinvokeImpl',[bool],[type[]]@([string],[IntPtr]))",
+    "$m.SetImplementationFlags('PreserveSig')",
+    '$m.SetCustomAttribute($attr)',
+    '[void]$tb.CreateType()',
+    '}',
+  ].join(';');
+  const helperObj = [
+    '$helper=New-Object PSObject',
+    '$helper|Add-Member -MemberType ScriptMethod -Name Create -Value {param([string]$path,[string]$sid)',
+    '$k32=[type]"ClosurePrivateDirK32";',
+    '$sd=New-Object Security.AccessControl.RawSecurityDescriptor("O:"+$sid+"D:P(A;OICI;FA;;;"+$sid+")(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)");',
+    '$bytes=New-Object byte[] $sd.BinaryLength;$sd.GetBinaryForm($bytes,0);',
+    '$sdMem=[IntPtr]::Zero;$saMem=[IntPtr]::Zero;',
+    'try{',
+    '$sdMem=[Runtime.InteropServices.Marshal]::AllocHGlobal($bytes.Length);',
+    '[Runtime.InteropServices.Marshal]::Copy($bytes,0,$sdMem,$bytes.Length);',
+    '$saSize=if([IntPtr]::Size -eq 8){24}else{12};',
+    '$saMem=[Runtime.InteropServices.Marshal]::AllocHGlobal($saSize);',
+    '[Runtime.InteropServices.Marshal]::Copy((New-Object byte[] $saSize),0,$saMem,$saSize);',
+    '[Runtime.InteropServices.Marshal]::WriteInt32($saMem,0,$saSize);',
+    '[Runtime.InteropServices.Marshal]::WriteIntPtr($saMem,[IntPtr]::Size,$sdMem);',
+    '[Runtime.InteropServices.Marshal]::WriteInt32($saMem,[IntPtr]::Size*2,0);',
+    'if($k32::CreateDirectoryW($path,$saMem)){return 0};',
+    'return [Runtime.InteropServices.Marshal]::GetLastWin32Error()',
+    '}finally{',
+    'if($saMem -ne [IntPtr]::Zero){[Runtime.InteropServices.Marshal]::FreeHGlobal($saMem)};',
+    'if($sdMem -ne [IntPtr]::Zero){[Runtime.InteropServices.Marshal]::FreeHGlobal($sdMem)}',
+    '}',
+    '}',
+  ].join(';');
+  const invoke = [
+    '$sid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value',
+    `$code=$helper.Create('${escapedRoot}',$sid)`,
+    `if($code -eq 0){${windowsTrustedAclScript([root], 'closure-owned-root-created')}}elseif($code -eq 183){Write-Output 'closure-owned-root-exists'}else{Write-Output 'closure-owned-root-failed'}`,
+  ].join(';');
+  return `${initNative};${helperObj};${invoke}`;
 }
 
 async function runWindowsPowerShellAclScript(
@@ -127,7 +154,7 @@ async function runWindowsPowerShellAclScript(
   }
   const env = { ...process.env };
   const modules = path.win32.join(
-    process.env.SystemRoot ?? 'C:/Windows',
+    process.env.SystemRoot?.trim() || 'C:\\Windows',
     'System32',
     'WindowsPowerShell',
     'v1.0',
@@ -160,51 +187,104 @@ async function runWindowsPowerShellAclScript(
     return { ok: false, elapsedMs: elapsed(), failureReason: r, timedOut: r === 'helper-deadline' };
   }
 
-  return new Promise((resolve) =>
-    execFile(
-      resolveWindowsPowerShellExecutable(env),
-      ['-NoProfile', '-NonInteractive', '-Command', script],
-      {
-        env,
-        signal,
-        windowsHide: true,
-        timeout: WIN32_PRIVATE_ACL_TIMEOUT_MS,
-        maxBuffer: 64 * 1024,
-      },
-      (error, stdout) => {
+  const mockProp = (execFile as { mock?: unknown }).mock;
+  if (mockProp !== null && typeof mockProp === 'object') {
+    return new Promise((resolve) => {
+      try {
+        execFile(
+          resolveWindowsPowerShellExecutable(env),
+          ['-NoProfile', '-NonInteractive', '-Command', script],
+          {
+            env,
+            signal,
+            windowsHide: true,
+            timeout: WIN32_PRIVATE_ACL_TIMEOUT_MS,
+            maxBuffer: 64 * 1024,
+          },
+          (error, stdout) => {
+            release?.();
+            if (signal?.aborted) {
+              const r = abortReason(signal);
+              resolve({
+                ok: false,
+                elapsedMs: elapsed(),
+                failureReason: r,
+                timedOut: r === 'helper-deadline',
+              });
+              return;
+            }
+            if (!error) {
+              resolve({ ok: true, output: stdout, elapsedMs: elapsed() });
+              return;
+            }
+            const outputLimit = error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER';
+            const timedOut =
+              !outputLimit && error.killed === true && elapsed() >= WIN32_PRIVATE_ACL_TIMEOUT_MS;
+            resolve({
+              ok: false,
+              elapsedMs: elapsed(),
+              timedOut,
+              failureReason: outputLimit
+                ? 'helper-output-limit'
+                : timedOut
+                  ? 'helper-timeout'
+                  : ['ENOENT', 'EACCES', 'ENOEXEC'].includes(String(error.code))
+                    ? 'helper-start'
+                    : 'helper-exit',
+            });
+          },
+        );
+      } catch (error) {
         release?.();
-        if (signal?.aborted) {
-          const r = abortReason(signal);
-          resolve({
-            ok: false,
-            elapsedMs: elapsed(),
-            failureReason: r,
-            timedOut: r === 'helper-deadline',
-          });
-          return;
-        }
-        if (!error) {
-          resolve({ ok: true, output: stdout, elapsedMs: elapsed() });
-          return;
-        }
-        const outputLimit = error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER';
-        const timedOut =
-          !outputLimit && error.killed === true && elapsed() >= WIN32_PRIVATE_ACL_TIMEOUT_MS;
+        const code = (error as NodeJS.ErrnoException | undefined)?.code;
         resolve({
           ok: false,
           elapsedMs: elapsed(),
-          timedOut,
-          failureReason: outputLimit
-            ? 'helper-output-limit'
-            : timedOut
-              ? 'helper-timeout'
-              : ['ENOENT', 'EACCES', 'ENOEXEC'].includes(String(error.code))
-                ? 'helper-start'
-                : 'helper-exit',
+          timedOut: false,
+          failureReason: ['ENOENT', 'EACCES', 'ENOEXEC'].includes(String(code))
+            ? 'helper-start'
+            : 'helper-exit',
         });
-      },
-    ),
-  );
+      }
+    });
+  }
+
+  try {
+    const stdout = await aclQuerySession.run(script, {
+      env,
+      timeoutMs: WIN32_PRIVATE_ACL_TIMEOUT_MS,
+      signal,
+    });
+    return { ok: true, output: stdout, elapsedMs: elapsed() };
+  } catch (error) {
+    if (signal?.aborted) {
+      const r = abortReason(signal);
+      return {
+        ok: false,
+        elapsedMs: elapsed(),
+        failureReason: r,
+        timedOut: r === 'helper-deadline',
+      };
+    }
+    const msg = error instanceof Error ? error.message : String(error);
+    const code = (error as NodeJS.ErrnoException | undefined)?.code;
+    const outputLimit = msg === 'win32-ps-query-max-buffer-exceeded';
+    const timedOut = !outputLimit && msg.startsWith('win32-ps-query-timeout:');
+    return {
+      ok: false,
+      elapsedMs: elapsed(),
+      timedOut,
+      failureReason: outputLimit
+        ? 'helper-output-limit'
+        : timedOut
+          ? 'helper-timeout'
+          : ['ENOENT', 'EACCES', 'ENOEXEC'].includes(String(code))
+            ? 'helper-start'
+            : 'helper-exit',
+    };
+  } finally {
+    release?.();
+  }
 }
 
 /** Verifies owner-only ACLs on Windows paths via PowerShell `Get-Acl`. */

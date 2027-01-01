@@ -59,7 +59,8 @@ vi.mock('electron', () => ({
   BrowserWindow: { getAllWindows: () => windows },
 }));
 
-vi.mock('../../main/ipc/projectIpc', () => ({
+vi.mock('@closure/shell-core/core/watchedProjectRegistry', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@closure/shell-core/core/watchedProjectRegistry')>()),
   getSenderWatchedProjectDir: (senderId: number) => senderProjects.get(senderId),
 }));
 
@@ -74,47 +75,45 @@ import type {
 // 脚本化模型派发：缺省网关路径（handleGenerateTextStream）整体接管。
 const { entryScript } = vi.hoisted(() => {
   type StreamHandler = (payload: unknown) => Promise<TextGenerationResponse>;
-  const state = {
-    calls: [] as unknown[],
-    handlers: [] as StreamHandler[],
-  };
+  const calls: unknown[] = [];
+  const handlers: StreamHandler[] = [];
   return {
     entryScript: {
-      calls: state.calls,
-      push(handler: StreamHandler): void {
-        state.handlers.push(handler);
+      calls,
+      push: (handler: StreamHandler): void => {
+        handlers.push(handler);
       },
       async stream(payload: unknown): Promise<TextGenerationResponse> {
-        state.calls.push(payload);
-        const handler = state.handlers.shift();
-        if (handler === undefined) {
-          throw new Error(
-            `mcpEntry fixture: unexpected gateway dispatch #${state.calls.length} (script exhausted)`,
-          );
-        }
+        calls.push(payload);
+        const handler = handlers.shift();
+        if (handler === undefined)
+          throw new Error(`mcpEntry fixture: unexpected gateway dispatch #${calls.length}`);
         return handler(payload);
       },
     },
   };
 });
 
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: (ref: { keyId: string; modelId: string }) => {
-    if (ref.keyId !== 'mcr3e-entry-key' || ref.modelId !== 'mcr3e-entry-model')
-      throw new Error('binding fixture: undeclared model');
-    return {
-      ...ref,
-      protocol: 'openai-compatible',
-      capability: 'text',
-      baseUrl: 'https://fixture.invalid/v1',
-      apiKey: 'synthetic-only',
-    };
-  },
-  handleGenerateText: async (): Promise<never> => {
-    throw new Error('mcpEntry fixture: nonstream gateway path reached unexpectedly');
-  },
-  handleGenerateTextStream: (payload: unknown) => entryScript.stream(payload),
-}));
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (importOriginal) => {
+  const { mirrorModelMock } = await import('../piDurable/fixtures/mockModelPort');
+  return mirrorModelMock(importOriginal, () => ({
+    resolveModel: (ref: { keyId: string; modelId: string }) => {
+      if (ref.keyId !== 'mcr3e-entry-key' || ref.modelId !== 'mcr3e-entry-model')
+        throw new Error('binding fixture: undeclared model');
+      return {
+        ...ref,
+        protocol: 'openai-compatible',
+        capability: 'text',
+        baseUrl: 'https://fixture.invalid/v1',
+        apiKey: 'synthetic-only',
+      };
+    },
+    handleGenerateText: async (): Promise<never> => {
+      throw new Error('mcpEntry fixture: nonstream gateway path reached unexpectedly');
+    },
+    handleGenerateTextStream: (payload: unknown) => entryScript.stream(payload),
+  }));
+});
 
 import { registerMcpEntryIpc } from '../../main/ipc/mcpEntryIpc';
 import {

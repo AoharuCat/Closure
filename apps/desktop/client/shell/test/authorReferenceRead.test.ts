@@ -254,9 +254,12 @@ it('allows bounded author reads truncated to <= targetChapter while hiding futur
     expect(result.metadata?.ok).toBe(true);
     const serialized = JSON.stringify(result);
     expect(serialized).toMatch(/secret-card|SECRET|future-promise|beat-a|71/);
-    expect(serialized).not.toMatch(
-      /strictly-future-promise|POST_TARGET_PROMISE|FUTURE_ONLY_ARC|999/,
+    // Avoid false positives when random UUID/SHA-256/timestamp metadata contains the bare substring "999".
+    expect(result.output).not.toMatch(
+      /strictly-future-promise|POST_TARGET_PROMISE|FUTURE_ONLY_ARC|\b999\b/,
     );
+    expect(serialized).not.toMatch(/strictly-future-promise|POST_TARGET_PROMISE|FUTURE_ONLY_ARC/);
+    expect(serialized).not.toMatch(/"coarseCount":\s*999\b/);
   }
 });
 

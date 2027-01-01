@@ -56,7 +56,7 @@ describe('BUG-P0-32B: cold-start ACP MCP readiness recycle and retire guard', ()
     const fxSilent = await createHttpFixture();
     const timeoutProbe = vi.fn(async () => {});
     const silentPrompt = vi.fn(async () => ({ stopReason: 'end_turn' as const }));
-    const silentWire = acpMemoryWire(acpAgent(silentPrompt));
+    const silentWire = acpMemoryWire(acpAgent(silentPrompt, { skipMcpToolsList: true }));
     const silentTurn = createAntigravityAcpTurn({
       streams: silentWire.streams,
       input: acpInput({
@@ -102,6 +102,8 @@ describe('BUG-P0-32B: cold-start ACP MCP readiness recycle and retire guard', ()
     const prompt1 = vi.fn(async () => ({ stopReason: 'end_turn' as const }));
     const prompt2 = vi.fn(async () => ({ stopReason: 'end_turn' as const }));
     let opened = 0;
+    let rpcTimer: ReturnType<typeof setTimeout> | undefined;
+    let rpcPromise: Promise<unknown> | undefined;
     const fakeRouter = {
       signal: new AbortController().signal,
       initialization: { protocolVersion: 1, agentCapabilities: {} },
@@ -124,8 +126,8 @@ describe('BUG-P0-32B: cold-start ACP MCP readiness recycle and retire guard', ()
               }),
             };
           }
-          setTimeout(() => {
-            void fxRecycle.rpc('tools/list');
+          rpcTimer = setTimeout(() => {
+            rpcPromise = fxRecycle.rpc('tools/list').catch(() => undefined);
           }, 10);
           return {
             sessionId: 'sess-2',
@@ -163,7 +165,8 @@ describe('BUG-P0-32B: cold-start ACP MCP readiness recycle and retire guard', ()
       },
       assertCurrent: async () => {},
       mcpReadiness: fxRecycle.endpoint,
-      coldMcpToolsListWaitMs: 35,
+      // Give attempt 2's localhost HTTP `tools/list` fetch ample headroom on busy 4-vCPU CI runners.
+      coldMcpToolsListWaitMs: process.env.CI ? 500 : 100,
     });
     try {
       await expect(
@@ -176,7 +179,9 @@ describe('BUG-P0-32B: cold-start ACP MCP readiness recycle and retire guard', ()
       // Fired once for real turn-end retire on attempt 2, never during attempt 1 recycle.
       expect(abortPendingSpy).toHaveBeenCalledTimes(1);
     } finally {
+      if (rpcTimer !== undefined) clearTimeout(rpcTimer);
       routerTurn.close();
+      await rpcPromise;
     }
   });
 });

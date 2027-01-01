@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "artifact": "visual-dictionary.sqlite",
-  "dbSizeBytes": 36478976,
-  "dbSha256": "628155acf148f26f7f3e5ff8a059f1d7e8d745708fe9e1a3ddffbdba4a95dd5b",
+  "dbSizeBytes": 36487168,
+  "dbSha256": "cf13fa0c9bc186a35d33d5d55684edcab62074e0acd7aa812f0610c0033903e9",
   "sources": {
     "dsoCsvPresent": true,
     "dsoGroupsPresent": true,
@@ -13,7 +13,7 @@
       "dsoGroups": "packages/novelai-core/third_party/DanbooruSearchOnline/origin_database/tag_groups.json.br",
       "dsoDict": "packages/novelai-core/third_party/DanbooruSearchOnline/dso-dictionary.json.br",
       "v5Controls": "packages/novelai-core/src/lib/v5Controls.ts",
-      "studioDictionary": "apps/desktop/client/shell/main/imageStudio/studioDictionary.ts"
+      "studioDictionary": "packages/media-research/src/imageStudio/studioDictionary.ts"
     },
     "n45GeneralDocxPresent": false,
     "n5GeneralDocxPresent": false,
@@ -25,20 +25,20 @@
     }
   },
   "counts": {
-    "tagsTotal": 52654,
-    "tagsGeneral": 47002,
+    "tagsTotal": 52689,
+    "tagsGeneral": 47037,
     "tagsAdultOnly": 5652,
     "tagsByCategoryGeneral": {
-      "Identity": 26240,
-      "Unsorted": 15321,
-      "Environment": 1423,
-      "Clothing": 1369,
-      "Action": 1138,
-      "Body": 757,
-      "Composition": 317,
-      "StyleQuality": 227,
-      "ArtistEra": 161,
-      "Subject": 49
+      "Identity": 26245,
+      "Unsorted": 15275,
+      "Environment": 1447,
+      "Clothing": 1380,
+      "Action": 1150,
+      "Body": 768,
+      "Composition": 321,
+      "StyleQuality": 235,
+      "ArtistEra": 164,
+      "Subject": 52
     },
     "recipesTotal": 15,
     "recipesGeneral": 15,

@@ -38,14 +38,21 @@ vi.mock('electron', () => ({
   ipcMain: { handle: () => undefined },
 }));
 
-vi.mock('../main/ipc/modelGatewayIpc', () => ({
-  resolveEmbeddingModel: () => null,
-  resolveRerankModel: () => null,
-  resolveSummaryModel: () => null,
-  resolveModel: vi.fn(() => {
+const { resolveModelMock } = vi.hoisted(() => ({
+  resolveModelMock: vi.fn(() => {
     throw new Error('resolveModel should not be called');
   }),
 }));
+
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (importOriginal) => {
+  const { mirrorModelMock } = await import('./piDurable/fixtures/mockModelPort');
+  return mirrorModelMock(importOriginal, () => ({
+    resolveEmbeddingModel: () => null,
+    resolveRerankModel: () => null,
+    resolveSummaryModel: () => null,
+    resolveModel: resolveModelMock,
+  }));
+});
 vi.mock('@closure/desktop-agent', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@closure/desktop-agent')>()),
   resolveTaskModel: vi.fn(),
@@ -56,7 +63,6 @@ vi.mock('@closure/model-protocols', async (importOriginal) => ({
   generateText: vi.fn(),
   generateEmbeddings: vi.fn(),
 }));
-
 import { closeDb, getDb } from '@closure/storage-engine/db';
 import { resetSqliteVecState } from '@closure/storage-engine/db/sqliteVecLoader';
 import {
@@ -84,12 +90,10 @@ import {
   captureNativeOperation,
   readNativeOperationCapture,
 } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
-import { resolveModel } from '../main/ipc/modelGatewayIpc';
+import { resolveModel } from '@closure/pi-runtime-host/runtime/modelGateway/modelResolution';
 import { resolveTaskModel } from '@closure/desktop-agent';
 import { prepareDeconNativeOperation } from '../main/decon/deconNativeOperation';
 import { installDeconLlmCore } from '@closure/creative-domains/decon/deconLlmCore';
-// namespace 面：CR-12 用 vi.spyOn 模拟闸门行初始化中途失败（mirror closureChainIpc 对
-// projectWriteLock 的 spyOn 先例——Vite transform 下具名导入经同一模块对象路由，spy 可拦截）。
 import * as closureDeconDb from '@closure/storage-engine/db/closure-decon';
 import { listDeconCanonEntries } from '@closure/storage-engine/db/closure-canon';
 import { upsertMaterialRow } from '../main/db/materialIndexer';
@@ -613,7 +617,6 @@ maybe('decon IPC 全链（P0→P2）', () => {
   let counts = zeroCounts();
   let handlers = buildHandlers(counts).handlers;
   let pipelineDone = buildHandlers(counts).pipelineDone;
-
   beforeEach(() => {
     deleteDeconProductsByMaterial(MAT_ID);
     upsertMaterialRow(mkMaterial());
@@ -693,7 +696,6 @@ maybe('decon IPC 全链（P0→P2）', () => {
     expect(created.inheritedP1).toEqual({ p1a: false, p1b: false, p1c: false }); // CR-17 per-pass 旗标
     expect(created.estimate.byPass.p1a).toBeGreaterThan(0);
     expect(created.estimate.byPass.p2).toBeGreaterThan(0);
-
     const started = await handlers.startDecon({ jobId: created.job.jobId });
     expect(started.ok).toBe(true);
     if (!started.ok) return;
@@ -806,7 +808,6 @@ maybe('decon IPC 全链（P0→P2）', () => {
     expect(second.estimate.byPass.p1b).toBeUndefined();
     expect(second.estimate.byPass.p1c).toBeUndefined();
     expect(second.estimate.byPass.p2).toBeGreaterThan(0);
-
     const before = { ...counts };
     await handlers.startDecon({ jobId: second.job.jobId });
     const result = await pipelineDone();
@@ -865,7 +866,6 @@ maybe('decon IPC 全链（P0→P2）', () => {
     await handlers.startDecon({ jobId });
     await pipelineDone();
     expect((await handlers.getDecon({ jobId }))?.job.status).toBe('done');
-
     currentDerived = `${DERIVED}（人工校对追加）`;
     const detail = await handlers.getDecon({ jobId });
     expect(detail?.job.status).toBe('stale');
@@ -952,7 +952,6 @@ maybe('decon IPC 全链（P0→P2）', () => {
     const jobId = created.job.jobId;
     await handlers.startDecon({ jobId });
     await pipelineDone();
-
     const removed = await handlers.deleteDecon({ jobId });
     expect(removed.ok).toBe(true);
     expect(await handlers.getDecon({ jobId })).toBeNull();
@@ -978,7 +977,6 @@ maybe('decon IPC 全链（P0→P2）', () => {
     const cancelled = await handlers.cancelDecon({ jobId });
     expect(cancelled.ok).toBe(true);
     if (cancelled.ok) expect(cancelled.job.status).toBe('cancelled');
-
     const list = await handlers.listDecon({ materialId: MAT_ID });
     expect(list.map((j) => j.jobId)).toContain(jobId);
     const all = await handlers.listDecon({});

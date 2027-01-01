@@ -3,15 +3,46 @@
  */
 
 import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import {
   evaluateCloseoutSync,
   parseCliArgs,
   parseNameStatusZ,
   parseNumstatZ,
-  parseSyncTrailer,
   probeSiblingPrivateRepo,
+  readLocalDocsSyncAck,
 } from './check-closeout-sync.mjs';
+
+const SCRIPT_PATH = fileURLToPath(new URL('./check-closeout-sync.mjs', import.meta.url));
+const runGit = (cwd, args) =>
+  execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+
+function withTempGitRepo(fn) {
+  const dir = mkdtempSync(path.join(tmpdir(), 'closure-closeout-sync-test-'));
+  try {
+    runGit(dir, ['init', '-b', 'main']);
+    const structuralRel = 'apps/desktop/agent/src/nodes/brief-compiler-node.ts';
+    const structuralAbs = path.join(dir, structuralRel);
+    mkdirSync(path.dirname(structuralAbs), { recursive: true });
+    writeFileSync(structuralAbs, 'export const v = 1;\n', 'utf8');
+    runGit(dir, ['add', structuralRel]);
+    const treeHash = runGit(dir, ['write-tree']);
+    const commonDirRaw = runGit(dir, ['rev-parse', '--git-common-dir']);
+    const gitCommonDir = path.isAbsolute(commonDirRaw)
+      ? commonDirRaw
+      : path.resolve(dir, commonDirRaw);
+    const msgFile = path.join(dir, 'COMMIT_EDITMSG');
+    writeFileSync(msgFile, 'refactor: clean helper without trailers\n', 'utf8');
+    fn({ dir, gitCommonDir, structuralAbs, treeHash, msgFile });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
 
 const makeChange = (status, filePath, oldPath = null) => {
   const code = status[0];
@@ -185,57 +216,131 @@ test('Tier 1: architecture-spec triggers on contracts, db, security, deepInquiry
   }
 });
 
-test('Trailer: accepts valid Docs-Sync and Closeout-Sync reasons >= 6 non-whitespace chars', () => {
+test('Local ack: commit-message trailers are ignored and never bypass missing docs', () => {
   const ch = [makeChange('M', 'apps/desktop/agent/src/nodes/brief-compiler-node.ts')];
-
-  const docsSync = evaluateCloseoutSync({
-    changes: ch,
-    numstat: { added: 20, deleted: 5, total: 25 },
-    mode: 'commit-msg',
-    message: 'refactor: clean helper\n\nDocs-Sync: n/a (内部函数拆分无契约变化)',
-  });
-  assert.equal(docsSync.ok, true);
-  assert.equal(docsSync.exemptReason, 'valid-trailer');
-
-  const closeoutSync = evaluateCloseoutSync({
-    changes: ch,
-    numstat: { added: 20, deleted: 5, total: 25 },
-    mode: 'commit-msg',
-    message: 'refactor: rename local var\n\nCloseout-Sync: n/a (internal-refactor)',
-  });
-  assert.equal(closeoutSync.ok, true);
-  assert.equal(closeoutSync.exemptReason, 'valid-trailer');
-});
-
-test('Trailer: rejects empty, whitespace-padded, and < 6 char reasons', () => {
-  const ch = [makeChange('M', 'apps/desktop/agent/src/nodes/brief-compiler-node.ts')];
-  const badMessages = [
-    'refactor: x\n\nDocs-Sync: n/a ()',
-    'refactor: x\n\nDocs-Sync: n/a (   )',
-    'refactor: x\n\nDocs-Sync: n/a (short)',
-    'refactor: x\n\nCloseout-Sync: n/a (无变更)',
-    'refactor: x\n\nCloseout-Sync: n/a (a b c d e)',
-  ];
-
-  for (const message of badMessages) {
+  for (const message of [
+    'refactor: clean helper\n\nDocs-Sync: n/a (内部函数拆分无契约变化)',
+    'refactor: rename local var\n\nCloseout-Sync: n/a (internal-refactor)',
+  ]) {
     const res = evaluateCloseoutSync({
       changes: ch,
       numstat: { added: 20, deleted: 5, total: 25 },
       mode: 'commit-msg',
       message,
     });
-    assert.equal(res.ok, false, `expected reject for trailer in: ${message}`);
-    assert.equal(res.trailer.valid, false);
-    assert.equal(res.trailer.invalidAttempt, true);
+    assert.equal(res.ok, false, `commit trailer must not bypass gate: ${message}`);
+    assert.equal(res.missingRules.length, 1);
   }
 });
 
-test('Trailer: ignores commented git commit lines and scissors section', () => {
-  const trailer = parseSyncTrailer(
-    'feat: demo\n# Docs-Sync: n/a (commented out reason)\n# ------------------------ >8 ------------------------\nDocs-Sync: n/a (ignored below scissors)',
-  );
-  assert.equal(trailer.valid, false);
-  assert.equal(trailer.invalidAttempt, false);
+test('Local ack: accepts valid tree-bound wf-closeout-ack.json and rejects mutated/corrupted/expired ack', () => {
+  withTempGitRepo(({ dir, gitCommonDir, structuralAbs, treeHash, msgFile }) => {
+    const ackPath = path.join(gitCommonDir, 'wf-closeout-ack.json');
+
+    // Missing ack file fails closed and never recommends commit-message trailers.
+    const missing = spawnSync(
+      process.execPath,
+      [SCRIPT_PATH, '--mode', 'commit-msg', '--msg-file', msgFile, '--repo-root', dir],
+      { encoding: 'utf8', env: { ...process.env, CLOSURE_DOCS_SYNC_NA: '' } },
+    );
+    assert.equal(missing.status, 1);
+    assert.match(missing.stderr, /wf closeout-ack --docs-sync/);
+    assert.match(missing.stderr, /CLOSURE_DOCS_SYNC_NA/);
+    assert.equal(/Docs-Sync:\s*n\/a\s*\(/i.test(missing.stderr), false);
+    assert.equal(/Closeout-Sync:\s*n\/a\s*\(/i.test(missing.stderr), false);
+
+    // Valid ack bound to exact staged treeHash passes without any commit trailer.
+    writeFileSync(
+      ackPath,
+      JSON.stringify({
+        version: 1,
+        entries: {
+          [treeHash]: {
+            docsSync: {
+              reason: 'internal refactor without contract change',
+              at: new Date().toISOString(),
+            },
+          },
+        },
+      }),
+      'utf8',
+    );
+    const okRun = spawnSync(
+      process.execPath,
+      [SCRIPT_PATH, '--mode', 'commit-msg', '--msg-file', msgFile, '--repo-root', dir, '--json'],
+      { encoding: 'utf8', env: { ...process.env, CLOSURE_DOCS_SYNC_NA: '' } },
+    );
+    assert.equal(okRun.status, 0, okRun.stderr);
+    const okJson = JSON.parse(okRun.stdout);
+    assert.equal(okJson.ok, true);
+    assert.equal(okJson.exemptReason, 'local-tree-ack');
+
+    // Mutating staged tree invalidates previous ack.
+    writeFileSync(structuralAbs, 'export const v = 2;\n', 'utf8');
+    runGit(dir, ['add', 'apps/desktop/agent/src/nodes/brief-compiler-node.ts']);
+    const mutated = readLocalDocsSyncAck({ repoRoot: dir, env: {} });
+    assert.equal(mutated.valid, false);
+    assert.equal(mutated.error, 'tree-mismatch');
+
+    // Corrupted JSON fails closed.
+    writeFileSync(ackPath, '{not-valid-json', 'utf8');
+    const corrupted = readLocalDocsSyncAck({ repoRoot: dir, env: {} });
+    assert.equal(corrupted.valid, false);
+    assert.equal(corrupted.invalidAttempt, true);
+    assert.equal(corrupted.error, 'corrupted-ack');
+
+    // Wrong schema version fails closed.
+    writeFileSync(ackPath, JSON.stringify({ version: 2, entries: {} }), 'utf8');
+    const wrongVersion = readLocalDocsSyncAck({ repoRoot: dir, env: {} });
+    assert.equal(wrongVersion.valid, false);
+    assert.equal(wrongVersion.error, 'corrupted-ack');
+
+    // Short reason and expired entry fail closed on matching tree.
+    const nextTree = runGit(dir, ['write-tree']);
+    writeFileSync(
+      ackPath,
+      JSON.stringify({
+        version: 1,
+        entries: { [nextTree]: { docsSync: { reason: 'short', at: new Date().toISOString() } } },
+      }),
+      'utf8',
+    );
+    assert.equal(readLocalDocsSyncAck({ repoRoot: dir, env: {} }).error, 'ack-reason-too-short');
+
+    writeFileSync(
+      ackPath,
+      JSON.stringify({
+        version: 1,
+        entries: {
+          [nextTree]: { docsSync: { reason: 'old valid reason', at: '2020-01-01T00:00:00.000Z' } },
+        },
+      }),
+      'utf8',
+    );
+    assert.equal(readLocalDocsSyncAck({ repoRoot: dir, env: {} }).error, 'ack-expired');
+  });
+});
+
+test('Local ack: accepts valid CLOSURE_DOCS_SYNC_NA env var and rejects too-short values', () => {
+  withTempGitRepo(({ dir, msgFile }) => {
+    const shortRes = readLocalDocsSyncAck({
+      repoRoot: dir,
+      env: { CLOSURE_DOCS_SYNC_NA: 'short' },
+    });
+    assert.equal(shortRes.valid, false);
+    assert.equal(shortRes.invalidAttempt, true);
+    assert.equal(shortRes.error, 'env-reason-too-short');
+
+    const okRun = spawnSync(
+      process.execPath,
+      [SCRIPT_PATH, '--mode', 'commit-msg', '--msg-file', msgFile, '--repo-root', dir, '--json'],
+      { encoding: 'utf8', env: { ...process.env, CLOSURE_DOCS_SYNC_NA: 'pure internal cleanup' } },
+    );
+    assert.equal(okRun.status, 0, okRun.stderr);
+    const okJson = JSON.parse(okRun.stdout);
+    assert.equal(okJson.ok, true);
+    assert.equal(okJson.exemptReason, 'local-env-ack');
+  });
 });
 
 test('Partial sync across multiple triggered rules stays blocked until all rules are satisfied', () => {

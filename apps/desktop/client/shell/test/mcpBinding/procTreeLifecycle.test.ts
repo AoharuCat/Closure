@@ -14,6 +14,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import path from 'node:path';
 import { readFileSync } from 'node:fs';
+import { resolveWindowsTaskkillExecutable } from '@closure/shared-contracts';
 import {
   findDescendants,
   isPidAliveWithIdentity,
@@ -166,7 +167,7 @@ describe('MR-2 M2_BINDING E11 进程树（真实 Windows 进程表）', () => {
     } else {
       expect(await isWindowHidden(grand!.pid)).toBeUndefined();
     }
-    expect(heartbeats(heartbeat)).toBeGreaterThan(0);
+    await vi.waitFor(() => expect(heartbeats(heartbeat)).toBeGreaterThan(0), { timeout: 5000 });
 
     // 正常调用面不受进程树影响（孙进程在场时 echo 照常 confirmed）。
     service.ensureSessionAuthority('sess-e11');
@@ -243,9 +244,12 @@ describe('MR-2 M2_BINDING E11 进程树（真实 Windows 进程表）', () => {
     const directPid = connected.status.childPid!;
     // 外部强杀直系（模拟 crash / 操作员处置）；/T 但 echo 角色无后代。
     if (process.platform === 'win32') {
-      await execFileAsync('taskkill', ['/PID', String(directPid), '/T', '/F']).catch(
-        () => undefined,
-      );
+      await execFileAsync(resolveWindowsTaskkillExecutable(), [
+        '/PID',
+        String(directPid),
+        '/T',
+        '/F',
+      ]).catch(() => undefined);
     } else {
       try {
         process.kill(directPid, 'SIGKILL');

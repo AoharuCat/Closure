@@ -5,7 +5,7 @@
  * 仍是 schema 合法历史值）。同日 overlay 误关修复回归——从对话框内拖选文字、在遮罩上
  * 释放 → 不得关闭（dogfood 实录：选中项目名即丢输入）；纯遮罩按下+释放 → 关闭。
  */
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NewProjectDialog } from '../src/shared/components/NewProjectDialog';
@@ -59,9 +59,11 @@ async function createProject(name: string) {
   const nameInput = screen.getByPlaceholderText('项目名称');
   await userEvent.type(nameInput, name);
   await userEvent.click(screen.getByRole('button', { name: '创建' }));
-  // handleCreate is async — flush microtasks (IPC mocks resolve immediately).
-  await Promise.resolve();
-  await Promise.resolve();
+  await waitFor(() =>
+    expect(
+      onClose.mock.calls.length > 0 || screen.queryByTestId('new-project-error-banner') !== null,
+    ).toBe(true),
+  );
 }
 
 /**
@@ -121,10 +123,7 @@ describe('NewProjectDialog 表单退役', () => {
 
     await userEvent.click(screen.getByRole('radio', { name: '深谋远虑' }));
     await userEvent.click(screen.getByRole('button', { name: '创建' }));
-    await Promise.resolve();
-    await Promise.resolve();
-
-    expect(saveProjectMeta).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(saveProjectMeta).toHaveBeenCalledTimes(1));
     expect(saveProjectMeta.mock.calls[0][1].creativePreferences).toEqual({
       outline_depth: 'chapter',
       arc_timing: 'upfront',
@@ -141,10 +140,7 @@ describe('NewProjectDialog 表单退役', () => {
 
     await userEvent.click(screen.getByRole('radio', { name: '稍后再定' }));
     await userEvent.click(screen.getByRole('button', { name: '创建' }));
-    await Promise.resolve();
-    await Promise.resolve();
-
-    expect(saveProjectMeta).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(saveProjectMeta).toHaveBeenCalledTimes(1));
     expect(saveProjectMeta.mock.calls[0][1].creativePreferences).toBeUndefined();
   });
 
@@ -189,10 +185,7 @@ describe('NewProjectDialog 表单退役', () => {
 
     await userEvent.type(screen.getByPlaceholderText('项目名称'), '手动覆写作品');
     await userEvent.click(screen.getByRole('button', { name: '创建' }));
-    await Promise.resolve();
-    await Promise.resolve();
-
-    expect(saveProjectMeta).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(saveProjectMeta).toHaveBeenCalledTimes(1));
     expect(saveProjectMeta.mock.calls[0][1].creativePreferences).toEqual({
       outline_depth: 'chapter',
       arc_timing: 'upfront',
@@ -209,10 +202,7 @@ describe('NewProjectDialog 表单退役', () => {
     await userEvent.click(screen.getByRole('button', { name: /高级创建选项（可选）/ }));
     await userEvent.click(screen.getByRole('radio', { name: '智能分档' }));
     await userEvent.click(screen.getByRole('button', { name: '创建' }));
-    await Promise.resolve();
-    await Promise.resolve();
-
-    expect(saveProjectMeta).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(saveProjectMeta).toHaveBeenCalledTimes(1));
     expect(saveProjectMeta.mock.calls[0][1].creativePreferences).toEqual({
       post_write_depth: 'adaptive',
     });
@@ -298,11 +288,11 @@ describe('NewProjectDialog 焦点、紧凑横向封面与纵向弹性布局契�
 
     await userEvent.type(screen.getByPlaceholderText('项目名称'), '外部目录小说');
     await userEvent.click(screen.getByRole('button', { name: '创建' }));
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(window.closureDesktop.project.createProjectDirectory).toHaveBeenCalledWith(
-      'D:\\novelWorkspace',
-      '外部目录小说',
+    await waitFor(() =>
+      expect(window.closureDesktop.project.createProjectDirectory).toHaveBeenCalledWith(
+        'D:\\novelWorkspace',
+        '外部目录小说',
+      ),
     );
   });
 
@@ -310,10 +300,9 @@ describe('NewProjectDialog 焦点、紧凑横向封面与纵向弹性布局契�
     pickProjectParent.mockRejectedValueOnce(new Error('Chosen location cannot be a drive root'));
     render(<NewProjectDialog onClose={onClose} />);
     await userEvent.click(screen.getByRole('button', { name: '存储位置' }));
-    await Promise.resolve();
+    await waitFor(() => expect(useToastStore.getState().toasts).toHaveLength(1));
 
     const toasts = useToastStore.getState().toasts;
-    expect(toasts).toHaveLength(1);
     expect(toasts[0]?.level).toBe('error');
     expect(toasts[0]?.message).toContain('该文件夹不能用作项目位置');
     expect(toasts[0]?.message).toContain('Chosen location cannot be a drive root');

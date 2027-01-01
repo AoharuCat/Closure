@@ -41,7 +41,7 @@
     "@earendil-works/pi-durable": "file:../../patches/pi-runtime/tarballs/pi-durable-1.11.0-closure.tgz",
     "better-sqlite3": "13.2.0",
     "defuddle": "^0.19.13",
-    "dsh-video-storyboard": "0.9.0",
+    "dsh-video-storyboard": "0.10.2",
     "jszip": "^3.10.2",
     "linkedom": "^0.18.15",
     "mammoth": "1.13.1",

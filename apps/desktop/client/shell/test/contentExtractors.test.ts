@@ -276,11 +276,9 @@ describe('L2 Defuddle + linkedom nested Infobox protection + Trafilatura', () =>
         <div class="navbox">无关导航框链接1 链接2 链接3</div>
       </div>
     </body></html>`;
-
     const flat = flattenNestedHtmlTables(mediaWikiHtml);
     expect(flat).toContain('卡特斯 / 奇美拉');
     expect(flat).toContain('罗德岛制药公司');
-
     const extracted = await extractContentWithDefuddle(
       mediaWikiHtml,
       'https://zh.wikipedia.org/wiki/阿米娅',
@@ -356,7 +354,6 @@ describe('Crawl4AI filters (PruningContentFilter + BM25ContentFilter + Citations
       '',
       'All rights reserved. Subscribe to our newsletter and accept all cookies.',
     ].join('\n');
-
     const res = pruningContentFilter(doc, { minDocumentChars: 200 });
     expect(res.applied).toBe(true);
     expect(res.prunedBlocks).toBeGreaterThanOrEqual(2);
@@ -383,7 +380,6 @@ describe('Crawl4AI filters (PruningContentFilter + BM25ContentFilter + Citations
       '',
       '超事件弹窗配乐与自定义字体渲染方案说明。',
     ].join('\n');
-
     const res = bm25ContentFilter(doc, '烈焰升腾 The Fire Rises 国策树', {
       includeNeighbors: false,
     });
@@ -818,7 +814,10 @@ describe('Main-process CJS bundling guard for contentExtractors', () => {
 
     const req = createRequire(path.join(shellRoot, 'package.json'));
     const builtins = new Set(builtinModules);
-    const extractorsDir = path.join(shellRoot, 'main', 'research', 'contentExtractors');
+    const extractorsDir = path.resolve(
+      shellRoot,
+      '../../../../packages/media-research/src/research/contentExtractors',
+    );
     const importRe = /\b(?:import|export)\s+(?:type\s+)?[\s\S]*?\s+from\s+['"]([^'"]+)['"]/g;
 
     for (const file of fs.readdirSync(extractorsDir)) {

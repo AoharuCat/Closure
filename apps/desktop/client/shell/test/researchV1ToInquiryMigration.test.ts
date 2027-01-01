@@ -5,6 +5,10 @@ import path from 'node:path';
 import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
 import { openManagedSqliteDatabase } from '@closure/storage-engine/db';
 import {
+  closeAllProjectDbs,
+  resolveProjectSqlitePath,
+} from '@closure/storage-engine/db/projectDatabase';
+import {
   LEGACY_RESEARCH_V1_TABLES,
   RESEARCH_V1_MIGRATION_MARKER,
   SAFE_INQUIRY_RUN_ID_RE,
@@ -185,6 +189,7 @@ function seedLegacyPiDurableDb(projectDir: string): string {
 }
 
 afterEach(() => {
+  closeAllProjectDbs();
   while (tempDirs.length > 0) {
     const dir = tempDirs.pop()!;
     rmSync(dir, { recursive: true, force: true });
@@ -262,14 +267,9 @@ describe('migrateLegacyResearchV1ToInquiry', () => {
       piDb.close();
     }
 
-    // Verify FULL V22 inquiry.sqlite schema (user_version=22 + inquiry_cards etc.) AND readonly UI reads
+    // Verify FULL V22 workspace.sqlite schema (user_version=22 + inquiry_cards etc.) AND readonly UI reads
     // BEFORE any write-mode DeepInquirySqliteStore open (regression guard for P0-1 & P0-2).
-    const inquiryDbPath = path.join(
-      projectDir,
-      WORKSPACE_DIRECTORY_NAME,
-      'inquiry',
-      'inquiry.sqlite',
-    );
+    const inquiryDbPath = resolveProjectSqlitePath(projectDir);
     const rawInquiryDb = openManagedSqliteDatabase(inquiryDbPath, {
       readonly: true,
       trackForShutdown: false,
@@ -367,9 +367,7 @@ describe('migrateLegacyResearchV1ToInquiry', () => {
     });
     expect(res.status).toBe('skipped-sandbox');
     expect(res.migratedCount).toBe(0);
-    expect(
-      existsSync(path.join(sandboxDir, WORKSPACE_DIRECTORY_NAME, 'inquiry', 'inquiry.sqlite')),
-    ).toBe(false);
+    expect(existsSync(resolveProjectSqlitePath(sandboxDir))).toBe(false);
     expect(existsSync(path.join(sandboxDir, WORKSPACE_DIRECTORY_NAME, 'migration-backup'))).toBe(
       false,
     );
@@ -383,12 +381,10 @@ describe('migrateLegacyResearchV1ToInquiry', () => {
       initializeInquirySchema,
     });
     expect(res2.status).toBe('skipped-sandbox');
-    expect(
-      existsSync(path.join(otherDir, WORKSPACE_DIRECTORY_NAME, 'inquiry', 'inquiry.sqlite')),
-    ).toBe(false);
+    expect(existsSync(resolveProjectSqlitePath(otherDir))).toBe(false);
   });
 
-  it('returns no-legacy-db without creating pi-durable.sqlite or inquiry.sqlite when absent', async () => {
+  it('returns no-legacy-db without creating pi-durable.sqlite or workspace.sqlite when absent', async () => {
     const emptyProject = createTempProject('empty');
     const res = await migrateLegacyResearchV1ToInquiry(emptyProject, {
       runWithProjectLock: withProjectLock,
@@ -398,8 +394,6 @@ describe('migrateLegacyResearchV1ToInquiry', () => {
     expect(
       existsSync(path.join(emptyProject, WORKSPACE_DIRECTORY_NAME, 'runtime', 'pi-durable.sqlite')),
     ).toBe(false);
-    expect(
-      existsSync(path.join(emptyProject, WORKSPACE_DIRECTORY_NAME, 'inquiry', 'inquiry.sqlite')),
-    ).toBe(false);
+    expect(existsSync(resolveProjectSqlitePath(emptyProject))).toBe(false);
   });
 });

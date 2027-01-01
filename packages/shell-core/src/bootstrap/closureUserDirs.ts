@@ -4,7 +4,7 @@ import path from 'node:path';
 import { WORKSPACE_DIRECTORY_NAME, type ClosureUserDirs } from '@closure/shared-contracts';
 import { resolveClosureUserDirsPure } from '@closure/shared-contracts/server';
 
-function resolveDefaultHomedir(): string {
+export function resolveDefaultHomedir(): string {
   // Support both `vi.spyOn(os, 'homedir')` (patches the default `os` export) and
   // `vi.mock('node:os', ...)` factories that override only the named `homedir` export.
   if (typeof (os.homedir as { mock?: unknown }).mock === 'object') {

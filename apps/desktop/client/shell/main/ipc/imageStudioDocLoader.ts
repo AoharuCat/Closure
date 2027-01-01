@@ -1,4 +1,6 @@
+import { isShowcaseSandboxTarget } from '@closure/shell-core/core/showcaseExecutionPolicy';
 import type { ProjectRecord } from '@closure/storage-engine/db/projectRepository';
+import { isProjectLockHeld } from '@closure/storage-engine/fs/projectWriteLock';
 import { loadProjectReadonly } from '../sync';
 import { loadVerifiedProjectDocument } from './projectIdentity';
 
@@ -25,8 +27,10 @@ export const SHOWCASE_AI_COMMAND_NAMES = new Set([
 /**
  * Loads the project document for an Image Studio IPC action.
  * Read-only `open`/`read` actions use the zero-clone stat-cached `loadProjectReadonly`
- * path (skipping uncached `loadProjectWithQuarantine` YAML + Zod parses), while mutations
- * and projects with pending identity backfill keep the full verified quarantine path.
+ * fast path when the project is already narrative-domain upgraded or is a read-only
+ * Showcase Sandbox target, avoiding `meta.version` drift before a later mutation
+ * upgrades `narrative_domain`. Un-upgraded mutable projects, mutations, and projects
+ * with pending identity backfill keep the full verified quarantine path.
  */
 export async function loadStudioProjectDocument(
   projectPath: string,
@@ -40,7 +44,13 @@ export async function loadStudioProjectDocument(
     if (!doc || diskProjectId !== registration.projectId) {
       return { document: null };
     }
-    return { document: doc as VerifiedStudioProjectDocument };
+    if (
+      doc.narrative_domain !== undefined ||
+      isShowcaseSandboxTarget({ projectId: registration.projectId, projectPath }) ||
+      !isProjectLockHeld(projectPath)
+    ) {
+      return { document: doc as VerifiedStudioProjectDocument };
+    }
   }
   return loadVerifiedProjectDocument(projectPath, registration);
 }

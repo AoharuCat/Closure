@@ -1,17 +1,29 @@
-import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { ChatGPTActionResult, ChatGPTAuthRef, ResolvedModel } from '@closure/shared-contracts';
+import type { ChatGPTAuthRef, ResolvedModel } from '@closure/shared-contracts';
 import { ChatGPTStore } from '@closure/pi-runtime-host/auth/chatgpt/store';
-import { createChatGPTService, type ChatGPTService } from '@closure/pi-runtime-host/auth/chatgpt/service';
+import {
+  createChatGPTService,
+  type ChatGPTService,
+} from '@closure/pi-runtime-host/auth/chatgpt/service';
 import { ChatGPTFault } from '@closure/pi-runtime-host/auth/chatgpt/errors';
-import { AUTH_ORIGIN, DIRECT_SCOPE, type ChatGPTCredential } from '@closure/pi-runtime-host/auth/chatgpt/types';
+import {
+  AUTH_ORIGIN,
+  DIRECT_SCOPE,
+  type ChatGPTCredential,
+} from '@closure/pi-runtime-host/auth/chatgpt/types';
 import { prepareChatgptPlanRegistration } from '@closure/pi-runtime-host/runtime/chatgptPlan/production';
 import {
   registerNativeChatgptPlan,
   PLAN_MAX_OUTPUT,
 } from '@closure/pi-runtime-host/runtime/piDurable/chatgptPlanNative';
+import {
+  createTestAesCodec,
+  createTestAuthDirs,
+  deferred,
+  snapshot,
+} from './helpers/chatgptAuthTestSupport';
 vi.mock('../main/ipc/modelGatewayIpc', () => ({
   resolveModel: () => {
     throw new Error('Configuration lookup is not used by this Main service fixture');
@@ -34,53 +46,9 @@ afterEach(async () => {
   for (const service of services.splice(0)) await service.close();
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (error: unknown) => void;
-  const promise = new Promise<T>((a, b) => {
-    resolve = a;
-    reject = b;
-  });
-  return { promise, resolve, reject };
-}
-function snapshot(result: ChatGPTActionResult) {
-  if (!result.ok) throw new Error(result.error);
-  return result.snapshot;
-}
 function createFixture() {
-  const testRoot =
-    process.env.CHATGPT_TEST_ROOT ||
-    path.join(
-      process.env.TEMP || process.env.TMP || require('node:os').tmpdir(),
-      'closure-chatgpt-auth',
-    );
-  mkdirSync(testRoot, { recursive: true });
-  const root = mkdtempSync(path.join(testRoot, 'auth-'));
-  roots.push(root);
-  const directory = path.join(root, 'chatgpt-auth');
-  mkdirSync(directory, { mode: 0o700 });
-  const key = randomBytes(32);
-  const codec = {
-    enabled: true,
-    fail: false,
-    available() {
-      return this.enabled;
-    },
-    encrypt(plain: string) {
-      if (this.fail) throw new Error('secret-error');
-      const iv = randomBytes(12),
-        cipher = createCipheriv('aes-256-gcm', key, iv);
-      const body = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()]);
-      return Buffer.concat([iv, cipher.getAuthTag(), body]);
-    },
-    decrypt(bytes: Buffer) {
-      const decipher = createDecipheriv('aes-256-gcm', key, bytes.subarray(0, 12));
-      decipher.setAuthTag(bytes.subarray(12, 28));
-      return Buffer.concat([decipher.update(bytes.subarray(28)), decipher.final()]).toString(
-        'utf8',
-      );
-    },
-  };
+  const { root, directory } = createTestAuthDirs(roots);
+  const codec = createTestAesCodec();
   let client = 'issued-A',
     subject = 'subject-A',
     email = 'same@example.invalid',
@@ -1344,13 +1312,43 @@ describe('main-owned ChatGPT lifecycle', () => {
       }));
       vi.stubGlobal('fetch', fetcher);
       let auth:
-        | ReturnType<typeof import('@closure/pi-runtime-host/auth/chatgpt/production').createProductionChatGPTAuth>
+        | ReturnType<
+            typeof import('@closure/pi-runtime-host/auth/chatgpt/production').createProductionChatGPTAuth
+          >
         | undefined;
+      let restoreHostPorts: (() => void) | undefined;
       let awaiting: Phase = 'production-import';
       try {
         mark('production-import', 'start');
-        const { createProductionChatGPTAuth } = await import('@closure/pi-runtime-host/auth/chatgpt/production');
+        const { createProductionChatGPTAuth } = await import(
+          '@closure/pi-runtime-host/auth/chatgpt/production'
+        );
+        const { getHostPathsPort, registerHostPathsPort, resolveHostPathsPort } = await import(
+          '@closure/shell-core/core/hostPathsPort'
+        );
+        const { createHostPlatformAdapter, getHostPlatformAdapter, registerHostPlatformAdapter } =
+          await import('@closure/shell-core/platform/adapter');
         mark('production-import', 'done');
+        mkdirSync(parent, { recursive: true });
+        const prevPort = getHostPathsPort();
+        const prevAdapter = getHostPlatformAdapter();
+        restoreHostPorts = () => {
+          if (prevPort) registerHostPathsPort(prevPort);
+          if (prevAdapter) registerHostPlatformAdapter(prevAdapter);
+        };
+        registerHostPathsPort({ ...resolveHostPathsPort(), getUserDataDir: () => parent });
+        registerHostPlatformAdapter(
+          createHostPlatformAdapter({
+            secretStorageBackend: {
+              isEncryptionAvailable: () => f.codec.available(),
+              getSelectedStorageBackend: () => 'gnome_libsecret',
+              encryptString: (plain: string) => f.codec.encrypt(plain),
+              decryptString: (bytes: Buffer) => f.codec.decrypt(bytes),
+              encryptStringAsync: async (plain: string) => f.codec.encrypt(plain),
+              decryptStringAsync: async (bytes: Buffer) => f.codec.decrypt(bytes),
+            },
+          }),
+        );
         auth = createProductionChatGPTAuth(true);
         const api = auth.getService().forOwner('physical-window');
         const started = Date.now();
@@ -1402,6 +1400,7 @@ describe('main-owned ChatGPT lifecycle', () => {
           mark('auth-close', 'start');
           await auth?.close();
           mark('auth-close', 'done');
+          restoreHostPorts?.();
         } finally {
           vi.doUnmock('electron');
           vi.doUnmock('../main/auth/chatgpt/privateDirectory');

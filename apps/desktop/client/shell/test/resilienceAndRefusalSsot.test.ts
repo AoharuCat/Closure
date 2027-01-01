@@ -451,24 +451,17 @@ describe('piTextCarrier watchdog, Anthropic self-heal, continuation & draft roll
     expect(m).toBe(2);
     expect(midRes.text).toContain('消失在夜色里');
   });
-
-  it('rolls back uncommitted refused draft without polluting history, notifies UI, and retries cleanly', async () => {
+  it('does not double-retry safety refusals inside generatePiTextAttempt (owned by RefusalRetryBudget SSOT)', async () => {
     let calls = 0;
-    const temps: Array<number | undefined> = [];
     const committed: unknown[] = [];
     const notices: unknown[] = [];
     const res = await generatePiTextAttempt(
       openaiModel,
       { ...baseReq, temperature: 0.9 },
       {
-        fetch: async (_u, init) => {
+        fetch: async () => {
           calls += 1;
-          temps.push(
-            (JSON.parse(String(init?.body ?? '{}')) as { temperature?: number }).temperature,
-          );
-          return calls === 1
-            ? sse([chunk({ content: '我无法生成此类内容。' }, 'stop')])
-            : sse([chunk({ content: '冷雨敲打青瓦，他推开木门步入长廊。' }, 'stop')]);
+          return sse([chunk({ content: '我无法生成此类内容。' }, 'stop')]);
         },
         native: {
           context: { messages: [{ role: 'user', content: '写场景', timestamp: 0 }] },
@@ -479,20 +472,15 @@ describe('piTextCarrier watchdog, Anthropic self-heal, continuation & draft roll
           maxRetries: 3,
           onStreamReplacedNotice: (x) => notices.push(x),
         },
+        tavern: { bypass: true },
       },
       () => undefined,
     );
-    expect(calls).toBe(2);
-    expect(notices).toHaveLength(1);
-    expect(notices[0]).toMatchObject({
-      stage: 'l1-same-model',
-      escalatingTo: 'same-model',
-      attempt: 1,
-      maxAttempts: 1,
-    });
-    expect(temps[1]).toBe(temps[0]);
+    // Safety-refusal retries are owned strictly by RefusalRetryBudget in tavernCarrierOrchestrator / backgroundRescueRunner.
+    expect(calls).toBe(1);
+    expect(notices).toHaveLength(0);
     expect(committed).toHaveLength(1);
-    expect(res.text).toContain('冷雨敲打青瓦');
+    expect(res.text).toContain('我无法生成此类内容');
   });
 
   it('enforces RefusalRetryBudget hard cap without 3x2 rollback multiplication, resets stream emitter cleanly, and classifies readonly tools', async () => {

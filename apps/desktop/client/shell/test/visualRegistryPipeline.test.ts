@@ -147,14 +147,12 @@ describe('Wave 9B.2 · Unified Visual Registry (SQLite 3 tables, migration, purg
       localFingerprint: projectDir,
       path: projectDir,
     });
-
     const pngA = makeSyntheticPng('character base');
     const shaA = sha256(pngA);
     const pngB = makeSyntheticPng('character inpaint');
     const shaB = sha256(pngB);
     const pngAdult = makeSyntheticPng('private adult rail test');
     const shaAdult = sha256(pngAdult);
-
     const first = upsertVisualAsset({
       projectId: proj.projectId,
       sha256: shaA,
@@ -1147,14 +1145,15 @@ describe('Wave 9B.2 · Abolished imageHandlers Bypass + Unified visualDirectorIp
     // Static guard: ZERO dynamic `await import(` in executable code of all Batch 9B.2 shell main files
     const stripComments = (code: string) =>
       code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '');
+    const repoRoot = path.resolve(__dirname, '..', '..', '..', '..', '..');
     for (const rel of [
-      'db/visualRegistryRepository.ts',
-      'imageStudio/visualPipelineService.ts',
-      'imageStudio/visualPublishService.ts',
-      'ipc/visualDirectorIpc.ts',
-      'ipc/toolHandlers/imageHandlers.ts',
+      'packages/storage-engine/src/db/visualRegistryRepository.ts',
+      'packages/media-research/src/imageStudio/visualPipelineService.ts',
+      'packages/media-research/src/imageStudio/visualPublishService.ts',
+      'apps/desktop/client/shell/main/ipc/visualDirectorIpc.ts',
+      'apps/desktop/client/shell/main/ipc/toolHandlers/imageHandlers.ts',
     ]) {
-      const src = stripComments(fs.readFileSync(path.join(shellMainRoot, rel), 'utf8'));
+      const src = stripComments(fs.readFileSync(path.join(repoRoot, rel), 'utf8'));
       expect(src, `${rel} must not contain dynamic await import()`).not.toMatch(
         /await\s+import\s*\(/,
       );

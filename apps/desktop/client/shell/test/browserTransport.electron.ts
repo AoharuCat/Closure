@@ -1,16 +1,39 @@
 import assert from 'node:assert/strict';
 import { createServer, type ServerResponse } from 'node:http';
 import { gzipSync } from 'node:zlib';
-import { writeFileSync } from 'node:fs';
+import { appendFileSync, writeFileSync } from 'node:fs';
 import { once } from 'node:events';
 import { app, session, net } from 'electron';
+import { registerHostElectronNetApis } from '@closure/shell-core/core/hostNetPort';
 import { getResearchSession, setResearchSessionAllowlist } from '../main/research/researchSession';
 import { assertPublicHttpUrl } from '@closure/shell-core/research/netGuard';
 import { netFetch, readBodyWithCap } from '@closure/media-research/research/netFetch';
 
+const trace = (stage: string) => {
+  if (!process.env.CLOSURE_TRANSPORT_TRACE) return;
+  try {
+    appendFileSync(process.env.CLOSURE_TRANSPORT_TRACE, `${stage}\n`, 'utf8');
+  } catch {
+    // Best-effort diagnostics only.
+  }
+};
+trace('entry');
+process.on('uncaughtException', (error) => {
+  trace(`uncaughtException:${error instanceof Error ? error.message : String(error)}`);
+  console.error(error);
+  app.exit(1);
+});
+process.on('unhandledRejection', (error) => {
+  trace(`unhandledRejection:${error instanceof Error ? error.message : String(error)}`);
+  console.error(error);
+  app.exit(1);
+});
+
 const [profile, reportPath] = process.argv.slice(2);
+if (process.platform !== 'win32') app.disableHardwareAcceleration();
 app.setPath('userData', profile);
 app.setPath('sessionData', profile);
+trace('paths-set');
 const checks: string[] = [],
   wires: { url: string; cookie?: string; body: string; internalToken?: string | string[] }[] = [];
 const redirectMetadata: unknown[] = [];
@@ -90,6 +113,7 @@ async function run() {
   let failure: string | undefined;
   try {
     await app.whenReady();
+    trace('ready');
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
     const address = server.address();
@@ -105,6 +129,7 @@ async function run() {
       );
       return request;
     };
+    registerHostElectronNetApis({ app, session, net } as never);
     research.webRequest.onHeadersReceived((details, callback) => {
       if (details.url.endsWith('/redirect'))
         redirectMetadata.push({ entrance: details.responseHeaders });

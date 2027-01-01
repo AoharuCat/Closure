@@ -24,8 +24,8 @@ const phases = createFullLoadPhaseDiagnostics('mcp-seam');
 
 // dialogueHost → modelsGateway → modelGatewayIpc 会拉 electron/db 单例；mock 掉
 // （piDurable 测试族零 electron 依赖纪律，d2DialogueLanes.test 同形）。
-vi.mock('../../main/ipc/modelGatewayIpc', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../main/ipc/modelGatewayIpc')>();
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (importOriginal) => {
+  const { mirrorModelMock } = await import('../piDurable/fixtures/mockModelPort');
   const config = {
     keys: [
       {
@@ -45,20 +45,26 @@ vi.mock('../../main/ipc/modelGatewayIpc', async (importOriginal) => {
       },
     ],
   };
-  return {
-    resolveModel: (ref: { keyId: string; modelId: string }) => actual.resolveModel(ref, config),
-    handleGenerateText: async (): Promise<never> => {
-      throw new Error(
-        'mcpBinding seam fixture: raw gateway dispatch reached — gatewayDispatch injection missing',
-      );
-    },
-    handleGenerateTextStream: async (): Promise<never> => {
-      throw new Error(
-        'mcpBinding seam fixture: raw gateway dispatch reached — gatewayDispatch injection missing',
-      );
-    },
-  };
+  return mirrorModelMock(importOriginal, async (imp) => {
+    const actual =
+      await imp<typeof import('@closure/pi-runtime-host/runtime/modelGateway/modelResolution')>();
+    return {
+      resolveModel: (ref: { keyId: string; modelId: string }) => actual.resolveModel(ref, config),
+      handleGenerateText: async (): Promise<never> => {
+        throw new Error(
+          'mcpBinding seam fixture: raw gateway dispatch reached — gatewayDispatch injection missing',
+        );
+      },
+      handleGenerateTextStream: async (): Promise<never> => {
+        throw new Error(
+          'mcpBinding seam fixture: raw gateway dispatch reached — gatewayDispatch injection missing',
+        );
+      },
+    };
+  });
 });
+
+import '@closure/pi-runtime-host/runtime/modelGateway/modelResolution';
 
 import type {
   PiNativeTurnEvent,

@@ -21,18 +21,24 @@ afterEach(async () => {
   }
 });
 
+async function makeShortTempDir(prefix: string): Promise<string> {
+  // POSIX sun_path is capped at 104B (macOS) / 108B (Linux); CI runners can pass deep os.tmpdir() paths.
+  const base = process.platform === 'win32' ? os.tmpdir() : '/tmp';
+  const dir = await mkdtemp(path.join(base, prefix));
+  tempDirs.push(dir);
+  return dir;
+}
+
 describe('bootstrap/linuxUdsSocket', () => {
   it('prefers $XDG_RUNTIME_DIR/closure with short b-<12hex>.sock paths under 108 bytes', async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), 'cl-uds-'));
-    tempDirs.push(root);
+    if (process.platform === 'win32') return;
+    const root = await makeShortTempDir('cl-uds-');
     const runtimeDir = path.join(root, 'run');
     mkdirSync(runtimeDir, { recursive: true, mode: 0o700 });
 
     const dir = resolveLinuxUdsSocketDir({ env: { XDG_RUNTIME_DIR: runtimeDir }, tmpRoot: root });
     expect(dir).toBe(path.join(runtimeDir, 'closure'));
-    if (process.platform !== 'win32') {
-      expect(lstatSync(dir).mode & 0o777).toBe(0o700);
-    }
+    expect(lstatSync(dir).mode & 0o777).toBe(0o700);
 
     const tokenLikeId =
       'a-very-long-random-pipe-id-that-must-not-appear-verbatim-in-the-socket-path';
@@ -59,8 +65,8 @@ describe('bootstrap/linuxUdsSocket', () => {
   });
 
   it('falls back to <tmpRoot>/cl-<uid> when $XDG_RUNTIME_DIR is missing or too long for sun_path', async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), 'cl-fb-'));
-    tempDirs.push(root);
+    if (process.platform === 'win32') return;
+    const root = await makeShortTempDir('cl-fb-');
     const uid = typeof process.getuid === 'function' ? process.getuid() : 1000;
 
     const noRuntime = resolveLinuxUdsSocketDir({ env: {}, tmpRoot: root, uid });
@@ -78,8 +84,7 @@ describe('bootstrap/linuxUdsSocket', () => {
 
   it('refuses symlinked socket directories fail-closed (POSIX)', async () => {
     if (process.platform === 'win32') return;
-    const root = await mkdtemp(path.join(os.tmpdir(), 'cl-sym-'));
-    tempDirs.push(root);
+    const root = await makeShortTempDir('cl-sym-');
     const uid = process.getuid!();
     const realTarget = path.join(root, 'elsewhere');
     mkdirSync(realTarget, { recursive: true, mode: 0o700 });
@@ -103,8 +108,7 @@ describe('bootstrap/linuxUdsSocket', () => {
 
   it('secures bound UDS sockets to 0o600 and safely cleans owned stale sockets on Linux', async () => {
     if (process.platform !== 'linux') return;
-    const root = await mkdtemp(path.join(os.tmpdir(), 'cl-live-'));
-    tempDirs.push(root);
+    const root = await makeShortTempDir('cl-live-');
     const runtimeDir = path.join(root, 'r');
     mkdirSync(runtimeDir, { recursive: true, mode: 0o700 });
 

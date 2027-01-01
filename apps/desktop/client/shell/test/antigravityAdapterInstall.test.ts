@@ -43,6 +43,7 @@ it('installs qualified ACP with the production registry and preserves its prepar
   expect(getCliProviderAdapter('antigravity-cli')).toBe(installed);
   expect(createAcp).toHaveBeenCalledExactlyOnceWith({
     registry,
+    readRequestTimeoutPolicy: expect.any(Function),
     resolveEphemeralAgentOverlay: expect.any(Function),
   });
   const selection = {

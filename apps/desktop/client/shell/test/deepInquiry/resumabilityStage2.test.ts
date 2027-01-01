@@ -82,7 +82,7 @@ describe('Stage 2 L1–L5 Lossless Crash Resumability & SQLite v20 Isolation', (
     });
 
     const store = getDeepInquiryStore(projectRoot);
-    const dbPath = path.join(projectRoot, WORKSPACE_DIRECTORY_NAME, 'inquiry', 'inquiry.sqlite');
+    const dbPath = path.join(projectRoot, WORKSPACE_DIRECTORY_NAME, 'workspace.sqlite');
     expect(existsSync(dbPath)).toBe(true);
     expect(existsSync(path.join(projectRoot, '.orison'))).toBe(false);
 

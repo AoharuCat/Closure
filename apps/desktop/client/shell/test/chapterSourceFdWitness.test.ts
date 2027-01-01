@@ -112,6 +112,19 @@ vi.mock('node:fs', async (importOriginal) => {
       }
       return actual.closeSync(fd);
     },
+    promises: {
+      ...actual.promises,
+      async open(p: unknown, flags?: unknown, mode?: unknown) {
+        if (ctl.failOpenCode !== undefined && typeof p === 'string' && p.endsWith('.md')) {
+          const code = ctl.failOpenCode;
+          ctl.failOpenCode = undefined;
+          const err = new Error(`injected open failure (${code})`) as NodeJS.ErrnoException;
+          err.code = code;
+          throw err;
+        }
+        return actual.promises.open(p as never, flags as never, mode as never);
+      },
+    },
   };
   return { ...wrapped, default: wrapped };
 });

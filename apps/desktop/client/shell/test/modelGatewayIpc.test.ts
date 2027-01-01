@@ -32,7 +32,8 @@ const { handle, safeStorage, senderScope } = vi.hoisted(() => ({
   },
 }));
 
-vi.mock('../main/ipc/projectIpc', () => ({
+vi.mock('@closure/shell-core/core/watchedProjectRegistry', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@closure/shell-core/core/watchedProjectRegistry')>()),
   getSenderWatchedProjectDir: (id: number) => (id === 72017 ? senderScope.projectPath : undefined),
 }));
 vi.mock('electron', () => ({
@@ -197,7 +198,6 @@ describe('model gateway IPC', () => {
     _setModelConfigDirForTest(TEST_MODEL_DIR);
     rmBestEffort(TEST_MODEL_DIR);
   });
-
   afterEach(async () => {
     await native.close();
     __setNativeRoutingPortsForTest(undefined);
@@ -212,7 +212,6 @@ describe('model gateway IPC', () => {
   it('generate-text dispatches to /chat/completions with Bearer apiKey', async () => {
     await seedConfig();
     registerModelGatewayIpc();
-
     const responseBody = JSON.stringify({
       id: 'chatcmpl-test',
       object: 'chat.completion',

@@ -14,7 +14,7 @@ import { startAgyPosixSandboxProcess } from './antigravityPosixSandbox';
 // Pinned win32-x64 restricted launch helper integrity (mirrors apps/desktop/client/shell/resources/agy-bridge/native/win32-x64/integrity.json).
 const AGY_WIN32_X64_HELPER_INTEGRITY = Object.freeze({
   name: 'closure-agy-launch.exe',
-  sha256: '3ef09ea53777119f271f515491c0e2f2bd5974e6518c0a1fffae695d118e600a',
+  sha256: '6aa1c96ca35cc57e128ac19eb522a636ffaa9df22f6f540f7ea2d55322ce20f1',
   arch: 'x64',
   platform: 'win32',
   protocol: 2,

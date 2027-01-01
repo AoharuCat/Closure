@@ -1,14 +1,16 @@
 import type Database from 'better-sqlite3';
 import { openManagedSqliteDatabase } from '@closure/storage-engine/db';
 import { existsSync, lstatSync, realpathSync } from 'node:fs';
-import { homedir } from 'node:os';
 import path from 'node:path';
 import {
   WORKSPACE_DIRECTORY_NAME,
   foldPathForDenyOrKey,
   type AuthorProfileTargetWitness,
 } from '@closure/shared-contracts';
-import { resolveClosureUserDirs } from '@closure/shell-core/bootstrap/closureUserDirs';
+import {
+  resolveClosureUserDirs,
+  resolveDefaultHomedir,
+} from '@closure/shell-core/bootstrap/closureUserDirs';
 import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import { getAuthorProfilePath } from '@closure/shell-core/core/authorProfilePure';
 import { registerPiDurableHostPorts } from '@closure/shell-core/core/piDurableHostPorts';
@@ -49,7 +51,7 @@ const plainFile = (file: string): void => {
 };
 
 export function captureAuthorProfileTarget(): AuthorProfileTargetWitness {
-  const homePath = path.resolve(homedir());
+  const homePath = path.resolve(resolveDefaultHomedir());
   const userDirs = resolveClosureUserDirs({ homedir: homePath });
   const configDir = path.resolve(userDirs.configDir);
   const dataDir = path.resolve(userDirs.dataDir);

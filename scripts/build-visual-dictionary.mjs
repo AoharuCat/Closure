@@ -43,11 +43,9 @@ const NOVELAI_CORE_ROOT = path.join(ROOT, 'packages', 'novelai-core');
 const DSO_ROOT = path.join(NOVELAI_CORE_ROOT, 'third_party', 'DanbooruSearchOnline');
 const STUDIO_DICT_TS_PATH = path.join(
   ROOT,
-  'apps',
-  'desktop',
-  'client',
-  'shell',
-  'main',
+  'packages',
+  'media-research',
+  'src',
   'imageStudio',
   'studioDictionary.ts',
 );
@@ -825,47 +823,50 @@ function loadRepoTagSources() {
   }
 
   // 1d. Merge existing studioDictionary.ts (~404 entries; clean dirty keys `' duo'`, `' framing'`, NEVER flip adult_only back to general)
-  if (fs.existsSync(STUDIO_DICT_TS_PATH)) {
-    const tsSrc = fs.readFileSync(STUDIO_DICT_TS_PATH, 'utf8');
-    const re = /\[\s*'([^']+)'\s*,\s*'([^']+)'\s*,\s*'([^']+)'\s*\]/g;
-    for (const m of tsSrc.matchAll(re)) {
-      const tagNorm = normalizeTagKey(m[1]);
-      const zh = m[2].trim();
-      const cat = m[3].trim();
-      if (!tagNorm || !zh) continue;
-      const tagSpace = toSpaceTagKey(tagNorm);
-      const existing = tags.get(tagNorm);
-      if (existing) {
-        if (existing.rail === 'general') {
-          const mergedSet = new Set([
-            ...existing.zh_aliases.split(/,\s*/).filter(Boolean),
-            ...zh
-              .split(/[/,，]/)
-              .map((s) => s.trim())
-              .filter(Boolean),
-          ]);
-          existing.zh_aliases = Array.from(mergedSet).join(', ');
-          if (existing.category === 'Unsorted' && cat) existing.category = cat;
-        }
-      } else {
-        const rail = classifyTagRail({ tagNorm, tagSpace, zhAliases: zh, dsoNsfw: 0 });
-        tags.set(tagNorm, {
-          tag_norm: tagNorm,
-          tag_space: tagSpace,
-          zh_name: zh.split(/[/,，]/)[0].trim() || zh,
-          zh_aliases: zh,
-          en_aliases: '',
-          wiki_summary: '',
-          category: cat || 'Unsorted',
-          danbooru_cat: cat === 'ArtistEra' ? 1 : 5,
-          tier: 'builtin_curated',
-          tag_groups_json: '[]',
-          popularity: 50000,
-          preserve_parens: /\((?:medium|style|object)\)$/i.test(tagNorm) ? 1 : 0,
-          rail,
-          source_pack: 'closure-studio-dictionary',
-        });
+  if (!fs.existsSync(STUDIO_DICT_TS_PATH)) {
+    throw new Error(
+      `FAIL-CLOSED ABORT: Required studio dictionary source missing: ${toRepoRelativePosix(STUDIO_DICT_TS_PATH)}`,
+    );
+  }
+  const tsSrc = fs.readFileSync(STUDIO_DICT_TS_PATH, 'utf8');
+  const re = /\[\s*'([^']+)'\s*,\s*'([^']+)'\s*,\s*'([^']+)'\s*\]/g;
+  for (const m of tsSrc.matchAll(re)) {
+    const tagNorm = normalizeTagKey(m[1]);
+    const zh = m[2].trim();
+    const cat = m[3].trim();
+    if (!tagNorm || !zh) continue;
+    const tagSpace = toSpaceTagKey(tagNorm);
+    const existing = tags.get(tagNorm);
+    if (existing) {
+      if (existing.rail === 'general') {
+        const mergedSet = new Set([
+          ...existing.zh_aliases.split(/,\s*/).filter(Boolean),
+          ...zh
+            .split(/[/,，]/)
+            .map((s) => s.trim())
+            .filter(Boolean),
+        ]);
+        existing.zh_aliases = Array.from(mergedSet).join(', ');
+        if (existing.category === 'Unsorted' && cat) existing.category = cat;
       }
+    } else {
+      const rail = classifyTagRail({ tagNorm, tagSpace, zhAliases: zh, dsoNsfw: 0 });
+      tags.set(tagNorm, {
+        tag_norm: tagNorm,
+        tag_space: tagSpace,
+        zh_name: zh.split(/[/,，]/)[0].trim() || zh,
+        zh_aliases: zh,
+        en_aliases: '',
+        wiki_summary: '',
+        category: cat || 'Unsorted',
+        danbooru_cat: cat === 'ArtistEra' ? 1 : 5,
+        tier: 'builtin_curated',
+        tag_groups_json: '[]',
+        popularity: 50000,
+        preserve_parens: /\((?:medium|style|object)\)$/i.test(tagNorm) ? 1 : 0,
+        rail,
+        source_pack: 'closure-studio-dictionary',
+      });
     }
   }
 

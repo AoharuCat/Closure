@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
-import { existsSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { parse as parseYaml } from 'yaml';
 import { vi } from 'vitest';
 import {
   nativeReadContextSchema,
@@ -11,8 +12,8 @@ import {
   type TextGenerationResponse,
 } from '@closure/shared-contracts';
 
-vi.mock('../main/ipc/modelGatewayIpc', async (original) => {
-  const actual = await original<typeof import('../main/ipc/modelGatewayIpc')>();
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (original) => {
+  const { mirrorModelMock } = await import('./piDurable/fixtures/mockModelPort');
   const config = {
     keys: [
       {
@@ -32,17 +33,49 @@ vi.mock('../main/ipc/modelGatewayIpc', async (original) => {
       },
     ],
   };
-  return {
-    ...actual,
-    resolveModel: (ref: Parameters<typeof actual.resolveModel>[0]) =>
-      actual.resolveModel(ref, config),
-    handleGenerateText: async () => {
-      throw new Error('unowned transport forbidden');
-    },
-    handleGenerateTextStream: async () => {
-      throw new Error('unowned transport forbidden');
-    },
+  return mirrorModelMock(original, async (imp) => {
+    const actual =
+      await imp<typeof import('@closure/pi-runtime-host/runtime/modelGateway/modelResolution')>();
+    return {
+      resolveModel: (ref: Parameters<typeof actual.resolveModel>[0]) =>
+        actual.resolveModel(ref, config),
+    };
+  });
+});
+vi.mock('../main/ipc/modelGatewayIpc', async (original) => {
+  const { mirrorModelMock } = await import('./piDurable/fixtures/mockModelPort');
+  const config = {
+    keys: [
+      {
+        id: 'durable-chapter-fixture',
+        name: 'Owned responder',
+        protocol: 'openai-compatible' as const,
+        baseUrl: 'https://durable-chapter.invalid/v1',
+        apiKey: 'synthetic-only',
+        models: [
+          {
+            id: 'bounded-chapter',
+            alias: 'Owned chapter',
+            capability: 'text' as const,
+            enabled: true,
+          },
+        ],
+      },
+    ],
   };
+  return mirrorModelMock(original, async (imp) => {
+    const actual = await imp<typeof import('../main/ipc/modelGatewayIpc')>();
+    return {
+      resolveModel: (ref: Parameters<typeof actual.resolveModel>[0]) =>
+        actual.resolveModel(ref, config),
+      handleGenerateText: async () => {
+        throw new Error('unowned transport forbidden');
+      },
+      handleGenerateTextStream: async () => {
+        throw new Error('unowned transport forbidden');
+      },
+    };
+  });
 });
 vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({
@@ -183,16 +216,14 @@ export async function openDurableNativeWorkflow(
     resolveWorkIdentity: () => {
       let registryId = '00001';
       try {
-        const raw = JSON.parse(
-          process
-            .getBuiltinModule('node:fs')
-            .readFileSync(join(projectPath, 'project.yaml'), 'utf8'),
-        ) as { meta?: { project_id?: unknown } };
+        const raw = parseYaml(readFileSync(join(projectPath, 'project.yaml'), 'utf8')) as {
+          meta?: { project_id?: unknown };
+        };
         if (typeof raw?.meta?.project_id === 'string' && raw.meta.project_id.trim()) {
           registryId = raw.meta.project_id.trim();
         }
       } catch {
-        // YAML or absent project.yaml uses default fixture registryId.
+        // Absent or malformed project.yaml uses default fixture registryId.
       }
       return {
         namespace: 'project',

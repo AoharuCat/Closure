@@ -28,15 +28,12 @@ vi.mock('@closure/storage-engine/db/projectRepository', () => ({
   listProjects: () => [...registeredProjectsForTest],
 }));
 
-vi.mock('../../main/ipc/modelGatewayIpc', async () => {
-  const actual = await vi.importActual<typeof import('../../main/ipc/modelGatewayIpc')>(
-    '../../main/ipc/modelGatewayIpc',
-  );
-  return {
-    ...actual,
+vi.mock('../../main/ipc/modelGatewayIpc', async (importOriginal) => {
+  const { mirrorModelMock } = await import('../piDurable/fixtures/mockModelPort');
+  return mirrorModelMock(importOriginal, () => ({
     handleGenerateText: vi.fn(),
     handleGenerateTextStream: vi.fn(),
-  };
+  }));
 });
 
 import { handleGenerateText, handleGenerateTextStream } from '../../main/ipc/modelGatewayIpc';

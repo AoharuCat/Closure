@@ -13,16 +13,12 @@ vi.mock('node:os', async (importOriginal) => {
   const homedir = () => fixture.home;
   return { ...actual, homedir, default: { ...actual, homedir } };
 });
-vi.mock('../main/ipc/agyBridge', () => ({
-  getProductionAgyBridgeConsentStore: () => ({
-    read: () => fixture.consent,
-    set: (value: 'allowed' | 'declined') => {
-      fixture.consent = value;
-    },
-  }),
-}));
+import { setProductionAgyBridgeConsentStore } from '@closure/shell-core/core/agyBridgeConsentStore';
 import { resolveClosureConfigDir } from '@closure/shell-core/bootstrap/closureUserDirs';
-import { readCliBridgeConsent, setCliBridgeConsent } from '@closure/pi-runtime-host/runtime/cliBridge/consent';
+import {
+  readCliBridgeConsent,
+  setCliBridgeConsent,
+} from '@closure/pi-runtime-host/runtime/cliBridge/consent';
 import {
   discoverCliProvider,
   registerCliProviderAdapter,
@@ -30,11 +26,27 @@ import {
 } from '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry';
 import { rmBestEffort } from './rmBestEffort';
 const registrations: (() => void)[] = [];
+const CONSENT_STORE_SYM = Symbol.for('closure.agyBridgeConsentStore');
+let prevConsentStore: Parameters<typeof setProductionAgyBridgeConsentStore>[0];
 beforeEach(() => {
   fixture.home = mkdtempSync(join(tmpdir(), 'closure-cli-consent-fixture-'));
   fixture.consent = undefined;
+  prevConsentStore = (globalThis as Record<symbol, unknown>)[CONSENT_STORE_SYM] as Parameters<
+    typeof setProductionAgyBridgeConsentStore
+  >[0];
+  setProductionAgyBridgeConsentStore({
+    read: () => fixture.consent,
+    set: (value) => {
+      fixture.consent = value;
+    },
+    clear: () => {
+      fixture.consent = undefined;
+    },
+    filePath: () => join(fixture.home, 'agy-consent.json'),
+  });
 });
 afterEach(() => {
+  setProductionAgyBridgeConsentStore(prevConsentStore);
   while (registrations.length) registrations.pop()!();
   rmBestEffort(fixture.home);
 });

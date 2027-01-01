@@ -27,6 +27,7 @@ import type {
 } from '@closure/claude-cli-sdk';
 import { CLAUDE_CALL_TOKEN } from '../../../../../packages/model-protocols/src/claudeCodeCli/protocol';
 import { createClaudeCodeCliAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/adapter';
+import { getCachedDarwinHydratedPath as darwinPath } from '@closure/shell-core/platform/adapter/darwin/shellPath';
 import {
   claudeEnvironment,
   createClaudeProfile,
@@ -46,7 +47,6 @@ import {
 } from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/sdkSession';
 import { claudeStructuredOutput } from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/structuredOutput';
 import { createClaudeImageBodyBinding } from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/imageRequestBody';
-
 const qualifyFixtureCompatibility = async () => ({
   identity: 'fixture-compatible-code',
   artifacts: [],
@@ -415,7 +415,6 @@ describe('Claude complete-batch MCP host boundary', () => {
     expect(joined1).toBe(cjk64k);
     expect(res1.isError).toBe(false);
     router1.close();
-
     // 2. Extreme oversized 200,000 Chinese char (~600 KiB UTF-8) output is gracefully truncated with offsetChar hint, never throwing
     const router2 = new ClaudeToolReplies(new AbortController().signal, [tool]);
     const cjk200k = '章'.repeat(200_000);
@@ -442,7 +441,6 @@ describe('Claude complete-batch MCP host boundary', () => {
     router2.close();
   });
 });
-
 class Queue<T> implements AsyncIterable<T> {
   private values: T[] = [];
   private waiter?: (result: IteratorResult<T>) => void;
@@ -719,7 +717,6 @@ describe('Claude executable-only source resolution', () => {
     expect(resolveExecutable).not.toHaveBeenCalled();
   });
 });
-
 describe('Claude review contract boundaries', () => {
   it.each(['resolution', 'profile'] as const)(
     'bounds stalled discovery %s by its original 25-second deadline and cleans a late profile',
@@ -1920,7 +1917,10 @@ describe('Claude filesystem/environment and Windows process boundary', () => {
       CLAUDE_CONFIG_DIR: 'private',
       NODE_OPTIONS: '--require forbidden',
     });
-    expect(env).toMatchObject({ PATH: 'path', HOME: 'owned' });
+    expect(env).toMatchObject({
+      PATH: process.platform === 'darwin' ? darwinPath({ PATH: 'path' }) : 'path',
+      HOME: 'owned',
+    });
     for (const key of ['ANTHROPIC_BASE_URL', 'ANTHROPIC_AUTH_TOKEN', 'HTTP_PROXY', 'NODE_OPTIONS'])
       expect(key in env).toBe(false);
     const selected = await mkdtemp(path.join(tmpdir(), 'closure-claude-reference-'));

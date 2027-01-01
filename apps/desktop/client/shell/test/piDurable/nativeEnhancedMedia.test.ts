@@ -1,5 +1,13 @@
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
@@ -30,29 +38,133 @@ import type { NativeEnhancedGoalState } from '@closure/pi-runtime-host/runtime/p
 // still receives actual nativeImage size/empty facts for these exact bytes.
 vi.mock('electron', () => {
   const proven = new Map<string, { empty: boolean; size: { width: number; height: number } }>();
+  const allowedOsEnvKeys = new Set([
+    'path',
+    'pathext',
+    'systemdrive',
+    'systemroot',
+    'windir',
+    'comspec',
+    'programdata',
+    'allusersprofile',
+    'programfiles',
+    'programfiles(x86)',
+    'programw6432',
+    'commonprogramfiles',
+    'commonprogramfiles(x86)',
+    'commonprogramw6432',
+    'driverdata',
+    'public',
+    'computername',
+    'username',
+    'userdomain',
+    'userdomain_roamingprofile',
+    'logonserver',
+    'os',
+    'number_of_processors',
+    'processor_architecture',
+    'processor_identifier',
+    'processor_level',
+    'processor_revision',
+    'sessionname',
+    'homedrive',
+    'homepath',
+    'display',
+    'xauthority',
+    'wayland_display',
+    'xdg_runtime_dir',
+    'dbus_session_bus_address',
+    'lang',
+    'lc_all',
+    'lc_ctype',
+    'ssl_cert_file',
+    'ssl_cert_dir',
+    'ci',
+  ]);
   return {
     nativeImage: {
       createFromBuffer: (bytes: Buffer) => {
         const key = bytes.toString('base64');
         const existing = proven.get(key);
         if (existing) return { isEmpty: () => existing.empty, getSize: () => existing.size };
-        const env = { ...process.env };
-        delete env.ELECTRON_RUN_AS_NODE;
-        env.CLOSURE_NATIVE_DECODE_PROFILE = path.join(root, 'decoder-profile');
+        const env: NodeJS.ProcessEnv = {};
+        for (const [k, v] of Object.entries(process.env)) {
+          if (v !== undefined && allowedOsEnvKeys.has(k.toLowerCase())) env[k] = v;
+        }
+        const profileDir = path.join(root, 'decoder-profile');
+        const tmpDir = path.join(root, 'decoder-tmp');
+        mkdirSync(profileDir, { recursive: true });
+        mkdirSync(tmpDir, { recursive: true });
+        const winRealProfile =
+          process.platform === 'win32' && env.HOMEDRIVE && env.HOMEPATH
+            ? path.win32.join(env.HOMEDRIVE, env.HOMEPATH)
+            : undefined;
+        const useRealWinProfile =
+          Boolean(winRealProfile) &&
+          existsSync(path.win32.join(winRealProfile!, 'AppData', 'Roaming')) &&
+          existsSync(path.win32.join(winRealProfile!, 'AppData', 'Local'));
+        if (useRealWinProfile) {
+          env.HOME = winRealProfile;
+          env.USERPROFILE = winRealProfile;
+          env.APPDATA = path.win32.join(winRealProfile!, 'AppData', 'Roaming');
+          env.LOCALAPPDATA = path.win32.join(winRealProfile!, 'AppData', 'Local');
+        } else {
+          const homeDir = path.join(root, 'decoder-home');
+          mkdirSync(homeDir, { recursive: true });
+          if (process.platform === 'win32') {
+            mkdirSync(path.join(homeDir, 'AppData', 'Roaming'), { recursive: true });
+            mkdirSync(path.join(homeDir, 'AppData', 'Local'), { recursive: true });
+          }
+          env.HOME = homeDir;
+          env.USERPROFILE = homeDir;
+          env.APPDATA = path.join(homeDir, 'AppData', 'Roaming');
+          env.LOCALAPPDATA = path.join(homeDir, 'AppData', 'Local');
+        }
+        env.TEMP = tmpDir;
+        env.TMP = tmpDir;
+        const outPath = path.join(root, `decoder-out-${proven.size}.json`);
+        const tracePath = path.join(root, `decoder-trace-${proven.size}.log`);
+        env.CLOSURE_NATIVE_DECODE_PROFILE = profileDir;
         env.CLOSURE_NATIVE_DECODE_BYTES = bytes.toString('base64');
-        const linuxArgs = process.platform === 'linux' ? ['--no-sandbox', '--disable-gpu'] : [];
+        env.CLOSURE_NATIVE_DECODE_OUT = outPath;
+        env.CLOSURE_NATIVE_DECODE_TRACE = tracePath;
+        const platformArgs =
+          process.platform === 'linux'
+            ? ['--no-sandbox', '--disable-gpu', `--user-data-dir=${profileDir}`]
+            : [`--user-data-dir=${profileDir}`];
         const decoded = spawnSync(
           process.execPath,
-          [path.join(process.cwd(), 'test/piDurable/nativeEnhancedMediaDecode.cjs'), ...linuxArgs],
+          [
+            path.join(process.cwd(), 'test/piDurable/nativeEnhancedMediaDecode.cjs'),
+            ...platformArgs,
+          ],
           { env, encoding: 'utf8', windowsHide: true, timeout: 30_000 },
         );
-        if (decoded.error) throw decoded.error;
+        if (decoded.error) {
+          console.error('[nativeEnhancedMedia] decoder spawn error:', decoded.error);
+          throw decoded.error;
+        }
+        const filePayload = existsSync(outPath) ? readFileSync(outPath, 'utf8').trim() : '';
         const line = decoded.stdout
           .split(/\r?\n/)
           .find((value) => value.startsWith('native-image:'));
-        if (decoded.status !== 0 || !line)
-          throw new Error(`actual-electron-decoder:${decoded.status}:${decoded.stderr}`);
-        const result = JSON.parse(line.slice('native-image:'.length));
+        const jsonPayload = filePayload || (line ? line.slice('native-image:'.length) : '');
+        if (decoded.status !== 0 || !jsonPayload) {
+          const trace = existsSync(tracePath)
+            ? readFileSync(tracePath, 'utf8').trim().replace(/\r?\n/g, ',')
+            : 'none';
+          const defaultAsar =
+            process.platform === 'darwin'
+              ? path.resolve(path.dirname(process.execPath), '../Resources/default_app.asar')
+              : path.join(path.dirname(process.execPath), 'resources', 'default_app.asar');
+          const asarInfo = existsSync(defaultAsar)
+            ? `size=${statSync(defaultAsar).size}`
+            : 'missing';
+          const msg = `actual-electron-decoder:status=${String(decoded.status)}:signal=${String(decoded.signal)}:trace=${trace}:asar=${asarInfo}:stderr=${decoded.stderr}:stdout=${decoded.stdout}`;
+          console.error('[nativeEnhancedMedia]', msg);
+          throw new Error(msg);
+        }
+        const result = JSON.parse(jsonPayload);
         proven.set(key, result);
         return { isEmpty: () => result.empty, getSize: () => result.size };
       },

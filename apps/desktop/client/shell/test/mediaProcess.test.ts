@@ -1,5 +1,6 @@
 import { execFileSync, spawn } from 'node:child_process';
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -16,7 +17,10 @@ import {
   _setManagedToolsDepsForTest,
   _setManagedToolsRootForTest,
 } from '@closure/media-research/research/managedTools';
-import { findMediaExecutable, runMediaWorker } from '@closure/media-research/research/media/mediaProcess';
+import {
+  findMediaExecutable,
+  runMediaWorker,
+} from '@closure/media-research/research/media/mediaProcess';
 import { rmBestEffort } from './rmBestEffort';
 
 it('isolates all DSH homes and really terminates its OS worker and FFmpeg descendant, not another process', async () => {
@@ -162,6 +166,10 @@ it('resolves ffmpeg/ffprobe via managedTools 3-tier discovery when PATH is empty
     const fakeFfprobe = path.join(managedFfmpegDir, 'ffprobe.exe');
     writeFileSync(fakeFfmpeg, 'MZ-fake');
     writeFileSync(fakeFfprobe, 'MZ-fake');
+    if (process.platform !== 'win32') {
+      chmodSync(fakeFfmpeg, 0o755);
+      chmodSync(fakeFfprobe, 0o755);
+    }
 
     expect(findMediaExecutable('ffmpeg')).toBe(fakeFfmpeg);
     expect(findMediaExecutable('ffprobe')).toBe(fakeFfprobe);

@@ -208,6 +208,10 @@ function isSameTargetRealpath(srcPath, dstPath) {
 function removeExistingEntry(dstPath, isJunctionOrDir) {
   if (isJunctionOrDir && trySafe(() => (rmdirSync(dstPath), true), false)) return;
   if (trySafe(() => (unlinkSync(dstPath), true), false)) return;
+  // Never fall through to recursive rmSync on a symlink/junction (Electron 45 on Windows
+  // traverses NTFS junctions and deletes files inside the target, e.g. electron/dist).
+  const remaining = tryLstat(dstPath);
+  if (!remaining || remaining.isSymbolicLink()) return;
   rmSync(dstPath, { recursive: true, force: true });
 }
 
@@ -232,7 +236,7 @@ function ensureSiblingLinked(srcPath, dstPath, isDirectory, forceReplace = false
         removeExistingEntry(dstPath, false);
       }
     } catch {
-      trySafe(() => rmSync(dstPath, { recursive: true, force: true }));
+      trySafe(() => removeExistingEntry(dstPath, true));
       return; // Leave intact if held open by a running dev instance.
     }
   }

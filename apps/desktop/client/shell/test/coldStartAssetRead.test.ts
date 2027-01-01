@@ -42,23 +42,30 @@ vi.mock('@closure/shell-core/core/toolNotify', async (importOriginal) => {
 vi.mock('../main/runtime/piDurable/dialogueHostRegistry', async (importOriginal) => {
   const actual =
     await importOriginal<typeof import('../main/runtime/piDurable/dialogueHostRegistry')>();
-  return {
-    ...actual,
-    nativeDialoguePorts: {
-      ...actual.nativeDialoguePorts,
-      readNativeReadContext: (...args: unknown[]) => mocks.readNativeReadContext(...args),
-    },
+  const { registerNativeDialoguePorts } = await import(
+    '@closure/shell-core/core/nativeDialoguePorts'
+  );
+  const { registerL3RuntimePorts } = await import('@closure/shell-core/core/l3RuntimePorts');
+  const nativeDialoguePorts = {
+    ...actual.nativeDialoguePorts,
+    readNativeReadContext: (...args: unknown[]) => mocks.readNativeReadContext(...args),
   };
+  registerNativeDialoguePorts({ readNativeDialoguePorts: () => nativeDialoguePorts as never });
+  registerL3RuntimePorts({ nativeDialoguePorts: nativeDialoguePorts as never });
+  return { ...actual, nativeDialoguePorts };
 });
 vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
 }));
-vi.mock('../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: () => null,
-  resolveSummaryModel: () => null,
-  resolveEmbeddingModel: () => null,
-  resolveRerankModel: () => null,
-}));
+vi.mock('../main/ipc/modelGatewayIpc', async (importOriginal) => {
+  const { mirrorModelMock } = await import('./piDurable/fixtures/mockModelPort');
+  return mirrorModelMock(importOriginal, () => ({
+    resolveModel: () => null,
+    resolveSummaryModel: () => null,
+    resolveEmbeddingModel: () => null,
+    resolveRerankModel: () => null,
+  }));
+});
 
 import { closeDb, getDb, isDbOpen } from '@closure/storage-engine/db';
 import { ensureProject, getProject } from '@closure/storage-engine/db/projectRepository';
@@ -217,7 +224,6 @@ describe('0-chapter cold-start static asset read (catalog_entries & get_entry)',
   let coldR18Dir = '';
   let withChaptersDir = '';
   let sandboxDir = '';
-
   beforeEach(() => {
     vi.clearAllMocks();
     rootDir = path.join(
@@ -230,7 +236,6 @@ describe('0-chapter cold-start static asset read (catalog_entries & get_entry)',
     coldR18Dir = path.join(rootDir, 'cold-r18');
     withChaptersDir = path.join(rootDir, 'with-chapters');
     sandboxDir = path.join(rootDir, 'showcase-sandbox', 'magical-girl-rice-shower');
-
     writeProject(coldPublicDir, {
       id: 'proj-cs-public',
       chaptersYaml: '  chapters: []',
@@ -258,7 +263,6 @@ describe('0-chapter cold-start static asset read (catalog_entries & get_entry)',
       withSchema: true,
     });
   });
-
   afterEach(() => {
     closeDb();
     resetSqliteVecState();
@@ -270,7 +274,6 @@ describe('0-chapter cold-start static asset read (catalog_entries & get_entry)',
       status: 'unavailable',
       reason: 'ancestor-unavailable',
     });
-
     const catalogRes = await execTool(coldPublicDir, 'catalog_entries', { limit: 20 }, 'req-1');
     expect(catalogRes.metadata).toMatchObject({
       ok: true,
@@ -282,7 +285,6 @@ describe('0-chapter cold-start static asset read (catalog_entries & get_entry)',
     expect(catalogRes.output).toContain('char-xia-zhi');
     expect(catalogRes.output).toContain('loc-old-harbor');
     expect(catalogRes.output).not.toContain('char-r18-succubus');
-
     const entryRes = await execTool(
       coldPublicDir,
       'get_entry',
@@ -303,7 +305,6 @@ describe('0-chapter cold-start static asset read (catalog_entries & get_entry)',
     expect(detailBody).not.toContain('秘密成人段');
     expect(detailBody).not.toContain('隐藏成人注释');
     expect(entryRes.output).not.toContain('秘密成人段');
-
     const shardedColdDir = path.join(rootDir, 'sharded-cold');
     writeShardedProject(shardedColdDir, 'proj-sharded-cold', '  chapters: []');
     const shardedGet = await execTool(
@@ -321,7 +322,6 @@ describe('0-chapter cold-start static asset read (catalog_entries & get_entry)',
       status: 'unavailable',
       reason: 'legacy-missing-evidence',
     });
-
     const blockedGet = await execTool(
       coldPublicDir,
       'get_entry',
@@ -335,7 +335,6 @@ describe('0-chapter cold-start static asset read (catalog_entries & get_entry)',
       allowAdult: false,
     });
     expect(blockedGet.output).not.toContain('夜姬');
-
     const r18Catalog = await execTool(
       coldR18Dir,
       'catalog_entries',
@@ -344,7 +343,6 @@ describe('0-chapter cold-start static asset read (catalog_entries & get_entry)',
     );
     expect(r18Catalog.metadata).toMatchObject({ ok: true, total: 2, allowAdult: true });
     expect(r18Catalog.output).toContain('char-r18-succubus');
-
     const r18Entry = await execTool(
       coldR18Dir,
       'get_entry',
@@ -357,7 +355,6 @@ describe('0-chapter cold-start static asset read (catalog_entries & get_entry)',
       allowAdult: true,
     });
     expect(r18Entry.output).toContain('成人轨专属角色设定');
-
     const r18GeneralCard = await execTool(
       coldR18Dir,
       'get_entry',
@@ -438,7 +435,6 @@ describe('0-chapter cold-start static asset read (catalog_entries & get_entry)',
       'active',
       'adult_only',
     );
-
     const pubCat = await execTool(
       hybridDir,
       'catalog_entries',
@@ -449,7 +445,6 @@ describe('0-chapter cold-start static asset read (catalog_entries & get_entry)',
     expect(pubCat.metadata).toMatchObject({ ok: true, total: 1, allowAdult: false });
     expect(pubCat.output).toContain('char-xia-zhi');
     expect(pubCat.output).not.toContain('char-r18-succubus');
-
     const pubAdultGet = await execTool(
       hybridDir,
       'get_entry',
@@ -462,7 +457,6 @@ describe('0-chapter cold-start static asset read (catalog_entries & get_entry)',
       reason: 'entry_not_found',
       allowAdult: false,
     });
-
     const adultCat = await execTool(
       hybridDir,
       'catalog_entries',
@@ -472,7 +466,6 @@ describe('0-chapter cold-start static asset read (catalog_entries & get_entry)',
     );
     expect(adultCat.metadata).toMatchObject({ ok: true, total: 2, allowAdult: true });
     expect(adultCat.output).toContain('char-r18-succubus');
-
     const adultGeneralGet = await execTool(
       hybridDir,
       'get_entry',
@@ -494,7 +487,6 @@ describe('0-chapter cold-start static asset read (catalog_entries & get_entry)',
     expect(catalogRes.metadata).toMatchObject({ ok: true, total: 2, allowAdult: false });
     expect(catalogRes.output).toContain('char-xia-zhi');
     expect(catalogRes.output).not.toContain('char-r18-succubus');
-
     const blockedAdult = await execTool(
       sandboxDir,
       'get_entry',
@@ -528,7 +520,6 @@ describe('0-chapter cold-start static asset read (catalog_entries & get_entry)',
       });
       expect(res.output).not.toContain('夏栀');
     }
-
     const shardedChaptersDir = path.join(rootDir, 'sharded-chapters');
     writeShardedProject(
       shardedChaptersDir,
@@ -547,7 +538,6 @@ describe('0-chapter cold-start static asset read (catalog_entries & get_entry)',
       coldStartNoChapters: false,
       scopePending: true,
     });
-
     mocks.readNativeReadContext.mockResolvedValue({
       status: 'unavailable',
       reason: 'source-changed',
@@ -563,7 +553,6 @@ describe('0-chapter cold-start static asset read (catalog_entries & get_entry)',
         readContextStatus: 'unavailable',
       });
     }
-
     mocks.readNativeReadContext.mockResolvedValueOnce({
       status: 'unavailable',
       reason: 'producer-unavailable',
@@ -576,13 +565,18 @@ describe('0-chapter cold-start static asset read (catalog_entries & get_entry)',
       coldStartNoChapters: false,
     });
     expect(
-      (await execTool(coldPublicDir, 'get_entry', { entry_id: 'char-xia-zhi' })).metadata,
+      (await execTool(withChaptersDir, 'get_entry', { entry_id: 'char-xia-zhi' })).metadata,
     ).toMatchObject({
       ok: false,
       reason: 'read-context-original-required',
       coldStartNoChapters: false,
     });
-
+    expect(
+      (await execTool(coldPublicDir, 'get_entry', { entry_id: 'char-xia-zhi' })).metadata,
+    ).toMatchObject({
+      ok: true,
+      coldStartNoChapters: true,
+    });
     for (const pov of [
       { kind: 'character' as const, subjectId: 'char-xia-zhi' },
       { kind: 'reader' as const },

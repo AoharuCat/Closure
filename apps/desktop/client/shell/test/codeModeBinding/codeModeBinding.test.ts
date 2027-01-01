@@ -28,29 +28,32 @@ import Database from 'better-sqlite3';
 
 // dialogueHost → modelsGateway → modelGatewayIpc 会拉 electron/db 单例；mock 掉
 // （d2DialogueLanes / seamDialogueHost 同形先例）。
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: (ref: { keyId: string; modelId: string }) => {
-    if (ref.keyId !== 'codemode-binding-key' || ref.modelId !== 'codemode-binding-model')
-      throw new Error('binding fixture: undeclared model');
-    return {
-      ...ref,
-      protocol: 'openai-compatible',
-      capability: 'text',
-      baseUrl: 'https://fixture.invalid/v1',
-      apiKey: 'synthetic-only',
-    };
-  },
-  handleGenerateText: async (): Promise<never> => {
-    throw new Error(
-      'codeModeBinding fixture: raw gateway dispatch reached — gatewayDispatch injection missing',
-    );
-  },
-  handleGenerateTextStream: async (): Promise<never> => {
-    throw new Error(
-      'codeModeBinding fixture: raw gateway dispatch reached — gatewayDispatch injection missing',
-    );
-  },
-}));
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (importOriginal) => {
+  const { mirrorModelMock } = await import('../piDurable/fixtures/mockModelPort');
+  return mirrorModelMock(importOriginal, () => ({
+    resolveModel: (ref: { keyId: string; modelId: string }) => {
+      if (ref.keyId !== 'codemode-binding-key' || ref.modelId !== 'codemode-binding-model')
+        throw new Error('binding fixture: undeclared model');
+      return {
+        ...ref,
+        protocol: 'openai-compatible',
+        capability: 'text',
+        baseUrl: 'https://fixture.invalid/v1',
+        apiKey: 'synthetic-only',
+      };
+    },
+    handleGenerateText: async (): Promise<never> => {
+      throw new Error(
+        'codeModeBinding fixture: raw gateway dispatch reached — gatewayDispatch injection missing',
+      );
+    },
+    handleGenerateTextStream: async (): Promise<never> => {
+      throw new Error(
+        'codeModeBinding fixture: raw gateway dispatch reached — gatewayDispatch injection missing',
+      );
+    },
+  }));
+});
 
 import type {
   PiNativeTurnEvent,
@@ -70,19 +73,14 @@ const MODEL_KEY_ID = 'codemode-binding-key';
 const MODEL_ID = 'codemode-binding-model';
 const MODEL_USAGE = { promptTokens: 10, completionTokens: 5, totalTokens: 15 } as const;
 const TEST_ACTOR = 'codemode-binding-actor';
-
 // ── 脚本化 gateway 派发（d2DialogueLanes DispatchScript 同形）──
-
 type DispatchHandler = (call: GatewayDispatchCall) => Promise<TextGenerationResponse>;
-
 class DispatchScript {
   readonly calls: GatewayDispatchCall[] = [];
   private readonly handlers: DispatchHandler[] = [];
-
   push(handler: DispatchHandler): void {
     this.handlers.push(handler);
   }
-
   readonly dispatch = async (call: GatewayDispatchCall): Promise<TextGenerationResponse> => {
     this.calls.push(call);
     const handler = this.handlers.shift();

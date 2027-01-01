@@ -28,6 +28,7 @@ import {
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const shellMainRoot = path.resolve(here, '../main');
+const repoRoot = path.resolve(here, '../../../../..');
 
 const DOWNLOAD_ENGINE_ALLOWLIST = new Set([
   'tools/verifiedArtifactDownloader.ts',
@@ -41,13 +42,13 @@ const DOWNLOAD_ENGINE_ALLOWLIST = new Set([
 ]);
 
 const REQUIRED_DOWNLOAD_CONSUMERS = [
-  'model/localLlama/h2oRangeDownload.ts',
-  'model/localEmbedding/artifactStore.ts',
-  'model/localLlama/llamaRuntimeDownloader.ts',
-  'research/managedTools.ts',
-  'research/mineruResourceDownloader.ts',
-  'imageStudio/optionalLocalVisualTools.ts',
-  'imageStudio/communityDictionaryDownloader.ts',
+  'packages/pi-runtime-host/src/model/localLlama/h2oRangeDownload.ts',
+  'packages/pi-runtime-host/src/model/localEmbedding/artifactStore.ts',
+  'packages/pi-runtime-host/src/model/localLlama/llamaRuntimeDownloader.ts',
+  'packages/media-research/src/research/managedTools.ts',
+  'packages/media-research/src/research/mineruResourceDownloader.ts',
+  'packages/media-research/src/imageStudio/optionalLocalVisualTools.ts',
+  'packages/media-research/src/imageStudio/communityDictionaryDownloader.ts',
 ] as const;
 
 function collectMainTsFiles(dir: string, prefix = ''): string[] {
@@ -95,7 +96,7 @@ describe('Unified VerifiedArtifactDownloader architectural guardrails', () => {
 
   it('requires every artifact/model/tool downloader consumer to delegate to tools/verifiedArtifactDownloader', () => {
     for (const rel of REQUIRED_DOWNLOAD_CONSUMERS) {
-      const source = readFileSync(path.join(shellMainRoot, rel), 'utf8');
+      const source = readFileSync(path.join(repoRoot, rel), 'utf8');
       expect(
         /from\s+['"][^'"]*tools\/verifiedArtifactDownloader['"]/.test(source),
         `Expected ${rel} to import from tools/verifiedArtifactDownloader`,

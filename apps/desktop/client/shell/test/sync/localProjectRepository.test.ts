@@ -1419,9 +1419,9 @@ describe('local project repository helpers', () => {
     expect(promise.title).toBe('red key');
     expect(promise.summary).toBe('A red key appears before the locked tower.');
     expect(promise.importance).toBe(0.8);
-    // 迁移标记：source_type=migrated_foreshadow + category=setup_payoff（foreshadow 是 setup_payoff 子类）。
+    // 迁移标记：source_type=migrated_foreshadow + category=plot_hook（foreshadow 归一为 plot_hook）。
     expect(promise.source_type).toBe('migrated_foreshadow');
-    expect(promise.category).toBe('setup_payoff');
+    expect(promise.category).toBe('plot_hook');
     // tags 迁移 + 原 category 追加为 fs:<category>（零删数据）。
     expect(promise.tags).toContain('主线');
     expect(promise.tags).toContain('关键');

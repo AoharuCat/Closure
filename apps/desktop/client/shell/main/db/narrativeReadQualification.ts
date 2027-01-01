@@ -1817,8 +1817,8 @@ export class NarrativeReadScope {
   private chargeArchiveRead(signal?: AbortSignal): void {
     (signal ? this.work?.charge : this.work?.chargeArchive)?.call(this.work, 'sourceReads');
   }
-
   private assertEntrySnapshotsCurrent(signal?: AbortSignal): void {
+    if (this.entrySnapshots.size === 0) return;
     if (!isDbOpen()) throw new Error('retrieval-db-closed');
     const entry = getDb().prepare('SELECT * FROM closure_entry WHERE project_id=? AND entry_id=?');
     for (const [id, snapshot] of this.entrySnapshots) {

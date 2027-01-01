@@ -8597,9 +8597,9 @@
       "noticeBundle": "electron"
     },
     {
-      "id": "dsh-video-storyboard@0.9.0",
+      "id": "dsh-video-storyboard@0.10.2",
       "name": "dsh-video-storyboard",
-      "version": "0.9.0",
+      "version": "0.10.2",
       "license": "Apache-2.0",
       "sourceUrl": "https://github.com/SAOS-3624/dsh-video-storyboard",
       "scope": "runtime",
@@ -18472,7 +18472,7 @@
       "domhandler@5.0.3",
       "domhandler@6.0.1",
       "domutils@4.1.2",
-      "dsh-video-storyboard@0.9.0",
+      "dsh-video-storyboard@0.10.2",
       "duck@0.1.12",
       "dunder-proto@1.0.1",
       "ecdsa-sig-formatter@1.0.11",
@@ -20602,13 +20602,13 @@
     "workspaceManifestHashes": {
       ".": "dc0086baf1fec7863b95aa8fd6198e7bad46e32f1a961798c2bb564ed70d4b9d",
       "apps/desktop/agent": "e9482785e5ba3f565d1fca958ddedd6113c5d6146735fe4014bf258acd8a6764",
-      "apps/desktop/client/shell": "d28103d84f625a60675608e9ddab79ee966a9ccc6039000467e928b7512e4bc7",
+      "apps/desktop/client/shell": "2099ff0676ff0f45e41a4cce1a82fdb7e6b87742d14dfc8a2cbd2002cf51d84f",
       "apps/desktop/client/shell/main/runtime/cliBridge/claudeCode/sdk-runtime": "3586c1ae0cdae771c65ba5ad79c0383e76673253da5dc31d60fc2bfacb58ebc2",
       "apps/desktop/client/ui": "1998993a56dc336d72cfb82f5566b6dcf3b53371aa3cae23848a29bf494bedd6",
       "apps/desktop/e2e": "4ee019a030bf0395288af987a45b6860b9bc5b8a84bdac510ad9f8c9a742284f",
       "apps/diagnostics-worker": "ab8f550be91644be4177b3c5b29a3067b5504be5284a4cbd0276f6f79a55ff9b",
       "packages/creative-domains": "a5d60f1af11d1629a6dd813391d2e9b9c4fb99dbf235e9953973ad62c79660d3",
-      "packages/media-research": "f9a7becd92b4ce1d80996d3dafeba906229b683495c3eb0ab2f8f6d92a61e61b",
+      "packages/media-research": "1572af98b1d06d270f02cea45ff0b453f2ac586006d14641b833899eaa100110",
       "packages/model-protocols": "7fc5b0f48859f1a1478e617b0757aab648beb2515e7de79d9dbca18edc06b7d8",
       "packages/native-core": "a42979a23c4b0255aad0c466b43b8f09591b84d7e1c92f60333693c09223f355",
       "packages/native-core/npm/darwin-arm64": "284e5ee66c8ea8b9589bb88b231e6b43241743de43374dc808f201c59c8a09ce",
@@ -20842,7 +20842,7 @@
           },
           {
             "file": "apps/desktop/client/shell/package.json",
-            "sha256": "2efe7f89b44b4fa6de1c03802806f1d9a4ecdc6e48db8419edb4e3510cdd9bd5"
+            "sha256": "5ac1761f91b3797853e5d839842eefdd0cc18f75cbe0fc0163ec09b233443c95"
           }
         ],
         "sourceNote": "The current resolved six Pi packages are 1.11.0, declare MIT and the same earendil-works/pi repository (commit 968e93846beaa5c881d32ed95dd8b7be072e323f). Installed 1.11.0 pi-ai and pi-durable LICENSE bytes exactly match LICENSES/pi-runtime-1.11.0-MIT.txt; supplement all six 1.11.0 package records with those unchanged original bytes, including packages whose tarballs omit the notice. Transitive @earendil-works/pi-images@0.1.1 ships its own upstream LICENSE directly in its tarball. pi-agent-core remains absent from the runtime dependency graph and is not added.",
@@ -20895,9 +20895,9 @@
     },
     "lockfile": {
       "file": "pnpm-lock.yaml",
-      "sha256": "560a36e248df1e36580105f477efb54264421f7e544db290de300a1a1cd6c548",
+      "sha256": "0ecb6b352faf2a77c49c284580b040b178dfde08928e1f6203c4abea4924a511",
       "installedFile": "node_modules/.pnpm/lock.yaml",
-      "installedSha256": "585666d38bd09e26411b616998c8b9032d513315330f58b155d4a4445e96bf3b",
+      "installedSha256": "6888fc75157a37d80ede42a1c0196d0c58075393044056c4d7a55a70a5fbb57a",
       "byteIdentical": false
     }
   }

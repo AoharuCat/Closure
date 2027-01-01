@@ -186,7 +186,6 @@ describe('agyBridge：prepareBridgeHome（四件套 + 桥 agent 文件 + marker 
     const homeRoot = tempDir('agy-bridge-root-');
     const homeDir = path.join(homeRoot, 'session-1');
     const before = snapshot(realHome);
-
     await prepareBridgeHome({
       homeDir,
       homeRoot,
@@ -273,7 +272,6 @@ describe('agyBridge：prepareBridgeHome（四件套 + 桥 agent 文件 + marker 
     );
     const homeRoot = tempDir('agy-bridge-root-');
     const homeDir = path.join(homeRoot, 'u8');
-
     await prepareBridgeHome({
       homeDir,
       homeRoot,
@@ -343,7 +341,6 @@ describe('agyBridge：prepareBridgeHome（四件套 + 桥 agent 文件 + marker 
     }
     const homeRoot = tempDir('agy-bridge-root-');
     const homeDir = path.join(homeRoot, 'u8-variants');
-
     await prepareBridgeHome({
       homeDir,
       homeRoot,
@@ -410,7 +407,6 @@ describe('agyBridge：prepareBridgeHome（四件套 + 桥 agent 文件 + marker 
     ).rejects.toThrow(AgyBridgeHomeError);
     // CR-3：corrupt 预检先于一切拷贝——零字节已写假宿（半成品凭据副本不留盘）。
     expect(existsSync(corruptHomeDir)).toBe(false);
-
     const noSettingsHome = tempDir('agy-bridge-nosettings-');
     mkdirSync(path.join(noSettingsHome, '.gemini'), { recursive: true });
     const homeDir = path.join(homeRoot, 'c2');
@@ -1018,6 +1014,9 @@ describe('agyBridge：注册表 + 管道协议（hello 握手 / 调用往返 / t
     if (process.platform === 'linux') {
       expect(path.basename(pipeName)).toMatch(/^b-[0-9a-f]{12}\.sock$/);
       expect(Buffer.byteLength(pipeName, 'utf8')).toBeLessThan(108);
+    } else if (process.platform === 'darwin') {
+      expect(path.basename(pipeName)).toMatch(/^cl-agy-[0-9a-f]{12}\.sock$/);
+      expect(Buffer.byteLength(pipeName, 'utf8')).toBeLessThan(104);
     } else {
       expect(pipeName).toContain('closure-agy-bridge-');
     }

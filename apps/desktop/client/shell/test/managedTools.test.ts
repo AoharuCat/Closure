@@ -49,7 +49,17 @@ import {
 import { getLinuxStaticUserBinDirs } from '@closure/shell-core/platform/adapter/linux/shellEnv';
 import { assertValidManagedToolExecutablePath } from '@closure/media-research/research/managedToolsPathValidation';
 import { rmBestEffort } from './rmBestEffort';
-
+const fsMock = vi.hoisted(() => ({ hideSystemApps: false }));
+vi.mock('node:fs', async (orig) => {
+  const actual = await orig<typeof import('node:fs')>();
+  const hide = (p: unknown) =>
+    fsMock.hideSystemApps && (p === '/Applications' || String(p).startsWith('/Applications/'));
+  return {
+    ...actual,
+    existsSync: (p: Parameters<typeof actual.existsSync>[0]) =>
+      hide(p) ? false : actual.existsSync(p),
+  };
+});
 function makeStreamResponse(
   chunks: Uint8Array[],
   opts: { status?: number; headers?: Record<string, string>; delayMs?: number } = {},
@@ -68,20 +78,16 @@ function makeStreamResponse(
   });
   return new Response(stream, { status, headers });
 }
-
 function sha256Hex(data: Buffer | Uint8Array | string): string {
   return createHash('sha256').update(data).digest('hex');
 }
-
 describe('managedTools — 3-tier auto-discovery, streaming download, cancel & YAML persistence', () => {
   let rootDir: string;
-
   beforeEach(() => {
     rootDir = mkdtempSync(path.join(os.tmpdir(), 'closure-managed-tools-'));
     _setManagedToolsRootForTest(rootDir);
     _resetManagedToolsStateForTest();
   });
-
   afterEach(() => {
     _resetManagedToolsStateForTest();
     _setManagedToolsDepsForTest(null);
@@ -90,7 +96,6 @@ describe('managedTools — 3-tier auto-discovery, streaming download, cancel & Y
     _setPublicVideoIngestDepsForTest(null);
     rmBestEffort(rootDir);
   });
-
   it('Tier 1: discovers FFmpeg/yt-dlp/Whisper from WinGet & Scoop and Browser from Windows Registry App Paths (D:/ drive)', async () => {
     const localAppData = path.join(rootDir, 'LocalAppData');
     const wingetFfmpegBin = path.join(
@@ -111,12 +116,10 @@ describe('managedTools — 3-tier auto-discovery, streaming download, cancel & Y
     );
     const scoopWhisperDir = path.join(rootDir, 'home', 'scoop', 'apps', 'whisper-cpp', 'current');
     const customDriveBrowserDir = path.join(rootDir, 'D_Drive_Apps', 'Edge', 'Application');
-
     mkdirSync(wingetFfmpegBin, { recursive: true });
     mkdirSync(wingetYtDlpDir, { recursive: true });
     mkdirSync(scoopWhisperDir, { recursive: true });
     mkdirSync(customDriveBrowserDir, { recursive: true });
-
     const ffmpegExe = path.join(wingetFfmpegBin, 'ffmpeg.exe');
     const ffprobeExe = path.join(wingetFfmpegBin, 'ffprobe.exe');
     const ytDlpExe = path.join(wingetYtDlpDir, 'yt-dlp.exe');
@@ -125,11 +128,9 @@ describe('managedTools — 3-tier auto-discovery, streaming download, cancel & Y
     mkdirSync(whisperModelDir, { recursive: true });
     const whisperModel = path.join(whisperModelDir, 'ggml-base.bin');
     const edgeExe = path.join(customDriveBrowserDir, 'msedge.exe');
-
     for (const file of [ffmpegExe, ffprobeExe, ytDlpExe, whisperExe, whisperModel, edgeExe]) {
       writeFileSync(file, 'MZ-fixture-binary');
     }
-
     _setManagedToolsDepsForTest({
       platform: 'win32',
       arch: 'x64',
@@ -142,9 +143,7 @@ describe('managedTools — 3-tier auto-discovery, streaming download, cancel & Y
         return null;
       },
     });
-
     expect(parseRegQueryDefaultValue(`    (Default)    REG_SZ    "${edgeExe}"`)).toBe(edgeExe);
-
     const snapshot = await getManagedToolsStatus();
     expect(snapshot.tools.ffmpeg).toMatchObject({
       state: 'ready',
@@ -517,8 +516,10 @@ describe('managedTools — 3-tier auto-discovery, streaming download, cancel & Y
 
     // Resolve .app directory selection into Contents/MacOS/<CFBundleExecutable>
     expect(resolveSelectedExecutablePath(chromeAppDir, 'darwin')).toBe(chromeMacBin);
-
-    const macInitial = await getManagedToolsStatus();
+    fsMock.hideSystemApps = true;
+    const macInitial = await getManagedToolsStatus().finally(() => {
+      fsMock.hideSystemApps = false;
+    });
     expect(macInitial.tools.whisper.canDownload).toBe(false);
     expect(macInitial.tools.whisper.installCommand).toBe('brew install whisper-cpp');
     expect(macInitial.tools.browser).toMatchObject({
@@ -532,7 +533,6 @@ describe('managedTools — 3-tier auto-discovery, streaming download, cancel & Y
     const macFfmpegAttempt = await runManagedToolAction({ action: 'download', toolId: 'ffmpeg' });
     expect(macFfmpegAttempt.tools.ffmpeg.state).toBe('error');
     expect(macFfmpegAttempt.tools.ffmpeg.errorMessage).toContain('brew install ffmpeg');
-
     // Now install whisper-cli + ffmpeg in homebrew fallback dir (simulating GUI app with empty PATH)
     const brewFfmpeg = path.join(homebrewBin, 'ffmpeg');
     const brewFfprobe = path.join(homebrewBin, 'ffprobe');
@@ -556,7 +556,6 @@ describe('managedTools — 3-tier auto-discovery, streaming download, cancel & Y
     expect(macWithBrew.tools.whisper.state).toBe('missing');
     expect(macWithBrew.tools.whisper.canDownload).toBe(true);
     expect(macWithBrew.tools.whisper.label).toContain('尚缺离线语音模型');
-
     const macAfterWhisperModel = await runManagedToolAction({
       action: 'download',
       toolId: 'whisper',

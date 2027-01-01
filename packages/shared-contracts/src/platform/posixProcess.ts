@@ -8,11 +8,7 @@ export interface SendPosixSignalOptions {
 }
 
 export type TerminateProcessTreeMethod =
-  | 'already-exited'
-  | 'taskkill'
-  | 'posix-group'
-  | 'posix-single'
-  | 'posix-esrch';
+  'already-exited' | 'taskkill' | 'posix-group' | 'posix-single' | 'posix-esrch';
 
 export interface TerminateProcessTreeOptions {
   readonly platform?: NodeJS.Platform;
@@ -117,11 +113,23 @@ export function isWindowsTaskkillNotFoundError(err: unknown): boolean {
   );
 }
 
+/**
+ * Resolves the absolute Windows `taskkill.exe` path under `%SystemRoot%\System32`
+ * (defaulting to `C:\Windows`) to avoid `PATH` hijacking and work even when `PATH` is empty.
+ */
+export function resolveWindowsTaskkillExecutable(
+  env: NodeJS.ProcessEnv | undefined = typeof process !== 'undefined' ? process.env : undefined,
+): string {
+  const systemRoot = env?.SystemRoot?.trim() || 'C:\\Windows';
+  return `${systemRoot.replace(/[\\/]+$/, '')}\\System32\\taskkill.exe`;
+}
+
 export async function runDefaultTaskkill(
   pid: number,
   opts?: RunDefaultTaskkillOptions,
 ): Promise<void> {
   const timeout = Math.max(1, opts?.timeoutMs ?? DEFAULT_WINDOWS_TASKKILL_TIMEOUT_MS);
+  const taskkillExecutable = resolveWindowsTaskkillExecutable();
   let execFileFn: ExecFileTaskkillFn;
   if (opts?.execFileFn) {
     execFileFn = opts.execFileFn;
@@ -138,7 +146,7 @@ export async function runDefaultTaskkill(
   }
   await new Promise<void>((resolve, reject) => {
     execFileFn(
-      'taskkill',
+      taskkillExecutable,
       ['/pid', String(pid), '/T', '/F'],
       { windowsHide: true, timeout },
       (err) => {

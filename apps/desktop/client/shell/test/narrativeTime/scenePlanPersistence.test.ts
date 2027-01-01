@@ -37,7 +37,6 @@ import {
   scenePlanChangeRequestSchema,
   type SourceRef,
 } from '@closure/shared-contracts';
-
 const controls = vi.hoisted(() => ({
   failRename: false,
   failReceipt: false,
@@ -57,7 +56,10 @@ vi.mock('node:fs', async (importOriginal) => {
       from: Parameters<typeof actual.renameSync>[0],
       to: Parameters<typeof actual.renameSync>[1],
     ) => {
-      if (controls.failRename && String(to).endsWith('project.yaml'))
+      if (
+        controls.failRename &&
+        (String(to).endsWith('scenes.yaml') || String(to).endsWith('project.yaml'))
+      )
         throw Object.assign(new Error('retained fixture rename busy'), { code: 'EBUSY' });
       return actual.renameSync(from, to);
     },
@@ -85,7 +87,6 @@ vi.mocked(assertNativeChapterSourceCurrent).mockImplementation(
       },
     }) as never,
 );
-
 const roots: string[] = [];
 afterEach(() => {
   controls.failRename = false;
@@ -197,7 +198,6 @@ describe('source-backed scene author plan persistence', () => {
       unsubscribe();
     }
   });
-
   it('leaves absent old fields and unknown legacy times unchanged on read and unrelated save', async () => {
     const { root, file } = fixture();
     const before = readFileSync(file);
@@ -565,8 +565,6 @@ describe('source-backed scene author plan persistence', () => {
         if (!scopeValid) throw new Error('scene-plan: project-identity-changed');
       },
     };
-    // The durable write lands inside commit(); invalidate the scope exactly then — the
-    // already-landed write must resolve as performed, not surface a save failure.
     const unsubscribe = subscribeProjectSaved(() => {
       scopeValid = false;
     });

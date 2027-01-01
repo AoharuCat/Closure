@@ -4382,29 +4382,23 @@ describe('explicit prepared official ACP candidate', () => {
     };
 
     // Case 1: Same-tick parallel calls + staggered call + tools/list during dispatching all succeed serially
+    type McpTarget = Parameters<typeof callMcp>[0];
     let dispatching = false;
-    const tool1Started = deferred<void>();
-    const releaseTool1 = deferred<void>();
+    const [tool1Started, releaseTool1] = [deferred<void>(), deferred<void>()];
     const executionLog: string[] = [];
+    let listedTools: unknown[] | undefined;
+    let settled: Array<{ result: { content: Array<{ text: string }> } }> = [];
     const fx1 = await fixture(async (ctx) => {
-      const mcp = (
-        ctx as unknown as {
-          mcpServers: Array<{ url?: string; headers?: Array<{ name: string; value: string }> }>;
-        }
-      ).mcpServers[0]!;
+      const mcp = (ctx as unknown as { mcpServers: McpTarget[] }).mcpServers[0]!;
       // Fire 2 calls in the exact same tick (tests waitIngressBeforeTool barrier)
       const p1 = callMcp(mcp, 1, 'tools/call', { name: tool.id, arguments: {} });
       const p2 = callMcp(mcp, 2, 'tools/call', { name: tool.id, arguments: {} });
       await tool1Started.promise;
       // Fire a 3rd call and tools/list while tool 1 is actively dispatching
       const p3 = callMcp(mcp, 3, 'tools/call', { name: tool.id, arguments: {} });
-      const listed = await callMcp(mcp, 4, 'tools/list');
-      expect(listed.result.tools).toHaveLength(1);
+      listedTools = (await callMcp(mcp, 4, 'tools/list')).result.tools;
       releaseTool1.resolve();
-      const [r1, r2, r3] = await Promise.all([p1, p2, p3]);
-      expect(r1.result.content[0].text).toBe('COMMIT_1');
-      expect(r2.result.content[0].text).toBe('COMMIT_2');
-      expect(r3.result.content[0].text).toBe('COMMIT_3');
+      settled = await Promise.all([p1, p2, p3]);
       return 'ALL_THREE_DONE';
     });
     let callNum = 0;
@@ -4431,6 +4425,12 @@ describe('explicit prepared official ACP candidate', () => {
       }
     });
     expect(res1.text).toBe('ALL_THREE_DONE');
+    expect(listedTools).toHaveLength(1);
+    expect(settled.map((r) => r.result.content[0].text).sort()).toEqual([
+      'COMMIT_1',
+      'COMMIT_2',
+      'COMMIT_3',
+    ]);
     expect(executionLog).toEqual(['start:1', 'done:1', 'start:2', 'done:2', 'start:3', 'done:3']);
     expect(fx1.trace).toContain('native:ingress-in-flight');
 

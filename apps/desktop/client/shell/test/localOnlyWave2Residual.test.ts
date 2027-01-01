@@ -28,10 +28,12 @@ vi.mock('@closure/storage-engine/sync/projectLocalOnlyPolicy', () => ({
   isProjectLocalOnly: (path: string | undefined) => !!path && state.localOnlyPaths.has(path),
   isProjectIdLocalOnly: (id: string | undefined) => !!id && state.localOnlyPaths.has(id),
 }));
-vi.mock('../main/ipc/modelGatewayIpc', async (importOriginal) => ({
-  ...(await importOriginal<Record<string, unknown>>()),
-  resolveRerankModel: state.resolveRerankModel,
-}));
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (importOriginal) => {
+  const { mirrorModelMock } = await import('./piDurable/fixtures/mockModelPort');
+  return mirrorModelMock(importOriginal, () => ({
+    resolveRerankModel: state.resolveRerankModel,
+  }));
+});
 vi.mock('../main/db/vectorIntegration', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   publishedVectorIntegrationOwner: () => state.publishedOwner,
